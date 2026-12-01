@@ -332,6 +332,19 @@ describe('Machine Axis service', () => {
     installVerifiedCombatMechanicsPackage(mechanicsPackage);
   });
 
+  it('revalidates old or unsigned axes against current data without hash admission', () => {
+    const service = createMachineAxisService();
+    const expected = service.simulate(createAxis()).trace.damage;
+    for (const hash of [null, 'previous-database-hash']) {
+      const axis = createAxis();
+      axis.dataIdentity.verifiedMechanicsPackageHash = hash;
+      expect(service.prepare(axis).issues).toEqual([]);
+      expect(service.simulate(axis).trace.damage).toEqual(expected);
+      axis.dataIdentity.verifiedMechanicsPackageId = 'unimplemented-client';
+      expect(() => service.simulate(axis)).toThrow();
+    }
+  });
+
   it('runs a real public Pangpang plunging attack through the canonical core', () => {
     const service = createMachineAxisService();
     const run = service.simulate(createAxis());

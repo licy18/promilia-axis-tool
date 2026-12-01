@@ -70,6 +70,7 @@ export function createWorkbenchTimelineEntry(source = {}) {
     hitOverrides: source.hitOverrides ?? null,
     rawValue: source.rawValue ?? null,
     note: textOrNull(source.note),
+    ...(['chain','single'].includes(source.normalAttackMode)?{normalAttackMode:source.normalAttackMode}:{}),
     attackInputSegments: normalizeAttackInputSegments(
       source.attackInputSegments
     ),

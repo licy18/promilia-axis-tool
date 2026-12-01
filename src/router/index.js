@@ -1,4 +1,5 @@
 import { createRouter, createWebHashHistory } from 'vue-router';
+import { IS_CN_BOSS_RELEASE } from '../domain/buildProfile';
 
 const router = createRouter({
   history: createWebHashHistory(),
@@ -24,7 +25,7 @@ const router = createRouter({
         query: { presets: '1' },
       },
     },
-    {
+    ...(!IS_CN_BOSS_RELEASE ? [{
       path: '/handbook',
       name: 'Handbook',
       component: () => import('../views/Handbook.vue'),
@@ -38,7 +39,7 @@ const router = createRouter({
       path: '/data-editor',
       name: 'DataEditor',
       component: () => import('../views/DataEditor.vue'),
-    },
+    }] : []),
     {
       path: '/:pathMatch(.*)*',
       redirect: '/workbench',

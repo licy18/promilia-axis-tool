@@ -1,0 +1,2506 @@
+{
+  "kind": "cn-hero-intake-bundle",
+  "build": "2160028",
+  "ownerKey": "hero:101010",
+  "skills": [
+    {
+      "skillId": 10101003,
+      "origins": [
+        {
+          "kind": "hero-entry",
+          "scope": "backup-candidate",
+          "field": "backupSkillList",
+          "source": {
+            "file": "C:\\Codex\\AzPr Axis\\promilia-axis-tool\\work\\cb3-cn-0306\\tables-2160028-native-language\\Assets\\ResourcesAssets\\Config\\NewTable\\hero.json",
+            "row": 7,
+            "field": "backupSkillList",
+            "tokenIndex": 1
+          }
+        }
+      ],
+      "levels": [
+        {
+          "sourceRow": {
+            "id": 529,
+            "skillId": 10101003,
+            "level": 1,
+            "canUp": 0,
+            "gold": 0,
+            "item": "",
+            "heroLevel": 0,
+            "heroRank": 0,
+            "subSkillId": 10101003,
+            "coolDown": 0,
+            "spCost": 0,
+            "skillDescribe": "2272037703168",
+            "skillDescribeDetail": "2272037703424",
+            "name": "2272037703680",
+            "skillPowerName": 0,
+            "skillPower": 0,
+            "value": "",
+            "skillSpecialDesc": "2272037706752"
+          },
+          "text": {
+            "rowId": 529,
+            "skillId": 10101003,
+            "level": 1,
+            "skillName": {
+              "id": "43383477541799424",
+              "status": "resolved",
+              "text": "画扇春"
+            },
+            "fields": {
+              "skillDescribe": [
+                {
+                  "id": "2272037703168",
+                  "status": "resolved",
+                  "text": ""
+                }
+              ],
+              "skillDescribeDetail": [
+                {
+                  "id": "2272037703424",
+                  "status": "resolved",
+                  "text": ""
+                }
+              ],
+              "skillSpecialDesc": [
+                {
+                  "id": "2272037706752",
+                  "status": "resolved",
+                  "text": ""
+                }
+              ],
+              "name": [
+                {
+                  "id": "2272037703680",
+                  "status": "missing",
+                  "text": null
+                }
+              ]
+            },
+            "valueSource": "",
+            "displayValueSlots": [
+              ""
+            ],
+            "placeholderIndices": [],
+            "displayPreview": {
+              "skillDescribe": [
+                {
+                  "status": "resolved",
+                  "text": "",
+                  "remainingPlaceholders": [],
+                  "stoppedAtAbsentPlaceholder": 0
+                }
+              ],
+              "skillDescribeDetail": [
+                {
+                  "status": "resolved",
+                  "text": "",
+                  "remainingPlaceholders": [],
+                  "stoppedAtAbsentPlaceholder": 0
+                }
+              ]
+            }
+          },
+          "controlId": 10101003,
+          "runtimeReady": false,
+          "damageBindings": [
+            {
+              "sourceKey": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_101010091.asset|0",
+              "elementId": 101010091,
+              "skillId": 10101003,
+              "level": 1,
+              "formulaIds": [
+                1,
+                2,
+                201
+              ],
+              "formulaParameters": [
+                800,
+                800,
+                0,
+                0,
+                0,
+                0,
+                10000,
+                10000,
+                1,
+                0,
+                0,
+                0,
+                108001156,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                1,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "overrideRows": [
+                {
+                  "id": 8665,
+                  "elementId": 101010091,
+                  "skillId": 10101003,
+                  "level": 1,
+                  "valueParam": "1#800|7#10000",
+                  "overrideDuration": 0
+                }
+              ],
+              "runtimeReady": false,
+              "projectileOrigins": [
+                {
+                  "bulletId": 101010003,
+                  "branchIndex": 0,
+                  "actionOrdinal": 0,
+                  "conditions": [
+                    {
+                      "eulerOffset": {
+                        "x": 0.0,
+                        "y": 0.0,
+                        "z": 0.0
+                      },
+                      "offset": {
+                        "x": 0.0,
+                        "y": 1.5,
+                        "z": 50.0
+                      },
+                      "customVariables": [],
+                      "rotationInfos": [],
+                      "conditionType": {
+                        "enumType": "EBulletConditionType",
+                        "rawValue": 12
+                      },
+                      "targetDirType": {
+                        "enumType": "BulletConditionObject.ETargetDirType",
+                        "rawValue": 0
+                      },
+                      "campType": {
+                        "enumType": "ETargetType",
+                        "rawValue": 1
+                      },
+                      "moveValueType": {
+                        "enumType": "BulletConditionObject.EValueConditionType",
+                        "rawValue": 0
+                      },
+                      "heightDistanceType": {
+                        "enumType": "BulletConditionObject.EValueConditionType",
+                        "rawValue": 0
+                      },
+                      "targePosDistanceType": {
+                        "enumType": "BulletConditionObject.EValueConditionType",
+                        "rawValue": 0
+                      },
+                      "loopType": {
+                        "enumType": "BulletConditionObject.LoopType",
+                        "rawValue": 0
+                      },
+                      "loopCount": 0,
+                      "totalTime": 0,
+                      "loopInterval": 0,
+                      "delayTime": 0,
+                      "skillBoardType": 0,
+                      "eCollisionLayer": 0,
+                      "injectCount": 0,
+                      "elementId": 0,
+                      "collisionLayerCount": 0,
+                      "lifeTime": 0,
+                      "targetPosDistance": 2.0,
+                      "radius": 0.0,
+                      "intervalTime": 0.0,
+                      "heightDistance": 2.0,
+                      "rayCastDistance": 0.0,
+                      "moveDistance": 0.0,
+                      "collisionEntityType": 15,
+                      "collisionEntityTypeCount": 0,
+                      "sumInjectCount": false,
+                      "useHeightCheck": false,
+                      "realTarget": false
+                    }
+                  ],
+                  "conditionMode": 0,
+                  "delay": 0,
+                  "maxCount": -1
+                }
+              ],
+              "sourceFields": {
+                "damageType": {
+                  "enumType": "EDamageType",
+                  "rawValue": 1
+                },
+                "damageElementalType": {
+                  "enumType": "EDamageElementalType",
+                  "rawValue": 2
+                },
+                "recoverSP": 1599,
+                "petRecoverSP": 6100,
+                "recoverInterval": 79,
+                "weakBreakDamageRate": 154,
+                "snapshot": false,
+                "ignoreDamageEvent": false,
+                "minimunHpValue": 0.0,
+                "useOneBreak": false,
+                "affectedEntityTypeData": "-21693202435"
+              },
+              "unresolvedSourceFields": [
+                {
+                  "field": "affectedEntityType",
+                  "type": "EEntityTypeFilter",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "elementNameVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "describeVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "elementIndexVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "groupGuidVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "customVector3s",
+                  "type": "ConfigArray<MyVector3>",
+                  "code": "array-element-type-unresolved"
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "levelResolution": {
+        "directSkillId": 10101003,
+        "parentSkillId": 10101001,
+        "fallbackLevel": 1,
+        "requiresOwnedSkillState": true,
+        "sourceRow": {
+          "id": 10101003,
+          "skillType": 1,
+          "skillDisplayType": 0,
+          "name": "43383477541799424",
+          "icon": "UI/Atlas/SkillIcon/tex_icon_skill_101010_00.png",
+          "battleSkillIcon": "UI/Atlas/SkillIcon/tex_icon_skill_101010_00.png",
+          "skillElement": "1",
+          "parentSkill": 10101001,
+          "skillShowResponse": 0,
+          "skillModuleTag": 1
+        }
+      },
+      "effectiveDamageLevels": [
+        {
+          "effectiveLevel": 1,
+          "controlId": 10101003,
+          "bindings": [
+            {
+              "sourceKey": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_101010091.asset|0",
+              "elementId": 101010091,
+              "skillId": 10101003,
+              "level": 1,
+              "formulaIds": [
+                1,
+                2,
+                201
+              ],
+              "formulaParameters": [
+                800,
+                800,
+                0,
+                0,
+                0,
+                0,
+                10000,
+                10000,
+                1,
+                0,
+                0,
+                0,
+                108001156,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                1,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "overrideRows": [
+                {
+                  "id": 8665,
+                  "elementId": 101010091,
+                  "skillId": 10101003,
+                  "level": 1,
+                  "valueParam": "1#800|7#10000",
+                  "overrideDuration": 0
+                }
+              ],
+              "runtimeReady": false,
+              "projectileOrigins": [
+                {
+                  "bulletId": 101010003,
+                  "branchIndex": 0,
+                  "actionOrdinal": 0,
+                  "conditions": [
+                    {
+                      "eulerOffset": {
+                        "x": 0.0,
+                        "y": 0.0,
+                        "z": 0.0
+                      },
+                      "offset": {
+                        "x": 0.0,
+                        "y": 1.5,
+                        "z": 50.0
+                      },
+                      "customVariables": [],
+                      "rotationInfos": [],
+                      "conditionType": {
+                        "enumType": "EBulletConditionType",
+                        "rawValue": 12
+                      },
+                      "targetDirType": {
+                        "enumType": "BulletConditionObject.ETargetDirType",
+                        "rawValue": 0
+                      },
+                      "campType": {
+                        "enumType": "ETargetType",
+                        "rawValue": 1
+                      },
+                      "moveValueType": {
+                        "enumType": "BulletConditionObject.EValueConditionType",
+                        "rawValue": 0
+                      },
+                      "heightDistanceType": {
+                        "enumType": "BulletConditionObject.EValueConditionType",
+                        "rawValue": 0
+                      },
+                      "targePosDistanceType": {
+                        "enumType": "BulletConditionObject.EValueConditionType",
+                        "rawValue": 0
+                      },
+                      "loopType": {
+                        "enumType": "BulletConditionObject.LoopType",
+                        "rawValue": 0
+                      },
+                      "loopCount": 0,
+                      "totalTime": 0,
+                      "loopInterval": 0,
+                      "delayTime": 0,
+                      "skillBoardType": 0,
+                      "eCollisionLayer": 0,
+                      "injectCount": 0,
+                      "elementId": 0,
+                      "collisionLayerCount": 0,
+                      "lifeTime": 0,
+                      "targetPosDistance": 2.0,
+                      "radius": 0.0,
+                      "intervalTime": 0.0,
+                      "heightDistance": 2.0,
+                      "rayCastDistance": 0.0,
+                      "moveDistance": 0.0,
+                      "collisionEntityType": 15,
+                      "collisionEntityTypeCount": 0,
+                      "sumInjectCount": false,
+                      "useHeightCheck": false,
+                      "realTarget": false
+                    }
+                  ],
+                  "conditionMode": 0,
+                  "delay": 0,
+                  "maxCount": -1
+                }
+              ],
+              "sourceFields": {
+                "damageType": {
+                  "enumType": "EDamageType",
+                  "rawValue": 1
+                },
+                "damageElementalType": {
+                  "enumType": "EDamageElementalType",
+                  "rawValue": 2
+                },
+                "recoverSP": 1599,
+                "petRecoverSP": 6100,
+                "recoverInterval": 79,
+                "weakBreakDamageRate": 154,
+                "snapshot": false,
+                "ignoreDamageEvent": false,
+                "minimunHpValue": 0.0,
+                "useOneBreak": false,
+                "affectedEntityTypeData": "-21693202435"
+              },
+              "unresolvedSourceFields": [
+                {
+                  "field": "affectedEntityType",
+                  "type": "EEntityTypeFilter",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "elementNameVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "describeVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "elementIndexVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "groupGuidVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "customVector3s",
+                  "type": "ConfigArray<MyVector3>",
+                  "code": "array-element-type-unresolved"
+                }
+              ]
+            }
+          ],
+          "runtimeReady": false
+        },
+        {
+          "effectiveLevel": 2,
+          "controlId": 10101003,
+          "bindings": [
+            {
+              "sourceKey": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_101010091.asset|0",
+              "elementId": 101010091,
+              "skillId": 10101003,
+              "level": 2,
+              "formulaIds": [
+                1,
+                2,
+                201
+              ],
+              "formulaParameters": [
+                880,
+                800,
+                0,
+                0,
+                0,
+                0,
+                10000,
+                10000,
+                1,
+                0,
+                0,
+                0,
+                108001156,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                1,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "overrideRows": [
+                {
+                  "id": 8666,
+                  "elementId": 101010091,
+                  "skillId": 10101003,
+                  "level": 2,
+                  "valueParam": "1#880|7#10000",
+                  "overrideDuration": 0
+                }
+              ],
+              "runtimeReady": false,
+              "projectileOrigins": [
+                {
+                  "bulletId": 101010003,
+                  "branchIndex": 0,
+                  "actionOrdinal": 0,
+                  "conditions": [
+                    {
+                      "eulerOffset": {
+                        "x": 0.0,
+                        "y": 0.0,
+                        "z": 0.0
+                      },
+                      "offset": {
+                        "x": 0.0,
+                        "y": 1.5,
+                        "z": 50.0
+                      },
+                      "customVariables": [],
+                      "rotationInfos": [],
+                      "conditionType": {
+                        "enumType": "EBulletConditionType",
+                        "rawValue": 12
+                      },
+                      "targetDirType": {
+                        "enumType": "BulletConditionObject.ETargetDirType",
+                        "rawValue": 0
+                      },
+                      "campType": {
+                        "enumType": "ETargetType",
+                        "rawValue": 1
+                      },
+                      "moveValueType": {
+                        "enumType": "BulletConditionObject.EValueConditionType",
+                        "rawValue": 0
+                      },
+                      "heightDistanceType": {
+                        "enumType": "BulletConditionObject.EValueConditionType",
+                        "rawValue": 0
+                      },
+                      "targePosDistanceType": {
+                        "enumType": "BulletConditionObject.EValueConditionType",
+                        "rawValue": 0
+                      },
+                      "loopType": {
+                        "enumType": "BulletConditionObject.LoopType",
+                        "rawValue": 0
+                      },
+                      "loopCount": 0,
+                      "totalTime": 0,
+                      "loopInterval": 0,
+                      "delayTime": 0,
+                      "skillBoardType": 0,
+                      "eCollisionLayer": 0,
+                      "injectCount": 0,
+                      "elementId": 0,
+                      "collisionLayerCount": 0,
+                      "lifeTime": 0,
+                      "targetPosDistance": 2.0,
+                      "radius": 0.0,
+                      "intervalTime": 0.0,
+                      "heightDistance": 2.0,
+                      "rayCastDistance": 0.0,
+                      "moveDistance": 0.0,
+                      "collisionEntityType": 15,
+                      "collisionEntityTypeCount": 0,
+                      "sumInjectCount": false,
+                      "useHeightCheck": false,
+                      "realTarget": false
+                    }
+                  ],
+                  "conditionMode": 0,
+                  "delay": 0,
+                  "maxCount": -1
+                }
+              ],
+              "sourceFields": {
+                "damageType": {
+                  "enumType": "EDamageType",
+                  "rawValue": 1
+                },
+                "damageElementalType": {
+                  "enumType": "EDamageElementalType",
+                  "rawValue": 2
+                },
+                "recoverSP": 1599,
+                "petRecoverSP": 6100,
+                "recoverInterval": 79,
+                "weakBreakDamageRate": 154,
+                "snapshot": false,
+                "ignoreDamageEvent": false,
+                "minimunHpValue": 0.0,
+                "useOneBreak": false,
+                "affectedEntityTypeData": "-21693202435"
+              },
+              "unresolvedSourceFields": [
+                {
+                  "field": "affectedEntityType",
+                  "type": "EEntityTypeFilter",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "elementNameVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "describeVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "elementIndexVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "groupGuidVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "customVector3s",
+                  "type": "ConfigArray<MyVector3>",
+                  "code": "array-element-type-unresolved"
+                }
+              ]
+            }
+          ],
+          "runtimeReady": false
+        },
+        {
+          "effectiveLevel": 3,
+          "controlId": 10101003,
+          "bindings": [
+            {
+              "sourceKey": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_101010091.asset|0",
+              "elementId": 101010091,
+              "skillId": 10101003,
+              "level": 3,
+              "formulaIds": [
+                1,
+                2,
+                201
+              ],
+              "formulaParameters": [
+                960,
+                800,
+                0,
+                0,
+                0,
+                0,
+                10000,
+                10000,
+                1,
+                0,
+                0,
+                0,
+                108001156,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                1,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "overrideRows": [
+                {
+                  "id": 8667,
+                  "elementId": 101010091,
+                  "skillId": 10101003,
+                  "level": 3,
+                  "valueParam": "1#960|7#10000",
+                  "overrideDuration": 0
+                }
+              ],
+              "runtimeReady": false,
+              "projectileOrigins": [
+                {
+                  "bulletId": 101010003,
+                  "branchIndex": 0,
+                  "actionOrdinal": 0,
+                  "conditions": [
+                    {
+                      "eulerOffset": {
+                        "x": 0.0,
+                        "y": 0.0,
+                        "z": 0.0
+                      },
+                      "offset": {
+                        "x": 0.0,
+                        "y": 1.5,
+                        "z": 50.0
+                      },
+                      "customVariables": [],
+                      "rotationInfos": [],
+                      "conditionType": {
+                        "enumType": "EBulletConditionType",
+                        "rawValue": 12
+                      },
+                      "targetDirType": {
+                        "enumType": "BulletConditionObject.ETargetDirType",
+                        "rawValue": 0
+                      },
+                      "campType": {
+                        "enumType": "ETargetType",
+                        "rawValue": 1
+                      },
+                      "moveValueType": {
+                        "enumType": "BulletConditionObject.EValueConditionType",
+                        "rawValue": 0
+                      },
+                      "heightDistanceType": {
+                        "enumType": "BulletConditionObject.EValueConditionType",
+                        "rawValue": 0
+                      },
+                      "targePosDistanceType": {
+                        "enumType": "BulletConditionObject.EValueConditionType",
+                        "rawValue": 0
+                      },
+                      "loopType": {
+                        "enumType": "BulletConditionObject.LoopType",
+                        "rawValue": 0
+                      },
+                      "loopCount": 0,
+                      "totalTime": 0,
+                      "loopInterval": 0,
+                      "delayTime": 0,
+                      "skillBoardType": 0,
+                      "eCollisionLayer": 0,
+                      "injectCount": 0,
+                      "elementId": 0,
+                      "collisionLayerCount": 0,
+                      "lifeTime": 0,
+                      "targetPosDistance": 2.0,
+                      "radius": 0.0,
+                      "intervalTime": 0.0,
+                      "heightDistance": 2.0,
+                      "rayCastDistance": 0.0,
+                      "moveDistance": 0.0,
+                      "collisionEntityType": 15,
+                      "collisionEntityTypeCount": 0,
+                      "sumInjectCount": false,
+                      "useHeightCheck": false,
+                      "realTarget": false
+                    }
+                  ],
+                  "conditionMode": 0,
+                  "delay": 0,
+                  "maxCount": -1
+                }
+              ],
+              "sourceFields": {
+                "damageType": {
+                  "enumType": "EDamageType",
+                  "rawValue": 1
+                },
+                "damageElementalType": {
+                  "enumType": "EDamageElementalType",
+                  "rawValue": 2
+                },
+                "recoverSP": 1599,
+                "petRecoverSP": 6100,
+                "recoverInterval": 79,
+                "weakBreakDamageRate": 154,
+                "snapshot": false,
+                "ignoreDamageEvent": false,
+                "minimunHpValue": 0.0,
+                "useOneBreak": false,
+                "affectedEntityTypeData": "-21693202435"
+              },
+              "unresolvedSourceFields": [
+                {
+                  "field": "affectedEntityType",
+                  "type": "EEntityTypeFilter",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "elementNameVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "describeVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "elementIndexVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "groupGuidVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "customVector3s",
+                  "type": "ConfigArray<MyVector3>",
+                  "code": "array-element-type-unresolved"
+                }
+              ]
+            }
+          ],
+          "runtimeReady": false
+        },
+        {
+          "effectiveLevel": 4,
+          "controlId": 10101003,
+          "bindings": [
+            {
+              "sourceKey": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_101010091.asset|0",
+              "elementId": 101010091,
+              "skillId": 10101003,
+              "level": 4,
+              "formulaIds": [
+                1,
+                2,
+                201
+              ],
+              "formulaParameters": [
+                1040,
+                800,
+                0,
+                0,
+                0,
+                0,
+                10000,
+                10000,
+                1,
+                0,
+                0,
+                0,
+                108001156,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                1,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "overrideRows": [
+                {
+                  "id": 8668,
+                  "elementId": 101010091,
+                  "skillId": 10101003,
+                  "level": 4,
+                  "valueParam": "1#1040|7#10000",
+                  "overrideDuration": 0
+                }
+              ],
+              "runtimeReady": false,
+              "projectileOrigins": [
+                {
+                  "bulletId": 101010003,
+                  "branchIndex": 0,
+                  "actionOrdinal": 0,
+                  "conditions": [
+                    {
+                      "eulerOffset": {
+                        "x": 0.0,
+                        "y": 0.0,
+                        "z": 0.0
+                      },
+                      "offset": {
+                        "x": 0.0,
+                        "y": 1.5,
+                        "z": 50.0
+                      },
+                      "customVariables": [],
+                      "rotationInfos": [],
+                      "conditionType": {
+                        "enumType": "EBulletConditionType",
+                        "rawValue": 12
+                      },
+                      "targetDirType": {
+                        "enumType": "BulletConditionObject.ETargetDirType",
+                        "rawValue": 0
+                      },
+                      "campType": {
+                        "enumType": "ETargetType",
+                        "rawValue": 1
+                      },
+                      "moveValueType": {
+                        "enumType": "BulletConditionObject.EValueConditionType",
+                        "rawValue": 0
+                      },
+                      "heightDistanceType": {
+                        "enumType": "BulletConditionObject.EValueConditionType",
+                        "rawValue": 0
+                      },
+                      "targePosDistanceType": {
+                        "enumType": "BulletConditionObject.EValueConditionType",
+                        "rawValue": 0
+                      },
+                      "loopType": {
+                        "enumType": "BulletConditionObject.LoopType",
+                        "rawValue": 0
+                      },
+                      "loopCount": 0,
+                      "totalTime": 0,
+                      "loopInterval": 0,
+                      "delayTime": 0,
+                      "skillBoardType": 0,
+                      "eCollisionLayer": 0,
+                      "injectCount": 0,
+                      "elementId": 0,
+                      "collisionLayerCount": 0,
+                      "lifeTime": 0,
+                      "targetPosDistance": 2.0,
+                      "radius": 0.0,
+                      "intervalTime": 0.0,
+                      "heightDistance": 2.0,
+                      "rayCastDistance": 0.0,
+                      "moveDistance": 0.0,
+                      "collisionEntityType": 15,
+                      "collisionEntityTypeCount": 0,
+                      "sumInjectCount": false,
+                      "useHeightCheck": false,
+                      "realTarget": false
+                    }
+                  ],
+                  "conditionMode": 0,
+                  "delay": 0,
+                  "maxCount": -1
+                }
+              ],
+              "sourceFields": {
+                "damageType": {
+                  "enumType": "EDamageType",
+                  "rawValue": 1
+                },
+                "damageElementalType": {
+                  "enumType": "EDamageElementalType",
+                  "rawValue": 2
+                },
+                "recoverSP": 1599,
+                "petRecoverSP": 6100,
+                "recoverInterval": 79,
+                "weakBreakDamageRate": 154,
+                "snapshot": false,
+                "ignoreDamageEvent": false,
+                "minimunHpValue": 0.0,
+                "useOneBreak": false,
+                "affectedEntityTypeData": "-21693202435"
+              },
+              "unresolvedSourceFields": [
+                {
+                  "field": "affectedEntityType",
+                  "type": "EEntityTypeFilter",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "elementNameVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "describeVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "elementIndexVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "groupGuidVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "customVector3s",
+                  "type": "ConfigArray<MyVector3>",
+                  "code": "array-element-type-unresolved"
+                }
+              ]
+            }
+          ],
+          "runtimeReady": false
+        },
+        {
+          "effectiveLevel": 5,
+          "controlId": 10101003,
+          "bindings": [
+            {
+              "sourceKey": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_101010091.asset|0",
+              "elementId": 101010091,
+              "skillId": 10101003,
+              "level": 5,
+              "formulaIds": [
+                1,
+                2,
+                201
+              ],
+              "formulaParameters": [
+                1120,
+                800,
+                0,
+                0,
+                0,
+                0,
+                10000,
+                10000,
+                1,
+                0,
+                0,
+                0,
+                108001156,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                1,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "overrideRows": [
+                {
+                  "id": 8669,
+                  "elementId": 101010091,
+                  "skillId": 10101003,
+                  "level": 5,
+                  "valueParam": "1#1120|7#10000",
+                  "overrideDuration": 0
+                }
+              ],
+              "runtimeReady": false,
+              "projectileOrigins": [
+                {
+                  "bulletId": 101010003,
+                  "branchIndex": 0,
+                  "actionOrdinal": 0,
+                  "conditions": [
+                    {
+                      "eulerOffset": {
+                        "x": 0.0,
+                        "y": 0.0,
+                        "z": 0.0
+                      },
+                      "offset": {
+                        "x": 0.0,
+                        "y": 1.5,
+                        "z": 50.0
+                      },
+                      "customVariables": [],
+                      "rotationInfos": [],
+                      "conditionType": {
+                        "enumType": "EBulletConditionType",
+                        "rawValue": 12
+                      },
+                      "targetDirType": {
+                        "enumType": "BulletConditionObject.ETargetDirType",
+                        "rawValue": 0
+                      },
+                      "campType": {
+                        "enumType": "ETargetType",
+                        "rawValue": 1
+                      },
+                      "moveValueType": {
+                        "enumType": "BulletConditionObject.EValueConditionType",
+                        "rawValue": 0
+                      },
+                      "heightDistanceType": {
+                        "enumType": "BulletConditionObject.EValueConditionType",
+                        "rawValue": 0
+                      },
+                      "targePosDistanceType": {
+                        "enumType": "BulletConditionObject.EValueConditionType",
+                        "rawValue": 0
+                      },
+                      "loopType": {
+                        "enumType": "BulletConditionObject.LoopType",
+                        "rawValue": 0
+                      },
+                      "loopCount": 0,
+                      "totalTime": 0,
+                      "loopInterval": 0,
+                      "delayTime": 0,
+                      "skillBoardType": 0,
+                      "eCollisionLayer": 0,
+                      "injectCount": 0,
+                      "elementId": 0,
+                      "collisionLayerCount": 0,
+                      "lifeTime": 0,
+                      "targetPosDistance": 2.0,
+                      "radius": 0.0,
+                      "intervalTime": 0.0,
+                      "heightDistance": 2.0,
+                      "rayCastDistance": 0.0,
+                      "moveDistance": 0.0,
+                      "collisionEntityType": 15,
+                      "collisionEntityTypeCount": 0,
+                      "sumInjectCount": false,
+                      "useHeightCheck": false,
+                      "realTarget": false
+                    }
+                  ],
+                  "conditionMode": 0,
+                  "delay": 0,
+                  "maxCount": -1
+                }
+              ],
+              "sourceFields": {
+                "damageType": {
+                  "enumType": "EDamageType",
+                  "rawValue": 1
+                },
+                "damageElementalType": {
+                  "enumType": "EDamageElementalType",
+                  "rawValue": 2
+                },
+                "recoverSP": 1599,
+                "petRecoverSP": 6100,
+                "recoverInterval": 79,
+                "weakBreakDamageRate": 154,
+                "snapshot": false,
+                "ignoreDamageEvent": false,
+                "minimunHpValue": 0.0,
+                "useOneBreak": false,
+                "affectedEntityTypeData": "-21693202435"
+              },
+              "unresolvedSourceFields": [
+                {
+                  "field": "affectedEntityType",
+                  "type": "EEntityTypeFilter",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "elementNameVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "describeVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "elementIndexVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "groupGuidVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "customVector3s",
+                  "type": "ConfigArray<MyVector3>",
+                  "code": "array-element-type-unresolved"
+                }
+              ]
+            }
+          ],
+          "runtimeReady": false
+        },
+        {
+          "effectiveLevel": 6,
+          "controlId": 10101003,
+          "bindings": [
+            {
+              "sourceKey": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_101010091.asset|0",
+              "elementId": 101010091,
+              "skillId": 10101003,
+              "level": 6,
+              "formulaIds": [
+                1,
+                2,
+                201
+              ],
+              "formulaParameters": [
+                1200,
+                800,
+                0,
+                0,
+                0,
+                0,
+                10000,
+                10000,
+                1,
+                0,
+                0,
+                0,
+                108001156,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                1,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "overrideRows": [
+                {
+                  "id": 8670,
+                  "elementId": 101010091,
+                  "skillId": 10101003,
+                  "level": 6,
+                  "valueParam": "1#1200|7#10000",
+                  "overrideDuration": 0
+                }
+              ],
+              "runtimeReady": false,
+              "projectileOrigins": [
+                {
+                  "bulletId": 101010003,
+                  "branchIndex": 0,
+                  "actionOrdinal": 0,
+                  "conditions": [
+                    {
+                      "eulerOffset": {
+                        "x": 0.0,
+                        "y": 0.0,
+                        "z": 0.0
+                      },
+                      "offset": {
+                        "x": 0.0,
+                        "y": 1.5,
+                        "z": 50.0
+                      },
+                      "customVariables": [],
+                      "rotationInfos": [],
+                      "conditionType": {
+                        "enumType": "EBulletConditionType",
+                        "rawValue": 12
+                      },
+                      "targetDirType": {
+                        "enumType": "BulletConditionObject.ETargetDirType",
+                        "rawValue": 0
+                      },
+                      "campType": {
+                        "enumType": "ETargetType",
+                        "rawValue": 1
+                      },
+                      "moveValueType": {
+                        "enumType": "BulletConditionObject.EValueConditionType",
+                        "rawValue": 0
+                      },
+                      "heightDistanceType": {
+                        "enumType": "BulletConditionObject.EValueConditionType",
+                        "rawValue": 0
+                      },
+                      "targePosDistanceType": {
+                        "enumType": "BulletConditionObject.EValueConditionType",
+                        "rawValue": 0
+                      },
+                      "loopType": {
+                        "enumType": "BulletConditionObject.LoopType",
+                        "rawValue": 0
+                      },
+                      "loopCount": 0,
+                      "totalTime": 0,
+                      "loopInterval": 0,
+                      "delayTime": 0,
+                      "skillBoardType": 0,
+                      "eCollisionLayer": 0,
+                      "injectCount": 0,
+                      "elementId": 0,
+                      "collisionLayerCount": 0,
+                      "lifeTime": 0,
+                      "targetPosDistance": 2.0,
+                      "radius": 0.0,
+                      "intervalTime": 0.0,
+                      "heightDistance": 2.0,
+                      "rayCastDistance": 0.0,
+                      "moveDistance": 0.0,
+                      "collisionEntityType": 15,
+                      "collisionEntityTypeCount": 0,
+                      "sumInjectCount": false,
+                      "useHeightCheck": false,
+                      "realTarget": false
+                    }
+                  ],
+                  "conditionMode": 0,
+                  "delay": 0,
+                  "maxCount": -1
+                }
+              ],
+              "sourceFields": {
+                "damageType": {
+                  "enumType": "EDamageType",
+                  "rawValue": 1
+                },
+                "damageElementalType": {
+                  "enumType": "EDamageElementalType",
+                  "rawValue": 2
+                },
+                "recoverSP": 1599,
+                "petRecoverSP": 6100,
+                "recoverInterval": 79,
+                "weakBreakDamageRate": 154,
+                "snapshot": false,
+                "ignoreDamageEvent": false,
+                "minimunHpValue": 0.0,
+                "useOneBreak": false,
+                "affectedEntityTypeData": "-21693202435"
+              },
+              "unresolvedSourceFields": [
+                {
+                  "field": "affectedEntityType",
+                  "type": "EEntityTypeFilter",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "elementNameVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "describeVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "elementIndexVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "groupGuidVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "customVector3s",
+                  "type": "ConfigArray<MyVector3>",
+                  "code": "array-element-type-unresolved"
+                }
+              ]
+            }
+          ],
+          "runtimeReady": false
+        },
+        {
+          "effectiveLevel": 7,
+          "controlId": 10101003,
+          "bindings": [
+            {
+              "sourceKey": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_101010091.asset|0",
+              "elementId": 101010091,
+              "skillId": 10101003,
+              "level": 7,
+              "formulaIds": [
+                1,
+                2,
+                201
+              ],
+              "formulaParameters": [
+                1280,
+                800,
+                0,
+                0,
+                0,
+                0,
+                10000,
+                10000,
+                1,
+                0,
+                0,
+                0,
+                108001156,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                1,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "overrideRows": [
+                {
+                  "id": 8671,
+                  "elementId": 101010091,
+                  "skillId": 10101003,
+                  "level": 7,
+                  "valueParam": "1#1280|7#10000",
+                  "overrideDuration": 0
+                }
+              ],
+              "runtimeReady": false,
+              "projectileOrigins": [
+                {
+                  "bulletId": 101010003,
+                  "branchIndex": 0,
+                  "actionOrdinal": 0,
+                  "conditions": [
+                    {
+                      "eulerOffset": {
+                        "x": 0.0,
+                        "y": 0.0,
+                        "z": 0.0
+                      },
+                      "offset": {
+                        "x": 0.0,
+                        "y": 1.5,
+                        "z": 50.0
+                      },
+                      "customVariables": [],
+                      "rotationInfos": [],
+                      "conditionType": {
+                        "enumType": "EBulletConditionType",
+                        "rawValue": 12
+                      },
+                      "targetDirType": {
+                        "enumType": "BulletConditionObject.ETargetDirType",
+                        "rawValue": 0
+                      },
+                      "campType": {
+                        "enumType": "ETargetType",
+                        "rawValue": 1
+                      },
+                      "moveValueType": {
+                        "enumType": "BulletConditionObject.EValueConditionType",
+                        "rawValue": 0
+                      },
+                      "heightDistanceType": {
+                        "enumType": "BulletConditionObject.EValueConditionType",
+                        "rawValue": 0
+                      },
+                      "targePosDistanceType": {
+                        "enumType": "BulletConditionObject.EValueConditionType",
+                        "rawValue": 0
+                      },
+                      "loopType": {
+                        "enumType": "BulletConditionObject.LoopType",
+                        "rawValue": 0
+                      },
+                      "loopCount": 0,
+                      "totalTime": 0,
+                      "loopInterval": 0,
+                      "delayTime": 0,
+                      "skillBoardType": 0,
+                      "eCollisionLayer": 0,
+                      "injectCount": 0,
+                      "elementId": 0,
+                      "collisionLayerCount": 0,
+                      "lifeTime": 0,
+                      "targetPosDistance": 2.0,
+                      "radius": 0.0,
+                      "intervalTime": 0.0,
+                      "heightDistance": 2.0,
+                      "rayCastDistance": 0.0,
+                      "moveDistance": 0.0,
+                      "collisionEntityType": 15,
+                      "collisionEntityTypeCount": 0,
+                      "sumInjectCount": false,
+                      "useHeightCheck": false,
+                      "realTarget": false
+                    }
+                  ],
+                  "conditionMode": 0,
+                  "delay": 0,
+                  "maxCount": -1
+                }
+              ],
+              "sourceFields": {
+                "damageType": {
+                  "enumType": "EDamageType",
+                  "rawValue": 1
+                },
+                "damageElementalType": {
+                  "enumType": "EDamageElementalType",
+                  "rawValue": 2
+                },
+                "recoverSP": 1599,
+                "petRecoverSP": 6100,
+                "recoverInterval": 79,
+                "weakBreakDamageRate": 154,
+                "snapshot": false,
+                "ignoreDamageEvent": false,
+                "minimunHpValue": 0.0,
+                "useOneBreak": false,
+                "affectedEntityTypeData": "-21693202435"
+              },
+              "unresolvedSourceFields": [
+                {
+                  "field": "affectedEntityType",
+                  "type": "EEntityTypeFilter",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "elementNameVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "describeVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "elementIndexVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "groupGuidVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "customVector3s",
+                  "type": "ConfigArray<MyVector3>",
+                  "code": "array-element-type-unresolved"
+                }
+              ]
+            }
+          ],
+          "runtimeReady": false
+        },
+        {
+          "effectiveLevel": 8,
+          "controlId": 10101003,
+          "bindings": [
+            {
+              "sourceKey": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_101010091.asset|0",
+              "elementId": 101010091,
+              "skillId": 10101003,
+              "level": 8,
+              "formulaIds": [
+                1,
+                2,
+                201
+              ],
+              "formulaParameters": [
+                1360,
+                800,
+                0,
+                0,
+                0,
+                0,
+                10000,
+                10000,
+                1,
+                0,
+                0,
+                0,
+                108001156,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                1,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "overrideRows": [
+                {
+                  "id": 8672,
+                  "elementId": 101010091,
+                  "skillId": 10101003,
+                  "level": 8,
+                  "valueParam": "1#1360|7#10000",
+                  "overrideDuration": 0
+                }
+              ],
+              "runtimeReady": false,
+              "projectileOrigins": [
+                {
+                  "bulletId": 101010003,
+                  "branchIndex": 0,
+                  "actionOrdinal": 0,
+                  "conditions": [
+                    {
+                      "eulerOffset": {
+                        "x": 0.0,
+                        "y": 0.0,
+                        "z": 0.0
+                      },
+                      "offset": {
+                        "x": 0.0,
+                        "y": 1.5,
+                        "z": 50.0
+                      },
+                      "customVariables": [],
+                      "rotationInfos": [],
+                      "conditionType": {
+                        "enumType": "EBulletConditionType",
+                        "rawValue": 12
+                      },
+                      "targetDirType": {
+                        "enumType": "BulletConditionObject.ETargetDirType",
+                        "rawValue": 0
+                      },
+                      "campType": {
+                        "enumType": "ETargetType",
+                        "rawValue": 1
+                      },
+                      "moveValueType": {
+                        "enumType": "BulletConditionObject.EValueConditionType",
+                        "rawValue": 0
+                      },
+                      "heightDistanceType": {
+                        "enumType": "BulletConditionObject.EValueConditionType",
+                        "rawValue": 0
+                      },
+                      "targePosDistanceType": {
+                        "enumType": "BulletConditionObject.EValueConditionType",
+                        "rawValue": 0
+                      },
+                      "loopType": {
+                        "enumType": "BulletConditionObject.LoopType",
+                        "rawValue": 0
+                      },
+                      "loopCount": 0,
+                      "totalTime": 0,
+                      "loopInterval": 0,
+                      "delayTime": 0,
+                      "skillBoardType": 0,
+                      "eCollisionLayer": 0,
+                      "injectCount": 0,
+                      "elementId": 0,
+                      "collisionLayerCount": 0,
+                      "lifeTime": 0,
+                      "targetPosDistance": 2.0,
+                      "radius": 0.0,
+                      "intervalTime": 0.0,
+                      "heightDistance": 2.0,
+                      "rayCastDistance": 0.0,
+                      "moveDistance": 0.0,
+                      "collisionEntityType": 15,
+                      "collisionEntityTypeCount": 0,
+                      "sumInjectCount": false,
+                      "useHeightCheck": false,
+                      "realTarget": false
+                    }
+                  ],
+                  "conditionMode": 0,
+                  "delay": 0,
+                  "maxCount": -1
+                }
+              ],
+              "sourceFields": {
+                "damageType": {
+                  "enumType": "EDamageType",
+                  "rawValue": 1
+                },
+                "damageElementalType": {
+                  "enumType": "EDamageElementalType",
+                  "rawValue": 2
+                },
+                "recoverSP": 1599,
+                "petRecoverSP": 6100,
+                "recoverInterval": 79,
+                "weakBreakDamageRate": 154,
+                "snapshot": false,
+                "ignoreDamageEvent": false,
+                "minimunHpValue": 0.0,
+                "useOneBreak": false,
+                "affectedEntityTypeData": "-21693202435"
+              },
+              "unresolvedSourceFields": [
+                {
+                  "field": "affectedEntityType",
+                  "type": "EEntityTypeFilter",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "elementNameVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "describeVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "elementIndexVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "groupGuidVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "customVector3s",
+                  "type": "ConfigArray<MyVector3>",
+                  "code": "array-element-type-unresolved"
+                }
+              ]
+            }
+          ],
+          "runtimeReady": false
+        },
+        {
+          "effectiveLevel": 9,
+          "controlId": 10101003,
+          "bindings": [
+            {
+              "sourceKey": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_101010091.asset|0",
+              "elementId": 101010091,
+              "skillId": 10101003,
+              "level": 9,
+              "formulaIds": [
+                1,
+                2,
+                201
+              ],
+              "formulaParameters": [
+                1440,
+                800,
+                0,
+                0,
+                0,
+                0,
+                10000,
+                10000,
+                1,
+                0,
+                0,
+                0,
+                108001156,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                1,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "overrideRows": [
+                {
+                  "id": 8673,
+                  "elementId": 101010091,
+                  "skillId": 10101003,
+                  "level": 9,
+                  "valueParam": "1#1440|7#10000",
+                  "overrideDuration": 0
+                }
+              ],
+              "runtimeReady": false,
+              "projectileOrigins": [
+                {
+                  "bulletId": 101010003,
+                  "branchIndex": 0,
+                  "actionOrdinal": 0,
+                  "conditions": [
+                    {
+                      "eulerOffset": {
+                        "x": 0.0,
+                        "y": 0.0,
+                        "z": 0.0
+                      },
+                      "offset": {
+                        "x": 0.0,
+                        "y": 1.5,
+                        "z": 50.0
+                      },
+                      "customVariables": [],
+                      "rotationInfos": [],
+                      "conditionType": {
+                        "enumType": "EBulletConditionType",
+                        "rawValue": 12
+                      },
+                      "targetDirType": {
+                        "enumType": "BulletConditionObject.ETargetDirType",
+                        "rawValue": 0
+                      },
+                      "campType": {
+                        "enumType": "ETargetType",
+                        "rawValue": 1
+                      },
+                      "moveValueType": {
+                        "enumType": "BulletConditionObject.EValueConditionType",
+                        "rawValue": 0
+                      },
+                      "heightDistanceType": {
+                        "enumType": "BulletConditionObject.EValueConditionType",
+                        "rawValue": 0
+                      },
+                      "targePosDistanceType": {
+                        "enumType": "BulletConditionObject.EValueConditionType",
+                        "rawValue": 0
+                      },
+                      "loopType": {
+                        "enumType": "BulletConditionObject.LoopType",
+                        "rawValue": 0
+                      },
+                      "loopCount": 0,
+                      "totalTime": 0,
+                      "loopInterval": 0,
+                      "delayTime": 0,
+                      "skillBoardType": 0,
+                      "eCollisionLayer": 0,
+                      "injectCount": 0,
+                      "elementId": 0,
+                      "collisionLayerCount": 0,
+                      "lifeTime": 0,
+                      "targetPosDistance": 2.0,
+                      "radius": 0.0,
+                      "intervalTime": 0.0,
+                      "heightDistance": 2.0,
+                      "rayCastDistance": 0.0,
+                      "moveDistance": 0.0,
+                      "collisionEntityType": 15,
+                      "collisionEntityTypeCount": 0,
+                      "sumInjectCount": false,
+                      "useHeightCheck": false,
+                      "realTarget": false
+                    }
+                  ],
+                  "conditionMode": 0,
+                  "delay": 0,
+                  "maxCount": -1
+                }
+              ],
+              "sourceFields": {
+                "damageType": {
+                  "enumType": "EDamageType",
+                  "rawValue": 1
+                },
+                "damageElementalType": {
+                  "enumType": "EDamageElementalType",
+                  "rawValue": 2
+                },
+                "recoverSP": 1599,
+                "petRecoverSP": 6100,
+                "recoverInterval": 79,
+                "weakBreakDamageRate": 154,
+                "snapshot": false,
+                "ignoreDamageEvent": false,
+                "minimunHpValue": 0.0,
+                "useOneBreak": false,
+                "affectedEntityTypeData": "-21693202435"
+              },
+              "unresolvedSourceFields": [
+                {
+                  "field": "affectedEntityType",
+                  "type": "EEntityTypeFilter",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "elementNameVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "describeVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "elementIndexVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "groupGuidVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "customVector3s",
+                  "type": "ConfigArray<MyVector3>",
+                  "code": "array-element-type-unresolved"
+                }
+              ]
+            }
+          ],
+          "runtimeReady": false
+        },
+        {
+          "effectiveLevel": 10,
+          "controlId": 10101003,
+          "bindings": [
+            {
+              "sourceKey": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_101010091.asset|0",
+              "elementId": 101010091,
+              "skillId": 10101003,
+              "level": 10,
+              "formulaIds": [
+                1,
+                2,
+                201
+              ],
+              "formulaParameters": [
+                1520,
+                800,
+                0,
+                0,
+                0,
+                0,
+                10000,
+                10000,
+                1,
+                0,
+                0,
+                0,
+                108001156,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                1,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "overrideRows": [
+                {
+                  "id": 8674,
+                  "elementId": 101010091,
+                  "skillId": 10101003,
+                  "level": 10,
+                  "valueParam": "1#1520|7#10000",
+                  "overrideDuration": 0
+                }
+              ],
+              "runtimeReady": false,
+              "projectileOrigins": [
+                {
+                  "bulletId": 101010003,
+                  "branchIndex": 0,
+                  "actionOrdinal": 0,
+                  "conditions": [
+                    {
+                      "eulerOffset": {
+                        "x": 0.0,
+                        "y": 0.0,
+                        "z": 0.0
+                      },
+                      "offset": {
+                        "x": 0.0,
+                        "y": 1.5,
+                        "z": 50.0
+                      },
+                      "customVariables": [],
+                      "rotationInfos": [],
+                      "conditionType": {
+                        "enumType": "EBulletConditionType",
+                        "rawValue": 12
+                      },
+                      "targetDirType": {
+                        "enumType": "BulletConditionObject.ETargetDirType",
+                        "rawValue": 0
+                      },
+                      "campType": {
+                        "enumType": "ETargetType",
+                        "rawValue": 1
+                      },
+                      "moveValueType": {
+                        "enumType": "BulletConditionObject.EValueConditionType",
+                        "rawValue": 0
+                      },
+                      "heightDistanceType": {
+                        "enumType": "BulletConditionObject.EValueConditionType",
+                        "rawValue": 0
+                      },
+                      "targePosDistanceType": {
+                        "enumType": "BulletConditionObject.EValueConditionType",
+                        "rawValue": 0
+                      },
+                      "loopType": {
+                        "enumType": "BulletConditionObject.LoopType",
+                        "rawValue": 0
+                      },
+                      "loopCount": 0,
+                      "totalTime": 0,
+                      "loopInterval": 0,
+                      "delayTime": 0,
+                      "skillBoardType": 0,
+                      "eCollisionLayer": 0,
+                      "injectCount": 0,
+                      "elementId": 0,
+                      "collisionLayerCount": 0,
+                      "lifeTime": 0,
+                      "targetPosDistance": 2.0,
+                      "radius": 0.0,
+                      "intervalTime": 0.0,
+                      "heightDistance": 2.0,
+                      "rayCastDistance": 0.0,
+                      "moveDistance": 0.0,
+                      "collisionEntityType": 15,
+                      "collisionEntityTypeCount": 0,
+                      "sumInjectCount": false,
+                      "useHeightCheck": false,
+                      "realTarget": false
+                    }
+                  ],
+                  "conditionMode": 0,
+                  "delay": 0,
+                  "maxCount": -1
+                }
+              ],
+              "sourceFields": {
+                "damageType": {
+                  "enumType": "EDamageType",
+                  "rawValue": 1
+                },
+                "damageElementalType": {
+                  "enumType": "EDamageElementalType",
+                  "rawValue": 2
+                },
+                "recoverSP": 1599,
+                "petRecoverSP": 6100,
+                "recoverInterval": 79,
+                "weakBreakDamageRate": 154,
+                "snapshot": false,
+                "ignoreDamageEvent": false,
+                "minimunHpValue": 0.0,
+                "useOneBreak": false,
+                "affectedEntityTypeData": "-21693202435"
+              },
+              "unresolvedSourceFields": [
+                {
+                  "field": "affectedEntityType",
+                  "type": "EEntityTypeFilter",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "elementNameVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "describeVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "elementIndexVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "groupGuidVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "customVector3s",
+                  "type": "ConfigArray<MyVector3>",
+                  "code": "array-element-type-unresolved"
+                }
+              ]
+            }
+          ],
+          "runtimeReady": false
+        },
+        {
+          "effectiveLevel": 11,
+          "controlId": 10101003,
+          "bindings": [
+            {
+              "sourceKey": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_101010091.asset|0",
+              "elementId": 101010091,
+              "skillId": 10101003,
+              "level": 11,
+              "formulaIds": [
+                1,
+                2,
+                201
+              ],
+              "formulaParameters": [
+                1600,
+                800,
+                0,
+                0,
+                0,
+                0,
+                10000,
+                10000,
+                1,
+                0,
+                0,
+                0,
+                108001156,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                1,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "overrideRows": [
+                {
+                  "id": 8675,
+                  "elementId": 101010091,
+                  "skillId": 10101003,
+                  "level": 11,
+                  "valueParam": "1#1600|7#10000",
+                  "overrideDuration": 0
+                }
+              ],
+              "runtimeReady": false,
+              "projectileOrigins": [
+                {
+                  "bulletId": 101010003,
+                  "branchIndex": 0,
+                  "actionOrdinal": 0,
+                  "conditions": [
+                    {
+                      "eulerOffset": {
+                        "x": 0.0,
+                        "y": 0.0,
+                        "z": 0.0
+                      },
+                      "offset": {
+                        "x": 0.0,
+                        "y": 1.5,
+                        "z": 50.0
+                      },
+                      "customVariables": [],
+                      "rotationInfos": [],
+                      "conditionType": {
+                        "enumType": "EBulletConditionType",
+                        "rawValue": 12
+                      },
+                      "targetDirType": {
+                        "enumType": "BulletConditionObject.ETargetDirType",
+                        "rawValue": 0
+                      },
+                      "campType": {
+                        "enumType": "ETargetType",
+                        "rawValue": 1
+                      },
+                      "moveValueType": {
+                        "enumType": "BulletConditionObject.EValueConditionType",
+                        "rawValue": 0
+                      },
+                      "heightDistanceType": {
+                        "enumType": "BulletConditionObject.EValueConditionType",
+                        "rawValue": 0
+                      },
+                      "targePosDistanceType": {
+                        "enumType": "BulletConditionObject.EValueConditionType",
+                        "rawValue": 0
+                      },
+                      "loopType": {
+                        "enumType": "BulletConditionObject.LoopType",
+                        "rawValue": 0
+                      },
+                      "loopCount": 0,
+                      "totalTime": 0,
+                      "loopInterval": 0,
+                      "delayTime": 0,
+                      "skillBoardType": 0,
+                      "eCollisionLayer": 0,
+                      "injectCount": 0,
+                      "elementId": 0,
+                      "collisionLayerCount": 0,
+                      "lifeTime": 0,
+                      "targetPosDistance": 2.0,
+                      "radius": 0.0,
+                      "intervalTime": 0.0,
+                      "heightDistance": 2.0,
+                      "rayCastDistance": 0.0,
+                      "moveDistance": 0.0,
+                      "collisionEntityType": 15,
+                      "collisionEntityTypeCount": 0,
+                      "sumInjectCount": false,
+                      "useHeightCheck": false,
+                      "realTarget": false
+                    }
+                  ],
+                  "conditionMode": 0,
+                  "delay": 0,
+                  "maxCount": -1
+                }
+              ],
+              "sourceFields": {
+                "damageType": {
+                  "enumType": "EDamageType",
+                  "rawValue": 1
+                },
+                "damageElementalType": {
+                  "enumType": "EDamageElementalType",
+                  "rawValue": 2
+                },
+                "recoverSP": 1599,
+                "petRecoverSP": 6100,
+                "recoverInterval": 79,
+                "weakBreakDamageRate": 154,
+                "snapshot": false,
+                "ignoreDamageEvent": false,
+                "minimunHpValue": 0.0,
+                "useOneBreak": false,
+                "affectedEntityTypeData": "-21693202435"
+              },
+              "unresolvedSourceFields": [
+                {
+                  "field": "affectedEntityType",
+                  "type": "EEntityTypeFilter",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "elementNameVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "describeVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "elementIndexVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "groupGuidVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "customVector3s",
+                  "type": "ConfigArray<MyVector3>",
+                  "code": "array-element-type-unresolved"
+                }
+              ]
+            }
+          ],
+          "runtimeReady": false
+        },
+        {
+          "effectiveLevel": 12,
+          "controlId": 10101003,
+          "bindings": [
+            {
+              "sourceKey": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_101010091.asset|0",
+              "elementId": 101010091,
+              "skillId": 10101003,
+              "level": 12,
+              "formulaIds": [
+                1,
+                2,
+                201
+              ],
+              "formulaParameters": [
+                1680,
+                800,
+                0,
+                0,
+                0,
+                0,
+                10000,
+                10000,
+                1,
+                0,
+                0,
+                0,
+                108001156,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                1,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "overrideRows": [
+                {
+                  "id": 8676,
+                  "elementId": 101010091,
+                  "skillId": 10101003,
+                  "level": 12,
+                  "valueParam": "1#1680|7#10000",
+                  "overrideDuration": 0
+                }
+              ],
+              "runtimeReady": false,
+              "projectileOrigins": [
+                {
+                  "bulletId": 101010003,
+                  "branchIndex": 0,
+                  "actionOrdinal": 0,
+                  "conditions": [
+                    {
+                      "eulerOffset": {
+                        "x": 0.0,
+                        "y": 0.0,
+                        "z": 0.0
+                      },
+                      "offset": {
+                        "x": 0.0,
+                        "y": 1.5,
+                        "z": 50.0
+                      },
+                      "customVariables": [],
+                      "rotationInfos": [],
+                      "conditionType": {
+                        "enumType": "EBulletConditionType",
+                        "rawValue": 12
+                      },
+                      "targetDirType": {
+                        "enumType": "BulletConditionObject.ETargetDirType",
+                        "rawValue": 0
+                      },
+                      "campType": {
+                        "enumType": "ETargetType",
+                        "rawValue": 1
+                      },
+                      "moveValueType": {
+                        "enumType": "BulletConditionObject.EValueConditionType",
+                        "rawValue": 0
+                      },
+                      "heightDistanceType": {
+                        "enumType": "BulletConditionObject.EValueConditionType",
+                        "rawValue": 0
+                      },
+                      "targePosDistanceType": {
+                        "enumType": "BulletConditionObject.EValueConditionType",
+                        "rawValue": 0
+                      },
+                      "loopType": {
+                        "enumType": "BulletConditionObject.LoopType",
+                        "rawValue": 0
+                      },
+                      "loopCount": 0,
+                      "totalTime": 0,
+                      "loopInterval": 0,
+                      "delayTime": 0,
+                      "skillBoardType": 0,
+                      "eCollisionLayer": 0,
+                      "injectCount": 0,
+                      "elementId": 0,
+                      "collisionLayerCount": 0,
+                      "lifeTime": 0,
+                      "targetPosDistance": 2.0,
+                      "radius": 0.0,
+                      "intervalTime": 0.0,
+                      "heightDistance": 2.0,
+                      "rayCastDistance": 0.0,
+                      "moveDistance": 0.0,
+                      "collisionEntityType": 15,
+                      "collisionEntityTypeCount": 0,
+                      "sumInjectCount": false,
+                      "useHeightCheck": false,
+                      "realTarget": false
+                    }
+                  ],
+                  "conditionMode": 0,
+                  "delay": 0,
+                  "maxCount": -1
+                }
+              ],
+              "sourceFields": {
+                "damageType": {
+                  "enumType": "EDamageType",
+                  "rawValue": 1
+                },
+                "damageElementalType": {
+                  "enumType": "EDamageElementalType",
+                  "rawValue": 2
+                },
+                "recoverSP": 1599,
+                "petRecoverSP": 6100,
+                "recoverInterval": 79,
+                "weakBreakDamageRate": 154,
+                "snapshot": false,
+                "ignoreDamageEvent": false,
+                "minimunHpValue": 0.0,
+                "useOneBreak": false,
+                "affectedEntityTypeData": "-21693202435"
+              },
+              "unresolvedSourceFields": [
+                {
+                  "field": "affectedEntityType",
+                  "type": "EEntityTypeFilter",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "elementNameVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "describeVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "elementIndexVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "groupGuidVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "customVector3s",
+                  "type": "ConfigArray<MyVector3>",
+                  "code": "array-element-type-unresolved"
+                }
+              ]
+            }
+          ],
+          "runtimeReady": false
+        }
+      ]
+    }
+  ]
+}

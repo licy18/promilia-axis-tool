@@ -1,0 +1,133 @@
+{
+  "id": "client-intake-joint-coverage",
+  "name": "联携诊断：显式低韧性、启用击破、既有二测联携条件假设",
+  "fps": 60,
+  "durationFrames": 7200,
+  "team": [
+    {
+      "slotId": "slot-1",
+      "characterId": 101007,
+      "level": 1,
+      "initialSp": 100,
+      "loadout": {
+        "kiboId": 500001
+      },
+      "cultivation": {}
+    },
+    {
+      "slotId": "slot-2",
+      "characterId": 101010,
+      "level": 1,
+      "initialSp": 100,
+      "loadout": {
+        "kiboId": 500002
+      },
+      "cultivation": {}
+    },
+    {
+      "slotId": "slot-3",
+      "characterId": 103002,
+      "level": 1,
+      "initialSp": 100,
+      "loadout": {
+        "kiboId": 500003
+      },
+      "cultivation": {}
+    }
+  ],
+  "initialRuntimeState": {},
+  "enemy": {
+    "enemyId": 300032,
+    "level": 1,
+    "hpMultiplier": 1,
+    "defenseMultiplier": 1,
+    "toughnessMultiplier": 1,
+    "initialToughnessRatio": 0.01,
+    "elementDefenseOverrides": {}
+  },
+  "critical": {
+    "policy": "sampled",
+    "seed": "client-source-coverage-v1"
+  },
+  "projectile": {
+    "targetDistance": 0,
+    "defaultWillHit": true
+  },
+  "target": {
+    "hpMode": "infinite",
+    "toughnessMode": "enabled",
+    "breakMode": "enabled",
+    "deathTruncation": "disabled"
+  },
+  "jointAttackRuntime": {
+    "schemaVersion": 1,
+    "contractName": "AzPrVerifiedJointAttackRuntimeAssumption",
+    "contractId": "m12-joint-attack-runtime-v1",
+    "formalReady": true,
+    "clientParityReady": false,
+    "semantics": {
+      "releaseAuthority": "explicit-player-input-only-not-automatic-release",
+      "foregroundAuthority": "current-controlled-actor-and-current-equipped-live-kibo",
+      "kiboIdentity": "verified-break-skill-list-and-skill-tag-15-pet-joint-strike-skill",
+      "thresholdFormula": "maxWeaknessPoint*WP_BREAK_TOUGH/10000*kibo.WP_BREAK_PERCENT/10000",
+      "thresholdBoundary": "current-weakness-point-strictly-less-than-threshold",
+      "triggerTiming": "first-source-ordered-cursor-where-all-known-conditions-pass",
+      "pairAtomicity": "actor-star-combo-and-equipped-kibo-joint-strike-commit-or-rollback-together",
+      "attachedToughnessAnchor": "first-source-ordered-verified-kibo-joint-strike-landed-hit-derived-from-mapping-and-hit-identity",
+      "jointDamageBreakState": "pair-hp-packets-at-kibo-anchor-frame-settle-before-attached-clear-then-later-packets-read-canonical-state",
+      "attachedToughnessEffect": "after-anchor-frame-pair-hp-packets-clear-current-toughness-once",
+      "breakTransition": "enter-break-once-after-attached-toughness-clear-if-not-already-broken",
+      "subsequentPacketVisibility": "only-source-ordered-packets-after-attached-clear-observe-new-break"
+    },
+    "fallbackPolicy": {
+      "missingCannotBeJointStrike": "assume-no-service-exclusion",
+      "missingControlledEntityGate": "assume-open-after-known-input-and-fsm-gates",
+      "explicitCannotBeJointStrikeTrue": "reject",
+      "explicitControlledEntityGateFalse": "reject",
+      "futureClientConflict": "bump-contract-version-and-recompute-all-affected-hashes-and-scores"
+    },
+    "thresholdInputs": {
+      "enemyWpBreakToughBasisPoints": 10000,
+      "sourceStatus": "verified-current-client-catalog-invariant",
+      "sourceIdentity": "generated/enemies.items[*].property.baseAttributes[key=WP_BREAK_TOUGH]",
+      "sourceInvariant": "all-current-nonmissing-WP_BREAK_TOUGH-values-equal-10000"
+    },
+    "evidence": {
+      "resolutionStatus": "resolved-by-product-assumption",
+      "clientParityStatus": "not-claimed",
+      "sourceLedger": [
+        "PreWeakBreakSystem.OnUpdateDeltaTime@0x13FB720",
+        "PreWeakBreakSystem.UpdatePreBreakThreshold@0x13FCB20",
+        "NewTable/element_formula.rows[id=223].functionOutput",
+        "NewTable/battle_info.rows[attrID=WP_BREAK_TOUGH]",
+        "NewTable/battle_info.rows[attrID=WP_BREAK_PERCENT]",
+        "NewTable/pet.breakSkillList",
+        "verified-control-binding:skillTag=15/PetJointStrikeSkill",
+        "verified-kibo-joint-strike-action-mapping-and-hit-identity"
+      ],
+      "resolvedByProductAssumption": [
+        "controlled-entity-offset-0x40-field-identity",
+        "service-cannot-be-joint-strike-set-runtime-input",
+        "joint-strike-post-cast-effect-chain",
+        "server-authoritative-weakness-point-clear"
+      ],
+      "leavesOpen": [
+        "client-server-parity-for-product-fallback-gates",
+        "client-server-parity-for-kibo-hit-anchored-post-damage-toughness-clear-order"
+      ]
+    },
+    "contractHash": "9fe09a5ab27781f2",
+    "runtimeInputs": {
+      "forceBreak": false,
+      "cannotBeJointStrike": null,
+      "controlledEntityGate": null,
+      "enemyRage": false,
+      "distanceEligible": true,
+      "heightEligible": true,
+      "connectivityEligible": true,
+      "actorConflict": false,
+      "kiboConflict": false
+    },
+    "bindingHash": "daededcff4c88b3b"
+  }
+}

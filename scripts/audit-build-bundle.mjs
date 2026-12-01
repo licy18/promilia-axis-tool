@@ -34,9 +34,11 @@ const warningThresholds = {
 let report = null;
 await build({
   root: repositoryRoot,
+  mode: readStringArgument('--mode', 'production'),
   logLevel: 'warn',
   build: {
-    write: false,
+    write: process.argv.includes('--write'),
+    ...(process.argv.includes('--out-dir') ? { outDir: readStringArgument('--out-dir', 'dist') } : {}),
   },
   plugins: [createBundleAuditPlugin(result => (report = result))],
 });

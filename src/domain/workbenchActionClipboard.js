@@ -1,5 +1,6 @@
 import { WORKBENCH_FRAME_MS, snapMsToFrame } from './timebase';
 import { createWorkbenchActionDraft } from './workbenchProjectFactory';
+import {normalizeCnNormalInputMode} from './actionInputSemantics';
 import {
   createNextWorkbenchActionRelationIdFromUsedIds,
   normalizeWorkbenchActionRelations,
@@ -64,7 +65,8 @@ export function createWorkbenchActionSelectionRange(
 export function createWorkbenchActionClipboard(
   actions = [],
   selectedActionIds = [],
-  actionRelations = []
+  actionRelations = [],
+  { resolveActionDurationMs = resolveDurationMs, minimumDurationMs = WORKBENCH_FRAME_MS } = {}
 ) {
   const selectedActionIdSet = new Set(selectedActionIds);
   const selectedActions = actions.filter(action =>
@@ -79,7 +81,7 @@ export function createWorkbenchActionClipboard(
   );
   const baseEndMs = Math.max(
     ...selectedActions.map(
-      action => normalizeStartMs(action.startMs) + resolveDurationMs(action)
+      action => normalizeStartMs(action.startMs) + Math.max(minimumDurationMs, Number(resolveActionDurationMs(action)) || minimumDurationMs)
     )
   );
   const copiedRelations = normalizeWorkbenchActionRelations(
@@ -97,10 +99,10 @@ export function createWorkbenchActionClipboard(
     sourceActionIds: selectedActions.map(action => action.id),
     baseStartMs,
     baseEndMs,
-    durationMs: Math.max(WORKBENCH_FRAME_MS, baseEndMs - baseStartMs),
+    durationMs: Math.max(minimumDurationMs, baseEndMs - baseStartMs),
     actions: cloneValue(selectedActions),
     relations: cloneValue(copiedRelations),
-    nextPasteStartMs: baseEndMs + WORKBENCH_FRAME_MS,
+    nextPasteStartMs: baseEndMs + minimumDurationMs,
   };
 }
 
@@ -116,6 +118,8 @@ export function pasteWorkbenchActionClipboard(
     pasteGapMs = WORKBENCH_FRAME_MS,
     clampToTimeline = true,
     normalizeSourceAction = action => action,
+    snapTimeMs = snapMsToFrame,
+    minimumDurationMs = WORKBENCH_FRAME_MS,
   } = {}
 ) {
   if (
@@ -129,12 +133,14 @@ export function pasteWorkbenchActionClipboard(
 
   const durationMs = Math.max(0, Number(timelineDurationMs) || 0);
   const clipboardSpanMs = Math.max(
-    WORKBENCH_FRAME_MS,
+    minimumDurationMs,
     Number(clipboard.baseEndMs) - Number(clipboard.baseStartMs) ||
       Number(clipboard.durationMs) ||
-      WORKBENCH_FRAME_MS
+      minimumDurationMs
   );
   const maxPasteStartMs = Math.max(0, durationMs - clipboardSpanMs);
+  const pasteLimitMs = snapTimeMs === snapMsToFrame ? maxPasteStartMs
+    : Math.floor(maxPasteStartMs / minimumDurationMs) * minimumDurationMs;
   const hasExplicitTarget =
     targetStartMs !== null &&
     targetStartMs !== undefined &&
@@ -144,8 +150,8 @@ export function pasteWorkbenchActionClipboard(
     ? Number(targetStartMs)
     : Number(clipboard.nextPasteStartMs);
   const pasteStartMs = clampToTimeline
-    ? clampNumber(snapMsToFrame(requestedPasteStartMs), 0, maxPasteStartMs)
-    : Math.max(0, snapMsToFrame(requestedPasteStartMs));
+    ? clampNumber(snapTimeMs(requestedPasteStartMs), 0, pasteLimitMs)
+    : Math.max(0, snapTimeMs(requestedPasteStartMs));
   const usedActionIds = new Set(existingActions.map(action => action.id));
   const actionIdMap = new Map();
   const pastedActions = clipboard.actions.map(sourceAction => {
@@ -162,6 +168,7 @@ export function pasteWorkbenchActionClipboard(
       id,
       startMs: pasteStartMs + relativeStartMs,
       insertion: null,
+      normalInputMode:normalizeCnNormalInputMode(normalizedSourceAction.normalInputMode,normalizedSourceAction.generationBatch),
       generationBatch: null,
       effectCommands: remapEffectCommands(sourceAction.effectCommands, id),
     });
@@ -180,9 +187,9 @@ export function pasteWorkbenchActionClipboard(
   );
   const pastedActionIds = pastedActions.map(action => action.id);
   const nextPasteStartMs = clampNumber(
-    snapMsToFrame(pasteStartMs + clipboardSpanMs + Number(pasteGapMs || 0)),
+    snapTimeMs(pasteStartMs + clipboardSpanMs + Number(pasteGapMs || 0)),
     0,
-    maxPasteStartMs
+    pasteLimitMs
   );
 
   return {

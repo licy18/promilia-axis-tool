@@ -347,13 +347,19 @@
           </div>
         </details>
       </div>
+      <NativeEquipmentPanel
+        :selections="actor.loadout?.nativeEquipment ?? []"
+        @change="emit('update-actor-config', {characterId: Number(actor.characterId), loadout: {nativeEquipment: $event}})"
+      />
     </details>
   </section>
 </template>
 
 <script setup>
+import {getWorkbenchCharacterPortraitUrl} from '../../data/cnCharacterPortraits';
 import { User } from '@element-plus/icons-vue';
-import { computed } from 'vue';
+import { computed, defineAsyncComponent } from 'vue';
+const NativeEquipmentPanel=defineAsyncComponent(()=>import('./NativeEquipmentPanel.vue'));
 
 const props = defineProps({
   actors: {
@@ -552,6 +558,7 @@ function sourceKindLabel(kind) {
       'soulessence-level': '灵子等级',
       'soulessence-rank': '灵子临阶',
       'equipment-main': '装备主词条',
+      'native-equipment-static': '三测装备静态属性',
       'equipment-sub': '装备副词条',
       'soulessence-effect-skill': '灵子效果',
       'accessory-set-skill': '套装效果',
@@ -620,7 +627,7 @@ function selectedSoulessence(actor) {
 }
 
 function characterIconUrl(characterId) {
-  return `/assets/characters/${Number(characterId)}.png`;
+  return getWorkbenchCharacterPortraitUrl(characterId);
 }
 
 function loadoutIconUrl(icon) {

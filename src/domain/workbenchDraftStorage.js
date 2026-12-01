@@ -35,11 +35,14 @@ import {
   scaleLegacyNormalizedSpValue,
 } from './spUnitContract';
 import { normalizeWorkbenchTimelineDuration } from './workbenchTimelineDuration';
+import { CN_PLANNING_MODE, normalizeCnPlanning, normalizeCnPlanningTeamSlots, normalizeCnPlanningSelection, normalizeCnPlanningActionDrafts } from './cnPlanningDraft';
 
-export const WORKBENCH_DRAFT_SCHEMA_VERSION = 17;
+export const WORKBENCH_DRAFT_SCHEMA_VERSION = 19;
 export const WORKBENCH_DRAFT_STORAGE_KEY =
-  'promilia-axis-tool:workbench-draft:v17';
+  'promilia-axis-tool:workbench-draft:v19';
 export const LEGACY_WORKBENCH_DRAFT_STORAGE_KEYS = Object.freeze([
+  'promilia-axis-tool:workbench-draft:v18',
+  'promilia-axis-tool:workbench-draft:v17',
   'promilia-axis-tool:workbench-draft:v16',
   'promilia-axis-tool:workbench-draft:v15',
   'promilia-axis-tool:workbench-draft:v14',
@@ -281,6 +284,7 @@ export function createWorkbenchScenarioDraftSnapshot({
   configurationSelection,
   mechanicsProfileSelection,
   segmentSplitOptions,
+  cnPlanning,
   actionDrafts,
   actionRelations,
   cycleBoundaries,
@@ -292,11 +296,10 @@ export function createWorkbenchScenarioDraftSnapshot({
   selectedActionId,
 } = {}) {
   const normalizedDurationMs = normalizeWorkbenchTimelineDuration(durationMs);
-  const normalizedTeamSlots = normalizeWorkbenchTeamSlots(teamSlots, selection);
-  const normalizedSelection = normalizeWorkbenchSelection(
-    selection,
-    normalizedTeamSlots
-  );
+  const planning = normalizeCnPlanning(cnPlanning);
+  const isPlanning = planning.mode === CN_PLANNING_MODE;
+  const normalizedTeamSlots = isPlanning ? normalizeCnPlanningTeamSlots(teamSlots, planning) : normalizeWorkbenchTeamSlots(teamSlots, selection);
+  const normalizedSelection = isPlanning ? normalizeCnPlanningSelection(selection, normalizedTeamSlots, planning) : normalizeWorkbenchSelection(selection, normalizedTeamSlots);
   const normalizedActorConfigs = normalizeWorkbenchActorConfigs(
     actorConfigs,
     normalizedSelection,
@@ -305,7 +308,7 @@ export function createWorkbenchScenarioDraftSnapshot({
   const normalizedEnemyConfig = normalizeWorkbenchEnemyConfig(enemyConfig);
   const normalizedSegmentSplitOptions =
     normalizeWorkbenchSegmentSplitOptions(segmentSplitOptions);
-  const normalizedActions = ensureActionDrafts(
+  const normalizedActions = isPlanning ? normalizeCnPlanningActionDrafts(actionDrafts) : ensureActionDrafts(
     actionDrafts,
     normalizedSelection,
     normalizedTeamSlots
@@ -329,6 +332,7 @@ export function createWorkbenchScenarioDraftSnapshot({
       mechanicsProfileSelection
     ),
     segmentSplitOptions: normalizedSegmentSplitOptions,
+    cnPlanning: normalizeCnPlanning(cnPlanning),
     actionDrafts: normalizedActions,
     actionRelations: normalizeWorkbenchActionRelations(
       actionRelations,
@@ -475,7 +479,8 @@ function parseWorkbenchDraftPayload(rawDraft) {
 }
 
 function migrateLegacyWorkbenchSpUnits(payload) {
-  if (Number(payload?.schemaVersion) >= WORKBENCH_DRAFT_SCHEMA_VERSION) {
+  // SP units became absolute in v17; v17 -> v18 must not scale a second time.
+  if (Number(payload?.schemaVersion) >= 17) {
     return payload;
   }
   return migrateLegacySpNode(payload);
@@ -546,9 +551,29 @@ function migrateLegacyRuntimeSpEntry(entry) {
   };
 }
 
+function hasValidPlanningSources(payload) {
+  if (Number(payload?.schemaVersion) < 18) return true;
+  const drafts = [payload, ...(payload?.scenarioWorkspace?.scenarios ?? []).map(scenario => scenario?.draft)];
+  return drafts.every(draft =>
+    (draft?.cnPlanning == null ||
+      draft.cnPlanning.mode === 'legacy-preview' ||
+      draft.cnPlanning.mode === 'cn-current-source-planning') &&
+    (draft?.cnPlanning?.mode !== 'cn-current-source-planning' ||
+    (draft.cnPlanning.source && typeof draft.cnPlanning.source === 'object' &&
+      typeof draft.cnPlanning.source.sourceSnapshotId === 'string' &&
+      typeof draft.cnPlanning.source.dataBuild === 'string' &&
+      typeof draft.cnPlanning.source.mechanicsBuild === 'string' &&
+      typeof draft.cnPlanning.source.rulesetId === 'string' &&
+      draft.cnPlanning.source.packageBuilds &&
+      ['raw_base_package', 'raw_streaming_package', 'raw_nostreaming_package', 'default_package']
+        .every(key => typeof draft.cnPlanning.source.packageBuilds[key] === 'string')))
+  );
+}
+
 function isWorkbenchDraftPayload(payload) {
   return (
     isSupportedWorkbenchDraftSchema(payload?.schemaVersion) &&
+    hasValidPlanningSources(payload) &&
     payload?.game === 'azur-promilia' &&
     payload?.type === WORKBENCH_DRAFT_FILE_TYPE
   );
@@ -557,6 +582,7 @@ function isWorkbenchDraftPayload(payload) {
 function isSupportedWorkbenchProjectPayload(payload) {
   return (
     isSupportedWorkbenchDraftSchema(payload?.schemaVersion) &&
+    hasValidPlanningSources(payload) &&
     payload?.game === 'azur-promilia' &&
     [WORKBENCH_DRAFT_FILE_TYPE, WORKBENCH_PROJECT_FILE_TYPE].includes(
       payload?.type

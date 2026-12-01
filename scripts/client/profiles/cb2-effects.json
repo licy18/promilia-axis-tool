@@ -1,0 +1,9 @@
+{
+  "id": "tc-cb2-effect-parameters-v1",
+  "sourceBuild": "1484109",
+  "ruleset": "legacy-tc-cb2",
+  "baseParameterSource": "functionParams",
+  "parameterOverrideSemantics": "element-skill-level-one-based-replace-including-zero",
+  "scope": "base-parameter-template-only-before-skill-level-overrides",
+  "evidence": "TElementParams.OnEnable clears formulaParams (+0x90); BaseElement.SetFunctionParams reads config.functionParams (+0x88), calls 0x135E3C0 which stores BaseElement.m_functionParams (+0x150), then resolves skill-level parameters. See work/cb3-intake/INPUT_RUNTIME_EVIDENCE.md."
+}

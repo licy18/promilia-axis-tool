@@ -1,0 +1,1201 @@
+import {createCnFeedbackProgramSession} from './cnActionProgramLifecycle';
+import {parseCnNativeAttributePairs} from './cnNativeActorBaseAttributes';
+import {resolveCnPlayerControlAt} from './cnPlayerSwitchState';
+import {settleCnHitSp} from './cnCombatCalculations';
+import {createCnBulletReferenceBinding} from './cnBulletReferenceBinding';
+import {CN_PET_BONE_WORLD_REFERENCE,CN_PET_ROOT_SHOOT_REFERENCE,CN_PET_ANIMATED_SHOOT_REFERENCE} from './cnBulletShootClock';
+import {evaluateCnAnimationCurve,evaluateCnNativeCurve} from './cnNativeCurve';
+import {qFromFloat,qMul,qToNumber} from './verifiedCombatFormulaRuntime';
+import {lerpCnGroundQuaternionForward,normalizeCnBulletVector,signedAngleCnBulletVectors} from './cnBulletSteering';
+import {compareSourceSequencePaths} from '../../domain/actionSourceSequence';
+import historicalFieldSource from '../../data/cnPetFieldSource.json';
+import publicPetPlacement from '../../data/cn3217420PetPlacementReference.json';
+import fixedAreaAnchors from '../../data/generated/cn3217420PetFixedAreaAnchors.json';
+import {CN_PET_JOINT_STRIKE_SLOT} from '../../domain/cnPetPlanning';
+import {resolveCnCommonStackSource} from '../../domain/cnCommonMarks';
+import {createDeterministicCriticalRandomSource} from '../runtime/criticalRandomSource';
+import {bindCnOwnedElementLevelParameters,resolveCnPetElementLevelParameters,supportsCnOwnSpSource} from './cnSpRecovery';
+import {evaluateCnNativeFormula} from './cnNativeFormula';
+import {createCnPetSkillForms} from './cnSkillIndexState';
+
+export const CN_PET_COMMAND_REFERENCE='source-fixed-boss-received-pet-command-reference';
+// Cast-only scope is for source candidates without a validated world pose.
+// The default workbench uses the projectile path only with a ready source.
+export const CN_PET_ORDINARY_CAST_REFERENCE='source-fixed-boss-pet-ordinary-cast-reference';
+export const CN_PET_ORDINARY_PROJECTILE_REFERENCE='source-fixed-boss-pet-ordinary-projectile-reference';
+const projectileSourceReady=source=>source.binding==='normal-companion-signature-blink-and-ordinary'&&
+  source.ordinaryResponseSource?.runtimeReady===true&&source.ordinaryResponseSource.contactPolicy==='source-stationary-point-contact-reference';
+const isBatchPetSource=source=>source.binding==='normal-companion-source-slot-catalogue';
+const supportsPetBanish=element=>{
+  const fields=element?.data.fields,formula=fields?.formulaParams?.fields;
+  return element?.source.type==='ConfigTSpecialElementParams'&&fields.specialElementType?.rawValue===2&&
+    fields.intParam1===1&&fields.intParam2===1&&fields.intParam3===1&&fields.intParam4===0&&fields.snapshot===false&&
+    fields.combineType?.rawValue===3&&fields.executeTargetType?.rawValue===0&&fields.clearType?.rawValue===0&&
+    Number.isSafeInteger(fields.time)&&fields.time>0&&formula?.function_1===1&&formula.formulaParamValues[6]===10000;
+};
+
+function sampleCnPetLaunchMotion({bake,prefix,frame,fps,placement,target,controllingHeroPosition,groundHeight,objects}){
+  const f=Math.fround,axes=['x','y','z'];
+  const animation=prefix.filter(op=>op.behaviorType==='ConfigAnimationBehaviorData');
+  const rotations=prefix.filter(op=>op.behaviorType==='ConfigRotateBehaviorData');
+  const translations=prefix.filter(op=>op.behaviorType==='ConfigTranslateBehaviorV2Data');
+  if(!animation.length||animation[0].startFrame!==0||!placement||!target?.selectable||!Number.isFinite(fps)||fps<=0||bake.rootScale!==1)return null;
+  const usesRootMotion=animation[0].fields.rootmotion;
+  if(typeof usesRootMotion!=='boolean'||animation.some(op=>op.fields.rootmotion!==usesRootMotion))return null;
+  const flatRoot=bake.clips.every(clip=>clip.hasPositionRecord===false||
+    clip.positionCurves.y.keys.every(key=>key.value===0&&key.inTangent===0&&key.outTangent===0));
+  const stationaryEffects=(key,path=[])=>{
+    const object=objects.get(key),fields=object?.data?.fields;
+    if(!fields||path.includes(key))return false;
+    const type=object.source.type;
+    if(type==='ConfigTFxElementParams')return [0,1].includes(fields.fxElementType?.rawValue);
+    if(type==='ConfigTImmuneElementParams')return true;
+    if(type==='ConfigTSwitchSkillIndexElementParams')return true;
+    if(type==='ConfigTTriggerElementParams'){
+      return fields.triggerType?.rawValue===1&&fields.triggerParam1===6&&
+        !fields.zeroEffectList?.length&&!fields.finishEffectList?.length&&
+        (fields.triggerEffectList??[]).every(effect=>{
+          const f=effect.fields,ref=f?.targetElementUID;
+          return f?.effectType?.rawValue===0&&ref?.assetPath&&ref.localId!=null&&!ref.null&&
+            stationaryEffects(`${ref.assetPath}|${ref.localId}`,[...path,key]);
+        });
+    }
+    if(type==='ConfigTChangePropertyElementParams')return fields.attributeID?.rawValue===8&&
+      !fields.changePeopertyConditionArrayDatas?.length;
+    if(type==='ConfigTStackElementParams')return !!resolveCnCommonStackSource(object);
+    if(type!=='ConfigTBuffElementParams')return false;
+    // Holder buffs can start child elements. Keep the actual child scope
+    // in the root-motion proof rather than trusting a display name.
+    const children=Object.values(fields).filter(Array.isArray).flat().filter(ref=>ref?.assetPath&&ref.localId!=null&&!ref.null);
+    return children.every(ref=>stationaryEffects(`${ref.assetPath}|${ref.localId}`,[...path,key]));
+  };
+  const supported=prefix.every(op=>{
+    const fields=op.fields;
+    if(op.behaviorType==='ConfigRotateBehaviorData'){
+      if(!(fields.targetType?.rawValue===0||
+        fields.targetType?.rawValue===1&&axes.every(axis=>Number.isFinite(controllingHeroPosition?.[axis])))||
+        fields.offsetAngle!==0||fields.checkMinDisThreshold!==false||fields.enableIK!==false)return false;
+      if(fields.rotateType?.rawValue===0)return fields.checkOnce===false&&Number.isFinite(fields.maxRotateSpeed)&&fields.maxRotateSpeed>=0;
+      return fields.rotateType?.rawValue===1&&fields.checkOnce===true&&fields.recordFacing===false&&
+        Number.isSafeInteger(fields.frameCount)&&fields.frameCount>0&&fields.curve?.fields?.warpMode?.rawValue===2;
+    }
+    if(op.behaviorType==='ConfigSpecialStateBehaviorData')return !fields.elementList?.length&&
+      (fields.specialStateType?.rawValue===5||fields.specialStateType?.rawValue===1&&fields.battlePropertyType?.rawValue===113||
+        flatRoot&&[3,7].includes(fields.specialStateType?.rawValue)||
+        fields.specialStateType?.rawValue===14&&fields.bindBoneNameVS?.value!==bake.boneName);
+    if(op.behaviorType==='ConfigMoveControlBehaviorData'){
+      // New MoveControl enables input without replacing the skill's root or
+      // facing mode when these three explicit overrides are disabled.
+      return fields.useNewMoveControl===true&&fields.canMove===true&&fields.canRotate===true&&
+        [fields.translationMethod,fields.moveSpeed,fields.rotationAngleSpeed].every(value=>value?.fields?.toggled===false);
+    }
+    if(op.behaviorType==='ConfigTranslateBehaviorV2Data'){
+      const common=flatRoot&&Number.isFinite(groundHeight)&&placement.position.y===groundHeight&&
+        fields.targetAxis?.rawValue===0&&fields.orientationType?.rawValue===0&&fields.accumulatedVelocity===true&&
+        fields.customSpace===false&&fields.m_angleOffset===0&&axes.every(axis=>fields.offsetPosition?.[axis]===0)&&
+        Number.isFinite(fields.spacing)&&Number.isFinite(fields.maxDistance)&&fields.maxDistance>=0&&
+        fields.distanceCurve?.fields?.warpMode?.rawValue===2&&op.endFrame>op.startFrame;
+      if(!common)return false;
+      if(fields.type?.rawValue===1&&fields.targetType?.rawValue===0&&fields.ground===true&&fields.toGround===true&&
+          fields.awayFrom===false&&target.position.y===groundHeight)return true;
+      if(bake.creatorFollowInitialization!==true||fields.maxHeight!==0||fields.followForward!==false||
+          fields.ground!==false||fields.toGround!==false)return false;
+      return fields.type?.rawValue===0&&Number.isFinite(fields.moveDistance)&&fields.moveDistance>=0&&fields.awayFrom===false||
+        fields.type?.rawValue===1&&fields.targetType?.rawValue===3&&fields.awayFrom===true&&
+          controllingHeroPosition?.y===groundHeight&&axes.every(axis=>Number.isFinite(controllingHeroPosition?.[axis]));
+    }
+    // Casting to the caster's Pet from a Pet does not select a target.
+    if(op.behaviorType==='ConfigBoardCastBehaviorData')return fields.boardCastType?.rawValue===2&&fields.eventType?.rawValue===1&&
+      !fields.elementList?.length;
+    // The actual cast has already reached its injection frame. The input
+    // window starting here cannot change the earlier root motion prefix.
+    if(op.behaviorType==='ConfigEventBridgeBehaviorData')return op.startFrame===frame&&fields.bridge?.rawValue===3;
+    if(op.opcode==='inject-own')return op.ownElements.every(ref=>ref.resolved&&stationaryEffects(ref.sourceKey));
+    if(op.opcode==='inject-window')return fields.targetType?.rawValue===1;
+    return ['ConfigAnimationBehaviorData','ConfigCreateBulletBehaviorData','ConfigEffectBehaviorData','ConfigFxBehaviorData',
+      'ConfigCameraBehaviorData','ConfigAudioBehaviorData','ConfigEmoteBehaviorData'].includes(op.behaviorType);
+  });
+  if(!supported)return null;
+  const clips=animation.map(op=>{
+    const fields=op.fields,clip=bake.clips.find(row=>row.name===fields.selectedStateNameVS?.value);
+    const fade=f(fields.fadeTime/1000),speed=fields.segmentedAnimation?fields.aniPlaySpeed:1;
+    if(!clip||fields.useBlendTree!==false||!Number.isFinite(fade)||fade<0||
+        !Number.isFinite(speed)||speed<=0||!Number.isFinite(clip.duration)||clip.duration<=0||
+        fields.segmentedAnimation&&fade===0&&!(fields.defaultAniLength>0))return null;
+    const from=fields.segmentedAnimation?fields.aniStartFrame*(fade===0?clip.duration/fields.defaultAniLength:1/fps):0;
+    return {clip,op,from:f(from),fade,speed:f(speed)};
+  });
+  if(clips.some((clip,index)=>!clip||index>0&&(clip.op.startFrame-clips[index-1].op.startFrame)/fps<clips[index-1].fade))return null;
+  let position={...placement.position},active=0;
+  const angle=placement.rotationEuler.y*Math.PI/180;
+  let forward={x:f(Math.sin(angle)),y:0,z:f(Math.cos(angle))};
+  const fixedTimeStarts=new Map(),followStarts=new Map(),stepSeconds=f(1/fps);
+  const sample=(state,axis,time)=>{
+    const {clip}=state,start=clip.positionCurves[axis].keys[0].value,end=clip.positionCurves[axis].keys.at(-1).value;
+    const loops=clip.loop?Math.floor(time/clip.duration):0;
+    const cursor=clip.loop?f(time-loops*clip.duration):Math.min(time,clip.duration);
+    return f(evaluateCnAnimationCurve(clip.positionCurves[axis],cursor).value+f(loops*f(end-start)));
+  };
+  const delta=(state,axis,step)=>{
+    if(!state||!usesRootMotion||state.clip.hasPositionRecord===false)return 0;
+    const from=f(state.from+f((step-state.op.startFrame)/fps*state.speed));
+    const to=f(from+state.speed/fps);
+    return f(sample(state,axis,to)-sample(state,axis,from));
+  };
+  for(let step=0;step<frame;step++){
+    if(clips[active+1]?.op.startFrame===step)active++;
+    for(const op of rotations)if(step>=op.startFrame&&step<op.startFrame+op.fields.frameCount){
+      const toward=op.fields.targetType.rawValue===1?controllingHeroPosition:target.position;
+      const desired=normalizeCnBulletVector({x:f(toward.x-position.x),y:0,z:f(toward.z-position.z)});
+      if(op.fields.rotateType.rawValue===1){
+        // FixedTime snapshots the starting facing and target position. With
+        // recordFacing disabled it re-aims at that point from the current root.
+        if(step===op.startFrame)fixedTimeStarts.set(op,forward);
+        if(desired.x||desired.z){
+          const progress=qFromFloat(f((step-op.startFrame)/op.fields.frameCount));
+          const weight=evaluateCnNativeCurve(op.fields.curve.fields,progress).value;
+          forward=lerpCnGroundQuaternionForward(fixedTimeStarts.get(op),desired,Math.max(0,Math.min(1,weight)));
+        }
+        continue;
+      }
+      if(desired.x||desired.z){
+        const degrees=Math.abs(signedAngleCnBulletVectors(forward,desired));
+        forward=lerpCnGroundQuaternionForward(forward,desired,degrees>0?Math.min(1,f(op.fields.maxRotateSpeed/degrees)):1);
+      }
+    }
+    const clip=clips[active];
+    // Like the fixed Enemy reference, sample the current authored fade at
+    // the start of the frame. The initial field stance has no displacement.
+    const weight=clip.fade>0?Math.min(1,f((step-clip.op.startFrame)/fps/clip.fade)):1;
+    const local=Object.fromEntries(axes.map(axis=>[axis,f(f(delta(clip,axis,step)*weight)+
+      (weight<1?f(delta(clips[active-1],axis,step)*f(1-weight)):0))]));
+    let translateX=0,translateZ=0;
+    for(const op of translations)if(step>=op.startFrame&&step<op.endFrame){
+      const fields=op.fields;
+      const fixedDistance=fields.type.rawValue===0;
+      const targetPosition=fields.targetType.rawValue===3?controllingHeroPosition:target.position;
+      if(step===op.startFrame){
+        if(fixedDistance){
+          followStarts.set(op,{x:qFromFloat(f(forward.x*fields.moveDistance)),z:qFromFloat(f(forward.z*fields.moveDistance)),
+            length:f(fields.moveDistance),progress:0n});
+        }else{
+          // FollowTarget records its destination once before evaluating the source curve.
+          const away=normalizeCnBulletVector({x:f(position.x-targetPosition.x),y:0,z:f(position.z-targetPosition.z)});
+          const x=f(f(targetPosition.x+f(away.x*fields.spacing))-position.x);
+          const z=f(f(targetPosition.z+f(away.z*fields.spacing))-position.z);
+          const length=f(Math.hypot(x,z)),scale=length>fields.maxDistance?f(fields.maxDistance/length):1;
+          followStarts.set(op,{x:qFromFloat(f(x*scale)),z:qFromFloat(f(z*scale)),length:f(length*scale),progress:0n,
+            ...(fields.awayFrom?{destination:{x:f(position.x+f(x*scale)),z:f(position.z+f(z*scale))}}:{})});
+        }
+      }
+      const source=followStarts.get(op);
+      if(source.destination){
+        const facing=f(f(forward.x*f(source.destination.x-position.x))+f(forward.z*f(source.destination.z-position.z)));
+        const distance=f(Math.hypot(f(position.x-targetPosition.x),f(position.z-targetPosition.z)));
+        if(facing<=0||distance<=f(fields.spacing+f(.3)))source.length=0;
+      }
+      const age=f(f((step-op.startFrame)*stepSeconds)/f((op.endFrame-op.startFrame)*stepSeconds));
+      const evaluated=BigInt(evaluateCnNativeCurve(fields.distanceCurve.fields,qFromFloat(age)).rawQ16);
+      const progress=evaluated>65536n?65536n:evaluated;
+      const x=qToNumber(qMul(source.x,progress)-qMul(source.x,source.progress));
+      const z=qToNumber(qMul(source.z,progress)-qMul(source.z,source.progress));
+      source.progress=progress;
+      const length=f(Math.hypot(x,z)),scale=length>source.length?f(source.length/length):1;
+      source.length=f(source.length-f(length*scale));
+      translateX=f(translateX+f(x*scale));translateZ=f(translateZ+f(z*scale));
+    }
+    position={x:f(position.x+f(f(f(forward.z*local.x)+f(forward.x*local.z))+translateX)),y:f(position.y+local.y),
+      z:f(position.z+f(f(-f(forward.x*local.x)+f(forward.z*local.z))+translateZ))};
+  }
+  return {...placement,position,rotationEuler:{x:0,y:f(Math.atan2(forward.x,forward.z)*180/Math.PI),z:0}};
+}
+const isOrdinarySlot=slot=>Number.isSafeInteger(slot)&&slot>0&&slot<200;
+const one=(rows,predicate,name)=>{
+  const found=rows.filter(predicate);
+  if(found.length!==1)throw new Error(`奇波${name}来源缺失或不唯一`);
+  return found[0];
+};
+
+// DataPropertyUtility.InitPetData's local default template branch.
+// Real server attributes replace this panel; the owner's Hero stats do not.
+export function compileCnPetTemplatePanel(source){
+  const {baseTemplate,difficultyTemplate,ratioFilter,skillAttrUp,battleInfo}=source.attributeSource;
+  if(skillAttrUp.length||difficultyTemplate.id!==5001001)throw new Error('奇波模板附加属性尚未绑定');
+  const base=parseCnNativeAttributePairs(baseTemplate.baseAttribute),difficulty=parseCnNativeAttributePairs(difficultyTemplate.baseAttribute);
+  const values=new Map(),f=Math.fround;
+  for(const row of battleInfo){
+    const id=row.attrVal;
+    if(base.has(id)&&difficulty.has(id)&&Number.isFinite(base.get(id))&&Number.isFinite(difficulty.get(id))){
+      values.set(id,f(f(f(base.get(id))*f(difficulty.get(id)))/(ratioFilter.includes(id)?10000:1)));
+    }else if(Number.isFinite(row.attrDefault)&&row.attrDefault!==-10000)values.set(id,row.attrDefault);
+  }
+  for(const id of [1,3,5,6,7,8,21,29,52,107,222,229,230]){
+    if(!Number.isFinite(values.get(id)))throw new Error(`奇波模板属性 ${id} 尚未绑定`);
+  }
+  return values;
+}
+
+export function prepareCnPetCommands({scenario,binding,stepMs}){
+  if(!binding)return null;
+  const scene=scenario.sourceProject?.metadata?.cnBossScenario;
+  const fieldSource=binding.sources?.[0]?.fieldSource??historicalFieldSource;
+  const legacyCastOnly=binding.ordinaryCastReference===CN_PET_ORDINARY_CAST_REFERENCE;
+  const ordinaryProjectiles=!legacyCastOnly&&binding.sources?.some(source=>projectileSourceReady(source)||isBatchPetSource(source)&&source.bulletGraph);
+  const ordinaryCast=Boolean(ordinaryProjectiles||legacyCastOnly||binding.sources?.some(isBatchPetSource));
+  const fixedOwnerFrame=binding.fixedOwnerFrame;
+  if(binding.policy!==CN_PET_COMMAND_REFERENCE||binding.sourceSnapshotId!==scenario.sourceSnapshot?.id||
+      binding.sourceSnapshotId!==fieldSource.sourceSnapshotId||
+      !scene||scene.enemyAttacks!==false||scene.enemyMoves!==false||scene.defaultHit!==true||
+      scene.initialDistanceMeters!==2||!Array.isArray(binding.deployments)||!binding.deployments.length||
+      !Array.isArray(binding.commands)||!Array.isArray(binding.sources)||stepMs!==20||binding.ordinaryCastReference!=null&&!ordinaryCast||
+      !Number.isSafeInteger(binding.observationMs)||binding.observationMs<=0)
+    throw new Error('奇波指挥需要当前固定 Boss 与真实搭档来源');
+  const byId=new Map(),byOwner=new Map(),objects=new Map();
+  for(const deployment of binding.deployments){
+    const {ownerActorId,petId,petLevel,initialSp}=deployment;
+    const owner=scenario.actors.find(a=>a.id===ownerActorId&&a.initialHp!==0);
+    const source=one(binding.sources,s=>s.pet.id===petId,'实体');
+    if(!owner||byOwner.has(ownerActorId)||!Number.isSafeInteger(petLevel)||petLevel<1||petLevel>(source.pet.maxLevel??100))
+      throw new Error('奇波需要一个有效的队伍搭档与等级');
+    const batch=isBatchPetSource(source),ready=!legacyCastOnly&&projectileSourceReady(source);
+    const hasOrdinary=ready||legacyCastOnly||batch;
+    const expectedBinding=ready?'normal-companion-signature-blink-and-ordinary':
+      legacyCastOnly?'normal-companion-ordinary-source-candidate':'normal-companion-signature-and-blink';
+    if(source.kind!=='cn-pet-command-reference-source'||!batch&&source.binding!==expectedBinding||
+        source.sourceSnapshotId!==binding.sourceSnapshotId||source.pet.petStayType!==1)
+      throw new Error('奇波必须使用当前普通搭档特技来源');
+    const authoredOrdinary=source.ordinaryResponseSource;
+    if(hasOrdinary&&!batch&&(authoredOrdinary?.runtimeReady!==ready||
+        authoredOrdinary.slots?.length!==1||authoredOrdinary.slots[0]!==1||
+        !/^\d+#\d+#\d+$/.test(authoredOrdinary.skillList)||Number(authoredOrdinary.skillList.split('#')[1])!==source.slots[1]?.skillId))
+      throw new Error('普通奇波响应需要当前真实槽位及未结算弹体声明');
+    if(batch&&(authoredOrdinary?.contactPolicy!=='stationary-assumed-contact-reference'||
+        !Array.isArray(authoredOrdinary.slots)||authoredOrdinary.slots.some(slot=>!isOrdinarySlot(slot)||!source.slots[slot])))
+      throw new Error('公测奇波缺少批量编译的真实普通技能槽');
+    const level=Math.max(1,...source.sourceTables.pet_skill.filter(r=>r.petLevel<=petLevel).map(r=>r.skillLevel));
+    const slots=new Map();
+    const sourceSlots=[205,206,...(hasOrdinary?authoredOrdinary.slots:[]),...(source.slots[CN_PET_JOINT_STRIKE_SLOT]?[CN_PET_JOINT_STRIKE_SLOT]:[])];
+    for(const slot of sourceSlots){
+      // Slot fallback in InitBaseSkillDataBySlot is one when the
+      // server has not supplied this slot's owned skill. Do not copy slot 206's level.
+      const profile=source.slots[slot],ownedLevel=slot===206?level:1;
+      const row=one(profile.levels,l=>l.level===ownedLevel,`槽 ${slot} 等级`);
+      const control=one(source.controls,c=>c.controlId===row.controlId,`槽 ${slot} 控制`);
+      const logic=one(source.sourceTables.skillsub_logic,l=>l.skillId===control.controlId,`槽 ${slot} 逻辑`);
+      if(control.program.controlId!==row.controlId||control.program.formIndex!==0||!Number.isSafeInteger(control.frameCount)||control.frameCount<=0||
+          !Number.isSafeInteger(logic.spCost)||logic.spCost<0||logic.coolDownCount!==0||
+          !batch&&(logic.coolDownDefault!==0||logic.selfCDGroup!==0||logic.publicCDGroup!==0)||
+          (slot===205?logic.spCost!==0:slot===206?String(logic.skillTag)!=='14'||!(batch?[1,2,3]:[1,3]).includes(logic.targetType):
+            slot===CN_PET_JOINT_STRIKE_SLOT?(!batch&&(logic.spCost!==0||String(logic.skillTag)!=='15')||
+              batch&&!['14','15'].includes(String(logic.skillTag)))||logic.targetType!==1||
+              !Number.isSafeInteger(logic.coolDown)||logic.coolDown<0:
+            logic.spCost!==0||logic.skillLogicType!==0||!(batch?[1,2]:[1]).includes(logic.targetType)||!Number.isSafeInteger(logic.coolDown)||logic.coolDown<0||
+            !/^\d+(?:\|\d+)*$/.test(logic.petSkillLogicTag)))
+        throw new Error('奇波槽位费用、冷却或目标形状尚未绑定');
+      slots.set(slot,{slot,profile,row,control,logic,ownedLevel,...(isOrdinarySlot(slot)?{responseTags:logic.petSkillLogicTag.split('|').map(Number)}:{})});
+    }
+    const linkedSkills=new Map();
+    for(const profile of source.linkedSkills??[]){
+      const {slot,skillId,initialPassive}=profile,ownedLevel=1;
+      const row=one(profile.levels,level=>level.level===ownedLevel,'触发施法等级');
+      const control=one(source.controls,c=>c.controlId===row.controlId,'触发施法控制');
+      const logic=one(source.sourceTables.skillsub_logic,l=>l.skillId===control.controlId,'触发施法逻辑');
+      if(!batch||linkedSkills.has(skillId)||profile.definition?.id!==skillId||!Number.isSafeInteger(slot)||slot<0||
+          (initialPassive?logic.skillLogicType!==6||logic.skillValidityCondition!=='3':logic.skillLogicType!==0)||
+          !Number.isSafeInteger(control.frameCount)||control.frameCount<=0||control.program.formIndex!==0||
+          !Number.isSafeInteger(logic.spCost)||logic.spCost<0||logic.coolDownCount!==0)
+        throw new Error('奇波附属技能缺少当前拥有等级、槽位或原生控制');
+      linkedSkills.set(skillId,{slot,profile,row,control,logic,ownedLevel,initialPassive});
+    }
+    const panel=compileCnPetTemplatePanel(source),maxSp=panel.get(6);
+    if(!Number.isFinite(initialSp)||initialSp<0||initialSp>maxSp||slots.get(206).logic.spCost>maxSp||
+        (slots.get(CN_PET_JOINT_STRIKE_SLOT)?.logic.spCost??0)>maxSp)
+      throw new Error('奇波初始能量超出当前实体上限');
+    const id=`pet:${ownerActorId}:${petId}`;
+    const sp=settleCnHitSp({currentValue:0,maxValue:maxSp,generated:initialSp}).after;
+    const bulletGraph=batch?source.bulletGraph:ready?source.ordinaryBulletGraph:null;
+    const instance={id,ownerActorId,petId,petLevel,source,panel,maxSp,initialSp:sp,sp,slots,batch,bulletGraph,linkedSkills,passives:[],
+      ordinarySlots:[...slots.values()].filter(row=>isOrdinarySlot(row.slot)).sort((a,b)=>a.slot-b.slot),
+      cooldownUntil:new Map([...slots.values()].filter(row=>batch&&row.logic.coolDownDefault>0)
+        .map(row=>[row.slot,row.logic.coolDownDefault])),selfCooldownUntil:new Map(),gcdUntil:0,active:null,
+      ...(source.aiSource?.policy==='source-ready-facing-fixed-target'?{aiRandom:createDeterministicCriticalRandomSource({
+        seed:`pet-ai:${source.aiSource.seed}:${ownerActorId}:${petId}`})}:{})};
+    if(batch&&source.sourceSnapshotId===publicPetPlacement.sourceSnapshotId&&fixedOwnerFrame?.targetPoint){
+      const point=fixedOwnerFrame.targetPoint.position,position=Object.fromEntries(Object.entries(publicPetPlacement.enterOffsetQ16)
+        .map(([axis,value])=>[axis,Math.fround(value/65536)]));
+      const yaw=Math.atan2(point.x-position.x,point.z-position.z)*180/Math.PI;
+      instance.placement={sourceSnapshotId:source.sourceSnapshotId,instanceId:id,actorId:ownerActorId,
+        position,rotationEuler:{x:0,y:yaw,z:0}};
+    }
+    if(ready){
+      const pose=(source.fieldSource??fieldSource).ordinaryProjectilePoses?.[petId],point=fixedOwnerFrame?.targetPoint,
+        ordinary=slots.get(1),graph=source.ordinaryBulletGraph;
+      const states=ordinary.control.program.instructions.filter(op=>op.behaviorType==='ConfigAnimationBehaviorData')
+        .map(op=>op.fields.selectedStateNameVS?.value);
+      if(!pose||pose.unitId!==source.pet.unitId||pose.controlId!==ordinary.control.controlId||pose.fixedRootAndBoneDuringCast!==true||
+          JSON.stringify(states)!==JSON.stringify(pose.animationStates)||graph?.ownerKey!==`pet:${petId}`||graph.build!==scenario.build||
+          graph.bullets?.length!==1||graph.bullets[0].bulletId!==pose.bulletId||
+          fixedOwnerFrame?.policy!=='stationary-owner-local-unit-scale-reference'||fixedOwnerFrame.sourceSnapshotId!==binding.sourceSnapshotId||
+          fixedOwnerFrame.initialDistanceMeters!==2||fixedOwnerFrame.groundHeight!==0||point?.id!==scenario.enemy.id||
+          point.position?.x!==0||point.position?.y!==0||point.position?.z!==2)
+        throw new Error('奇波普通弹体需要当前模型挂点和固定 Boss 参考');
+      const position=Object.fromEntries(Object.entries(pose.enterOffsetQ16).map(([key,value])=>[key,Math.fround(value/65536)]));
+      const yaw=Math.atan2(point.position.x-position.x,point.position.z-position.z)*180/Math.PI;
+      instance.bulletOwnerFrame={policy:CN_PET_BONE_WORLD_REFERENCE,sourceSnapshotId:binding.sourceSnapshotId,instanceId:id,actorId:ownerActorId,
+        targetId:point.id,bulletId:pose.bulletId,sourcePrefab:pose.sourcePrefab,boneName:pose.boneName,boneLocalPosition:pose.boneLocalPosition,
+        position,rotationEuler:{x:0,y:yaw,z:0},geometryObserved:false};
+    }
+    byId.set(id,instance);byOwner.set(ownerActorId,instance);
+    for(const object of source.objects){
+      const previous=objects.get(object.key);
+      if(previous&&previous.source.pointer!==object.source.pointer)throw new Error('奇波元素引用不唯一');
+      objects.set(object.key,object);
+    }
+  }
+  const commands=new Map(),ids=new Set();
+  for(const [ordinal,command] of binding.commands.entries()){
+    const {id,ownerActorId,timeMs}=command;
+    if(typeof id!=='string'||!id||ids.has(id)||!byOwner.has(ownerActorId)||!Number.isSafeInteger(timeMs)||
+        timeMs<0||timeMs>=binding.observationMs||timeMs%stepMs)
+      throw new Error('奇波指挥需要唯一回执、搭档和有效网格时点');
+    ids.add(id);
+    // Source-form probes intentionally replay a shorter prefix of the axis.
+    // Future valid commands remain in the full contract for the final run.
+    if(timeMs>scenario.time.durationMs)continue;
+    const rows=commands.get(timeMs)??[];
+    rows.push({id,ownerActorId,timeMs,ordinal});commands.set(timeMs,rows);
+  }
+  return {byId,byOwner,objects,commands,ordinaryCast,ordinaryProjectiles,fixedOwnerFrame,fieldSource};
+}
+
+export function bindCnPetOrdinaryBulletSources(prepared,binding){
+  if(!prepared?.ordinaryProjectiles)return binding;
+  const owners={},sources=new Map();
+  for(const pet of prepared.byId.values()){
+    if(!pet.bulletGraph)continue;
+    const frame=pet.bulletOwnerFrame;
+    owners[pet.id]={actorId:pet.ownerActorId,bulletIds:pet.bulletGraph.bullets.map(bullet=>bullet.bulletId),frame,placement:pet.placement,
+      ...(pet.batch?{contactPolicy:pet.source.ordinaryResponseSource.contactPolicy}:{})};
+    if(!sources.has(pet.petId))sources.set(pet.petId,createCnBulletReferenceBinding({bulletGraph:pet.bulletGraph,targetObjects:pet.source.objects}));
+  }
+  const newBindings=[...sources.values()],base=binding??newBindings[0];
+  if(!base)return binding;
+  const bullets=new Map((binding?.catalog.bullets??[]).map(bullet=>[bullet.bulletId,bullet]));
+  const templates=new Map((binding?.templates??[]).map(template=>[template.bulletId,template]));
+  for(const source of newBindings){
+    for(const bullet of source.catalog.bullets){
+      const previous=bullets.get(bullet.bulletId);
+      if(previous&&(previous.source.assetPath!==bullet.source.assetPath||previous.source.pointer!==bullet.source.pointer))
+        throw new Error('奇波弹体 ID 对应了不同来源');
+      if(!previous)bullets.set(bullet.bulletId,bullet);
+    }
+    for(const template of source.templates){
+      const previous=templates.get(template.bulletId);
+      templates.set(template.bulletId,previous?{...previous,recoveryIdsBySource:{...template.recoveryIdsBySource,...previous.recoveryIdsBySource}}:template);
+    }
+  }
+  return {...base,fixedOwnerFrame:prepared.fixedOwnerFrame,
+    catalog:{...base.catalog,bullets:[...bullets.values()],petOwnersByInstanceId:owners},templates:[...templates.values()]};
+}
+
+export const compareCnPetEnergyPositions=(a,b)=>a.timeMs-b.timeMs||compareSourceSequencePaths(a.sourceSequencePath,b.sourceSequencePath);
+
+function applyCnPetHitRecovery(instances,receipt,{mainPetSharePercent,petShareEnergyPercent,shareEnergyPercent},report){
+  const recipients=[...instances.values()],own=recipients.find(pet=>pet.ownerActorId===receipt.actorId);
+  for(const pet of [...(own?[own]:[]),...(shareEnergyPercent>0?recipients.filter(pet=>pet!==own):[])]){
+    const generated=Math.fround(receipt.petDelta*(pet===own?mainPetSharePercent:petShareEnergyPercent));
+    const before=pet.sp,settled=settleCnHitSp({currentValue:before,maxValue:pet.maxSp,generated});
+    pet.sp=settled.after;
+    if(report)report.push({kind:'native-pet-hit-sp',hitKey:receipt.hitKey,recoveryId:receipt.recoveryId,
+      timeMs:receipt.timeMs,sourceSequencePath:receipt.sourceSequencePath,sourceActorId:receipt.actorId,
+      nativePetInstanceId:pet.id,ownerActorId:pet.ownerActorId,shared:pet!==own,
+      petRecoverSp:receipt.petRecoverSp,generated,applied:pet.sp-before,before,after:pet.sp,maxSp:pet.maxSp});
+  }
+}
+
+// The full combat pass owns the definitive recovery receipts. Reconstruct the
+// public ledger from those receipts and the actual command/spend positions.
+export function finalizeCnPetHitRecovery(runtime,recoveries){
+  if(!runtime)return;
+  const states=new Map([...runtime.instances].map(([id,pet])=>[id,{id,ownerActorId:pet.ownerActorId,maxSp:pet.maxSp,sp:pet.initialSp}]));
+  const directRecovery=[];
+  const entries=[...recoveries.map(row=>({kind:'recover',row})),
+    ...runtime.directSpRecoveries.filter(row=>row.receiverKind==='pet').map(row=>({kind:'direct-recover',row})),
+    ...runtime.receipts.filter(row=>['native-hero-pet-energy-gate','native-pet-command-receipt','native-pet-skill-start'].includes(row.kind))
+      .map(row=>({kind:row.kind,row}))].sort((a,b)=>compareCnPetEnergyPositions(a.row,b.row));
+  const hitRecovery=[];
+  for(const {kind,row} of entries){
+    if(kind==='recover'){applyCnPetHitRecovery(states,row,runtime.attackSpSharing,hitRecovery);continue;}
+    const pet=states.get(row.nativePetInstanceId);
+    if(kind==='direct-recover'){
+      const before=pet.sp;
+      pet.sp=settleCnHitSp({currentValue:before,maxValue:pet.maxSp,generated:row.generated}).after;
+      directRecovery.push({...row,before,after:pet.sp,applied:pet.sp-before,maxSp:pet.maxSp});
+    }else if(kind==='native-pet-skill-start'){
+      // The final ledger fills the current SP for free ordinary/joint casts.
+      if(isOrdinarySlot(row.slot)||row.slot===CN_PET_JOINT_STRIKE_SLOT&&row.spCost===0){
+        if(row.spCost!==0)throw new Error('奇波槽位尚未绑定能量费用');
+        row.energyBefore=row.energyAfter=pet.sp;
+        continue;
+      }
+      const after=settleCnHitSp({currentValue:pet.sp,maxValue:pet.maxSp,generated:-row.spCost}).after;
+      if(pet.sp<row.spCost||row.energyBefore!==pet.sp||row.energyAfter!==after)
+        throw new Error('奇波实际施技费用与最终命中回能顺序不一致');
+      pet.sp=after;
+    }else{
+      if((row.admitted||kind==='native-hero-pet-energy-gate')&&pet.sp<pet.maxSp||
+          row.reason==='pet-energy-not-full'&&pet.sp>=pet.maxSp)
+        throw new Error('奇波指挥准入与最终命中回能顺序不一致');
+      row.energy=pet.sp;
+    }
+  }
+  for(const pet of runtime.report.instances){
+    pet.remainingSp=states.get(pet.instanceId).sp;
+    runtime.instances.get(pet.instanceId).sp=pet.remainingSp;
+  }
+  runtime.report.hitRecovery=hitRecovery;
+  if(directRecovery.length)runtime.report.directRecovery=directRecovery;
+}
+
+// Runs after the main Hero phase in the same world used by other entities.
+// Input is a native command received, not a fabricated Hero slot-5 skill.
+export function createCnPetCommandRuntime({prepared,scenario,contract,world,freezeConfig,stepMs,output,energyContext,emitProjectile,observeTimeScale,resolveFriendlyTargets,elementDeltaAt}){
+  if(!prepared)return null;
+  const settledRecoveries=[...(energyContext?.settledHits??[]),...(energyContext?.settledDirectSp??[])]
+    .sort(compareCnPetEnergyPositions);
+  let recoveryCursor=0,pendingEnergyGate=null;
+  const recoverBefore=(timeMs,sourceSequencePath)=>{
+    while(recoveryCursor<settledRecoveries.length&&compareCnPetEnergyPositions(settledRecoveries[recoveryCursor],{timeMs,sourceSequencePath})<0){
+      const receipt=settledRecoveries[recoveryCursor++];
+      if(receipt.receiverKind==='pet'){
+        const pet=prepared.byId.get(receipt.nativePetInstanceId);
+        if(!pet)throw new Error('派生回能缺少实际奇波接收者');
+        pet.sp=settleCnHitSp({currentValue:pet.sp,maxValue:pet.maxSp,generated:receipt.generated}).after;
+      }else applyCnPetHitRecovery(prepared.byId,receipt,prepared.fieldSource.attackSpSharing);
+    }
+  };
+  const probeEnergy=(command,reason,sourceSequencePath)=>{
+    if(reason!=='pet-energy-not-full'||!energyContext||energyContext.checkedGates.has(command.id))return false;
+    pendingEnergyGate={id:command.id,timeMs:command.timeMs,sourceSequencePath};
+    return true;
+  };
+  const {byId,byOwner,objects,commands,ordinaryCast,ordinaryProjectiles,fieldSource,fixedOwnerFrame}=prepared;
+  const state=contract.teamSwitchState?.state;
+  const controlledAt=(timeMs,path)=>state?resolveCnPlayerControlAt(state,timeMs,path)?.actorId:scenario.actors[0]?.id;
+  const ownReceiverFor=(instance,instruction,sample)=>{
+    const target=instruction.fields.directInjectTargetType?.rawValue;
+    const heroes=scenario.actors.filter(actor=>actor.initialHp!==0).map(actor=>actor.id);
+    const companions=[...byId.keys()];
+    const foreground=controlledAt(sample.timeMs,sample.sourceSequencePath);
+    const targets=target===0?[instance.id]:target===1?[foreground]:target===2?[byOwner.get(foreground)?.id]:
+      [3,16].includes(target)?heroes:[4,5].includes(target)?companions:target===7?[instance.ownerActorId]:
+        target===21?[...heroes,...companions]:null;
+    if(!targets)return null;
+    // A deployed Pet is attached through PetData.heroEntity. Its AliveData.owner is unset.
+    return {kind:'pet-direct-own',targetType:target,entityIds:targets.filter(Boolean),
+      attackerEntityId:instance.id,sourceEntityId:instance.id};
+  };
+  const receipts=[],ownReceipts=[],stops=[],fieldEvents=[],banishEvents=[],pendingProjectiles=[],casts=new Map(),heroCommands=new Map(),bulletBoardCasts=new Map();
+  const skillTriggersByTime=new Map();
+  for(const trigger of energyContext?.triggeredSkills??[]){
+    const rows=skillTriggersByTime.get(trigger.timeMs)??[];
+    rows.push(trigger);skillTriggersByTime.set(trigger.timeMs,rows);
+  }
+  const directSpRecoveries=[],handledOwnSources=new Set(),formStates=new Map(),formEvents=[];
+  for(const instance of byId.values()){
+    const forms=createCnPetSkillForms({source:instance.source,objects,
+      setCooldown:(skillId,endMs)=>{
+        for(const [slot,profile] of instance.slots)if(profile.profile.skillId===skillId)instance.cooldownUntil.set(slot,endMs);
+      },record:event=>{
+        const row={...event,actorId:instance.ownerActorId,nativePetInstanceId:instance.id};
+        formEvents.push(row);output.journal.push(row);
+      }});
+    if(forms)formStates.set(instance.id,forms);
+  }
+  const publicCooldownUntil=new Map();
+  const castingUltimate=instance=>[205,206].includes(instance.active?.cast.slot)||!!instance.active?.cast.command.signatureOrigin;
+  const groupReady=(instance,slot,timeMs)=>{
+    const logic=instance.slots.get(slot)?.logic;
+    return logic&&(instance.cooldownUntil.get(slot)??0)<=timeMs&&
+      (instance.selfCooldownUntil.get(logic.selfCDGroup)??0)<=timeMs&&(publicCooldownUntil.get(logic.publicCDGroup)??0)<=timeMs;
+  };
+  const initialActorId=contract.teamSwitches?.initialActorId??scenario.actors[0]?.id;
+  for(const instance of byId.values()){
+    const present=instance.ownerActorId===initialActorId;
+    instance.field={visible:present,stay:present,queue:[],ignoredExitRequestId:null};
+  }
+  const switchesAt=new Map();
+  for(const request of state?.requests??[])if(request.accepted){
+    const rows=switchesAt.get(request.timeMs)??[];
+    rows.push(request);switchesAt.set(request.timeMs,rows);
+  }
+  const noteField=(instance,kind,timeMs,path,fields={})=>{
+    fieldEvents.push({id:`${instance.id}:field:${fieldEvents.length}`,kind,actorId:instance.ownerActorId,nativePetInstanceId:instance.id,
+      timeMs,sourceSequencePath:path,visible:instance.field.visible,isStay:instance.field.stay,...fields});
+  };
+  const noteBanish=(instance,active,timeMs,path,reason)=>{
+    const {id,elementId,nativePetCastId}=instance.banish;
+    const event={id:`${id}:${active?'apply':'free'}`,kind:'native-pet-banish',timeMs,sourceSequencePath:path,
+      actorId:instance.ownerActorId,nativePetInstanceId:instance.id,nativePetCastId,elementId,
+      canBeSelected:!active,canBeCollided:!active,canShowHpBar:!active,reason};
+    banishEvents.push(event);output.journal.push(event);
+    if(!active)instance.banish=null;
+  };
+  const queueField=(instance,mode,{requestId,readyAtMs,reason})=>{
+    instance.field.queue.push({mode,requestId,readyAtMs,reason,startMs:null,showOnEnter:mode==='enter'&&!instance.field.stay});
+  };
+  const handleSwitches=(timeMs,index)=>{
+    for(const [requestIndex,request] of (switchesAt.get(timeMs)??[]).entries()){
+      // PlayerSwitchSystem.SwitchPet transmits enter before exit. In an
+      // active PetUltimate queue both ordinary transmissions are ignored.
+      for(const [order,mode,ownerId] of [[0,'enter',request.targetActorId],[1,'exit',request.sourceActorId]]){
+        const instance=byOwner.get(ownerId);
+        if(!instance)continue;
+        const path=[index,5,0,requestIndex,order];
+        if(castingUltimate(instance)){
+          if(mode==='exit')instance.field.ignoredExitRequestId=request.id;
+          noteField(instance,'native-pet-switch-ignored-during-ultimate',timeMs,path,{requestId:request.id,mode,
+            nativePetCastId:instance.active.cast.id});
+          continue;
+        }
+        queueField(instance,mode,{requestId:request.id,readyAtMs:timeMs,reason:'source-player-switch-pet'});
+      }
+    }
+  };
+  const advanceField=(instance,timeMs,path)=>{
+    const next=instance.field.queue[0];
+    if(!next||next.readyAtMs>timeMs)return;
+    const {mode,requestId,reason}=next;
+    if(next.startMs==null){
+      next.startMs=timeMs;
+      instance.field.stay=mode==='enter';
+      if(next.showOnEnter)instance.field.visible=true;
+      noteField(instance,`native-pet-${mode}-start`,timeMs,[...path,0],{requestId,reason});
+    }
+    const elapsed=Math.fround(Math.fround(timeMs/1000)-Math.fround(next.startMs/1000));
+    const finished=mode==='exit'?elapsed>=fieldSource.ordinaryExitDurationMs/1000:
+      !next.showOnEnter||elapsed>fieldSource.ordinaryEnterEffectDurationMs/1000;
+    if(finished){
+      if(mode==='exit')instance.field.visible=false;
+      noteField(instance,`native-pet-${mode}-finish`,timeMs,[...path,1],{requestId,reason,
+        ...(mode==='exit'?{exitBattleFieldObserved:false,effectsCleared:false}:{})});
+      instance.field.queue.shift();
+    }
+  };
+  const rejectReason=(instance,command,path)=>!instance?'no-pet':
+    controlledAt(command.timeMs,path)!==instance.ownerActorId?'owner-not-controlled':
+    castingUltimate(instance)||instance.jointStrike?'pet-in-skill':instance.sp<instance.maxSp?'pet-energy-not-full':
+    [205,206].some(slot=>!groupReady(instance,slot,command.timeMs))?'pet-skill-cooldown':null;
+  const decorate=(instance,cast,row)=>({...row,actorId:instance.ownerActorId,skillId:row.skillId??cast.skillId,nativePetInstanceId:instance.id,nativePetCastId:cast.id,
+    ...(isOrdinarySlot(cast.slot)&&!cast.passive&&!cast.skillTrigger?{nativePetResponseId:cast.command.id,heroSourceActionId:cast.command.heroActionId??null,
+      ...(cast.command.ai?{nativePetAi:true}:{})}:{nativePetCommandId:cast.command.id}),
+    ...(cast.passive?{nativePetPassive:true}:{}),
+    ...(cast.skillTrigger?{nativePetSkillTrigger:cast.skillTrigger}:{}),
+    ...(cast.slot===CN_PET_JOINT_STRIKE_SLOT?{heroSourceActionId:cast.command.heroActionId}:{}),
+    executionEntityId:instance.id,selfEntityId:instance.id,sourceEntityId:instance.id});
+  const recordDirectSp=(instance,cast,receipt,refs,receiverIds)=>{
+    if(!receipt.ownInjectionAdmitted)return;
+    const formulas=contract.actionLayerBindings?.formulas??[];
+    for(const [index,ref] of refs.entries()){
+      const element=objects.get(ref.sourceKey);
+      if(!ref.resolved||element?.data.fields.elementConfigId!==ref.elementId||!supportsCnOwnSpSource({element,formulas}))continue;
+      const {element:bound,...levelBinding}=bindCnOwnedElementLevelParameters({element,action:{skillId:cast.skillId},
+        skillDefinition:cast.profile.definition,owned:{complete:true,levels:{[cast.skillId]:cast.ownedLevel}},
+        rows:instance.source.sourceTables.skillsub_ele_value??[]});
+      const p=bound.data.fields.formulaParams.fields,condition=formulas.find(row=>row.id===p.function_1),amount=formulas.find(row=>row.id===p.function_2);
+      if([condition,amount].some(program=>program.formula.some(item=>item.elementType===1)))continue;
+      const admission=evaluateCnNativeFormula({program:condition,parameters:p.formulaParamValues});
+      if(admission.value<1)continue;
+      const evaluation=evaluateCnNativeFormula({program:amount,parameters:p.formulaParamValues});
+      handledOwnSources.add(`${receipt.id}|${ref.sourceKey}`);
+      for(const [targetIndex,receiverId] of receiverIds.entries()){
+        const target=byId.get(receiverId),sourceSequencePath=[...receipt.sourceSequencePath,index,targetIndex];
+        if(target){
+          recoverBefore(receipt.timeMs,sourceSequencePath);
+          target.sp=settleCnHitSp({currentValue:target.sp,maxValue:target.maxSp,generated:evaluation.value}).after;
+        }
+        directSpRecoveries.push({id:`${receipt.id}:sp:${index}:${targetIndex}`,timeMs:receipt.timeMs,sourceSequencePath,
+          sourceActorId:instance.ownerActorId,sourcePetInstanceId:instance.id,nativePetCastId:cast.id,
+          receiverKind:target?'pet':'hero',receiverId,...(target?{nativePetInstanceId:target.id}:{}),
+          elementId:ref.elementId,source:element.source,generated:evaluation.value,levelBinding});
+      }
+    }
+  };
+  const append=(instance,cast,delta)=>{
+    if(isOrdinarySlot(cast.slot)||instance.batch){
+      if(!instance.batch&&delta.events.length)throw new Error('普通奇波施法参考只绑定弹体请求，未绑定直接命中');
+      for(const request of delta.spawns){
+        const launch=decorate(instance,cast,{...request,kind:'native-pet-projectile-request'});
+        if(!instance.bulletGraph)pendingProjectiles.push({...launch,reason:'pet-projectile-world-pose-required'});
+        else{
+          if(typeof emitProjectile!=='function'||cast.projectileRequests.has(launch.id))throw new Error('奇波普通弹体需要共享世界及唯一发射请求');
+          cast.projectileRequests.set(launch.id,launch);
+          const targetType=cast.logic.targetType;
+          emitProjectile({...launch,...(instance.batch?{nativePetContactPolicy:instance.source.ordinaryResponseSource.contactPolicy,
+            nativePetSkillTargetType:targetType,nativePetLockTargetId:targetType===1?scenario.enemy.id:null,nativePetPlacement:instance.placement}:
+            {nativePetOwnerFrame:instance.bulletOwnerFrame})});
+        }
+      }
+    }else if(delta.spawns.length)throw new Error('当前奇波弹体尚未绑定');
+    for(const key of ['events','journal','freezeRequests'])output[key].push(...delta[key].map(row=>decorate(instance,cast,row)));
+    // Own immunity and visual/placement-only instructions are retained as
+    // diagnostics and never sent to the Hero's own-element executor.
+    for(const row of delta.receipts){
+      if(row.injectionReceiver?.kind==='pet-v2-contact'){
+        ownReceipts.push(decorate(instance,cast,{...row,kind:'native-pet-friendly-v2-receipt'}));
+        continue;
+      }
+      const receipt=decorate(instance,cast,{...row,kind:'native-pet-own-receipt'});
+      if(row.injectionReceiver?.kind==='pet-direct-own'){
+        const forms=formStates.get(instance.id);
+        const instruction=cast.control.program.instructions.find(op=>op.ordinal===receipt.ordinal);
+        const refs=instruction?.ownElements??[];
+        if(forms&&receipt.ownInjectionAdmitted&&row.injectionReceiver.entityIds.length===1&&row.injectionReceiver.entityIds[0]===instance.id){
+          for(const [index,ref] of refs.entries()){
+            if(ref.resolved&&forms.install(objects.get(ref.sourceKey),{id:receipt.id,timeMs:receipt.timeMs,nativePetCastId:cast.id,
+              sourceSequencePath:[...receipt.sourceSequencePath,index]}))handledOwnSources.add(`${receipt.id}|${ref.sourceKey}`);
+          }
+        }
+        recordDirectSp(instance,cast,receipt,refs,receipt.injectionReceiver.entityIds);
+        ownReceipts.push(receipt);
+      }
+      else receipts.push(receipt);
+    }
+    for(const row of delta.unhandled){
+      const i=row.instruction,f=i?.fields;
+      if(instance.batch&&i?.opcode==='inject-own'&&f?.removeElementOnEnd===true){
+        if(row.phase==='start'){
+          const receiver=ownReceiverFor(instance,i,row);
+          if(receiver){
+            cast.temporaryOwn.set(row.ordinal,{row,receiver});
+            if(row.executionAllowed&&receiver.entityIds.length===1&&receiver.entityIds[0]===instance.id){
+              const receiptId=`${cast.id}:temporary-own:${row.ordinal}`;
+              for(const [index,ref]of i.ownElements.entries()){
+                const element=objects.get(ref.sourceKey);
+                if(!ref.resolved||!supportsPetBanish(element))continue;
+                const path=[...row.sourceSequencePath,index];
+                if(instance.banish)noteBanish(instance,false,row.timeMs,[...path,0],'cover');
+                instance.banish={id:`${receiptId}:banish:${index}`,receiptId,elementId:ref.elementId,nativePetCastId:cast.id,
+                  remaining:Math.fround(element.data.fields.time/1000)};
+                noteBanish(instance,true,row.timeMs,[...path,1],'source-apply');
+                handledOwnSources.add(`${receiptId}|${ref.sourceKey}`);
+              }
+            }
+            continue;
+          }
+        }else if(cast.temporaryOwn.has(row.ordinal)){
+          if(row.phase==='end'){
+            const {row:start,receiver}=cast.temporaryOwn.get(row.ordinal);
+            cast.temporaryOwn.delete(row.ordinal);
+            if(instance.banish?.receiptId===`${cast.id}:temporary-own:${row.ordinal}`)
+              noteBanish(instance,false,row.timeMs,row.sourceSequencePath,'source-behavior-end');
+            if(start.executionAllowed&&i.ownElements.length)ownReceipts.push(decorate(instance,cast,{
+              id:`${cast.id}:temporary-own:${row.ordinal}`,kind:'native-pet-own-receipt',actionId:null,controlId:cast.controlId,
+              ordinal:row.ordinal,frameIndex:start.frameIndex,timeMs:start.timeMs,sourceSequencePath:start.sourceSequencePath,
+              ownInjectionAdmitted:true,injectionReceiver:receiver,nativeBehaviorWindow:{sourceKey:i.sourceKey,endMs:row.timeMs,
+                endSourceSequencePath:row.sourceSequencePath,endReason:row.reason??'source-end',clearPolicy:'source-direct-own-temp-id-reference'},
+            }));
+          }
+          continue;
+        }
+      }
+      if(instance.batch&&i?.behaviorType==='ConfigBulletBoardCastBehaviorData'){
+        if(row.phase==='start'&&row.executionAllowed!==false){
+          if(!Number.isSafeInteger(f.bulletCastType))throw new Error('奇波弹体广播缺少来源事件类型');
+          const key=`${instance.id}|${cast.controlId}|${f.bulletCastType}`;
+          const events=bulletBoardCasts.get(key)??[];
+          events.push({timeMs:row.timeMs,sourceSequencePath:row.sourceSequencePath});
+          bulletBoardCasts.set(key,events);
+          output.journal.push(decorate(instance,cast,{kind:'native-pet-bullet-board-cast',timeMs:row.timeMs,
+            sourceSequencePath:row.sourceSequencePath,controlId:cast.controlId,bulletCastType:f.bulletCastType,sourceKey:i.sourceKey}));
+        }
+        continue;
+      }
+      if(cast.slot===CN_PET_JOINT_STRIKE_SLOT&&i?.behaviorType==='ConfigCullEntityTimeScaleData'){
+        observeTimeScale(decorate(instance,cast,{...row,actionId:cast.command.heroActionId}));
+        continue;
+      }
+      if(cast.slot===CN_PET_JOINT_STRIKE_SLOT&&i?.behaviorType==='ConfigInputIgnoreData'){
+        output.unhandled.push(decorate(instance,cast,{...row,actionId:cast.command.heroActionId}));
+        continue;
+      }
+      const referenceMovement=cast.slot!==1&&i?.behaviorType==='ConfigTranslateBehaviorV2Data';
+      const scopeOnly=referenceMovement||['ConfigAnimationBehaviorData','ConfigAudioBehaviorData','ConfigEffectBehaviorData',
+        'ConfigRotateBehaviorData','ConfigPetUltimateConfigCustomBehaviorData','ConfigSpecialCameraBehaviorData'].includes(i?.behaviorType)||
+         i?.behaviorType==='ConfigSpecialStateBehaviorData'&&[1,2,...(instance.bulletGraph&&isOrdinarySlot(cast.slot)?[3,7]:[])].includes(f.specialStateType?.rawValue)&&f.elementList?.length===0;
+      if(scopeOnly)receipts.push(decorate(instance,cast,{...row,kind:'native-pet-nonnumeric-source',
+        ...(referenceMovement?{geometryPolicy:'source-fixed-position-pet-reference'}:{})}));
+      else output.unhandled.push(decorate(instance,cast,row));
+    }
+  };
+  const start=(instance,command,slot,timeMs,path,selection)=>{
+    const current=selection??instance.slots.get(slot),{logic,profile,ownedLevel,initialPassive:passive}=current;
+    if(!passive&&!isOrdinarySlot(slot))recoverBefore(timeMs,path);
+    const requestedIndex=formStates.get(instance.id)?.selected(profile.skillId)??command.skillTrigger?.requestedIndex;
+    const formIndex=requestedIndex===0||command.skillTrigger&&current.control.playerCount===1?null:requestedIndex;
+    const forms=command.skillTrigger?[...(instance.source.triggeredSkillForms??[]),...(instance.source.alternateForms??[])]:
+      instance.source.alternateForms;
+    const alternate=formIndex==null?null:forms.find(form=>form.skillId===profile.skillId&&
+      form.controlId===current.control.controlId&&form.requestedSkillIndex===formIndex);
+    if(formIndex!=null&&!alternate)throw new Error('奇波形态切换缺少当前技能控制和等级来源');
+    const control=alternate??current.control,row=alternate?one(alternate.levels,level=>level.level===ownedLevel,'形态档位'):current.row;
+    const id=`${instance.id}:${command.id}:${slot}`,before=instance.sp;
+    if(!passive){
+      if(before<logic.spCost)throw new Error('奇波实际起手前能量不足');
+      instance.sp=settleCnHitSp({currentValue:before,maxValue:instance.maxSp,generated:-logic.spCost}).after;
+      instance.cooldownUntil.set(slot||profile.skillId,timeMs+logic.coolDown);
+    }
+    if(!passive&&instance.batch){
+      if(logic.selfCDGroup>0&&logic.selfCD>0)instance.selfCooldownUntil.set(logic.selfCDGroup,timeMs+logic.selfCD);
+      if(logic.publicCDGroup>0&&logic.publicCD>0)publicCooldownUntil.set(logic.publicCDGroup,timeMs+logic.publicCD);
+      if(logic.GCD>0)instance.gcdUntil=timeMs+logic.GCD;
+    }
+    const cast={id,command,slot,skillId:profile.skillId,controlId:control.controlId,control,ownedLevel,row,profile,logic,
+      passive,skillTrigger:command.skillTrigger,startedAtMs:timeMs,
+      stopAtMs:null,instanceId:instance.id,ownerActorId:instance.ownerActorId,
+      ...(instance.batch?{temporaryOwn:new Map()}:{}),
+      ...(instance.bulletGraph?{projectileRequests:new Map(),projectileBirths:new Map()}: {})};
+    if(slot===205){
+      command.lastIsPresent=instance.field.stay&&instance.field.visible;
+      // A native ultimate clears prior switch behaviours before queueing its
+      // own actions; it does not complete a canceled PetExitFinish.
+      if(instance.field.queue.length)noteField(instance,'native-pet-switch-canceled-by-ultimate',timeMs,path,
+        {nativePetCastId:cast.id,canceled:instance.field.queue.map(move=>({mode:move.mode,requestId:move.requestId}))});
+      instance.field.queue.length=0;
+      instance.field.ignoredExitRequestId=null;
+      instance.field.stay=true;
+    }else if(slot===206&&!instance.field.visible){
+      instance.field.visible=true;
+      noteField(instance,'native-pet-show-for-ultimate',timeMs,path,{nativePetCastId:cast.id});
+    }
+    const omitted=new Set(control.noIncomingTracks.map(track=>track.sourceKey));
+    const program=control.program,selected=program.instructions.filter(i=>!omitted.has(i.sourceKey));
+    const run={actorId:instance.ownerActorId,actionId:null,executionEntityId:instance.id,executionInstanceId:id,
+      skillId:profile.skillId,nativeSkillId:control.controlId,program,selectedOrdinals:selected.map(i=>i.ordinal),
+      ...(instance.batch?{resolveDirectOwnReceiver:(instruction,sample)=>ownReceiverFor(instance,instruction,sample),assumedTransformOverlap:true}:{}),
+      scenePolicy:'stationary-single-target-assumed-hit',interruptAtEnd:true,
+      initialOwnClockByOrdinal:Object.fromEntries(selected.filter(i=>i.opcode==='inject-window').map(i=>[i.ordinal,-1])),
+      recoveryIdsBySource:{},clock:{...(passive?{initialFramePolicy:'passive-source-frame',stopAfterFrame:control.frameCount,
+        passivePlayerLifetime:{configuredFrameCount:control.frameCount}}:
+        {initialFramePolicy:'main-source-frame',stopAfterFrame:control.frameCount-1,
+          mainPlayerLifetime:{configuredFrameCount:control.frameCount,stopAfterFrame:control.frameCount-1}}),remainderSeconds:0,
+        initialFrame:{timeMs,battleTimeSeconds:timeMs/1000,frameIndex:0,executionAllowed:true,
+          fixedDeltaSeconds:1/scenario.time.fps,sourceSequencePath:path},
+        freezeFeedback:{...freezeConfig,objects:[...objects.values()]}}};
+    const session=createCnFeedbackProgramSession(run,undefined,{freezeWorld:world,
+      resolveFriendlyTargets:instance.batch&&resolveFriendlyTargets?sample=>resolveFriendlyTargets({...sample,instance}):undefined});
+    if(passive)instance.passives.push({cast,session});else instance.active={cast,session};
+    casts.set(id,cast);
+    receipts.push(decorate(instance,cast,{kind:passive?'native-pet-passive-start':'native-pet-skill-start',timeMs,sourceSequencePath:path,
+      slot,skillId:profile.skillId,controlId:control.controlId,skillLevel:ownedLevel,sourceTag:logic.skillTag,
+      ...(alternate?{formIndex:control.program.formIndex,playerSkillId:control.playerSkillId}:{}),
+      energyBefore:before,energyAfter:instance.sp,spCost:logic.spCost,maxSp:instance.maxSp}));
+    append(instance,cast,session.drain());
+  };
+  const stop=(instance,timeMs,path,termination)=>{
+    const {cast,session}=instance.active;
+    session.finish();append(instance,cast,session.drain());
+    const stopped={kind:'native-pet-after-skill',id:`${cast.id}:stop`,eventType:6,slot:cast.slot,skillId:cast.skillId,
+      skillControlId:cast.controlId,skillTags:String(cast.logic.skillTag).split('|').map(Number),
+      eventEntityId:instance.id,timeMs,sourceSequencePath:path,...(isOrdinarySlot(cast.slot)||cast.skillTrigger||termination==='element-skill-trigger'?{termination}:{})};
+    cast.stopAtMs=timeMs;stops.push(decorate(instance,cast,stopped));instance.active=null;
+    formStates.get(instance.id)?.afterSkill({...stopped,nativePetCastId:cast.id});
+    return stopped;
+  };
+  const stopOrdinaryForCommand=(instance,timeMs,path)=>{
+    if(isOrdinarySlot(instance.active?.cast.slot))stop(instance,timeMs,path,'manual-command');
+  };
+  const finishSignature=(instance,cast,timeMs,path,stopPath)=>{
+    const controlled=controlledAt(timeMs,stopPath);
+    const lastIsPresent=cast.command.lastIsPresent&&controlled===instance.ownerActorId;
+    noteField(instance,'native-pet-ultimate-finish',timeMs,path,
+      {nativePetCastId:cast.id,lastIsPresent,requestId:instance.field.ignoredExitRequestId});
+    if(!lastIsPresent)queueField(instance,'exit',{requestId:instance.field.ignoredExitRequestId,
+      readyAtMs:timeMs+stepMs,reason:'source-pet-ultimate-finish-unstay-exit'});
+    instance.field.ignoredExitRequestId=null;
+  };
+  const beginJointStrike=(request,path)=>{
+    const instance=byOwner.get(request.actorId);
+    if(!instance||instance.id!==request.petInstanceId||!instance.slots.has(CN_PET_JOINT_STRIKE_SLOT)||
+        instance.jointStrike||castingUltimate(instance)||
+        !groupReady(instance,CN_PET_JOINT_STRIKE_SLOT,request.timeMs))
+      throw new Error('星结合击需要实际就绪的出战搭档');
+    if(isOrdinarySlot(instance.active?.cast.slot))stop(instance,request.timeMs,[...path,0],'joint-strike');
+    instance.jointStrike=request;
+    instance.field.visible=instance.field.stay=true;
+    instance.field.queue.length=0;
+    noteField(instance,'native-pet-joint-strike-begin',request.timeMs,path,{heroActionId:request.actionId});
+  };
+  const castJointStrike=(request,path)=>{
+    const instance=byOwner.get(request.actorId);
+    if(instance?.jointStrike?.actionId!==request.actionId||instance.active)
+      throw new Error('奇波合击需要已执行的配对预动作');
+    start(instance,{id:`joint-strike:${request.actionId}`,heroActionId:request.actionId},CN_PET_JOINT_STRIKE_SLOT,request.castAtMs,path);
+  };
+  const advanceAi=(instance,timeMs,path)=>{
+    if(!instance.aiRandom||instance.active||instance.jointStrike||instance.gcdUntil>timeMs||
+        !instance.field.visible||!instance.field.stay||controlledAt(timeMs,path)!==instance.ownerActorId)return;
+    const ai=instance.source.aiSource;
+    const checked=instance.ordinarySlots.filter(row=>groupReady(instance,row.slot,timeMs)&&
+      (row.logic.targetType!==1||row.logic.lockRange>=fixedOwnerFrame.initialDistanceMeters));
+    const slotChecks=ai.selectors.filter(row=>row.checkType!==3);
+    const slotted=checked.filter(row=>slotChecks.some(rule=>rule.checkType===1?row.slot<=rule.maxSlot:rule.list.includes(row.slot)));
+    if(!slotted.length)return;
+    const eligible=ai.responseTag==null?slotted:checked.filter(row=>row.responseTags.includes(ai.responseTag));
+    const priority=Math.max(...eligible.map(row=>row.logic.castPriority));
+    const weighted=eligible.filter(row=>row.logic.castPriority===priority);
+    if(!weighted.length)return;
+    const total=weighted.reduce((sum,row)=>sum+row.logic.castPriorityWeight,0);
+    let sample=weighted.length>1&&total>0?instance.aiRandom.nextInt(10000,{timeMs})*total/10000:0;
+    const selected=weighted.find(row=>(sample-=row.logic.castPriorityWeight)<=0)??weighted.at(-1);
+    const command={id:`pet-ai:${instance.id}:${timeMs}`,heroActionId:null,ai:true};
+    start(instance,command,selected.slot,timeMs,path);
+  };
+  const update=(tick,phase,index)=>{
+    const {timeMs}=tick;
+    handleSwitches(timeMs,index);
+    for(const [rank,instance] of [...byId.values()].entries()){
+      if(timeMs>0&&instance.banish){
+        instance.banish.remaining=Math.fround(instance.banish.remaining-Math.fround(elementDeltaAt(timeMs)));
+        if(instance.banish.remaining<=0)noteBanish(instance,false,timeMs,[index,4,scenario.actors.length+rank,0],'source-expiry');
+      }
+      if(timeMs>0)formStates.get(instance.id)?.update({timeMs,sourceSequencePath:[index,4,scenario.actors.length+rank,0],
+        deltaSeconds:elementDeltaAt(timeMs)});
+      if(timeMs===0){
+        let order=0;
+        for(const row of instance.linkedSkills.values())if(row.initialPassive)
+          start(instance,{id:`pet-initial-passive:${row.profile.skillId}`},row.slot,timeMs,[index,5,0,rank,order++],row);
+      }else{
+        for(const [order,entry] of instance.passives.entries()){
+          if(entry.cast.stopAtMs!==null)continue;
+          const path=[index,5,0,rank,order];
+          append(instance,entry.cast,entry.session.advance({...tick,sourceSequencePath:path},phase));
+          if(entry.session.snapshot().stopThresholdReached){
+            entry.session.finish();append(instance,entry.cast,entry.session.drain());
+            entry.cast.stopAtMs=timeMs;
+          }
+        }
+      }
+      const running=instance.active;
+      if(!running||isOrdinarySlot(running.cast.slot)){
+        advanceField(instance,timeMs,[index,5,1,rank,0]);
+      }
+      if(!running||running.cast.startedAtMs>=timeMs)continue;
+      const path=[index,5,1,rank,1];
+      const {cast,session}=running;
+      append(instance,cast,session.advance({...tick,sourceSequencePath:path},phase));
+      if(session.snapshot().stopThresholdReached){
+        const stopped=stop(instance,timeMs,[...path,Number.MAX_SAFE_INTEGER],'natural-end');
+        if(cast.slot===205)start(instance,cast.command,206,timeMs,[index,5,1,rank,2]);
+        else if(cast.slot===CN_PET_JOINT_STRIKE_SLOT){
+          instance.jointStrike=null;
+        }else if(cast.slot===206||cast.command.signatureOrigin)
+          finishSignature(instance,cast.command.signatureOrigin??cast,timeMs,[index,5,1,rank,2],stopped.sourceSequencePath);
+      }
+    }
+    for(const command of commands.get(timeMs)??[]){
+      if(pendingEnergyGate)break;
+      const instance=byOwner.get(command.ownerActorId),path=[index,5,2,command.ordinal];
+      recoverBefore(timeMs,path);
+      const reason=rejectReason(instance,command,command.heroSourceSequencePath??path);
+      if(probeEnergy(command,reason,path))break;
+      if(reason&&command.heroActionId)throw new Error(`奇波指挥 ${command.heroActionId} 未由搭档接收：${reason}`);
+      receipts.push({kind:'native-pet-command-receipt',id:command.id,actorId:instance.ownerActorId,nativePetInstanceId:instance.id,
+        ...(command.heroActionId?{heroActionId:command.heroActionId,heroSourceSequencePath:command.heroSourceSequencePath}:{}),
+        timeMs,sourceSequencePath:path,admitted:reason==null,reason,energy:instance.sp,maxSp:instance.maxSp});
+      if(reason==null){
+        const interrupt=isOrdinarySlot(instance.active?.cast.slot);
+        if(interrupt)stopOrdinaryForCommand(instance,timeMs,[...path,0,0]);
+        start(instance,command,205,timeMs,interrupt?[...path,0,1]:[...path,0]);
+      }
+    }
+    if(!pendingEnergyGate)for(const [rank,instance] of [...byId.values()].entries())advanceAi(instance,timeMs,[index,5,3,rank]);
+  };
+  const applySkillTriggers=(timeMs,index)=>{
+    for(const [order,request] of (skillTriggersByTime.get(timeMs)??[]).entries()){
+      const instance=byId.get(request.nativePetInstanceId),origin=casts.get(request.originCastId);
+      const linked=instance?.linkedSkills.get(request.skillId);
+      const row=linked??Array.from(instance?.slots.values()??[]).find(slot=>slot.profile.skillId===request.skillId);
+      const path=[index,7,order];
+      if(!instance||!origin||origin.instanceId!==instance.id||!row||row.initialPassive||
+          request.actorId!==instance.ownerActorId||compareSourceSequencePaths(request.sourceSequencePath,path)>=0)
+        throw new Error('奇波触发施法需要同一实例、技能来源和严格前序回执');
+      // SkillCasterExecutor stops an active player before AliveSkillSystem
+      // checks readiness of the queued late-update skill.
+      const active=instance.active?.cast;
+      const signatureOrigin=active?.command.signatureOrigin??(active?.slot===206?active:null);
+      if(active)stop(instance,timeMs,[...path,0],'element-skill-trigger');
+      recoverBefore(timeMs,path);
+      const blocked=(instance.cooldownUntil.get(row.slot||row.profile.skillId)??0)>timeMs?'pet-skill-cooldown':
+        instance.sp<row.logic.spCost?'pet-energy-not-full':null;
+      receipts.push({kind:'native-pet-triggered-cast-receipt',id:request.id,timeMs,sourceSequencePath:[...path,1],
+        actorId:instance.ownerActorId,nativePetInstanceId:instance.id,originCastId:origin.id,skillId:request.skillId,
+        elementId:request.elementId,admitted:blocked==null,reason:blocked});
+      if(!blocked)start(instance,{id:request.id,skillTrigger:request,signatureOrigin},row.slot,timeMs,[...path,2],row);
+      else if(signatureOrigin)finishSignature(instance,signatureOrigin,timeMs,[...path,2],[...path,0]);
+    }
+  };
+  const receiveHeroCommand=({action,ordinal,path})=>{
+    const command={id:`hero-pet-command:${action.id}`,heroActionId:action.id,ownerActorId:action.actorId,timeMs:action.startMs,
+      heroSourceSequencePath:path,ordinal};
+    if(pendingEnergyGate){heroCommands.set(action.id,{...command,probeOnly:true});return;}
+    recoverBefore(command.timeMs,path);
+    const instance=byOwner.get(action.actorId),reason=rejectReason(instance,command,path);
+    if(probeEnergy(command,reason,path)){heroCommands.set(action.id,{...command,probeOnly:true});return;}
+    if(reason)throw new Error(`奇波指挥 ${action.id} 未通过：${({
+      'no-pet':'角色未出战奇波','owner-not-controlled':'角色不在前台','pet-in-skill':'奇波仍在施技',
+      'pet-energy-not-full':'奇波能量未满','pet-skill-cooldown':'奇波技能未冷却'
+    })[reason]}`);
+    const entries=commands.get(command.timeMs)??[];
+    if(heroCommands.has(action.id)||entries.some(row=>row.ownerActorId===action.actorId))
+      throw new Error('同一搭档不能在同一时刻接收两次指挥');
+    stopOrdinaryForCommand(instance,command.timeMs,[...path,0]);
+    commands.set(command.timeMs,[...entries,command]);heroCommands.set(action.id,command);
+    receipts.push({kind:'native-hero-pet-energy-gate',timeMs:command.timeMs,sourceSequencePath:path,
+      heroActionId:action.id,nativePetInstanceId:instance.id,energy:instance.sp,maxSp:instance.maxSp});
+  };
+  const observeHeroCommandFrame=operation=>{
+    const command=heroCommands.get(operation.actionId),fields=operation.instruction?.fields;
+    if(!command||operation.instruction?.behaviorType!=='ConfigBoardCastBehaviorData'||
+        fields?.boardCastType?.rawValue!==1||fields.eventType?.rawValue!==3)return false;
+    if(!command.probeOnly&&operation.phase==='start'&&operation.executionAllowed!==false)receipts.push({kind:'native-hero-command-keyframe',
+      id:`${command.id}:keyframe:${operation.ordinal}`,heroActionId:operation.actionId,actorId:command.ownerActorId,
+      nativePetInstanceId:byOwner.get(command.ownerActorId).id,timeMs:operation.timeMs,sourceSequencePath:operation.sourceSequencePath,
+      eventType:3,sourceKey:operation.instruction.sourceKey});
+    return true;
+  };
+  const observeHeroResponseFrame=(operation,actorId)=>{
+    if(!ordinaryCast)return false;
+    const instance=byOwner.get(actorId),instruction=operation.instruction,f=instruction?.fields;
+    if(!instance?.ordinarySlots.length||instruction?.behaviorType!=='ConfigBoardCastBehaviorData'||f?.boardCastType?.rawValue!==2||
+        f.eventType?.rawValue!==1||!Number.isSafeInteger(f.value)||!instance.batch&&f.value!==10)return false;
+    if(operation.phase!=='start'||operation.executionAllowed!==true||pendingEnergyGate)return true;
+    const timeMs=operation.timeMs,path=operation.sourceSequencePath,active=instance.active?.cast;
+    const matching=instance.ordinarySlots.filter(row=>row.responseTags.includes(f.value));
+    const selected=matching.find(row=>groupReady(instance,row.slot,timeMs)&&active?.skillId!==row.profile.skillId);
+    const reason=controlledAt(timeMs,path)!==actorId?'owner-not-controlled':!instance.field.stay||!instance.field.visible?'pet-not-present':
+      !matching.length?'pet-response-tag-unbound':castingUltimate(instance)?'pet-in-ultimate':instance.jointStrike?'pet-in-joint-strike':
+      active&&(!instance.batch||f.value<=(active.command.responseTag??-2)||!selected&&matching.some(row=>row.profile.skillId===active.skillId))?
+        'pet-ordinary-skill-active':!selected?'pet-ordinary-cooldown':null;
+    const command={id:`hero-pet-response:${operation.actionId}:${timeMs}:${path.join('.')}:${operation.ordinal}`,
+      heroActionId:operation.actionId,responseTag:f.value};
+    receipts.push({kind:'native-pet-ordinary-response',id:command.id,heroSourceActionId:command.heroActionId,actorId,
+      nativePetInstanceId:instance.id,timeMs,sourceSequencePath:path,sourceKey:instruction.sourceKey,eventType:1,
+      responseTag:f.value,admitted:reason==null,reason});
+    if(reason==null){
+      if(active)stop(instance,timeMs,[...path,0,0],'higher-priority-hero-response');
+      start(instance,command,selected.slot,timeMs,active?[...path,0,1]:[...path,0]);
+    }
+    return true;
+  };
+  const projectProjectile=(row,context)=>{
+    const request=context.emitterRootRequest;
+    if(!request?.nativePetInstanceId)return row;
+    const cast=casts.get(request.nativePetCastId),instance=byId.get(request.nativePetInstanceId),born=context.currentBornRequest??context.rootBornRequest;
+    if(!cast?.projectileRequests.has(request.id)||!instance||context.ownerEntityId!==instance.id||context.depth!==0&&!instance.batch)
+      throw new Error('奇波弹体需要同一实际施法与发射来源');
+    if(born&&!cast.projectileBirths.has(born.instanceId))cast.projectileBirths.set(born.instanceId,{requestId:request.id,timeMs:born.bornTimeMs,
+      nativePetBulletInstanceId:born.instanceId,nativePetCastId:cast.id,frameIndex:request.frameIndex,bulletId:born.bulletId,
+      actorId:instance.ownerActorId,nativePetInstanceId:instance.id,heroSourceActionId:cast.command.heroActionId,
+      sourceSequencePath:born.sourceSequencePath});
+    return decorate(instance,cast,{...row,actionId:null,nativePetProjectileRequestId:request.id,
+      ...(born?{nativePetBulletInstanceId:born.instanceId,projectileOriginTimeMs:born.bornTimeMs}:{})});
+  };
+  const applyFriendlyBulletResources=receipt=>{
+    const instance=byId.get(receipt.nativePetInstanceId),cast=casts.get(receipt.nativePetCastId);
+    if(!instance||cast?.instanceId!==instance.id||!cast.projectileBirths.has(receipt.nativePetBulletInstanceId)||
+      !(receipt.targetKind==='hero'&&scenario.actors.some(actor=>actor.id===receipt.targetId)||
+        receipt.targetKind==='pet'&&byId.has(receipt.targetId)))return;
+    recordDirectSp(instance,cast,receipt,receipt.targetElements,[receipt.targetId]);
+  };
+  const isCastStopped=(castId,timeMs)=>{
+    const cast=casts.get(castId);
+    return cast?cast.stopAtMs!=null&&cast.stopAtMs<=timeMs:undefined;
+  };
+  const readLaunchPose=(request,shot,{localAnchor=false,atCreation=false}={})=>{
+    const instance=byId.get(request.nativePetInstanceId),entry=instance?.active;
+    if(!entry||entry.cast.id!==request.nativePetCastId)return null;
+    const control=entry.cast.control,frame=atCreation?request.frameIndex:entry.session.snapshot().frameIndex;
+    const prefix=control.program.instructions.filter(op=>op.startFrame<=frame);
+    const animations=prefix.filter(op=>op.behaviorType==='ConfigAnimationBehaviorData');
+    const states=animations.map(op=>op.fields.selectedStateNameVS?.value);
+    const boneName=request.shooter.boneNameVS?.value;
+    const matching=poses=>poses?.find(pose=>pose.unitId===instance.source.pet.unitId&&pose.boneName===boneName&&
+      states.length>0&&states.every(state=>state&&pose.animationStates.includes(state))&&
+      pose.shooterSources.some(shooter=>shooter.controlId===control.controlId&&shooter.formIndex===control.program.formIndex&&
+        shooter.sourceKey===request.sourceKey&&shooter.frame===request.frameIndex&&shooter.bulletId===shot.bulletId));
+    const localPoses=fixedAreaAnchors.build===instance.source.dataBuild?
+      fixedAreaAnchors.anchorsByPet[instance.petId]?.filter(pose=>pose.fixedBoneInAnimatorFrame):null;
+    const bone=request.shooter.bindBone?matching(localPoses):null;
+    if(localAnchor)return bone??null;
+    const bake=instance.source.launchRootCurves?.find(row=>row.build===instance.source.dataBuild&&row.unitId===instance.source.pet.unitId&&
+      (row.creatorFollowInitialization===true&&row.boneName===null||row.boneName===(request.shooter.bindBone?boneName:null))&&
+      states.length>0&&states.every(state=>row.animationStates.includes(state))&&
+      row.shooterSources.some(shooter=>shooter.controlId===control.controlId&&shooter.formIndex===control.program.formIndex&&
+        shooter.sourceKey===request.sourceKey&&shooter.frame===request.frameIndex&&shooter.bulletId===shot.bulletId));
+    if(bake&&instance.source.unitSource?.modelScale==='1|1|1'){
+      const cached=entry.cast.sampledLaunchRoot;
+      const sampled=cached?.bake===bake&&cached.frame===frame?cached.ownerFrame:
+        sampleCnPetLaunchMotion({bake,prefix,frame,fps:scenario.time.fps,placement:instance.placement,
+          target:fixedOwnerFrame?.targetPoint,controllingHeroPosition:fixedOwnerFrame?.controllingHeroPosition,groundHeight:fixedOwnerFrame?.groundHeight,objects});
+      entry.cast.sampledLaunchRoot={bake,frame,ownerFrame:sampled};
+      if(sampled)return {policy:CN_PET_ANIMATED_SHOOT_REFERENCE,castId:entry.cast.id,sourceKey:request.sourceKey,frame,
+        ownerFrame:sampled,boneName:bake.boneName,boneLocalPosition:bake.boneLocalPosition,
+        ...(bake.creatorFollowInitialization===true?{creatorFollowInitialization:true}:{}),
+        animationStates:states,clipSources:bake.clips.map(clip=>({name:clip.name,rootMotionId:clip.rootMotionId,assetPath:clip.assetPath}))};
+    }
+    if((request.shooter.bindBone===false||bone)&&instance.source.unitSource?.modelScale==='1|1|1'){
+      let covered=0;
+      for(const op of animations){
+        if(op.startFrame>covered||op.fields.rootmotion!==false)break;
+        covered=Math.max(covered,op.startFrame+op.fields.frameCount);
+      }
+      // AnimationBehavior uses Translate while rootmotion is off in a regular fight.
+      // The fixed-facing scene binds that root only while the source prefix has no displacement.
+      const anchored=covered>frame&&animations.every(op=>op.fields.rootmotion===false)&&prefix.every(op=>{
+        if(op.behaviorType==='ConfigRotateBehaviorData')return op.fields.targetType?.rawValue===0&&op.fields.rotateType?.rawValue===0&&op.fields.offsetAngle===0;
+        if(op.behaviorType==='ConfigSpecialStateBehaviorData')return !op.fields.elementList?.length&&
+          (op.fields.specialStateType?.rawValue===1||op.fields.specialStateType?.rawValue===14&&(!bone||op.fields.bindBoneNameVS?.value!==boneName));
+        // A zero-delay shot is sampled in BulletShotAgent.Init; FixedDistance writes velocity for the movement step.
+        if(op.behaviorType==='ConfigTranslateBehaviorV2Data')return atCreation&&op.startFrame===frame&&
+          request.shooter.bullets[shot.bornIndex]?.fields.delayTime===0&&op.fields.type?.rawValue===0&&op.fields.accumulatedVelocity===true;
+        if(op.opcode==='inject-own'){
+          const dispatched=ownReceipts.filter(row=>row.nativePetCastId===entry.cast.id&&row.ordinal===op.ordinal);
+          // The Pet runtime handles form changes and SP in the cast; other elements can affect the pose.
+          return dispatched.length>0&&dispatched.every(row=>row.ownInjectionAdmitted===false||
+            op.ownElements.every(ref=>handledOwnSources.has(`${row.id}|${ref.sourceKey}`)));
+        }
+        return ['ConfigAnimationBehaviorData','ConfigCreateBulletBehaviorData','ConfigEffectBehaviorData','ConfigFxBehaviorData',
+          'ConfigCameraBehaviorData','ConfigAudioBehaviorData'].includes(op.behaviorType);
+      });
+      if(anchored)return {policy:CN_PET_ROOT_SHOOT_REFERENCE,castId:entry.cast.id,sourceKey:request.sourceKey,
+        controlId:control.controlId,formIndex:control.program.formIndex,frame,
+        ...(bone?{boneName,boneLocalPosition:bone.boneLocalPosition}:{})};
+    }
+    return matching(instance.source.launchPoses?.filter(pose=>pose.build===instance.source.dataBuild&&pose.fixedRootAndBoneDuringCast))??null;
+  };
+  const hasBulletBoardCast=(castId,bulletCastType,birth)=>{
+    const cast=casts.get(castId);
+    if(!cast||!Number.isSafeInteger(bulletCastType))return undefined;
+    const events=bulletBoardCasts.get(`${cast.instanceId}|${cast.controlId}|${bulletCastType}`)??[];
+    return events.some(event=>compareCnPetEnergyPositions(event,birth)>0);
+  };
+  return {update,applySkillTriggers,receiveHeroCommand,observeHeroCommandFrame,observeHeroResponseFrame,
+    projectProjectile,applyFriendlyBulletResources,beginJointStrike,castJointStrike,isCastStopped,hasBulletBoardCast,readLaunchPose,
+    readFixedAreaAnchor:(request,shot)=>readLaunchPose(request,shot,{localAnchor:true}),finish(){
+    for(const instance of byId.values())if(instance.active){
+      instance.active.session.finish();append(instance,instance.active.cast,instance.active.session.drain());
+    }
+    const contactBody=prepared.fixedOwnerFrame?.targetPoint?.body;
+    const hasBoxContact=contactBody&&[...byId.values()].some(pet=>pet.source.ordinaryBulletGraph?.bullets.some(b=>
+      b.collision?.geometry?.collisionType?.rawValue===0));
+    const friendlyDirectContacts=ownReceipts.filter(row=>row.kind==='native-pet-friendly-v2-receipt').map(row=>({
+      id:row.id,timeMs:row.timeMs,frameIndex:row.frameIndex,controlId:row.controlId,sourceKey:row.sourceKey,
+      nativePetInstanceId:row.nativePetInstanceId,nativePetCastId:row.nativePetCastId,
+      targetId:row.targetId,targetKind:row.targetKind,area:row.injectionReceiver.area
+    }));
+    const report={policy:CN_PET_COMMAND_REFERENCE,instances:[...byId.values()].map(pet=>({
+      instanceId:pet.id,petId:pet.petId,name:pet.source.pet.name,ownerActorId:pet.ownerActorId,
+       petLevel:pet.petLevel,attack:pet.panel.get(1),maxSp:pet.maxSp,initialSp:pet.initialSp,remainingSp:pet.sp,
+        panelSource:'default-template-reference',heroPanelInherited:false,visible:pet.field.visible,isStay:pet.field.stay})),
+       receipts:receipts.filter(row=>['native-pet-command-receipt','native-pet-skill-start','native-hero-command-keyframe','native-pet-ordinary-response',
+         'native-pet-triggered-cast-receipt','native-pet-passive-start'].includes(row.kind)),stops,fieldEvents,
+       ...(banishEvents.length?{banishEvents}:{}),
+       ...(formEvents.length?{formEvents}:{}),
+       ...(friendlyDirectContacts.length?{friendlyDirectContacts}:{}),
+       ...(ordinaryCast?{ordinaryCastReference:ordinaryProjectiles?CN_PET_ORDINARY_PROJECTILE_REFERENCE:CN_PET_ORDINARY_CAST_REFERENCE,pendingProjectiles}:{}),
+       ...(ordinaryProjectiles?{projectiles:[...casts.values()].flatMap(cast=>[...(cast.projectileBirths?.values()??[])])}:{}),
+       scope:[...byId.values()].some(pet=>pet.batch)?'客户端初始模板、固定不暴击。奇波 AI 按到位面向参考选槽，已接入的范围弹体按固定阵位与胶囊体结算':
+          hasBoxContact?`客户端初始模板、固定不暴击。箱形弹体按 ${contactBody.name} 的登记胶囊体结算`:
+         ordinaryProjectiles?'客户端初始模板、固定不暴击；普通弹体按到位面向与固定 Boss 锁点参考结算':ordinaryCast?'客户端初始模板；奇波普通施法与发射已跟随实际普攻，弹体命中及伤害尚未结算':
+         '客户端初始模板面板、固定不暴击；角色命中回能、前台指挥和独立特技，奇波普通攻击未计算'};
+    return {instances:byId,objects:[...objects.values()],casts,receipts,ownReceipts,directSpRecoveries,handledOwnSources,stops,stepMs,report,pendingEnergyGate,
+      attackSpSharing:fieldSource.attackSpSharing};
+  }};
+}
+
+export function resolveCnPetOutput(output,petCommands){
+  const identity=output.sourceIdentity??output;
+  if(!identity.nativePetInstanceId)return null;
+  const instance=petCommands?.instances.get(identity.nativePetInstanceId),
+    cast=petCommands?.casts.get(identity.nativePetCastId);
+  const controlOrigin=identity.sourceControlRelease?.controllerOrigin;
+  const projectile=controlOrigin??identity;
+  const birth=cast?.projectileBirths?.get(projectile.nativePetBulletInstanceId);
+  const ordinary=isOrdinarySlot(cast?.slot)&&!cast.passive&&!cast.skillTrigger;
+  const matchingCast=cast&&(ordinary?identity.nativePetResponseId:identity.nativePetCommandId)===cast.command.id;
+  const deferredOrigin=controlOrigin??identity.sourceTimeTrigger?.controllerOrigin;
+  const acquisition=deferredOrigin??output;
+  const afterBirth=birth&&(acquisition.timeMs>birth.timeMs||acquisition.timeMs===birth.timeMs&&
+    compareSourceSequencePaths(acquisition.sourceSequencePath,birth.sourceSequencePath)>0);
+  const validOutput=matchingCast&&(projectile.nativePetProjectileRequestId?
+    afterBirth&&birth.requestId===projectile.nativePetProjectileRequestId&&birth.timeMs===projectile.projectileOriginTimeMs:
+    (instance?.batch||[206,CN_PET_JOINT_STRIKE_SLOT].includes(cast.slot))&&(cast.stopAtMs==null||acquisition.timeMs<=cast.stopAtMs));
+  if(output.actionId!==null||!instance||!cast||!validOutput||cast.instanceId!==instance.id||
+      instance.ownerActorId!==output.actorId||cast.skillId!==identity.skillId||!Number.isSafeInteger(output.timeMs)||output.timeMs<cast.startedAtMs||
+      deferredOrigin&&(!Number.isSafeInteger(acquisition.timeMs)||acquisition.timeMs<cast.startedAtMs||
+        acquisition.timeMs>output.timeMs||acquisition.timeMs===output.timeMs&&
+        compareSourceSequencePaths(output.sourceSequencePath,acquisition.sourceSequencePath)<=0))
+    throw new Error(`奇波输出缺少实际搭档、施法或弹体出生回执（${JSON.stringify({action:output.actionId,slot:cast?.slot,
+      actor:output.actorId,expectedActor:instance?.ownerActorId,skill:identity.skillId,expectedSkill:cast?.skillId,
+      receipt:matchingCast,time:output.timeMs,birth:birth?.timeMs,stopped:cast?.stopAtMs,
+      projectile:identity.nativePetProjectileRequestId??null})}）`);
+  return {instance,cast};
+}
+
+export function pickCnPetOutputIdentity(output){
+  const keys=['skillId','nativePetInstanceId','nativePetCastId','nativePetBulletInstanceId','nativePetProjectileRequestId',
+    'projectileOriginTimeMs','nativePetResponseId','nativePetCommandId','nativePetAi','heroSourceActionId','nativePetSkillTrigger','nativePetPassive'];
+  return Object.fromEntries(keys.filter(key=>output[key]!=null).map(key=>[key,output[key]]));
+}
+
+export function bindCnPetDamagePanel(original,instance,elementType){
+  const panel=instance.panel,elementUp=panel.get(51+elementType);
+  if(!Number.isInteger(elementType)||elementType<0||elementType>9||!Number.isFinite(elementUp))
+    throw new Error('奇波伤害缺少实际元素属性');
+  const damage={...original,attack:panel.get(1),actorDefense:panel.get(3),attackerLevel:instance.petLevel,mastery:panel.get(229),
+    damageUp:panel.get(21)/10000,elementUp:elementUp/10000,penetration:panel.get(29)/10000,flatPenetration:panel.get(107),
+    critical:false,criticalPolicy:'non-critical-reference',criticalChance:panel.get(7)/10000,criticalDamage:panel.get(8)/10000,
+    formulaContext:{selfActorId:instance.id,sourceActorId:instance.id,sourceHeroGrade:0},
+    basePanelBinding:{kind:'source-default-pet-template-reference',instanceId:instance.id,petId:instance.petId,
+      templateId:instance.source.attributeSource.baseTemplate.id,difficultyId:instance.source.attributeSource.difficultyId}};
+  for(const key of ['attackSource','masterySource','criticalStatsSource','cultivationAttributeBinding','ordinaryCriticalSample','criticalRandom'])
+    delete damage[key];
+  if(damage.mode==='overlimit'){
+    delete damage.masteryCriticalChance;
+    damage.masteryCriticalChanceRaw=0;
+    damage.criticalRandom=1;
+  }
+  return damage;
+}
+
+export function bindCnPetDamagePacket({packet,execution,sourceKey,element}){
+  const {instance,cast}=execution,f=element.data.fields,p=instance.panel;
+  const matches=b=>b.sourceKey===sourceKey&&b.formulaIds.includes(packet.damage.nativeFormula.id);
+  const timeSource=packet.sourceIdentity.sourceTimeTrigger;
+  const targetTimer=!!timeSource?.controllerOrigin||!!timeSource?.dotSnapshot;
+  let formulaParameters,overrideRowIds;
+  if(targetTimer&&!cast.row.bindings.some(matches)){
+    // The target timer executes a resolved child of the original injection in the same skill namespace.
+    const {element:bound,overrideRowIds:rows}=bindCnOwnedElementLevelParameters({element,...resolveCnPetElementLevelParameters(execution)});
+    formulaParameters=bound.data.fields.formulaParams.fields.formulaParamValues;
+    overrideRowIds=rows;
+  }else{
+    const profile=one(cast.row.bindings,matches,'伤害档位');
+    formulaParameters=profile.formulaParameters;
+    overrideRowIds=profile.overrideRows.map(row=>row.id);
+  }
+  const elementType=f.damageElementalType?.rawValue;
+  const sourceType=f.damageSourceType?.rawValue,identity=packet.sourceIdentity;
+  // A Source leaf from the same Pet uses its existing panel. Bullet target
+  // injection passes the owning Pet separately as the attacker and source.
+  const samePetSource=sourceType===2&&identity.attackerEntityId===instance.id&&identity.sourceEntityId===instance.id;
+  if(sourceType!==0&&!samePetSource||f.recoverSP!==0||f.petRecoverSP!==0||!['normal','zero'].includes(packet.damage.mode))
+    throw new Error('奇波伤害属性或非零回能尚未绑定');
+  const damage={...bindCnPetDamagePanel(packet.damage,instance,elementType),formulaParameters:[...formulaParameters],useNativeSkillLevel:false};
+  const weakness=packet.weakness?{...packet.weakness,breakValue:p.get(230),skillMultiplier:p.get(222)/10000,skillMultiplierRaw:p.get(222)}:null;
+  if(weakness)delete weakness.breakValueSource;
+  const {energy,...result}=packet;
+  return {...result,damage,...(weakness?{weakness}:{}),sourceIdentity:{...packet.sourceIdentity,skillLevel:cast.ownedLevel,
+    levelSourceSkillId:cast.skillId,overrideRowIds}};
+}

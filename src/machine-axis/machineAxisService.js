@@ -1407,6 +1407,27 @@ function createActionTemplate({
     );
     return null;
   }
+  if (action.intent.kind === 'scenario-event') {
+    return {
+      actionId: action.id,
+      index,
+      machineAction: action,
+      durationFrames: 0,
+      draft: {
+        id: action.id,
+        type: ACTION_TYPES.ENEMY_EVENT,
+        eventType: action.intent.eventType,
+        durationMs: 0,
+        note: action.note,
+      },
+      resolution: {
+        actionId: action.id,
+        intentKind: 'scenario-event',
+        eventType: action.intent.eventType,
+        durationFrames: 0,
+      },
+    };
+  }
   if (action.intent.kind === 'wait') {
     return {
       actionId: action.id,
@@ -2499,18 +2520,7 @@ function validateSourceDataIdentity(contract) {
       )
     );
   }
-  if (
-    contract.dataIdentity.verifiedMechanicsPackageHash !==
-    mechanicsPackage.packageHash
-  ) {
-    issues.push(
-      createMachineAxisDiagnostic(
-        'machine-axis-data-package-hash-mismatch',
-        'dataIdentity.verifiedMechanicsPackageHash',
-        'Machine Axis package hash does not match installed data'
-      )
-    );
-  }
+  // 不要求调用方重签旧轴；编译和运行始终读取当前 mechanicsPackage。
   return issues;
 }
 
@@ -2827,6 +2837,16 @@ function collectExecutionWarnings({ compilation, run }) {
     }
   }
   for (const resolution of compilation.actionResolutions ?? []) {
+    if (resolution.intentKind === 'scenario-event') {
+      add({
+        code: 'machine-axis-scenario-assumption',
+        actionId: resolution.actionId,
+        path: `actions.${resolution.index ?? 0}.intent`,
+        reason: 'explicit-scenario-event-not-client-measured',
+        eventType: resolution.eventType,
+        message: 'Execution depends on an explicitly supplied scenario event.',
+      });
+    }
     const normalAttackInputResolution =
       resolution.normalAttackInputResolution ?? null;
     if (normalAttackInputResolution?.status === 'corrected') {

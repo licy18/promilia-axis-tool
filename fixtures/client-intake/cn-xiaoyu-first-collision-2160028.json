@@ -1,0 +1,216 @@
+{
+  "build": "2160028",
+  "occurrence": {
+    "control": "00146-10101001.json",
+    "controlId": 10101001,
+    "trackOccurrence": 7,
+    "lineOrdinal": 0,
+    "behaviorOrdinal": 0,
+    "trackPointer": 106332821,
+    "linePointer": 106332859,
+    "startFrame": 12,
+    "endFrame": 16,
+    "eventFrame": [],
+    "objectKey": [
+      "-8074454528845052580",
+      447251
+    ],
+    "pointer": 16409252,
+    "type": "ConfigInjectToTargetKeyFrameBehaviorData",
+    "sourceKey": "Assets/Program/Battle/Character/Config/Hero/101010/SubSkill/ast_17351305434450000.asset|-8074454528845052580",
+    "formIndices": [
+      0
+    ],
+    "trackGroupIndex": 0,
+    "trackLabel": "A1攻击框1 - hit 1 +1",
+    "trackMuted": false,
+    "runtimeReady": false
+  },
+  "object": {
+    "key": "Assets/Program/Battle/Character/Config/Hero/101010/SubSkill/ast_17351305434450000.asset|-8074454528845052580",
+    "references": [
+      "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_101010000.asset|0",
+      "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_101010001.asset|0",
+      "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_101010002.asset|0",
+      "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_510008.asset|0"
+    ],
+    "source": {
+      "localId": "-8074454528845052580",
+      "assetPathId": 447251,
+      "pointer": 16409252,
+      "typeId": 536856,
+      "declaredTypeId": 497142,
+      "type": "ConfigInjectToTargetKeyFrameBehaviorData",
+      "assetPath": "Assets/Program/Battle/Character/Config/Hero/101010/SubSkill/ast_17351305434450000.asset"
+    },
+    "data": {
+      "sourcePointer": 16409252,
+      "sourceType": "ConfigInjectToTargetKeyFrameBehaviorData",
+      "fields": {
+        "behaviorIndexStrVS": {
+          "vStringId": 538114,
+          "value": "0ecac7e2-3051-46d7-b7d6-131bdf72c946"
+        },
+        "selectedStateNameVS": {
+          "vStringId": 495249,
+          "value": "Idle"
+        },
+        "selectedClipNameVS": {
+          "vStringId": 537246,
+          "value": "anim_girl_common_recipe@Idle"
+        },
+        "effectPathVS": {
+          "vStringId": 433362,
+          "value": ""
+        },
+        "customStrings": [],
+        "elementList": [],
+        "detectCountStructs": [],
+        "toOwnElementBaseDatas": [
+          {
+            "localId": "0",
+            "assetPathId": 464767,
+            "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_510008.asset",
+            "null": false
+          }
+        ],
+        "keyFrameDatas": [
+          {
+            "sourcePointer": 16409429,
+            "sourceType": "ConfigKeyFrameData_InjectToTargetKeyFrameBehaviorData",
+            "fields": {
+              "position": {
+                "x": 0.0,
+                "y": 1.0,
+                "z": 2.0
+              },
+              "vecParam": {
+                "x": 0.0,
+                "y": 1.399999976158142,
+                "z": 0.0
+              },
+              "frame": 0,
+              "angle": 0.0,
+              "size": {
+                "x": 3.0,
+                "y": 1.5,
+                "z": 4.0
+              }
+            },
+            "issues": []
+          },
+          {
+            "sourcePointer": 16409473,
+            "sourceType": "ConfigKeyFrameData_InjectToTargetKeyFrameBehaviorData",
+            "fields": {
+              "position": {
+                "x": 0.0,
+                "y": 1.0,
+                "z": 2.0
+              },
+              "vecParam": {
+                "x": 0.0,
+                "y": 1.399999976158142,
+                "z": 0.0
+              },
+              "frame": 4,
+              "angle": 0.0,
+              "size": {
+                "x": 3.0,
+                "y": 1.5,
+                "z": 4.0
+              }
+            },
+            "issues": []
+          }
+        ],
+        "elementBaseDatas": [
+          {
+            "localId": "0",
+            "assetPathId": 470339,
+            "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_101010000.asset",
+            "null": false
+          },
+          {
+            "localId": "0",
+            "assetPathId": 470340,
+            "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_101010001.asset",
+            "null": false
+          },
+          {
+            "localId": "0",
+            "assetPathId": 470341,
+            "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_101010002.asset",
+            "null": false
+          }
+        ],
+        "customInts": [
+          0,
+          1,
+          999,
+          999,
+          0,
+          4,
+          5,
+          3,
+          0,
+          1
+        ],
+        "collisionLayer": {
+          "enumType": "ECollisionLayer",
+          "rawValue": 5
+        },
+        "elementalType": {
+          "enumType": "EEntityElementalType",
+          "rawValue": 1023
+        },
+        "targetType": {
+          "enumType": "ETargetType",
+          "rawValue": 1
+        },
+        "targetExecutionEnvironment": {
+          "enumType": "TrackTargetExecutionEnvironment",
+          "rawValue": 3
+        },
+        "toOwnInterval": 0,
+        "behaviorIndex": 243830927,
+        "timelineGroupIndex": 0,
+        "behaviorGroupId": 0,
+        "damageEffectId": 0,
+        "independentSkillGroup": 0,
+        "interval": 999,
+        "maxTargetCount": 999,
+        "maxTotalCount": 0,
+        "lockType": 0,
+        "toOwnMaxCount": 1,
+        "startFrame": 12,
+        "frameCount": 4,
+        "verticalAngleUpLimit": 0.0,
+        "verticalAngleDownLimit": 0.0,
+        "isFormationControlBehavior": false,
+        "verticalFollowTarget": false,
+        "independentUse": false,
+        "isMainControlBehavior": false,
+        "runOnRemote": false
+      },
+      "issues": [
+        {
+          "field": "customFloats",
+          "type": "ConfigArray<MyFloat>",
+          "code": "array-element-type-unresolved"
+        },
+        {
+          "field": "customVector3Ints",
+          "type": "ConfigArray<Vector3Int>",
+          "code": "array-element-type-unresolved"
+        },
+        {
+          "field": "customVector3s",
+          "type": "ConfigArray<MyVector3>",
+          "code": "array-element-type-unresolved"
+        }
+      ]
+    }
+  },
+  "runtimeReady": false
+}

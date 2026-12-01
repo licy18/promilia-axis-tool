@@ -14,6 +14,7 @@ export const THREE_VALUE_MECHANICS_OPERANDS_CONTRACT_NAME =
 export const THREE_VALUE_MECHANICS_OPERANDS_CONTRACT_VERSION = 3;
 
 export const THREE_VALUE_MECHANICS_TRACK_DEFINITIONS = {
+  actorHpDamage: { outputField: 'actorHpDelta' },
   enemyHpDamage: {
     outputField: 'hpDelta',
   },
@@ -653,6 +654,7 @@ function normalizeCustomAdapter({ adapter, trackKey, outputField }) {
     outputField,
     sourceKind: adapter.sourceKind ?? 'custom-runtime-calculator-adapter',
     calculate: adapter.calculate,
+    failurePolicy: adapter.failurePolicy ?? 'fallback-generation',
     custom: true,
   };
 }

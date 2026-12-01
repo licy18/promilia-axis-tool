@@ -1,0 +1,36 @@
+{
+  "id": "tc-cb2-action-input-v1",
+  "ruleset": "legacy-tc-cb2",
+  "sourceBuild": "1484109",
+  "installedClientBuild": "il2cpp-tc-catch-20260709",
+  "frameRate": 60,
+  "scope": "input-window-scheduling-and-installed-runtime-binding",
+  "evidence": "Current TC dump EventBridgeBehavior/ESkillEventType and existing verifiedActionContextScheduling implementation; no client parity claim for a different build.",
+  "bridgeEnum": "ESkillEventType",
+  "continuousEnum": "EventBridgeBehaviorData.EContinuousAttackType",
+  "interruptBehaviorEnum": "EventBridgeBehaviorData.ESkillInterruptBehavior",
+  "directCastExecution": "declared-target-without-input-remap",
+  "members": {
+    "interrupt": "InterruptSkill",
+    "charging": "Charging",
+    "castSkill": "CastSkill",
+    "continuous": "ContinuousAttack",
+    "wait": "Wait",
+    "immediately": "Immediately"
+  },
+  "commands": {
+    "allowAttack": "normal-attack",
+    "allowSkill1": "charged-attack",
+    "allowSkill2": "star-skill",
+    "allowSkill3": "ultimate",
+    "allowDodge": "dodge",
+    "allowJump": "jump",
+    "allowJointStrikeSkill": "star-combo",
+    "allowCountermeasuresSkill": "perfect-parry"
+  },
+  "continuousCommands": ["normal-attack", "move"],
+  "bufferClock": "subskill-absolute-frame-start-initialized",
+  "continuousIgnoresInterruptBehavior": true,
+  "bufferClockEvidence": "EventBridgeBehavior.Start reads ISkillBehavior.get_startFrame into m_currentFrame; ISubSkillPlayer.UpdateActiveBehaviors passes m_curFrame to Update; OnEvent executes when currentFrame > frameIndex. See work/cb3-intake/INPUT_RUNTIME_EVIDENCE.md.",
+  "continuousCommandEvidence": "Current EventBridgeBehavior.Start ContinuousAttack branch calls SetForceReceiveInput(EInputEventType.Attack, true) and Move, then SetNextContinuousAttackGroupID; it does not read allowAttack. See work/cb3-intake/INPUT_RUNTIME_EVIDENCE.md."
+}

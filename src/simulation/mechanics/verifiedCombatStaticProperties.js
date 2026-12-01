@@ -1,6 +1,10 @@
 import { getInstalledVerifiedCombatMechanicsPackage } from '../../data/verifiedCombatMechanicsPackage';
 import soulEssenceEffectCatalog from '../../data/generated/soulessence-effect-mechanics.json';
 import { evaluateVerifiedBattleEffectFormula } from './verifiedBattleEffectFormulaRuntime';
+import { resolveNativeCultivation } from '../../domain/nativeCultivation';
+import { resolveNativeEquipment } from '../../domain/nativeEquipment';
+import {compileCnNativeActorBaseComponent,parseCnNativeAttributePairs} from './cnNativeActorBaseAttributes';
+export {compileCnNativeActorBaseComponent} from './cnNativeActorBaseAttributes';
 
 const CORE_ATTRIBUTE_KEYS = Object.freeze({
   1: 'ATK',
@@ -25,6 +29,10 @@ export function compileVerifiedStaticActorProperties({
   mechanicsPackage = getInstalledVerifiedCombatMechanicsPackage(),
   position = null,
 } = {}) {
+  if (mechanicsPackage?.rulesetId === 'cn-pc-0.3.0.6') {
+    const result = resolveNativeCultivation({ actor, catalog: mechanicsPackage.nativeCultivationCatalog });
+    return compileNativeStaticSourceValues(result, actor, mechanicsPackage.nativeCultivationCatalog);
+  }
   const catalog = mechanicsPackage?.staticPropertyCatalog;
   if (!catalog) {
     return createUnavailableResult(
@@ -216,6 +224,101 @@ export function compileVerifiedStaticActorProperties({
     actorProperties: result,
     mechanicsPackage,
   });
+  return result;
+}
+
+// Current CN UI source formulas, before battle-property aggregation and effects.
+// Keep these separate from final actor stats until all current units are bound.
+function compileNativeStaticSourceValues(result, actor, catalog) {
+  result.staticComponents = [];
+  if (!result.selectionValid) return result;
+  const tables = catalog.tables;
+  const unique = (table, predicate) => {
+    const matches = (tables[table] ?? []).filter(predicate);
+    if (matches.length !== 1) throw new Error(`native-attribute-source-ambiguous:${table}`);
+    return matches[0];
+  };
+  const parse=parseCnNativeAttributePairs;
+  const component = (kind, values, sources, unresolvedAttributeIds = []) => {
+    if ([...values.values()].some(v => !Number.isSafeInteger(v)))
+      throw new Error('native-attribute-result-not-safe-integer');
+    result.staticComponents.push({ kind, sources,
+      attributes: [...values].map(([id,value]) => ({id,value})),
+      units:'client-raw', unresolvedAttributeIds, complete:unresolvedAttributeIds.length === 0,
+      appliedToFinalStats:false });
+  };
+  const fail = (kind,error) => result.unresolved.push({kind,code:'native-static-component-unresolved',reason:error.message});
+  try {
+    result.staticComponents.push(compileCnNativeActorBaseComponent({actor,catalog}));
+  } catch (error) { fail('native-actor-base',error); }
+  if (actor.loadout?.soulessenceId != null) {
+    try {
+      const loadout = actor.loadout;
+      const soul = unique('soulessence',r => r.id === loadout.soulessenceId);
+      const rank = unique('soulessence_rank',r => r.relatedId === soul.id && r.rank === loadout.soulessenceRank);
+      const valueId = soul.attribute * 1000 + loadout.soulessenceLevel;
+      const row = unique('soulessence_value',r => r.id === valueId);
+      const values = parse(row.baseAttribute);
+      const rankValues = parse(rank.rankUpAttributeAll);
+      if ([...values.values(),...rankValues.values()].includes(null)) throw new Error('native-soulessence-attribute-value-missing');
+      for (const [id,value] of rankValues) values.set(id,(values.get(id) ?? 0) + value);
+      for (const [id,value] of values) values.set(id,Math.floor(value));
+      component('native-soulessence-base',values,[`soulessence_value:${row.id}`,`soulessence_rank:${rank.id}`]);
+    } catch (error) { fail('native-soulessence-base',error); }
+  }
+  try {
+    if (actor.loadout?.nativeEquipment) {
+      const equipment=resolveNativeEquipment({selections:actor.loadout.nativeEquipment,catalog});
+      result.nativeEquipment=equipment;
+      result.staticComponents.push({kind:'native-equipment-static',attributes:equipment.attributes,
+        sources:[...equipment.items.map(i=>`accessory:${i.item.id}/level:${i.selection.level}/quality:${i.selection.quality}`),
+          ...equipment.mergedSkillEntries.map(e=>`skill_entry:${e.row.Id}`),
+          ...equipment.setActivations.filter(s=>!s.dynamic).map(s=>`skillsub_attrup:${s.subSkillId}`)],
+        units:'client-raw',unresolvedAttributeIds:[],complete:true,appliedToFinalStats:false});
+      result.unresolved.push(...equipment.issues);
+    }
+    const selected = result.sources.filter(s => s.table === 'accessory_main');
+    if (selected.length) {
+      const values = new Map();
+      for (const {raw} of selected) {
+        if (!/^[1-9]\d*$/.test(raw.battleInfo) || !Number.isFinite(raw.value))
+          throw new Error('native-equipment-attribute-unresolved');
+        const id = Number(raw.battleInfo);
+        values.set(id,(values.get(id) ?? 0) + raw.value);
+      }
+      component('native-equipment-main',values,selected.map(s => `accessory_main:${s.rowId}`));
+    }
+  } catch (error) { fail('native-equipment-main',error); }
+  try {
+    const definitions = tables.battle_info;
+    if (!Array.isArray(definitions) || !definitions.length) throw new Error('native-battle-info-missing');
+    const groups = new Map(), seen = new Set();
+    const attributeDefinitions = definitions.map(row => {
+      if (!Number.isSafeInteger(row.attrVal) || seen.has(row.attrVal)) throw new Error('native-battle-info-duplicate');
+      seen.add(row.attrVal);
+      const pair = row.attrGroup ? row.attrGroup.split('|').map(Number) : [];
+      if (pair.length) {
+        if (pair.length !== 2 || !pair.every(Number.isSafeInteger) || ![1,2,3].includes(pair[1]))
+          throw new Error('native-battle-info-group-invalid');
+        const group = groups.get(pair[0]) ?? new Map();
+        if (group.has(pair[1])) throw new Error('native-battle-info-group-duplicate');
+        group.set(pair[1],row);groups.set(pair[0],group);
+      }
+      return {id:row.attrVal,key:row.attrID,rawScale:row.isRatio === 1 ? 10000 : 1,
+        isRatio:row.isRatio === 1,groupId:pair[0] ?? null,groupType:pair[1] ?? null};
+    });
+    const missing = new Set(result.staticComponents.flatMap(s => s.unresolvedAttributeIds));
+    const attributeGroups = [...groups.values()].map(group => {
+      if (![1,2,3].every(k => group.has(k))) throw new Error('native-battle-info-group-incomplete');
+      return {baseAttrId:group.get(1).attrVal,percentAttrId:group.get(2).attrVal,
+        extraAttrId:group.get(3).attrVal,key:group.get(1).attrID,rawPercentScale:10000};
+    }).filter(group => ![group.baseAttrId,group.percentAttrId,group.extraAttrId].some(id => missing.has(id)));
+    const aggregate = aggregateStaticAttributes({catalog:{attributeDefinitions,attributeGroups},
+      sources:result.staticComponents.map(s => ({...s,applied:true}))});
+    result.knownSourcePanel = {attributes:aggregate.attributes,core:aggregate.core,
+      includedComponents:result.staticComponents.map(s => s.kind),unresolvedAttributeIds:[...missing],
+      complete:false,appliedToCombat:false,scope:'declared-static-components-only'};
+  } catch (error) { fail('native-panel-aggregation',error); }
   return result;
 }
 
@@ -1347,7 +1450,7 @@ function aggregateStaticAttributes({ catalog, sources }) {
         ? Math.floor(effectiveValue)
         : Math.round(effectiveValue);
     values.set(Number(group.baseAttrId), effectiveValue);
-    core[CORE_ATTRIBUTE_KEYS[group.baseAttrId]] = {
+    core[group.key ?? CORE_ATTRIBUTE_KEYS[group.baseAttrId]] = {
       attributeId: Number(group.baseAttrId),
       externalBase,
       externalPercentRaw,
@@ -1368,7 +1471,7 @@ function aggregateStaticAttributes({ catalog, sources }) {
     const entry = attributes.find(
       attribute => attribute.id === Number(group.baseAttrId)
     );
-    const detail = core[CORE_ATTRIBUTE_KEYS[group.baseAttrId]];
+    const detail = core[group.key ?? CORE_ATTRIBUTE_KEYS[group.baseAttrId]];
     if (!entry || !detail) continue;
     entry.externalBase = detail.externalBase;
     entry.externalPercentRaw = detail.externalPercentRaw;
@@ -1380,6 +1483,50 @@ function aggregateStaticAttributes({ catalog, sources }) {
     attributes,
     core,
   };
+}
+
+// Explicit current base inputs, excluding equipment, for the CN packet path.
+// Reuses the same static reducer; never derives this baseline from CB2 stats.
+export function compileCnEquipmentPanel({baseAttributes,selections,catalog,additionalSkillEntries=[],handledDynamicSetSkills=[],handledDynamicGradeSkills=[]}) {
+  if(!Array.isArray(baseAttributes)||baseAttributes.some(a=>!Number.isInteger(a.id)||!Number.isFinite(a.value))||
+      new Set(baseAttributes.map(a=>a.id)).size!==baseAttributes.length || !baseAttributes.some(a=>a.id===1))
+    throw new Error('explicit CN base attributes without equipment required');
+  const equipment=resolveNativeEquipment({selections,catalog,additionalSkillEntries});
+  const gradeActivations=equipment.mergedSkillEntries.filter(e=>e.dynamic&&e.mergeReady).map(e=>{
+    const levels=catalog.tables.skill_level.filter(r=>r.skillId===e.row.skillId&&r.level===e.level);
+    return {skillEntryId:e.skillEntryId,skillId:e.row.skillId,level:e.level,
+      subSkillId:levels.length===1?levels[0].subSkillId:null};
+  });
+  if(equipment.issues.some(i=>{
+    if(i.code==='equipment-set-skill-execution-pending') return !handledDynamicSetSkills.includes(i.skillId);
+    if(i.code!=='equipment-grade-skill-execution-pending'||i.subSkillId) return true;
+    const activation=gradeActivations.find(a=>a.skillEntryId===i.skillEntryId);
+    return !activation || !handledDynamicGradeSkills.some(p=>p.supported&&p.skillEntryId===activation.skillEntryId&&
+      p.skillId===activation.skillId&&p.level===activation.level&&p.subSkillId===activation.subSkillId);
+  }))
+    throw new Error('CN equipment grade skills or set skills are not yet executable');
+  const groups=new Map();
+  const attributeDefinitions=catalog.tables.battle_info.map(r=>{
+    if(r.attrGroup) {
+      const [groupId,role]=r.attrGroup.split('|').map(Number);
+      const group=groups.get(groupId)??new Map();group.set(role,r);groups.set(groupId,group);
+    }
+    return {id:r.attrVal,key:r.attrID,rawScale:r.isRatio===1?10000:1,isRatio:r.isRatio===1};
+  });
+  const attributeGroups=[...groups.values()].map(g=>{
+    if(![1,2,3].every(k=>g.has(k))) throw new Error('CN attribute group incomplete');
+    return {baseAttrId:g.get(1).attrVal,percentAttrId:g.get(2).attrVal,extraAttrId:g.get(3).attrVal,
+      key:g.get(1).attrID,rawPercentScale:10000};
+  });
+  const known=new Set(attributeDefinitions.map(a=>a.id));
+  if([...baseAttributes,...equipment.attributes].some(a=>!known.has(a.id))) throw new Error('CN base attribute definition missing');
+  const panel=aggregateStaticAttributes({catalog:{attributeDefinitions,attributeGroups},sources:[
+    {attributes:baseAttributes,applied:true},{attributes:equipment.attributes,applied:true},
+  ]});
+  const baseline=aggregateStaticAttributes({catalog:{attributeDefinitions,attributeGroups},sources:[{attributes:baseAttributes,applied:true}]});
+  const before=new Map(baseline.attributes.map(a=>[a.id,a.runtimeValue]));
+  const deltaByAttribute=Object.fromEntries(panel.attributes.map(a=>[a.id,a.runtimeValue-(before.get(a.id)??0)]));
+  return {attributes:panel.attributes,core:panel.core,equipment,deltaByAttribute,gradeActivations};
 }
 
 function calculateKiboInheritance({

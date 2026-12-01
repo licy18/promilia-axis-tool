@@ -1,7 +1,8 @@
 <template>
   <section
     class="panel timeline-panel"
-    :class="{ 'timeline-export-mode': exportMode }"
+    :class="{ 'timeline-export-mode': exportMode, 'cn-live-drag': planningMode && (dragState || planningPreview?.active) }"
+    :data-planning-preview-status="planningPreview?.status ?? 'idle'"
     :data-flow-selected-action-id="flowSelectedActionId"
     :data-action-relation-count="actionRelations.length"
     :data-cycle-boundary-count="cycleBoundaries.length"
@@ -44,6 +45,7 @@
             type="button"
             :class="{ active: actionPlacementMode === option.key }"
             :aria-pressed="actionPlacementMode === option.key"
+            :disabled="planningMode && option.key !== 'free'"
             :data-mode="option.key"
             data-testid="workbench-action-placement-mode-option"
             :title="option.title"
@@ -191,7 +193,7 @@
           :data-character-id="controlledActorAtCursor?.characterId ?? ''"
           data-testid="workbench-controlled-actor-readout"
         >
-          前台 · {{ controlledActorAtCursor?.actorName ?? '未配置' }}
+          {{ planningMode ? `观察 · ${actors.map(actor=>actor.name).join('、')||'请选择角色'}` : `前台 · ${controlledActorAtCursor?.actorName ?? '未配置'}` }}
         </output>
         <label class="timeline-duration-control">
           <span>轴长</span>
@@ -224,11 +226,12 @@
           class="zoom-slider"
           data-testid="workbench-timeline-zoom-input"
           type="range"
-          :min="MIN_ZOOM"
-          :max="MAX_ZOOM"
+          :min="planningMode ? 0.5 : MIN_ZOOM"
+          :max="planningMode ? 12 : MAX_ZOOM"
           :step="ZOOM_STEP"
           :value="timelineZoom"
           aria-label="时间轴缩放"
+          title="Ctrl+滚轮围绕鼠标缩放；Shift+滚轮横向滚动"
           @input="setTimelineZoom($event.target.value)"
         />
         <button
@@ -246,15 +249,25 @@
       </div>
     </div>
 
+    <div v-if="planningMode" class="cn-drag-feedback" :class="[planningPreview?.status,{'pending-warning':planningPreview?.pendingError}]"
+      data-testid="cn-drag-feedback" :data-status="planningPreview?.status ?? 'idle'" :title="planningPreview?.error || ''" role="status">
+      <WarningFilled v-if="planningPreview?.status==='blocked'" aria-hidden="true" />
+      <span>{{ planningPreview?.status==='blocked' ? `当前位置冲突：${planningPreview.error}` :
+        planningPreview?.pendingError ? `正在确认当前位置 · 上次检查：${planningPreview.pendingError}` :
+        planningPreview?.status==='running' ? '拖动预览 · 执行时长与冲突正在确认' :
+        planningPreview?.status==='ready' ? '拖动中 · 当前占轴已更新，未发现执行冲突' : '拖动时实时预览占轴与冲突 · Esc 取消' }}</span>
+    </div>
     <div class="timeline-scale">
-      <span class="scale-spacer">按键</span>
+      <span class="scale-spacer">{{ planningMode ? '时间' : '按键' }}</span>
       <div
         ref="scaleViewportRef"
         class="scale-viewport"
         data-testid="workbench-timeline-scale-viewport"
         @scroll="synchronizeTimelineScroll('scale')"
+        @wheel="handleTimelineWheel"
       >
         <TimelineOperationAxis
+          v-if="!planningMode"
           class="operation-axis-slot"
           :style="timelineTrackStyle"
           :actions="actions"
@@ -348,7 +361,7 @@
                 {{ lane.identity.role }} · {{ lane.identity.elementName }}
               </small>
             </button>
-            <div class="lane-loadout-rack">
+            <div v-if="!planningMode" class="lane-loadout-rack">
               <button
                 v-for="slot in lane.identity.loadoutSlots"
                 :key="slot.key"
@@ -400,7 +413,7 @@
             <button
               class="lane-direct-identity lane-kibo-command"
               type="button"
-              title="选择奇波"
+              :title="planningMode ? '定位奇波配置' : '选择奇波'"
               :data-selected-id="lane.identity?.kiboId || ''"
               data-testid="workbench-direct-kibo-picker"
               @click.stop="openLaneLoadoutPicker(lane, 'kibo')"
@@ -479,6 +492,7 @@
         class="timeline-viewport"
         data-testid="workbench-timeline-viewport"
         @scroll="synchronizeTimelineScroll('timeline')"
+        @wheel="handleTimelineWheel"
       >
         <div
           ref="laneRef"
@@ -643,6 +657,9 @@
             @dragleave="handleTimelineEntryDragLeave($event, lane)"
             @drop="handleTimelineEntryDrop($event, lane)"
           >
+            <div v-for="marker in planningMode?planningSwitchMarkers.filter(m=>m.actorId===lane.actorId):[]" :key="`cn-switch-${marker.id}`"
+              class="cn-switch-marker" data-testid="cn-switch-exit-marker" :data-time-ms="marker.timeMs" :title="`${marker.label} · ${marker.timeMs}ms · 待核心验证`"
+              :style="{left:`${clampPercent(marker.timeMs/durationMs*100)}%`}"><span>{{ marker.label }}</span></div>
             <div
               v-for="ghost in placementGhostsForLane(lane)"
               :key="ghost.id"
@@ -825,9 +842,10 @@
               class="action-block"
               :class="[
                 {
-                  selected: action.id === flowSelectedActionId,
-                  'multi-selected': selectedActionIdSet.has(action.id),
-                  dragging: isDraggingAction(action.id),
+                  selected: planningEditActionId(action) === flowSelectedActionId,
+                  'multi-selected': selectedActionIdSet.has(planningEditActionId(action)),
+                  dragging: isDraggingAction(planningEditActionId(action)),
+                  'primary-dragging': dragState?.actionId === planningEditActionId(action),
                   overlap: overlapActionIds.has(action.id),
                   resizing: action.id === resizingActionId,
                   'auto-delayed': action.insertion?.autoDelayed,
@@ -840,21 +858,35 @@
                   'readiness-unresolved':
                     getActionReadiness(action).status ===
                     'ready-with-unresolved-conditions',
-                  'derived-readonly': isSwitchTriggeredDerivedAction(action),
+                  'derived-readonly': isSwitchTriggeredDerivedAction(action)||(action.sourceTriggeredFragment&&!action.pairedJointAttack),
+                  'cn-source-action': planningMode,
+                  'cn-timing-pending': planningMode && (action.timing?.status !== 'computed' || action.displayTimingPending),
+                  'cn-preview-changed': planningMode && isPlanningPreviewChanged(action),
+                  'cn-preview-conflict': planningMode && (action.timingWarning || planningConflictIds.has(planningEditActionId(action))),
+                  'cn-damage-interrupted': planningMode && action.timing?.status==='computed' && !action.displayTimingPending && action.completion?.status==='damage-interrupted',
+                  'cn-preview-insert': planningMode && planningPreview?.kind==='insert' && !actionsById.has(action.id),
                 },
                 `type-${action.type}`,
               ]"
               :style="actionStyle(action, lane)"
               :data-action-id="action.id"
+              :data-source-triggered-fragment="action.sourceTriggeredFragment ? 'true' : 'false'"
+              :data-source-input-action-id="action.sourceInputActionId ?? ''"
               :data-action-type="action.type"
               :data-skill-id="action.skillId ?? ''"
               :data-start-ms="action.startMs"
               :data-duration-ms="action.durationMs"
+              :data-display-duration-ms="action.displayDurationMs ?? action.durationMs"
+              :data-display-timing-pending="action.displayTimingPending ? 'true' : 'false'"
+              :data-action-outcome="planningMode ? action.completion?.status ?? 'unknown' : ''"
+              :data-timing-status="action.timing?.status ?? ''"
+              :data-preview-changed="isPlanningPreviewChanged(action) ? 'true' : 'false'"
+              :data-preview-conflict="(action.timingWarning || planningConflictIds.has(planningEditActionId(action))) ? 'true' : 'false'"
               :data-cursor-active="
                 isActionActiveAtTimelineCursor(action) ? 'true' : 'false'
               "
               :data-selected="
-                selectedActionIdSet.has(action.id) ? 'true' : 'false'
+                selectedActionIdSet.has(planningEditActionId(action)) ? 'true' : 'false'
               "
               :data-lane-id="lane.id"
               :data-readiness-status="getActionReadiness(action).status"
@@ -864,7 +896,7 @@
               :data-derived-action-kind="action.derivedAction?.kind || ''"
               :data-parent-action-id="action.parentActionId || ''"
               :data-read-only="
-                isSwitchTriggeredDerivedAction(action) ? 'true' : 'false'
+                isSwitchTriggeredDerivedAction(action)||(action.sourceTriggeredFragment&&!action.pairedJointAttack) ? 'true' : 'false'
               "
               :data-status-generation-status="
                 action.statusGeneration?.status || ''
@@ -886,6 +918,7 @@
               :data-edit-focus-summary="getActionEditFocusSummary(action)"
               data-testid="workbench-timeline-action"
               :title="formatTimelineActionTitle(action)"
+              :aria-label="formatTimelineActionTitle(action)"
               tabindex="0"
               @click.stop="handleActionClick($event, action)"
               @contextmenu.prevent.stop="
@@ -899,24 +932,26 @@
               @pointerdown.stop="beginEditableDrag($event, action)"
             >
               <img
-                v-if="resolveWorkbenchActionVisualIdentity(action).iconUrl"
+                v-if="!planningMode && resolveWorkbenchActionVisualIdentity(action).iconUrl"
                 class="action-kind-icon action-image-icon"
                 :src="resolveWorkbenchActionVisualIdentity(action).iconUrl"
                 alt=""
                 aria-hidden="true"
               />
               <component
-                v-else
+                v-else-if="!planningMode"
                 :is="actionIconComponent(action)"
                 class="action-kind-icon"
                 aria-hidden="true"
               />
               <span class="action-block-copy">
                 <strong>{{ actionLabel(action) }}</strong>
-                <small v-if="actionDetail(action)">{{
+                <small v-if="!planningMode && actionDetail(action)">{{
                   actionDetail(action)
                 }}</small>
               </span>
+              <span v-if="planningMode && action.timing?.status==='computed' && !action.displayTimingPending && action.completion?.status==='damage-interrupted'"
+                class="cn-damage-warning" data-testid="cn-action-damage-warning" :title="action.completion.label" aria-label="动作被打断，部分伤害未打出">!</span>
               <button
                 v-if="
                   isTimelineActionResultEditVisible(action) &&
@@ -940,6 +975,10 @@
                 <EditPen class="timeline-action-result-edit-icon" />
               </button>
               <span
+                 v-if="planningMode && (action.timingWarning || planningConflictIds.has(planningEditActionId(action)))"
+                 class="overlap-badge" data-testid="cn-action-conflict-warning" :title="action.timingWarning || planningPreview?.error"
+              >冲突</span>
+              <span
                 v-if="overlapActionIds.has(action.id)"
                 class="overlap-badge"
                 data-testid="workbench-action-overlap-warning"
@@ -954,7 +993,7 @@
                 推迟
               </span>
               <button
-                v-if="!isSwitchTriggeredDerivedAction(action)"
+                v-if="!planningMode && !isSwitchTriggeredDerivedAction(action)"
                 class="duration-handle"
                 type="button"
                 data-testid="workbench-action-duration-handle"
@@ -1079,6 +1118,7 @@
 </template>
 
 <script setup>
+import {getWorkbenchCharacterPortraitUrl} from '../../data/cnCharacterPortraits';
 import {
   computed,
   defineAsyncComponent,
@@ -1109,6 +1149,7 @@ import {
   DEFAULT_TIMELINE_ACTION_DURATION_MS,
   resolveTimelineActionLaneId,
 } from './timelineDiagnostics';
+import {projectCnPlanningDragDisplay} from './cnPlanningDragDisplay';
 import {
   WORKBENCH_FRAME_MS,
   frameToMs,
@@ -1202,6 +1243,13 @@ const props = defineProps({
     type: Array,
     required: true,
   },
+  planningMode: {
+    type: Boolean,
+    default: false,
+  },
+  planningSwitchMarkers: {type:Array,default:()=>[]},
+  planningPreview: {type:Object,default:null},
+  planningContextKey: {type:String,default:''},
   characters: {
     type: Array,
     default: () => [],
@@ -1474,6 +1522,34 @@ const scaleViewportRef = ref(null);
 const timelineViewportRef = ref(null);
 const laneRowRefs = new Map();
 const dragState = ref(null);
+let dragPreviewFrame=null,pendingDragPreview=null;
+let edgeScrollFrame=null,zoomSequence=0;
+// Drag anchors always use the committed actions. Only rendering consumes the
+// live core projection, so a delayed reply cannot apply the pointer delta twice.
+const displayedActions=computed(()=>{
+  if(!props.planningMode)return props.actions;
+  const projected=new Map((props.planningPreview?.actions??props.actions).map(a=>[a.id,a]));
+  const exact=props.planningPreview?.status==='ready'&&props.planningPreview.reportKey===props.planningPreview.key;
+  const actions=props.actions.map(base=>{
+    if(base.sourceTriggeredFragment&&exact)return projected.get(base.id)??null;
+    const action=projected.get(base.id)??base;
+    const dragId=base.sourceTriggeredFragment?base.sourceInputActionId:base.id;
+    return {...action,startMs:base.startMs+(isDraggingAction(dragId)?dragState.value.currentOffsetMs:0)};
+  }).filter(Boolean);
+  for(const action of projected.values())if((props.planningPreview?.kind==='insert'||action.sourceTriggeredFragment)&&!props.actions.some(base=>base.id===action.id))actions.push(action);
+  return props.planningPreview?.active||dragState.value||actions.some(a=>a.timing?.status==='stale')?
+    projectCnPlanningDragDisplay(actions,{confirmed:props.planningPreview?.status==='ready'&&actions.every(a=>a.startMs===projected.get(a.id)?.startMs)}):actions;
+});
+const planningConflictIds=computed(()=>{
+  const preview=props.planningPreview;
+  return new Set(preview?.status==='blocked'?[...(preview.actionIds??[]),
+    ...props.actions.filter(a=>preview.error?.includes(a.id)).map(a=>a.id)]:[]);
+});
+function isPlanningPreviewChanged(action){
+  if(!props.planningMode||!props.planningPreview?.active)return false;
+  const base=actionsById.value.get(action.id);
+  return !base||base.startMs!==action.startMs||base.durationMs!==action.durationMs||base.skillId!==action.skillId;
+}
 const externalDropTargetLaneId = ref('');
 const timelineShelfEntryDrag = ref(null);
 const timelineEntryPlacementPreviewKey = ref('');
@@ -1482,7 +1558,7 @@ const boxSelectionState = ref(null);
 const cycleBoundaryDragState = ref(null);
 const timelineCursorDragState = ref(null);
 const suppressClickActionId = ref('');
-const timelineZoom = ref(1);
+const timelineZoom = ref(props.planningMode ? 4 : 1);
 const mainFlowActionSurface = computed(() =>
   createWorkbenchMainFlowActionSurface({
     mainFlowCommandSurface: props.mainFlowCommandSurface,
@@ -1569,7 +1645,7 @@ const actionRelationLayoutByActionId = computed(() => {
   let laneTop = 0;
   for (const lane of timelineLanes.value) {
     for (const action of lane.actions) {
-      const previewOffsetMs = isDraggingAction(action.id)
+      const previewOffsetMs = !props.planningMode && isDraggingAction(action.id)
         ? (dragState.value?.currentOffsetMs ?? 0)
         : 0;
       const startPercent = clampPercent(
@@ -1740,7 +1816,7 @@ const timelineTrackStyle = computed(() => ({
     WORKBENCH_TIMELINE_BASE_PIXELS_PER_SECOND *
     timelineZoom.value
   }px`,
-  minWidth: '100%',
+  minWidth: props.planningMode?'0':'100%',
 }));
 const actionsById = computed(
   () => new Map(props.actions.map(action => [action.id, action]))
@@ -1819,7 +1895,9 @@ const timelineLanes = computed(() => {
     detail: '系统事件',
     editable: false,
   });
-  const allLanes = [
+  const allLanes = props.planningMode
+    ? actorGroups.flatMap(group => props.timelineTopology ? [group.actionLane,group.kiboLane] : [group.actionLane])
+    : [
     ...tuningMarkLanes,
     ...actorGroups.flatMap(group => [
       group.actionLane,
@@ -1835,7 +1913,7 @@ const timelineLanes = computed(() => {
   ];
   const allLanesById = new Map(allLanes.map(lane => [lane.id, lane]));
 
-  props.actions.forEach(action => {
+  displayedActions.value.forEach(action => {
     const lane =
       action.type === 'enemyEvent'
         ? enemyLane
@@ -1960,7 +2038,7 @@ function createTimelineActorGroups() {
         actorId: actor.id,
         name: '奇波',
         detail: kibo?.name ?? '未配置',
-        editable: true,
+        editable: !props.planningMode || Boolean(kibo),
         identity: {
           ...identity,
           kiboId: kibo?.id ?? null,
@@ -2083,7 +2161,7 @@ function resolveLoadoutDetailIcon(kind, detail) {
 function resolveCharacterAvatarUrl(characterId) {
   const normalizedId = Number(characterId);
   return Number.isFinite(normalizedId)
-    ? `/assets/characters/${normalizedId}.png`
+    ? getWorkbenchCharacterPortraitUrl(normalizedId)
     : '';
 }
 
@@ -2605,7 +2683,7 @@ function normalizeActionEditFocusField(fieldKey) {
 }
 
 function actionStyle(action, lane) {
-  const previewOffsetMs = isDraggingAction(action.id)
+  const previewOffsetMs = !props.planningMode && isDraggingAction(action.id)
     ? (dragState.value?.currentOffsetMs ?? 0)
     : 0;
   const left = clampPercent(
@@ -2681,8 +2759,8 @@ function formatActionPlacementPreviewTitle(action) {
 function getTimelineActionWidthPercent(action, leftPercent = 0) {
   if (action?.type === 'switch') return 0;
   const durationMs = Math.max(
-    MIN_ACTION_DURATION_MS,
-    resolveTimelineActionDurationMs(action)
+    props.planningMode ? 0 : MIN_ACTION_DURATION_MS,
+    resolveTimelineActionDisplayDurationMs(action)
   );
   return clampPercent(
     (durationMs / props.durationMs) * 100,
@@ -2692,6 +2770,7 @@ function getTimelineActionWidthPercent(action, leftPercent = 0) {
 }
 
 function resolveTimelineActionDurationMs(action) {
+  if(props.planningMode)return Number.isFinite(action.durationMs)?Math.max(0,action.durationMs):0;
   const resolution = resolveVerifiedActionRuntimeResolution(
     props.verifiedCombatRuntime,
     action.id
@@ -2701,6 +2780,10 @@ function resolveTimelineActionDurationMs(action) {
     Number(action.durationMs) ||
     DEFAULT_TIMELINE_ACTION_DURATION_MS
   );
+}
+
+function resolveTimelineActionDisplayDurationMs(action){
+  return props.planningMode&&Number.isFinite(action.displayDurationMs)?action.displayDurationMs:resolveTimelineActionDurationMs(action);
 }
 
 function cooldownWindowStyle(window, lane) {
@@ -2946,6 +3029,7 @@ function getTimelineCooldownSlotCount(lane) {
 }
 
 function createTimelineActionLayout(actions) {
+  if(props.planningMode)return {actions:actions.map(action=>({...action,timelineSlot:0})),slotCount:1};
   const slotEndTimes = [];
   const slotByActionId = new Map();
   const sortedActions = timelineBlockActions({ actions }).sort(
@@ -3070,6 +3154,11 @@ function actionIconComponent(action) {
 }
 
 function actionLabel(action) {
+  if (props.planningMode) {
+    const width=resolveTimelineActionDisplayDurationMs(action)/1000*WORKBENCH_TIMELINE_BASE_PIXELS_PER_SECOND*timelineZoom.value;
+    const name=action.timelineName??action.name;
+    return width>=name.length*12+12 ? name : action.shortName??name;
+  }
   if (action.attackSequenceIndex != null) {
     return action.attackInput?.label ?? `A${action.attackSequenceIndex}`;
   }
@@ -3083,6 +3172,11 @@ function actionLabel(action) {
 }
 
 function actionDetail(action) {
+  if (props.planningMode) {
+    if(action.displayTimingPending)return `预览 ${Number((action.displayDurationMs/1000).toFixed(3))}秒 · 待确认`;
+    if(action.timing?.status==='pending')return '等待计算占轴';
+    return `${Number((action.durationMs/1000).toFixed(3))}秒 · ${action.timing?.status==='stale'?'待重算':action.completion?.label??'结束类型待确认'}`;
+  }
   if (action.type === 'skill' || action.type === 'kiboEvent') {
     const identity = resolveWorkbenchActionVisualIdentity(action);
     const durationFrames = msToFrame(resolveTimelineActionDurationMs(action));
@@ -3114,6 +3208,10 @@ function actionDetail(action) {
 }
 
 function getActionReadiness(action) {
+  if (props.planningMode) {
+    const blocked=Boolean(action.timingWarning)||planningConflictIds.value.has(planningEditActionId(action));
+    return {status:blocked?'blocked':action.timing?.status==='computed'?'ready':'unverified',executable:!blocked&&action.timing?.status==='computed'};
+  }
   return (
     readinessByActionId.value.get(action?.id) ?? {
       status: 'ready',
@@ -3123,6 +3221,9 @@ function getActionReadiness(action) {
 }
 
 function formatTimelineActionTitle(action) {
+  if (props.planningMode) {
+    return [action.name,action.flavorName,actionDetail(action),action.timing?.status==='computed'&&!action.displayTimingPending?action.completion?.detail:null,action.note].filter(Boolean).join(' · ');
+  }
   const readiness = getActionReadiness(action);
   const { name, executionLabel } = resolveTimelineActionRuntimeIdentity(action);
   const status =
@@ -3306,6 +3407,11 @@ function clampPercent(value, min = 0, max = 100) {
 }
 
 function beginDrag(event, action) {
+  if(action.sourceTriggeredFragment){event.preventDefault();handleActionSelect(event,action);suppressClickActionId.value=action.id;return;}
+  if(dragState.value)return;
+  // A canceled drag can still dispatch a click on pointer release. Retain its
+  // suppression until that click, or clear it when a new gesture starts.
+  suppressClickActionId.value = '';
   if (
     (event.button ?? 0) !== 0 ||
     event.ctrlKey ||
@@ -3322,6 +3428,9 @@ function beginDrag(event, action) {
   }
 
   event.preventDefault();
+  // preventDefault keeps the drag stable, but also suppresses native focus.
+  // Keep keyboard edits on the action just clicked without scrolling the lane.
+  event.currentTarget?.focus?.({preventScroll:true});
   event.currentTarget?.setPointerCapture?.(event.pointerId);
   const actionIds = selectedActionIdSet.value.has(action.id)
     ? props.actions
@@ -3336,19 +3445,24 @@ function beginDrag(event, action) {
   );
   const minStartMs = Math.min(...draggedActions.map(item => item.startMs));
   const maxEndMs = Math.max(
-    ...draggedActions.map(
+    ...props.actions.filter(item=>actionIds.includes(planningEditActionId(item))).map(
       item =>
         item.startMs + (item.durationMs ?? DEFAULT_TIMELINE_ACTION_DURATION_MS)
     )
   );
   dragState.value = {
+    pointerId:event.pointerId,
     actionId: action.id,
     actionIds,
-    canChangeLane: canChangeActionBatchLane(draggedActions, action),
+    canChangeLane: !props.planningMode && canChangeActionBatchLane(draggedActions, action),
     initialLaneId: resolveActionLaneId(action),
     targetLaneId: null,
     laneWidth: rect.width,
     initialClientX: event.clientX,
+    initialPointerTimeMs:((event.clientX-rect.left)/rect.width)*props.durationMs,
+    lastClientX:event.clientX,
+    lastClientY:event.clientY,
+    pointerDirection:0,
     minOffsetMs: -minStartMs,
     maxOffsetMs: Math.max(-minStartMs, props.durationMs - maxEndMs),
     currentOffsetMs: 0,
@@ -3358,15 +3472,21 @@ function beginDrag(event, action) {
   window.addEventListener('pointermove', handleDragMove);
   window.addEventListener('pointerup', endDrag);
   window.addEventListener('pointercancel', endDrag);
+  window.addEventListener('keydown', cancelDragOnEscape);
+  window.addEventListener('blur', endDrag);
 }
 
 function beginEditableDrag(event, action) {
   if (isSwitchTriggeredDerivedAction(action)) return;
-  beginDrag(event, action);
+  beginDrag(event, actionsById.value.get(planningEditActionId(action))??action);
+}
+
+function planningEditActionId(action) {
+  return action.pairedJointAttack ? action.sourceInputActionId : action.id;
 }
 
 function beginResize(event, action) {
-  if (isSwitchTriggeredDerivedAction(action)) return;
+  if (isSwitchTriggeredDerivedAction(action)||action.sourceTriggeredFragment) return;
   if ((event.button ?? 0) !== 0) {
     return;
   }
@@ -3397,6 +3517,7 @@ function beginResize(event, action) {
 }
 
 function nudgeAction(event, action, direction) {
+  if(action.sourceTriggeredFragment){const origin=props.actions.find(item=>item.id===action.sourceInputActionId);if(origin)nudgeAction(event,origin,direction);return;}
   const stepMs = event.shiftKey ? props.snapMs * 4 : props.snapMs;
   const actionIds = selectedActionIdSet.value.has(action.id)
     ? props.selectedActionIds
@@ -3441,6 +3562,7 @@ function handleDragMove(event) {
   if (!dragState.value) {
     return;
   }
+  if(event.pointerId!=null&&dragState.value.pointerId!=null&&event.pointerId!==dragState.value.pointerId)return;
 
   let targetLaneId = dragState.value.targetLaneId;
   if (dragState.value.canChangeLane) {
@@ -3452,12 +3574,13 @@ function handleDragMove(event) {
     );
   }
 
-  const deltaMs =
-    ((event.clientX - dragState.value.initialClientX) /
-      dragState.value.laneWidth) *
-    props.durationMs;
+  const rect=laneRef.value?.getBoundingClientRect();
+  if(!rect?.width)return;
+  // Compare coordinates within the content, so scrolling or resizing the
+  // viewport during a captured pointer gesture cannot change the drop time.
+  const deltaMs=((event.clientX-rect.left)/rect.width)*props.durationMs-dragState.value.initialPointerTimeMs;
   const currentOffsetMs = clampNumber(
-    snapTimeMs(deltaMs),
+    props.planningMode ? snapTimeMs((actionsById.value.get(dragState.value.actionId)?.startMs??0)+deltaMs)-(actionsById.value.get(dragState.value.actionId)?.startMs??0) : snapTimeMs(deltaMs),
     dragState.value.minOffsetMs,
     dragState.value.maxOffsetMs
   );
@@ -3470,22 +3593,63 @@ function handleDragMove(event) {
   const shouldEmitPreview = previewKey !== dragState.value.previewKey;
   dragState.value = {
     ...dragState.value,
+    pointerDirection:event.clientX===dragState.value.lastClientX?dragState.value.pointerDirection:Math.sign(event.clientX-dragState.value.lastClientX),
+    lastClientX:event.clientX,
+    lastClientY:event.clientY,
     targetLaneId,
     currentOffsetMs,
     previewKey,
   };
+  if(props.planningMode&&edgeScrollFrame==null)edgeScrollFrame=requestAnimationFrame(scrollDraggedActionsAtEdge);
   if (shouldEmitPreview) {
-    emit('preview-action-placement', {
+    const payload={
       kind: 'move',
       actionIds: dragState.value.actionIds,
       primaryActionId: dragState.value.actionId,
       offsetMs: currentOffsetMs,
       targetLaneId: targetMoveLaneId,
-    });
+    };
+    if(props.planningMode){
+      pendingDragPreview=payload;
+      if(dragPreviewFrame==null)dragPreviewFrame=requestAnimationFrame(flushDragPreview);
+    }else emit('preview-action-placement',payload);
   }
 }
 
+function flushDragPreview(){
+  if(dragPreviewFrame!=null)cancelAnimationFrame(dragPreviewFrame);
+  dragPreviewFrame=null;
+  const payload=pendingDragPreview;pendingDragPreview=null;
+  if(payload)emit('preview-action-placement',payload);
+}
+
+function scrollDraggedActionsAtEdge(){
+  edgeScrollFrame=null;
+  const state=dragState.value,viewport=timelineViewportRef.value;
+  if(!state||!viewport)return;
+  const rect=viewport.getBoundingClientRect(),margin=28;
+  const x=state.lastClientX;
+  // Do not pan away from a short block grabbed at the left edge while the
+  // user is moving right (or vice versa). Keep direction while held still.
+  const delta=x<rect.left+margin&&state.pointerDirection<0?-Math.ceil(16*Math.min(1,(rect.left+margin-x)/margin)):
+    x>rect.right-margin&&state.pointerDirection>0?Math.ceil(16*Math.min(1,(x-rect.right+margin)/margin)):0;
+  if(!delta)return;
+  const previous=viewport.scrollLeft;viewport.scrollLeft+=delta;
+  if(viewport.scrollLeft!==previous)synchronizeTimelineScroll('timeline');
+}
+
+function cancelDragOnEscape(event) {
+  if (event.key !== 'Escape' || !dragState.value) return;
+  event.preventDefault();
+  endDrag(event);
+}
+
 function endDrag(event) {
+  if(event?.pointerId!=null&&dragState.value?.pointerId!=null&&event.pointerId!==dragState.value.pointerId)return;
+  if(edgeScrollFrame!=null)cancelAnimationFrame(edgeScrollFrame);edgeScrollFrame=null;
+  if(event?.type==='pointerup'&&dragState.value)handleDragMove(event);
+  if(event?.type==='pointerup')flushDragPreview();
+  else {if(dragPreviewFrame!=null)cancelAnimationFrame(dragPreviewFrame);dragPreviewFrame=null;pendingDragPreview=null;}
   const completedDrag = dragState.value;
   if (!completedDrag) {
     return;
@@ -3513,9 +3677,9 @@ function endDrag(event) {
       });
     }
   }
-  if (completedMove) {
+  if (completedMove || event?.type === 'keydown' && event.key === 'Escape') {
     suppressClickActionId.value = completedDrag.actionId;
-    window.setTimeout(() => {
+    if(completedMove)window.setTimeout(() => {
       if (suppressClickActionId.value === completedDrag.actionId) {
         suppressClickActionId.value = '';
       }
@@ -3523,10 +3687,13 @@ function endDrag(event) {
   }
 
   dragState.value = null;
+  if(edgeScrollFrame!=null)cancelAnimationFrame(edgeScrollFrame);edgeScrollFrame=null;
   emit('clear-action-placement-preview');
   window.removeEventListener('pointermove', handleDragMove);
   window.removeEventListener('pointerup', endDrag);
   window.removeEventListener('pointercancel', endDrag);
+  window.removeEventListener('keydown', cancelDragOnEscape);
+  window.removeEventListener('blur', endDrag);
 }
 
 function isDraggingAction(actionId) {
@@ -3534,7 +3701,7 @@ function isDraggingAction(actionId) {
 }
 
 function handleActionClick(event, action) {
-  if (suppressClickActionId.value === action.id) {
+  if (suppressClickActionId.value === planningEditActionId(action)) {
     suppressClickActionId.value = '';
     return;
   }
@@ -3542,12 +3709,15 @@ function handleActionClick(event, action) {
 }
 
 function handleActionSelect(event, action) {
+  // Modifier selection skips beginDrag's focus path. A committed selection
+  // must also transfer keyboard edits away from the last form input.
+  event.currentTarget?.focus?.({preventScroll:true});
   emitTimelineFrame({
     timeMs: action.startMs,
     source: 'timeline-action',
   });
   emit('select-action', {
-    actionId: action.id,
+    actionId: action.sourceInputActionId??action.id,
     mode: event.shiftKey
       ? 'range'
       : event.ctrlKey || event.metaKey
@@ -3659,6 +3829,7 @@ function isActionActiveAtTimelineCursor(action) {
 }
 
 function deleteActionSelection(action) {
+  if(action.sourceTriggeredFragment){const origin=props.actions.find(item=>item.id===action.sourceInputActionId);if(origin)deleteActionSelection(origin);return;}
   const actionIds = selectedActionIdSet.value.has(action.id)
     ? props.selectedActionIds
     : [action.id];
@@ -3674,8 +3845,9 @@ function deleteEditableActionSelection(action) {
 }
 
 function openActionContextMenu(event, action) {
+  if(action.sourceTriggeredFragment&&!action.pairedJointAttack)return;
   emit('open-action-context-menu', {
-    actionId: action.id,
+    actionId: planningEditActionId(action),
     x: event.clientX,
     y: event.clientY,
     targetStartMs: action.startMs,
@@ -3887,9 +4059,8 @@ function endBoxSelection() {
         .map(element => element.dataset.actionId)
         .filter(Boolean)
     );
-    const actionIds = props.actions
-      .map(action => action.id)
-      .filter(actionId => foundActionIds.has(actionId));
+    const actionIds = [...new Set(props.actions.filter(action=>foundActionIds.has(action.id))
+      .map(action=>action.sourceInputActionId??action.id))];
     if (actionIds.length > 0) {
       emit('select-action-group', {
         actionIds,
@@ -3934,8 +4105,38 @@ function endResize() {
   window.removeEventListener('pointercancel', endResize);
 }
 
-function setTimelineZoom(value) {
-  timelineZoom.value = clampNumber(Number(value), MIN_ZOOM, MAX_ZOOM);
+async function setTimelineZoom(value,anchorClientX) {
+  const next=clampNumber(Number(value),props.planningMode?0.5:MIN_ZOOM,props.planningMode?12:MAX_ZOOM);
+  if(next===timelineZoom.value)return;
+  const viewport=timelineViewportRef.value,track=laneRef.value,sequence=++zoomSequence;
+  if(!props.planningMode||!viewport||!track){timelineZoom.value=next;return;}
+  const rect=viewport.getBoundingClientRect();
+  const offset=clampNumber((anchorClientX??(rect.left+viewport.clientWidth/2))-rect.left,0,viewport.clientWidth);
+  const anchorTime=(viewport.scrollLeft+offset)/track.getBoundingClientRect().width*props.durationMs;
+  timelineZoom.value=next;await nextTick();
+  if(sequence!==zoomSequence||!viewport.isConnected)return;
+  viewport.scrollLeft=Math.max(0,anchorTime/props.durationMs*track.getBoundingClientRect().width-offset);
+  if(dragState.value){
+    const geometry=track.getBoundingClientRect(),state=dragState.value;
+    // ScrollLeft can round to whole CSS pixels, especially when zoomed far
+    // out. Re-anchor the gesture so zoom itself never edits semantic times.
+    dragState.value={...state,initialPointerTimeMs:(state.lastClientX-geometry.left)/geometry.width*props.durationMs-state.currentOffsetMs};
+  }
+  synchronizeTimelineScroll('timeline');
+}
+
+function handleTimelineWheel(event){
+  if(!props.planningMode)return;
+  if(event.ctrlKey||event.metaKey){
+    event.preventDefault();const direction=event.deltaY<0?1:-1;
+    const scaled=Math.round(timelineZoom.value*(direction>0?1.15:1/1.15)/ZOOM_STEP)*ZOOM_STEP;
+    void setTimelineZoom(scaled===timelineZoom.value?scaled+direction*ZOOM_STEP:scaled,event.clientX);
+  }else if(event.shiftKey||Math.abs(event.deltaX)>Math.abs(event.deltaY)){
+    event.preventDefault();const viewport=timelineViewportRef.value;if(!viewport)return;
+    const unit=event.deltaMode===1?16:event.deltaMode===2?viewport.clientWidth:1;
+    const delta=event.shiftKey?(event.deltaY||event.deltaX):event.deltaX;
+    viewport.scrollLeft+=delta*unit;synchronizeTimelineScroll('timeline');
+  }
 }
 
 function handleTimelineDurationChange(event) {
@@ -3960,10 +4161,14 @@ function synchronizeTimelineScroll(source) {
   ) {
     targetElement.scrollLeft = sourceElement.scrollLeft;
   }
+  if(dragState.value)handleDragMove({clientX:dragState.value.lastClientX,clientY:dragState.value.lastClientY});
 }
 
 async function ensureTimelineCursorVisible() {
   await nextTick();
+  // Selecting the grabbed block also moves the cursor. Its automatic reveal
+  // must not scroll the content underneath the pointer and change the grab.
+  if(dragState.value||props.externalTimelineEntryDrag?.active)return;
   const viewport = timelineViewportRef.value;
   const track = laneRef.value;
   if (!viewport || !track || viewport.clientWidth <= 0) {
@@ -3993,9 +4198,17 @@ watch(
   }
 );
 
-watch([() => props.cursorFrameIndex, timelineZoom], () => {
-  void ensureTimelineCursorVisible();
+// Editing/restoring the underlying document invalidates the gesture's anchors.
+// Result-only duration publications must not cancel an active pointer session.
+watch(()=>props.planningMode?props.actions.map(a=>`${a.id}:${a.startMs}:${a.inputSkillId??a.skillId}`).join('|'):'',()=>{
+  if(dragState.value)endDrag();
 });
+watch(()=>props.planningContextKey,()=>{if(dragState.value)endDrag();});
+
+watch([() => props.cursorFrameIndex, timelineZoom], () => {
+  if(!props.planningMode)void ensureTimelineCursorVisible();
+});
+watch(()=>props.cursorFrameIndex,()=>{if(props.planningMode)void ensureTimelineCursorVisible();});
 
 function setLaneRowRef(element, laneId) {
   if (element) {
@@ -4211,6 +4424,7 @@ onBeforeUnmount(() => {
 </script>
 
 <style scoped>
+.cn-switch-marker{position:absolute;top:0;bottom:0;border-left:1px dashed #fbbf24;z-index:2;pointer-events:none}.cn-switch-marker span{position:absolute;bottom:2px;left:4px;max-width:160px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;background:#172127;color:#fbbf24;font-size:11px;padding:2px 4px;border-radius:3px}
 .panel {
   min-width: 0;
   border: 1px solid rgba(255, 255, 255, 0.09);
@@ -5406,6 +5620,13 @@ h2 {
   z-index: 2;
 }
 
+.cn-source-action { container-type: normal; container-name: none; min-width: 0; border: 0; border-radius: 2px; box-shadow: inset 0 0 0 1px #547d75; }
+.cn-source-action .action-block-copy { inset: 0; line-height: 1.1; text-align: center; pointer-events: none; }
+.cn-source-action .action-block-copy strong { text-overflow: clip; font-size: 12px; }
+.cn-source-action.cn-timing-pending { opacity: .6; border-style: dashed; }
+.cn-source-action.cn-damage-interrupted { box-shadow: inset 0 0 0 1px #ef7373; }
+.cn-damage-warning { position: absolute; right: 1px; top: 0; color: #ff9e9e; font-size: 10px; line-height: 12px; pointer-events: none; }
+
 .action-placement-ghost {
   position: absolute;
   z-index: 6;
@@ -5670,6 +5891,20 @@ h2 {
     0 0 0 3px rgba(242, 179, 102, 0.22),
     0 12px 30px rgba(0, 0, 0, 0.28);
 }
+
+.cn-drag-feedback { height: 40px; flex: none; box-sizing: border-box; display: flex; align-items: center; gap: 6px; padding: 4px 10px; color: #a9c9c4; font-size: 12px; }
+.cn-drag-feedback svg { width: 16px; height: 16px; flex-shrink: 0; }
+.cn-drag-feedback span { overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.cn-drag-feedback.blocked { color: #ffd3bd; background: #4b2925; border-left: 3px solid #ff8d70; }
+.cn-drag-feedback.ready { color: #b2f1df; }
+.cn-drag-feedback.pending-warning { color: #f2d7a4; background: #393126; }
+.cn-live-drag .cn-source-action { transition: none; }
+.cn-live-drag .cn-source-action.primary-dragging { transition: none; }
+.cn-live-drag .cn-source-action.cn-timing-pending { opacity: 1; }
+.cn-live-drag .cn-preview-changed { box-shadow: 0 0 0 1px #8de4cf; }
+.cn-live-drag .cn-preview-conflict { border-color: #ff8d70; box-shadow: 0 0 0 1px #ff8d70; }
+.cn-preview-insert { pointer-events: none; opacity: 0.8; border-style: dashed; }
+@media (prefers-reduced-motion: reduce) { .cn-live-drag .cn-source-action { transition: none; } }
 
 .action-block.dragging {
   cursor: grabbing;

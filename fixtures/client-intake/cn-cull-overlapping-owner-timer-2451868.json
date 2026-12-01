@@ -1,0 +1,13 @@
+{
+  "sourceSnapshotId": "cn-pc-2451868-planning",
+  "scope": "固定Boss2米不攻击，P2未接；艾妮丝Q周期回能与队友寒悠悠Q的实际恒零Cull重叠",
+  "team": [112002,101003],
+  "observationMs": 26000,
+  "actions": [
+    {"id":"aeniss-Q","characterId":112002,"skillId":11200213,"startMs":0},
+    {"id":"to-han","type":"switch","actorCharacterId":112002,"targetCharacterId":101003,"startMs":5000},
+    {"id":"han-Q","characterId":101003,"skillId":10100313,"startMs":5020}
+  ],
+  "sourceZeroWindow": {"actionId":"han-Q","startMs":5020,"endMs":7540,"frameCount":151},
+  "timer": {"elementId":112002107,"spElementId":112002001,"receiverCount":2,"countPerReceiver":10,"amountPerTick":1}
+}

@@ -1,0 +1,468 @@
+{
+  "objects": [
+    {
+      "key": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_101010221.asset|0",
+      "references": [
+        "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_950.asset|0"
+      ],
+      "source": {
+        "localId": "0",
+        "assetPathId": 470559,
+        "pointer": 7038650,
+        "typeId": 521490,
+        "declaredTypeId": 497142,
+        "type": "ConfigTBuffElementParams",
+        "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_101010221.asset"
+      },
+      "data": {
+        "sourcePointer": 7038650,
+        "sourceType": "ConfigTBuffElementParams",
+        "fields": {
+          "affectedEntityTypeData": "-1",
+          "elementIndexVS": {
+            "vStringId": 433362,
+            "value": ""
+          },
+          "groupGuidVS": {
+            "vStringId": 497441,
+            "value": "f037eea090f0fd14ab3f53f15c8ee687"
+          },
+          "elementNameVS": {
+            "vStringId": 522281,
+            "value": "4弦 放大招回光印记"
+          },
+          "describeVS": {
+            "vStringId": 433362,
+            "value": ""
+          },
+          "notDelElementDataList": [
+            {
+              "localId": "0",
+              "assetPathId": 464669,
+              "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_950.asset",
+              "null": false
+            }
+          ],
+          "elementEffectsList": [],
+          "conditionElements": [],
+          "injectElementList": [],
+          "notDelElementList": [],
+          "baseEffectParams": [],
+          "cancelWithTags": [],
+          "types": [],
+          "baseIntParams": [
+            120001,
+            0
+          ],
+          "injectElementDataList": [],
+          "functionParams": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            10000,
+            0,
+            0,
+            0,
+            0,
+            4,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "formulaParams": {
+            "sourcePointer": 7038972,
+            "sourceType": "ConfigFormulaParams",
+            "fields": {
+              "formulaParamValues": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                10000,
+                0,
+                0,
+                0,
+                0,
+                4,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "function_2": 0,
+              "function_1": 120001
+            },
+            "issues": []
+          },
+          "combineType": {
+            "enumType": "ECombineType",
+            "rawValue": 3
+          },
+          "clearType": {
+            "enumType": "EElementClearType",
+            "rawValue": 0
+          },
+          "frequencyType": {
+            "enumType": "EElementCountChangedEvent",
+            "rawValue": 0
+          },
+          "inheritType": {
+            "enumType": "EElementInheritType",
+            "rawValue": 0
+          },
+          "elementType": {
+            "enumType": "EElementType",
+            "rawValue": 8
+          },
+          "executeTargetType": {
+            "enumType": "EExecuteTargetType",
+            "rawValue": 0
+          },
+          "kiBoApplyType": {
+            "enumType": "TElementParams.EKiBoApplyType",
+            "rawValue": 1
+          },
+          "maxCount": 0,
+          "areaType": 2,
+          "mutuallyExclusiveId": 0,
+          "stateType": 0,
+          "combineNumber": 0,
+          "elementConfigId": 101010221,
+          "frequency": 0,
+          "time": 50,
+          "autoGenerateTags": false,
+          "isLasting": false,
+          "pauseWhenExecutorLeave": false,
+          "snapshot": false,
+          "exitBattleClear": false,
+          "inherit": false
+        },
+        "issues": [
+          {
+            "field": "affectedEntityType",
+            "type": "EEntityTypeFilter",
+            "code": "enum-reader-mismatch"
+          },
+          {
+            "field": "customVector3s",
+            "type": "ConfigArray<MyVector3>",
+            "code": "array-element-type-unresolved"
+          }
+        ]
+      }
+    },
+    {
+      "key": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_950.asset|0",
+      "references": [
+        "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_951.asset|0"
+      ],
+      "source": {
+        "localId": "0",
+        "assetPathId": 464669,
+        "pointer": 933859,
+        "typeId": 498542,
+        "declaredTypeId": 497142,
+        "type": "ConfigTStackElementParams",
+        "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_950.asset"
+      },
+      "data": {
+        "sourcePointer": 933859,
+        "sourceType": "ConfigTStackElementParams",
+        "fields": {
+          "affectedEntityTypeData": "-2049",
+          "elementIndexVS": {
+            "vStringId": 433362,
+            "value": ""
+          },
+          "elementNameVS": {
+            "vStringId": 498565,
+            "value": "光属性共鸣"
+          },
+          "describeVS": {
+            "vStringId": 498541,
+            "value": "本体"
+          },
+          "groupGuidVS": {
+            "vStringId": 497152,
+            "value": "82d81e320ca407e44b0213912cc67967"
+          },
+          "additionalHitElementDataList": [
+            {
+              "localId": "0",
+              "assetPathId": 464670,
+              "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_951.asset",
+              "null": false
+            }
+          ],
+          "baseIntParams": [
+            1,
+            5,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "types": [
+            38,
+            41,
+            1001
+          ],
+          "baseEffectParams": [],
+          "layerInfoList": [
+            {
+              "sourcePointer": 934081,
+              "sourceType": "ConfigStackElementLayerInfo",
+              "fields": {
+                "layerDisperseTime": {
+                  "_serializedValue": "2621440",
+                  "fractionalBits": 16
+                },
+                "elementList": [],
+                "elementDataList": [],
+                "effect": {
+                  "sourcePointer": 934122,
+                  "sourceType": "ConfigElementEffect",
+                  "fields": {
+                    "rotateType": {
+                      "enumType": "EEffectRotateType",
+                      "rawValue": 0
+                    },
+                    "hideFadeType": {
+                      "enumType": "EffectHideFadeType",
+                      "rawValue": 0
+                    },
+                    "effectExecutionEnvironment": {
+                      "enumType": "TrackTargetExecutionEnvironment",
+                      "rawValue": 3
+                    },
+                    "unitId": 0,
+                    "layer": 0,
+                    "duration": 5000,
+                    "effectScaleType": 0,
+                    "effectBindType": 1,
+                    "playSpeedRatio": 0.0,
+                    "freezeRotZ": false,
+                    "freezeRotX": false,
+                    "isScaleByCfg": false,
+                    "isBindBones": false,
+                    "ownDeadRemove": false,
+                    "retrigger": true,
+                    "freezeRotY": false
+                  },
+                  "issues": [
+                    {
+                      "field": "overrideDuration",
+                      "type": "int",
+                      "code": "getter-offset-unresolved"
+                    },
+                    {
+                      "field": "overridePathVS",
+                      "type": "VString",
+                      "code": "getter-offset-unresolved"
+                    },
+                    {
+                      "field": "boneOffsetPosition",
+                      "type": "MyVector3",
+                      "code": "getter-offset-unresolved"
+                    },
+                    {
+                      "field": "offset",
+                      "type": "MyVector3",
+                      "code": "getter-offset-unresolved"
+                    },
+                    {
+                      "field": "euler",
+                      "type": "MyVector3",
+                      "code": "getter-offset-unresolved"
+                    },
+                    {
+                      "field": "scale",
+                      "type": "MyVector3",
+                      "code": "getter-offset-unresolved"
+                    },
+                    {
+                      "field": "boneOffsetRotation",
+                      "type": "Quaternion",
+                      "code": "getter-offset-unresolved"
+                    },
+                    {
+                      "field": "pathVS",
+                      "type": "VString",
+                      "code": "getter-offset-unresolved"
+                    },
+                    {
+                      "field": "bindPointVS",
+                      "type": "VString",
+                      "code": "getter-offset-unresolved"
+                    },
+                    {
+                      "field": "audioPackNameVS",
+                      "type": "VString",
+                      "code": "getter-offset-unresolved"
+                    },
+                    {
+                      "field": "mediaPackNameVS",
+                      "type": "VString",
+                      "code": "getter-offset-unresolved"
+                    }
+                  ]
+                },
+                "layerCnt": 1,
+                "layerDisperse": 1,
+                "iconId": 42,
+                "hasEffect": false
+              },
+              "issues": []
+            }
+          ],
+          "cancelWithTags": [],
+          "functionParams": [
+            1000,
+            0,
+            0,
+            0,
+            0,
+            0,
+            10000,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "formulaParams": {
+            "sourcePointer": 934405,
+            "sourceType": "ConfigFormulaParams",
+            "fields": {
+              "formulaParamValues": [
+                1000,
+                0,
+                0,
+                0,
+                0,
+                0,
+                10000,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "function_2": 5,
+              "function_1": 1
+            },
+            "issues": []
+          },
+          "combineType": {
+            "enumType": "ECombineType",
+            "rawValue": 4
+          },
+          "clearType": {
+            "enumType": "EElementClearType",
+            "rawValue": 0
+          },
+          "inheritType": {
+            "enumType": "EElementInheritType",
+            "rawValue": 0
+          },
+          "elementType": {
+            "enumType": "EElementType",
+            "rawValue": 15
+          },
+          "executeTargetType": {
+            "enumType": "EExecuteTargetType",
+            "rawValue": 0
+          },
+          "kiBoApplyType": {
+            "enumType": "TElementParams.EKiBoApplyType",
+            "rawValue": 1
+          },
+          "mutuallyExclusiveId": 0,
+          "stateType": 0,
+          "combineNumber": 5,
+          "elementConfigId": 950,
+          "areaType": 2,
+          "maxCount": 0,
+          "stackTextCount": 10,
+          "additionalHitRefreshTime": 5.0,
+          "autoGenerateTags": false,
+          "isLasting": false,
+          "hasAdditionalHit": true,
+          "inherit": true,
+          "snapshot": false,
+          "exitBattleClear": false
+        },
+        "issues": [
+          {
+            "field": "affectedEntityType",
+            "type": "EEntityTypeFilter",
+            "code": "enum-reader-mismatch"
+          },
+          {
+            "field": "customVector3s",
+            "type": "ConfigArray<MyVector3>",
+            "code": "array-element-type-unresolved"
+          }
+        ]
+      }
+    }
+  ]
+}

@@ -1,0 +1,173 @@
+import {applyCnBossReleaseScope,withCnBossLoadoutReference} from '../../domain/cnBossRelease';
+import {createCanonicalHeadlessCombatCore,sameCnTeamPreviewGameData} from '../../simulation/headless/canonicalHeadlessCombatCore';
+import {createCnResultReport} from '../../simulation/projection/cnHeadlessResultReport';
+import {prepareCnRuntimeDefinitions as prepareDefinitions} from '../../domain/cnRuntimeDefinitions';
+import {planCnNormalChain} from './cnPlanningNormalChain';
+import {projectCnFullReportActionCompletions} from '../../simulation/projection/cnActionCompletions';
+import {createCnCharacterSourceInput,CN_DEFAULT_SOURCE_OBSERVATION_MS} from '../../domain/cnCharacterSourceInput';
+import {createCnCharacterPlanningInput} from '../../domain/cnCharacterPlanning';
+import {createCnTeamPlanningInput} from '../../domain/cnTeamPlanning';
+import {isCnPlanningPetCommand} from '../../domain/cnPetPlanning';
+import {validateCnPlanningActions} from '../../domain/cnPlanningDraft';
+import {CN_PUBLIC_BETA_SOURCE_ID} from '../../simulation/compiler/cnSourceSnapshot';
+
+const defaultTemplate=async()=>(await import('../../data/cnPlanningSupportedFreeInput.json')).default;
+const defaultCharacterSource=async (id,sourceSnapshotId)=>(await import('../../data/cnCharacterRuntimeSource')).loadCnCharacterRuntimeSource(id,sourceSnapshotId);
+const defaultPetSource=async (id,sourceSnapshotId)=>{
+  const source=(sourceSnapshotId==='cn-pc-3217420-planning'?
+    await import(`../../data/generated/cn-pet-sources/cn-pc-3217420-planning/pet-source-${id}.json`):
+    await import('../../data/generated/cnPetSignatureReference.json')).default;
+  if(source.pet.id!==id||source.sourceSnapshotId!==sourceSnapshotId)throw new Error('该奇波尚未绑定当前出战来源');
+  return source;
+};
+function genericPreviewOptions(options){
+  const latest=Math.max(0,...options.actions.map(action=>action.startMs));
+  return {...options,observationMs:Math.max(options.observationMs??CN_DEFAULT_SOURCE_OBSERVATION_MS,latest+CN_DEFAULT_SOURCE_OBSERVATION_MS)};
+}
+const defaultLoadout=async sourceSnapshotId=>(await import('../../data/cnPlanningSourceData')).loadCnPlanningSourceLoadout(sourceSnapshotId);
+
+// This worker owns the source template, adapter, canonical core and full report.
+// Only the small semantic draft crosses the UI thread on ordinary edits.
+export function createCnPlanningWorkerRuntime({loadTemplate=defaultTemplate,loadLoadout=defaultLoadout,loadCharacterSource=defaultCharacterSource,loadPetSource=defaultPetSource}={}){
+  let templatePromise=null,last=null,characterCore=null,teamPreview=null;
+  const loadoutBySource=new Map();
+  const coreForSource=(source,gameData)=>{
+    if(!Object.isFrozen(source.bundle)||!Object.isFrozen(source.objects))return createCanonicalHeadlessCombatCore({gameData});
+    const hasLoadoutDefinitions=Boolean(gameData.nativeLoadoutCatalog),hasCultivationDefinitions=Boolean(gameData.nativeCultivationCatalog);
+    if(characterCore?.source!==source||characterCore.hasLoadoutDefinitions!==hasLoadoutDefinitions||characterCore.hasCultivationDefinitions!==hasCultivationDefinitions)
+      characterCore={source,hasLoadoutDefinitions,hasCultivationDefinitions,core:createCanonicalHeadlessCombatCore({gameData})};
+    return characterCore.core;
+  };
+  const coreForTeamPreview=input=>{
+    const {gameData,cnCombatContract}=input,skills=cnCombatContract.teamInputs;
+    const lastSwitch=cnCombatContract.teamSwitches.inputs.at(-1);
+    const core=teamPreview&&teamPreview.count+1===skills.length&&sameCnTeamPreviewGameData(teamPreview.gameData,gameData)?
+      teamPreview.core:createCanonicalHeadlessCombatCore({gameData});
+    // Keep only the latest post-switch core; normal-chain requests already
+    // own a separate core for their in-request continuation.
+    teamPreview=lastSwitch&&lastSwitch.timeMs>(skills.at(-1)?.timeMs??-1)?
+      {count:skills.length,gameData,core}:null;
+    return core;
+  };
+  return async data=>{
+    const started=performance.now(),sample={cacheHit:false};
+    try{
+      let input,inputSource=null;
+      let key=null;
+      const resultMode=['cn-planning','cn-character-source'].includes(data.kind)&&['timeline','normal-chain'].includes(data.resultMode)?data.resultMode:'full';
+      if(data.kind==='cn-character-source'&&resultMode==='normal-chain')throw new Error('通用角色连段尚需来源窗口接续绑定');
+      if(data.kind==='cn-planning'){
+        const sourceSnapshotId=data.options.planning?.source?.sourceSnapshotId;
+        const legacySceneReference=data.options.planning?.source?.mechanicsBuild==='2160028';
+        key=JSON.stringify({options:data.options,bossScope:data.bossScope});
+        if(last?.key===key&&(resultMode==='timeline'?Array.isArray(last.report.displayFacts)&&last.resultMode!=='normal-chain':last.resultMode===resultMode))return {id:data.id,ok:true,report:{...last.report,inputPath:data.fileName},performance:{cacheHit:true,totalMs:performance.now()-started}};
+        const hasLoadout=data.options.baseline?.nativeLoadout||Object.values(data.options.baselinesByCharacter??{}).some(baseline=>baseline.nativeLoadout);
+        if(hasLoadout&&!loadoutBySource.has(sourceSnapshotId))loadoutBySource.set(sourceSnapshotId,
+          Promise.resolve().then(()=>loadLoadout(sourceSnapshotId)).catch(error=>{loadoutBySource.delete(sourceSnapshotId);throw error;}));
+        const loaded=hasLoadout?await loadoutBySource.get(sourceSnapshotId):null;
+        const {petDeployments,petCommands=[]}=data.options;
+        let petReference=null;
+        if(petDeployments!=null||data.options.petCommands!=null){
+          if(data.bossScope!==true||!Array.isArray(petDeployments)||!petDeployments.length||!Array.isArray(petCommands))
+            throw new Error('奇波指挥只接受当前固定 Boss 出战声明');
+          petReference={deployments:petDeployments,commands:petCommands,
+            sources:await Promise.all([...new Set(petDeployments.map(row=>row.petId))].map(id=>loadPetSource(id,sourceSnapshotId)))};
+        }
+        const loadoutCatalog=data.bossScope===true?withCnBossLoadoutReference(loaded,petReference?.deployments.length??0):loaded;
+        const petCatalogue=petReference?.sources.filter(source=>source.sourceSnapshotId===sourceSnapshotId).map(source=>source.pet);
+        const createPlanningInput=(options,buildInput)=>{
+          if(!data.bossScope)return buildInput(options);
+          if(petCatalogue)options={...options,petCatalogue};
+          if(!petReference||sourceSnapshotId!==CN_PUBLIC_BETA_SOURCE_ID)
+            return applyCnBossReleaseScope(buildInput(options),petReference);
+
+          const commands=[],heroActions=[];
+          for(const action of options.actions){
+            if(isCnPlanningPetCommand(action,sourceSnapshotId))
+              commands.push({id:action.id,ownerActorId:`actor-${action.actorCharacterId}`,timeMs:action.startMs});
+            else heroActions.push(action);
+          }
+          if(!commands.length)return applyCnBossReleaseScope(buildInput(options),petReference);
+          const issues=validateCnPlanningActions(options.planning,options.actions,options.teamSlots);
+          if(issues.length)throw new Error(issues.join('；'));
+          const scheduledCommands=[...petReference.commands,...commands];
+          const input=buildInput({...options,actions:heroActions,petCommands:scheduledCommands});
+          return applyCnBossReleaseScope(input,{...petReference,commands:scheduledCommands});
+        };
+        const characterId=Number(data.options.teamSlots?.find(slot=>slot.characterId!=null)?.characterId);
+        if(data.options.teamSlots?.filter(slot=>slot.characterId!=null).length>1){
+          const sources=await Promise.all(data.options.teamSlots.filter(slot=>slot.characterId!=null).map(slot=>loadCharacterSource(Number(slot.characterId),sourceSnapshotId)));
+          const needsXiaoyuScene=legacySceneReference&&(data.options.normalChain?.characterId===101010||data.options.actions.some(action=>action.actorCharacterId===101010&&action.skillId===10101001));
+          if(needsXiaoyuScene)templatePromise??=Promise.resolve().then(loadTemplate).then(prepareDefinitions).catch(error=>{templatePromise=null;throw error;});
+          const sceneReference=needsXiaoyuScene?(await templatePromise).cnCombatContract.automaticBulletBirths:null;
+          if(resultMode==='normal-chain'){
+            const {normalChain,...options}=data.options;
+            let previewCore=null,extendedInputPreviews=0;const normalChainPreviews=[];
+            const report=await planCnNormalChain({options,request:normalChain,sourceWindowChain:true,preview:nextOptions=>{
+              const preparing=performance.now();
+              let next=createPlanningInput(genericPreviewOptions(nextOptions),prepared=>createCnTeamPlanningInput(prepared,sources,loadoutCatalog,sceneReference));
+              next=prepareDefinitions(next);
+              previewCore??=createCanonicalHeadlessCombatCore({gameData:next.gameData});
+              const prepareInputMs=performance.now()-preparing;
+              const preview=previewCore.previewTimeline({project:next.project,cnCombatContract:next.cnCombatContract},{batchTeamNormals:true});
+              normalChainPreviews.push({prepareInputMs,...preview.performance});
+              if(preview.performance.extendedInputPrefix)extendedInputPreviews++;
+              return preview.report;
+            }});
+            last={key,report,resultMode};return {id:data.id,ok:true,report,performance:{totalMs:performance.now()-started,extendedInputPreviews,normalChainPreviews}};
+          }
+          input=createPlanningInput(resultMode==='timeline'?genericPreviewOptions(data.options):data.options,
+            options=>createCnTeamPlanningInput(options,sources,loadoutCatalog,sceneReference));
+          input=prepareDefinitions(input);
+        }else if(characterId){
+          const source=await loadCharacterSource(characterId,sourceSnapshotId);
+          inputSource=source;
+          const needsScene=legacySceneReference&&characterId===101010&&(resultMode==='normal-chain'||data.options.actions.some(action=>action.skillId===10101001));
+          if(needsScene)templatePromise??=Promise.resolve().then(loadTemplate).then(prepareDefinitions).catch(error=>{templatePromise=null;throw error;});
+          const sceneReference=needsScene?(await templatePromise).cnCombatContract.automaticBulletBirths:null;
+          if(resultMode==='normal-chain'){
+            const {normalChain,...options}=data.options;
+            let previewCore=null,extendedInputPreviews=0;const normalChainPreviews=[];
+            const report=await planCnNormalChain({options,request:normalChain,sourceWindowChain:characterId===101010,preview:nextOptions=>{
+              const preparing=performance.now();
+              const next=createPlanningInput(genericPreviewOptions(nextOptions),prepared=>createCnCharacterPlanningInput(prepared,source,loadoutCatalog,sceneReference));
+              previewCore??=coreForSource(source,next.gameData);
+              const prepareInputMs=performance.now()-preparing;
+              const preview=previewCore.previewTimeline({project:next.project,cnCombatContract:next.cnCombatContract},{batchTeamNormals:true});
+              normalChainPreviews.push({prepareInputMs,...preview.performance});
+              if(preview.performance.extendedInputPrefix)extendedInputPreviews++;
+              return preview.report;
+            }});
+            last={key,report,resultMode};return {id:data.id,ok:true,report,performance:{totalMs:performance.now()-started,extendedInputPreviews,normalChainPreviews}};
+          }
+          input=createPlanningInput(resultMode==='timeline'?genericPreviewOptions(data.options):data.options,
+            options=>createCnCharacterPlanningInput(options,source,loadoutCatalog,sceneReference));
+        }else throw new Error('请选择当前客户端的有效角色');
+      }else input=data.kind==='cn-character-source'?createCnCharacterSourceInput(data.source):data.input;
+      sample.prepareInputMs=performance.now()-started;
+      let time=performance.now();
+      const core=inputSource?coreForSource(inputSource,input.gameData):
+        data.kind==='cn-planning'&&resultMode==='timeline'&&input.cnCombatContract.teamSwitches?
+          coreForTeamPreview(input):createCanonicalHeadlessCombatCore({gameData:input.gameData});
+      if(resultMode==='timeline'){
+        const preview=core.previewTimeline({project:input.project,cnCombatContract:input.cnCombatContract},{batchTeamNormals:true});
+        const report={...preview.report,inputPath:data.fileName};
+        Object.assign(sample,preview.performance);sample.totalMs=performance.now()-started;
+        last={key,report,resultMode};
+        return {id:data.id,ok:true,report,performance:sample};
+      }
+      const result=core.simulateForCnReport({project:input.project,cnCombatContract:input.cnCombatContract},{batchTeamNormals:true});
+      Object.assign(sample,result.performance);time=performance.now();
+      const report=createCnResultReport(result,data.fileName);
+      if(key&&last?.key===key&&Array.isArray(last.report.displayFacts)){
+        const display=last.report;
+        report.displayFacts=display.displayFacts;
+        report.normalContinuations=display.normalContinuations;
+        report.actionCompletions=projectCnFullReportActionCompletions(report);
+      }
+      sample.reportMs=performance.now()-time;sample.totalMs=performance.now()-started;
+      if(key)last={key,report,resultMode};
+      return {id:data.id,ok:true,report,performance:sample};
+    }catch(error){return {id:data.id,ok:false,error:error.message??String(error),performance:{...sample,totalMs:performance.now()-started}};}
+  };
+}

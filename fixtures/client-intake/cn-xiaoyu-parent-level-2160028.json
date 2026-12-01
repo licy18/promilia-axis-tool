@@ -1,0 +1,5236 @@
+{
+  "kind": "cn-hero-intake-bundle",
+  "build": "2160028",
+  "ownerKey": "hero:101010",
+  "skills": [
+    {
+      "skillId": 10101002,
+      "origins": [
+        {
+          "kind": "hero-entry",
+          "scope": "backup-candidate",
+          "field": "backupSkillList",
+          "source": {
+            "file": "C:\\Codex\\AzPr Axis\\promilia-axis-tool\\work\\cb3-cn-0306\\tables-2160028-native-language\\Assets\\ResourcesAssets\\Config\\NewTable\\hero.json",
+            "row": 7,
+            "field": "backupSkillList",
+            "tokenIndex": 0
+          }
+        }
+      ],
+      "levels": [
+        {
+          "sourceRow": {
+            "id": 528,
+            "skillId": 10101002,
+            "level": 1,
+            "canUp": 0,
+            "gold": 0,
+            "item": "",
+            "heroLevel": 0,
+            "heroRank": 0,
+            "subSkillId": 10101002,
+            "coolDown": 0,
+            "spCost": 0,
+            "skillDescribe": "2267742735872",
+            "skillDescribeDetail": "2267742736128",
+            "name": "2267742736384",
+            "skillPowerName": 0,
+            "skillPower": 0,
+            "value": "",
+            "skillSpecialDesc": "2267742739456"
+          },
+          "text": {
+            "rowId": 528,
+            "skillId": 10101002,
+            "level": 1,
+            "skillName": {
+              "id": "43383473246832128",
+              "status": "resolved",
+              "text": "画扇春"
+            },
+            "fields": {
+              "skillDescribe": [
+                {
+                  "id": "2267742735872",
+                  "status": "resolved",
+                  "text": ""
+                }
+              ],
+              "skillDescribeDetail": [
+                {
+                  "id": "2267742736128",
+                  "status": "resolved",
+                  "text": ""
+                }
+              ],
+              "skillSpecialDesc": [
+                {
+                  "id": "2267742739456",
+                  "status": "resolved",
+                  "text": ""
+                }
+              ],
+              "name": [
+                {
+                  "id": "2267742736384",
+                  "status": "missing",
+                  "text": null
+                }
+              ]
+            },
+            "valueSource": "",
+            "displayValueSlots": [
+              ""
+            ],
+            "placeholderIndices": [],
+            "displayPreview": {
+              "skillDescribe": [
+                {
+                  "status": "resolved",
+                  "text": "",
+                  "remainingPlaceholders": [],
+                  "stoppedAtAbsentPlaceholder": 0
+                }
+              ],
+              "skillDescribeDetail": [
+                {
+                  "status": "resolved",
+                  "text": "",
+                  "remainingPlaceholders": [],
+                  "stoppedAtAbsentPlaceholder": 0
+                }
+              ]
+            }
+          },
+          "controlId": 10101002,
+          "runtimeReady": false,
+          "damageBindings": [
+            {
+              "sourceKey": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_101010084.asset|0",
+              "elementId": 101010084,
+              "skillId": 10101002,
+              "level": 1,
+              "formulaIds": [
+                1,
+                2,
+                201
+              ],
+              "formulaParameters": [
+                2000,
+                800,
+                0,
+                0,
+                0,
+                0,
+                10000,
+                10000,
+                1,
+                0,
+                0,
+                0,
+                108001156,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                1,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "overrideRows": [
+                {
+                  "id": 8641,
+                  "elementId": 101010084,
+                  "skillId": 10101002,
+                  "level": 1,
+                  "valueParam": "1#2000|7#10000",
+                  "overrideDuration": 0
+                }
+              ],
+              "runtimeReady": false,
+              "sourceFields": {
+                "damageType": {
+                  "enumType": "EDamageType",
+                  "rawValue": 1
+                },
+                "damageElementalType": {
+                  "enumType": "EDamageElementalType",
+                  "rawValue": 2
+                },
+                "recoverSP": 2899,
+                "petRecoverSP": 11399,
+                "recoverInterval": 9999,
+                "weakBreakDamageRate": 287,
+                "snapshot": false,
+                "ignoreDamageEvent": false,
+                "minimunHpValue": 0.0,
+                "useOneBreak": false,
+                "affectedEntityTypeData": "-1"
+              },
+              "unresolvedSourceFields": [
+                {
+                  "field": "affectedEntityType",
+                  "type": "EEntityTypeFilter",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "elementNameVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "describeVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "elementIndexVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "groupGuidVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "customVector3s",
+                  "type": "ConfigArray<MyVector3>",
+                  "code": "array-element-type-unresolved"
+                }
+              ]
+            },
+            {
+              "sourceKey": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_101010120.asset|0",
+              "elementId": 101010120,
+              "skillId": 10101002,
+              "level": 1,
+              "formulaIds": [
+                1,
+                2,
+                201
+              ],
+              "formulaParameters": [
+                1000,
+                800,
+                0,
+                0,
+                0,
+                0,
+                10000,
+                10000,
+                1,
+                0,
+                0,
+                0,
+                108001156,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                1,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "overrideRows": [],
+              "runtimeReady": false,
+              "sourceFields": {
+                "damageType": {
+                  "enumType": "EDamageType",
+                  "rawValue": 1
+                },
+                "damageElementalType": {
+                  "enumType": "EDamageElementalType",
+                  "rawValue": 1
+                },
+                "recoverSP": 0,
+                "petRecoverSP": 0,
+                "recoverInterval": 9999,
+                "weakBreakDamageRate": 7000,
+                "snapshot": false,
+                "ignoreDamageEvent": false,
+                "minimunHpValue": 0.0,
+                "useOneBreak": false,
+                "affectedEntityTypeData": "-1"
+              },
+              "unresolvedSourceFields": [
+                {
+                  "field": "affectedEntityType",
+                  "type": "EEntityTypeFilter",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "elementNameVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "describeVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "elementIndexVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "groupGuidVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "customVector3s",
+                  "type": "ConfigArray<MyVector3>",
+                  "code": "array-element-type-unresolved"
+                }
+              ]
+            },
+            {
+              "sourceKey": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_101010121.asset|0",
+              "elementId": 101010121,
+              "skillId": 10101002,
+              "level": 1,
+              "formulaIds": [
+                1,
+                2,
+                201
+              ],
+              "formulaParameters": [
+                1000,
+                800,
+                0,
+                0,
+                0,
+                0,
+                10000,
+                10000,
+                1,
+                0,
+                0,
+                0,
+                108001156,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                1,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "overrideRows": [],
+              "runtimeReady": false,
+              "sourceFields": {
+                "damageType": {
+                  "enumType": "EDamageType",
+                  "rawValue": 1
+                },
+                "damageElementalType": {
+                  "enumType": "EDamageElementalType",
+                  "rawValue": 1
+                },
+                "recoverSP": 0,
+                "petRecoverSP": 0,
+                "recoverInterval": 9999,
+                "weakBreakDamageRate": 7000,
+                "snapshot": false,
+                "ignoreDamageEvent": false,
+                "minimunHpValue": 0.0,
+                "useOneBreak": false,
+                "affectedEntityTypeData": "-1"
+              },
+              "unresolvedSourceFields": [
+                {
+                  "field": "affectedEntityType",
+                  "type": "EEntityTypeFilter",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "elementNameVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "describeVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "elementIndexVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "groupGuidVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "customVector3s",
+                  "type": "ConfigArray<MyVector3>",
+                  "code": "array-element-type-unresolved"
+                }
+              ]
+            },
+            {
+              "sourceKey": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_101010150.asset|0",
+              "elementId": 101010150,
+              "skillId": 10101002,
+              "level": 1,
+              "formulaIds": [
+                1,
+                2,
+                201
+              ],
+              "formulaParameters": [
+                1000,
+                800,
+                0,
+                0,
+                0,
+                0,
+                10000,
+                10000,
+                1,
+                0,
+                0,
+                0,
+                108001156,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                1,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "overrideRows": [
+                {
+                  "id": 8653,
+                  "elementId": 101010150,
+                  "skillId": 10101002,
+                  "level": 1,
+                  "valueParam": "1#1000|7#10000",
+                  "overrideDuration": 0
+                }
+              ],
+              "runtimeReady": false,
+              "sourceFields": {
+                "damageType": {
+                  "enumType": "EDamageType",
+                  "rawValue": 1
+                },
+                "damageElementalType": {
+                  "enumType": "EDamageElementalType",
+                  "rawValue": 2
+                },
+                "recoverSP": 2899,
+                "petRecoverSP": 11399,
+                "recoverInterval": 9999,
+                "weakBreakDamageRate": 287,
+                "snapshot": false,
+                "ignoreDamageEvent": false,
+                "minimunHpValue": 0.0,
+                "useOneBreak": false,
+                "affectedEntityTypeData": "-1"
+              },
+              "unresolvedSourceFields": [
+                {
+                  "field": "affectedEntityType",
+                  "type": "EEntityTypeFilter",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "elementNameVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "describeVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "elementIndexVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "groupGuidVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "customVector3s",
+                  "type": "ConfigArray<MyVector3>",
+                  "code": "array-element-type-unresolved"
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "levelResolution": {
+        "directSkillId": 10101002,
+        "parentSkillId": 10101001,
+        "fallbackLevel": 1,
+        "requiresOwnedSkillState": true,
+        "sourceRow": {
+          "id": 10101002,
+          "skillType": 1,
+          "skillDisplayType": 0,
+          "name": "43383473246832128",
+          "icon": "UI/Atlas/SkillIcon/tex_icon_skill_101010_00.png",
+          "battleSkillIcon": "UI/Atlas/SkillIcon/tex_icon_skill_101010_00.png",
+          "skillElement": "1",
+          "parentSkill": 10101001,
+          "skillShowResponse": 0,
+          "skillModuleTag": 1
+        }
+      },
+      "effectiveDamageLevels": [
+        {
+          "effectiveLevel": 1,
+          "controlId": 10101002,
+          "bindings": [
+            {
+              "sourceKey": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_101010084.asset|0",
+              "elementId": 101010084,
+              "skillId": 10101002,
+              "level": 1,
+              "formulaIds": [
+                1,
+                2,
+                201
+              ],
+              "formulaParameters": [
+                2000,
+                800,
+                0,
+                0,
+                0,
+                0,
+                10000,
+                10000,
+                1,
+                0,
+                0,
+                0,
+                108001156,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                1,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "overrideRows": [
+                {
+                  "id": 8641,
+                  "elementId": 101010084,
+                  "skillId": 10101002,
+                  "level": 1,
+                  "valueParam": "1#2000|7#10000",
+                  "overrideDuration": 0
+                }
+              ],
+              "runtimeReady": false,
+              "sourceFields": {
+                "damageType": {
+                  "enumType": "EDamageType",
+                  "rawValue": 1
+                },
+                "damageElementalType": {
+                  "enumType": "EDamageElementalType",
+                  "rawValue": 2
+                },
+                "recoverSP": 2899,
+                "petRecoverSP": 11399,
+                "recoverInterval": 9999,
+                "weakBreakDamageRate": 287,
+                "snapshot": false,
+                "ignoreDamageEvent": false,
+                "minimunHpValue": 0.0,
+                "useOneBreak": false,
+                "affectedEntityTypeData": "-1"
+              },
+              "unresolvedSourceFields": [
+                {
+                  "field": "affectedEntityType",
+                  "type": "EEntityTypeFilter",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "elementNameVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "describeVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "elementIndexVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "groupGuidVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "customVector3s",
+                  "type": "ConfigArray<MyVector3>",
+                  "code": "array-element-type-unresolved"
+                }
+              ]
+            },
+            {
+              "sourceKey": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_101010120.asset|0",
+              "elementId": 101010120,
+              "skillId": 10101002,
+              "level": 1,
+              "formulaIds": [
+                1,
+                2,
+                201
+              ],
+              "formulaParameters": [
+                1000,
+                800,
+                0,
+                0,
+                0,
+                0,
+                10000,
+                10000,
+                1,
+                0,
+                0,
+                0,
+                108001156,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                1,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "overrideRows": [],
+              "runtimeReady": false,
+              "sourceFields": {
+                "damageType": {
+                  "enumType": "EDamageType",
+                  "rawValue": 1
+                },
+                "damageElementalType": {
+                  "enumType": "EDamageElementalType",
+                  "rawValue": 1
+                },
+                "recoverSP": 0,
+                "petRecoverSP": 0,
+                "recoverInterval": 9999,
+                "weakBreakDamageRate": 7000,
+                "snapshot": false,
+                "ignoreDamageEvent": false,
+                "minimunHpValue": 0.0,
+                "useOneBreak": false,
+                "affectedEntityTypeData": "-1"
+              },
+              "unresolvedSourceFields": [
+                {
+                  "field": "affectedEntityType",
+                  "type": "EEntityTypeFilter",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "elementNameVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "describeVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "elementIndexVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "groupGuidVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "customVector3s",
+                  "type": "ConfigArray<MyVector3>",
+                  "code": "array-element-type-unresolved"
+                }
+              ]
+            },
+            {
+              "sourceKey": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_101010121.asset|0",
+              "elementId": 101010121,
+              "skillId": 10101002,
+              "level": 1,
+              "formulaIds": [
+                1,
+                2,
+                201
+              ],
+              "formulaParameters": [
+                1000,
+                800,
+                0,
+                0,
+                0,
+                0,
+                10000,
+                10000,
+                1,
+                0,
+                0,
+                0,
+                108001156,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                1,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "overrideRows": [],
+              "runtimeReady": false,
+              "sourceFields": {
+                "damageType": {
+                  "enumType": "EDamageType",
+                  "rawValue": 1
+                },
+                "damageElementalType": {
+                  "enumType": "EDamageElementalType",
+                  "rawValue": 1
+                },
+                "recoverSP": 0,
+                "petRecoverSP": 0,
+                "recoverInterval": 9999,
+                "weakBreakDamageRate": 7000,
+                "snapshot": false,
+                "ignoreDamageEvent": false,
+                "minimunHpValue": 0.0,
+                "useOneBreak": false,
+                "affectedEntityTypeData": "-1"
+              },
+              "unresolvedSourceFields": [
+                {
+                  "field": "affectedEntityType",
+                  "type": "EEntityTypeFilter",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "elementNameVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "describeVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "elementIndexVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "groupGuidVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "customVector3s",
+                  "type": "ConfigArray<MyVector3>",
+                  "code": "array-element-type-unresolved"
+                }
+              ]
+            },
+            {
+              "sourceKey": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_101010150.asset|0",
+              "elementId": 101010150,
+              "skillId": 10101002,
+              "level": 1,
+              "formulaIds": [
+                1,
+                2,
+                201
+              ],
+              "formulaParameters": [
+                1000,
+                800,
+                0,
+                0,
+                0,
+                0,
+                10000,
+                10000,
+                1,
+                0,
+                0,
+                0,
+                108001156,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                1,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "overrideRows": [
+                {
+                  "id": 8653,
+                  "elementId": 101010150,
+                  "skillId": 10101002,
+                  "level": 1,
+                  "valueParam": "1#1000|7#10000",
+                  "overrideDuration": 0
+                }
+              ],
+              "runtimeReady": false,
+              "sourceFields": {
+                "damageType": {
+                  "enumType": "EDamageType",
+                  "rawValue": 1
+                },
+                "damageElementalType": {
+                  "enumType": "EDamageElementalType",
+                  "rawValue": 2
+                },
+                "recoverSP": 2899,
+                "petRecoverSP": 11399,
+                "recoverInterval": 9999,
+                "weakBreakDamageRate": 287,
+                "snapshot": false,
+                "ignoreDamageEvent": false,
+                "minimunHpValue": 0.0,
+                "useOneBreak": false,
+                "affectedEntityTypeData": "-1"
+              },
+              "unresolvedSourceFields": [
+                {
+                  "field": "affectedEntityType",
+                  "type": "EEntityTypeFilter",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "elementNameVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "describeVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "elementIndexVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "groupGuidVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "customVector3s",
+                  "type": "ConfigArray<MyVector3>",
+                  "code": "array-element-type-unresolved"
+                }
+              ]
+            }
+          ],
+          "runtimeReady": false
+        },
+        {
+          "effectiveLevel": 2,
+          "controlId": 10101002,
+          "bindings": [
+            {
+              "sourceKey": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_101010084.asset|0",
+              "elementId": 101010084,
+              "skillId": 10101002,
+              "level": 2,
+              "formulaIds": [
+                1,
+                2,
+                201
+              ],
+              "formulaParameters": [
+                2200,
+                800,
+                0,
+                0,
+                0,
+                0,
+                10000,
+                10000,
+                1,
+                0,
+                0,
+                0,
+                108001156,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                1,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "overrideRows": [
+                {
+                  "id": 8642,
+                  "elementId": 101010084,
+                  "skillId": 10101002,
+                  "level": 2,
+                  "valueParam": "1#2200|7#10000",
+                  "overrideDuration": 0
+                }
+              ],
+              "runtimeReady": false,
+              "sourceFields": {
+                "damageType": {
+                  "enumType": "EDamageType",
+                  "rawValue": 1
+                },
+                "damageElementalType": {
+                  "enumType": "EDamageElementalType",
+                  "rawValue": 2
+                },
+                "recoverSP": 2899,
+                "petRecoverSP": 11399,
+                "recoverInterval": 9999,
+                "weakBreakDamageRate": 287,
+                "snapshot": false,
+                "ignoreDamageEvent": false,
+                "minimunHpValue": 0.0,
+                "useOneBreak": false,
+                "affectedEntityTypeData": "-1"
+              },
+              "unresolvedSourceFields": [
+                {
+                  "field": "affectedEntityType",
+                  "type": "EEntityTypeFilter",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "elementNameVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "describeVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "elementIndexVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "groupGuidVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "customVector3s",
+                  "type": "ConfigArray<MyVector3>",
+                  "code": "array-element-type-unresolved"
+                }
+              ]
+            },
+            {
+              "sourceKey": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_101010120.asset|0",
+              "elementId": 101010120,
+              "skillId": 10101002,
+              "level": 2,
+              "formulaIds": [
+                1,
+                2,
+                201
+              ],
+              "formulaParameters": [
+                1000,
+                800,
+                0,
+                0,
+                0,
+                0,
+                10000,
+                10000,
+                1,
+                0,
+                0,
+                0,
+                108001156,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                1,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "overrideRows": [],
+              "runtimeReady": false,
+              "sourceFields": {
+                "damageType": {
+                  "enumType": "EDamageType",
+                  "rawValue": 1
+                },
+                "damageElementalType": {
+                  "enumType": "EDamageElementalType",
+                  "rawValue": 1
+                },
+                "recoverSP": 0,
+                "petRecoverSP": 0,
+                "recoverInterval": 9999,
+                "weakBreakDamageRate": 7000,
+                "snapshot": false,
+                "ignoreDamageEvent": false,
+                "minimunHpValue": 0.0,
+                "useOneBreak": false,
+                "affectedEntityTypeData": "-1"
+              },
+              "unresolvedSourceFields": [
+                {
+                  "field": "affectedEntityType",
+                  "type": "EEntityTypeFilter",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "elementNameVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "describeVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "elementIndexVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "groupGuidVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "customVector3s",
+                  "type": "ConfigArray<MyVector3>",
+                  "code": "array-element-type-unresolved"
+                }
+              ]
+            },
+            {
+              "sourceKey": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_101010121.asset|0",
+              "elementId": 101010121,
+              "skillId": 10101002,
+              "level": 2,
+              "formulaIds": [
+                1,
+                2,
+                201
+              ],
+              "formulaParameters": [
+                1000,
+                800,
+                0,
+                0,
+                0,
+                0,
+                10000,
+                10000,
+                1,
+                0,
+                0,
+                0,
+                108001156,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                1,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "overrideRows": [],
+              "runtimeReady": false,
+              "sourceFields": {
+                "damageType": {
+                  "enumType": "EDamageType",
+                  "rawValue": 1
+                },
+                "damageElementalType": {
+                  "enumType": "EDamageElementalType",
+                  "rawValue": 1
+                },
+                "recoverSP": 0,
+                "petRecoverSP": 0,
+                "recoverInterval": 9999,
+                "weakBreakDamageRate": 7000,
+                "snapshot": false,
+                "ignoreDamageEvent": false,
+                "minimunHpValue": 0.0,
+                "useOneBreak": false,
+                "affectedEntityTypeData": "-1"
+              },
+              "unresolvedSourceFields": [
+                {
+                  "field": "affectedEntityType",
+                  "type": "EEntityTypeFilter",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "elementNameVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "describeVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "elementIndexVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "groupGuidVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "customVector3s",
+                  "type": "ConfigArray<MyVector3>",
+                  "code": "array-element-type-unresolved"
+                }
+              ]
+            },
+            {
+              "sourceKey": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_101010150.asset|0",
+              "elementId": 101010150,
+              "skillId": 10101002,
+              "level": 2,
+              "formulaIds": [
+                1,
+                2,
+                201
+              ],
+              "formulaParameters": [
+                1100,
+                800,
+                0,
+                0,
+                0,
+                0,
+                10000,
+                10000,
+                1,
+                0,
+                0,
+                0,
+                108001156,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                1,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "overrideRows": [
+                {
+                  "id": 8654,
+                  "elementId": 101010150,
+                  "skillId": 10101002,
+                  "level": 2,
+                  "valueParam": "1#1100|7#10000",
+                  "overrideDuration": 0
+                }
+              ],
+              "runtimeReady": false,
+              "sourceFields": {
+                "damageType": {
+                  "enumType": "EDamageType",
+                  "rawValue": 1
+                },
+                "damageElementalType": {
+                  "enumType": "EDamageElementalType",
+                  "rawValue": 2
+                },
+                "recoverSP": 2899,
+                "petRecoverSP": 11399,
+                "recoverInterval": 9999,
+                "weakBreakDamageRate": 287,
+                "snapshot": false,
+                "ignoreDamageEvent": false,
+                "minimunHpValue": 0.0,
+                "useOneBreak": false,
+                "affectedEntityTypeData": "-1"
+              },
+              "unresolvedSourceFields": [
+                {
+                  "field": "affectedEntityType",
+                  "type": "EEntityTypeFilter",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "elementNameVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "describeVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "elementIndexVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "groupGuidVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "customVector3s",
+                  "type": "ConfigArray<MyVector3>",
+                  "code": "array-element-type-unresolved"
+                }
+              ]
+            }
+          ],
+          "runtimeReady": false
+        },
+        {
+          "effectiveLevel": 3,
+          "controlId": 10101002,
+          "bindings": [
+            {
+              "sourceKey": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_101010084.asset|0",
+              "elementId": 101010084,
+              "skillId": 10101002,
+              "level": 3,
+              "formulaIds": [
+                1,
+                2,
+                201
+              ],
+              "formulaParameters": [
+                2400,
+                800,
+                0,
+                0,
+                0,
+                0,
+                10000,
+                10000,
+                1,
+                0,
+                0,
+                0,
+                108001156,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                1,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "overrideRows": [
+                {
+                  "id": 8643,
+                  "elementId": 101010084,
+                  "skillId": 10101002,
+                  "level": 3,
+                  "valueParam": "1#2400|7#10000",
+                  "overrideDuration": 0
+                }
+              ],
+              "runtimeReady": false,
+              "sourceFields": {
+                "damageType": {
+                  "enumType": "EDamageType",
+                  "rawValue": 1
+                },
+                "damageElementalType": {
+                  "enumType": "EDamageElementalType",
+                  "rawValue": 2
+                },
+                "recoverSP": 2899,
+                "petRecoverSP": 11399,
+                "recoverInterval": 9999,
+                "weakBreakDamageRate": 287,
+                "snapshot": false,
+                "ignoreDamageEvent": false,
+                "minimunHpValue": 0.0,
+                "useOneBreak": false,
+                "affectedEntityTypeData": "-1"
+              },
+              "unresolvedSourceFields": [
+                {
+                  "field": "affectedEntityType",
+                  "type": "EEntityTypeFilter",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "elementNameVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "describeVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "elementIndexVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "groupGuidVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "customVector3s",
+                  "type": "ConfigArray<MyVector3>",
+                  "code": "array-element-type-unresolved"
+                }
+              ]
+            },
+            {
+              "sourceKey": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_101010120.asset|0",
+              "elementId": 101010120,
+              "skillId": 10101002,
+              "level": 3,
+              "formulaIds": [
+                1,
+                2,
+                201
+              ],
+              "formulaParameters": [
+                1000,
+                800,
+                0,
+                0,
+                0,
+                0,
+                10000,
+                10000,
+                1,
+                0,
+                0,
+                0,
+                108001156,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                1,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "overrideRows": [],
+              "runtimeReady": false,
+              "sourceFields": {
+                "damageType": {
+                  "enumType": "EDamageType",
+                  "rawValue": 1
+                },
+                "damageElementalType": {
+                  "enumType": "EDamageElementalType",
+                  "rawValue": 1
+                },
+                "recoverSP": 0,
+                "petRecoverSP": 0,
+                "recoverInterval": 9999,
+                "weakBreakDamageRate": 7000,
+                "snapshot": false,
+                "ignoreDamageEvent": false,
+                "minimunHpValue": 0.0,
+                "useOneBreak": false,
+                "affectedEntityTypeData": "-1"
+              },
+              "unresolvedSourceFields": [
+                {
+                  "field": "affectedEntityType",
+                  "type": "EEntityTypeFilter",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "elementNameVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "describeVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "elementIndexVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "groupGuidVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "customVector3s",
+                  "type": "ConfigArray<MyVector3>",
+                  "code": "array-element-type-unresolved"
+                }
+              ]
+            },
+            {
+              "sourceKey": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_101010121.asset|0",
+              "elementId": 101010121,
+              "skillId": 10101002,
+              "level": 3,
+              "formulaIds": [
+                1,
+                2,
+                201
+              ],
+              "formulaParameters": [
+                1000,
+                800,
+                0,
+                0,
+                0,
+                0,
+                10000,
+                10000,
+                1,
+                0,
+                0,
+                0,
+                108001156,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                1,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "overrideRows": [],
+              "runtimeReady": false,
+              "sourceFields": {
+                "damageType": {
+                  "enumType": "EDamageType",
+                  "rawValue": 1
+                },
+                "damageElementalType": {
+                  "enumType": "EDamageElementalType",
+                  "rawValue": 1
+                },
+                "recoverSP": 0,
+                "petRecoverSP": 0,
+                "recoverInterval": 9999,
+                "weakBreakDamageRate": 7000,
+                "snapshot": false,
+                "ignoreDamageEvent": false,
+                "minimunHpValue": 0.0,
+                "useOneBreak": false,
+                "affectedEntityTypeData": "-1"
+              },
+              "unresolvedSourceFields": [
+                {
+                  "field": "affectedEntityType",
+                  "type": "EEntityTypeFilter",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "elementNameVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "describeVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "elementIndexVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "groupGuidVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "customVector3s",
+                  "type": "ConfigArray<MyVector3>",
+                  "code": "array-element-type-unresolved"
+                }
+              ]
+            },
+            {
+              "sourceKey": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_101010150.asset|0",
+              "elementId": 101010150,
+              "skillId": 10101002,
+              "level": 3,
+              "formulaIds": [
+                1,
+                2,
+                201
+              ],
+              "formulaParameters": [
+                1200,
+                800,
+                0,
+                0,
+                0,
+                0,
+                10000,
+                10000,
+                1,
+                0,
+                0,
+                0,
+                108001156,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                1,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "overrideRows": [
+                {
+                  "id": 8655,
+                  "elementId": 101010150,
+                  "skillId": 10101002,
+                  "level": 3,
+                  "valueParam": "1#1200|7#10000",
+                  "overrideDuration": 0
+                }
+              ],
+              "runtimeReady": false,
+              "sourceFields": {
+                "damageType": {
+                  "enumType": "EDamageType",
+                  "rawValue": 1
+                },
+                "damageElementalType": {
+                  "enumType": "EDamageElementalType",
+                  "rawValue": 2
+                },
+                "recoverSP": 2899,
+                "petRecoverSP": 11399,
+                "recoverInterval": 9999,
+                "weakBreakDamageRate": 287,
+                "snapshot": false,
+                "ignoreDamageEvent": false,
+                "minimunHpValue": 0.0,
+                "useOneBreak": false,
+                "affectedEntityTypeData": "-1"
+              },
+              "unresolvedSourceFields": [
+                {
+                  "field": "affectedEntityType",
+                  "type": "EEntityTypeFilter",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "elementNameVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "describeVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "elementIndexVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "groupGuidVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "customVector3s",
+                  "type": "ConfigArray<MyVector3>",
+                  "code": "array-element-type-unresolved"
+                }
+              ]
+            }
+          ],
+          "runtimeReady": false
+        },
+        {
+          "effectiveLevel": 4,
+          "controlId": 10101002,
+          "bindings": [
+            {
+              "sourceKey": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_101010084.asset|0",
+              "elementId": 101010084,
+              "skillId": 10101002,
+              "level": 4,
+              "formulaIds": [
+                1,
+                2,
+                201
+              ],
+              "formulaParameters": [
+                2600,
+                800,
+                0,
+                0,
+                0,
+                0,
+                10000,
+                10000,
+                1,
+                0,
+                0,
+                0,
+                108001156,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                1,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "overrideRows": [
+                {
+                  "id": 8644,
+                  "elementId": 101010084,
+                  "skillId": 10101002,
+                  "level": 4,
+                  "valueParam": "1#2600|7#10000",
+                  "overrideDuration": 0
+                }
+              ],
+              "runtimeReady": false,
+              "sourceFields": {
+                "damageType": {
+                  "enumType": "EDamageType",
+                  "rawValue": 1
+                },
+                "damageElementalType": {
+                  "enumType": "EDamageElementalType",
+                  "rawValue": 2
+                },
+                "recoverSP": 2899,
+                "petRecoverSP": 11399,
+                "recoverInterval": 9999,
+                "weakBreakDamageRate": 287,
+                "snapshot": false,
+                "ignoreDamageEvent": false,
+                "minimunHpValue": 0.0,
+                "useOneBreak": false,
+                "affectedEntityTypeData": "-1"
+              },
+              "unresolvedSourceFields": [
+                {
+                  "field": "affectedEntityType",
+                  "type": "EEntityTypeFilter",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "elementNameVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "describeVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "elementIndexVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "groupGuidVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "customVector3s",
+                  "type": "ConfigArray<MyVector3>",
+                  "code": "array-element-type-unresolved"
+                }
+              ]
+            },
+            {
+              "sourceKey": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_101010120.asset|0",
+              "elementId": 101010120,
+              "skillId": 10101002,
+              "level": 4,
+              "formulaIds": [
+                1,
+                2,
+                201
+              ],
+              "formulaParameters": [
+                1000,
+                800,
+                0,
+                0,
+                0,
+                0,
+                10000,
+                10000,
+                1,
+                0,
+                0,
+                0,
+                108001156,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                1,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "overrideRows": [],
+              "runtimeReady": false,
+              "sourceFields": {
+                "damageType": {
+                  "enumType": "EDamageType",
+                  "rawValue": 1
+                },
+                "damageElementalType": {
+                  "enumType": "EDamageElementalType",
+                  "rawValue": 1
+                },
+                "recoverSP": 0,
+                "petRecoverSP": 0,
+                "recoverInterval": 9999,
+                "weakBreakDamageRate": 7000,
+                "snapshot": false,
+                "ignoreDamageEvent": false,
+                "minimunHpValue": 0.0,
+                "useOneBreak": false,
+                "affectedEntityTypeData": "-1"
+              },
+              "unresolvedSourceFields": [
+                {
+                  "field": "affectedEntityType",
+                  "type": "EEntityTypeFilter",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "elementNameVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "describeVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "elementIndexVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "groupGuidVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "customVector3s",
+                  "type": "ConfigArray<MyVector3>",
+                  "code": "array-element-type-unresolved"
+                }
+              ]
+            },
+            {
+              "sourceKey": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_101010121.asset|0",
+              "elementId": 101010121,
+              "skillId": 10101002,
+              "level": 4,
+              "formulaIds": [
+                1,
+                2,
+                201
+              ],
+              "formulaParameters": [
+                1000,
+                800,
+                0,
+                0,
+                0,
+                0,
+                10000,
+                10000,
+                1,
+                0,
+                0,
+                0,
+                108001156,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                1,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "overrideRows": [],
+              "runtimeReady": false,
+              "sourceFields": {
+                "damageType": {
+                  "enumType": "EDamageType",
+                  "rawValue": 1
+                },
+                "damageElementalType": {
+                  "enumType": "EDamageElementalType",
+                  "rawValue": 1
+                },
+                "recoverSP": 0,
+                "petRecoverSP": 0,
+                "recoverInterval": 9999,
+                "weakBreakDamageRate": 7000,
+                "snapshot": false,
+                "ignoreDamageEvent": false,
+                "minimunHpValue": 0.0,
+                "useOneBreak": false,
+                "affectedEntityTypeData": "-1"
+              },
+              "unresolvedSourceFields": [
+                {
+                  "field": "affectedEntityType",
+                  "type": "EEntityTypeFilter",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "elementNameVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "describeVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "elementIndexVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "groupGuidVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "customVector3s",
+                  "type": "ConfigArray<MyVector3>",
+                  "code": "array-element-type-unresolved"
+                }
+              ]
+            },
+            {
+              "sourceKey": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_101010150.asset|0",
+              "elementId": 101010150,
+              "skillId": 10101002,
+              "level": 4,
+              "formulaIds": [
+                1,
+                2,
+                201
+              ],
+              "formulaParameters": [
+                1300,
+                800,
+                0,
+                0,
+                0,
+                0,
+                10000,
+                10000,
+                1,
+                0,
+                0,
+                0,
+                108001156,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                1,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "overrideRows": [
+                {
+                  "id": 8656,
+                  "elementId": 101010150,
+                  "skillId": 10101002,
+                  "level": 4,
+                  "valueParam": "1#1300|7#10000",
+                  "overrideDuration": 0
+                }
+              ],
+              "runtimeReady": false,
+              "sourceFields": {
+                "damageType": {
+                  "enumType": "EDamageType",
+                  "rawValue": 1
+                },
+                "damageElementalType": {
+                  "enumType": "EDamageElementalType",
+                  "rawValue": 2
+                },
+                "recoverSP": 2899,
+                "petRecoverSP": 11399,
+                "recoverInterval": 9999,
+                "weakBreakDamageRate": 287,
+                "snapshot": false,
+                "ignoreDamageEvent": false,
+                "minimunHpValue": 0.0,
+                "useOneBreak": false,
+                "affectedEntityTypeData": "-1"
+              },
+              "unresolvedSourceFields": [
+                {
+                  "field": "affectedEntityType",
+                  "type": "EEntityTypeFilter",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "elementNameVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "describeVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "elementIndexVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "groupGuidVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "customVector3s",
+                  "type": "ConfigArray<MyVector3>",
+                  "code": "array-element-type-unresolved"
+                }
+              ]
+            }
+          ],
+          "runtimeReady": false
+        },
+        {
+          "effectiveLevel": 5,
+          "controlId": 10101002,
+          "bindings": [
+            {
+              "sourceKey": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_101010084.asset|0",
+              "elementId": 101010084,
+              "skillId": 10101002,
+              "level": 5,
+              "formulaIds": [
+                1,
+                2,
+                201
+              ],
+              "formulaParameters": [
+                2800,
+                800,
+                0,
+                0,
+                0,
+                0,
+                10000,
+                10000,
+                1,
+                0,
+                0,
+                0,
+                108001156,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                1,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "overrideRows": [
+                {
+                  "id": 8645,
+                  "elementId": 101010084,
+                  "skillId": 10101002,
+                  "level": 5,
+                  "valueParam": "1#2800|7#10000",
+                  "overrideDuration": 0
+                }
+              ],
+              "runtimeReady": false,
+              "sourceFields": {
+                "damageType": {
+                  "enumType": "EDamageType",
+                  "rawValue": 1
+                },
+                "damageElementalType": {
+                  "enumType": "EDamageElementalType",
+                  "rawValue": 2
+                },
+                "recoverSP": 2899,
+                "petRecoverSP": 11399,
+                "recoverInterval": 9999,
+                "weakBreakDamageRate": 287,
+                "snapshot": false,
+                "ignoreDamageEvent": false,
+                "minimunHpValue": 0.0,
+                "useOneBreak": false,
+                "affectedEntityTypeData": "-1"
+              },
+              "unresolvedSourceFields": [
+                {
+                  "field": "affectedEntityType",
+                  "type": "EEntityTypeFilter",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "elementNameVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "describeVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "elementIndexVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "groupGuidVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "customVector3s",
+                  "type": "ConfigArray<MyVector3>",
+                  "code": "array-element-type-unresolved"
+                }
+              ]
+            },
+            {
+              "sourceKey": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_101010120.asset|0",
+              "elementId": 101010120,
+              "skillId": 10101002,
+              "level": 5,
+              "formulaIds": [
+                1,
+                2,
+                201
+              ],
+              "formulaParameters": [
+                1000,
+                800,
+                0,
+                0,
+                0,
+                0,
+                10000,
+                10000,
+                1,
+                0,
+                0,
+                0,
+                108001156,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                1,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "overrideRows": [],
+              "runtimeReady": false,
+              "sourceFields": {
+                "damageType": {
+                  "enumType": "EDamageType",
+                  "rawValue": 1
+                },
+                "damageElementalType": {
+                  "enumType": "EDamageElementalType",
+                  "rawValue": 1
+                },
+                "recoverSP": 0,
+                "petRecoverSP": 0,
+                "recoverInterval": 9999,
+                "weakBreakDamageRate": 7000,
+                "snapshot": false,
+                "ignoreDamageEvent": false,
+                "minimunHpValue": 0.0,
+                "useOneBreak": false,
+                "affectedEntityTypeData": "-1"
+              },
+              "unresolvedSourceFields": [
+                {
+                  "field": "affectedEntityType",
+                  "type": "EEntityTypeFilter",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "elementNameVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "describeVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "elementIndexVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "groupGuidVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "customVector3s",
+                  "type": "ConfigArray<MyVector3>",
+                  "code": "array-element-type-unresolved"
+                }
+              ]
+            },
+            {
+              "sourceKey": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_101010121.asset|0",
+              "elementId": 101010121,
+              "skillId": 10101002,
+              "level": 5,
+              "formulaIds": [
+                1,
+                2,
+                201
+              ],
+              "formulaParameters": [
+                1000,
+                800,
+                0,
+                0,
+                0,
+                0,
+                10000,
+                10000,
+                1,
+                0,
+                0,
+                0,
+                108001156,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                1,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "overrideRows": [],
+              "runtimeReady": false,
+              "sourceFields": {
+                "damageType": {
+                  "enumType": "EDamageType",
+                  "rawValue": 1
+                },
+                "damageElementalType": {
+                  "enumType": "EDamageElementalType",
+                  "rawValue": 1
+                },
+                "recoverSP": 0,
+                "petRecoverSP": 0,
+                "recoverInterval": 9999,
+                "weakBreakDamageRate": 7000,
+                "snapshot": false,
+                "ignoreDamageEvent": false,
+                "minimunHpValue": 0.0,
+                "useOneBreak": false,
+                "affectedEntityTypeData": "-1"
+              },
+              "unresolvedSourceFields": [
+                {
+                  "field": "affectedEntityType",
+                  "type": "EEntityTypeFilter",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "elementNameVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "describeVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "elementIndexVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "groupGuidVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "customVector3s",
+                  "type": "ConfigArray<MyVector3>",
+                  "code": "array-element-type-unresolved"
+                }
+              ]
+            },
+            {
+              "sourceKey": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_101010150.asset|0",
+              "elementId": 101010150,
+              "skillId": 10101002,
+              "level": 5,
+              "formulaIds": [
+                1,
+                2,
+                201
+              ],
+              "formulaParameters": [
+                1400,
+                800,
+                0,
+                0,
+                0,
+                0,
+                10000,
+                10000,
+                1,
+                0,
+                0,
+                0,
+                108001156,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                1,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "overrideRows": [
+                {
+                  "id": 8657,
+                  "elementId": 101010150,
+                  "skillId": 10101002,
+                  "level": 5,
+                  "valueParam": "1#1400|7#10000",
+                  "overrideDuration": 0
+                }
+              ],
+              "runtimeReady": false,
+              "sourceFields": {
+                "damageType": {
+                  "enumType": "EDamageType",
+                  "rawValue": 1
+                },
+                "damageElementalType": {
+                  "enumType": "EDamageElementalType",
+                  "rawValue": 2
+                },
+                "recoverSP": 2899,
+                "petRecoverSP": 11399,
+                "recoverInterval": 9999,
+                "weakBreakDamageRate": 287,
+                "snapshot": false,
+                "ignoreDamageEvent": false,
+                "minimunHpValue": 0.0,
+                "useOneBreak": false,
+                "affectedEntityTypeData": "-1"
+              },
+              "unresolvedSourceFields": [
+                {
+                  "field": "affectedEntityType",
+                  "type": "EEntityTypeFilter",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "elementNameVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "describeVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "elementIndexVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "groupGuidVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "customVector3s",
+                  "type": "ConfigArray<MyVector3>",
+                  "code": "array-element-type-unresolved"
+                }
+              ]
+            }
+          ],
+          "runtimeReady": false
+        },
+        {
+          "effectiveLevel": 6,
+          "controlId": 10101002,
+          "bindings": [
+            {
+              "sourceKey": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_101010084.asset|0",
+              "elementId": 101010084,
+              "skillId": 10101002,
+              "level": 6,
+              "formulaIds": [
+                1,
+                2,
+                201
+              ],
+              "formulaParameters": [
+                3000,
+                800,
+                0,
+                0,
+                0,
+                0,
+                10000,
+                10000,
+                1,
+                0,
+                0,
+                0,
+                108001156,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                1,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "overrideRows": [
+                {
+                  "id": 8646,
+                  "elementId": 101010084,
+                  "skillId": 10101002,
+                  "level": 6,
+                  "valueParam": "1#3000|7#10000",
+                  "overrideDuration": 0
+                }
+              ],
+              "runtimeReady": false,
+              "sourceFields": {
+                "damageType": {
+                  "enumType": "EDamageType",
+                  "rawValue": 1
+                },
+                "damageElementalType": {
+                  "enumType": "EDamageElementalType",
+                  "rawValue": 2
+                },
+                "recoverSP": 2899,
+                "petRecoverSP": 11399,
+                "recoverInterval": 9999,
+                "weakBreakDamageRate": 287,
+                "snapshot": false,
+                "ignoreDamageEvent": false,
+                "minimunHpValue": 0.0,
+                "useOneBreak": false,
+                "affectedEntityTypeData": "-1"
+              },
+              "unresolvedSourceFields": [
+                {
+                  "field": "affectedEntityType",
+                  "type": "EEntityTypeFilter",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "elementNameVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "describeVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "elementIndexVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "groupGuidVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "customVector3s",
+                  "type": "ConfigArray<MyVector3>",
+                  "code": "array-element-type-unresolved"
+                }
+              ]
+            },
+            {
+              "sourceKey": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_101010120.asset|0",
+              "elementId": 101010120,
+              "skillId": 10101002,
+              "level": 6,
+              "formulaIds": [
+                1,
+                2,
+                201
+              ],
+              "formulaParameters": [
+                1000,
+                800,
+                0,
+                0,
+                0,
+                0,
+                10000,
+                10000,
+                1,
+                0,
+                0,
+                0,
+                108001156,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                1,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "overrideRows": [],
+              "runtimeReady": false,
+              "sourceFields": {
+                "damageType": {
+                  "enumType": "EDamageType",
+                  "rawValue": 1
+                },
+                "damageElementalType": {
+                  "enumType": "EDamageElementalType",
+                  "rawValue": 1
+                },
+                "recoverSP": 0,
+                "petRecoverSP": 0,
+                "recoverInterval": 9999,
+                "weakBreakDamageRate": 7000,
+                "snapshot": false,
+                "ignoreDamageEvent": false,
+                "minimunHpValue": 0.0,
+                "useOneBreak": false,
+                "affectedEntityTypeData": "-1"
+              },
+              "unresolvedSourceFields": [
+                {
+                  "field": "affectedEntityType",
+                  "type": "EEntityTypeFilter",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "elementNameVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "describeVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "elementIndexVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "groupGuidVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "customVector3s",
+                  "type": "ConfigArray<MyVector3>",
+                  "code": "array-element-type-unresolved"
+                }
+              ]
+            },
+            {
+              "sourceKey": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_101010121.asset|0",
+              "elementId": 101010121,
+              "skillId": 10101002,
+              "level": 6,
+              "formulaIds": [
+                1,
+                2,
+                201
+              ],
+              "formulaParameters": [
+                1000,
+                800,
+                0,
+                0,
+                0,
+                0,
+                10000,
+                10000,
+                1,
+                0,
+                0,
+                0,
+                108001156,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                1,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "overrideRows": [],
+              "runtimeReady": false,
+              "sourceFields": {
+                "damageType": {
+                  "enumType": "EDamageType",
+                  "rawValue": 1
+                },
+                "damageElementalType": {
+                  "enumType": "EDamageElementalType",
+                  "rawValue": 1
+                },
+                "recoverSP": 0,
+                "petRecoverSP": 0,
+                "recoverInterval": 9999,
+                "weakBreakDamageRate": 7000,
+                "snapshot": false,
+                "ignoreDamageEvent": false,
+                "minimunHpValue": 0.0,
+                "useOneBreak": false,
+                "affectedEntityTypeData": "-1"
+              },
+              "unresolvedSourceFields": [
+                {
+                  "field": "affectedEntityType",
+                  "type": "EEntityTypeFilter",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "elementNameVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "describeVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "elementIndexVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "groupGuidVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "customVector3s",
+                  "type": "ConfigArray<MyVector3>",
+                  "code": "array-element-type-unresolved"
+                }
+              ]
+            },
+            {
+              "sourceKey": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_101010150.asset|0",
+              "elementId": 101010150,
+              "skillId": 10101002,
+              "level": 6,
+              "formulaIds": [
+                1,
+                2,
+                201
+              ],
+              "formulaParameters": [
+                1500,
+                800,
+                0,
+                0,
+                0,
+                0,
+                10000,
+                10000,
+                1,
+                0,
+                0,
+                0,
+                108001156,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                1,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "overrideRows": [
+                {
+                  "id": 8658,
+                  "elementId": 101010150,
+                  "skillId": 10101002,
+                  "level": 6,
+                  "valueParam": "1#1500|7#10000",
+                  "overrideDuration": 0
+                }
+              ],
+              "runtimeReady": false,
+              "sourceFields": {
+                "damageType": {
+                  "enumType": "EDamageType",
+                  "rawValue": 1
+                },
+                "damageElementalType": {
+                  "enumType": "EDamageElementalType",
+                  "rawValue": 2
+                },
+                "recoverSP": 2899,
+                "petRecoverSP": 11399,
+                "recoverInterval": 9999,
+                "weakBreakDamageRate": 287,
+                "snapshot": false,
+                "ignoreDamageEvent": false,
+                "minimunHpValue": 0.0,
+                "useOneBreak": false,
+                "affectedEntityTypeData": "-1"
+              },
+              "unresolvedSourceFields": [
+                {
+                  "field": "affectedEntityType",
+                  "type": "EEntityTypeFilter",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "elementNameVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "describeVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "elementIndexVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "groupGuidVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "customVector3s",
+                  "type": "ConfigArray<MyVector3>",
+                  "code": "array-element-type-unresolved"
+                }
+              ]
+            }
+          ],
+          "runtimeReady": false
+        },
+        {
+          "effectiveLevel": 7,
+          "controlId": 10101002,
+          "bindings": [
+            {
+              "sourceKey": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_101010084.asset|0",
+              "elementId": 101010084,
+              "skillId": 10101002,
+              "level": 7,
+              "formulaIds": [
+                1,
+                2,
+                201
+              ],
+              "formulaParameters": [
+                3200,
+                800,
+                0,
+                0,
+                0,
+                0,
+                10000,
+                10000,
+                1,
+                0,
+                0,
+                0,
+                108001156,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                1,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "overrideRows": [
+                {
+                  "id": 8647,
+                  "elementId": 101010084,
+                  "skillId": 10101002,
+                  "level": 7,
+                  "valueParam": "1#3200|7#10000",
+                  "overrideDuration": 0
+                }
+              ],
+              "runtimeReady": false,
+              "sourceFields": {
+                "damageType": {
+                  "enumType": "EDamageType",
+                  "rawValue": 1
+                },
+                "damageElementalType": {
+                  "enumType": "EDamageElementalType",
+                  "rawValue": 2
+                },
+                "recoverSP": 2899,
+                "petRecoverSP": 11399,
+                "recoverInterval": 9999,
+                "weakBreakDamageRate": 287,
+                "snapshot": false,
+                "ignoreDamageEvent": false,
+                "minimunHpValue": 0.0,
+                "useOneBreak": false,
+                "affectedEntityTypeData": "-1"
+              },
+              "unresolvedSourceFields": [
+                {
+                  "field": "affectedEntityType",
+                  "type": "EEntityTypeFilter",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "elementNameVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "describeVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "elementIndexVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "groupGuidVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "customVector3s",
+                  "type": "ConfigArray<MyVector3>",
+                  "code": "array-element-type-unresolved"
+                }
+              ]
+            },
+            {
+              "sourceKey": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_101010120.asset|0",
+              "elementId": 101010120,
+              "skillId": 10101002,
+              "level": 7,
+              "formulaIds": [
+                1,
+                2,
+                201
+              ],
+              "formulaParameters": [
+                1000,
+                800,
+                0,
+                0,
+                0,
+                0,
+                10000,
+                10000,
+                1,
+                0,
+                0,
+                0,
+                108001156,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                1,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "overrideRows": [],
+              "runtimeReady": false,
+              "sourceFields": {
+                "damageType": {
+                  "enumType": "EDamageType",
+                  "rawValue": 1
+                },
+                "damageElementalType": {
+                  "enumType": "EDamageElementalType",
+                  "rawValue": 1
+                },
+                "recoverSP": 0,
+                "petRecoverSP": 0,
+                "recoverInterval": 9999,
+                "weakBreakDamageRate": 7000,
+                "snapshot": false,
+                "ignoreDamageEvent": false,
+                "minimunHpValue": 0.0,
+                "useOneBreak": false,
+                "affectedEntityTypeData": "-1"
+              },
+              "unresolvedSourceFields": [
+                {
+                  "field": "affectedEntityType",
+                  "type": "EEntityTypeFilter",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "elementNameVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "describeVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "elementIndexVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "groupGuidVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "customVector3s",
+                  "type": "ConfigArray<MyVector3>",
+                  "code": "array-element-type-unresolved"
+                }
+              ]
+            },
+            {
+              "sourceKey": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_101010121.asset|0",
+              "elementId": 101010121,
+              "skillId": 10101002,
+              "level": 7,
+              "formulaIds": [
+                1,
+                2,
+                201
+              ],
+              "formulaParameters": [
+                1000,
+                800,
+                0,
+                0,
+                0,
+                0,
+                10000,
+                10000,
+                1,
+                0,
+                0,
+                0,
+                108001156,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                1,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "overrideRows": [],
+              "runtimeReady": false,
+              "sourceFields": {
+                "damageType": {
+                  "enumType": "EDamageType",
+                  "rawValue": 1
+                },
+                "damageElementalType": {
+                  "enumType": "EDamageElementalType",
+                  "rawValue": 1
+                },
+                "recoverSP": 0,
+                "petRecoverSP": 0,
+                "recoverInterval": 9999,
+                "weakBreakDamageRate": 7000,
+                "snapshot": false,
+                "ignoreDamageEvent": false,
+                "minimunHpValue": 0.0,
+                "useOneBreak": false,
+                "affectedEntityTypeData": "-1"
+              },
+              "unresolvedSourceFields": [
+                {
+                  "field": "affectedEntityType",
+                  "type": "EEntityTypeFilter",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "elementNameVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "describeVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "elementIndexVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "groupGuidVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "customVector3s",
+                  "type": "ConfigArray<MyVector3>",
+                  "code": "array-element-type-unresolved"
+                }
+              ]
+            },
+            {
+              "sourceKey": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_101010150.asset|0",
+              "elementId": 101010150,
+              "skillId": 10101002,
+              "level": 7,
+              "formulaIds": [
+                1,
+                2,
+                201
+              ],
+              "formulaParameters": [
+                1600,
+                800,
+                0,
+                0,
+                0,
+                0,
+                10000,
+                10000,
+                1,
+                0,
+                0,
+                0,
+                108001156,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                1,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "overrideRows": [
+                {
+                  "id": 8659,
+                  "elementId": 101010150,
+                  "skillId": 10101002,
+                  "level": 7,
+                  "valueParam": "1#1600|7#10000",
+                  "overrideDuration": 0
+                }
+              ],
+              "runtimeReady": false,
+              "sourceFields": {
+                "damageType": {
+                  "enumType": "EDamageType",
+                  "rawValue": 1
+                },
+                "damageElementalType": {
+                  "enumType": "EDamageElementalType",
+                  "rawValue": 2
+                },
+                "recoverSP": 2899,
+                "petRecoverSP": 11399,
+                "recoverInterval": 9999,
+                "weakBreakDamageRate": 287,
+                "snapshot": false,
+                "ignoreDamageEvent": false,
+                "minimunHpValue": 0.0,
+                "useOneBreak": false,
+                "affectedEntityTypeData": "-1"
+              },
+              "unresolvedSourceFields": [
+                {
+                  "field": "affectedEntityType",
+                  "type": "EEntityTypeFilter",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "elementNameVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "describeVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "elementIndexVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "groupGuidVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "customVector3s",
+                  "type": "ConfigArray<MyVector3>",
+                  "code": "array-element-type-unresolved"
+                }
+              ]
+            }
+          ],
+          "runtimeReady": false
+        },
+        {
+          "effectiveLevel": 8,
+          "controlId": 10101002,
+          "bindings": [
+            {
+              "sourceKey": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_101010084.asset|0",
+              "elementId": 101010084,
+              "skillId": 10101002,
+              "level": 8,
+              "formulaIds": [
+                1,
+                2,
+                201
+              ],
+              "formulaParameters": [
+                3400,
+                800,
+                0,
+                0,
+                0,
+                0,
+                10000,
+                10000,
+                1,
+                0,
+                0,
+                0,
+                108001156,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                1,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "overrideRows": [
+                {
+                  "id": 8648,
+                  "elementId": 101010084,
+                  "skillId": 10101002,
+                  "level": 8,
+                  "valueParam": "1#3400|7#10000",
+                  "overrideDuration": 0
+                }
+              ],
+              "runtimeReady": false,
+              "sourceFields": {
+                "damageType": {
+                  "enumType": "EDamageType",
+                  "rawValue": 1
+                },
+                "damageElementalType": {
+                  "enumType": "EDamageElementalType",
+                  "rawValue": 2
+                },
+                "recoverSP": 2899,
+                "petRecoverSP": 11399,
+                "recoverInterval": 9999,
+                "weakBreakDamageRate": 287,
+                "snapshot": false,
+                "ignoreDamageEvent": false,
+                "minimunHpValue": 0.0,
+                "useOneBreak": false,
+                "affectedEntityTypeData": "-1"
+              },
+              "unresolvedSourceFields": [
+                {
+                  "field": "affectedEntityType",
+                  "type": "EEntityTypeFilter",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "elementNameVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "describeVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "elementIndexVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "groupGuidVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "customVector3s",
+                  "type": "ConfigArray<MyVector3>",
+                  "code": "array-element-type-unresolved"
+                }
+              ]
+            },
+            {
+              "sourceKey": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_101010120.asset|0",
+              "elementId": 101010120,
+              "skillId": 10101002,
+              "level": 8,
+              "formulaIds": [
+                1,
+                2,
+                201
+              ],
+              "formulaParameters": [
+                1000,
+                800,
+                0,
+                0,
+                0,
+                0,
+                10000,
+                10000,
+                1,
+                0,
+                0,
+                0,
+                108001156,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                1,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "overrideRows": [],
+              "runtimeReady": false,
+              "sourceFields": {
+                "damageType": {
+                  "enumType": "EDamageType",
+                  "rawValue": 1
+                },
+                "damageElementalType": {
+                  "enumType": "EDamageElementalType",
+                  "rawValue": 1
+                },
+                "recoverSP": 0,
+                "petRecoverSP": 0,
+                "recoverInterval": 9999,
+                "weakBreakDamageRate": 7000,
+                "snapshot": false,
+                "ignoreDamageEvent": false,
+                "minimunHpValue": 0.0,
+                "useOneBreak": false,
+                "affectedEntityTypeData": "-1"
+              },
+              "unresolvedSourceFields": [
+                {
+                  "field": "affectedEntityType",
+                  "type": "EEntityTypeFilter",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "elementNameVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "describeVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "elementIndexVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "groupGuidVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "customVector3s",
+                  "type": "ConfigArray<MyVector3>",
+                  "code": "array-element-type-unresolved"
+                }
+              ]
+            },
+            {
+              "sourceKey": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_101010121.asset|0",
+              "elementId": 101010121,
+              "skillId": 10101002,
+              "level": 8,
+              "formulaIds": [
+                1,
+                2,
+                201
+              ],
+              "formulaParameters": [
+                1000,
+                800,
+                0,
+                0,
+                0,
+                0,
+                10000,
+                10000,
+                1,
+                0,
+                0,
+                0,
+                108001156,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                1,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "overrideRows": [],
+              "runtimeReady": false,
+              "sourceFields": {
+                "damageType": {
+                  "enumType": "EDamageType",
+                  "rawValue": 1
+                },
+                "damageElementalType": {
+                  "enumType": "EDamageElementalType",
+                  "rawValue": 1
+                },
+                "recoverSP": 0,
+                "petRecoverSP": 0,
+                "recoverInterval": 9999,
+                "weakBreakDamageRate": 7000,
+                "snapshot": false,
+                "ignoreDamageEvent": false,
+                "minimunHpValue": 0.0,
+                "useOneBreak": false,
+                "affectedEntityTypeData": "-1"
+              },
+              "unresolvedSourceFields": [
+                {
+                  "field": "affectedEntityType",
+                  "type": "EEntityTypeFilter",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "elementNameVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "describeVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "elementIndexVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "groupGuidVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "customVector3s",
+                  "type": "ConfigArray<MyVector3>",
+                  "code": "array-element-type-unresolved"
+                }
+              ]
+            },
+            {
+              "sourceKey": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_101010150.asset|0",
+              "elementId": 101010150,
+              "skillId": 10101002,
+              "level": 8,
+              "formulaIds": [
+                1,
+                2,
+                201
+              ],
+              "formulaParameters": [
+                1700,
+                800,
+                0,
+                0,
+                0,
+                0,
+                10000,
+                10000,
+                1,
+                0,
+                0,
+                0,
+                108001156,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                1,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "overrideRows": [
+                {
+                  "id": 8660,
+                  "elementId": 101010150,
+                  "skillId": 10101002,
+                  "level": 8,
+                  "valueParam": "1#1700|7#10000",
+                  "overrideDuration": 0
+                }
+              ],
+              "runtimeReady": false,
+              "sourceFields": {
+                "damageType": {
+                  "enumType": "EDamageType",
+                  "rawValue": 1
+                },
+                "damageElementalType": {
+                  "enumType": "EDamageElementalType",
+                  "rawValue": 2
+                },
+                "recoverSP": 2899,
+                "petRecoverSP": 11399,
+                "recoverInterval": 9999,
+                "weakBreakDamageRate": 287,
+                "snapshot": false,
+                "ignoreDamageEvent": false,
+                "minimunHpValue": 0.0,
+                "useOneBreak": false,
+                "affectedEntityTypeData": "-1"
+              },
+              "unresolvedSourceFields": [
+                {
+                  "field": "affectedEntityType",
+                  "type": "EEntityTypeFilter",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "elementNameVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "describeVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "elementIndexVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "groupGuidVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "customVector3s",
+                  "type": "ConfigArray<MyVector3>",
+                  "code": "array-element-type-unresolved"
+                }
+              ]
+            }
+          ],
+          "runtimeReady": false
+        },
+        {
+          "effectiveLevel": 9,
+          "controlId": 10101002,
+          "bindings": [
+            {
+              "sourceKey": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_101010084.asset|0",
+              "elementId": 101010084,
+              "skillId": 10101002,
+              "level": 9,
+              "formulaIds": [
+                1,
+                2,
+                201
+              ],
+              "formulaParameters": [
+                3600,
+                800,
+                0,
+                0,
+                0,
+                0,
+                10000,
+                10000,
+                1,
+                0,
+                0,
+                0,
+                108001156,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                1,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "overrideRows": [
+                {
+                  "id": 8649,
+                  "elementId": 101010084,
+                  "skillId": 10101002,
+                  "level": 9,
+                  "valueParam": "1#3600|7#10000",
+                  "overrideDuration": 0
+                }
+              ],
+              "runtimeReady": false,
+              "sourceFields": {
+                "damageType": {
+                  "enumType": "EDamageType",
+                  "rawValue": 1
+                },
+                "damageElementalType": {
+                  "enumType": "EDamageElementalType",
+                  "rawValue": 2
+                },
+                "recoverSP": 2899,
+                "petRecoverSP": 11399,
+                "recoverInterval": 9999,
+                "weakBreakDamageRate": 287,
+                "snapshot": false,
+                "ignoreDamageEvent": false,
+                "minimunHpValue": 0.0,
+                "useOneBreak": false,
+                "affectedEntityTypeData": "-1"
+              },
+              "unresolvedSourceFields": [
+                {
+                  "field": "affectedEntityType",
+                  "type": "EEntityTypeFilter",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "elementNameVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "describeVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "elementIndexVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "groupGuidVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "customVector3s",
+                  "type": "ConfigArray<MyVector3>",
+                  "code": "array-element-type-unresolved"
+                }
+              ]
+            },
+            {
+              "sourceKey": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_101010120.asset|0",
+              "elementId": 101010120,
+              "skillId": 10101002,
+              "level": 9,
+              "formulaIds": [
+                1,
+                2,
+                201
+              ],
+              "formulaParameters": [
+                1000,
+                800,
+                0,
+                0,
+                0,
+                0,
+                10000,
+                10000,
+                1,
+                0,
+                0,
+                0,
+                108001156,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                1,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "overrideRows": [],
+              "runtimeReady": false,
+              "sourceFields": {
+                "damageType": {
+                  "enumType": "EDamageType",
+                  "rawValue": 1
+                },
+                "damageElementalType": {
+                  "enumType": "EDamageElementalType",
+                  "rawValue": 1
+                },
+                "recoverSP": 0,
+                "petRecoverSP": 0,
+                "recoverInterval": 9999,
+                "weakBreakDamageRate": 7000,
+                "snapshot": false,
+                "ignoreDamageEvent": false,
+                "minimunHpValue": 0.0,
+                "useOneBreak": false,
+                "affectedEntityTypeData": "-1"
+              },
+              "unresolvedSourceFields": [
+                {
+                  "field": "affectedEntityType",
+                  "type": "EEntityTypeFilter",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "elementNameVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "describeVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "elementIndexVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "groupGuidVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "customVector3s",
+                  "type": "ConfigArray<MyVector3>",
+                  "code": "array-element-type-unresolved"
+                }
+              ]
+            },
+            {
+              "sourceKey": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_101010121.asset|0",
+              "elementId": 101010121,
+              "skillId": 10101002,
+              "level": 9,
+              "formulaIds": [
+                1,
+                2,
+                201
+              ],
+              "formulaParameters": [
+                1000,
+                800,
+                0,
+                0,
+                0,
+                0,
+                10000,
+                10000,
+                1,
+                0,
+                0,
+                0,
+                108001156,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                1,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "overrideRows": [],
+              "runtimeReady": false,
+              "sourceFields": {
+                "damageType": {
+                  "enumType": "EDamageType",
+                  "rawValue": 1
+                },
+                "damageElementalType": {
+                  "enumType": "EDamageElementalType",
+                  "rawValue": 1
+                },
+                "recoverSP": 0,
+                "petRecoverSP": 0,
+                "recoverInterval": 9999,
+                "weakBreakDamageRate": 7000,
+                "snapshot": false,
+                "ignoreDamageEvent": false,
+                "minimunHpValue": 0.0,
+                "useOneBreak": false,
+                "affectedEntityTypeData": "-1"
+              },
+              "unresolvedSourceFields": [
+                {
+                  "field": "affectedEntityType",
+                  "type": "EEntityTypeFilter",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "elementNameVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "describeVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "elementIndexVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "groupGuidVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "customVector3s",
+                  "type": "ConfigArray<MyVector3>",
+                  "code": "array-element-type-unresolved"
+                }
+              ]
+            },
+            {
+              "sourceKey": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_101010150.asset|0",
+              "elementId": 101010150,
+              "skillId": 10101002,
+              "level": 9,
+              "formulaIds": [
+                1,
+                2,
+                201
+              ],
+              "formulaParameters": [
+                1800,
+                800,
+                0,
+                0,
+                0,
+                0,
+                10000,
+                10000,
+                1,
+                0,
+                0,
+                0,
+                108001156,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                1,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "overrideRows": [
+                {
+                  "id": 8661,
+                  "elementId": 101010150,
+                  "skillId": 10101002,
+                  "level": 9,
+                  "valueParam": "1#1800|7#10000",
+                  "overrideDuration": 0
+                }
+              ],
+              "runtimeReady": false,
+              "sourceFields": {
+                "damageType": {
+                  "enumType": "EDamageType",
+                  "rawValue": 1
+                },
+                "damageElementalType": {
+                  "enumType": "EDamageElementalType",
+                  "rawValue": 2
+                },
+                "recoverSP": 2899,
+                "petRecoverSP": 11399,
+                "recoverInterval": 9999,
+                "weakBreakDamageRate": 287,
+                "snapshot": false,
+                "ignoreDamageEvent": false,
+                "minimunHpValue": 0.0,
+                "useOneBreak": false,
+                "affectedEntityTypeData": "-1"
+              },
+              "unresolvedSourceFields": [
+                {
+                  "field": "affectedEntityType",
+                  "type": "EEntityTypeFilter",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "elementNameVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "describeVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "elementIndexVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "groupGuidVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "customVector3s",
+                  "type": "ConfigArray<MyVector3>",
+                  "code": "array-element-type-unresolved"
+                }
+              ]
+            }
+          ],
+          "runtimeReady": false
+        },
+        {
+          "effectiveLevel": 10,
+          "controlId": 10101002,
+          "bindings": [
+            {
+              "sourceKey": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_101010084.asset|0",
+              "elementId": 101010084,
+              "skillId": 10101002,
+              "level": 10,
+              "formulaIds": [
+                1,
+                2,
+                201
+              ],
+              "formulaParameters": [
+                3800,
+                800,
+                0,
+                0,
+                0,
+                0,
+                10000,
+                10000,
+                1,
+                0,
+                0,
+                0,
+                108001156,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                1,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "overrideRows": [
+                {
+                  "id": 8650,
+                  "elementId": 101010084,
+                  "skillId": 10101002,
+                  "level": 10,
+                  "valueParam": "1#3800|7#10000",
+                  "overrideDuration": 0
+                }
+              ],
+              "runtimeReady": false,
+              "sourceFields": {
+                "damageType": {
+                  "enumType": "EDamageType",
+                  "rawValue": 1
+                },
+                "damageElementalType": {
+                  "enumType": "EDamageElementalType",
+                  "rawValue": 2
+                },
+                "recoverSP": 2899,
+                "petRecoverSP": 11399,
+                "recoverInterval": 9999,
+                "weakBreakDamageRate": 287,
+                "snapshot": false,
+                "ignoreDamageEvent": false,
+                "minimunHpValue": 0.0,
+                "useOneBreak": false,
+                "affectedEntityTypeData": "-1"
+              },
+              "unresolvedSourceFields": [
+                {
+                  "field": "affectedEntityType",
+                  "type": "EEntityTypeFilter",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "elementNameVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "describeVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "elementIndexVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "groupGuidVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "customVector3s",
+                  "type": "ConfigArray<MyVector3>",
+                  "code": "array-element-type-unresolved"
+                }
+              ]
+            },
+            {
+              "sourceKey": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_101010120.asset|0",
+              "elementId": 101010120,
+              "skillId": 10101002,
+              "level": 10,
+              "formulaIds": [
+                1,
+                2,
+                201
+              ],
+              "formulaParameters": [
+                1000,
+                800,
+                0,
+                0,
+                0,
+                0,
+                10000,
+                10000,
+                1,
+                0,
+                0,
+                0,
+                108001156,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                1,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "overrideRows": [],
+              "runtimeReady": false,
+              "sourceFields": {
+                "damageType": {
+                  "enumType": "EDamageType",
+                  "rawValue": 1
+                },
+                "damageElementalType": {
+                  "enumType": "EDamageElementalType",
+                  "rawValue": 1
+                },
+                "recoverSP": 0,
+                "petRecoverSP": 0,
+                "recoverInterval": 9999,
+                "weakBreakDamageRate": 7000,
+                "snapshot": false,
+                "ignoreDamageEvent": false,
+                "minimunHpValue": 0.0,
+                "useOneBreak": false,
+                "affectedEntityTypeData": "-1"
+              },
+              "unresolvedSourceFields": [
+                {
+                  "field": "affectedEntityType",
+                  "type": "EEntityTypeFilter",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "elementNameVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "describeVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "elementIndexVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "groupGuidVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "customVector3s",
+                  "type": "ConfigArray<MyVector3>",
+                  "code": "array-element-type-unresolved"
+                }
+              ]
+            },
+            {
+              "sourceKey": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_101010121.asset|0",
+              "elementId": 101010121,
+              "skillId": 10101002,
+              "level": 10,
+              "formulaIds": [
+                1,
+                2,
+                201
+              ],
+              "formulaParameters": [
+                1000,
+                800,
+                0,
+                0,
+                0,
+                0,
+                10000,
+                10000,
+                1,
+                0,
+                0,
+                0,
+                108001156,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                1,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "overrideRows": [],
+              "runtimeReady": false,
+              "sourceFields": {
+                "damageType": {
+                  "enumType": "EDamageType",
+                  "rawValue": 1
+                },
+                "damageElementalType": {
+                  "enumType": "EDamageElementalType",
+                  "rawValue": 1
+                },
+                "recoverSP": 0,
+                "petRecoverSP": 0,
+                "recoverInterval": 9999,
+                "weakBreakDamageRate": 7000,
+                "snapshot": false,
+                "ignoreDamageEvent": false,
+                "minimunHpValue": 0.0,
+                "useOneBreak": false,
+                "affectedEntityTypeData": "-1"
+              },
+              "unresolvedSourceFields": [
+                {
+                  "field": "affectedEntityType",
+                  "type": "EEntityTypeFilter",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "elementNameVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "describeVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "elementIndexVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "groupGuidVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "customVector3s",
+                  "type": "ConfigArray<MyVector3>",
+                  "code": "array-element-type-unresolved"
+                }
+              ]
+            },
+            {
+              "sourceKey": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_101010150.asset|0",
+              "elementId": 101010150,
+              "skillId": 10101002,
+              "level": 10,
+              "formulaIds": [
+                1,
+                2,
+                201
+              ],
+              "formulaParameters": [
+                1900,
+                800,
+                0,
+                0,
+                0,
+                0,
+                10000,
+                10000,
+                1,
+                0,
+                0,
+                0,
+                108001156,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                1,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "overrideRows": [
+                {
+                  "id": 8662,
+                  "elementId": 101010150,
+                  "skillId": 10101002,
+                  "level": 10,
+                  "valueParam": "1#1900|7#10000",
+                  "overrideDuration": 0
+                }
+              ],
+              "runtimeReady": false,
+              "sourceFields": {
+                "damageType": {
+                  "enumType": "EDamageType",
+                  "rawValue": 1
+                },
+                "damageElementalType": {
+                  "enumType": "EDamageElementalType",
+                  "rawValue": 2
+                },
+                "recoverSP": 2899,
+                "petRecoverSP": 11399,
+                "recoverInterval": 9999,
+                "weakBreakDamageRate": 287,
+                "snapshot": false,
+                "ignoreDamageEvent": false,
+                "minimunHpValue": 0.0,
+                "useOneBreak": false,
+                "affectedEntityTypeData": "-1"
+              },
+              "unresolvedSourceFields": [
+                {
+                  "field": "affectedEntityType",
+                  "type": "EEntityTypeFilter",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "elementNameVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "describeVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "elementIndexVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "groupGuidVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "customVector3s",
+                  "type": "ConfigArray<MyVector3>",
+                  "code": "array-element-type-unresolved"
+                }
+              ]
+            }
+          ],
+          "runtimeReady": false
+        },
+        {
+          "effectiveLevel": 11,
+          "controlId": 10101002,
+          "bindings": [
+            {
+              "sourceKey": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_101010084.asset|0",
+              "elementId": 101010084,
+              "skillId": 10101002,
+              "level": 11,
+              "formulaIds": [
+                1,
+                2,
+                201
+              ],
+              "formulaParameters": [
+                4000,
+                800,
+                0,
+                0,
+                0,
+                0,
+                10000,
+                10000,
+                1,
+                0,
+                0,
+                0,
+                108001156,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                1,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "overrideRows": [
+                {
+                  "id": 8651,
+                  "elementId": 101010084,
+                  "skillId": 10101002,
+                  "level": 11,
+                  "valueParam": "1#4000|7#10000",
+                  "overrideDuration": 0
+                }
+              ],
+              "runtimeReady": false,
+              "sourceFields": {
+                "damageType": {
+                  "enumType": "EDamageType",
+                  "rawValue": 1
+                },
+                "damageElementalType": {
+                  "enumType": "EDamageElementalType",
+                  "rawValue": 2
+                },
+                "recoverSP": 2899,
+                "petRecoverSP": 11399,
+                "recoverInterval": 9999,
+                "weakBreakDamageRate": 287,
+                "snapshot": false,
+                "ignoreDamageEvent": false,
+                "minimunHpValue": 0.0,
+                "useOneBreak": false,
+                "affectedEntityTypeData": "-1"
+              },
+              "unresolvedSourceFields": [
+                {
+                  "field": "affectedEntityType",
+                  "type": "EEntityTypeFilter",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "elementNameVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "describeVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "elementIndexVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "groupGuidVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "customVector3s",
+                  "type": "ConfigArray<MyVector3>",
+                  "code": "array-element-type-unresolved"
+                }
+              ]
+            },
+            {
+              "sourceKey": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_101010120.asset|0",
+              "elementId": 101010120,
+              "skillId": 10101002,
+              "level": 11,
+              "formulaIds": [
+                1,
+                2,
+                201
+              ],
+              "formulaParameters": [
+                1000,
+                800,
+                0,
+                0,
+                0,
+                0,
+                10000,
+                10000,
+                1,
+                0,
+                0,
+                0,
+                108001156,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                1,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "overrideRows": [],
+              "runtimeReady": false,
+              "sourceFields": {
+                "damageType": {
+                  "enumType": "EDamageType",
+                  "rawValue": 1
+                },
+                "damageElementalType": {
+                  "enumType": "EDamageElementalType",
+                  "rawValue": 1
+                },
+                "recoverSP": 0,
+                "petRecoverSP": 0,
+                "recoverInterval": 9999,
+                "weakBreakDamageRate": 7000,
+                "snapshot": false,
+                "ignoreDamageEvent": false,
+                "minimunHpValue": 0.0,
+                "useOneBreak": false,
+                "affectedEntityTypeData": "-1"
+              },
+              "unresolvedSourceFields": [
+                {
+                  "field": "affectedEntityType",
+                  "type": "EEntityTypeFilter",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "elementNameVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "describeVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "elementIndexVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "groupGuidVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "customVector3s",
+                  "type": "ConfigArray<MyVector3>",
+                  "code": "array-element-type-unresolved"
+                }
+              ]
+            },
+            {
+              "sourceKey": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_101010121.asset|0",
+              "elementId": 101010121,
+              "skillId": 10101002,
+              "level": 11,
+              "formulaIds": [
+                1,
+                2,
+                201
+              ],
+              "formulaParameters": [
+                1000,
+                800,
+                0,
+                0,
+                0,
+                0,
+                10000,
+                10000,
+                1,
+                0,
+                0,
+                0,
+                108001156,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                1,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "overrideRows": [],
+              "runtimeReady": false,
+              "sourceFields": {
+                "damageType": {
+                  "enumType": "EDamageType",
+                  "rawValue": 1
+                },
+                "damageElementalType": {
+                  "enumType": "EDamageElementalType",
+                  "rawValue": 1
+                },
+                "recoverSP": 0,
+                "petRecoverSP": 0,
+                "recoverInterval": 9999,
+                "weakBreakDamageRate": 7000,
+                "snapshot": false,
+                "ignoreDamageEvent": false,
+                "minimunHpValue": 0.0,
+                "useOneBreak": false,
+                "affectedEntityTypeData": "-1"
+              },
+              "unresolvedSourceFields": [
+                {
+                  "field": "affectedEntityType",
+                  "type": "EEntityTypeFilter",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "elementNameVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "describeVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "elementIndexVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "groupGuidVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "customVector3s",
+                  "type": "ConfigArray<MyVector3>",
+                  "code": "array-element-type-unresolved"
+                }
+              ]
+            },
+            {
+              "sourceKey": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_101010150.asset|0",
+              "elementId": 101010150,
+              "skillId": 10101002,
+              "level": 11,
+              "formulaIds": [
+                1,
+                2,
+                201
+              ],
+              "formulaParameters": [
+                2000,
+                800,
+                0,
+                0,
+                0,
+                0,
+                10000,
+                10000,
+                1,
+                0,
+                0,
+                0,
+                108001156,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                1,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "overrideRows": [
+                {
+                  "id": 8663,
+                  "elementId": 101010150,
+                  "skillId": 10101002,
+                  "level": 11,
+                  "valueParam": "1#2000|7#10000",
+                  "overrideDuration": 0
+                }
+              ],
+              "runtimeReady": false,
+              "sourceFields": {
+                "damageType": {
+                  "enumType": "EDamageType",
+                  "rawValue": 1
+                },
+                "damageElementalType": {
+                  "enumType": "EDamageElementalType",
+                  "rawValue": 2
+                },
+                "recoverSP": 2899,
+                "petRecoverSP": 11399,
+                "recoverInterval": 9999,
+                "weakBreakDamageRate": 287,
+                "snapshot": false,
+                "ignoreDamageEvent": false,
+                "minimunHpValue": 0.0,
+                "useOneBreak": false,
+                "affectedEntityTypeData": "-1"
+              },
+              "unresolvedSourceFields": [
+                {
+                  "field": "affectedEntityType",
+                  "type": "EEntityTypeFilter",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "elementNameVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "describeVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "elementIndexVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "groupGuidVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "customVector3s",
+                  "type": "ConfigArray<MyVector3>",
+                  "code": "array-element-type-unresolved"
+                }
+              ]
+            }
+          ],
+          "runtimeReady": false
+        },
+        {
+          "effectiveLevel": 12,
+          "controlId": 10101002,
+          "bindings": [
+            {
+              "sourceKey": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_101010084.asset|0",
+              "elementId": 101010084,
+              "skillId": 10101002,
+              "level": 12,
+              "formulaIds": [
+                1,
+                2,
+                201
+              ],
+              "formulaParameters": [
+                4200,
+                800,
+                0,
+                0,
+                0,
+                0,
+                10000,
+                10000,
+                1,
+                0,
+                0,
+                0,
+                108001156,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                1,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "overrideRows": [
+                {
+                  "id": 8652,
+                  "elementId": 101010084,
+                  "skillId": 10101002,
+                  "level": 12,
+                  "valueParam": "1#4200|7#10000",
+                  "overrideDuration": 0
+                }
+              ],
+              "runtimeReady": false,
+              "sourceFields": {
+                "damageType": {
+                  "enumType": "EDamageType",
+                  "rawValue": 1
+                },
+                "damageElementalType": {
+                  "enumType": "EDamageElementalType",
+                  "rawValue": 2
+                },
+                "recoverSP": 2899,
+                "petRecoverSP": 11399,
+                "recoverInterval": 9999,
+                "weakBreakDamageRate": 287,
+                "snapshot": false,
+                "ignoreDamageEvent": false,
+                "minimunHpValue": 0.0,
+                "useOneBreak": false,
+                "affectedEntityTypeData": "-1"
+              },
+              "unresolvedSourceFields": [
+                {
+                  "field": "affectedEntityType",
+                  "type": "EEntityTypeFilter",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "elementNameVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "describeVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "elementIndexVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "groupGuidVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "customVector3s",
+                  "type": "ConfigArray<MyVector3>",
+                  "code": "array-element-type-unresolved"
+                }
+              ]
+            },
+            {
+              "sourceKey": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_101010120.asset|0",
+              "elementId": 101010120,
+              "skillId": 10101002,
+              "level": 12,
+              "formulaIds": [
+                1,
+                2,
+                201
+              ],
+              "formulaParameters": [
+                1000,
+                800,
+                0,
+                0,
+                0,
+                0,
+                10000,
+                10000,
+                1,
+                0,
+                0,
+                0,
+                108001156,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                1,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "overrideRows": [],
+              "runtimeReady": false,
+              "sourceFields": {
+                "damageType": {
+                  "enumType": "EDamageType",
+                  "rawValue": 1
+                },
+                "damageElementalType": {
+                  "enumType": "EDamageElementalType",
+                  "rawValue": 1
+                },
+                "recoverSP": 0,
+                "petRecoverSP": 0,
+                "recoverInterval": 9999,
+                "weakBreakDamageRate": 7000,
+                "snapshot": false,
+                "ignoreDamageEvent": false,
+                "minimunHpValue": 0.0,
+                "useOneBreak": false,
+                "affectedEntityTypeData": "-1"
+              },
+              "unresolvedSourceFields": [
+                {
+                  "field": "affectedEntityType",
+                  "type": "EEntityTypeFilter",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "elementNameVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "describeVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "elementIndexVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "groupGuidVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "customVector3s",
+                  "type": "ConfigArray<MyVector3>",
+                  "code": "array-element-type-unresolved"
+                }
+              ]
+            },
+            {
+              "sourceKey": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_101010121.asset|0",
+              "elementId": 101010121,
+              "skillId": 10101002,
+              "level": 12,
+              "formulaIds": [
+                1,
+                2,
+                201
+              ],
+              "formulaParameters": [
+                1000,
+                800,
+                0,
+                0,
+                0,
+                0,
+                10000,
+                10000,
+                1,
+                0,
+                0,
+                0,
+                108001156,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                1,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "overrideRows": [],
+              "runtimeReady": false,
+              "sourceFields": {
+                "damageType": {
+                  "enumType": "EDamageType",
+                  "rawValue": 1
+                },
+                "damageElementalType": {
+                  "enumType": "EDamageElementalType",
+                  "rawValue": 1
+                },
+                "recoverSP": 0,
+                "petRecoverSP": 0,
+                "recoverInterval": 9999,
+                "weakBreakDamageRate": 7000,
+                "snapshot": false,
+                "ignoreDamageEvent": false,
+                "minimunHpValue": 0.0,
+                "useOneBreak": false,
+                "affectedEntityTypeData": "-1"
+              },
+              "unresolvedSourceFields": [
+                {
+                  "field": "affectedEntityType",
+                  "type": "EEntityTypeFilter",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "elementNameVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "describeVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "elementIndexVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "groupGuidVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "customVector3s",
+                  "type": "ConfigArray<MyVector3>",
+                  "code": "array-element-type-unresolved"
+                }
+              ]
+            },
+            {
+              "sourceKey": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_101010150.asset|0",
+              "elementId": 101010150,
+              "skillId": 10101002,
+              "level": 12,
+              "formulaIds": [
+                1,
+                2,
+                201
+              ],
+              "formulaParameters": [
+                2100,
+                800,
+                0,
+                0,
+                0,
+                0,
+                10000,
+                10000,
+                1,
+                0,
+                0,
+                0,
+                108001156,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                1,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "overrideRows": [
+                {
+                  "id": 8664,
+                  "elementId": 101010150,
+                  "skillId": 10101002,
+                  "level": 12,
+                  "valueParam": "1#2100|7#10000",
+                  "overrideDuration": 0
+                }
+              ],
+              "runtimeReady": false,
+              "sourceFields": {
+                "damageType": {
+                  "enumType": "EDamageType",
+                  "rawValue": 1
+                },
+                "damageElementalType": {
+                  "enumType": "EDamageElementalType",
+                  "rawValue": 2
+                },
+                "recoverSP": 2899,
+                "petRecoverSP": 11399,
+                "recoverInterval": 9999,
+                "weakBreakDamageRate": 287,
+                "snapshot": false,
+                "ignoreDamageEvent": false,
+                "minimunHpValue": 0.0,
+                "useOneBreak": false,
+                "affectedEntityTypeData": "-1"
+              },
+              "unresolvedSourceFields": [
+                {
+                  "field": "affectedEntityType",
+                  "type": "EEntityTypeFilter",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "elementNameVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "describeVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "elementIndexVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "groupGuidVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "customVector3s",
+                  "type": "ConfigArray<MyVector3>",
+                  "code": "array-element-type-unresolved"
+                }
+              ]
+            }
+          ],
+          "runtimeReady": false
+        }
+      ]
+    }
+  ]
+}

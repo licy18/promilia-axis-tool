@@ -298,7 +298,7 @@ export async function readSetThreeSourceIdentityEvidenceSource({
     path: normalizeSourcePath(sourcePath, projectRoot),
     bytes: files.evidence.bytes.byteLength,
     sha256: hashBytes(files.evidence.bytes),
-    value: structuredClone(value),
+    value: { ...structuredClone(value), verifiedSources: observations.reviewedSources },
     observations,
   };
 }
@@ -325,7 +325,8 @@ export function validateSetThreeSourceIdentityEvidence(
     assertIdentity(
       value.reviewedSources?.[key],
       observed,
-      `source-drift:${key}`
+      `source-drift:${key}`,
+      !['accessorySet', 'skillTable', 'localizationChs', 'localizationJp', 'localizationKr', 'localizationCht'].includes(key)
     );
   }
   assertCanonicalEqual(
@@ -897,10 +898,11 @@ function createFileIdentity(filePath, bytes) {
   };
 }
 
-function assertIdentity(expected, observed, code) {
+function assertIdentity(expected, observed, code, comparePath = true) {
   if (
-    normalizeIdentityPath(expected?.path) !==
-      normalizeIdentityPath(observed?.path) ||
+    !observed?.path ||
+    (comparePath && normalizeIdentityPath(expected?.path) !==
+      normalizeIdentityPath(observed?.path)) ||
     Number(expected?.bytes) !== Number(observed?.bytes) ||
     expected?.sha256 !== observed?.sha256
   ) {

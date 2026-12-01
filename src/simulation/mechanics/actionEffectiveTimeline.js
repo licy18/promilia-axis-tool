@@ -1,3 +1,5 @@
+import { isCnRuntimeIdentity } from '../compiler/cnSourceSnapshot';
+
 const projectedVerifiedContextContinuationActions = new WeakSet();
 
 export function projectScenarioEffectiveActionTimeline({
@@ -57,7 +59,7 @@ export function projectScenarioEffectiveActionTimeline({
           }
         : resolvedAttackInput;
     const genericDurationMs =
-      action.type === 'switch'
+      action.type === 'switch' || (isCnRuntimeIdentity(scenario) && action.cnInstantCounterSource === true && action.durationMs === 0)
         ? 0
         : Math.max(
             1,

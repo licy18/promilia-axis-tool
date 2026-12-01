@@ -2,6 +2,7 @@
   <main
     ref="workbenchRoot"
     class="workbench"
+    :data-cn-planning-mode="isCnPlanning ? 'current-source' : 'legacy-preview'"
     :data-timeline-cursor-frame-index="timelineCursorFrameIndex"
     :data-timeline-playback-running="timelinePlaybackRunning ? 'true' : 'false'"
     :data-timeline-playback-rate="timelinePlaybackRate"
@@ -10,8 +11,8 @@
     :data-timeline-playback-range-end-frame="timelinePlaybackRange.endFrame"
     :data-runtime-diagnostics-status="runtimeDiagnosticsStatus"
     :data-runtime-diagnostics-revision="runtimeDiagnosticsRevision"
-    :data-canonical-trace-hash="canonicalTraceIndex.traceHash"
-    :data-canonical-trace-action-count="canonicalTraceIndex.summary.actionCount"
+    :data-canonical-trace-hash="isCnPlanning ? '' : canonicalTraceIndex.traceHash"
+    :data-canonical-trace-action-count="isCnPlanning ? '' : canonicalTraceIndex.summary.actionCount"
     :data-machine-axis-import-active="
       machineAxisImportSession ? 'true' : 'false'
     "
@@ -19,7 +20,7 @@
     :data-action-relation-count="actionRelations.length"
     :data-selected-action-relation-id="selectedActionRelationId"
     :data-energy-curve-count="
-      project.metadata.timelineTopology?.summary?.energyCurveCount ?? 0
+      isCnPlanning ? 0 : (project.metadata.timelineTopology?.summary?.energyCurveCount ?? 0)
     "
     :data-cycle-boundary-count="cycleBoundaries.length"
     :data-selected-cycle-boundary-id="selectedCycleBoundaryId"
@@ -35,7 +36,7 @@
     :data-workbench-right-panel-collapsed="
       workbenchLayout.rightPanelCollapsed ? 'true' : 'false'
     "
-    :data-effect-interval-count="effectIntervalProjection.summary.intervalCount"
+    :data-effect-interval-count="isCnPlanning ? 0 : effectIntervalProjection.summary.intervalCount"
     :data-selected-effect-interval-id="selectedEffectIntervalId"
     :data-library-entry-drag-active="
       actionLibraryTimelineEntryDrag?.active ? 'true' : 'false'
@@ -60,6 +61,7 @@
         <span>蓝色星原排轴</span>
       </div>
       <div class="nav-side">
+        <button v-if="cnCalculationRunning" type="button" class="nav-button" data-testid="cancel-cn-calculation" @click="cancelCnCalculation">取消三测计算</button>
         <span class="draft-status" data-testid="workbench-draft-status">{{
           draftStatus
         }}</span>
@@ -101,15 +103,15 @@
             class="nav-button run-command"
             data-testid="workbench-open-runtime"
             type="button"
-            :disabled="!mainFlowCommandSurface.openRuntimeResults.view.enabled"
+            :disabled="isCnPlanning ? (!cnPlanningCalculationSupport.supported || cnCalculationRunning) : !mainFlowCommandSurface.openRuntimeResults.view.enabled"
             @click="
-              dispatchWorkbenchFlowAction(
+              isCnPlanning ? runCnPlanningCalculation() : dispatchWorkbenchFlowAction(
                 mainFlowCommandSurface.openRuntimeResults.action
               )
             "
           >
             <TrendCharts class="button-icon" />
-            <span>运行</span>
+            <span>{{ isCnPlanning ? '参考计算' : '运行' }}</span>
           </button>
           <button
             class="nav-button icon-only secondary"
@@ -147,6 +149,7 @@
                 <span>方案对比</span>
               </button>
               <button
+                v-if="!IS_CN_BOSS_RELEASE"
                 data-testid="workbench-open-machine-axis"
                 type="button"
                 @click="openWorkbenchMachineAxisDialog"
@@ -166,7 +169,7 @@
                 :data-exporting="pngExporting ? 'true' : 'false'"
                 data-testid="workbench-export-project-png"
                 type="button"
-                :disabled="pngExporting"
+                :disabled="pngExporting || (isCnPlanning && cnPlanningSource.status !== 'ready')"
                 @click="exportProjectPng"
               >
                 <Picture class="button-icon" />
@@ -200,7 +203,7 @@
               <div class="project-menu-status">
                 <span>真实数据</span>
                 <span>Schema v{{ project.schemaVersion }}</span>
-                <span>{{ simulationResult.summary.formulaVersion }}</span>
+                <span>{{ isCnPlanning ? '数值未计算' : simulationResult.summary.formulaVersion }}</span>
               </div>
             </div>
           </details>
@@ -216,6 +219,11 @@
       </div>
     </nav>
 
+    <div class="cn-planning-switch" data-testid="workbench-planning-switch">
+      <span>{{ isCnPlanning ? `${cnPlanningVersionLabel}当前来源 · ${cnTimelineStatus==='ready'?'本轴已计算':cnTimelineStatus==='running'?'正在更新占轴':cnTimelineStatus==='blocked'?'输入待修正':'占轴待计算'}` : '二测历史预览 · BWiki seed' }}</span>
+      <button v-if="!isCnPlanning" type="button" data-testid="workbench-enter-cn-planning" :disabled="actionDrafts.length > 0" :title="actionDrafts.length ? '请先新建空方案，避免覆盖当前动作' : '进入当前来源规划'" @click="enterCnPlanning">进入当前来源规划（空方案）</button>
+      <button v-else-if="!IS_CN_BOSS_RELEASE" type="button" data-testid="workbench-leave-cn-planning" @click="leaveCnPlanning">返回二测预览（清空本方案）</button>
+    </div>
     <WorkbenchScenarioBar
       :workspace="scenarioWorkspace"
       :max-scenarios="MAX_WORKBENCH_SCENARIOS"
@@ -227,7 +235,7 @@
     />
 
     <WorkbenchLoadoutPicker
-      v-if="loadoutPickerRequest"
+      v-if="!isCnPlanning && loadoutPickerRequest"
       :request="loadoutPickerRequest"
       :characters="workbenchSeed.gameData.characters"
       :enemies="gameData.enemies"
@@ -238,6 +246,7 @@
     />
 
     <WorkbenchPresetLibraryDialog
+      v-if="!isCnPlanning || presetDialogVisible"
       :visible="presetDialogVisible"
       :presets="workbenchPresets"
       :default-name="project.name"
@@ -250,6 +259,7 @@
     />
 
     <WorkbenchMachineAxisDialog
+      v-if="!IS_CN_BOSS_RELEASE && !isCnPlanning"
       :visible="machineAxisDialogVisible"
       :diagnostics="machineAxisImportDiagnostics"
       :hashes="canonicalSimulation.hashes"
@@ -279,6 +289,7 @@
       @export-report="exportScenarioComparisonAnalysisReport"
     />
 
+    <CnCombatReportDialog v-if="cnCombatReport" :report="cnCombatReport" :recomputed="cnReportRecomputed" :input-origin="cnReportInputOrigin" @close="cnCombatReport = null" />
     <WorkbenchAnalysisReportDialog
       v-if="analysisReportDialogVisible"
       ref="analysisReportDialog"
@@ -300,21 +311,132 @@
       :y="actionContextMenu.y"
       :selected-count="selectedActionIds.length"
       :clipboard-count="actionClipboard?.actions?.length ?? 0"
-      :can-add-cycle-boundary="canAddCycleBoundaryAtContextTime"
+      :can-add-cycle-boundary="!isCnPlanning && canAddCycleBoundaryAtContextTime"
+      :nudge-label="isCnPlanning ? '20ms' : '1 帧'"
       @close="closeActionContextMenu"
       @copy="copySelectedActions"
       @paste="
         pasteSelectedActions({ targetStartMs: actionContextMenu.targetStartMs })
       "
-      @nudge-left="shiftSelectedActions({ offsetMs: -frameToMs(1) })"
-      @nudge-right="shiftSelectedActions({ offsetMs: frameToMs(1) })"
+      @nudge-left="shiftSelectedActions({ offsetMs: -(isCnPlanning ? CN_PLANNING_INPUT_STEP_MS : frameToMs(1)) })"
+      @nudge-right="shiftSelectedActions({ offsetMs: isCnPlanning ? CN_PLANNING_INPUT_STEP_MS : frameToMs(1) })"
       @delete="deleteSelectedActions"
       @delete-relation="deleteActionRelation(selectedActionRelationId)"
       @add-cycle-boundary="addCycleBoundary(actionContextMenu.targetStartMs)"
       @delete-cycle-boundary="deleteCycleBoundary(selectedCycleBoundaryId)"
     />
 
+    <CnBossReleasePanel v-if="IS_CN_BOSS_RELEASE" @load-example="loadCnBossExample" />
+    <section v-if="isCnPlanning" ref="workbenchGrid" class="workbench-grid cn-planning-workspace" :class="workbenchLayoutClasses" :style="workbenchLayoutStyle" data-testid="workbench-cn-planning-workspace">
+      <p v-if="cnPlanningSource.status !== 'ready'" data-testid="workbench-cn-source-error">来源不可用：{{ cnPlanningSource.issues.join('；') }}。不会回落到二测目录。</p>
+      <template v-else>
+        <template v-if="cnPlanningActorSelected">
+          <ActionLibraryPanel
+            :actor="cnPlanningActors.find(actor => actor.characterId === cnPlanningActiveHero.characterId)" :actors="cnPlanningActors" :skills="[]"
+            :actions="cnPlanningActions" :active-actor-character-id="cnPlanningActiveHero.characterId"
+            :selected-action-id="selectedActionId" :selected-action-ids="selectedActionIds"
+            :planning-catalog="cnPlanningActionCatalog"
+            @add-skill-action="requestCnPlanningAction" @add-switch-action="addSwitchAction" @select-action="selectAction"
+            @select-action-group="selectActionGroup" @open-action-context-menu="openActionContextMenu" @delete-selected-actions="deleteSelectedActions"
+            @copy-action-batch="copyActionBatch" @delete-action-batch="deleteActionBatch" @shift-action-batch="shiftActionBatch" @align-action-batch="alignActionBatch"
+            @update-active-actor="selectCnPlanningActor" @copy-action="copyAction" @delete-action="deleteAction"
+            @begin-timeline-entry-drag="beginActionLibraryEntryPointerDrag"
+          />
+          <div class="workspace-resizer workspace-resizer-left" role="separator" aria-label="调整动作库宽度" aria-orientation="vertical" tabindex="0" data-testid="workbench-left-resizer"
+            @pointerdown="beginWorkbenchLayoutResize('left', $event)" @dblclick="resetWorkbenchLayoutPanel('left')" @keydown.stop="handleWorkbenchLayoutResizeKey('left', $event)"></div>
+        </template>
+        <div class="primary-flow" data-testid="workbench-primary-flow">
+          <p v-if="!cnPlanningActions.length" data-testid="workbench-cn-empty-axis">当前轴为空；从动作库点击或拖入动作。</p>
+          <TimelineGridPreview
+            class="timeline-area"
+            planning-mode :actors="cnPlanningActors" :characters="[]" :actions="cnPlanningActions"
+            :timeline-topology="cnPlanningTimelineTopology" :kibos="cnPlanningPets"
+            :planning-preview="cnMovePreviewDisplay"
+            :planning-context-key="`${scenarioWorkspace.activeScenarioId}:${cnTimelineInputKey}`"
+            :snap-ms="CN_PLANNING_INPUT_STEP_MS"
+            :planning-switch-markers="cnPlanningSwitchState.markers"
+            :controlled-actor-timeline="cnPlanningControlledActorTimeline"
+            :timeline-entry-catalog="cnPlanningTimelineEntries" :timeline-entry-default-actor-id="`actor-${cnPlanningActiveHero?.characterId}`"
+            :external-timeline-entry-drag="actionLibraryTimelineEntryDrag"
+            :duration-ms="timelineDurationMs" :selected-action-id="selectedActionId"
+            :cursor-frame-index="timelineCursorFrameIndex" :playback-running="timelinePlaybackRunning"
+            :playback-rate="timelinePlaybackRate" :playback-range="timelinePlaybackRange"
+            :box-selection-mode="boxSelectionMode"
+            :selected-action-ids="selectedActionIds" :active-actor-character-id="cnPlanningActiveHero?.characterId"
+            @select-action="selectAction" @move-selected-actions="moveCnPlanningActions"
+            @shift-selected-actions="shiftSelectedActions"
+            @select-action-group="selectActionGroup"
+            @open-action-context-menu="openActionContextMenu"
+            @insert-timeline-entry="insertTimelineEntry"
+            @open-loadout-picker="focusCnPlanningPetSelect"
+            @copy-action="copyAction" @delete-action="deleteAction" @delete-selected-actions="deleteSelectedActions"
+            @select-identity="identity => selectCnPlanningActor(identity.characterId)"
+            @select-timeline-frame="selectTimelineFrame" @toggle-timeline-playback="toggleTimelinePlayback"
+            @step-timeline-frame="stepTimelinePlaybackFrame" @update-playback-rate="updateTimelinePlaybackRate"
+            @update-duration="updateTimelineDuration" @toggle-box-selection-mode="toggleBoxSelectionMode"
+            @preview-action-placement="previewCnPlanningMove" @clear-action-placement-preview="clearCnPlanningMovePreview"
+          />
+        <p class="cn-timeline-status" data-testid="cn-timeline-status" :data-status="cnTimelineStatus" aria-live="polite">{{ cnTimelineStatusText }}</p>
+        <p v-if="cnAppendQueue.length || cnNormalChainRunning" data-testid="cn-append-queue" aria-live="polite">
+          {{ cnNormalChainRunning ? '正在按当前形态生成完整普攻连段。' : `正在按核心占轴依次追加，剩余 ${cnAppendQueue.length} 条。` }} 保存或导出会等待追加完成。
+          <button type="button" @click="cancelCnPlanningAppends">取消剩余追加</button>
+        </p>
+        <details class="cn-source-info"><summary>来源与计算范围</summary>
+          <p>动作块显示同一核心的主技能占轴；短动作使用带文字的输入标记，不扩大实际持续区间。独立尾段在报告中单独结算。撤销记录仅限当前会话。</p>
+          <p>来源 {{ cnPlanning.source?.sourceSnapshotId || '缺失' }} · dataBuild {{ cnPlanning.source?.dataBuild || '缺失' }} · mechanicsBuild {{ cnPlanning.source?.mechanicsBuild || '缺失' }} · default_package {{ cnPlanning.source?.packageBuilds?.default_package || '缺失' }}；Unity 媒体一致性未建立。</p>
+          <p v-if="cnPlanningSource.catalog?.sourceDataReuse" data-testid="cn-source-content-reuse">当前清单 {{ cnPlanning.source.dataBuild }}；四个核心容器与 {{ cnPlanningSource.catalog.sourceDataReuse.baselineDataBuild }} 逐字节一致，复用其内容解析。业务脚本与其他资源不在此一致性声明内。</p>
+          <p v-if="cnPlanningSource.historical">已存旧版本规划：保留原来源；新建空方案可选择最新目录。</p>
+        </details>
+        <section class="panel cn-configuration"><h2>角色、装备与目标</h2>
+        <div class="cn-team-fields"><label v-for="(slot, index) in teamSlots" :key="slot.slotId">队伍位置 {{ index + 1 }}
+          <select :data-testid="index === 0 ? 'workbench-cn-character' : `workbench-cn-character-${index}`" :value="slot.characterId ? `hero:${slot.characterId}` : ''" @change="setCnPlanningTeamSlot(index, $event.target.value)">
+            <option value="">请选择角色</option>
+            <option v-for="hero in cnPlanningSource.heroes.filter(hero => !IS_CN_BOSS_RELEASE || CN_BOSS_RELEASE_SCOPE.characterIds.includes(hero.characterId))" :key="hero.ownerKey" :value="hero.ownerKey" :disabled="teamSlots.some((other, otherIndex) => otherIndex !== index && Number(other.characterId) === hero.characterId)">{{ hero.name }}</option>
+          </select>
+        </label></div>
+        <div v-if="IS_CN_BOSS_RELEASE && cnPlanningActiveHero && cnPlanningPets.length" class="cn-team-fields" data-testid="cn-pet-configuration">
+          <label>出战奇波
+            <select ref="cnPlanningPetSelectElement" data-testid="cn-pet-select" :value="cnPlanningPetSelection?.petId ?? ''" @change="updateCnPlanningPet('petId',$event.target.value)">
+              <option value="">不出战</option>
+              <option v-for="pet in cnPlanningPets" :key="pet.id" :value="pet.id">{{ pet.name }}</option>
+            </select>
+          </label>
+          <template v-if="cnPlanningActivePet">
+            <label>奇波等级（特技档位）
+              <input type="number" min="1" :max="cnPlanningActivePet.maxLevel" step="1" data-testid="cn-pet-level"
+                :value="cnPlanningPetSelection.petLevel" @change="updateCnPlanningPet('petLevel',$event.target.value)" />
+            </label>
+            <label>奇波初始能量
+              <input type="number" min="0" :max="cnPlanningActivePet.maxSp" step="1" data-testid="cn-pet-initial-sp"
+                :value="cnPlanningPetSelection.initialSp" @change="updateCnPlanningPet('initialSp',$event.target.value)" />
+            </label>
+            <small>{{ isPublicCnPlanning ? '把动作库的奇波指挥拖到该角色的奇波轴。' : '从动作库拖入奇波指挥。' }}奇波按初始模板面板结算。</small>
+          </template>
+        </div>
+        <label v-if="cnSelectedPlanningAction" class="cn-planning-time-edit">
+          当前动作开始时间（ms）
+          <input type="number" min="0" step="1" data-testid="cn-planning-start-ms" :disabled="cnAppendQueue.length>0 || cnNormalChainRunning"
+            :title="cnAppendQueue.length?'正在追加新动作，完成后可修改其时点':''" :value="cnPlanningStartText"
+            @input="cnPlanningStartText=$event.target.value" @change="setCnPlanningActionStart($event.target.value)" />
+        </label>
+        <label v-if="cnSelectedChargingAction" class="cn-planning-time-edit">
+          蓄力持续时间（ms，留空自动）
+          <input type="number" min="0" step="20" data-testid="cn-planning-charge-ms" placeholder="按来源自动释放或持续动作"
+            :disabled="cnAppendQueue.length>0 || cnNormalChainRunning" :value="cnPlanningChargeText"
+            @input="cnPlanningChargeText=$event.target.value" @change="setCnPlanningChargeDuration($event.target.value)" />
+          <small>从动作开始计时；当前形态无需蓄力时不改变动作。</small>
+        </label>
+        <CnPlanningSwitchPanel :plan="cnPlanningSwitchPlan" :external-heroes="cnPlanningSwitchExternalHeroes" :issues="cnPlanningSwitchState.issues" :entry-name="cnPlanningSwitchEntryName"
+          :team-actors="cnPlanningActors" :switch-actions="actionDrafts.filter(action=>action.type==='switch')" @update-plan="updateCnPlanningSwitchPlan"
+          @add-team-switch="addSwitchAction" @update-team-switch="updateCnTeamSwitchAction" @remove-team-switch="deleteAction" />
+        <CnPlanningCalculationPanel :baseline="cnPlanningReferenceBaseline" :support="cnPlanningCalculationSupport" :public-source="isPublicCnPlanning" :running="cnCalculationRunning" :loadout-catalog="cnPlanningLoadoutCatalog" :loadout-error="cnPlanningLoadoutError" @load-catalog="loadCnPlanningLoadoutCatalog" @update-baseline="updateCnPlanningReferenceBaseline" @calculate="runCnPlanningCalculation" />
+        </section>
+        </div>
+      </template>
+    </section>
+
     <div
+      v-else
       ref="workbenchGrid"
       class="workbench-grid"
       :class="workbenchLayoutClasses"
@@ -1040,9 +1162,7 @@
           <div>
             <dt>动作</dt>
             <dd>
-              {{ simulationResult.scenario.executedActionCount }}/{{
-                simulationResult.scenario.actionCount
-              }}
+              {{ isCnPlanning ? `${cnPlanningActions.length}条规划（未计算）` : `${simulationResult.scenario.executedActionCount}/${simulationResult.scenario.actionCount}` }}
             </dd>
           </div>
           <div>
@@ -1055,7 +1175,16 @@
           </div>
         </dl>
       </header>
+      <p v-if="isCnPlanning">来源规划 · {{ cnPlanning.source.sourceSnapshotId }} · 参考计算结果见战报。</p>
       <TimelineGridPreview
+        v-if="isCnPlanning"
+        class="png-export-timeline"
+        export-mode planning-mode :actors="cnPlanningActors" :characters="[]"
+        :actions="cnPlanningActions" :duration-ms="timelineDurationMs"
+        :selected-action-id="selectedActionId" :selected-action-ids="selectedActionIds"
+      />
+      <TimelineGridPreview
+        v-else
         class="png-export-timeline"
         export-mode
         :actors="scenario.actors"
@@ -1235,6 +1364,7 @@ import {
 import {
   createWorkbenchTimelineDurationChange,
   normalizeWorkbenchTimelineDuration,
+  WORKBENCH_TIMELINE_DURATION_OPTIONS_MS,
 } from '../domain/workbenchTimelineDuration';
 import {
   applyWorkbenchConfigurationInstanceCommand,
@@ -1325,6 +1455,31 @@ import {
   msToFrame,
   snapMsToFrame,
 } from '../domain/timebase';
+import {
+  CN_PLANNING_MODE,
+  createCurrentCnPlanning,
+  createCnPlanningActionDraft,
+  createCnPlanningSwitchDraft,
+  normalizeCnPlanning,
+  normalizeCnPlanningTeamSlots,
+  normalizeCnPlanningSelection,
+  normalizeCnPlanningActionDrafts,
+  resolveCnPlanningSource,
+  validateCnPlanningActions,
+} from '../domain/cnPlanningDraft';
+import CnPlanningCalculationPanel from '../features/workbench/CnPlanningCalculationPanel.vue';
+import { CN_PUBLIC_BETA_SOURCE_ID } from '../simulation/compiler/cnSourceSnapshot';
+import CnPlanningSwitchPanel from '../features/workbench/CnPlanningSwitchPanel.vue';
+import CnBossReleasePanel from '../features/workbench/CnBossReleasePanel.vue';
+import { IS_CN_BOSS_RELEASE, CN_BOSS_RELEASE_SCOPE, CN_BOSS_RELEASE_EXAMPLES, createCnBossReleaseDraft, inspectCnBossReleaseActions, applyCnBossReleaseScope,isCnBossReleaseActionAllowed,withCnBossLoadoutReference } from '../domain/cnBossRelease';
+import {getCnPlanningPets,collectCnPetDeployments} from '../domain/cnPetPlanning';
+import {projectCnPlanningTimeline,getCnPlanningActionPresentation,CN_PLANNING_INPUT_STEP_MS,snapCnPlanningInputMs,resolveCnPlanningMovedStarts,suggestCnPlanningAppendStart,suggestCnPlanningSwitchStart} from '../domain/cnPlanningTimeline';
+import {createCnTimelineGesturePreview} from '../features/workbench/cnTimelineGesturePreview';
+import {getCnPlanningNormalChain} from '../features/workbench/cnPlanningNormalChain';
+import {projectCnFullReportActionCompletions} from '../simulation/projection/cnActionCompletions';
+import {normalizeCnPlanningSwitchPlan,inspectCnPlanningSwitchPlan,getCnPlanningSwitchExternalHeroes,CN_SWITCH_OBSERVED_CHARACTER_ID} from '../domain/cnPlanningPlayerSwitches';
+import { CN_PLANNING_REFERENCE_BASELINE } from '../domain/cnPlanningCalculation';
+import {inspectCnCharacterPlanning,inspectCnTeamPlanning} from '../domain/cnCharacterPlanning';
 import { isSwitchTriggeredDerivedAction } from '../simulation/generation/switchTriggeredActionGeneration';
 import { createActionExecutionPlan } from '../simulation/engine/actionExecutionPlan';
 import { WORKBENCH_HEADLESS_COMBAT_CORE } from '../features/workbench/workbenchHeadlessCombatCore';
@@ -1351,7 +1506,7 @@ import { projectWorkbenchScenarioComparison } from '../simulation/projection/pro
 const CanonicalTraceInspectorPanel = defineAsyncComponent(
   () => import('../features/workbench/CanonicalTraceInspectorPanel.vue')
 );
-const WorkbenchMachineAxisDialog = defineAsyncComponent(
+const WorkbenchMachineAxisDialog = IS_CN_BOSS_RELEASE ? null : defineAsyncComponent(
   () => import('../features/workbench/WorkbenchMachineAxisDialog.vue')
 );
 const WorkbenchScenarioComparisonDialog = defineAsyncComponent(
@@ -1360,6 +1515,7 @@ const WorkbenchScenarioComparisonDialog = defineAsyncComponent(
 const WorkbenchAnalysisReportDialog = defineAsyncComponent(
   () => import('../features/workbench/WorkbenchAnalysisReportDialog.vue')
 );
+const CnCombatReportDialog=defineAsyncComponent(()=>import('../features/workbench/CnCombatReportDialog.vue'));
 const WorkbenchPresetLibraryDialog = defineAsyncComponent(
   () => import('../features/workbench/WorkbenchPresetLibraryDialog.vue')
 );
@@ -1441,9 +1597,19 @@ async function ensureVerifiedCombatMechanicsForInsertion() {
 
 const AUTO_DELAY_NOTE_PATTERN =
   /^(?:自动推迟：同轨已有动作占用，已从|约束辅助：已从) \d+(?:\.\d+)?ms 调整到 \d+(?:\.\d+)?ms。$/;
-const initialDraft = createWorkbenchDraftSnapshot(
+// Restore the mode before the first reactive render. Restoring it only in
+// onMounted would render/compile a legacy demo before a saved CN plan appears.
+function readInitialCnPlanningDraft() {
+  try {
+    const draft = loadWorkbenchDraft(getLocalStorage());
+    return draft?.cnPlanning?.mode === CN_PLANNING_MODE ? draft : null;
+  } catch {
+    return null;
+  }
+}
+const initialDraft = readInitialCnPlanningDraft() ?? createWorkbenchDraftSnapshot(
   {
-    ...createDefaultWorkbenchDemoDraftState(),
+    ...(IS_CN_BOSS_RELEASE ? createCnBossReleaseDraft(createDefaultWorkbenchDemoDraftState()) : createDefaultWorkbenchDemoDraftState()),
     mechanicsProfileSelection:
       createVerifiedWorkbenchMechanicsProfileSelection(),
   },
@@ -1467,6 +1633,58 @@ const mechanicsProfileSelection = ref(
 );
 const segmentSplitOptions = ref({ ...initialDraft.segmentSplitOptions });
 const actionDrafts = ref([...initialDraft.actionDrafts]);
+const cnPlanning = ref(normalizeCnPlanning(initialDraft.cnPlanning));
+const isCnPlanning = computed(() => cnPlanning.value.mode === CN_PLANNING_MODE);
+const cnPlanningSource = computed(() => resolveCnPlanningSource(cnPlanning.value));
+const isPublicCnPlanning = computed(() => cnPlanning.value?.source?.sourceSnapshotId === CN_PUBLIC_BETA_SOURCE_ID);
+const cnPlanningVersionLabel = computed(() => isPublicCnPlanning.value ? '公测' : '三测');
+const cnTimelineReport=shallowRef(null),cnTimelineReportKey=ref(''),cnTimelineStatus=ref('idle'),cnTimelineError=ref('');
+const cnAppendQueue=ref([]);
+const cnNormalChainRunning=ref(false);
+let cnNormalChainSequence=0,cnNormalChainJob=null;
+const cnAppendCompletion=new Set();
+let cnTimelineTimer=null,cnTimelineJob=null,cnTimelineSequence=0;
+let cnPlanningWorker=null,cnGesturePlanningWorker=null,cnPlanningWorkerDisposed=false;
+const cnMovePreview=shallowRef(null);
+const cnMovePreviewController=createCnTimelineGesturePreview({getWorker:()=>getCnPlanningWorker('gesture'),onChange:value=>{cnMovePreview.value=value;}});
+const cnMovePreviewDisplay=computed(()=>{
+  const preview=cnMovePreview.value;
+  if(!preview)return null;
+  let actions=preview.previewActions??preview.options.actions;
+  if(preview.options.normalChain&&preview.report?.normalChainPlan){
+    const chain=preview.report.normalChainPlan.actions,delta=preview.options.normalChain.startMs-chain[0].startMs;
+    actions=[...preview.options.actions,...chain.map(action=>({...action,startMs:action.startMs+delta}))];
+  }
+  const current=preview.status==='ready'&&preview.reportKey===preview.key;
+  const projected=projectCnPlanningTimeline({planning:cnPlanning.value,actions,report:preview.report??cnTimelineReport.value,current});
+  const conflict=current&&projected.find(action=>action.timingWarning);
+  return {...preview,actions:projected,...(conflict?{status:'blocked',error:conflict.timingWarning}:{})};
+});
+const cnPlanningActorSelected = computed(() => cnPlanningActors.value.length > 0);
+const cnPlanningActionSelected = ref(false);
+const cnPlanningActors = computed(() => teamSlots.value.flatMap(slot => {
+  const hero = cnPlanningSource.value.heroes?.find(item => item.characterId === Number(slot.characterId));
+  return hero ? [{ id: `actor-${hero.characterId}`, characterId: hero.characterId, name: hero.name, role: '角色', loadout: {} }] : [];
+}));
+const cnPlanningActiveHero = computed(() => cnPlanningSource.value.heroes?.find(item =>
+  item.characterId === Number(selection.value.characterId) && cnPlanningActors.value.some(actor => actor.characterId === item.characterId)
+) ?? cnPlanningSource.value.heroes?.find(item => cnPlanningActors.value.some(actor => actor.characterId === item.characterId)));
+const cnPlanningActions = computed(() => projectCnPlanningTimeline({planning:cnPlanning.value,actions:actionDrafts.value,
+  report:cnTimelineReport.value,current:cnTimelineReportKey.value===cnTimelineInputKey.value}));
+const cnPlanningNormalChainDefinition=computed(()=>getCnPlanningNormalChain(cnPlanningSource.value.catalog,cnPlanningActiveHero.value?.characterId));
+const cnPlanningActionCatalog=computed(()=>cnPlanningActiveHero.value?{...cnPlanningActiveHero.value,
+  normalChainSkillId:cnPlanningNormalChainDefinition.value?.entrySkillId??null,
+  sourceSnapshotId:cnPlanning.value.source?.sourceSnapshotId,
+  actions:cnPlanningActiveHero.value.actions.filter(action=>(cnPlanningActors.value.length<2||![201,203].includes(action.inputType))&&
+    (action.actionKind!=='pet-command'||IS_CN_BOSS_RELEASE&&cnPlanningActivePet.value)&&
+    (action.actionKind!=='joint-attack'||IS_CN_BOSS_RELEASE&&cnPlanningActivePet.value&&cnPlanningGlobalBaseline.value.targetJointStrikeEnemyId!=null)&&
+    (!IS_CN_BOSS_RELEASE||isCnBossReleaseActionAllowed(cnPlanningActiveHero.value.characterId,action.skillId,cnPlanning.value.source?.sourceSnapshotId)))
+    .map(action=>({...getCnPlanningActionPresentation(action.skillId,0,action,cnPlanning.value.source?.sourceSnapshotId),
+      timelineEntryType:isPublicCnPlanning.value&&action.actionKind==='pet-command'?'kiboEvent':'skill'}))}:null);
+const cnPlanningTimelineEntries=computed(()=>(cnPlanningActionCatalog.value?.actions??[]).map(action=>({type:action.timelineEntryType,skillId:action.skillId,
+  label:action.standardName??action.name,icon:action.icon,timingSource:CN_PLANNING_MODE,
+  ...(action.skillId===cnPlanningActionCatalog.value?.normalChainSkillId?{normalAttackMode:'chain'}:{})})));
+
 let reconcilingAttackInputIntentGroups = false;
 const actionRelations = ref([...initialDraft.actionRelations]);
 const timelineDurationMs = ref(
@@ -1485,6 +1703,88 @@ const projectIdentity = ref(
 const projectTransport = shallowRef(
   cloneWorkbenchHistoryValue(initialDraft.projectTransport)
 );
+const cnPlanningPetByCharacter=computed(()=>projectTransport.value?.cnPlanningPetByCharacter??{});
+const cnPlanningPetSelectElement=ref(null);
+const cnPlanningPetSelection=computed(()=>cnPlanningPetByCharacter.value[cnPlanningActiveHero.value?.characterId]??null);
+const cnPlanningPets=computed(()=>getCnPlanningPets(cnPlanning.value.source?.sourceSnapshotId));
+const cnPlanningActivePet=computed(()=>cnPlanningPets.value.find(pet=>pet.id===cnPlanningPetSelection.value?.petId));
+const cnPlanningTimelineTopology=computed(()=>isPublicCnPlanning.value?{
+  actorGroups:cnPlanningActors.value.map(actor=>({actorId:actor.id,characterId:actor.characterId,
+    actionLane:{laneId:actor.id},
+    kiboLane:{laneId:`kibo-${actor.id}`,kiboId:cnPlanningPetByCharacter.value[actor.characterId]?.petId??null},
+  })),
+}:null);
+const cnPlanningPetDeployments=computed(()=>IS_CN_BOSS_RELEASE&&cnPlanningPets.value.length?
+  collectCnPetDeployments(teamSlots.value,cnPlanningPetByCharacter.value):[]);
+const cnPetPlanningOptions=()=>cnPlanningPetDeployments.value.length?{petDeployments:cnPlanningPetDeployments.value}:{};
+const cnPlanningGlobalBaseline = computed(() => ({ ...CN_PLANNING_REFERENCE_BASELINE, ...projectTransport.value?.cnPlanningReferenceBaseline }));
+const cnPlanningBaselinesByCharacter=computed(()=>Object.fromEntries(teamSlots.value.filter(slot=>slot.characterId!=null).map((slot,index)=>{
+  const global=cnPlanningGlobalBaseline.value;
+  const fallback=index===0?global:{...CN_PLANNING_REFERENCE_BASELINE,characterLevel:global.characterLevel,nativePanel:global.nativePanel,initialEnergy:global.initialEnergy};
+  return [slot.characterId,{...fallback,...projectTransport.value.cnPlanningBaselinesByCharacter?.[slot.characterId],
+    targetDefense:global.targetDefense,targetToughness:global.targetToughness,targetShieldValue:global.targetShieldValue,
+    targetJointStrikeEnemyId:global.targetJointStrikeEnemyId,targetEnemyPreset:global.targetEnemyPreset,
+    maxHp:global.maxHp,skillTimelineEnabled:global.skillTimelineEnabled,npcCombatFrame:global.npcCombatFrame,
+    ordinaryCriticalSeed:global.ordinaryCriticalSeed}];
+})));
+const cnPlanningReferenceBaseline=computed(()=>cnPlanningBaselinesByCharacter.value[cnPlanningActiveHero.value?.characterId]??cnPlanningGlobalBaseline.value);
+const cnPlanningExecutionBaseline=computed(()=>cnPlanningActors.value.length>1?cnPlanningGlobalBaseline.value:cnPlanningReferenceBaseline.value);
+const cnPlanningLoadedLoadoutCatalog=shallowRef(null),cnPlanningLoadoutError=ref('');
+const cnPlanningLoadoutCatalog=computed(()=>{
+  const loaded=cnPlanningLoadedLoadoutCatalog.value;
+  if(loaded?.sourceSnapshotId!==cnPlanning.value.source?.sourceSnapshotId)return null;
+  return IS_CN_BOSS_RELEASE?withCnBossLoadoutReference(loaded?.catalog,cnPlanningPetDeployments.value.length):loaded?.catalog;
+});
+let cnPlanningLoadoutLoading=null;
+async function loadCnPlanningLoadoutCatalog() {
+  if(cnPlanningLoadoutCatalog.value)return;
+  const sourceSnapshotId=cnPlanning.value.source?.sourceSnapshotId;
+  if(cnPlanningLoadoutLoading?.sourceSnapshotId===sourceSnapshotId)return cnPlanningLoadoutLoading.promise;
+  cnPlanningLoadoutError.value='';
+  const request={sourceSnapshotId};
+  request.promise=import('../data/cnPlanningSourceData').then(module=>module.loadCnPlanningSourceLoadout(sourceSnapshotId))
+    .then(catalog=>{if(cnPlanningLoadoutLoading===request)cnPlanningLoadedLoadoutCatalog.value={sourceSnapshotId,catalog};})
+    .catch(error=>{if(cnPlanningLoadoutLoading===request)cnPlanningLoadoutError.value=`装配数据加载失败：${error.message}`;})
+    .finally(()=>{if(cnPlanningLoadoutLoading===request)cnPlanningLoadoutLoading=null;});
+  cnPlanningLoadoutLoading=request;
+  return request.promise;
+}
+watch([()=>cnPlanning.value.source?.sourceSnapshotId,()=>Object.values(cnPlanningBaselinesByCharacter.value).some(baseline=>baseline.nativeLoadout)],
+  ([,enabled])=>{if(enabled)loadCnPlanningLoadoutCatalog();},{immediate:true});
+const cnPlanningSwitchPlan=computed(()=>normalizeCnPlanningSwitchPlan(projectTransport.value.cnPlayerSwitchPlan,{planning:cnPlanning.value,actions:actionDrafts.value,teamSlots:teamSlots.value}));
+const cnPlanningSwitchState=computed(()=>inspectCnPlanningSwitchPlan({plan:cnPlanningSwitchPlan.value,planning:cnPlanning.value,actions:actionDrafts.value,teamSlots:teamSlots.value}));
+const cnPlanningControlledActorTimeline=computed(()=>{
+  if(cnPlanningActors.value.length<2)return null;
+  const actions=cnMovePreview.value?.options?.actions??actionDrafts.value;
+  return createControlledActorTimeline({scenario:{actors:cnPlanningActors.value,time:{fps:60,durationMs:timelineDurationMs.value},
+    initialRuntimeState:{controlledActor:{actorId:cnPlanningSwitchState.value.initialActorId}},
+    actions:actions.filter(action=>action.type==='switch').map(action=>({...action,actorId:`actor-${action.actorCharacterId}`,targetActorId:`actor-${action.targetCharacterId}`}))}});
+});
+const cnPlanningSwitchExternalHeroes=computed(()=>getCnPlanningSwitchExternalHeroes(cnPlanning.value));
+const cnPlanningSwitchEntryName=computed(()=>cnPlanningSource.value.heroes?.find(h=>h.characterId===CN_SWITCH_OBSERVED_CHARACTER_ID)?.actions
+  .find(a=>a.skillId===cnPlanningSource.value.catalog?.calculationSupport?.entryReference?.skillId)?.name??'入场技');
+const inspectCnWorkbenchPlanning=options=>options.teamSlots.filter(slot=>slot.characterId!=null).length>1?
+  inspectCnTeamPlanning(options):inspectCnCharacterPlanning(options);
+const cnPlanningCalculationSupport = computed(() => {
+  const support=inspectCnWorkbenchPlanning({
+  planning: cnPlanning.value, actions: actionDrafts.value, teamSlots: teamSlots.value, baseline: cnPlanningReferenceBaseline.value,
+  observationMs:timelineDurationMs.value,
+  loadoutCatalog:cnPlanningLoadoutCatalog.value,
+  ...cnPetPlanningOptions(),
+  baselinesByCharacter:cnPlanningBaselinesByCharacter.value,initialActorId:cnPlanningSwitchState.value.initialActorId,activeCharacterId:cnPlanningActiveHero.value?.characterId,
+  inputPolicy:'source-windows',playerSwitches:cnPlanningSwitchState.value.playerSwitches,
+  });
+  const releaseIssues=IS_CN_BOSS_RELEASE ? inspectCnBossReleaseActions({planning:cnPlanning.value,actions:actionDrafts.value,teamSlots:teamSlots.value}) : [];
+  const issues=[...new Set([...releaseIssues,...cnPlanningSwitchState.value.issues,...support.issues])];
+  return {...support,issues,supported:issues.length===0};
+});
+const cnTimelineInputKey=computed(()=>JSON.stringify({planning:cnPlanning.value,actions:actionDrafts.value.map(a=>({id:a.id,type:a.type,skillId:a.skillId,actorCharacterId:a.actorCharacterId,targetCharacterId:a.targetCharacterId,startMs:a.startMs,chargeDurationMs:a.chargeDurationMs,source:a.timingSourceIdentity})),
+  teamSlots:teamSlots.value,baseline:cnPlanningExecutionBaseline.value,baselinesByCharacter:cnPlanningBaselinesByCharacter.value,switches:cnPlanningSwitchPlan.value,
+  ...cnPetPlanningOptions(),observationMs:timelineDurationMs.value}));
+const cnTimelineStatusText=computed(()=>cnTimelineStatus.value==='ready'?(cnPlanningCalculationSupport.value.genericCharacter?
+  '参考占轴已更新；该角色机制仍在接入，尚未完成完整伤害/Buff/资源验收。':'主技能占轴已按当前核心更新；独立尾段另行结算。'):
+  cnTimelineStatus.value==='running'?'正在更新实际占轴；灰色块为上次计算，尚未确认。':
+  cnTimelineStatus.value==='blocked'?`当前轴尚未通过：${cnTimelineError.value||cnPlanningCalculationSupport.value.issues.join('；')}`:'插入动作后自动计算实际占轴。');
 const scenarioWorkspace = ref(
   cloneWorkbenchHistoryValue(initialDraft.scenarioWorkspace)
 );
@@ -1556,6 +1856,11 @@ const comparisonBaselineSource = ref(null);
 const comparisonWindowId = ref('full-axis');
 const analysisReportDialogVisible = ref(false);
 const importedAnalysisReport = ref(null);
+const cnCombatReport=ref(null);
+const cnReportRecomputed=ref(false);
+const cnReportInputOrigin=ref('导入输入');
+const cnCalculationRunning=ref(false);
+let cnCalculationJob=null,cnCalculationSequence=0,workbenchFileImportSequence=0;
 const importedAnalysisReportValidation = ref(null);
 const analysisReportReproducibilityAudit = ref(null);
 const analysisReportDialog = ref(null);
@@ -1651,12 +1956,33 @@ const gameDataCompatibilityReport = computed(() =>
   createWorkbenchGameDataCompatibilityReport(gameDataCompatibilityInput.value)
 );
 const project = computed(() =>
-  createCurrentWorkbenchProjectForActions(
-    actionDrafts.value,
-    actionRelations.value
-  )
+  isCnPlanning.value
+    ? {
+        schemaVersion: 1,
+        name: `${cnPlanningVersionLabel.value}来源规划（未计算）`,
+        actions: cnPlanningActions.value,
+        metadata: { timelineTopology: { summary: { energyCurveCount: 0 } } },
+        time: { durationMs: timelineDurationMs.value },
+      }
+    : createCurrentWorkbenchProjectForActions(
+        actionDrafts.value,
+        actionRelations.value
+      )
 );
 const canonicalCompilation = computed(() => {
+  // A semantic planning axis is not an executable legacy project. Never enter
+  // the second-test compiler, including reactive transitions while the view
+  // switches branches or while an old watcher is still subscribed.
+  if (isCnPlanning.value) {
+    return {
+      scenario: {
+        actors: cnPlanningActors.value,
+        actions: cnPlanningActions.value,
+        enemy: { name: '未计算' },
+        time: { durationMs: timelineDurationMs.value, fps: 60 },
+      },
+    };
+  }
   void runtimeDiagnosticsRevision.value;
   const currentProject = project.value;
   if (machineAxisImportSession.value?.canonicalCompilation) {
@@ -1676,6 +2002,17 @@ const canonicalCompilation = computed(() => {
 });
 const scenario = computed(() => canonicalCompilation.value.scenario);
 const canonicalSimulation = computed(() => {
+  if (isCnPlanning.value) {
+    return {
+      hashes: {},
+      simulation: {
+        summary: { formulaVersion: 'not-computed' },
+        scenario: { actionCount: cnPlanningActions.value.length, executedActionCount: null },
+        runtimeOutputs: {},
+        verifiedActionVariantRuntime: null,
+      },
+    };
+  }
   void runtimeDiagnosticsRevision.value;
   if (machineAxisImportSession.value?.canonicalRun) {
     return machineAxisImportSession.value.canonicalRun;
@@ -1692,10 +2029,12 @@ const canonicalSimulation = computed(() => {
   return result;
 });
 const canonicalTraceIndex = computed(() =>
-  createCanonicalTraceViewIndex(canonicalSimulation.value, {
-    actionResolutions: machineAxisImportSession.value?.actionResolutions ?? [],
-    requestedActions: machineAxisImportSession.value?.contract?.actions ?? [],
-  })
+  isCnPlanning.value
+    ? { traceHash: '', summary: { actionCount: 0 }, actionViews: [], factsByIdentity: new Map() }
+    : createCanonicalTraceViewIndex(canonicalSimulation.value, {
+        actionResolutions: machineAxisImportSession.value?.actionResolutions ?? [],
+        requestedActions: machineAxisImportSession.value?.contract?.actions ?? [],
+      })
 );
 const simulationResult = computed(() => canonicalSimulation.value.simulation);
 const machineAxisDialogSummary = computed(() => ({
@@ -1720,8 +2059,8 @@ const effectiveScenarioActionById = computed(
 );
 const currentWorkbenchPresetSummary = computed(() => ({
   actionCount: actionDrafts.value.length,
-  actorNames: scenario.value.actors.map(actor => actor.name),
-  enemyName: scenario.value.enemy.name,
+  actorNames: isCnPlanning.value ? cnPlanningActors.value.map(actor => actor.name) : scenario.value.actors.map(actor => actor.name),
+  enemyName: isCnPlanning.value ? '未计算' : scenario.value.enemy.name,
 }));
 const activeWorkbenchScenario = computed(() =>
   getActiveWorkbenchScenario(scenarioWorkspace.value)
@@ -2090,6 +2429,7 @@ const sideInspectorActionEditId = computed(() => {
   return actionId && actionId === selectedActionId.value ? actionId : '';
 });
 const sideInspectorSelectionKey = computed(() => {
+  if (isCnPlanning.value) return selectedActionId.value ? `action:${selectedActionId.value}` : '';
   if (sideInspectorActionEditId.value) {
     return `action:${sideInspectorActionEditId.value}`;
   }
@@ -2215,7 +2555,7 @@ watch(
 );
 
 watch(
-  () => effectIntervalProjection.value.intervals,
+  () => isCnPlanning.value ? [] : effectIntervalProjection.value.intervals,
   intervals => {
     if (!selectedEffectIntervalId.value) {
       if (
@@ -2243,7 +2583,7 @@ watch(
 );
 
 watch(
-  () => runtimeOutputs.value.actionEffectRelationGraph.edges,
+  () => isCnPlanning.value ? [] : runtimeOutputs.value.actionEffectRelationGraph.edges,
   edges => {
     if (!selectedActionEffectRelationId.value) {
       return;
@@ -2268,7 +2608,7 @@ watch(
 );
 
 watch(
-  () => runtimeSelectedDetail.value?.statePointId ?? '',
+  () => isCnPlanning.value ? '' : (runtimeSelectedDetail.value?.statePointId ?? ''),
   (statePointId, previousStatePointId) => {
     if (statePointId !== previousStatePointId) {
       selectedEffectIntervalId.value = '';
@@ -2279,7 +2619,7 @@ watch(
 );
 
 watch(
-  [selectedStateCurvePointId, runtimeStatePointContexts],
+  [selectedStateCurvePointId, computed(() => isCnPlanning.value ? [] : runtimeStatePointContexts.value)],
   ([statePointId, contexts]) => {
     if (!statePointId) {
       return;
@@ -2337,7 +2677,7 @@ watch(
 );
 
 watch(
-  () => simulationResult.value.verifiedActionVariantRuntime,
+  () => isCnPlanning.value ? null : simulationResult.value.verifiedActionVariantRuntime,
   variantRuntime => {
     if (reconcilingAttackInputIntentGroups || !variantRuntime?.ready) return;
     const actorIdByActionId = new Map(
@@ -2843,6 +3183,7 @@ function resolveActionLibraryEntryDropTime(laneId, clientX) {
   }
   const ratio = clampNumber((Number(clientX) - rect.left) / rect.width, 0, 1);
   const durationMs = Number(project.value.time.durationMs) || 0;
+  if(isCnPlanning.value)return clampNumber(snapCnPlanningInputMs(ratio*durationMs),0,Math.max(0,durationMs-CN_PLANNING_INPUT_STEP_MS));
   return clampNumber(
     snapMsToFrame(ratio * durationMs),
     0,
@@ -2862,17 +3203,62 @@ async function ensureWorkbenchKiboActionCatalog() {
   }
 }
 
-onMounted(() => {
-  installWorkbenchPerformanceInstrumentation(window);
+function startLegacyMechanicsLoad() {
+  if (isCnPlanning.value) return;
   void loadVerifiedCombatMechanicsPackage()
     .then(() => {
-      migrateLegacyNormalAttackDrafts();
+      if (!isCnPlanning.value) migrateLegacyNormalAttackDrafts();
       runtimeDiagnosticsRevision.value += 1;
     })
     .catch(() => {
       runtimeDiagnosticsRevision.value += 1;
     });
-  void ensureWorkbenchKiboActionCatalog().catch(() => {});
+}
+
+watch([()=>isCnPlanning.value,()=>isCnPlanning.value?cnTimelineInputKey.value:'',()=>isCnPlanning.value&&cnPlanningCalculationSupport.value.supported,()=>cnCalculationRunning.value,cnNormalChainRunning],()=>{
+  clearCnPlanningMovePreview();
+  cancelCnTimelinePreview();
+  if(!isCnPlanning.value||!actionDrafts.value.length){cnTimelineStatus.value='idle';return;}
+  if(!cnPlanningCalculationSupport.value.supported){cnTimelineStatus.value='blocked';cnTimelineError.value='';return;}
+  if(cnTimelineReportKey.value===cnTimelineInputKey.value){cnTimelineStatus.value='ready';return;}
+  if(cnCalculationRunning.value||cnNormalChainRunning.value||typeof Worker!=='function')return;
+  cnTimelineStatus.value='running';cnTimelineError.value='';
+  cnTimelineTimer=setTimeout(updateCnTimelinePreview,0);
+},{immediate:true});
+
+watch([cnTimelineStatus,cnTimelineReportKey,cnTimelineInputKey,()=>cnAppendQueue.value.length,cnNormalChainRunning],()=>{
+  if(cnNormalChainRunning.value)return;
+  if(!cnAppendQueue.value.length){const completions=[...cnAppendCompletion];cnAppendCompletion.clear();for(const complete of completions)complete();return;}
+  if(cnTimelineStatus.value==='blocked'){
+    const count=cnAppendQueue.value.length;cancelCnPlanningAppends();
+    draftStatus.value=`当前轴未通过，已停止剩余 ${count} 条追加；请修复当前输入。`;return;
+  }
+  if(cnTimelineReportKey.value!==cnTimelineInputKey.value||cnTimelineStatus.value!=='ready')return;
+  const [request,...rest]=cnAppendQueue.value;
+  cnAppendQueue.value=rest;
+  if(request.scenarioId!==scenarioWorkspace.value.activeScenarioId||request.characterId!==cnPlanningActiveHero.value?.characterId||
+    !addCnPlanningAction(request.entry,{queuedAppend:true})){
+    cancelCnPlanningAppends();return;
+  }
+  if(!rest.length&&!cnNormalChainRunning.value){const completions=[...cnAppendCompletion];cnAppendCompletion.clear();for(const complete of completions)complete();}
+},{flush:'post'});
+
+watch([isCnPlanning,cnPlanningActions],()=>{
+  if(!isCnPlanning.value)return;
+  // Autonomous follow-ups can continue to the end of every observation.
+  // Their display duration must never feed back into the next calculation window.
+  const finiteActions=cnPlanningActions.value.filter(action=>action.actionKind!=='pet-response'&&
+    !(action.type==='kiboEvent'&&action.completion?.status==='unverified'));
+  const endMs=Math.max(0,...finiteActions.map(action=>action.startMs+Math.max(CN_PLANNING_INPUT_STEP_MS,action.durationMs)));
+  if(endMs<=timelineDurationMs.value)return;
+  // Fit the editor viewport only; this does not extend the core's supported
+  // observation window or write derived action durations into the draft.
+  timelineDurationMs.value=WORKBENCH_TIMELINE_DURATION_OPTIONS_MS.find(value=>value>=endMs)??Math.ceil(endMs/30000)*30000;
+},{flush:'post'});
+
+onMounted(() => {
+  installWorkbenchPerformanceInstrumentation(window);
+  if(!isCnPlanning.value)void ensureWorkbenchKiboActionCatalog().catch(() => {});
   void getWorkbenchLayoutApi().then(layoutApi => {
     workbenchLayout.value =
       layoutApi.loadWorkbenchLayoutState(getLocalStorage());
@@ -2887,9 +3273,21 @@ onMounted(() => {
   }
 
   const draft = loadWorkbenchDraft(getLocalStorage());
-  if (!draft) {
+  if (IS_CN_BOSS_RELEASE && draft?.cnPlanning?.mode !== CN_PLANNING_MODE) {
+    draftStatus.value = '固定 Boss 验收版已就绪；原有历史草稿保留，未自动覆盖';
     return;
   }
+  if (!draft) {
+    startLegacyMechanicsLoad();
+    return;
+  }
+  if (draft.cnPlanning?.mode === CN_PLANNING_MODE) {
+    const source = resolveCnPlanningSource(draft.cnPlanning);
+    applyDraftState(draft);
+    draftStatus.value = source.status === 'ready' ? `已恢复${cnPlanningVersionLabel.value}规划草稿` : `已恢复草稿但${source.issues.join('；')}`;
+    return;
+  }
+  startLegacyMechanicsLoad();
   const compatibility = createWorkbenchProfileCompatibilityReport(draft);
   if (!compatibility.importAllowed) {
     draftStatus.value = '本地草稿机制配置不兼容';
@@ -2909,6 +3307,13 @@ onMounted(() => {
 });
 
 onBeforeUnmount(() => {
+  cancelCnPlanningAppends();
+  workbenchFileImportSequence++;
+  cancelCnCalculation();
+  cancelCnTimelinePreview();
+  cnMovePreviewController.dispose();
+  cnPlanningWorkerDisposed=true;cnPlanningWorker?.dispose();cnPlanningWorker=null;
+  cnGesturePlanningWorker?.dispose();cnGesturePlanningWorker=null;
   pauseTimelinePlayback();
   endWorkbenchLayoutResize();
   cancelActionLibraryEntryPointerDrag();
@@ -3985,6 +4390,7 @@ function setActionPlacementMode(mode) {
 
 function isConstraintAssistedPlacement() {
   return (
+    !isCnPlanning.value &&
     actionPlacementMode.value === WORKBENCH_ACTION_PLACEMENT_MODES.ASSISTED
   );
 }
@@ -4071,6 +4477,7 @@ function createPlacementPreflightIssue(code, message) {
 }
 
 function previewActionPlacement(payload = {}) {
+  if(isCnPlanning.value)return previewCnPlanningMove(payload);
   if (payload.kind === 'move') {
     const request = createMoveActionPlacementRequest(payload);
     if (!request) {
@@ -4143,6 +4550,7 @@ function decorateActionPlacementPreviewActions(
 
 function clearActionPlacementPreview() {
   actionPlacementPreview.value = null;
+  clearCnPlanningMovePreview();
 }
 
 function addWaitAction() {
@@ -4157,7 +4565,24 @@ function addWaitAction() {
   });
 }
 
-function addSwitchAction() {
+function addSwitchAction(options={}) {
+  if(isCnPlanning.value){
+    if(cnPlanningActors.value.length<2)return false;
+    let startMs=options.startMs??suggestCnPlanningAppendStart({actions:actionDrafts.value,projectedActions:cnPlanningActions.value});
+    const foreground=cnTimelineReport.value?.teamSwitches?.foregroundWindows.find(window=>window.startMs<=startMs&&startMs<window.endMs)?.characterId??cnPlanningSwitchPlan.value.initialCharacterId;
+    const target=options.targetCharacterId??(cnPlanningActiveHero.value.characterId!==foreground?cnPlanningActiveHero.value.characterId:
+      cnPlanningActors.value.find(actor=>actor.characterId!==foreground)?.characterId);
+    if(!target)return false;
+    if(options.startMs==null){
+      startMs=suggestCnPlanningSwitchStart({actions:actionDrafts.value,projectedActions:cnPlanningActions.value,targetCharacterId:target,startMs,
+        sourceSnapshotId:cnPlanning.value.source?.sourceSnapshotId,
+        report:cnTimelineReportKey.value===cnTimelineInputKey.value?cnTimelineReport.value:null});
+      if(startMs==null){draftStatus.value='目标角色在当前观察窗内尚未完成离场，请调整动作或切人时点。';return false;}
+    }
+    const action=createCnPlanningSwitchDraft({id:createNextActionId(),catalog:cnPlanningSource.value.catalog,startMs:snapCnPlanningInputMs(startMs),
+      actorCharacterId:foreground,targetCharacterId:target});
+    recordWorkbenchHistorySnapshot();actionDrafts.value=[...actionDrafts.value,action];selectedActionId.value=action.id;selectedActionIds.value=[action.id];markDraftDirty();return true;
+  }
   const actorCharacterId = Number(
     actionLibraryActor.value?.characterId ??
       selectedDraft.value.actorCharacterId
@@ -4172,6 +4597,14 @@ function addSwitchAction() {
     targetCharacterId: resolveAlternateActorCharacterId(actorCharacterId),
     note: '切换至副角色',
   });
+}
+
+function updateCnTeamSwitchAction(patch){
+  const action=actionDrafts.value.find(action=>action.id===patch.id&&action.type==='switch');
+  if(!action)return;
+  const next=createCnPlanningSwitchDraft({...action,...patch,catalog:cnPlanningSource.value.catalog,
+    startMs:snapCnPlanningInputMs(patch.startMs??action.startMs)});
+  recordWorkbenchHistorySnapshot();actionDrafts.value=actionDrafts.value.map(action=>action.id===next.id?next:action);markDraftDirty();
 }
 
 function addAnnotationAction() {
@@ -4255,6 +4688,13 @@ function addEnemyEventAction() {
 }
 
 async function insertTimelineEntry({ entry, laneId, startMs }) {
+  if(isCnPlanning.value){
+    const lane=resolveWorkbenchTimelineLaneTarget(laneId);
+    if(!lane||!isWorkbenchTimelineEntryAllowedInLane(entry,lane.kind))return false;
+    if(entry.type==='switch')return addSwitchAction({startMs:snapCnPlanningInputMs(startMs),targetCharacterId:lane.characterId});
+    if(!['skill','kiboEvent'].includes(entry.type)||lane.characterId!==cnPlanningActiveHero.value?.characterId)return false;
+    return addCnPlanningAction(entry,{startMs:snapCnPlanningInputMs(startMs)});
+  }
   clearActionPlacementPreview();
   const request = await createTimelineEntryInsertionRequest({
     entry,
@@ -4752,6 +5192,7 @@ function previewTimelineFragmentPlacement({ fragment, laneId, startMs } = {}) {
 }
 
 function copyAction(actionId) {
+  if (isCnPlanning.value) return duplicateCnPlanningActions([actionId]);
   const simultaneousActionIds = expandSimultaneousActionIds([actionId]);
   if (simultaneousActionIds.length > 1) {
     const sourceActions = actionDrafts.value.filter(action =>
@@ -4835,7 +5276,11 @@ function copySelectedActions({ actionIds = selectedActionIds.value } = {}) {
   const clipboard = createWorkbenchActionClipboard(
     actionDrafts.value,
     expandedActionIds,
-    actionRelations.value
+    actionRelations.value,
+    isCnPlanning.value ? {
+      minimumDurationMs:CN_PLANNING_INPUT_STEP_MS,
+      resolveActionDurationMs:action=>cnPlanningActions.value.find(item=>item.id===action.id)?.sourceDurationMs??CN_PLANNING_INPUT_STEP_MS,
+    } : undefined
   );
   if (!clipboard) {
     return null;
@@ -4851,7 +5296,8 @@ function pasteSelectedActions({ targetStartMs = undefined } = {}) {
     existingRelations: actionRelations.value,
     timelineDurationMs: project.value.time.durationMs,
     targetStartMs,
-    pasteGapMs: NEW_ACTION_INSERT_GAP_MS,
+    pasteGapMs: isCnPlanning.value ? CN_PLANNING_INPUT_STEP_MS : NEW_ACTION_INSERT_GAP_MS,
+    ...(isCnPlanning.value?{snapTimeMs:snapCnPlanningInputMs,minimumDurationMs:CN_PLANNING_INPUT_STEP_MS}:{}),
     clampToTimeline: !isConstraintAssistedPlacement(),
     createActionId: usedActionIds =>
       createNextActionIdFromUsedIds(usedActionIds),
@@ -4864,6 +5310,20 @@ function pasteSelectedActions({ targetStartMs = undefined } = {}) {
   });
   if (!pasteResult?.pastedActions?.length) {
     return null;
+  }
+
+  if (isCnPlanning.value) {
+    pasteResult.pastedActions=pasteResult.pastedActions.map(action=>createWorkbenchActionDraft({...action,startMs:snapCnPlanningInputMs(action.startMs)}));
+    if (validateCnPlanningActions(cnPlanning.value, pasteResult.pastedActions, teamSlots.value).length) {
+      draftStatus.value = '粘贴动作的来源或角色与当前规划不匹配';
+      return null;
+    }
+    recordWorkbenchHistorySnapshot();
+    actionDrafts.value = [...actionDrafts.value, ...pasteResult.pastedActions];
+    actionClipboard.value = pasteResult.nextClipboard;
+    setWorkbenchActionSelection(pasteResult.selectedActionIds, pasteResult.primaryActionId);
+    markDraftDirty();
+    return pasteResult;
   }
 
   let nextRelations = normalizeWorkbenchActionRelations(
@@ -5009,6 +5469,15 @@ function insertTimelineFragment(
 }
 
 function deleteSelectedActions({ actionIds = selectedActionIds.value } = {}) {
+  if (isCnPlanning.value) {
+    const ids = new Set(actionIds);
+    if (!actionDrafts.value.some(action => ids.has(action.id))) return false;
+    recordWorkbenchHistorySnapshot();
+    actionDrafts.value = actionDrafts.value.filter(action => !ids.has(action.id));
+    setWorkbenchActionSelection([], '');
+    markDraftDirty();
+    return true;
+  }
   const requestedActionIds = new Set(expandSimultaneousActionIds(actionIds));
   const affectedActionIds = actionDrafts.value
     .filter(action => requestedActionIds.has(action.id))
@@ -5050,6 +5519,7 @@ function shiftSelectedActions({
   actionIds = selectedActionIds.value,
   offsetMs = 0,
 } = {}) {
+  if (isCnPlanning.value) return moveCnPlanningActions({ actionIds, offsetMs });
   return moveSelectedActions({ actionIds, offsetMs });
 }
 
@@ -5249,6 +5719,7 @@ function createMoveActionPlacementRequest({
 }
 
 function copyActionBatch(batchId) {
+  if(isCnPlanning.value)return duplicateCnPlanningActions(actionDrafts.value.filter(a=>a.generationBatch?.batchId===batchId).map(a=>a.id));
   if (!batchId) {
     return;
   }
@@ -5376,6 +5847,7 @@ function deleteAction(actionId) {
 }
 
 function deleteActionBatch(batchId) {
+  if(isCnPlanning.value)return deleteSelectedActions({actionIds:actionDrafts.value.filter(a=>a.generationBatch?.batchId===batchId).map(a=>a.id)});
   if (!batchId) {
     return;
   }
@@ -5440,6 +5912,7 @@ function alignActionBatch({ batchId, startMs }) {
 }
 
 function shiftActionBatch({ batchId, offsetMs }) {
+  if(isCnPlanning.value)return moveCnPlanningActions({actionIds:actionDrafts.value.filter(a=>a.generationBatch?.batchId===batchId).map(a=>a.id),offsetMs:Number(offsetMs)});
   const offset = Number(offsetMs);
   if (!batchId || !Number.isFinite(offset) || offset === 0) {
     return;
@@ -5534,7 +6007,265 @@ function shiftActionBatch({ batchId, offsetMs }) {
   return true;
 }
 
+function loadCnBossExample(exampleId) {
+  const current = createWorkbenchScenarioDraftSnapshot(getCurrentWorkbenchScenarioState());
+  const next = createWorkbenchScenarioDraftSnapshot(createCnBossReleaseDraft(current, exampleId));
+  const label=CN_BOSS_RELEASE_EXAMPLES.find(item=>item.id===exampleId)?.label ?? '空白小玉方案';
+  const result=addWorkbenchScenarioFromDraft(scenarioWorkspace.value,current,next,label);
+  if(!result.changed) { draftStatus.value=`方案数量已达上限（${MAX_WORKBENCH_SCENARIOS}），请先导出或删除不用的方案。`;return false; }
+  return applyWorkspaceScenarioMutation(result, '已新建固定 Boss 方案');
+}
+
+function enterCnPlanning() {
+  if (actionDrafts.value.length) {
+    draftStatus.value = '请先新建空方案，当前动作不会被覆盖';
+    return false;
+  }
+  cnPlanning.value = createCurrentCnPlanning();
+  if (cnPlanningSource.value.status !== 'ready') {
+    draftStatus.value = `来源不可用：${cnPlanningSource.value.issues.join('；')}`;
+    return;
+  }
+  teamSlots.value = teamSlots.value.map(slot => ({ ...slot, characterId: null }));
+  selection.value = { ...selection.value, characterId: cnPlanningSource.value.hero.characterId, skillId: cnPlanningSource.value.action.skillId };
+  actionDrafts.value = [];
+  selectedActionId.value = '';
+  selectedActionIds.value = [];
+  actionRelations.value = [];
+  runtimeSampleCaptures.value = [];
+  draftStatus.value = `${cnPlanningVersionLabel.value}规划已开启，请选择当前来源角色和动作`;
+}
+
+function leaveCnPlanning() {
+  if (IS_CN_BOSS_RELEASE) return;
+  if (actionDrafts.value.length && !globalThis.confirm?.('离开规划将清空本方案动作；请先保存。继续？')) return;
+  cnPlanning.value = normalizeCnPlanning(null);
+  actionDrafts.value = [];
+  selectedActionId.value = '';
+  selectedActionIds.value = [];
+  startLegacyMechanicsLoad();
+  draftStatus.value = '二测历史预览；本方案动作已清空';
+}
+
+function cancelCnPlanningAppends(){
+  const count=cnAppendQueue.value.length+(cnNormalChainRunning.value?1:0);
+  cnNormalChainSequence++;cnNormalChainJob?.cancel();cnNormalChainJob=null;cnNormalChainRunning.value=false;
+  cnAppendQueue.value=[];cnAppendCompletion.clear();
+  if(count)draftStatus.value=`已取消剩余 ${count} 条追加；有未保存改动`;
+}
+function requestCnPlanningAction(entry){
+  // Queue only the append gesture. Explicit drops/edits keep their exact input;
+  // a pending report must never supply a fake duration for the next click.
+  if(cnNormalChainRunning.value||cnAppendQueue.value.length||actionDrafts.value.length&&typeof Worker==='function'&&cnPlanningCalculationSupport.value.supported&&
+    cnTimelineReportKey.value!==cnTimelineInputKey.value){
+    cnAppendQueue.value=[...cnAppendQueue.value,{entry:{skillId:entry.skillId,normalAttackMode:entry.normalAttackMode},
+      characterId:cnPlanningActiveHero.value?.characterId,scenarioId:scenarioWorkspace.value.activeScenarioId}];
+    return true;
+  }
+  return addCnPlanningAction(entry);
+}
+function addCnPlanningAction(entry,options={}) {
+  if (IS_CN_BOSS_RELEASE && !isCnBossReleaseActionAllowed(cnPlanningActiveHero.value?.characterId,entry?.skillId,cnPlanning.value.source?.sourceSnapshotId)) return false;
+  if (cnPlanningSource.value.status !== 'ready' || !cnPlanningActorSelected.value ||
+      !cnPlanningActiveHero.value?.actions.some(action => Number(entry?.skillId) === action.skillId)) return false;
+  const cooldownReady=cnTimelineReportKey.value===cnTimelineInputKey.value?
+    cnTimelineReport.value?.cooldownReadiness?.find(row=>row.inputSkillId===entry.skillId):null;
+  if(options.startMs==null&&cooldownReady&&cooldownReady.nextReadyAtMs===null){
+    draftStatus.value='当前观察窗口内该技能冷却尚未恢复，请调整动作或观察范围。';return false;
+  }
+  if(entry.normalAttackMode==='chain'&&entry.skillId===cnPlanningNormalChainDefinition.value?.entrySkillId){
+    void addCnNormalChain(options);return true;
+  }
+  const id = createNextActionId();
+  const draft = createCnPlanningActionDraft({ id,
+    catalog: cnPlanningSource.value.catalog, characterId: cnPlanningActiveHero.value.characterId, skillId: entry.skillId,
+    startMs: options.startMs??suggestCnPlanningAppendStart({actions:actionDrafts.value,projectedActions:cnPlanningActions.value,skillId:entry.skillId,
+      type:cnPlanningTimelineEntries.value.find(item=>item.skillId===entry.skillId)?.type,actorId:`actor-${cnPlanningActiveHero.value.characterId}`,
+      cooldownReadiness:cnTimelineReportKey.value===cnTimelineInputKey.value?cnTimelineReport.value?.cooldownReadiness??[]:[],
+      cooldownMs:cnPlanningActiveHero.value.characterId===101010?cnPlanningSource.value.catalog?.calculationSupport?.skillProfiles?.[entry.skillId]?.cooldownMs:null}) });
+  recordWorkbenchHistorySnapshot();
+  if(!actionDrafts.value.length&&draft.skillId===cnPlanningSource.value.catalog?.calculationSupport?.entryReference?.skillId&&
+      cnPlanningSwitchPlan.value.enabled&&!cnPlanningSwitchPlan.value.exits.length)
+    projectTransport.value={...projectTransport.value,cnPlayerSwitchPlan:{...cnPlanningSwitchPlan.value,initialControlled:'external'}};
+  actionDrafts.value = [...actionDrafts.value, draft];
+  selectedActionId.value = id;
+  selectedActionIds.value = [id];
+  markDraftDirty({preserveCnAppendQueue:options.queuedAppend===true});
+  return true;
+}
+
+async function addCnNormalChain({startMs}={}){
+  const sequence=++cnNormalChainSequence,key=cnTimelineInputKey.value,scenarioId=scenarioWorkspace.value.activeScenarioId;
+  const characterId=cnPlanningActiveHero.value.characterId,limit=cnPlanningNormalChainDefinition.value.maxInputs;
+  const used=new Set(actionDrafts.value.map(a=>a.id)),ids=Array.from({length:limit},()=>createNextActionIdFromUsedIds(used));
+  const options=JSON.parse(JSON.stringify({planning:cnPlanning.value,actions:actionDrafts.value,teamSlots:teamSlots.value,observationMs:timelineDurationMs.value,
+    ...cnPetPlanningOptions(),
+    baseline:cnPlanningExecutionBaseline.value,baselinesByCharacter:cnPlanningBaselinesByCharacter.value,initialActorId:cnPlanningSwitchState.value.initialActorId,playerSwitches:cnPlanningSwitchState.value.playerSwitches,
+    normalChain:{ids,characterId,startMs:startMs??suggestCnPlanningAppendStart({actions:actionDrafts.value,projectedActions:cnPlanningActions.value})}}));
+  cnNormalChainRunning.value=true;
+  try{
+    const client=await getCnPlanningWorker();if(sequence!==cnNormalChainSequence)return;
+    cnNormalChainJob=client.start(options,'完整普攻连段',{bossScope:IS_CN_BOSS_RELEASE,resultMode:'normal-chain'});
+    const report=await cnNormalChainJob.promise;
+    if(sequence!==cnNormalChainSequence||key!==cnTimelineInputKey.value||scenarioId!==scenarioWorkspace.value.activeScenarioId)return;
+    const actions=report.normalChainPlan.actions;
+    recordWorkbenchHistorySnapshot();actionDrafts.value=[...actionDrafts.value,...actions.map(a=>createWorkbenchActionDraft(a))];
+    selectedActionId.value=actions[0].id;selectedActionIds.value=actions.map(a=>a.id);
+    markDraftDirty({preserveCnAppendQueue:true});acceptCnTimelineReport(report,cnTimelineInputKey.value);
+    draftStatus.value=`已排入完整普攻连段（${actions.length}段），可整组移动或选择单段调整。`;
+  }catch(error){if(sequence===cnNormalChainSequence){cancelCnPlanningAppends();draftStatus.value=`普攻连段未写入：${error.message}`;}}
+  finally{if(sequence===cnNormalChainSequence){cnNormalChainJob=null;cnNormalChainRunning.value=false;}}
+}
+
+function previewCnPlanningMove(payload={}) {
+  if(!isCnPlanning.value||cnCalculationRunning.value||cnAppendQueue.value.length||cnNormalChainRunning.value)return;
+  let actions=actionDrafts.value,actionIds=payload.actionIds??[];
+  if(payload.kind==='move') {
+    const selected=new Set(actionIds);
+    if(payload.targetLaneId&&actions.some(a=>selected.has(a.id)&&payload.targetLaneId!==`actor-${a.actorCharacterId}`))return;
+    const moved=resolveCnPlanningMovedStarts(actions.filter(a=>selected.has(a.id)),Number(payload.offsetMs));
+    if(!moved)return;
+    const starts=new Map(moved.map(a=>[a.id,a.startMs]));
+    actions=actions.map(a=>starts.has(a.id)?{...a,startMs:starts.get(a.id)}:a);
+  } else if(payload.kind==='insert'&&payload.entry?.type==='switch') {
+    const lane=resolveWorkbenchTimelineLaneTarget(payload.laneId);
+    if(!lane||lane.kind!==WORKBENCH_TIMELINE_LANE_KINDS.ACTOR_ACTION||cnPlanningActors.value.length<2)return;
+    const inserted=createCnPlanningSwitchDraft({id:'cn-drag-switch',catalog:cnPlanningSource.value.catalog,
+      actorCharacterId:cnPlanningSwitchPlan.value.initialCharacterId,targetCharacterId:lane.characterId,startMs:snapCnPlanningInputMs(payload.startMs)});
+    actions=[...actions,inserted];actionIds=[inserted.id];
+  } else if(payload.kind==='insert'&&['skill','kiboEvent'].includes(payload.entry?.type)) {
+    const lane=resolveWorkbenchTimelineLaneTarget(payload.laneId);
+    if(!lane||lane.characterId!==cnPlanningActiveHero.value?.characterId||!isWorkbenchTimelineEntryAllowedInLane(payload.entry,lane.kind))return;
+    const inserted=createCnPlanningActionDraft({id:'cn-drag-insert',catalog:cnPlanningSource.value.catalog,
+      characterId:cnPlanningActiveHero.value.characterId,skillId:payload.entry.skillId,startMs:snapCnPlanningInputMs(payload.startMs)});
+    actions=[...actions,inserted];actionIds=[inserted.id];
+  } else return;
+  const switchState=inspectCnPlanningSwitchPlan({plan:cnPlanningSwitchPlan.value,planning:cnPlanning.value,actions,teamSlots:teamSlots.value});
+  const options=JSON.parse(JSON.stringify({planning:cnPlanning.value,actions,teamSlots:teamSlots.value,observationMs:timelineDurationMs.value,
+    ...cnPetPlanningOptions(),
+    baseline:cnPlanningExecutionBaseline.value,baselinesByCharacter:cnPlanningBaselinesByCharacter.value,initialActorId:switchState.initialActorId,playerSwitches:switchState.playerSwitches}));
+  const support=inspectCnWorkbenchPlanning({...options,loadoutCatalog:cnPlanningLoadoutCatalog.value,inputPolicy:'source-windows'});
+  const issues=[...switchState.issues,...support.issues,...(IS_CN_BOSS_RELEASE?inspectCnBossReleaseActions(options):[])];
+  const previewActions=options.actions;
+  const normalChain=payload.kind==='insert'&&payload.entry?.normalAttackMode==='chain';
+  if(normalChain){
+    options.actions=options.actions.filter(a=>a.id!=='cn-drag-insert');
+    if(!cnPlanningNormalChainDefinition.value)return;
+    options.normalChain={ids:Array.from({length:cnPlanningNormalChainDefinition.value.maxInputs},(_,i)=>i?`cn-drag-insert-${i+1}`:'cn-drag-insert'),
+      characterId:cnPlanningActiveHero.value.characterId,startMs:snapCnPlanningInputMs(payload.startMs)};
+    actionIds=options.normalChain.ids;
+  }
+  const key=JSON.stringify(options);
+  cnMovePreviewController.update({key,options,previewActions,issues,actionIds,kind:payload.kind,bossScope:IS_CN_BOSS_RELEASE,resultMode:normalChain?'normal-chain':'timeline'});
+}
+function clearCnPlanningMovePreview() {cnMovePreviewController.clear();}
+const cnSelectedPlanningAction=computed(()=>isCnPlanning.value?actionDrafts.value.find(a=>a.id===selectedActionId.value):null);
+const cnSelectedChargingAction=computed(()=>{
+  const action=cnSelectedPlanningAction.value;
+  const hero=cnPlanningSource.value.heroes?.find(hero=>hero.characterId===action?.actorCharacterId);
+  return action?.type==='skill'&&hero?.actions.find(entry=>entry.skillId===action.skillId)?.actionKind==='charged-attack'?action:null;
+});
+const cnPlanningChargeText=ref('');
+watch(()=>[cnSelectedChargingAction.value?.id,cnSelectedChargingAction.value?.chargeDurationMs],([id,duration])=>{
+  cnPlanningChargeText.value=id&&duration!=null?String(duration):'';
+},{immediate:true});
+function setCnPlanningChargeDuration(value){
+  if(cnAppendQueue.value.length||cnNormalChainRunning.value)return;
+  const selected=cnSelectedChargingAction.value,number=value===''?null:Number(value);
+  if(!selected||number!=null&&(!Number.isSafeInteger(number)||number<0))return;
+  const duration=number==null?null:snapCnPlanningInputMs(number);
+  if((selected.chargeDurationMs??null)===duration)return;
+  recordWorkbenchHistorySnapshot();
+  actionDrafts.value=actionDrafts.value.map(action=>action.id===selected.id?createWorkbenchActionDraft({...action,chargeDurationMs:duration}):action);
+  cnPlanningChargeText.value=duration==null?'':String(duration);markDraftDirty();
+}
+// A worker publication can re-render this field between typing and blur.
+// Keep its edit buffer separate so the uncommitted text is not overwritten by
+// the previous action time, which would also prevent the native change event.
+const cnPlanningStartText=ref('');
+watch(()=>[cnSelectedPlanningAction.value?.id,cnSelectedPlanningAction.value?.startMs],([id,start])=>{
+  cnPlanningStartText.value=id?String(start):'';
+},{immediate:true});
+function setCnPlanningActionStart(value) {
+  if(cnAppendQueue.value.length||cnNormalChainRunning.value)return;
+  const selected=cnSelectedPlanningAction.value,start=Number(value);
+  if(!selected||value===''||!Number.isSafeInteger(start)||start<0)return;
+  moveCnPlanningActions({actionIds:[selected.id],offsetMs:start-selected.startMs,exactTime:true});
+}
+function moveCnPlanningActions({ actionIds = [], offsetMs = 0, targetLaneId = null,exactTime=false } = {}) {
+  const selected = new Set(actionIds);
+  if (targetLaneId && actionDrafts.value.some(action => selected.has(action.id) && targetLaneId !== `actor-${action.actorCharacterId}`)) return false;
+  const starts=resolveCnPlanningMovedStarts(actionDrafts.value.filter(action=>selected.has(action.id)),Number(offsetMs),{exact:exactTime});
+  if(!starts)return false;
+  const nextStarts=new Map(starts.map(action=>[action.id,action.startMs]));
+  if(!actionDrafts.value.some(action=>nextStarts.has(action.id)&&nextStarts.get(action.id)!==action.startMs))return false;
+  const preview=cnMovePreview.value;
+  const reuse=preview?.status==='ready'&&preview.reportKey===preview.key&&preview.options.actions.length===actionDrafts.value.length&&
+    preview.options.actions.every(a=>a.startMs===(nextStarts.get(a.id)??actionDrafts.value.find(original=>original.id===a.id)?.startMs));
+  recordWorkbenchHistorySnapshot();
+  actionDrafts.value = actionDrafts.value.map(action =>
+    selected.has(action.id) ? createWorkbenchActionDraft({ ...action, startMs: nextStarts.get(action.id) }) : action
+  );
+  markDraftDirty();
+  if(reuse)acceptCnTimelineReport(preview.report,cnTimelineInputKey.value);
+  else if(preview?.report){
+    // A fast release may precede the last worker reply. Keep the last live
+    // geometry (explicitly stale) instead of flashing back to the grab widths.
+    cnTimelineReport.value=preview.report;cnTimelineReportKey.value=`drag:${preview.reportKey}`;
+  }
+  return true;
+}
+
+function setCnPlanningTeamSlot(index, ownerKey) {
+  const hero = cnPlanningSource.value.heroes?.find(item => item.ownerKey === ownerKey);
+  if (ownerKey && !hero) return false;
+  const old = teamSlots.value[index]?.characterId;
+  if (hero?.characterId === old || (!old && !hero)) return false;
+  if (hero && teamSlots.value.some((slot, slotIndex) => slotIndex !== index && slot.characterId === hero.characterId)) return false;
+  if (actionDrafts.value.some(action => action.actorCharacterId === old)) {
+    draftStatus.value = '该角色仍有规划动作，请先删除动作再更换角色';
+    return false;
+  }
+  recordWorkbenchHistorySnapshot();
+  teamSlots.value = teamSlots.value.map((slot, slotIndex) => slotIndex === index ? { ...slot, characterId: hero?.characterId ?? null } : slot);
+  if (hero) selectCnPlanningActor(hero.characterId);
+  markDraftDirty();
+  return true;
+}
+
+function selectCnPlanningActor(characterId) {
+  const hero = cnPlanningSource.value.heroes?.find(item => item.characterId === Number(characterId));
+  if (!hero || !cnPlanningActors.value.some(actor => actor.characterId === hero.characterId)) return false;
+  selection.value = { ...selection.value, characterId: hero.characterId, skillId: hero.actions[0].skillId };
+  return true;
+}
+
+function duplicateCnPlanningActions(actionIds) {
+  const originals = actionDrafts.value.filter(action => actionIds.includes(action.id));
+  if (!originals.length || validateCnPlanningActions(cnPlanning.value, originals, teamSlots.value).length) return false;
+  const used = new Set(actionDrafts.value.map(action => action.id));
+  const offsetMs = snapCnPlanningInputMs(Math.max(...cnPlanningActions.value.map(action => action.startMs + (action.durationMs||CN_PLANNING_INPUT_STEP_MS))) + CN_PLANNING_INPUT_STEP_MS - Math.min(...originals.map(action => action.startMs)));
+  const batches=new Map();
+  const copies = originals.map(action => {
+    const id = createNextActionIdFromUsedIds(used);
+    used.add(id);
+    let generationBatch=null;
+    if(action.generationBatch&&originals.filter(a=>a.generationBatch?.batchId===action.generationBatch.batchId).length>1){
+      if(!batches.has(action.generationBatch.batchId))batches.set(action.generationBatch.batchId,{...action.generationBatch,
+        batchId:`cn-normal-copy-${id}`,variantCount:originals.filter(a=>a.generationBatch?.batchId===action.generationBatch.batchId).length});
+      generationBatch=batches.get(action.generationBatch.batchId);
+    }
+    return createWorkbenchActionDraft({ ...action, id, startMs: action.startMs + offsetMs,generationBatch });
+  });
+  recordWorkbenchHistorySnapshot();
+  actionDrafts.value = [...actionDrafts.value, ...copies];
+  setWorkbenchActionSelection(copies.map(action => action.id), copies[0].id);
+  markDraftDirty();
+  return true;
+}
+
 function saveDraft() {
+  if(cnAppendQueue.value.length||cnNormalChainRunning.value){cnAppendCompletion.add(saveDraft);draftStatus.value='等待动作追加完成后保存草稿';return;}
   const snapshot = saveWorkbenchDraft(
     getLocalStorage(),
     getWorkbenchDraftState()
@@ -5552,10 +6283,11 @@ function switchWorkspaceScenario(scenarioId) {
 }
 
 function addWorkspaceScenario() {
-  const emptyDraft = createWorkbenchScenarioDraftSnapshot({
+  let emptyDraft = createWorkbenchScenarioDraftSnapshot({
     mechanicsProfileSelection: mechanicsProfileSelection.value,
     actionDrafts: [],
   });
+  if(IS_CN_BOSS_RELEASE) emptyDraft=createWorkbenchScenarioDraftSnapshot(createCnBossReleaseDraft(emptyDraft,'empty'));
   const result = addWorkbenchScenario(
     scenarioWorkspace.value,
     createWorkbenchScenarioDraftSnapshot(getCurrentWorkbenchScenarioState()),
@@ -6271,6 +7003,7 @@ function getCurrentWorkbenchScenarioState() {
     configurationSelection: configurationSelection.value,
     mechanicsProfileSelection: mechanicsProfileSelection.value,
     segmentSplitOptions: segmentSplitOptions.value,
+    cnPlanning: cnPlanning.value,
     actionDrafts: actionDrafts.value,
     actionRelations: actionRelations.value,
     cycleBoundaries: cycleBoundaries.value,
@@ -6284,6 +7017,7 @@ function getCurrentWorkbenchScenarioState() {
 }
 
 function exportProjectFile() {
+  if(cnAppendQueue.value.length||cnNormalChainRunning.value){cnAppendCompletion.add(exportProjectFile);draftStatus.value='等待动作追加完成后导出项目';return;}
   if (typeof document === 'undefined' || typeof Blob === 'undefined') {
     draftStatus.value = '导出不可用';
     return;
@@ -6452,6 +7186,14 @@ async function exportProjectPng() {
     if (!surface) {
       throw new Error('PNG export surface is unavailable');
     }
+    if (isCnPlanning.value) {
+      const viewport = surface.querySelector('[data-testid="workbench-timeline-viewport"]');
+      const overflow = viewport ? Math.max(0, viewport.scrollWidth - viewport.clientWidth) : 0;
+      if (overflow > 0) {
+        surface.style.width = `${Math.ceil(surface.getBoundingClientRect().width + overflow)}px`;
+        await new Promise(resolve => requestAnimationFrame(resolve));
+      }
+    }
     const { snapdom } = await import('@zumer/snapdom');
     const capture = await snapdom(surface, {
       scale: 1,
@@ -6466,8 +7208,8 @@ async function exportProjectPng() {
     const pngBlob = await embedWorkbenchProjectInPng(captureBlob, metadata);
     downloadWorkbenchBlob(pngBlob, createWorkbenchProjectPngFileName(metadata));
     draftStatus.value = '已导出 PNG 项目';
-  } catch {
-    draftStatus.value = 'PNG 导出失败';
+  } catch (error) {
+    draftStatus.value = `PNG 导出失败：${error?.message ?? '无法生成图片'}`;
   } finally {
     pngExporting.value = false;
   }
@@ -6592,6 +7334,7 @@ function clearWorkbenchHashQueryParam(name) {
 }
 
 function openWorkbenchMachineAxisDialog() {
+  if (IS_CN_BOSS_RELEASE) return;
   machineAxisDialogVisible.value = true;
 }
 
@@ -6600,6 +7343,7 @@ function closeWorkbenchMachineAxisDialog() {
 }
 
 async function loadM11bMachineAxisFixture() {
+  if (IS_CN_BOSS_RELEASE) return false;
   try {
     machineAxisDialogStatus.value = '正在载入 120 秒验收轴';
     const fixtureModule =
@@ -6614,6 +7358,7 @@ async function loadM11bMachineAxisFixture() {
 }
 
 async function importWorkbenchMachineAxisContract(contract, statusText) {
+  if (IS_CN_BOSS_RELEASE) { draftStatus.value='固定 Boss 验收版请导入三测项目 JSON；Machine Axis 不在本版范围。'; return false; }
   try {
     machineAxisDialogStatus.value = '正在验证 Machine Axis';
     machineAxisImportDiagnostics.value = [];
@@ -6672,6 +7417,7 @@ function showMachineAxisImportFailure(error) {
 }
 
 async function exportCurrentMachineAxis() {
+  if (IS_CN_BOSS_RELEASE) return false;
   if (typeof document === 'undefined' || typeof Blob === 'undefined') {
     machineAxisDialogStatus.value = 'Machine Axis 导出不可用';
     return false;
@@ -6717,10 +7463,16 @@ async function importProjectFile(event) {
 }
 
 async function receiveWorkbenchProjectFile(file, source = 'picker') {
+  const sequence=++workbenchFileImportSequence;
+  cancelCnCalculation();
   const receiver = await import('../domain/workbenchProjectFileReceiver');
+  if(sequence!==workbenchFileImportSequence)return;
   await receiver.processWorkbenchProjectFile(file, {
     source,
+    isCurrent:()=>sequence===workbenchFileImportSequence,
     onProject: applyImportedProjectDraft,
+    onCnReport: (report,statusText)=>{cancelCnCalculation();cnReportRecomputed.value=false;cnCombatReport.value=report;draftStatus.value=statusText;return true;},
+    onCnInput: runCnInput,
     onMachineAxis: importWorkbenchMachineAxisContract,
     onAnalysisReport: (report, validation, statusText) => {
       openWorkbenchAnalysisReport(report, statusText);
@@ -6733,6 +7485,173 @@ async function receiveWorkbenchProjectFile(file, source = 'picker') {
     },
     onStatus: statusText => (draftStatus.value = statusText),
   });
+}
+
+function cancelCnCalculation() {
+  if(!cnCalculationJob&&!cnCalculationRunning.value)return;
+  cnCalculationSequence++;cnCalculationJob?.cancel();cnCalculationJob=null;cnCalculationRunning.value=false;
+  draftStatus.value='已取消三测计算';
+}
+
+async function runCnInput(input,fileName,inputOrigin='导入输入',timelineKey=null) {
+  cancelCnCalculation();const sequence=++cnCalculationSequence;
+  cnCombatReport.value=null;cnCalculationRunning.value=true;draftStatus.value='正在计算三测输入';
+  try {
+    if (IS_CN_BOSS_RELEASE) input=applyCnBossReleaseScope(input);
+    const {startCnHeadlessWorker}=await import('../features/workbench/cnHeadlessWorkerClient');
+    if(sequence!==cnCalculationSequence)return false;
+    cnCalculationJob=startCnHeadlessWorker(input,fileName);
+    const report=await cnCalculationJob.promise;
+    if(sequence!==cnCalculationSequence)return false;
+    if(timelineKey&&timelineKey===cnTimelineInputKey.value)acceptCnTimelineReport(report,timelineKey);
+    cnReportRecomputed.value=true;cnReportInputOrigin.value=inputOrigin;cnCombatReport.value=report;draftStatus.value='三测计算完成，已打开结果';return true;
+  } catch(error) {
+    if(sequence===cnCalculationSequence)draftStatus.value=`三测计算失败：${error.message}`;
+    return false;
+  } finally {
+    if(sequence===cnCalculationSequence){cnCalculationRunning.value=false;cnCalculationJob=null;}
+  }
+}
+
+function updateCnPlanningSwitchPlan(value) {
+  recordWorkbenchHistorySnapshot();
+  const first=[...actionDrafts.value].sort((a,b)=>a.startMs-b.startMs)[0];
+  if(value.enabled&&!cnPlanningSwitchPlan.value.enabled&&!value.exits?.length&&
+      first?.skillId===cnPlanningSource.value.catalog?.calculationSupport?.entryReference?.skillId)
+    value={...value,initialControlled:'external'};
+  projectTransport.value={...projectTransport.value,cnPlayerSwitchPlan:normalizeCnPlanningSwitchPlan(value,{planning:cnPlanning.value,actions:actionDrafts.value,teamSlots:teamSlots.value})};
+  markDraftDirty();
+}
+
+async function focusCnPlanningPetSelect({kind,characterId}) {
+  if(kind!=='kibo')return;
+  selectCnPlanningActor(characterId);
+  await nextTick();
+  cnPlanningPetSelectElement.value?.focus();
+}
+
+function updateCnPlanningPet(key,value) {
+  const characterId=cnPlanningActiveHero.value?.characterId;
+  if(!IS_CN_BOSS_RELEASE||!characterId||!['petId','petLevel','initialSp'].includes(key))return;
+  const byCharacter={...cnPlanningPetByCharacter.value};
+  if(key==='petId'){
+    const pet=cnPlanningPets.value.find(row=>row.id===Number(value));
+    if(pet)byCharacter[characterId]={petId:pet.id,petLevel:pet.initialLevel,initialSp:pet.maxSp};
+    else delete byCharacter[characterId];
+  }else if(byCharacter[characterId]){
+    byCharacter[characterId]={...byCharacter[characterId],[key]:value===''?null:Number(value)};
+  }
+  recordWorkbenchHistorySnapshot();
+  projectTransport.value={...projectTransport.value,cnPlanningPetByCharacter:byCharacter};
+  markDraftDirty();
+}
+
+function updateCnPlanningReferenceBaseline({ key, value }) {
+  if (!Object.hasOwn(CN_PLANNING_REFERENCE_BASELINE, key)) return;
+  recordWorkbenchHistorySnapshot();
+  const next={...cnPlanningReferenceBaseline.value,[key]:value},characterId=cnPlanningActiveHero.value?.characterId;
+  if(key==='talentRank'){
+    next.talentRunes=[];
+    const cap=cnPlanningCalculationSupport.value.talentRanks?.find(rank=>rank.rank===value)?.levelLimit;
+    if(Number.isSafeInteger(cap)&&next.characterLevel>cap)next.characterLevel=cap;
+  }
+  if(key==='nativePanel'&&!value)next.nativeLoadout=0;
+  if(key==='soulessenceRank'||key==='soulessenceId'){
+    const cap=cnPlanningLoadoutCatalog.value?.tables.soulessence_rank.find(row=>
+      row.relatedId===next.soulessenceId&&row.rank===next.soulessenceRank)?.rankLevelLimit;
+    if(Number.isSafeInteger(cap)&&next.soulessenceLevel>cap)next.soulessenceLevel=cap;
+  }
+  const shared=['targetDefense','targetToughness','targetShieldValue','targetJointStrikeEnemyId','targetEnemyPreset','maxHp','skillTimelineEnabled','npcCombatFrame','ordinaryCriticalSeed'].includes(key);
+  projectTransport.value = { ...projectTransport.value,
+    cnPlanningReferenceBaseline:shared?{...cnPlanningGlobalBaseline.value,[key]:value}:
+      cnPlanningActors.value.length<2||Number(teamSlots.value[0]?.characterId)===characterId?next:cnPlanningGlobalBaseline.value,
+    cnPlanningBaselinesByCharacter:{...projectTransport.value.cnPlanningBaselinesByCharacter,[characterId]:next}};
+  markDraftDirty();
+}
+
+function cancelCnTimelinePreview(){
+  cnTimelineSequence++;clearTimeout(cnTimelineTimer);cnTimelineTimer=null;
+  cnTimelineJob?.cancel();cnTimelineJob=null;
+}
+function acceptCnTimelineReport(report,key){
+  // A full report may follow a whole-chain transaction with a different Worker
+  // command key. Retain only the evidence for this exact committed input.
+  if(report.kind==='cn-headless-result-report'&&!report.displayFacts&&key===cnTimelineReportKey.value&&cnTimelineReport.value?.displayFacts){
+    const display=cnTimelineReport.value;
+    report={...report,displayFacts:display.displayFacts,normalContinuations:display.normalContinuations,
+      actionCompletions:projectCnFullReportActionCompletions(report,display.displayFacts)};
+  }
+  cnTimelineReport.value=report;cnTimelineReportKey.value=key;cnTimelineStatus.value='ready';cnTimelineError.value='';
+}
+function prepareCnPlanningInputSnapshot(){
+  if(!cnPlanningCalculationSupport.value.supported)throw new Error(cnPlanningCalculationSupport.value.issues.join('；'));
+  const key=cnTimelineInputKey.value;
+  const options=JSON.parse(JSON.stringify({planning:cnPlanning.value,actions:actionDrafts.value,teamSlots:teamSlots.value,observationMs:timelineDurationMs.value,
+    ...cnPetPlanningOptions(),
+    baseline:cnPlanningExecutionBaseline.value,baselinesByCharacter:cnPlanningBaselinesByCharacter.value,initialActorId:cnPlanningSwitchState.value.initialActorId,playerSwitches:cnPlanningSwitchState.value.playerSwitches}));
+  return {key,options};
+}
+async function getCnPlanningWorker(purpose='timeline'){
+  const {createCnPlanningWorkerClient}=await import('../features/workbench/cnHeadlessWorkerClient');
+  if(cnPlanningWorkerDisposed)throw new Error('工作台已关闭');
+  const existing=purpose==='gesture'?cnGesturePlanningWorker:cnPlanningWorker;
+  if(existing)return existing;
+  // A canceled intermediate pointer position must not tear down the prepared
+  // timeline realm. Both clients execute the same canonical Worker protocol.
+  const client=createCnPlanningWorkerClient({onPerformance:sample=>{
+    for(const [key,operation] of [['prepareInputMs','cnWorkerPrepare'],['compileMs','cnWorkerCompile'],['simulateMs','cnWorkerSimulation'],
+      ['reportMs','cnWorkerReport'],['roundTripMs','cnWorkerRoundTrip'],['postMessageMs','cnWorkerPostMessage']])
+      if(Number.isFinite(sample[key]))recordWorkbenchPerformanceDuration(operation,sample[key]);
+  }});
+  if(purpose==='gesture')cnGesturePlanningWorker=client;else cnPlanningWorker=client;
+  return client;
+}
+async function updateCnTimelinePreview(){
+  const sequence=++cnTimelineSequence;
+  try{
+    const {key,options}=prepareCnPlanningInputSnapshot();
+    if(sequence!==cnTimelineSequence||key!==cnTimelineInputKey.value)return;
+    const client=await getCnPlanningWorker();
+    if(sequence!==cnTimelineSequence)return;
+    cnTimelineJob=client.start(options,'工作台占轴预览',{bossScope:IS_CN_BOSS_RELEASE,resultMode:'timeline'});
+    const report=await cnTimelineJob.promise;
+    if(sequence===cnTimelineSequence&&key===cnTimelineInputKey.value)acceptCnTimelineReport(report,key);
+  }catch(error){if(sequence===cnTimelineSequence){cnTimelineStatus.value='blocked';cnTimelineError.value=error.message;}}
+  finally{if(sequence===cnTimelineSequence)cnTimelineJob=null;}
+}
+async function runCnPlanningCalculation() {
+  if(cnAppendQueue.value.length||cnNormalChainRunning.value){cnAppendCompletion.add(runCnPlanningCalculation);draftStatus.value='等待动作追加完成后计算完整轴';return false;}
+  if (!cnPlanningCalculationSupport.value.supported) {
+    draftStatus.value = cnPlanningCalculationSupport.value.issues.join('；');
+    return false;
+  }
+  if(cnTimelineReportKey.value===cnTimelineInputKey.value&&cnTimelineReport.value?.kind==='cn-headless-result-report'){
+    cnReportRecomputed.value=true;cnReportInputOrigin.value='页面规划与参考面板';cnCombatReport.value=cnTimelineReport.value;return true;
+  }
+  cancelCnTimelinePreview();
+  cancelCnCalculation();
+  const sequence = ++cnCalculationSequence;
+  cnCalculationRunning.value = true;
+  draftStatus.value = '正在准备页面规划的参考计算';
+  try {
+    const {key,options}=prepareCnPlanningInputSnapshot();
+    const client=await getCnPlanningWorker();
+    if (sequence !== cnCalculationSequence) return false;
+    cnCalculationJob=client.start(options,`页面规划：${cnPlanningActiveHero.value?.name??'角色'}来源参考`,{bossScope:IS_CN_BOSS_RELEASE});
+    const report=await cnCalculationJob.promise;
+    if(sequence!==cnCalculationSequence||key!==cnTimelineInputKey.value)return false;
+    acceptCnTimelineReport(report,key);
+    cnReportRecomputed.value=true;cnReportInputOrigin.value='页面规划与参考面板';cnCombatReport.value=report;
+    draftStatus.value='三测计算完成，已打开结果';return true;
+  } catch (error) {
+    if (sequence === cnCalculationSequence) {
+      cnCalculationRunning.value = false;
+      draftStatus.value = `规划计算不可用：${error.message}`;
+    }
+    return false;
+  }finally{
+    if(sequence===cnCalculationSequence){cnCalculationRunning.value=false;cnCalculationJob=null;}
+  }
 }
 
 function closeAnalysisReport() {
@@ -6829,6 +7748,40 @@ function applyImportedRuntimeSampleCaptures(captures) {
 }
 
 function applyImportedProjectDraft(draft, statusText) {
+  if(IS_CN_BOSS_RELEASE) {
+    const issue=[draft,...(draft.scenarioWorkspace?.scenarios??[]).map(item=>item.draft)]
+      .flatMap(item=>inspectCnBossReleaseActions({planning:item?.cnPlanning,actions:item?.actionDrafts,teamSlots:item?.teamSlots}))[0];
+    if(issue){draftStatus.value=`${issue} 当前方案未覆盖。`;return false;}
+  }
+  const planningIssue = [draft, ...(draft.scenarioWorkspace?.scenarios ?? []).map(item => item.draft)]
+    .filter(item => item?.cnPlanning?.mode === CN_PLANNING_MODE)
+    .flatMap(item => validateCnPlanningActions(item.cnPlanning, item.actionDrafts, item.teamSlots))[0];
+  if (planningIssue) {
+    draftStatus.value = `规划来源不兼容，当前方案未覆盖：${planningIssue}`;
+    return false;
+  }
+  const incompatibleSource = [draft, ...(draft.scenarioWorkspace?.scenarios ?? []).map(item => item.draft)]
+    .map(item => resolveCnPlanningSource(item?.cnPlanning))
+    .find(result => result.status === 'source-unavailable');
+  if (incompatibleSource) {
+    draftStatus.value = `来源不兼容，当前方案未覆盖：${incompatibleSource.issues.join('；')}`;
+    return false;
+  }
+  if (draft.cnPlanning?.mode === CN_PLANNING_MODE) {
+    const source = resolveCnPlanningSource(draft.cnPlanning);
+    if (source.status !== 'ready') {
+      draftStatus.value = `来源不兼容，当前方案未覆盖：${source.issues.join('；')}`;
+      return false;
+    }
+    projectShareUrl.value = '';
+    applyDraftState(draft);
+    clearWorkbenchProjectTransientState();
+    undoHistoryStack.value = [];
+    redoHistoryStack.value = [];
+    const snapshot = saveWorkbenchDraft(getLocalStorage(), getWorkbenchDraftState());
+    draftStatus.value = snapshot ? statusText : `${statusText}（未持久化）`;
+    return true;
+  }
   machineAxisImportSession.value = null;
   const compatibility = createWorkbenchProfileCompatibilityReport(draft);
   if (!compatibility.importAllowed) {
@@ -6886,7 +7839,7 @@ function applyDraftState(draft) {
     normalizedDraft.scenarioWorkspace
   );
   applyWorkbenchScenarioDraftState(normalizedDraft);
-  migrateLegacyNormalAttackDrafts();
+  if (!isCnPlanning.value) migrateLegacyNormalAttackDrafts();
 }
 
 function migrateLegacyNormalAttackDrafts() {
@@ -6918,17 +7871,14 @@ function migrateLegacyNormalAttackDrafts() {
 }
 
 function applyWorkbenchScenarioDraftState(draft) {
+  cancelCnPlanningAppends();
+  cnTimelineReport.value=null;cnTimelineReportKey.value='';
   timelineDurationMs.value = normalizeWorkbenchTimelineDuration(
     draft.durationMs
   );
-  teamSlots.value = normalizeWorkbenchTeamSlots(
-    draft.teamSlots,
-    draft.selection
-  );
-  selection.value = normalizeWorkbenchSelection(
-    draft.selection,
-    teamSlots.value
-  );
+  const planning = normalizeCnPlanning(draft.cnPlanning);
+  teamSlots.value = planning.mode === CN_PLANNING_MODE ? normalizeCnPlanningTeamSlots(draft.teamSlots, planning) : normalizeWorkbenchTeamSlots(draft.teamSlots, draft.selection);
+  selection.value = planning.mode === CN_PLANNING_MODE ? normalizeCnPlanningSelection(draft.selection, teamSlots.value, planning) : normalizeWorkbenchSelection(draft.selection, teamSlots.value);
   applyWorkbenchConfigurationState(
     reconcileWorkbenchConfigurationState({
       configurationLibrary: configurationLibrary.value,
@@ -6945,11 +7895,8 @@ function applyWorkbenchScenarioDraftState(draft) {
   segmentSplitOptions.value = normalizeWorkbenchSegmentSplitOptions(
     draft.segmentSplitOptions
   );
-  actionDrafts.value = normalizeWorkbenchActionDrafts(
-    draft.actionDrafts,
-    selection.value,
-    teamSlots.value
-  );
+  cnPlanning.value = normalizeCnPlanning(draft.cnPlanning);
+  actionDrafts.value = planning.mode === CN_PLANNING_MODE ? normalizeCnPlanningActionDrafts(draft.actionDrafts) : normalizeWorkbenchActionDrafts(draft.actionDrafts, selection.value, teamSlots.value);
   actionRelations.value = normalizeWorkbenchActionRelations(
     draft.actionRelations,
     actionDrafts.value
@@ -7020,7 +7967,9 @@ function clearWorkbenchProjectTransientState() {
   closeActionContextMenu();
 }
 
-function markDraftDirty() {
+function markDraftDirty({preserveCnAppendQueue=false}={}) {
+  if(!preserveCnAppendQueue)cancelCnPlanningAppends();
+  if (isCnPlanning.value && cnCalculationRunning.value) cancelCnCalculation();
   invalidateMachineAxisCanonicalRun();
   projectShareUrl.value = '';
   draftStatus.value = '有未保存改动';
@@ -7080,6 +8029,11 @@ function redoWorkbenchEdit() {
 }
 
 function handleWorkbenchKeyboardShortcut(event) {
+  if(event.key==='Escape'&&actionLibraryEntryPointerState?.active){event.preventDefault();cancelActionLibraryEntryPointerDrag();return;}
+  if(cnCombatReport.value) {
+    if(event.key==='Escape') {event.preventDefault();cnCombatReport.value=null;}
+    return;
+  }
   if (
     !workbenchRoot.value?.isConnected ||
     event.defaultPrevented ||
@@ -7119,7 +8073,7 @@ function handleWorkbenchKeyboardShortcut(event) {
       event.preventDefault();
       shiftSelectedActions({
         offsetMs:
-          (key === 'arrowleft' ? -1 : 1) * frameToMs(event.shiftKey ? 4 : 1),
+          (key === 'arrowleft' ? -1 : 1) * (isCnPlanning.value ? CN_PLANNING_INPUT_STEP_MS*(event.shiftKey?4:1) : frameToMs(event.shiftKey ? 4 : 1)),
       });
       return;
     }
@@ -7235,6 +8189,7 @@ function createWorkbenchHistorySnapshot() {
       configurationSelection: configurationSelection.value,
       mechanicsProfileSelection: mechanicsProfileSelection.value,
       segmentSplitOptions: segmentSplitOptions.value,
+      cnPlanning: cnPlanning.value,
       actionDrafts: actionDrafts.value,
       actionRelations: actionRelations.value,
       cycleBoundaries: cycleBoundaries.value,
@@ -7257,6 +8212,7 @@ function createWorkbenchHistorySnapshot() {
     configurationSelection: draftSnapshot.configurationSelection,
     mechanicsProfileSelection: draftSnapshot.mechanicsProfileSelection,
     segmentSplitOptions: draftSnapshot.segmentSplitOptions,
+    cnPlanning: draftSnapshot.cnPlanning,
     actionDrafts: draftSnapshot.actionDrafts,
     actionRelations: draftSnapshot.actionRelations,
     cycleBoundaries: draftSnapshot.cycleBoundaries,
@@ -7290,17 +8246,13 @@ function applyWorkbenchHistorySnapshot(snapshot, status) {
   if (!snapshot) {
     return;
   }
+  cancelCnPlanningAppends();
   timelineDurationMs.value = normalizeWorkbenchTimelineDuration(
     snapshot.durationMs
   );
-  teamSlots.value = normalizeWorkbenchTeamSlots(
-    snapshot.teamSlots,
-    snapshot.selection
-  );
-  selection.value = normalizeWorkbenchSelection(
-    snapshot.selection,
-    teamSlots.value
-  );
+  const planning = normalizeCnPlanning(snapshot.cnPlanning);
+  teamSlots.value = planning.mode === CN_PLANNING_MODE ? normalizeCnPlanningTeamSlots(snapshot.teamSlots, planning) : normalizeWorkbenchTeamSlots(snapshot.teamSlots, snapshot.selection);
+  selection.value = planning.mode === CN_PLANNING_MODE ? normalizeCnPlanningSelection(snapshot.selection, teamSlots.value, planning) : normalizeWorkbenchSelection(snapshot.selection, teamSlots.value);
   applyWorkbenchConfigurationState(
     reconcileWorkbenchConfigurationState({
       configurationLibrary: snapshot.configurationLibrary,
@@ -7317,11 +8269,8 @@ function applyWorkbenchHistorySnapshot(snapshot, status) {
   segmentSplitOptions.value = normalizeWorkbenchSegmentSplitOptions(
     snapshot.segmentSplitOptions
   );
-  actionDrafts.value = normalizeWorkbenchActionDrafts(
-    snapshot.actionDrafts,
-    selection.value,
-    teamSlots.value
-  );
+  cnPlanning.value = normalizeCnPlanning(snapshot.cnPlanning);
+  actionDrafts.value = planning.mode === CN_PLANNING_MODE ? normalizeCnPlanningActionDrafts(snapshot.actionDrafts) : normalizeWorkbenchActionDrafts(snapshot.actionDrafts, selection.value, teamSlots.value);
   actionRelations.value = normalizeWorkbenchActionRelations(
     snapshot.actionRelations,
     actionDrafts.value
@@ -7363,7 +8312,7 @@ function applyWorkbenchHistorySnapshot(snapshot, status) {
     ? snapshot.selectedActionRelationId
     : '';
   selectedActionEffectRelationId.value =
-    runtimeOutputs.value.actionEffectRelationGraph.edges.some(
+    !isCnPlanning.value && runtimeOutputs.value.actionEffectRelationGraph.edges.some(
       edge => edge.edgeId === snapshot.selectedActionEffectRelationId
     )
       ? snapshot.selectedActionEffectRelationId
@@ -7557,6 +8506,10 @@ function selectAction(actionRequest, { syncRuntimeResult = true } = {}) {
       ? actionRequest
       : { actionId: actionRequest, mode: 'replace' };
   const actionId = String(request.actionId ?? '');
+  if(isCnPlanning.value){
+    const fragment=cnPlanningActions.value.find(action=>action.id===actionId&&action.sourceTriggeredFragment);
+    if(fragment?.sourceInputActionId)return selectAction({...request,actionId:fragment.sourceInputActionId},{syncRuntimeResult});
+  }
   const draftAction = findActionDraftById(actionId);
   const scenarioAction = findScenarioActionById(actionId);
   if (!draftAction && !isSwitchTriggeredDerivedAction(scenarioAction)) {
@@ -7583,7 +8536,7 @@ function selectAction(actionRequest, { syncRuntimeResult = true } = {}) {
   let nextActionIds = [actionId];
   if (mode === 'range') {
     nextActionIds = createWorkbenchActionSelectionRange(
-      actionDrafts.value,
+      isCnPlanning.value?[...actionDrafts.value].sort((a,b)=>a.startMs-b.startMs):actionDrafts.value,
       actionSelectionAnchorId.value,
       actionId
     );
@@ -8143,7 +9096,7 @@ function selectTimelineFrame({
     0,
     msToFrame(scenario.value.time.durationMs)
   );
-  if (!statePointId && ['timeline-grid', 'timeline-cursor'].includes(source)) {
+  if (!isCnPlanning.value && !statePointId && ['timeline-grid', 'timeline-cursor'].includes(source)) {
     workbenchFlowRuntime.applyRuntimePointSelection({ statePointId: '' });
   }
 }
@@ -8303,10 +9256,10 @@ function updateTimelineDuration(value) {
   const durationChange = createWorkbenchTimelineDurationChange({
     currentDurationMs: timelineDurationMs.value,
     requestedDurationMs: value,
-    actions: scenario.value.actions,
+    actions: isCnPlanning.value ? cnPlanningActions.value : scenario.value.actions,
     cycleBoundaries: cycleBoundaries.value,
-    effectIntervals: effectIntervalProjection.value.timelineIntervals,
-    runtimeEvents: collectTimelineDurationRuntimeEvents(),
+    effectIntervals: isCnPlanning.value ? [] : effectIntervalProjection.value.timelineIntervals,
+    runtimeEvents: isCnPlanning.value ? [] : collectTimelineDurationRuntimeEvents(),
   });
   if (!durationChange.allowed) {
     draftStatus.value = durationChange.message;
@@ -8711,6 +9664,7 @@ function selectActionFromRuntimeStatePoint(pointId) {
 }
 
 function shouldSyncRuntimeResultOnActionSelect() {
+  if (isCnPlanning.value) return false;
   if (runtimeOverviewActive.value) {
     return true;
   }
@@ -9099,6 +10053,12 @@ function createDraftTimelineRange(action, index) {
 }
 
 function resolveWorkbenchTimelineLaneTarget(laneId) {
+  if(isCnPlanning.value){
+    const actor=cnPlanningActors.value.find(actor=>actor.id===laneId);
+    if(actor)return {laneId,kind:WORKBENCH_TIMELINE_LANE_KINDS.ACTOR_ACTION,actorId:actor.id,characterId:actor.characterId};
+    const group=cnPlanningTimelineTopology.value?.actorGroups.find(group=>group.kiboLane.laneId===laneId&&group.kiboLane.kiboId!=null);
+    return group?{laneId,kind:WORKBENCH_TIMELINE_LANE_KINDS.ACTOR_KIBO,actorId:group.actorId,characterId:group.characterId}:null;
+  }
   const topology = project.value.metadata.timelineTopology;
   for (const group of topology?.actorGroups ?? []) {
     if (group.actionLane?.laneId === laneId) {
@@ -9713,11 +10673,52 @@ function createSideInspectorPanelOrders(inspectorMode, identityKind = '') {
 }
 
 function getLocalStorage() {
-  return typeof window === 'undefined' ? null : window.localStorage;
+  if (typeof window === 'undefined') return null;
+  const storage=window.localStorage;
+  if(!IS_CN_BOSS_RELEASE)return storage;
+  // Keep trial projects, presets and layout separate from the ordinary editor.
+  return {
+    getItem: key=>storage.getItem(`cn-boss:${key}`),
+    setItem: (key,value)=>storage.setItem(`cn-boss:${key}`,value),
+    removeItem: key=>storage.removeItem(`cn-boss:${key}`),
+  };
 }
 </script>
 
 <style scoped>
+.cn-planning-switch {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 14px;
+  background: #1b2c31;
+  color: #d6f2ed;
+  font-size: 12px;
+}
+.cn-planning-switch button,
+.cn-planning-workspace select {
+  padding: 6px 8px;
+  border: 1px solid #548c85;
+  border-radius: 4px;
+  background: #192529;
+  color: #e9f9f6;
+}
+.cn-planning-switch button:disabled { opacity: 0.5; }
+.cn-planning-workspace .timeline-area { height: calc(100dvh - 240px); min-height: 440px; }
+.cn-timeline-status { margin: 0; font-size: 12px; line-height: 1.5; color: #b6d7d0; }
+.cn-timeline-status[data-status='blocked'] { color: #efbe7d; }
+.cn-source-info { color: #9cb8b2; font-size: 12px; overflow-wrap: anywhere; }
+.cn-source-info summary { cursor: pointer; }
+.cn-configuration { padding: 14px; display: grid; gap: 12px; min-width: 0; }
+.cn-configuration h2 { margin: 0; font-size: 15px; }
+.cn-team-fields { display: flex; flex-wrap: wrap; gap: 12px; }
+.cn-team-fields label { display: grid; gap: 6px; font-size: 12px; }
+@media (max-width:760px) {
+  .cn-planning-workspace.workbench-grid { grid-template-areas: 'actions' 'mainflow'; }
+  .cn-planning-workspace .action-library { max-height: 280px; overflow-y: auto; }
+}
 .workbench {
   min-height: 100vh;
   background: #11161b;

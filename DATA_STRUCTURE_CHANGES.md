@@ -1,5 +1,120 @@
 # 数据结构变更文档
 
+## 2026-10-28 多段蓄力公共输入的完成证据
+
+- 原完成投影在语义组未使用已聚合自然结束fact时，逐成员核技能/形态匹配后合并期望命中与时间证据。无伤42与有伤43共同属于一个公共H，不能只拿42的空命中期望判公共H未验证。缺成员/不匹配/pending和真实漏击仍保留。
+- 原报告生命周期表仅在实际动作名称缺失时，通过已验证的语义输入组取得标准名；实际普通后继不被覆盖，真正未知动作不借无关输入改名。
+- 无保存schema、技能等级规则、伤害公式或时钟变更；固定等级43仍level1/null父，普通H继承正常父技能等级。
+
+## 2026-10-28 特定定时清除接入后续技能形态选择
+
+- 原native layer已经能执行ImmuneAndDispel对特定子技能索引的清除，但输入编译器只在Buff/Trigger拥有索引时计算该前缀状态。现在同时识别nativeTimedFilterApplications引用ConfigTSwitchSkillIndexElementParams的情况，后继技能使用同一native layer的实际清除事件。
+- 芃芃131的60ms过滤与198索引移除不会只出现在完整报告中；使用E1后，后续E按0选取。再次普通末段注入198仍可回1；专用duration=-1、clear0、CD开关均按源保留，不把通用公式参数当索引持续时间。
+- 不新增角色规则、索引存储或项目保存schema。相同形状的西芙莉雅230/245、枫糖024沿同一机制，相关回归保持。
+
+## 2026-10-28 小玉单人来源路由与累计消费子项（接入中）
+
+- 原Worker移除单人101010的curated合同例外，沿现有通用角色源输入；原Workbench检查使用相同单人/队伍领域检查，布局与存档不变。旧显式模板函数继续保留其已支持的历史合同用途。
+- 原角色输入与队伍输入共用既有空障碍射线参考，仅当同弹体/条件类型/射线距离/碰撞层完全一致才继承原声明的false，不复制旧射手位置、目标位置或子弹时钟。
+- 当前101010219以既有已证getter从同源配置补读缺失的targetElementUID等4字段，原数值由supplement_vectors逐项检查不变；生成入口同步保留累计消费字段。累计消费profile在原Self属性子项之外接Player普通Stack子项，经原common-mark事件注入团队库存，不另建风计数器。
+- 自动爆发动作的参考观察范围不超过剩余观察窗口；实际主技能结束仍由来源frame-count决定。无项目保存schema新增，本批仍待矩阵与网页验收。
+- 实际候选图又暴露Counter派生未进输入占轴组：主播放器2620ms停止，但自动爆发7000ms才结束。原完成投影模块现在将`cnCounterDerivations`和input-triggered派生同样归到公开输入，编译器与报告共用语义组；该输入自然占轴5660ms、12个命中齐。保留原主播放器停止记录、执行顺序和伤害，原时间轴直接消费修正投影，不在UI写附加时长。
+
+## 2026-10-28 当前英雄接收与实际离场的技能形态记录
+
+- 沿原行为回执增加`injectionReceiver.kind=controlling-hero`，在指令执行时读取既有控权流；施放者/来源继续保留，接收英雄单独记录。独立技能的attacker仍为原英雄，executor依目标1取当刻前台，不混同Self或Player。
+- 技能索引事件用`targetEntityId`存储接收者，缺少对应技能时按当前C# GetSkill为空不执行；移除恢复写0。印记沿原团队库存，报告可保留`receiverActorId`和`sourceActorId`，不新建角色专属库存。
+- 原`compileCnSkillIndexState`补接现有`playerSwitchExits`，clearType8使用实际`entityLeft/leftAtMs`及接收者元素更新阶段，记录`source-field-exit-dispose`和`fieldExitReference`，不将切人键时点当实际退场。
+- 原报告的技能槽表同时显示无槽位的形态切换、移除恢复与离场清除，并新增来源折叠区；保留旧持续时间折叠区与原时间轴。不新增存档schema或第二套计算核心。
+
+## 2026-10-27 连续动作报告的显示派生
+
+- 原主技能生命周期表消费已有 `planningAdapter.actionPresentations.standardName/name`、语义输入映射、星携释放记录和 `actionCompletions`，标准名作主文字、风味名小字；明确的普攻控制输入单独标注。没有新增动作分类数据或持久化字段。
+- 完整衔接不再显示为伤害打断，切人按现有尾段标记区别“尾段保留”与“命中完整”；真实漏伤仍保留打断标签。原始 `termination`、帧数、时点与全部计算输出保持不变，报告schema1、Project1、Draft19不变。
+
+## 2026-10-27 直接动作驱散的报告记录
+
+- 原 `compileCnCounterDispels.journal` 的已执行事件补充 `kind: native-counter-dispel`、`actorId`、`actionId`、`targetEntityId`、`timeMs`、`sourceSequencePath`、驱散源 `elementId` 与实际支持目标 `elementIds`；未支持目标不列入后者。报告沿原事件投影读取，schema1不变。
+- 原工作台属性表合并 `effects.counterDispels` 与 `effects.layers`，显示同一真实驱散的时间/接收者/属性移除。移除后清理对应显示标签，后续空驱散不重复显示属性移除。只扩运行报告字段，无Project/Draft保存字段变化。
+- AllLayer清除已支持的原生Overlying属性，复用原有实例/层数/顺序；未扩大SingleLayer或为清诊断改小玉Block专用路径。真实一/两层E→A→Q与同帧前后查询已有回归。
+
+## 2026-10-18 全部可玩角色来源与通用核心输入（进行中）
+
+- 新cn-native-playable-roster按当前hero.isUsable=1及原表顺序建立23角色/103固定场景输入，精确关联skill/skill_level行、控制与语言ID，第二被动显式uniformly-unwired；isCollect不作为排除主角/非图鉴可用角色的条件。无关奇波(skillId,level)重复保留，不静默覆盖；实际角色入口歧义列为具体缺口。
+- hero_grade_effect.switchSkill按sourceSkillId#targetSkillId读取，保留定弦激活来源，替换技能不因被提取而常驻。修复寒悠悠与红宝石的源编译失败，不修改数值或运行激活顺序。
+- 全角色来源缓存位于work/cn-all-characters/source-complete-fields，包含23角色852个形态程序与对象；通过现有NativeFields和object-schema-v9补齐已证实getter字段。build216表示机械布局缓存，dataBuild245及sourceSnapshotId表示当前来源，表内容缓存230的复用证据单独保留。静态source编译不标runtimeReady。
+- 新createCnCharacterSourceInput组装已有canonical核心合同，保留原生公共skillId与controlId的区别、原始公式程序、当前source和显式静止默认命中参考面板。原Worker增加cn-character-source的timeline/full通道；目前是单动作来源验证，通用连段及网页23角色切换尚未接通。参考回能实例ID与客户端实际GUID明确区分。
+- KeyFrame自身注入支持非零toOwnInterval，按当前GameAssembly.Initialize的Q16毫秒/1000及InjectToTargets的now-last比较执行；目标命中间隔独立，不把自身间隔误套到伤害次数。0间隔原路径保留。
+- 项目保存仍v18。本阶段68/103入口可走完参考执行，但包含未处理分支，全部runtimeAccepted仍false；其余35明确拒绝。矩阵及后续范围见work/cn-all-characters/STATE.md，不代表全角色完成或发布。
+
+## 2026-10-18 同层真实块宽与伤害完整性提示（rc.8）
+
+- 项目仍v18。时间轴展示增加timelineName/shortName；当前来源角色动作统一timelineSlot=0，去除140px文字占位、138px伪块与最小动作显示时长，实际区间/拖动预览区间的长度决定块宽。短块仅用A1/E/Q等简写，名称、风味与结束状态留在悬浮详情；动作库风味小字保留。
+- previewTimeline的displayFacts增加damageHitKeys：记录来源输入编译中已经执行的自然结束前缀的伤害事件身份，不新增模拟调用。actionCompletions按同一核心最终结算的enemyHpDamage hitKey逐一核对，包含归属原动作的弹体/独立尾段，不比较伤害总量或仅比较次数。已保留全部来源伤害的提前结束标complete-follow-through，确实少事件标damage-interrupted；缺少或形态不匹配的证据标unverified。
+- mainSkillLifecycles.termination保留原始运行时含义，不改主技能的停止或伤害执行事实。界面不再将source-input-interruption一律翻译成“打断结束”：自然连段为“连段衔接 · 伤害完整”，完整出伤后的技能切换为“完整出伤后衔接”，真实缺失显示少几次伤害。过期/待确认的显示不亮当前打断警告。
+- 完整报告可复用完全相同输入的displayFacts并用其自身结算重新核对；整组请求与普通完整请求key不同的情况，在Workbench只保留匹配当前已提交输入的证据。没有额外重跑完整轴来凑展示状态；原完整报告指纹、游戏公式及输入不变。无匹配证据保持待确认。
+- 本条更新rc.6/rc.7的多行文字避让约定：同角色动作块始终一层，文字不能造成动作扩宽或分行。既有整组插入、多选、缩放滚动、取消和保存恢复仍需通过真实生产页面验收。
+
+## 2026-10-18 标准动作名、整套普攻与编辑交互继承（rc.7）
+
+- 当前编辑目录增加actionKind/standardName展示元数据；根据原生hero.attackSkill和skillList槽逐项核对skillId，当前3角色15条映射。风味name/sourceName不改，不能按文本或技能ID尾数猜其它角色类别。Xiaoyu动作展示缓存及其生成脚本同步保留该元数据。
+- 项目仍v18。normalAttackMode仅为库内点击/拖放命令（chain或single），不写入战斗输入；完整连段生成后保存现有语义动作和generationBatch分组字段。复制批次重建ID，原剪贴板行为保留。
+- previewTimeline增加normalContinuations，来自当前程序的实际ContinuousAttack桥更新时间、同一时钟与输入屏蔽检查。Worker以首个已观测可执行窗口逐段走同一核心，直到无后继或回到已见技能；由来源maxInputs限制长度。普通5段与强化3段自动选择，非法首落点/未解析续接不提交半套动作。正式full编译和伤害公式不增加编辑逻辑。
+- normal-chain Worker请求是临时事务；成功才一次历史提交并整组选中，取消/修改输入/切方案隔离旧回包，快速连续输入和保存等待事务完成。已有动作仍由完整轴校验。
+- 显示列表及Shift范围按实际时点排序；被选动作保持相对间隔，批次管理在CN使用20ms并接原选择/移动/复制/删除/对齐流程。Ctrl滚轮以指针为锚点，Shift滚轮横向平移；缩放时重建抓取锚点抵消scrollLeft像素取整。边缘滚动遵循拖动方向。
+
+## 2026-10-18 按录屏修复跟手显示（rc.6）
+
+- 同一核心的previewTimeline额外返回displayFacts：来自输入编译已执行前缀的真实自然停止观测，包含actionId/skillId/formIndex/naturalDurationMs。只收集预览，不新增模拟调用；正式compile/simulate及其合同、结果/指纹保持不变。完整报告缓存不能冒充含该事实的预览缓存。
+- 显示投影新增displayNaturalDurationMs；拖动绘制单独使用displayDurationMs/displayTimingPending。后者按当前输入起点裁切且不超过观测自然停止，不改durationMs/sourceDurationMs、实际hit/尾段、剪贴板或保存字段。预览结果明确标待确认，未知自然结束不按配置帧数或旧占位编造。
+- 被抓动作的行号在手势内固定，其他标签围绕固定行避让；移除宽度70ms过渡以免边缘追赶鼠标。显示裁切可逐帧进行，核心继续独立确认窗口/能量/真实占轴。
+- 临时事务新增pendingError，表示上一位置检查所得冲突，当前计算尚未确认时仅显示上次检查提示；不能作为当前位置已拒绝。清空/换方案时一起丢弃。
+- 项目仍v18，新增字段仅在内存显示与预览投影中。新增逐帧验收同时检查相邻边缘像素误差、抓取Y偏移与自然结束后的空隙；rAF帧率不再独立构成丝滑验收。
+- 时点输入框增加独立文本缓冲，异步报告不能把尚未blur的输入盖回旧值；动作选择或已提交时点变化才同步缓冲，仍在change时一次提交语义编辑/历史。真实延迟Worker回包测试验证输入中途更新不会吞文字或后续追加。
+
+## 2026-10-18 拖动中临时整轴投影（rc.5）
+
+- 保存仍为v18。`cnTimelineGesturePreview`持有临时options/key/epoch及最新完成report；不写入project、草稿、撤销记录或完整计算报告。
+- Workbench拖动时构造语义动作快照，复用既有窗口/冷却/培养校验与同一Worker的previewTimeline。保持一在途和一最新待算；连续移动期间也发布已完成快照，不等待mouseup。旧请求的错误不会覆盖新位置，取消后的回复按事务隔离。
+- TimelineGridPreview新增可选planningPreview，仅参与显示动作/实际时长/分行及冲突提示。抓取锚点始终来自已提交actions，避免结果回包重复叠加位移；鼠标松开一次历史提交，精确匹配的完成结果可复用。普通工作台默认行为不变。
+- 鼠标预览按requestAnimationFrame合并；拖动中暂停游标自动滚动，但保留手动滚动的内容坐标。Esc、失焦、pointercancel与基础文档改变撤回临时状态。CSS过渡仅用于占轴宽度和分行，减少动态效果设置可关闭。
+- 不复制Endaxis的游戏数据或计算规则，不修改完整角色/实机验收状态。最终验证见work/cn-boss-release/live-drag-verification.json。
+
+## 2026-10-17 占轴与交互性能分层（rc.4）
+
+- 项目保存仍为v18，不写入缓存、线程或性能字段。原工作台仅将planning/actions/teamSlots/baseline/playerSwitches等小语义快照发送到常驻Worker；来源模板和装配目录在线程内加载一次，未开始的任务只保留最新输入，取消旧请求不反复销毁线程。
+- 同一无头核心新增 `previewTimeline` 投影入口，复用同一个编译/输入许可验证/模拟执行函数；只返回实际动作与主技能生命周期，省略编辑不需要的完整trace/诊断指纹。它的kind为 `cn-headless-timeline-preview`，不保存为完整报告，也不能被工作台拿来直接打开完整报告。显式报告仍用原simulate，伤害/Buff/资源规则和完整canonical结果不变。
+- `immutableRuntimeData` 仅共享经过本进程深冻结的静态定义。Worker拥有的模板中源对象表、公式、程序等只冻结一次，演员状态/资源/输入绑定仍逐次独立复制；普通未标记输入继续原structuredClone。WeakSet标记不属于JSON协议，不能由文件伪造。变更不改变定义值、来源身份或完整输入/结果指纹。
+- 64位FNV实现改用精确双32位运算，算法标识和全部旧结果保持相同；合同不再和自身重复序列化比较，输入投影去掉一次重复canonicalize。编辑投影不运行HEAD/Ledger/哈希门禁，完整导出所需的诊断指纹按需保留。
+- 线程入口先注册消息监听器，再动态加载有顶层await的资源模块，避免首条消息在初始化期间丢失。Worker关闭/错误/旧回复/待算替换均有测试。三测规划不再挂载旧按键映射加载器或预取不使用的旧奇波目录；普通工作台保持原入口。
+- 新增独立性能验收，记录DOM更新、线程分阶段耗时、主线程长任务、重算期间真实拖拽帧间隔及保存恢复；范围仍为现有小玉固定Boss子集，未提高角色/实战成熟度。
+
+## 2026-10-17 连续编辑与保存恢复修复（rc.3）
+
+- 保存仍为v18。`cnAppendQueue`只暂存尚未排入的点击意图，等待同一核心完成后依次产生语义输入；保存、导出或手动计算会等待追加排完。取消、手动改轴、撤销及切换方案会清理剩余意图，避免旧异步任务向其他方案追加。
+- 等待追加时暂不可手填上一条动作的时点，待新动作放入并选中后再开放；取消剩余追加会同时撤回延迟保存/导出，并明确提示仍有未保存改动。
+- 剪贴板API新增可选`resolveActionDurationMs/minimumDurationMs/snapTimeMs`，普通调用默认行为保留；三测按核心投影计算片段跨度，直接使用20ms网格，不经过60fps二次吸附。剪贴板的原动作、项目文件均保留原始语义输入，不把派生形态/实际时长写成可编辑战斗事实。
+- 原时间轴拖动以内容坐标计算偏移，支持按住期间横向滚动；松手再次读取坐标。全局快捷键与动作内微调均使用20ms、Shift四格80ms。
+- 指针开始操作动作时显式同步键盘焦点且禁止焦点自动滚动，避免`preventDefault`让Delete/方向键继续作用于之前聚焦的动作。
+- 三测主技能投影显示实际普通攻击段数；切换方案清除其他方案的旧结果。视图轴长自动容纳当前输入/占轴，缩轴检查采用三测投影；该视图调整不扩展核心支持的观察窗口。
+- 独立浏览器验收矩阵扩为桌面1440/窄屏390各19项，共38项，另含快速连续点击、取消、滚动中拖拽、真实普攻连段、框选片段、跨方案培养/切人和JSON恢复。仍只表示限定场景的前端流程，完整角色和实战一致性保持未验收。
+
+## 2026-10-17 占轴与输入交互投影修复
+
+- 项目保存仍为v18。已有`actionDrafts[].durationMs`是历史编辑占位，不再用来渲染三测主技能占轴；真实显示由`cnPlanningTimeline`从同一核心`mainSkillLifecycles.stoppedAtMs`投影，不能用`report.actions.endMs`的观察边界替代。视图派生`sourceDurationMs`及`timing.status=computed/stale/pending`不写回项目，不产生第二套战斗规则。
+- 后台占轴预览与手动报告复用同一输入适配器、worker和结果；仅在输入／培养装配／切人改变后取消旧任务并重算，拖动预览期间不持续重算。旧结果明确标待重算，当前语义输入保存／撤销规则不变。
+- `cnPlanningActionPresentation.json`只存当前已确认复用的2302423表格来源名称和图标。保留原`sourceName/sourceIcon/sourceSkillId`，展示名去掉客户端`SkillN -`前缀；没有图标时仍保留文字所在内容列，不再挤进32px图标列。
+- 拖拽按最终绝对时点对齐20ms；合法组保持相对间距，旧非网格时点再次拖动会对齐。方向键、右键步长、拖入、复制粘贴同步使用该网格；精确手填仍保留用户输入并由核心提示不合法，不暗改整轴。
+- 很短的已计算动作只显示输入标签，实际区间宽度独立保留；可读性排版留白不改变战斗时长。来源动作不提供手工拉伸真实持续时间的操作。
+
+## 2026-10-17 固定 Boss 限定发布投影
+
+- 新增编译模式`cn-boss`，仍使用唯一Workbench、同一来源输入和无头核心，不增加平行数值规则。普通构建保留原功能；限定构建只开放小玉常规语义动作，反击／闪避／位移及空中输入被明确拒绝。
+- 保存仍为v18；`projectTransport.cnBossScenario`可选保存`scopeId/ enemyMoves=false/ enemyAttacks=false/ defaultHit=true`。JSON与现有历史载体保留通用transport字段。示例只保存语义技能ID／开始时点和可编辑参考面板，不保存假计算结果。
+- 输入`project.metadata.cnBossScenario`记录相同场景假定，现有`planningAdapter.scope`显示范围。范围包装保留原输入不变；实际窗口、形态、伤害、资源、Buff继续由同一核心决定。
+- 限定版localStorage统一增加`cn-boss:`前缀，隔离普通编辑器草稿、预设和布局。加载样例通过既有多方案接口新建方案，不直接清空旧轴。
+- 新增独立`cn-boss-preview-acceptance`报告，桌面1440／窄屏390各验5条限定流程。该报告只表示本场景可供用户验收，不替代完整角色／实战或通用production reporter的42项能力。
+
 ## 2026-07-07：新版项目领域模型
 
 当前重构主线已从旧原型技能字段扩展，进入新版项目领域模型阶段。新模型入口位于 `src/domain/projectSchema.js`，第一条真实数据 fixture 位于 `src/domain/fixtures/firstVerticalSlice.js`。
@@ -27953,3 +28068,2333 @@ scoreStatePeriod
 `AzPrVerifiedSwitchExitTailPolicy` 的 packet evidence 新增 `referenceKind / materializationKind / materializationSourceIdentity / materializationSourceBindingIdentity`。脱手尾包只接受两种确定性来源：带明确 `launchFrame/materializationFrame` 的 projectile，或 `referenceKind=bulletElements` 且绑定单一已应用 `landed-hit-cardinality` 触发帧的生成弹体；普通 `bulletElements`、未知多帧触发或缺失谱系仍 fail closed。
 
 组合蓄力释放现在同步平移 `frame/startFrame/launchFrame/materializationFrame/impactFrame/endFrame` 及嵌套 activation condition，并保持原本无 trigger 的 catalog/effect graph 节点为无 trigger，避免把预载或未应用节点伪造成 owner-bound 时间线事件。切人早于弹体物化时取消后续包，晚于物化时保留完整脱手生命周期，恰好同帧且没有 phase/source-order 证据时继续返回 `actor-switch-exit-tail-order-unresolved`。该变化不修改项目保存 schema，但会改变 switch-tail policy/runtime assessment/settlement hash，旧 search authority 必须失效并重建。
+# 2026-09-10：客户端接入侧产物与摘要去门禁
+
+- 新增 `azpr-client-intake`、`azpr-client-catalog`、`azpr-client-semantic-diff`、`azpr-client-code-index`、`azpr-client-candidate-database` 与 `azpr-client-mechanics-plan`，均 `schemaVersion=1`。这是独立快照/开发侧协议，不改变 Project 保存 schema。
+- 原始表保留 `fields/rows`；超过 JS 安全整数范围的 int64 使用十进制字符串。Unity 导出保留 serialized file、PathID、外部引用和完整 type tree；不可直接编码的字符串使用 JSON Unicode escape，二进制字段用 base64。protobuf 仅解析 wire 层并保留原文，不自动推定字段业务语义。
+- 候选映射使用 `collections.<name>.items[].values/raw/source`，新增培养字段无需先修改二测 Actor 模型。所有候选保持 `runtimeReady=false`，不作为 Workbench 当前数据。
+- 数据库验证增加 advisory `warnings` 和现场 `contentHash`，摘要缺失/漂移不影响结构校验。搜索 `authorityHead` 仅记录；运行内容摘要现场计算，续跑继续检查实际输入一致，避免跨机制混算。
+- 当前运行时包接受可选 `rulesetId=legacy-tc-cb2`，显式新客户端或 `runtimeReady=false` 会返回 `client-ruleset-not-implemented`。旧包的哈希字段可用于追溯，但不再要求为加载而重签。
+- `AzPrMachineAxis` v1 的 `dataIdentity.verifiedMechanicsPackageHash` 改为可选且允许 null，兼容旧文件；机器轴和外层模板不再以此拒绝执行，仍校验实际 package ID/profile 和动作、资源、配置合法性。
+# 2026-09-10 客户端动作候选与引用缓存
+
+新增独立导出合同 `azpr-client-action-candidates` v1、按 owner/control 分文件的源动作候选、`azpr-action-mechanism-tasks` 和离线检查页草稿 `azpr-client-action-draft` v1。它们由 `scripts/client/action_intake.py` 从本次客户端快照生成；保留源表行、跨 CAB 对象身份、原始字段、时间线分支、条件跳转和独立召唤物执行者。
+
+候选 `runtimeReady=false`，草稿 `simulationReady=false`；源时间线长度与有效动作占用分开，伤害与弹道命中未确认时保持 null。预加载资源不作为已执行效果。未改变 Workbench 项目保存 schema 或现有生产计算规则。
+
+manifest 导出增加 `dependencyIds`（asset dependency pool）；它与原有 `referenceIds` 方向不同。`ingest --unity` 与动作补充依赖共用机制路径过滤，非机制媒体记录在 deferred 列表。SQLite 索引是可重建缓存，不是认证或准入凭据。
+
+## 2026-09-10 源输入窗口合同与 Machine Axis 绑定
+
+新增 `azpr-client-action-runtime` v1，包含 profileResolution、每个 form 的 inputWindows/temporalEvents/capabilities；代码索引保留嵌套 enum 的完整名称。输入规则、事件观察与伤害能力分开记录。草稿 `azpr-client-action-draft` 可使用 `startFrame` 或 `input` 描述源窗口输入关系。
+
+绑定结果输出既有 `AzPrMachineAxis` v1，没有修改其 schema 或 Workbench 保存 schema。规则适配器对源客户端版本负责，已绑定的动作仍需通过既有核心校验；工具在模拟后核对 resolvedControlSkillId/resolvedSubSkillIndex/startFrame。publicVariantIndex 由公开 actionKind 解析；`intent.semanticVariant` 只用于实际存在的语义选择器，不能拿普通 UI 变体索引代替。
+
+## 2026-09-11 批量回放诊断合同
+
+新增独立 `azpr-client-action-coverage` v1：rows 按 owner/form 记录 sourceReachability、绑定/前置/回放状态、issues、结算及 runnability；summary 区分核心调用记录与来源记录，`allSelectedRecordsReplayed` 仅指本次筛选范围。filters 保留 owner/form 范围；ownerSourceIssues 保留来源问题。合并报告每行的 casePath 指向原始证据，不依赖各分轮 case ID 全局唯一。
+
+各 case 保存实际使用的 draft/axis、初始状态、主控角色与槽位调整记录；完整 simulation 采用 gzip JSON 保存。原始失败和历史分轮不覆盖。该合同不进入 Workbench 项目持久化 schema。
+
+TC 输入 profile 增加 continuousCommands / continuousCommandEvidence，编译窗口增加 commandEvidence。ContinuousAttack 命令不再从 InterruptSkill 的 allow 标志推导；枚举编号仍按本次 code-index 读取，语义适用范围仍是当前 TC build。
+
+## 2026-09-13 草稿蓄力输入
+
+`azpr-client-action-draft.actions[]` 增加可选 physicalInput，支持 mode=hold、pressFrame、releaseFrame、executionFrame 和 sourceKind；绑定后进入既有 Machine Axis intent.physicalInput，无项目保存 schema 变更。executionFrame 必须等于动作实际安排帧；releaseFrame 是上一轮物理输入释放边界，不是复合蓄力此次松手时间。
+
+报告成功判定统一使用动作身份、执行数量、runnability 与合法性证明。多轮覆盖报告合并保留既有 casePath/sourceReport，并检查每个证据文件存在；递归统计分轮核心调用，避免把已合并报告误当有独立 cases 目录。
+
+## 2026-09-13 复合蓄力窗口与执行身份
+
+客户端输入产物增加 chargingWindows（源范围、执行目标、sourceOrder、source、ready），Charging 枚举按本次 code-index 读取。草稿增加可选 releaseInputFrame，相对蓄力入口起始帧；绑定器从已存在且与新源窗口一致的释放合同推导 semanticVariant，不接受任意 UI 变体索引。
+
+绑定 resolutions 新增 executionForm 和 chargingRelease；sourceForm 继续表示源入口，executionForm 是本次松手应执行的目标，不能互相覆盖。chargingRelease 记录实际选择窗口、语义 selector、释放帧及预计组合占用，模拟结果逐项复核。现有 Machine Axis 与 Workbench 项目保存 schema 不变。
+
+### 2026-09-13 效果编译与联携草稿
+
+独立效果中间层 schemaVersion=1：effects.nodes 按实际 CAB/pathId 标识，保存 class/kind、原字段、公式引用、参数双声明、生命周期/目标声明、引用边、来源与问题；form-effects.forms 保存源事件和效果闭包关联。闭包成员不意味着执行，runtimeReady=false；未知类型与冲突参数不自动映射旧机制。
+
+输入 profile 增加 bufferClock、bufferClockEvidence、continuousIgnoresInterruptBehavior；仅当前客户端证据覆盖的规则适配器使用。联携草稿仍使用已有两项 public-action，不扩展 Machine Axis 保存结构。新增专项场景显式携带现有 jointAttackRuntime、低韧性及击破条件。
+
+### 等级覆盖与源切人草稿
+
+新增独立parameter-overrides schemaVersion=1，entries键为elementId:skillId:level，值保留所有源行候选、1起始参数位置、问题和行路径。resolved-parameters.contexts记录确定上下文的values和逐位置provenance；ready只表示参数解析，runtimeReady仍为false。
+
+客户端草稿新增kind=switch条目（owner/targetOwner/startFrame），编译为已有Machine Axis switch intent，不改其保存schema。binding.resolutions中switch项保留预期children，核对核心trace.derivation、variants.selections、帧数和总执行数。自动覆盖场景对on-enter被测角色保留后台起始位置；显式初始状态继续保持原样。
+
+### 场景事件、派生招架与控制器补编译
+
+Machine Axis v1增量增加intent.kind=scenario-event和eventType=successful-parry，限定system持有、零时长。旧intent不增加空eventType字段，不改变旧输入规范化结构。工作台草稿及createEnemyEventAction支持明确零时长，旧事件默认时长保持；canonical事件payload保留eventType。工作台导入导出支持该事件，运行分类明确标注场景假设。
+
+binding新增wrapperExecution，入口sourceForm与实际executionForm分开记录，校验包装入口恢复帧、派生目标源时间线及实际占用。控制器补编译报告kind=azpr-client-control-supplement，带sourceCandidates/sourceSnapshot/controls；输入和效果编译器支持同源supplement，输入包带sourceSupplement。源SQLite以只读方式打开。
+
+输入profile增加interruptBehaviorEnum、members.castSkill及directCastExecution，枚举从本次code-index读取。仅无需动态输入重映射的直接施放窗口可参与调度。
+
+## 2026-09-15 国服客户端来源格式
+新增 binary-name manifest 分支，保留 binaryName/fileId 并使用同版本 BuildinCatalog 定位；sliceCrc32 验证所读数据与当前清单一致。LRGB支持5至8字节long。自动选择NewTableMmap/VString原始容器，但未解码内容保持partial。当前输出独立位于work/cb3-cn-0306，不改变项目保存schema或生产机制包。
+
+## 2160028原生MMap解码
+新增mmap_codec.py和mmap_tables.py、client-mmap-tables.py：AES密钥表解包、按物理位置XOR、VString引用、fixed-row LRGB导出。实际headerBytes=4120，原生offset保持明确基准；导出保留fields/rows/source，不修改项目保存schema或生产公式。
+
+## AzurConfig原生对象目录
+新增azur_objects.py，按source UObjectId(localId,pathId)、动态VType和absolute pointer索引；允许同对象在基类/派生类目录等值重复，拒绝冲突，检查packed buckets/数组/指针范围。源控制器导出保留轨道null引用与未展开字段，不改变项目保存schema或生产运行合同。
+
+## 原生行为字段读取
+新增NativeFields读取器，验证getter reader与类型一致，保留逐字段issues、enum原值、VString原ID和sourcePointer；循环和未知值型不猜值。行为occurrences与唯一对象分开保存，效果ID索引保留多来源候选。未改变项目保存schema或生产运行合同。
+
+## 内联getter与MyFloat读取
+NativeFields接受显式reader别名列表；MyFloat输出_serializedValue十进制字符串和fractionalBits16，保留int64精度。当前schema补充只覆盖真实原生offset分支，旧schema和输出保留，不修改项目持久化模型。
+
+## Vector3及曲线读取
+NativeFields新增显式Vector3 reader、32字节MyCurveKeyframe布局、last-curve-key-time派生读取。定点时间/数值仍使用原始64位字符串；schema仅记录当前原生证据，不改变项目保存或生产公式。
+
+## 显式缓存事件状态
+共享输入模块新增currentFrame/bufferUntilFrame/ready状态步进接口，OnEvent严格大于阈值消费、Update严格等于阈值消费。不修改保存schema，既有输入接口保持，当前CN实例路由尚待接入。
+
+## 输入实例状态
+新增instanceId/active/buffer状态及显式initialReady，end/reset停止该实例派发并保留原buffer用于审计。不修改项目保存schema，不推定native对象池ready清零。
+### 三测预输入更新阶段（2026-09-15）
+输入瞬时实例可显式携带consumeAttackPreInputOnUpdate；首次更新期间使用pendingUpdateFrame保留帧并等待真实路由事件，finish后移除。缺少显式标志不能启动新阶段接口；字段不进入项目保存schema。尚未安装CN生产合同。
+
+
+### 2026-09-15 技能文本错位修复
+当前原生table_data含独立语言目录，旧raw语言包不能与其配套使用。导出器已补齐完整目录及连续载荷校验，最新快照为work/cb3-cn-0306/tables-2160028-native-language，入口为owner-entries-2160028-native-language。506 CHS语言表与独立导出一致；11201技能等级行的描述引用全部解析，4435等级name标签引用明确缺失。1881配置表和287 owner动作绑定不变。Python73/73通过；详细影响见work/cb3-cn-0306/skill-language-impact/report.json。当前未安装CN生产包，不将文本修复等同完整模拟可用。
+
+
+### 2026-09-15 可复用技能文本编译
+scripts/client/skill_text.py已接入原生表导出，亦可通过scripts/client-skill-texts.py独立运行。最新快照skill-texts.json含11201等级记录，按精确技能ID匹配并保留空参数槽；显示参数不作为战斗公式。与此前修正文本全量一致，新增报告269主表缺行及101显示参数槽不足，未补猜测值。Python77/77通过。详见work/cb3-cn-0306/STATE.md末尾。
+
+
+### 2026-09-15 当前客户端描述格式化
+当前2160028重新提取的Lua确认描述按当前等级value替换，遇缺号停止收集，空值保留占位符。新增显式--preview-cn-0306适配；11201行的普通/详细描述共22344字段完整、58字段保留占位符，未宣称实际客户端UI已验证。Python80/80通过。来源及限制见work/cb3-cn-0306/STATE.md末尾。
+
+
+### 2026-09-16 普攻路由
+依据当前客户端新增共享普攻路由选择：前置检查通过后，连续攻击优先（EvadeBoostAttack槽207例外），再打断桥，最后直接施放。状态必须在前置通知回调后读取；尚未实现完整前置及生产CN合同连接。专项32/32、构建/引用审计通过。详见work/cb3-cn-0306/STATE.md。
+
+
+### 2026-09-16 养成装配来源接入
+新增scripts/client-cultivation.py同源培养目录及现有静态属性入口的显式CN分支。支持rank等级限制、grade/hero_break独立来源、灵子培养行、装备完整主属性组与套装件数选择。当前只完成来源/限制层，ready=false，未计算完整CN面板或执行套装效果，也未安装生产UI。用户已要求优先完成这一部分，下一步和缺口见work/cb3-cn-0306/STATE.md末尾。
+
+
+### 2026-09-16 角色与灵子数值组件
+现有静态属性入口加入当前客户端角色基础模板乘算和灵子等级+突破累计属性组件。121真实来源案例、4394值与独立Decimal计算一致；空数值属性明确保留缺失，不作0。当前仅staticComponents，尚未汇总最终面板、应用职业/装备/定弦/套装效果，ready仍false。来源与后续见work/cb3-cn-0306/STATE.md。
+
+
+### 2026-09-16 分组属性与装备主属性聚合
+复用现有aggregateStaticAttributes，按当前battle_info分组生成knownSourcePanel，加入完整装备主属性组。143装备最低/最高等级286案例、2002分组数值经独立Decimal核对；旧角色/灵子数值未变。该字段为已声明来源的部分面板，complete/appliedToCombat=false，不改变最终stats或项目保存schema。副词条、培养技能、职业条件及套装执行仍待接入。
+
+
+### 2026-09-16 三测三值和通用印记基础API
+现有运行时导出CN普通/超限进盾前伤害、独立BREAK_VALUE削韧、分支回能与共享计算；印记生成模块导出九属性持有和消耗效果定义。54专项回归通过，构建/引用审计通过。尚未完成生产时间轴切换、最终扣血/真实伤害和印记Buff调度，定义不是已经执行的效果。详见work/cb3-cn-0306/STATE.md末尾。
+
+
+### 2026-09-16 显式CN时间轴合同接入
+simulateScenario可接cnCombatContract，复用原三值适配器、状态累加器和Buff时间轴。已跑通无盾扣血/保底生命、独立削韧回能，以及持有印记Buff施加与移除。合同缺失或错误直接拒绝，不回退二测预估。当前只有显式编译合同入口；源动作自动编译、工作台默认CN包、有盾结算及印记周期/消耗附加事件仍待接入。cnCombatContract是模拟调用选项，不是新增项目保存字段。
+
+### 2026-09-16 CN合同派生扩展（非保存schema变更）
+
+- cnCombatContract新增scheduling=native-packets、initialShields、shieldPolicy=native-ordered、markConsumptions、markPeriodicWindows；packet保留实际源叶身份和triggerSourceIdentity，伤害带原生类型/元素/穿透覆写。
+- scenario内部派生cnScheduledPackets/cnReplaceScheduledPackets进入同一threeValueGenerationLayer，原三值运行时与状态累加器复用；result新增cnShieldSettlement.history/finalState，calculator output可携带calculationTrace。
+- 周期窗口必须绑定firstTickTimeMs/endTimeMs/includeEndTick及native sourceSequencePath，未知时序拒绝；不新增UI持久化字段，不默认安装CN包。
+- scripts/client-cn-contracts.py输出全员来源合同、共享复合身份对象图、公式与覆写；runtimeReady保持false，不能按源图可达性自行生成命中。
+
+### 2026-09-16 CN真实与原生timer输入（派生合同）
+markConsumptions.light新增realDamage独立上下文，编997+996；fire可提供timerUpdates[{timeMs,elapsedRawQ16,active,canTrigger}]，新实例Count=0，时钟倒退拒绝。无保存schema变更。real stage为before-hp-protection-integerization，持盾场景暂不支持。
+
+### 2026-09-16 CN消耗实例调度
+消耗Buff使用每次事件独立effectId，以目标+原生效果身份管理Cover/Coexist并生成显式remove命令；不按sourceActorId分割目标上的共存容量。generatedMarkKind识别可取消的火future packet。仅派生合同，无持久化schema变更。
+
+### 2026-09-16 来源公式与控制规则合同
+来源formulas.json新增compilation(AST/parameters/functions/runtimeSymbols/contextDependencies/syntaxReady/runtimeReady)和nativeProgram/nativeProgramReady，formula-source.json单列当前物理来源。control-rules.json包含当前配置百分比/时间窗与敌人diminishingReturns。全部为离线/派生数据，不改变保存schema、不自动安装默认生产包。
+
+### 2026-09-16 CN packet原生基础公式
+packet.damage新增可选nativeFormula(build/id/formula)、formulaParameters(已解析最终参数)、formulaContext(selfActorId/sourceActorId/sourceHeroGrade)。与baseDamage或attackRatioBasisPoints互斥；runtime trace新增native-base-formula含逐指令栈深度/值与诊断。非保存schema变更。
+
+### 2026-09-16 三测装备持久化字段
+actor.loadout.nativeEquipment可选数组[{id,level,quality,grade}]，与旧equipment槽字典及equipmentLevels分离，创建/规范化/JSON保存保留新字段，不按旧+9限制截断。CN显式合同新增nativeEquipment(catalog/baseAttributesByActor)及damage.attackSource=native-equipment-panel，禁止与显式attack重复输入，result.cnEquipmentPanels追溯。品阶技能或套装执行未完成时拒绝完整面板，旧工作台不静默应用。UI目录cn-equipment-catalog.json按需加载。
+
+### 2026-09-16 装備词条合级与套装静态属性
+nativeEquipment结果增加mergedSkillEntries、setActivations.attributes/dynamic与完整来源；普通词条合级封顶，特殊条目多来源mergeReady=false。compileCnEquipmentPanel接additionalSkillEntries并返回deltaByAttribute，CN合同支持additionalSkillEntriesByActor。基础属性输入须排除装备及共享词条，避免重复。无新增保存字段。离线schema-v6支持内联UObjectId，来源合同现v5、效果导出现v6。
+
+### 2026-09-16 CN装备事件合同
+contract.nativeEquipment.events增加显式原生事件输入（事件类型、来源actor/action、时钟/源序、命中与条件/目标上下文），可选effectCatalog默认为当前生成子集；result.cnEquipmentEvents为匹配journal。compileCnEquipmentPanel内部handledDynamicSetSkills由已注册事件编译器提供，非默认放行。共享effectTimeline的strict-source-sequence支持sourceIdentity.sourceSequencePath及显式remove顺序。无新增保存字段；UI目录语言名称改为按表查找。
+
+### 2026-09-16 CN装备冷却与叠层
+生成规则新增cooldownMs/initialLastTriggerSeconds/counterLimit/sourceFrequency/registrationTargetType、效果stackMode/maxStacks及modifier.scaleWithStacks。有冷却的nativeEquipment.events须battleTimeSeconds，Source2注册须elementSourceActorId；BeforeDamage/BeforeCriticalDamage须hitKey和前置源序。无新增项目保存字段，仍由显式CN合同消费。
+
+
+### 2026-09-16 CN动态品阶等级profile
+cn-equipment-event-effects增加gradeSkills（仅支持项）及gradeProfileCoverage；每项绑定skillEntryId/entryRowId/skillId/level/subSkillId/controlSource，完整待解析记录在work/cb3-cn-0306/equipment-grade-profile-audit.json。compileCnEquipmentPanel新增内部handledDynamicGradeSkills和gradeActivations，CN适配器把品阶与套装激活项一起送入同一事件编译器，按精确等级匹配，Buff来源带skillEntryId/skillLevel。无新增项目保存字段，原始equipment.complete仍反映纯属性解析尚有动态部分；事件执行证据见cnEquipmentEvents/effectTimeline。
+
+
+### 2026-09-16 品阶参数覆盖与初始化
+gradeSkills保留overrides及控制来源；新增initialEffects表示已验证的永久属性叶。nativeEquipment.events允许kind='skill-initialization'的语义初始化输入，必需skillEntryId、ownerActorId/sourceActionId、timeMs、sourceSequencePath且无eventType；每个已装备常驻profile需一次明确初始化，缺失/重复/错配拒绝。永久效果仅在模拟窗口内投影，sourceIdentity.nativeDurationMs=null，覆盖来源记录overrideRowIds。没有新增项目保存字段，也不自动推定原生技能加载时刻。
+
+
+### 2026-09-16 固定ATK百分比叠层
+gradeSkills规则新增固定formula3/Percent2/ATK1的stack模式，复用已有scaleWithStacks、maxStacks、cooldownMs和共享Buff生命周期，不增加保存字段。编译器拒绝当前未绑定的事件类型（例如受击4），防止仅属性形态可解析就误标完整支持。当前生成支持47个动态等级配置。
+
+
+### 2026-09-16 装备直接SP生成
+equipment rule新增clearOnExitBattle及条件elementSources；AfterGetElement10事件必需eventElement:{id,asset,localId}。direct-sp效果包含amount，不生成长期Buff。compileCnEquipmentEvents返回packets，适配器统一注册并加入生产调度/消费完整性检查，保留generatedEquipmentEvent及等级覆盖来源。复用既有能量计算和上限；项目保存schema无新增字段。
+
+
+### 2026-09-16 小数属性公式及raw会心输入
+modifier可含nativeFormula/formulaParameters/requiresRawPropertyBaseline，编译事件时复用当前公式VM，valueRaw存MyFloat转换后的原值，保留formulaTrace。CN damage包可选masteryCriticalChanceRaw，与masteryCriticalChance互斥；公式3+Extra231激活的超限命中必须使用raw基线，按Q16属性汇总/ratio10000读取。新增native-mastery-critical-property计算trace。项目保存schema不变。
+
+
+### 2026-09-16 原生受击记录绑定
+nativeEquipment可含receivedHits数组：hitKey、receiverActorId、attackerEnemyId、timeMs、sourceSequencePath、sourceIdentity及stage='after-receive-damage'。AfterReceiveDamage4事件必须以receivedHitKey引用同一承伤人同一时刻的记录，并在其源序之后；禁止重复消费或遗漏事件。该记录表示已结算的外部原生事件，不生成角色HP/盾轨道。Buff来源/journal保留受击记录键及来源。项目保存schema未变。
+
+
+### 2026-09-16 离线sourceBranches诊断
+离线equipment-grade-profile-audit的每个profile新增sourceBranches，含triggerKind/eventType/eventCounter/timerFrequency/intervalTimes/durationMs/firstFrame/conditions/effects/pendingCapabilities。条件可带原生公式、参数及entityOperands的负customInt参数引用解析。此字段不进入生产gradeSkills；无保存schema和运行时合同变更。
+
+
+### 2026-09-16 原生Block属性叶
+客户端combineType5编译为既有stackMode='block'；未新增保存字段或第二种时间轴。事件编译器active索引在新命令被阻挡时保留原实例来源/到期，与共享时间轴BLOCKED语义一致。离线分支诊断以combineAdmission='block-existing-instance'标明已核实准入组件，不代表所属技能全部就绪。
+
+
+### 2026-09-16 有限触发与定时条件
+规则增加triggerKind及deleteChildrenOnReset，counterLimit0归一为1。events新增kind='trigger-reset'（完成后的显式清理）与kind='timer-attempt'（实际定时尝试），两者以triggerSource复合身份绑定；timer-attempt另需从0连续attemptIndex，禁止混带数值eventType。条件可携带nativeFormula/formulaParameters/layerQueries，限定Self层数查询并通过共享Buff时间轴求值。生成诊断区分未实现能力与requiredNativeInputs；无项目保存schema改变。
+
+
+### 2026-09-16 CN动态shieldEvents
+CN合同可含shieldEvents数组，必须native-ordered：id、operation(grant/remove)、timeMs、sourceSequencePath、targetKind='enemy'、targetId；grant携combineMode='cover'和既有shield结构，remove携shieldId。共享shieldSettlement增加grant/remove并在history标operation；finalState保留实例身份及剩余量。严格同帧源序，尾部事件由assertComplete收口。当前不接受actor目标或自动计算护盾授予数值。无项目保存schema改变。
+
+
+### 2026-09-16 CN角色HP目标扩展
+CN合同新增actorHpBaselines和initialActorShields，shieldEvents可路由有基线的actor。packets新增incomingDamage，actorId/targetId为承伤者，attackerEnemyId为敌人，actionId要求独立annotation；与同包damage/weakness/energy互斥。运行时新增actorHpDamage→actorHpDelta→actorHp状态提案和hpTargetActorId，source ownership显式分开attackerEnemyId/targetEnemyId。场景内部cnActorHpBaselines不进入项目保存schema。结果增加runtimeStateSnapshots.actorHpByActor及cnActorShieldSettlement；旧默认profile仍使用原三轨，工作台可视化待接。
+
+
+### 2026-09-16 afterApply生息反应与原生盾排序
+当前grade profile可带actorHpReaction；actorHpDamage adapter在共享状态应用后的同步afterApply读取after.actorHp。incomingDamage包可带afterReceiveDamage：emitted；为true时带battleTimeSeconds/sourceSequencePath；条件需要时带externalElementLayers和shieldPropertyValues(122/123/124)，混盾时shieldOrder提供endTimeQ16/instanceId。反应输出盾事件与标记命令共享现有轨道，保留causedByHitKey。
+盾结构可带nativeOrder:{endTimeQ16字符串,elementId,instanceId}，用于动态授盾原生排序，不能代替实际endTimeMs过期字段。CN动态时间轴与投影共用对象，因果图纳入结算后生成命令；无项目保存schema改动。
+
+
+## 2026-09-16 装备来源分支父子关系
+
+离线equipment-grade-profile-audit的sourceBranches新增injectedByControl（无控制证据为null）、parentTriggerEdges（source/phase/effectOrdinal）、registrationTargetType、triggerParam1/2及combine/clear/exitBattle/deleteChildren字段。身份使用assetPath+localId；normal/zero/finish引用均保留，不将子监听器升级为常驻根。此为来源诊断，不改项目保存schema或生产效果合同，也不增加supported等级。
+
+
+## 2026-09-16 CN定时尝试时钟合同修正
+
+装备循环rule新增timerIntervalMs/ timerFirstFrame，来自triggerParam2/ timeExeFirstFrame；cooldownMs仍来自triggerInv。显式timer-attempt新增必填timerElapsedSeconds（原生元素duration），按Q16严格大于attemptIndex×周期判定，并检查单调性及范围；条件失败同样消耗尝试计数。不从动作起点推算，不改项目保存schema。旧缺时钟的输入现在报错。离线sourceBranches新增timerIntervalMs及native-element-elapsed-clock所需输入标记。
+
+
+## 2026-09-16 触发器Reset的执行器范围
+
+修正CN有限trigger-reset的子Buff删除范围：在匹配触发器来源后，还必须目标等于触发器自身执行器；其他角色/敌人上的效果保留自身生命周期。依据原生FreeElementByUniqueID(uniqueId,executorID)的定向实体分发。无合同字段或项目schema变化。
+
+
+## 2026-09-16 挫锋临时监听器合同
+
+CN装备rule增加temporaryListener及父级enemy-break-listener effect。父timer-attempt成功时读取listenerInstanceId/registeredEnemyIds；event27使用同一listenerInstanceId及weakBreakEvent(id,selfEnemyId,attackerActorId,sourceIdentity)，由持有者annotation锚定。窗口1100ms、严格源序、Cover换实例，记录listener-cover journal；减防仍为现有enemy battle-property命令并进入原有HP结算。effect sourceIdentity增加listenerInstanceId/weakBreakEvent。生成gradeSkills从74增至80；项目保存schema未变。
+
+
+## 2026-09-16 单角色三测来源包
+
+新增离线cn-hero-intake-bundle：hero、cultivation原行、skills/origins/levels精确文本联接、controls、issues、pending及summary；runtimeReady=false，executableActionCount=0，不把行为出现次数当动作数量。附objects.jsonl.gz按compound source保留原始对象。仅用于接入和审计，不改项目保存schema。
+
+
+## 2026-09-16 小玉来源包的形态/等级绑定
+
+离线control.rootOccurrences增加formIndices/trackGroupIndex/trackLabel/trackMuted；skill level增加damageBindings，含compound source、formulaParameters及精确overrideRows。没有生成自动命中帧，runtimeReady仍false。项目保存schema不变。
+
+
+## 2026-09-16 小玉向量补充来源
+
+离线hero bundle新增可选vectorSupplement(schema,addedFields)，对象仅补由RET有界getter验证的Vector3字段；旧字段冲突拒绝。无项目保存schema或运行时合同改变。
+
+
+## 2026-09-16 原生命中回能准入
+
+CN packet.energy可提供nativeRecovery(id,battleTimeSeconds,intervalMs,lockGetTimerSeconds)，限定mode=hit、与intervalAllowed互斥。id对应原生sourceParam/RecoverSPArgs.id，按actor接收者隔离；准入写时间先于回能锁检查。新增native-sp-admission trace。现有手工合同保留；没有项目保存schema改变。
+
+
+## 2026-09-16 三测能量精度策略
+
+CN selfEnergyChange注册/结果/状态proposal增加numericPrecision=exact，共享基线与累加器依此不做六位舍入；其他默认策略不变。calculateCnSp(hit)输出float32生成量，adapter在当前SP上加、夹限后Q16再产出实际delta，trace增加receiver-add-cap-q16。项目保存schema不变；最终状态可包含完整Q16小数。
+
+
+## 2026-09-16 CN碰撞候选准入
+
+CN合同增加可选nativeCollisions(instances,updates,candidates)，其中实例保存实际behavior来源，updates是已过滤的原生接触记录；经次数/间隔准入的包进入已有native-packets调度。结果cnCollisionAdmission为来源/准入日志，packet sourceIdentity增加collisionInstanceId/collisionUpdateId/collisionBehaviorSource。不是几何检测或保存schema变更。
+
+
+## 2026-09-16 碰撞行为窗口合同
+
+CN nativeCollisions实例新增必填occurrence/formIndex/startedAtFrame，update新增必填frameIndex；验证原生形态、行为来源及闭区间活动窗口，日志记录localFrame。旧无窗口的碰撞候选合同须补显式原生帧，不回退timeMs×60；保存schema不变。
+
+
+## 2026-09-16 CN恒定箱体查询
+
+nativeCollisions.update可提供geometry(pose.position/rotation/scale,targets sphere.center/radius/hitKeys)取代contacts，二者互斥。miss候选不触发次数/接触时钟；新增box-query/geometry-miss日志。仅恒定箱体/零附加角/单球目标子集；项目保存schema不变。
+
+
+## 2026-09-16 冻结曲线请求
+
+nativeCollisions实例可含freezeElements原生对象；通过的接触产生结果cnFreezeRequests，保留曲线/双方冻结及时间缩放标志，appliedToClock=false。新增区间内warpMode2 Q16曲线求值，不是完整冻结控制器，不改保存schema。
+
+
+## 2026-09-16 CN帧预算合同
+
+nativeCollisions实例可含actionClock(frameIndex,remainderSeconds)，update以nativeClock(deltaSeconds,entityScale)替代frameIndex。由原生Q16/float余量算法推帧；0步产出no-action-frame日志，大于1步暂拒绝，需中间姿态。新增action-frame-budget日志；无保存schema改变。
+
+
+## 2026-09-16 命中冻结反馈模式
+
+nativeCollisions增加freezeClock:{controlEffects:none}；updates允许freeze-tick/release实体事件，动作nativeClock要求globalScale及实体ignore flags，禁用手工entityScale。计数状态驱动实际action预算，freezeRequests含admissions并在此模式appliedToClock=true。明确原生phase输入，不改项目保存schema。
+
+
+## 2026-09-16 小玉伤害源语义补齐
+
+离线bundle的vectorSupplement更名fieldSupplement（现涵盖Vector3及bool/float/long）；每级damageBindings增加sourceFields/unresolvedSourceFields。schema v8保留v7输入并补类型已验证reader分支。源数据增强，不改项目保存schema，不增加可执行动作数。
+
+
+## 2026-09-16 CN动作属性窗口
+
+合同增加actionPropertyWindows(id/build/actorId/actionId/behavior/startMs/endMs/startPath/endPath/propertyState)，要求属性存在/只读状态在End前稳定；普通ChangeProperty编译共享apply/remove命令，force override未接。按真实结束顺序清理，保存schema不变。
+
+
+## 2026-09-16 CN连续输入桥接合同
+
+新增actionBridges及结果cnActionBridges。绑定原生behavior/occurrence/form/Start时间/initialReady与有序预输入事件；可声明successorActionId/skillId验证唯一真实请求。只复用现有输入实例算法，不自动生成完整后继技能，不改保存schema。
+
+
+## 2026-09-16 角色单位和碰撞体来源
+
+离线intake增加unitBinding(unit/collider/sources/pending)，按hero.unitId和unit.colliderId联接，保留原始colliderList；不是几何已解析/运行就绪，不改项目保存schema。
+
+
+## 2026-09-16 原生子技能等级解析
+
+离线skills新增levelResolution和effectiveDamageLevels，不生成伪造skill_level行。CN合同nativeSkillBindings提供current catalog及complete ownedByActor等级表，damage.useNativeSkillLevel自动绑定child ID对应有效等级参数，输出levelSourceSkillId/overrideRowIds；禁止与手填等级参数混用。保存schema不变。
+
+
+## 2026-09-16 小玉子弹来源图
+
+新增离线bullet-graph.json：种子行为→BulletConfig→条件/动作→元素来源与子元素闭包；每条保留runtimeReady=false。reader支持原生uint而非有符号替代，schema v9验证bulletId与资源身份。保存schema不变。
+
+
+## 2026-09-16 子弹等级来源合并
+
+离线controls增加projectileSources，damageLeaves/effectiveDamageLevels保留projectileOrigins（条件、delay、maxCount等）；source对象包纳入子弹注入元素。--bullet-graph显式启用且校验owner/build，runtimeReady仍false，保存schema未改。
+
+## 2026-09-16 小玉动作来源程序
+离线 hero intake 新增 actionProgramFile 指向 action-programs.json；按 controlId/formIndex 保存来源指令、注入双方复合引用、源字段和解析缺口。帧域为 authored-action-frame，runtimeReady=false。未修改用户项目保存 schema，也未将诊断全集加入前端首屏。
+
+## 2026-09-16 CN 层数注入运行输入
+当前 CN 合同新增 layerInjections：带复合来源的 LayerControl 事件、目标 Buff、原生公式、selfHeroGrade 与 randomSample。适配器产出共享 Buff 命令，模拟结果新增 cnLayerInjections 诊断日志。暂为内部编译输入，不改变用户项目保存结构；尚未自动展开完整动作。
+
+## 2026-09-16 动作层数绑定
+内部 CN 合同新增 actionLayerBindings（来源程序、对象、公式、执行回执、角色定弦和随机样本），自动降低到 layerInjections；模拟结果新增 cnUnhandledActionEffects 保留尚待处理的自身注入。未变更用户保存格式。
+
+## 2026-09-16 目标注入三值编译
+CN内部合同新增targetInjections（objects/formulas/events/contextsByActor），以nativeSkillBindings解等级，生成共享三值包。模拟结果新增cnUnhandledTargetEffects；未改用户项目保存结构。
+
+## 2026-09-16 动作程序运行编译
+内部合同actionProgramRuns接来源程序/已选指令/帧样本/实例上下文，自动汇入targetInjections和actionLayerBindings。模拟输出cnActionProgramRuns保存执行诊断与未处理行为；用户保存格式未改变。
+
+## 2026-09-16 动作运行时钟
+actionProgramRuns增加clock（initialFrame/remainderSeconds/ticks），与frames互斥；输出cnActionProgramRuns.clocks记录预算。缩放仍显式绑定，尚无自动冻结反馈；不改变用户保存结构。
+
+## 2026-09-16 动作时钟冻结反馈
+内部clock.freezeFeedback绑定源对象、实体flags和显式更新/释放顺序，生成cnActionProgramRuns.freezeRequests及含freezeTicks的clocks诊断。当前仅单run；用户保存结构未改。
+
+## 2026-09-16 计数元素清理
+内部合同counterDispels描述已准入SpecificElement/DispelExist/AllLayer事件；结果cnCounterDispels保留执行记录和未处理目标。不改变用户保存格式。
+
+## 2026-09-16 技能索引状态
+内部skillIndexEvents描述已准入/技能可用的SwitchSkillIndex添加；指定源全层清理可生成remove-source。结果cnSkillIndices保留源序日志；未变更用户保存结构。
+
+## 2026-09-17 子弹注入运行输入
+内部bulletRuns将已绑定条件/tick下的Action0汇入targetInjections；cnBulletRuns记录分支请求和未执行动作。尚不自动生成完整运动/碰撞轨迹；保存格式不变。
+
+## 2026-09-17 发射与出生绑定
+内部bulletBirths绑定spawns到当前bullet catalog及已提供出生记录；不允许覆盖源actor/action/skill，更新请求pending状态。不改变用户保存格式。
+
+## 2026-09-18 三测无头输入 envelope
+标准无头输入新增可选 cnCombatContract（内部运行合同，非Project保存字段）；编译身份增加cnCombat版本，trace增加可选cnCombat三值与cn*诊断投影。旧运行结构不变，详见work/cb3-cn-0306/HEADLESS_INPUT.md。
+
+## 2026-09-18 当前CN来源目录编译
+gameData支持kind=cn-headless-source、rulesetId、build、heroBundles；明确基线project通过compileCnProject编译。scenario增加rulesetId/build，三测输入阶段不读旧普攻规则。此入口并未改变Workbench保存格式，接口限制见work/cb3-cn-0306/HEADLESS_INPUT.md。
+
+## 2026-09-22 原生等级基础攻击
+CN无头actor支持staticScope=native-actor-base和零档cultivation，gameData提供nativeCultivationCatalog；编译actor保存cnStaticProperties来源，内部damage.attackSource=native-actor-base取确认ATK。非完整养成/属性面板，不改变Workbench保存格式。
+
+## 2026-09-22 自动动作程序时钟
+内部CN合同新增automaticActionPrograms={build,scenePolicy,stepMs,templates}，从compiled actions生成actionProgramRuns，二者不能混用。模板包含ownerKey/skillId/program/selectedOrdinals/recoveryIdsBySource及可选initialOwnClockByOrdinal/freezeFeedback/interruptAtEnd；不改变Workbench保存格式。
+
+## 2026-09-22 场景动作等级绑定
+内部nativeSkillBindings支持levelSource=scenario-actions，生成actionLevelsById；不得混手写等级map。当前限定事件技能与动作精确相同，父子技能继承保留原owned-skill-map路径。无Workbench保存格式变更。
+
+## 2026-09-22 程序属性窗口自动绑定
+内部automaticActionProperties.statesByActor使程序观测的Start/End生成既有actionPropertyWindows；禁止已生成窗口与手工窗口混用。程序未处理操作新增timeMs/sourceSequencePath/executionAllowed诊断，不改变Project保存格式。
+
+## 2026-09-22 程序连击桥输入
+内部automaticActionBridges={initialReady,inputs:[{actionId,ordinal,timeMs}]}绑定观测程序连续输入桥；不再手填事件帧阶段，不改变Project保存格式。结果仍cnActionBridges.requests/journal，尚不自动生成后续动作。
+
+## 2026-09-22 CN连击后续动作派生
+内部automaticActionBridges.successors声明sourceActionId/actionId/durationMs/skillLevel；编译器从实际桥请求取后续技能、form与起点，裁前驱后重新编译，原始project不变。scenario与trace新增cnBridgeDerivations用于因果追踪。Workbench保存格式未改变。
+
+## 2026-09-22 角色拥有技能级别绑定
+CN内部actor.nativeOwnedSkills={complete,levels}可经nativeSkillBindings.levelSource=actor-owned-skills进入原生父子级别解析；与合同ownedByActor不可混用。动作skillLevel仍对应实际控制源行。未改变Workbench保存格式。
+
+## 2026-09-22 多层连击展开
+automaticActionBridges.successors支持引用此前声明的后续动作，不要求数组按依赖排序；按前驱实际存在顺序解析并检测未知输入/循环依赖。字段不变，原project不改写。
+
+## 2026-09-22 子弹逻辑启用时序
+内部bulletBirths.births[]/bulletRuns[]可带activation={timeMs,sourceSequencePath}；早期tick输出awaiting-running-state，spawns补runningTimeMs。未提供activation保留原已就绪实例语义；无Workbench保存结构变更。
+
+## 2026-09-22 子弹寿命时钟
+内部birth/run.lifetimeClock.initialSeconds开启自动寿命，tick.lifetimeSteps/fixedDeltaSeconds声明有效固定更新数；禁止混lifeTimeSeconds。cnBulletRuns.lifetimeSamples记录前后值，Workbench保存结构不变。
+
+## 2026-09-22 子弹逻辑时钟
+内部birth/run.logicClock={initialSeconds,intervalSeconds}生成逐固定步逻辑准入与delta；需lifetimeClock与单步tick，不能混手填logicUpdateAllowed/deltaSeconds。cnBulletRuns新增logicSamples。Project保存格式未变更。
+
+## 2026-09-22 子弹固定步输入编译
+内部birth/run.fixedClock提供预算更新，生成逐固定步ticks；不能混手工ticks。fixedClockPlans是生成输入计划，真实执行看lifetimeSamples/logicSamples/movementSamples。Project保存格式不变。
+
+## 2026-09-22 动态球接触参考输入
+内部collision.geometry带当前碰撞关键帧；birth/run.contactGeometry指定参考策略、独立初始时间和静止目标。cnBulletRuns.geometrySamples记录采样，仍区别于PhysX/sweep，Project保存格式不变。
+
+## 2026-09-22 预加载参考子弹输入生成
+内部automaticBulletBirths={policy,stepMs,catalog,templates}生成出生/激活与固定预算输入；当前policy仅preloaded-stationary-reference，spawns.scenarioPolicy保留假设。与手工bulletBirths互斥。无Workbench保存格式变更。
+
+## 2026-09-22 子弹召唤动作
+导出branches.actions中type3新增summon源字段；cnBulletRuns.spawns记录嵌套发射请求及parentBulletInstanceId。当前仅单发零delay layout1/2非link配置，出生/pose pending保留。无Project保存变更。
+
+## 2026-09-22 风印记已准入获取绑定
+内部automaticWindMarks要求短于首个衰减、初始0及admissionById显式准入；从own receipt生成windGains，trace.cnWindMarkGains保留已接受/拒绝和层数。当前不是自动获取判定或完整衰减/消费系统。Project保存未变。
+
+## 2026-09-22 印记衰减更新输入
+automaticWindMarks新增policy=admitted-acquisition-with-decay-updates，updates提供id/timeMs/sourceSequencePath/deltaSeconds/admitted。与已准入获取源序合并，trace journal记录Q16计时和层数；获取限制与消费仍分开。无Project保存变更。
+
+## 2026-09-22 风印记持有量与消费联动
+已有markConsumptions的wind事件进入automaticWindMarks状态流，生成持有层数转移和消费journal；拒绝超持有量，消耗不刷新衰减计时。接口字段沿用，无Project保存格式变更。
+
+## 2026-09-22 源消费请求
+内部windConsumeRequests提供consumeElement及执行上下文，无count；wind状态生成resolvedConsumptions后复用mark事件编译。当前仅已核对101010210单风源，自动数量不代表触发自动化。Project保存格式不变。
+
+## 2026-09-22 程序消费回执绑定
+内部automaticWindConsumption.damageByActor提供超限上下文，将源101010210 own receipt转换为共享windConsumeRequests；时间/actor/action来自程序，不再手写。Q完整SP/动作尚未准入，Project保存未改变。
+
+## 2026-09-22 来源基础动作成本
+内部actionCosts.policy=source-base-sp-cost允许编译nativeSpCost，转换为当前三值负SP包，sourceKind区分计算策略。能量不足simulate失败而非返回跳过轴；普通spCost保持0以免旧路径重复扣除。Project保存未变。
+
+## 2026-09-22 小玉源攻击被动
+内部automaticActorProperties与actionLayerBindings的gradeByActor/formulas将207自身注入编译为属性Buff；trace.cnActorPropertyEffects保留公式结果/来源。当前仅207子集，Project保存格式未改变。
+
+## 2026-09-22 父Buff技能索引子生命周期
+内部automaticBuffSkillIndices从129回执派生SwitchSkillIndex应用/清理，trace.cnBuffSkillIndices含events/journal/unhandled；目前apply-partial，未处理其它子效果与自动动作形态路由。Project保存格式未变。
+
+## 2026-09-22 父Buff属性子效果
+cnBuffSkillIndices新增commands，现支持225超限强度动态百分比，关联父实例清理并进入既有属性时间轴。unhandled仍保留其它子效果。Project保存格式不变。
+
+## 2026-09-22 结缘培养条件属性
+父Buff子效果编译读取gradeByActor/formulas，对213条件求值后生成通用增伤；journal新增child-condition含求值证据。缺grade保留unhandled，配置grade却缺源公式拒绝。Project保存结构不变。
+
+## 2026-09-22 源索引形态路由
+automaticActionPrograms.formRouting=skill-index-state为已支持状态选择模板form；trace.cnActionProgramRuns.formSelections记录策略/来源。派生请求明确的targetSkillIndex优先。当前只支持按时序非重叠动作，无Project保存格式变更。
+
+## 2026-09-22 Q一次性全层清理
+Specific/DispelExist/AllLayer事件支持destroySelf1，journal记录disposedAfterSweep；仍分别处理counter/index/父Buff已支持子效果，未扩大为全部免疫实现。Project保存格式不变。
+
+## 2026-09-22 结缘六弦标签属性
+父Buff子属性支持224条件及propertyTags[307]，保留原native条件求值和标签匹配；不改变增伤池/Project结构。命中标签尚需显式上下文。
+
+## 2026-09-22 元素来源标签
+内部targetInjections.propertyTagSource=element-types及markPropertyTags源对象可自动绑定damage.propertyTags；sourceIdentity/计算trace标记解析来源。不可混手工标签，不按伤害mode补标签。Project保存格式未变。
+## 2026-09-22 CN结缘计时合同
+cnCombatContract可选bondTimers={policy:'explicit-native-updates',updatesByApplication:{[parentApplicationId]:[{timeMs,elapsedRawQ16,sourceSequencePath}]}}。父ID来自cnBuffSkillIndices.journal的apply-partial项；需automaticBuffSkillIndices及当前216/217源、gradeByActor和120001公式。elapsedRawQ16为相对该触发器初始化的实际原生Q16时长，非固定墙钟毫秒换算；每个实例timeMs严格递增，流可包含父关闭后的更新但不再触发。不接收调用方的canTrigger/active覆盖。低弦或未激活实例的流报错。cnBuffSkillIndices增加packets和timer-sp journal，仍保留未处理子效果；此为计算合同扩展，不变更项目保存schema。
+## 2026-09-22 自动结缘参考时钟
+cnCombatContract.bondTimers新增互斥模式{policy:'stationary-unscaled-reference',stepMs:20}，stepMs允许整数1..1000，禁止updatesByApplication混入。固定全局网格、首次应用后更新、同帧动作先于计时器、不缩放/冻结；每步Q16累加，适用于明确静止默认命中参考场景。cnBuffSkillIndices.journal新增timer-clock，packet源身份增加timingPolicy；不是项目保存schema改版，不宣称客户端实时帧复现。
+## 2026-09-22 CN免疫新元素窗口
+cnBuffSkillIndices输出增加immunityWindows：parentId/actorId/startMs/startSourceSequencePath/endMs/endSourceSequencePath/reason/targetAsset/targetLocalId/sourceAsset/sourceLocalId。仅由已验证当前208源生成，结束边界expiry无源序、dispel按显式源序。compileCnLayerInjections内部消费该窗口，拒绝新增115时journal.reason=immune-new-element，不创建counter apply命令，不移除已有层。无项目保存schema变更。
+## 2026-09-22 父Buff持久印记事件
+cnBuffSkillIndices新增commonMarkGains输出、内部persistentWindGains选项。automaticWindMarks开启时适配器启用，读取当前notDelElementDataList并校验750，ID为父应用ID:persistent-mark:索引，源序为父源序+[1,索引]。不合并重复引用；与own印记共用admissionById和共享状态。不是保存schema变更，亦不表示通用准入已经自动编译。
+## 2026-09-22 CN阈值触发绑定
+cnCombatContract.counterTriggers={listeners,events,objects,formulas,catalog}。listener含id/element/actorId/startMs/endMs/lastTriggerTimeSeconds/ownedSkillControls；event含id/listenerId/actorId/eventType/timeMs/battleTimeSeconds/sourceSequencePath。按时间源序调度共享层数查询，输出cnCounterTriggers={journal,requests,pendingExecutions}。pendingExecutions.executionPending=true仅为源程序解析，未执行且不产生额外伤害；同actor产生cast后若仍有触发事件报待执行错误，避免把缺少派生的时间轴当闭环。当前非项目保存schema变更。
+## 2026-09-22 触发索引清理合同
+counterTriggers.executeIndexDispel=true启用当前114注入执行，objects须含114及113、event须含属于该actor的actionId。成功后requests.executionStatus=applied-index-dispel，counterDispels记录single-cover-index，skillIndices包含源序清理。cast的pendingExecutions仍未执行，不代表动作展开完成。无保存schema变更。
+## 2026-09-22 阈值派生动作展开合同
+counterTriggers可选successors:[{eventId,actionId,durationMs,skillLevel}]，要求automaticActionPrograms与executeIndexDispel=true。编译后scenario.cnCounterDerivations记录actor/skill/form/time/sourceSequencePath；程序选择basis=counter-trigger。源请求重验证且程序执行后requests.executionStatus=expanded-action、actionId记录派生ID，不再列pending。原项目不变，不支持与桥successors混合展开；不允许截断后残留显式源事件。不是保存schema改版。
+## 2026-09-22 自动满层监听生命周期
+counterTriggers.listenerSource='action-own-receipts'从actionLayerBindings识别当前118的own回执，自动构造listeners，需ownedSkillControlsByActor、lastTriggerTimeSecondsByActor，不可混入listeners或event.listenerId。返回cnCounterTriggers.listeners包含源时窗/elementId/timingPolicy。events仍是明确的原生获取事件，窗口外有诊断不触发，重复/非法事件拒绝。此为运行合同扩展，无保存schema变更。
+## 2026-09-22 监听器冷却初始化
+counterTriggers.cooldownInitialization='native-reset'可与listenerSource='action-own-receipts'使用，将生成监听器LastTriggerTime初始化为原生OnReset的-1秒，不得同时指定lastTriggerTimeSecondsByActor。输出listeners保留cooldownInitialization；未选择时保留显式初值路径。此不等于自动还原所有获取事件或恢复中监听器状态，无保存schema变更。
+## 2026-09-22 自动监听获取事件
+counterTriggers.eventSource='listener-acquisition'配合listenerSource='action-own-receipts'自动生成118自身AfterGetElement事件，不可再填events。事件ID为监听应用ID:after-get，时钟来自源回执、源序为监听源序+[0]，acquiredElementId=101010118；cnCounterTriggers.events供追溯和successors定位。未覆盖其它元素获取/合并。项目保存schema不变。
+## 2026-09-22 层数参考随机输入
+actionLayerBindings.randomSource={policy:'seeded-reference',seed:12345}可替代randomSamples，seed为1..0xffffffff整数，禁止混用；按LayerControl绑定遍历顺序xorshift32并映射[0,10000)样本。layer journal增加randomSource诊断，显式样本标explicit-native-sample。此非客户端PRNG声明，不改变项目保存schema。
+## 2026-09-22 瞬时触发来源
+展开器内部cnInstantCounterSources与action.cnInstantCounterSource保留开场触发的零时长来源，仅CN派生编译使用，effective timeline/occupancy保持0占用。原项目正时长要求未改变；cnActionProgramRuns增加receipts用于验证来源frame0与后续截断。预编译counterPreviewEventId不是运行合同字段，最终运行仍全量源重验。无项目保存schema改版。
+## 2026-09-22 满层派生动作选择器
+counterTriggers.successors条目可用{sourceActionId,actionId,durationMs,skillLevel}替代eventId条目，sourceActionId/eventId必须二选一。请求trace/派生记录补sourceActionId；生成时仍记录实际eventId，最终来源重验未省略。持续时间和等级仍明确，不改项目保存schema。
+## 2026-09-22 来源注入选择
+automaticActionPrograms.templates可选selectionPolicy:'source-injections'，从program.instructions取inject-own/inject-window全部ordinal，与selectedOrdinals互斥；原手工模式仍可用。未选择其它native-behavior，不等于动作全部就绪。初始own时钟、recovery身份与目标/自身源绑定仍需明确。无项目保存schema变更。
+## 2026-09-22 E光消费合同
+cnCombatContract.automaticLightConsumption={contextsByActor:{actorId:{damage:overlimitContext,realDamage:realContext}}}自动绑定209回执，从markTransitions的源序光库存派生消费与库存变更；不可混手工light markConsumptions。输出cnLightConsumptions。光耗尽裁剪周期窗口，剩余正数需匹配周期分段；同帧周期/消费尚需原生phase split。periodic允许首tick晚于end产生合法空窗口。无项目保存schema改版。
+## 2026-09-22 动态光持有窗口
+markPeriodicWindows可使用countsFromState:true、ticks:[{timeMs,sourceSequencePath}]、endTimeMs，仍需初始transitionId/timeMs/count及伤害上下文。compileCnMarkEvents新增lightStateTransitions输入，生产自动包含E消费生成的变化，每tick取严格在其源位置之前的实时库存。0层不生成包；重复或与变化重合的tick位置拒绝。显式ticks不是自动计时相位声明，无保存schema改版。
+## 2026-09-22 自动光获取合同
+cnCombatContract.automaticLightMarks={policy:'admitted-acquisition-before-first-decay',initialLightCount:0,admissionById}启用Q221→950生成，需actionLayerBindings当前221/950源、gradeByActor及120001。获取ID为receiptId:light:ownIndex，条件诊断在cnLightConsumptions.conditions，journal记录gain与consume。禁止混手工光markTransitions，当前scenario<40000ms。markPeriodicWindows仍显式，未改项目保存schema。
+## 2026-09-22 光持有AfterDamage修订
+countsFromState窗口可提供additionalHitClock={source:当前950对象,initialIntervalSeconds,initialReady,steps}替代ticks。step为update(timeMs/sourceSequencePath/deltaSeconds)或after-damage(timeMs/sourceSequencePath/damageEventId/targetId)。初始状态明确，ready刷新不造成伤害；只有AfterDamage准入产出tick。固定光间隔窗口必须timingPolicy=fixed-interval-reference，domain.periodic现在描述after-damage/readinessRefreshMs/autonomousDamage=false。cnLightConsumptions.additionalHitSchedules为诊断输出，非保存schema改版。
+## 2026-09-22 自动光结算回调
+cnCombatContract.lightAfterDamage={policy:'positive-normal-hp-damage-reference',windowId,source:950对象,initialIntervalSeconds,initialReady,updates}。窗口须countsFromState:true/ticks:[]，native-packets且shieldPolicy:none；根据源ignoreDamageEvent=false的普通hit实际正扣血后触发，预排951候选回填准入倍率。trace cnLightConsumptions.settledHitSchedule，未准入候选delta0并标no-light-additional-hit。不支持窗口内新增/重建印记，须分窗；并非全客户端事件分支声明。无保存schema变更。
+## 2026-09-22 同实例光合并
+lightAfterDamage窗口允许库存正→更大正数，保留既有ready/interval/命中去重状态；原先笼统gain分窗限制改为仅0→正数recreated instance分窗。基于当前Combine只清0x258的源证据，不是放宽未知初始状态。无新保存字段。
+## 2026-09-22 光回调实例数组
+lightAfterDamage可为既有单对象或对象数组，各windowId独立steps/updateCursor/计时资格及去重状态。cnLightConsumptions.settledHitSchedulesByWindow输出所有实例；单实例继续保留settledHitSchedule。窗口同actor不得重叠或共边界，初始状态仍必填，不改变保存schema。
+## 2026-09-22 光实例源边界
+markPeriodicWindows可选endSourceSequencePath；lightAfterDamage在源位置严格位于start之后/end之前时归属实例。明确旧end<=新start时支持同毫秒窗口接替，无边界保留旧重叠拒绝。updates、库存变化、候选回调及显式tick按边界校验。不是保存schema变更。
+## 2026-09-22 自动光实例合同
+automaticLightAfterDamage={policy:'positive-normal-hp-damage-reference',actorId,source:950对象,damage:超限上下文,initialIntervalSeconds,initialReady,updates}从光transitions自动产生markPeriodicWindows及lightAfterDamage实例；禁止同时手填这两项。输出cnLightConsumptions.instances，ID基于开始transition，结束带源序。初始状态/更新增量仍明确，无保存schema变更。
+## 2026-09-22 自动光更新时钟
+automaticLightAfterDamage.clock={policy:'stationary-unscaled-reference',stepMs:20}与updates互斥；stepMs整数1..1000。每实例首网格更新使用从获得时刻起的部分delta，之后固定步长，float32累计由既有Stack回调调度完成。instances.clock记录源序假设、初始ready/interval；不是客户端精确帧同步声明，不改变保存schema。
+## 2026-09-22 光衰减输入
+automaticLightMarks.policy='admitted-acquisition-with-decay-updates'配decaySource:当前950和updates[{id,timeMs,sourceSequencePath,deltaSeconds,admitted}]支持长于40秒。初始空、无手工光snapshots；Q16累计、>=40减一清零，获取合并重置、部分消费保留。cnLightConsumptions.journal增加decay-update及elapsedSeconds，transitions包含decay:id。无保存schema变更。
+## 2026-09-22 光衰减参考clock
+automaticLightMarks在admitted-acquisition-with-decay-updates模式允许clock:{policy:'stationary-unscaled-reference',stepMs:20}替代updates，依然要求当前950 decaySource。按获取时点裁剪首delta，逐步float32→Q16，输出clock诊断。禁止其它policy或与updates混用。未修改项目保存schema。
+## 2026-09-22 Q来源闭包集成fixture
+fixtures/client-intake/cn-xiaoyu-q-injection-objects-2160028.json保存当前Q注入引用递归闭包41对象，供跨Q/E统一源绑定；新增完整时间窗口生产测试，无新运行合同/保存schema。Q后半段自身209消费需与E共享光库存，不可重复计入四弦起手光。
+## 2026-09-22 组级冻结反馈
+cnCombatContract.automaticActionPrograms.freezeFeedback提供整组模板共享配置，内容同原模板freezeFeedback；不得与任一模板级配置混用。编译器统一向tick填全局/局部增量并交由既有冻结反馈执行器消费，原模板路径兼容。无项目保存schema改版。
+## 2026-09-22 角色grade条件投影
+CN明确面板入口允许actor.cultivation={grade:0..6}；cnCombatContract.actorGradeSource='scenario-actors'将其投影到已接actionLayer与damage formulaContext，显式重复绑定冲突拒绝、原输入不改。静态完整属性编译scope约束不变，无新保存schema版本；已有cultivation字段的CN支持范围扩展。
+## 2026-09-22 定弦默认行为更新
+声明任意actor.cultivation.grade后默认启用scenario-actors绑定，队伍每actor需明确grade；actorGradeSource仍可显式写同策略但不再必填。目标注入/原生公式packet缺formulaContext时从owner补self/source及grade，不改原对象，冲突报错。无新保存字段或schema版本。
+## 2026-09-22 基础战斗属性来源
+packet.damage.masterySource:'native-actor-base'（仅overlimit）和packet.weakness.breakValueSource:'native-actor-base'分别绑定已编译基础组件229/230。要求actor.staticScope、有效catalog和明确已解属性，不可再手填对应值。targetInjections.contextsByActor可传相同字段进入统一packet解析。无新保存schema版本。
+## 2026-09-22 暴击属性来源
+damage.criticalStatsSource:'native-actor-base'绑定已确认7/8原始属性除10000，要求mode:normal与criticalRandom[0,1]，禁止手填critical/criticalChance/criticalDamage。当前基础培养范围不变，无保存schema版本变化。
+## 2026-09-22 CN catalog培养选项
+存在同版本nativeCultivationCatalog时，catalog.characters[].cultivation增加levels/rankLevelLimits[{rank,maximumLevel,sourceRowId}]/sourceTables及source-extracted/runtimeReady:false。未新增保存schema，不自动放开非零rank战斗面板；实际template_hero映射决定基础曲线行。
+## 2026-09-22 热更索引路径
+安装布局索引会读取Data/.res/<package>/ManifestFiles并默认选最新数字版本，records.packageDir/file记录匹配的实际payload位置，可指向BundleFiles或内置目录。physicalNameSource可为size-crc32-installed-roots。普通未知目录多清单保留歧义诊断，显式选择优先；不新增战斗门禁，不改变项目保存schema。
+## 2026-09-22 CN源快照描述
+gameData.sourceSnapshot={id,rulesetId,dataBuild,mechanicsBuild,packageBuilds,characterIds,evidence,scope}可将实际资源版本与已验证实现profile分开。mechanicsBuild必须等于既有gameData.build，raw_base/raw_streaming包版本与dataBuild一致；角色声明sourceSnapshotId须匹配。scenario.sourceSnapshot、角色/动作source.dataBuild/sourceSnapshotId、catalog和dataIdentity/cnCombat.identity新增来源字段。合同可显式sourceSnapshotId做一致性检查，不读取FS、不构造新哈希门禁；未声明不改变旧路径。
+## 2026-09-22 快照一致性补充
+带sourceSnapshotId的bundle缺gameData.sourceSnapshot现在明确报错；快照id为非空字符串、characterIds为唯一正整数、evidence为非空字符串引用。仍不做文件认证或哈希门禁，仅校验输入一致性；旧无来源标签路径不变。
+## 2026-09-23 CN CLI输入输出
+新增client:simulate --input <json> --out <json>，输入顶层gameData/project/cnCombatContract，输出canonical run JSON；不接受输入输出同路径。使用esbuild加载当前生产代码，未创建第二计算器。无项目保存schema变更。
+## 2026-09-23 CLI结果投影
+client:simulate输出改为schemaVersion1/kind:cn-headless-result-report，包含identity/actions/totals/appliedTotals/deltas/snapshots/effects/unhandled/pendingCounterCasts/inputPath/hash。totals是运行delta合计，appliedTotals反映实际裁剪后状态变化；输入合同文件另存不重复嵌入。仅CLI输出格式变化，不改核心或项目保存schema。
+## 2026-09-23 CLI诊断投影扩展
+cn-headless-result-report新增instructionCoverage（按动作/形态列选择数、总数、未选元信息），effects补layers/counterTriggers/counterDispels/equipment，unhandled补counterDispels/bullets。诊断按子系统保留，可能描述同一部分支持节点的不同缺口，不合并成伪完成度；不改变项目schema或计算逻辑。
+## 2026-09-23 源Buff生命周期合同
+automaticBuffLifecycles:true启用已验证510005/510008/510009/510010的Cover状态命令；cnSourceBuffLifecycles记录命令，原unhandled保留lifecycleApplied及未完成原因。CLI effects.sourceBuffs新增展示，不改变项目schema，不表示表现/observer events已经执行。
+## 2026-09-23 源Buff事件合同
+counterTriggers.eventSource新增supported-own-acquisitions，要求action-own-receipts与automaticBuffLifecycles，合并监听器自身及510xxx已执行Buff的AfterGet事件。cnSourceBuffAcquisitions/CLI effects.sourceBuffAcquisitions保留id/actor/action/time/source序/elementId；其它observer未恢复，无保存schema变更。
+## 2026-09-23 跳过输入诊断
+cnSkippedSourceInputs及CLI skippedSourceInputs包含runs/ownReceipts/targetEvents数组，记录id/actionId/sourceIndex/reason。对应明确跳过动作的输入不进入执行器；不改变保存schema或其它手工birth输入语义。
+## 2026-09-23 工作台文件接收CN报告
+workbenchProjectFileReceiver新增cn-report结果类型与onCnReport回调。parseCnHeadlessReport验证紧凑报告最小结构，当前仅单角色；Workbench按独立报告引用打开查看对话框，不写project/localStorage。不改报告/项目schema；多角色原生编辑和重算仍待接入。
+## 2026-09-23 报告effects格式与观察
+CN报告导入检查effects为事件数组字典及有效非负timeMs；查看器根据snapshot.timeMs关联已导出effects，显示真实before/after差值（展示计算，不是战斗重算）。报告替换重置游标，无schema版本变更。
+## 2026-09-23 工作台CN输入接收与worker
+workbenchProjectFileReceiver新增cn-input/onCnInput，识别gameData/project/cnCombatContract单角色envelope；后续结构/来源/机制由canonical核心验证。worker返回共享cn-headless-result-report，错误不伪装结果。CLI投影模块改为src共享模块的re-export；无需项目schema升级，既有项目存储未改。
+## 2026-09-23 文件接收并发控制
+processWorkbenchProjectFile新增可选isCurrent回调，异步读取后失效则不派发、不覆盖状态；Workbench维护导入序号，与worker计算序号分别控制。未改输入/项目schema。
+
+## 2026-09-23 显式协议属性合同
+CN actor.staticScope新增protocol-attributes，actor.protocolAttributes={kind:cn-fight-attribute-modules,source,modules:[{moduleType,subModules:[{id,attributes:[{attrId,attrVal}],skills:[{skillId,skillLv}]}]}]}。定义及技能行来自匹配的nativeCultivationCatalog；编译结果actor.cnProtocolAttributes包含分桶/journal，只有ATK含已核实effectiveValue。damage.attackSource同值选择该ATK。紧凑报告新增protocolAttributes数组，保留actorId及装配结果。新增字段属于CN输入与投影，不将legacy项目编辑器宣告为支持该配置。
+
+## 2026-09-23 协议属性消费扩展
+cnProtocolAttributes.attributes中的1/229/230提供effectiveValue，使用分别转换后的Q16桶做定点乘加、下限0。damage.masterySource与weakness.breakValueSource新增protocol-attributes，要求匹配actor.staticScope且不能混手工值；暴击来源保持原有范围。报告结构不变。
+
+## 2026-09-23 协议暴击字段
+cnProtocolAttributes.attributes的7.effectiveValue为原始暴击点数，8.effectiveValue为原生Q16比例倍率。damage.criticalStatsSource支持protocol-attributes，要求normal、criticalRandom在0..1且不混手工critical/criticalChance/criticalDamage。输出仍沿用现有紧凑报告字段，无项目保存schema变更。
+
+## 2026-09-23 子弹后代合同
+automaticBulletBirths.descendants={maxDepth,maxInstances}启用后代闭包，复用catalog/templates及preloaded-stationary-reference。子弹spawns已绑定项更新birthTimePending/poseBindingPending/instanceId等，子事件追加至同一cnBulletRuns。非15碰撞条件使用contactGeometry.target.entityTypeMask明确目标类别。超限或缺模板拒绝整次计算，不返回截断成功。无legacy项目schema变更。
+
+## 2026-09-23 默认接触模板与发射报告
+automaticBulletBirths.templates[].contactPolicy=source-condition-reference使用显式conditions生成固定更新，不生成pose/motion/contactGeometry，不将姿态标为已绑定。适用于已声明接触条件的参考场景。cn-headless-result-report新增bulletSpawns，保留根/后代请求、父instance、actor/action/skill、时刻、源序、出生和姿态待绑定标志；不复制shooter完整配置。
+
+## 2026-09-23 A4来源覆盖扩展
+既有buffLifecycles支持源510003，继续验证孤立Cover结构并保留表现/observer未完成项。build-a4-input.mjs增加formIndex参数并生成普通/增强两个形态、两个父普攻等级的CN envelope；仍使用既有合同，无schema变更。增强形态保留未选独立技能及显式形态选择范围。
+
+## 2026-09-23 独立技能请求投影
+V2 journal新增kind=independent-skill-request，保存id/actorId/actionId/skillId/formIndex/independentSkillGroup/startFrame/timeMs/sourceKey/sourceSequencePath/instancePending/sourceScope。紧凑报告新增independentSkillRequests，存在pending时scope提示独立尾段未验收；原unhandled保留实体初始化缺口。不是已执行的独立技能伤害。
+
+## 2026-09-23 独立请求成员
+independentSkillRequests新增independentInstructionOrdinals，按同来源program中independentUse=true且independentSkillGroup匹配筛选，不受主动作selectedOrdinals掩盖。仅描述应归属独立实例的成员，instancePending继续为true。
+
+## 2026-09-23 独立实例参考合同
+independentPrograms={policy:preloaded-static-panel-reference,stepMs}启用单动作固定面板子run。内部clock.initialFramePolicy=independent-source-frame可从非零帧启动，不能跳过所选指令起点；普通动作仍默认0。独立请求完成参考执行后增加instanceId/executionPolicy/creationPanel/scope且instancePending=false；target packet.sourceIdentity保留independentInstanceId，伤害归actor。未改legacy保存schema。
+
+## 2026-09-23 独立实例lifecycle投影
+independentSkillRequests.lifecycle记录观察时刻、实际finalFrame、最后选中endFrame、完成布尔/时间及entityDestructionPending。该完成只针对已选source程序，提前截断时完成时间为null；未输出伪造entityDestroyed。scope同步提示实体销毁缺口。
+
+## 2026-09-23 独立停止帧合同
+独立参考要求catalog.controls[].players[formIndex].frameCountDict中的key0来源帧数。内部clock.stopAfterFrame仅允许independent-source-frame模式，停止后不再推进。lifecycle新增配置/实际总帧数、停止帧与是否达到/首次达到时间；entityDestructionPending继续单独保留。
+
+## 2026-09-27 可视化优先规划：无数据结构实现变更
+本次仅制定产品路线、能力差距和编辑/合法性/计算状态边界；没有修改 `src/`、`scripts/`、`schemas/`、任何项目文件/草稿/导入导出格式、CN envelope、runtime trace、报告 projection 或迁移代码，**没有新增或升级 schemaVersion**。现行 Workbench 草稿实际为 `src/domain/workbenchDraftStorage.js` 中 v17；三测 `cn-headless-source` 仍须外部提供完整 envelope，现阶段不能把它当作可由当前页面自动构造的新保存格式。后续若引入原生页面选择或三态状态的持久字段，应另行设计版本、兼容迁移、各载体回放和测试；纯 UI 派生提示不得误写为项目 schema 变更。
+
+## 2026-09-27 P0-A 草稿 v18 规划模式接线（实施中，待独立验收）
+草稿 key 升至 `promilia-axis-tool:workbench-draft:v18`；读取顺序先 v18 再 v17..v1，未来 >18 拒绝。每个 `scenarioWorkspace.scenarios[].draft` 与活动草稿新增 `cnPlanning={mode:'legacy-preview'|'cn-current-source-planning',source?}`，source 是结构化 sourceSnapshotId/rulesetId/dataBuild/mechanicsBuild/packageBuilds{raw_base_package,raw_streaming_package,raw_nostreaming_package,default_package}/fixturePath。旧 v17 缺字段归一化成 legacy-preview，不做二次 SP 单位迁移（SP 迁移仅 <17）。规划动作仍复用 actionDrafts 既有 skillId/actorCharacterId/startMs/timingSourceIdentity/timingStatus/needsTimingData/sourceEvidenceStatus，规划长度仅编辑宽度而非占轴事实。编辑可用、合法性未验证、数值未计算是 UI 派生状态，未作为持久枚举。
+五载体：localStorage、项目 JSON、分享 URL(base64url JSON)、PNG 的 PromiliaAxisToolData(分享码)、预设的完整项目快照均以统一 draft snapshot 为源；新 v18 预设 sourceProjectSchemaVersion 须为18，旧 v17 项目仍可导入/迁移但旧预设“可直接加载”兼容标识需单独复核；新 v18 在旧 v17 reader 中超过上限并拒绝。来源损坏时项目 JSON 解析拒绝而非降为二测，已持久 v18 来源不匹配时 UI 分项诊断不回落。此段属于实现记录而非五载体验收结论；执行证据见 work/visual-p0a/。
+
+## 2026-10-04 多轨规划、版本目录与参考计算
+
+- 保持草稿/项目schema v18，无新增顶层必填字段。当前CN目录使用2302423轻量投影，历史2243147目录独立保留，resolveCnPlanningSource按sourceSnapshotId及各包/机制标识解析，不静默迁移旧稿；未知或混合来源仍拒绝。
+- 规划分支沿用teamSlots/selection/actionDrafts，但使用专门正规化保留空角色槽、当前来源技能ID/owner/时点/来源身份，避免legacy seed补默认角色或换技能。现有history/方案工作区、草稿、JSON、URL、PNG及预设均消费同一快照；未新增并行存储。动作跨owner移动不改写语义。
+- 既有可扩展projectTransport内新增可选cnPlanningReferenceBaseline：attack/targetDefense/maxHp/skillLevel，缺字段回填明确参考默认值，null/非法值保持计算缺口；与整个项目、历史和五载体一起恢复。参考培养参数只用于已支持小玉E场景，不等于培养装配系统完成。
+- cnPlanningCalculation将该支持子集投影为CN envelope：保留action ID/整数毫秒开始时点，使用模板参考执行窗口，与编辑占位分别记录。报告可选planningAdapter含actionId/sourceIdentity/editingDurationMs/referenceExecutionWindowMs/scope，来自sourceProject.metadata，不改变战斗合同或整角accepted标记；legacy/CN导入报告无该字段仍兼容。
+- PNG新增规划渲染分支，沿用既有PromiliaAxisToolData元数据，不创建新图像文件格式。未知数值不画伪零曲线，完整横轴通过扩展真实布局宽度导出。新JSON模板按需外置资源，未扩大首屏目录或重建旧资格签名。
+- 2026-10-04：独立技能生命周期补充（不改变草稿v18或报告schemaVersion1）。`independentSkillRequests[].lifecycle`新增`lifecycleSource`、`playerStopApplied`、`playerStoppedAtMs`、`playerStateAfterStop`、`stopRequest`、`entityRemovalEligible`、`entityRemoval`；来源合同为`cnIndependentLifecycleSource.json`，由同一编译器消费。`finalFrame`保留参考时钟终点269，`playerStateAfterStop.frameIndex`为原生Stop后复位0，两者语义不同。世界更新/移除未建模时`requestObserved=false`、`entityDestructionPending=true`不提升；未知时点为null而非0。报告导入器对可选实例数组和生命周期时间范围校验。历史证据读入的verifiedElementFormula/verifiedLocalization/verifiedSources是实际归档位置投影，不更新原始reviewed记录或验收签名。
+
+## 2026-10-16 页面多E输入映射
+当前规划目录calculationSupport补cooldownMs=16000（源skill_level）及referenceExecutionWindowMs=4800（明确参考策略），适配器与实际模板字段逐次核对。planningAdapter.actions保留各动作ID/来源/编辑宽度/参考窗口，cooldownMs记录来源冷却；输入动作按时间排序但不改原草稿，状态不重置。仍使用既有v18保存字段，无新保存schema。
+
+## 2026-10-16 Q/E页面合同映射
+参考面板新增initialEnergy（历史保存缺省0），仍沿用v18的projectTransport.cnPlanningReferenceBaseline。calculationSupport.skillProfiles按技能给出来源cooldown/spCost与明确参考窗口，适配器逐行核对模板。含Q时按需加载cnPlanningSupportedQE.json，Q印记准入键依编辑actionId重建，actor上下文分别重映射；planningAdapter.actions增加skillId/cooldownMs。不伪造真实占轴，不改既有项目schema。
+
+## 2026-10-16 页面普通连段映射
+calculationSupport.normalChain记录已接输入数与明确参考窗口。页面重复10101001语义输入通过automaticActionBridges.inputs/successors生成后续内部技能，project仅保留根动作，原编辑ID供派生动作沿用。actor.nativeOwnedSkills保存父普攻等级，内部子技能行不伪造高等级。新增cnPlanningSupportedNormal.json按现有外置JSON策略按需加载，保存schema仍v18。
+
+## 2026-10-16 普攻子弹来源扩展
+normalChain.maxInputs增至4，模板包含A1..A4当前技能行及真实程序/子弹/元素。automaticBulletBirths使用既有显式静态参考，A3恢复ID7003，A4派生沿原生source顺序。未改v18保存schema；页面第五段不进入计算，仍显示缺口。
+
+## 2026-10-16 MyVector3来源字段
+NativeFields对MyVector3输出x/y/z各轴{_serializedValue:string,fractionalBits:16}，使用独立reader身份检查，避免24字节类型错读或大整数精度丢失。schema新增hidden-return-myvector3-ret-bounded来源补充及retBoundedFixedVectorSupplements；既有JSON项目schema不变，旧fixture不静默重写。
+
+## 2026-10-16 独立自身注入归属
+独立子run receipts增加injectionTargetActorId、injectionOwnerRouting=native-owner-or-self、ownElementCount，保持actorId为拥有者，independentInstanceId为执行实体。层绑定校验目标与owner一致。effects.independentOwnInjections只输出有实际ownElements的回执，保留源序和帧，不将阶段回执视为最终印记准入。无项目保存schema变更。
+
+## 2026-10-16 风库存作用域
+compileCnWindMarkGains结果与journal新增storageScope=team；binding可选storageScope只允许team，gain需关联实际actor/action。紧凑报告事件保留storageScope，既有计数/准入布尔语义不变。独立回执injectionTargetActorId仅为第一跳owner，与最终共享库存不是同一层。
+
+## 2026-10-16 终段独立策略
+independentPrograms.policy新增preloaded-terminal-tail-reference，保持原preloaded-static-panel-reference单动作语义。新模式校验单拥有者、不重叠主动作、最后动作单实例和创建前冻结释放；request.scope标记sequential-actions-terminal-independent-reference。不改项目保存schema，不自动赋予风印记准入。
+# 2026-10-16 特殊重击风消费请求
+
+规划计算新增normalHeavyChain（五次语义普攻后一次语义重击），复用共享世界与创建属性快照，新增按需cnPlanningSupportedNormalHeavy.json。编辑草稿保持10101001/10101010，内部派生不回写保存数据；20ms参考网格和40秒范围显式校验。保存schema不变。
+
+共享策略增加attributeSnapshotPolicy=creation-actor-battle-properties；独立请求记录attributeSnapshot/creationPanelMeaning，trace与报告增加cnIndependentAttributeSnapshots及effects.independentAttributeSnapshots。独立伤害/削韧读取创建时修饰，回能保留接收者当前路径，敌方属性仍按命中时刻。保存schema不变。
+
+independentPrograms新增preloaded-shared-world-reference策略（stepMs/maxInstances/entityOrder必需），内部共用独立来源/停止准备。完整trace增加worldClock，紧凑报告增加independentWorldClock摘要及参考边界说明。后继窗口观察只执行已确定前缀，最终重叠校验不变；项目保存schema未改。
+
+内部API新增createCnSharedFreezeWorld与会话advance的worldPhase参数，世界阶段具有实例/时刻一致性校验与单次冻结推进记录。现有批量输出与保存schema不变，尚未启用公开并行策略。
+
+内部执行API新增createCnFeedbackProgramSession的advance/drain/snapshot/finish；原批量输出合同保持一致。会话记录实际推进时点，拒绝重复时钟位置；这不是并行调度或项目保存schema变更。
+
+normalChain.maxInputs提升至5，普通模板包含A5独立来源。五输入时绑定实际A5编辑ID的一次风准入、终段独立策略和6500ms尾段观察；少于五输入移除这些绑定。草稿仍保存语义普攻，不写入内部段ID，保存schema不变。
+
+动作生命周期修正V2/EventBridge的PostFrameUpdate结束顺序：非零长度窗口末帧先End，不再Update；零长度保留原生显式一次更新。结束回执增加beforePostUpdate；打断窗口投影增加observedUpdateFrames。A5假第二回执及其手工拒绝配置失效，项目保存schema不变。
+
+页面heavyChain扩展至Q前置，新增按需cnPlanningSupportedQHeavy.json；bindHeavyInterrupt共用E/Q编辑ID与状态映射。打断请求新增inputObservationCount/inputDispatch，允许同来源同形态同刻多更新但只派发一次。规划保存schema不变。
+
+页面计算新增heavyChain识别和cnPlanningSupportedEHeavy按需来源模板，将既有10101010编辑输入派生为42，保持草稿语义ID不变。弹体模板新增stationary-assumed-contact-reference及entityTypeMask，只假设接触，强制保留repeatTime/repeatCount准入。规划保存schema不变；旧固定条件造成的重击过量命中结果无效。
+
+automaticActionBridges增加cooldownSources（build/dataBuild/skillRows/logicRows/levelRows）。打断请求新增cooldownResolution，来源验证为no-op才关闭cooldownResetPending；不修改现有E冷却窗口。其余动态CD仍待绑定，无项目保存schema变更。
+
+automaticActionBridges.inputs支持skillEventType=3/inputType=2的固定CastSkill重击打断请求，分开于ContinuousAttack=0。请求携带requestKind/stopNormalAttack/lockSkillCast/cooldownResetPending，并复用后继展开。报告增加interruptRequests及unhandled.interruptCooldownResets；实际后继存在时窗口标注successorActionId。保存schema不变。
+
+cnActionProgramRuns与紧凑报告新增interruptWindows，保留实际Start/Update/End时间及来源许可。successorExecutionPending固定true，表示仅窗口投影而非已执行派生；原未处理诊断不删除。工作台复盘可查看，项目保存schema不变。
+
+修复simulateScenario投影遗漏：cnBulletRuns现在保留此前已生成的ownEvents/colliderChanges，使生产完整运行报告可追踪这些事件。没有新项目保存字段。
+
+弹体来源branches动作9增加colliderModification；运行结果增加colliderChanges（timeMs/sourceSequencePath/enabled/geometryReplaced/actionIndex）。当前绑定关闭碰撞且不替换几何的来源分支，其余修改拒绝。项目保存schema不变。
+
+refundObserver新增clock={policy:stationary-unscaled-reference,stepMs,phaseOrder:after-source-events}与controllingActorPolicy=single-actor-reference。前者自动生成世界阶段参考事件，后者仅允许单角色且不得混手写映射。结果/紧凑报告保留refundClock及场景假设说明，项目保存schema不变。
+
+计算合同增加automaticBulletOwnInjections（admissionById、可选catalog），自身绑定增加bulletOwnEvents/bulletCatalog/bulletOwnAdmissionById，输出refundListenerApplications进入同一风观察器生命周期。来源branch/action和元素顺序必须匹配；成功绑定事件状态为bound-to-own-effect-handlers，不代表其所有表现子效果均已完成。项目保存schema不变。
+
+弹体结果新增ownEvents数组，独立于对敌events；包含ownElements、bulletInstanceId、bulletId、branchIndex/actionIndex及原生来源顺序。暂保留own-element-binding-pending及对应unhandled，避免误作完成结算。仅运行时输出，无项目保存schema变更。
+
+refundObserver.lifecycleEvents增加listener-update与listener-late-update：前者携带actorId/admitted/deltaSeconds/timeScale，按float32累计并标记pendingRemoval；后者执行注销。运行时journal增加listener-updated/listener-expired，不改变项目保存schema。实际世界更新流仍由上层提供。
+
+refundObserverJournal新增listener-covered记录，含replacementId/discardedEffectCount。同一角色的219再次应用按Cover替换并重置effectCount；非CopyTo继承。仅运行时追踪字段，无项目保存schema变更。
+
+refundObserver增加injectionPolicy=native-synchronous-execute及admissionByTriggerId，可生成同一时刻的子来源路径注入回执，与手写injectionReceipts互斥。不自动推断准入，也不修改工作台保存schema。
+
+refundObserver新增stackSource及injectionReceipts（id/triggerId/timeMs/sourceSequencePath/admitted）。触发状态可从pending-element-injection变为injected或injection-rejected，记录injectionReceiptId/injectionTimeMs；成功入账进入统一风transitions/journal。报告unhandled只保留待注入项，项目保存schema不变。
+
+automaticWindMarks.refundObserver新增运行时观察输入：lifecycleEvents（listener-apply/listener-remove）和controllingActorByConsumptionId；风状态输出refundTriggers及refundObserverJournal。触发只表示待元素注入，报告同时列入effects.windRefundTriggers和unhandled.windRefundInjections，不转换为已获层。这不是项目保存schema变更。
+
+导出链新增retBoundedIdentitySupplements及hidden-return-uobject-id-ret-bounded来源模式，自动识别UObjectId结构返回字段。只改变字段解析覆盖与来源审计，不改变项目保存schema或既有运行时准入结论。
+
+运行时 windConsumeRequests 对来源101010218/101010220增加 grade、formulas，结果附 gradeCondition 原生公式求值记录。101010210保持原单枚语义；共享库存仍统一扣减。此变更为计算合同，不改工作台保存schema。当前不包含219累计监听或自动返还，不代表完整六弦支持。
+
+## 2026-10-16 增强普攻规划适配
+新增按需计算模板cnPlanningSupportedQNormal.json与适配标志enhancedNormalChain。工作台继续保存Q及语义普攻输入，不保存内部增强段作为用户动作；计算时按结缘、来源续接窗口与创建属性快照生成A1→A4→A5。未改变项目保存schema。共享独立策略仅在creation-actor-battle-properties启用时允许automaticBuffSkillIndices；装备与staticScope限制保留。
+
+增强三段接重击新增enhancedNormalHeavyChain适配标志及按需模板cnPlanningSupportedQNormalHeavy.json；它属于enhancedNormalChain的带重击分支。保存仍使用语义10101010，内部42形态1由来源窗口派生，弹体准入ID随编辑动作ID重绑定。不改变项目保存schema。
+
+## 2026-10-16 轨道组条件来源解码
+NativeFields支持经12字节布局验证的ConfigArray<Vector3Int>，输出{x,y,z}有符号整数；角色fieldSupplement可补conditions并清除对应未解析issue。新增导出保留TrackGroupSelect条件三元组，尚不代表轨道选择进入执行。现用页面模板和保存schema未变。
+
+运行器现接受trackGroupSelection.formulas/resolveProperty，输出track-group-selection日志及原生公式求值trace；生命周期snapshot新增forbiddenGroupMask。该接口尚待动作编译器自动绑定实时元素查询，不能保存函数到项目JSON；项目保存schema未变。
+
+编译模板新增trackGroupSelection='prior-bond-lifecycle'显式策略，仅绑定增强42的101010129总层数查询。Buff编译输出elementWindows供选择时点查询，含actorId、elementId、layerCount、startMs/endMs及来源顺序；同刻变更暂拒绝。运行器解析函数由编译生成，不序列化到项目。主页面模板尚未启用该续接。
+
+cnPlanningSupportedQNormalHeavy模板现已启用轨道查询，enhancedNormalHeavyChain扩展到5..8条编辑动作（重击后0..3次语义普攻）。沿用原保存schema与语义动作ID，后续动作由来源桥派生；普通分支尚不作为当前页面支持范围。
+
+automaticActionBridges.inputs新增routing='active-continuous-bridge'（不得同时指定ordinal），由编译时观察到的唯一连续桥决定内部技能及形态。QNormalHeavy模板补入普通A3/A4/A5及其弹体/获风来源，现支持普通与增强自动分支；编辑保存schema不变。
+
+重击语义输入新增routing='active-cast-skill'，仍须skillEventType=3/inputType=2且不得指定ordinal；只选实际活动、允许重击的CastSkill窗口。含Q混合链可重复使用，普通/增强重击自身注入准入映射到各编辑ID。来源时长/窗口、独立实例上限等仍由核心验证，保存schema不变。
+
+普通重击新增隔离来源构建build-ordinary-heavy-input.mjs，包含101010010两枚弹体的own资源注入及三个10101010形态。未改变生产模板/保存schema；该构建需实际观察own事件后绑定准入并选择实际触发请求，不能作为已验收页面循环直接发布。
+
+新增cnPlanningSupportedOrdinaryHeavy外置模板及ordinaryHeavyChain适配标志（1..3语义重击输入）。自动爆发作为核心派生动作，不写入编辑动作列表。counter展开允许单末端桥接前驱，重编译保留两类派生证据；非末端未来输入仍拒绝。项目保存schema不变。
+
+interruptWindows新增inputPermissions（来源显式布尔字段）、dispatchKind（stop-current-skill/cast-source-skill/unbound）、nextSkillFromWindow。区分停止许可与指定后继施放；不新增执行或保存语义。普通重击模板包含爆发后64帧的输入许可投影。
+
+新增计算合同postCounterInputs（policy=standing-source-permission-reference、单个type1普通输入），counter展开后按实际许可截断并施放角色attackSkill；scenario记录cnPostCounterInputDerivations，紧凑报告投影为postCounterInputs。编辑仍保存原语义普攻输入，未改变项目保存schema；不支持一般控制状态和任意后继图。
+
+postCounterInputs.inputs现支持有序线性链：首个type1输入从爆发许可施放角色普攻，后续type1/type2进入既有连续桥/重击桥。scenario.cnPostCounterBridgeInputs保存本阶段生成的桥输入供最终重放复核；后继重编译保留counter及已有bridge派生证据。普通重击页面模板包含后续动作及独立快照来源。保存schema不变，任意跨多次counter图尚未接入。
+
+postCounterInputs现按实际触发时间自动插入后续counter派生，保留累计cnCounterDerivations与输入起手来源；同刻输入/触发仍拒绝。普通重击循环模板增加普通A5回10晚窗口。该模式的independentPrograms.maxInstances由来源每动作最大请求数与当前输入数量推导，属于执行预算而非原生上限。仍只处理已绑定的站立线性语义输入，保存schema不变。
+
+## 2026-10-16 等级星赋培养静态来源与持久化
+- projectTransport.cnPlanningReferenceBaseline新增nativePanel（默认0）、characterLevel（50）、talentRank（5）、talentRunes（[]）；v18草稿保持版本，旧草稿默认手填，JSON/分享码往返和浏览器保存恢复已验证。切换星赋阶段清空本阶段节点选择，等级不静默截断。
+- gameData.nativeCultivationCatalog新增kind=cn-planning-cultivation-catalog的当前角色精简目录，dataBuild=2302423/build=2160028，独立外置cnXiaoyuCultivation.json，保留实际源表指针/文件信息。角色staticScope='native-cultivation'，cultivation含当前talent rank/grade0/break0/runeIds；输出cnCultivationAttributes与原生属性桶，不使用旧hero_rank替代talent_rank。
+- 运行时静态context解析记录damage.basePanelBinding；创建属性快照模式允许已编译的native-cultivation基础面板，装备/其他静态来源限制保留。紧凑报告新增cultivationAttributes供来源检查。
+- automaticActionBridges.successors可指定skillLevelSource='actor-owned'，目标为直接拥有技能时使用其真实拥有等级，内部子技能仍按原生父技能绑定求值；爆发后的普攻起手同样取拥有等级。不能关掉原有等级冲突校验。
+
+## 2026-10-16 普通起手统一队列和一弦状态
+- 新增cnCombatContract.sourceInputSequence（standing-source-input-sequence、counterDurationMs、线性语义inputs），从角色表槽2普通重击根动作开始展开；与旧预声明bridge/counter/post输入互斥，内部复用已有队列与计算器。
+- 普通重击规划不再保存“第三次必爆发”的假定，源阈值实际触发时产生自动动作。projectTransport.cnPlanningReferenceBaseline新增grade（默认0），目前0/1可计算，JSON/分享码及浏览器保存往返通过；v18版本不变。
+- 当前培养目录增加hero_grade/hero_grade_effect实际来源；仅在两级静态/映射为空且已知动态源覆盖的范围开放0/1，actor grade同时绑定公式及效果上下文。更高定弦继续明确拒绝，第二被动仍未接线。
+
+## 2026-10-16 二弦入场技与效果复盘
+- 2302423规划目录新增小玉源槽203的10101021（conditional-entry-candidate、explicit-entry-reference）；calculationSupport.entryReference声明4000ms参考窗口和切人前置假定满足。新增外置cnPlanningSupportedEntry.json，单次入场按编辑动作ID/时间与角色ID映射给同一核心，不宣称实际切人调度完成。
+- projectTransport.cnPlanningReferenceBaseline.grade与native-cultivation开放0..2；仍验证对应hero_grade属性及技能映射为空，不开放三至六弦。星赋skillSystem索引3解析到拥有技能10101021，界面改为“入场技”。保存schema仍为18。
+- cnEntryGradeConditions记录215条件求值与准入；214的Layers来源通过actorPropertyEvents.layerControl传递一次初始层数，cnActorPropertyEffects保留layerCount/layerEvaluation/layerControlSource。短期215与永久注入的207/750生命周期分离，未处理项不补零。
+- 紧凑报告effects增加entryConditions、entryLifecycle，按事件保留实际层数变化与到期时点，工作台可查看不与三值结算同刻的入场效果。sourceBuffs继续记录原Buff包来源和durationMs。弹体条件12仅按原生实现检查实体类型，删除无来源依据的campType门禁。
+
+## 2026-10-16 三至五弦静态属性进入生产包
+- 新增cnGradeAttributes，按cumulative-unlocked-source-rows投影当前小玉0..5弦条目，保存源行、moduleType10及serverModuleCompared=false。native-cultivation将其并入培养组件与精通；显式手填面板仅编译cnGradeAttributes。六弦含gradeSkill222/226，尚需初始元素绑定，不静默放行。
+- packet.damage.elementType在源字段已解析时由DamageElement.damageElementalType绑定；与ElementType枚举字段分开。bindCnGradeDamagePacket按来源属性类型匹配53/59，真实伤害不应用普通增伤；通用/元素增量通过原生Q16比率换算，231保留masteryCriticalChanceRaw，防止提前丢失原始单位。gradeAttributeBinding记录已应用基线，拒绝重复绑定。
+- native-cultivation静态模块拆为0与10，cnCultivationAttributes新增gradeAttributes；cnHeadlessResultReport新增gradeAttributes并在每次HP结算trace保留source-grade-static-attributes。既有effects.bond计时事件直接进入SP生产状态，无额外UI公式。
+- projectTransport.cnPlanningReferenceBaseline.grade开放0..5，持久化schema仍为18。报告可见定弦属性及参考边界；四弦静止计时器沿用既有合同，未改变全局原生同刻顺序声明。
+
+## 2026-10-17 六弦初始元素和计算后、扣血前事件
+- cnXiaoyuCultivation目录新增gradeElementObjects、gradeElementFormulas与gradeElementFormulaSource，后两项直接来自当前2302423 ElementFormulaConfig的AST1/5。cnGradeAttributes保留initialElementIds／Objects／Formulas，gradeSkill列的元素ID不混作拥有技能ID。
+- 新合同initialHeroGradeElements使用preloaded-source-declared-reference，逐角色给出initializedAtMs=0、controlled与来源声明元素；缺少该前置时完整六弦入口拒绝计算。此策略不表示取得服务器初始回执，亦不使用IsBattleSimulator入口替代生产来源。
+- cnHeroGradeElements在同一计算器的输出已生成、HP尚未应用时处理222→223，追加统一effectTimeline命令；触发击不追溯，新效果仅供后续计算读取。时间轴更新后按创建时刻重建独立实例快照，保留已结束／未开始效果边界，刷新到期不保留旧的伪到期事件。
+- 风返还观察器可指定admissionPolicy=no-extra-immunity-reference，不能与逐触发覆盖准入混用；原显式准入合同继续支持。当前参考场景只支持单角色主控，未放宽实际多角色切换条件。
+- 紧凑报告effects新增heroGradeElements／heroGradeLifecycle，包含damageElementId、calculationPhase、affectsTriggeringOutput=false及初始回执未观察声明；另投影observationEndMs与activeHeroGradeEffects以区分已发生到期和观察窗口外的计划到期。gradeElements未处理项保留226表现和源解析问题。
+- baseline.grade开放0..6，仍沿用v18保存载体，六弦JSON／分享码与页面重载按现有配置重建合同。新增标记账本为报告投影，不另存一份库存或伤害真相。
+
+## 2026-10-17 分技能基础等级与来源行映射
+- calculationSupport.skillLevelSlots从当前hero.skillSystem前四槽和skill_level行生成，保留skillId、systemIndex、语义标签、来源名、可用等级与等级行ID。CN参考不再只有E的全局等级集合，派生技能不进入独立等级选项。
+- projectTransport.cnPlanningReferenceBaseline新增skillBaseLevels（默认空对象）：按拥有技能ID覆盖基础等级，未覆盖项沿用旧skillLevel。v18不变，旧草稿行为不变；各技能来源范围和星赋加级后的上限分别校验，不静默截断或接受内部重击等级。
+- cnPlanningSkillLevels集中解析基础、各槽星赋增量与最终拥有等级，培养和手填路径均经同一最终适配再交给核心。自动后继直接拥有技能取拥有等级，内部子技能保持原始等级1并使用父技能源绑定。普通重击根修复为保留模板真实原始等级，不再把统一基础等级写入只有level1的控制器。
+- planningAdapter.skillConfiguration新增baseLevels、levels、runeBonuses、independent及来源slots。该配置为计算报告投影，工作台显示而不另算。基础等级配置已验证JSON／分享码／PNG／预设往返与真实页面重载。
+## 2026-10-17 三测静态装配与客户端属性单位
+
+- v18保存schema不变。`projectTransport.cnPlanningReferenceBaseline`新增`nativeLoadout`、`nativeEquipment`及`soulessenceId/soulessenceLevel/soulessenceRank/soulessenceGrade`；旧草稿默认关闭装配。各载体沿现有transport通路保留字段；手填面板不混用来源装配属性。
+- 新增按需加载的`cnPlanningLoadoutCatalog.json`，显式记录`dataBuild=2302423`、实现`build=2160028`和`sourceSnapshotId=cn-pc-2302423-planning`。来自当前表和CHS文本，`isValid`等原字段保留，不将表内条目当服务器库存或获取资格证明。
+- `compileCnClientAttributeModules`接收`kind=cn-client-attribute-modules`，数值为client-raw float32；与整数协议`compileCnProtocolAttributes`共用同一分桶聚合器，避免把品质小数塞入整型协议或提前取整。培养、灵子、装备和定弦分别使用显式module0/1/2/10，未改变原服务器协议单位。
+- 仅`staticScope=native-cultivation`可携带本阶段来源装配；输入通过`gameData.nativeLoadoutCatalog`绑定当前目录。未支持的动态技能、冷却或削韧标签必须保持issues并拒绝计算，不能由调用者手填complete绕过。灵子技能按`soulessence_grade -> skill_entry -> skill_level`引用，不误用技能名字表行。
+- 运行报告沿`cultivationAttributes[].loadout`展示实际选择；逐击`source-cultivation-static-attributes`记录来源及实际攻击／精通，独立尾击继续沿原创建快照调度。新增字段是CN合同与报告扩展，不是另建计算引擎或保存schema升级。
+
+## 2026-10-17 三测装配自动事件与生命周期报告
+
+- 新增按需加载的`cnPlanningLoadoutEffects.json`，与装配属性目录具有同一2302423来源；表达式支持与`automaticSupported/automaticIssues`分开，不能把已编译表达式当作原生事件流已接入。源数值及解析警告保留。
+- `compileCnLoadoutAttributes`按合并后的真实等级／`skill_entry`行／`skill_level.subSkillId`绑定`resolvedEffects`，灵子仍经过当前定位与等级／突破／叠加检查；完整性只由来源与已执行机制确定，不由调用者手填complete。
+- CN输入新增可选`cnCombatContract.automaticLoadoutElements`，显式声明初始化、时钟、独立事件归属参考及当前效果目录。`createCnEquipmentEventRuntime`是原批量编译器和新自动输入共用的执行器；触发生成的命令仍进入原`effectTimeline`，并重建独立创建快照。
+- 原生伤害事件包从真实对象保留`sourceIdentity.elementConfigId`和types；条件13的damage-element绑定核对完整来源身份。BeforeDamage显式标记`calculationPhase=after-output-before-hp`，不能让新属性倒算当前已生成伤害。
+- 报告新增`activeLoadoutEffects`和`effects.loadoutLifecycle`，设备触发保留`eventType/passed/sourcePolicy`；生命周期只展示观察窗口内已发生的事件，剩余持续效果单列计划结束。新增字段是CN输入／投影扩展，v18保存schema不变。
+
+## 2026-10-17 来源窗口通用输入与精确毫秒
+
+- 新增按需加载的`cnPlanningSupportedFreeInput.json`，由当前已验证来源模板合并；不引入另一套计算核心。新的`sourceInputSequence.policy=standing-general-source-input-sequence`允许输入槽1／2／3／4，仍保留有界观察与共享世界参考。
+- `expandCnPostCounterInputs`共用现有连续桥、CastSkill和反向计数派生，再新增源许可释放。模式0从`hero.attackSkill/skillList`和真实拥有等级确定目标，不使用窗口展示提示当技能；Source permission记录沿`cnPostCounterInputDerivations`兼容报告，新增`inputType/inputDispatch`，不改保存schema。
+- `createWorkbenchActionDraft`对`timingSource=cn-current-source-planning`保留原始开始毫秒；普通编辑路径不变。精确时间输入向移动处理显式传递`exactTime`，避免再次60fps吸附；拖拽仍使用既有吸附。原始整数毫秒和20ms参考网格由计算适配器分别校验，不静默舍入。
+- 计算报告的`planningAdapter`增加`sourceInputPolicy/inputSkillNames`以显示来源许可续接；输入名称来自当前规划目录，完整来源仍保留在可展开记录中。项目v18的JSON／分享／PNG／预设仍共用原载体。
+
+## 2026-10-17 主技能生命周期与待机续接
+
+- CN合同新增可选`mainSkillLifecycle`，声明`source-configured-main-frame-count-reference`与`equal-declared-groups-reference`；控制器／形态的配置帧数仍从当前源目录读取。未请求策略的旧程序编译入口行为保持兼容。
+- 由源绑定生成的主时钟使用`initialFramePolicy=main-source-frame`、`stopAfterFrame=配置帧数-1`及`mainPlayerLifetime`；独立实例删除继承的主绑定，保留原独立帧数规则。没有把主角帧数等同最后一个行为末帧，也不把播放停止等同实体移除。
+- 共享执行输出及报告新增`mainSkillLifecycles`：包括配置／最终帧、停止时点、配置阈值或源输入打断、播放清空状态，主角色`entityRemovalApplicable=false`。待机输入沿兼容的许可派生记录增加`standing-main-player-stopped-reference`、`predecessorStoppedAtMs/stopSource`。
+- 生产显式请求`inputPolicy=source-windows`，四类已支持单／多动作进入同一通用输入；旧保存载体v18不变，CLI的auto兼容不建立第二套公式。动作结束时间在源停止证据后归一，间隙仍由同一共享世界推进独立实例。
+- 通用模板保留已核对的完整对象，不让旧窄模板覆盖已补充UID；源准入ID按冒号分隔的动作身份token完整映射，包含召唤链内部重复出现的父动作身份，不改源结果或默认放行缺失准入。
+
+## 2026-10-17 初始入场与后续来源输入
+
+- `cnPlanningSupportedFreeInput.json`合并已有Entry来源，当前16模板、976对象、248公式、10弹体；与普攻／重击／E／Q共用原调度、源准入与伤害核心。
+- `sourceInputSequence`新增可选`initialEntry={policy:'explicit-preconditions-satisfied-reference',sourceSlot:203}`。只允许源角色入场槽作为第一个动作；普通后续语义输入仍为1／2／3／4，不能用203输入模拟未接的切人。
+- 生产`inputPolicy=source-windows`将单次初始入场与入场后混排纳入统一流程；历史CLI单次auto兼容保留。初始前置假设沿`planningAdapter.initialEntry`显式投影到报告，包含`prerequisitesAssumedSatisfied`与未验收实际切人的说明。
+- 所有新字段属于CN运行合同或计算结果投影，不新增用户保存字段，JSON／分享／PNG／预设继续使用v18。入场按当前配置绑定主技能停止；二弦攻击Buff、风与弹体继续沿原效果生命周期运行。
+
+## 2026-10-17 技能镜头与来源输入屏蔽
+
+- 新增可选CN合同`inputControls`，固定`source-skill-timeline-input-reference`、同来源快照、单角色控制与非奇波对战参考；镜头分别声明`source-timeline-immediate-reference`或`disabled-skill-timeline-reference`，不宣称实测异步接管。
+- 来源模板完整选择`ConfigInputIgnoreData`和`ConfigSkillTimelineData`；同一执行操作投影镜头/输入屏蔽窗口，终帧与取消在同一动作时钟清理。缺失选择会拒绝；通用语义输入和直接桥路由使用同一原生输入类型映射核对。
+- `cnInputControlSource.json`保存当前原生映射、字段和方法来源；不可变`cn-input-ignore-routing-2302423.json`捕获80字节跳转表与目标分支机器码。普攻对应3，重击/战技对应5，星决对应6；不按名称或窗口展示技能猜分类。
+- `cnPlanningReferenceBaseline.skillTimelineEnabled`新增可选0/1，缺省1，保存在既有不透明`projectTransport`对象中；载体schema仍v18。JSON/分享/PNG/预设均复核0值保留。
+- 结果报告新增可选`inputControls`，含来源、镜头窗口及屏蔽类型/首次末次时点/解除时点。报告导入校验该结构，UI显示当前镜头假设；已执行的InputIgnore不继续列作未处理操作，镜头渲染仍保留未处理边界。
+
+## 2026-10-17 Lua导出质量与旧缓存修复
+
+- 客户端导出记录可新增`diagnosticOutputs`，失败主文本保存在`Diagnostics/Lua`，不混入可用Lua输出；有效备用记录保留`primaryDecompilerError`与`decompiler=java-unluac`。未初始化局部变量立即调用属于已观察到的主反编译器假成功，不能仅凭退出0认定可用源码。
+- resume按当前作用范围检查缓存小文本，对已知无效结果定向解码；没有强制重建全部缓存或引入全包哈希准入。两个反编译器均无效时仍partial、字节码保留。新字段只属于客户端提取报告，不变更排轴项目v18。
+- 新245独立快照的四MMap容器与230逐字节一致，记录在decoded/report.json；安装分包版本与旧计算快照身份分开，生产身份迁移尚待完成。
+
+## 2026-10-17 245来源描述与内容缓存投影
+
+- 新增`cnPlanningSourceProfiles.json`保存当前与历史来源描述，由`client-planning-source.mjs`读取已核对的probe/decoded报告生成。记录各包真实版本、模板缓存身份与四容器内容复用范围，不作为全客户端或完整角色验收。
+- 新默认`cn-pc-2451868-planning`复用230内容缓存，default_package保持2302423；`CN_2302423_PLANNING_CATALOG`保留旧目录。旧草稿来源不自动改写，v18载体字段不变。
+- `projectCnPlanningSourceData`只更新显式来源元数据，保留原始表出处；WeakSet防止同一bundle/目录实例重复更新，真实初始混源仍拒绝。相同来源与跨版本调用均保证请求隔离，避免冗余深拷贝。
+- 报告增加可选`sourceContentReuse`，导入验证其结构；当前清单与解析缓存分别展示。原生培养/定弦/装配按同一描述核对dataBuild、实现版本和snapshotId，未新增另一套公式或角色规则。
+
+## 2026-10-17 地面闪避次数与实际派生
+
+- 来源动作目录增加槽101／102的10101014／24，保存仍是普通语义动作，项目v18不变。内部闪避攻击10101015不开放为无条件独立输入；由活动地面闪避中的普攻选择槽204，原始等级1、伤害按parentSkill继承拥有的普攻等级。
+- `sourceInputSequence`支持语义输入7及显式`sourceSlot:101|102`；不是把mode0的10900115／10800115提示值当实际技能。报告派生保留真实槽、方向参考与形态来源，连续桥固定index0和待机读当前index分开处理。
+- 新增同来源合同`groundDodge`，声明地面点按、无来袭／WitchTime／空中冲刺标记、初始闲置Hint状态及20ms先更新冷却参考。`cnPlanningDodgeSource.json`保存三程序、三逻辑表与原生方法证据；FreeInput由生成器扩至19模板，不复制元素或建立平行公式。
+- 同一adapter在预览和最终执行中编译两槽Hint次数与冷却，遵守执行计划跳过项；结果可选`groundDodge`包含来源、每次扣除的两槽快照、固定窗口重开与Q16恢复日志。CLI与页面使用同一结果投影，导入验证结构，页面显示连续使用次数而非普通Charge充能。
+- 报告导入还逐项检查两槽定义、唯一性、实际技能ID、次数上下界、有限时间及最终快照；损坏的嵌套数组不能进入查看器。原有报告缺少可选`groundDodge`仍按原格式读取，不改变项目载体schema。
+
+## 2026-10-17 客户端热更代码解析输出
+
+- 新增`azpr-managed-code-intake`报告，记录独立probe、源切片、实际build、自动发现的原生VM位置、程序集与CPMV对应关系、元数据／CIL恢复状态和按类型导出的C#诊断。成功仅表示`restored-for-static-inspection`；`codeExecuted=false`、`runtimeReady=false`始终保留，失败为partial并留下原字节及问题。
+- 恢复报告分清声明方法与独立共享方法体，逐体保留RVA、头长、码长、异常表与指令数。PE外壳为静态工具重建，原CLR token／RVA保留，不能当作客户端替换包。类型引用缺失的C#不作为无诊断源码。
+- 这批热更代码来源不并入“四MMap相同”的复用声明，不改变排轴项目v18或自动提高角色成熟度。客户端代码解析变更沿现有直接验证器的Python集成检查，不新增HEAD／哈希／Ledger门禁。
+
+## 2026-10-17 可选玩家切人状态合同与报告
+
+- 新增`cnCombatContract.playerSwitches`，策略`source-declared-player-switch-state-reference`，显式记录当前来源、普通世界图／无额外玩家属性策略、初始主控／资源／两套CD、槽位／实体／角色／可选actor绑定、20ms时钟及完整外部状态快照。不是服务器状态的默认补值。
+- `sourceInputSequence.initialEntry.policy`增加`source-player-switch-qualified-reference`。现有显式前置满足参考保留；新路径必须有且仅有一次通过的玩家切入，并与实际入场角色／动作ID／时间／拥有槽203一致，不能把资格报告附在任意动作旁。
+- 同一adapter在前缀预览与最终执行中校验该合同，输出可选`playerSwitchState`，含requests、releases、journal、final和来源。报告的initialEntry相应标记`prerequisitesAssumedSatisfied=false`、`validatedPlayerStateReference=true`、`serverReceiptObserved=false`；完整角色状态不变。
+- 报告查看器展示主控实体变化、资格、资源与状态CD，并注明外部条件与时钟参考；旧报告无该字段仍可读。当前生产挂接只覆盖首次入场，完整多角色编排仍待接，不改变项目保存v18或另立计算规则。
+
+## 2026-10-17 可选切出与动态主控投影
+
+- `playerSwitches`增加可选`exitPolicy=source-hero-main-no-leave-skill-reference`、`worldUpdatePhase=after-main-before-independent-reference`和`pendingSkillPolicy=none-between-observed-inputs-reference`，覆盖普通世界无离场槽、首次切入后切出到范围外实体。重入／未建模前置不以默认值补齐。
+- 来源包`cnPlayerSwitchSource.json`增加源图节点／延时／合轴枚举及当前C#证据；FreeInput选择实际SwapCancel指令。已有共享世界编译器执行主技能停止与后台等待，不另建独立尾击或数值计算器。
+- 可选报告`playerSwitchExits`包含切出时刻、合轴状态、等待结束／离场时刻和状态变化日志；未知完成时刻保留未到达。`mainSkillLifecycles`增加`termination=source-player-switch-stop`与`playerSwitchStop`，记录图停止或Idle停止来源。
+- `playerSwitchState`增加`roster`与可选更新阶段，`resolveCnPlayerControlAt`按实体／actor与共享阶段解析实际主控。六弦初始化的`controlPolicy`、风返还的`controllingActorPolicy`可显式选择`source-player-switch-state-reference`，范围外主控保留真实entityId和null actorId，不能与未知主控混用。
+- 报告保留`inheritElementClearPending`、`beforeSwitchStayEffectsPending`及`entityDestroyed=false`边界；查看器展示后台续招与明确待接项。旧字段继续可选，项目保存v18不变，不提高整角成熟度。
+
+## 2026-10-17 受控角色重入、原生切人事件和编辑记录
+
+- `playerSwitches.actionPolicy=source-controlled-hero-actions-reference`允许连续多次拥有的入场释放及初始已在场；空切人输入数组仅在此模式支持。`sourceInputSequence.inputs`的语义输入11需`sourceSlot=203`和`switchRequestId`，最终与实际入场动作逐项核对，不经旧技能许可窗口虚构入场。
+- `playerSwitchExits.switchEvents`记录34／15／35的源请求、owner、时刻、源顺序及可空`sourceActionId`。待机切出可无先前技能，但不能没有真实源事件。受控模式独立实例用source phase4，系统切人用phase3；旧模式的phase3不变。
+- 自动装配合同增加可选`switchEventPolicy`及事件来源`source-actions-damage-and-player-switch`，与实际玩家状态和事件记录绑定。当前源数据新增`controlledAutomaticSupported/controlledAutomaticIssues/controlledInheritedSources`，未启用切人模式的原支持判定不变；actor的`playerSwitchPolicy`只用于当前源上下文，不替代切人执行证据。
+- 保存`projectTransport.cnPlayerSwitchPlan={enabled,initialControlled,externalCharacterId,exits:[{id,timeMs}]}`。切入由实际入场草稿派生，避免双份时点漂移；外部角色不计算其动作与效果。现有项目载体v18与无头报告schemaVersion1保持，旧缺字段方案走原路径。
+- 工作台新增切出标记和配置列表，报告增加友方名称及`switchRequestId`因果来源；JSON/历史沿用原载体深拷贝，不重写旧客户端来源或引入新哈希门禁。
+
+## 2026-10-18 当前可玩角色目录与按需来源缓存
+
+- 新增`cnPlayablePlanningRoster.json`轻目录：原生`hero.isUsable`角色、公开固定场景动作、第二被动禁用策略、技能等级槽及`normalChain`来源图。完整连段依据`skillId/formIndex`和原生续接窗口选择，`missingTargets`阻止不完整的整套提交；目录不代表机制验收。
+- `generated/cn-character-sources/cnCharacterSource_<id>.json`保存每角色bundle/programs/objects/formulas/弹体/sourceTables与来源身份，仅原Worker选择该角色时加载一次。对象定义冻结复用，战斗状态每次独立创建；23份缓存不进入主线程首轮加载。
+- 当前目录合入245来源，旧来源目录仍独立。`defaultCharacterId=101010`维持小玉默认选择，不用角色列表第一项隐含默认值。原项目保存v18和语义动作结构不变。
+- 非小玉报告可选`planningAdapter.genericCharacter=true`及`scope`明确部分接入；支持显式参考面板或当前角色原生等级/星赋面板，正定弦、装配效果和实际切人请求仍拒绝。`wholeCharacterAccepted=false`不因可选目录或参考执行而改变。
+
+## 2026-10-18 共享培养目录、来源定弦与弹体实例条件
+
+- `cnCharacterCultivationCatalog.json`包含23角色各自的原生培养投影及当前来源身份/内容复用声明，仍走`compileCnCultivationAttributes`。工作台以本角色技能槽和星赋行计算技能加级，在选择动作模板前写入实际拥有等级；其它角色目前仅零弦，第二被动策略不变。
+- `projectTransport.cnPlanningReferenceBaseline.actorDefense`为可选参考防御，工作台默认显式参考1000。旧v18草稿按现有基线合并默认值；原生面板启用时改用来源属性3，参考值不覆盖原生值。项目与报告schema版本不变；防御缩放的命中包使用`damage.actorDefense`，与`targetDefense`独立。
+- 层控制事件可选`sourceActorId/sourceHeroGrade`单独绑定原生targetType=3来源定弦。已有targetType=1读取自身定弦，不用自身值填补缺失的来源值。
+- 自动弹体模板可声明`conditionState='source-bullet-instance'`，按出生实例记录目标元素注入次数。无坐标的`motion.clockOnly=true`只声明当前移动时钟，不声明世界坐标、轨迹或碰撞还原。当前移动计时独立于总出生时长，切换移动参数后归零。
+- 默认重叠假设下可判定的空间布尔分支保留`passed:null`的未知谓词与unhandled说明；整条分支无法判定则抛出缺口。旧手动条件和坐标路径继续沿用原行为；原始保存动作不加入这些派生状态。
+
+## 2026-10-18 原生层数状态、查询依赖与头像地址
+
+- 通用角色`actionLayerBindings.nativeLayerState`声明`policy='declared-empty-source-effect-reference'`、当前`sourceSnapshotId`和`actorIds`；开场被动及外来效果不以默认数据补齐。`cnNativeLayerState`将已接纳的普通Buff、层控制和已有驱散命令送入原效果时间线，查询按原生源顺序读取存活层数。
+- `nativeBuffApplications`及同帧／共享世界receipt只属于编译过程，未写入动作保存。未知元素及其子效果可能影响查询时继续拒绝；`GetElementTotalLayer`可查询非Buff元素，并按实际存活实例的元素ID求和，不因同ID资源定义重复而产生实例。
+- 新`layer-query-dependencies.json`记录公式ID、负自定义参数索引、数值元素ID及其当前客户端候选定义；新源缓存目录`source-with-native-layers`包含此闭包。运行缓存生成器默认使用该目录，`normalChain.evidence`指向实际源目录，来源身份仍为当前245。
+- 新`cnCharacterPortraits.json`只保存当前角色ID到图片URL的映射；21个原图来自当前default_package 230，两个主角暂为文字SVG占位。`cnCharacterPortraits.js`供四处原组件统一解析，旧未映射ID保留既有URL规则。无项目／报告schema变更，头像源证据和旧图备份留在work目录。
+
+## 2026-10-18 原始技能槽替换、计时复原与碰撞开关
+
+- `skillIndexTimers={policy:'source-unscaled-grid-reference',stepMs:20,sourceSnapshotId}`为通用角色声明未额外变速的原生float32更新参考。`switchOriginalSkill=true`从实际actor.source.character读取初始槽，不按技能ID推断；输入许可路径先解析当前槽，再由同一核心选择形态。到期/驱散还原初始槽并清目标index，不复活其它来源的旧值。
+- 索引输出保留`slot/baseSkillId/sourcePolicy`，计时输出保留`durationMs/expiresAtMs/stepMs/phase/totalSeconds`等来源；报告新增原工作台内的替换/复原表。4000ms配置在当前20ms float32累加参考中到4020ms更新点才到期，后置更新与未额外变速均为明确参考边界。
+- 位置未绑定的`motion.clockOnly`可支持原生type3抛物线弹体的通用当前移动计时，不声称其空间轨迹。碰撞运行时读取原生初始开关；动作9开启在后续逻辑更新生效，关闭清接触重复记录、保留元素注入计数，关闭时忽略geometry修改参数。真正geometry replacement仍保留缺口。
+- 普通父Buff可独立生成已知生命周期；未执行的子效果按其精确依赖保留unhandled。已解析InjectElement触发器使用真实子图，未解析施法仍保守污染查询，不能把未执行的印记/overdrive包当成已接通。原动作保存及schema版本不变。
+
+## 2026-10-19 条件切换、属性层注入与None频次Buff
+
+- `skillIndexEvents.admission`及报告同名派生字段保留`admitted/randomSample/randomSource/probability/formulaId`，用于区分没有触发与没有实现。公式仍由原解释器执行，来源定弦与自身定弦不混用；当前只接已绑定的定弦实体操作数。
+- LayerControl运行事件增加`targetRandomSamples`作为各属性子元素的独立参考样本。纯加算属性按原生ChangeProperty的条件/数值公式、`defaultPropertyTags`、组合上限和时长生成原效果命令，`stackDelta`为来源注入层数。`BaseElement.types`不被误用作属性过滤标签。
+- 属性叠层日志增加`kind=native-property-layer-injection`、`elementId/effectName/attributeId/layerCount/applied/valueRaw`；仍在原报告`effects.layers`中，原Workbench报告表显示来源名称、层数与结果。实际生命扣减消费同一效果命令，界面不重算机制。
+- `frequencyType=None`的正frequency父Buff可在原生战斗事件参考中建立已知生命周期；非None计次与外部Lua事件没有伪装成已接通。备用同ID对象仍只是查询候选，不产生额外存活实例。
+- 上述均为临时编译合同、来源fixture和报告派生字段，不写入动作保存，不改变项目schema或草稿格式；所有第二被动仍统一未接线，通用角色正定弦/装配仍待完整支持。
+
+## 2026-10-19 V2 InjectOnce及来源Stack风印记
+
+- 原V2单目标执行器接受原生`injectType=0/2`，共同消费已准入的重叠目标；`maxTargetCount=0`保留原生不限量语义，type1/3继续明确拒绝。源指令及输入时序模型不变。
+- `compileCnLayerInjections`增加`commonMarkGains`输出，实际风Stack目的元素750按来源层数进入原`compileCnWindMarkGains`，不生成假的Buff资源计数。Stack子元素和属性子元素一样保留独立参考样本；其它Stack目的元素没有泛化为风。
+- 通用来源增加`automaticWindMarks.ownAdmissionPolicy='source-own-receipts-no-extra-immunity-reference'`，显式声明不附加手填准入；`nativeLayerState.initialWindCount=0`是共享空库存参考。来源metadata同时声明获取增强未纳入本参考，不能提升完整养成/实机一致性。
+- 原资源账本负责持有属性、同帧可见性与五层上限；Native层数查询复用该账本。未知施法/消费影响Stack时继续标未知。原报告`effects.wind`及现有印记库存表直接显示新增记录，最终能量结算消费同一持有属性。
+- 未改变项目保存schema、动作字段或草稿格式；全部新增均为编译过程、来源fixture及报告派生记录。
+
+## 2026-10-19 通用自身属性、父子属性及来源寿命
+
+- `actionLayerBindings`生成`nativePropertyApplications`临时列表，记录真实own occurrence的独立参考样本和自身/来源定弦。纯加算属性支持Coexist(1)、Cover(3)、Overlying(4)，不支持的条件、清除或互斥规则不伪装成已执行。
+- Cover父Buff可按`injectElementDataList`持有永久Cover子属性，父过期/驱散会清除；`notDelElementDataList`属性按自己的寿命保留。propertyChildSamples区分列表和索引，避免复用父样本。派生记录保留`parentElementId/acquisitionKind/combineType`。
+- `nativeLayerState.updateClock`声明`source-unscaled-grid-reference/20ms`，`cnElementReferenceLifetime`保留`sourceDurationMs/totalSeconds/expiresAtMs/firstUpdate/phase`等参考依据。到期以源顺序remove表示，刷新使旧expiry失效；源Buff报告的`durationMs`仍是来源寿命，`runtimeHoldDurationMs`只解释显式remove实现所需的临时观察窗。
+- `cnBattlePropertyDisplay.json`由当前属性表及CHS语言表生成，保留来源快照/容器复用证据；`generate-cn-property-display.mjs --tables ... --roster ...`可在新客户端更新时重建。主显示使用实际属性和数值，`sourceEffectName`保留内部调试名，避免出现实际ATK+4%却显示“减防”的情况。
+- 通用参考伤害上下文明确`criticalPolicy='non-critical-reference'`并继承到后续输入，保持原限定场景不暴击；暴击Buff本身仍进入状态，非参考模式缺少概率/样本时继续拒绝。无项目保存schema变更，未启用任何第二被动。
+
+## 2026-10-19 第一被动首帧预载来源
+
+- `cnPlanningReferenceBaseline.firstPassiveStartup`为0/1验收开关，当前默认0保留旧无预置效果参考；项目原有baseline扩展对象保存该选择，无动作schema变更。后续全角色完整验收仍需实现自动/默认启用，不能把临时关闭默认当成最终范围。
+- 新`passiveStartup`编译合同记录源快照、主控/存活声明、第一被动skillId/level/control/form及原生有效性条件。首帧receipt使用`kind=native-first-passive-startup`且`actionId=null`，不生成或借用普通动作；同一Binder/NativeLayerState处理可绑定的源效果。
+- 小玉原适配可补充当前源的小型P1 catalog/objects/formulas而不替换活跃技能与养成逻辑。`compileCnSeparatePassivePreload`仍复用同一源与效果编译器；固定主控参考暂不与切人模式组合。
+- 报告`passiveStartup`独立列出来源、条件及pendingCount；`unhandled.passiveStartup`区分指向Player实体的未实现效果。艾妮丝target15不重映射成Hero，第二被动继续统一未接线；未支持的其他效果仍在原诊断中。
+- `cnElementProbability`按MyFloat Q16阈值执行显式样本准入，保留0样本边界及高于1的源结果。`nativeTriggerApplications`先验证BeforeExecute准入；确实未解锁的监听器不会被错误当作有效未知修改源。
+- 通用伤害从原生Element.types绑定属性标签，限定被动属性按真实命中标签筛选。被动预载时间是声明的参考，并未转换为实测开场/客户端一致性结论。
+
+## 2026-10-19 来源BeforeSkill与火库存
+
+- 通用`actionLayerBindings`补充`simpleCommonAcquisition/skillLogicRows`及`nativeLayerState.initialFireCount=0`。`simpleCommonMarks`声明初始空火库存、40秒内首衰减前的来源参考，不扩大到光周期、风消耗或其他未绑定印记。
+- `cnBeforeSkillTriggers`解析来源永久自身event5监听器和condition11技能标签，只接受已绑定实际ast_150|0的支持效果；零弦／解锁分支仍由原生BeforeExecute概率准入选择。初始化使用原生MyFloat(-1111)，与Context/EventHandler重置的-1区分。
+- NativeLayerState的BeforeSkill参考排在共享世界phase0更新之后、phase1新动作Start之前；输出有序gain，使用原`compileCnSimpleMarkAcquisitions/createCnMarkCommands`进入三值计算。火层查询复用同一账本与五层上限，不创建假动作，不把备用同ID定义实例化。
+- 派生报告`effects.commonMarks`记录element/before/after/amount/storageScope，原报告印记库存表显示火。层事件保留`triggerCount`；驱散记录保留`layerPolicy/sourceDispelCount`。没有项目动作或保存schema变更。
+- 旧记录将103002049公式A20解释为清除数量，现撤回：原生Parse把`destroySelf=1`写入扣层计数，公式2计算20ms寿命。支持的纯永久Over计数现按实际数量逐次部分清除；SingleLayer的Cover技能形态按一层移除，沿用原重置与旧实例到期失效规则；不把PrioritySingleLayer等未知模式一并放行。
+
+## 2026-10-19 有限资源连射与层数投影
+
+- 角色连段元数据补充`repeatCounters`（源元素/容量/清除源/数量）及由当前`skillsub_logic`普通攻击标签和程序得到的`normalSkillIds`。`maxInputs`是来源有限预算，不是固定段数；红宝石预算22、实际零弦库存6或12时应产生对应6或12次射击。原技能/公式内容不变，第二被动不启用。
+- `normalChainAuto`仅用于工作台控制器请求，转为同一核心`sourceInputSequence.autoNormalChain`，固定输入身份、当前来源普通攻击集合与资源清除引用。核心逐次通过真实输入许可、当前槽位/形态与扣层状态生成下一输入；不按技能后缀或描述文字决定执行目标。
+- 预览`nativeCounters`与完整报告`effects.counters`共享`elementId/before/after/maxStacks/timeMs/sourceSequencePath`等派生事件；原报告新增资源与状态层数表。真实库存由效果时间线生成，未另存资源值，没有项目保存schema变更。
+- 整套动作仍作为一个`generationBatch`写入原动作模型，撤销、拖动、复制及保存恢复沿用旧工作台；自动请求不写入用户保存动作。已开始连射但余库存未闭合时明确失败，不返回标作完整的部分链。
+
+## 2026-10-19 默认命中下的空间事件边界与数字ID查找
+
+- `cnBulletConditions`保持未知距离结果为null，不默认填true/false。仅在固定假定命中的参考中，对整个观察窗口核对所有投递事件均早于首次可能的空间停止；按完整sourceSequencePath区分同毫秒多个FixedUpdate。未知改速还必须排在投递之后、且同一次逻辑tick有独立已知停止。晚发/重复伤害、晚发自身注入和子弹体依赖不作同类放行。
+- `spatialProjections`记录该限定证明，明确spatialOutcomeResolved/trajectoryAccepted/entityBehaviorAccepted均false。空间轨迹、销毁与召唤实体行为仍未还原；原报告显示“空间条件仍未求解”，仅说明本次已接入数值事件的边界。
+- 寒悠悠首段发射修复为当前ParallelBullet=1、count1/slot0的单发路径。Native ParallelBulletShoot的横偏移为((1-count)/2+slot)*horDistance，本例为0；旧执行器只支持SectorBullet=2导致首段漏发0伤害，不能拿这种0作为正常参考。非零延迟和多发配置仍需继续接入。
+- 未实现召唤或发射会生成`pendingDamageActions`，原时间轴对应动作标unverified及具体待接原因，不把自然结束等同完整伤害，也不误报打断；纯FX不触发此标记。未绑定的bullet-own召唤仍保留原事件，未映射成已执行的实体战斗。
+- 数字元素ID经原生SkillConfigManager.GetElement的格式路径加载root对象；导出器选择`Config/Battle/Element/Assets/ast_{id}.asset`对应全路径/local0，保留candidateSources和lookup依据，原UID引用不变。字符串literal 0x1020AD88及GetElement 1BE4130已从当前二进制/转储交叉核对，没有按候选顺序或同ID猜定义。
+
+## 2026-10-19 延迟与批次发射
+
+- 通用来源的`automaticBulletBirths.shooterClock`声明下一世界更新参考相位、float32全局时钟、owner存活、camp/entity全局scale1与原生单步延后规则。不是把delayTime直接加到动作起点；零延迟在代理Init立即执行。
+- 多born按当前配置数组逐项生成，保留bornIndex/shootSlotId和唯一发射身份；bulletCount不再与条目数相乘。每条出生记录保留`shooterEmission`的原创建时点、延迟阈值、原生固定步数和参考相位声明。几何模式不接受一份固定姿态代表整批偏移。
+- 完整报告新增`bulletShooters`和`bulletEmissions`，占轴预览仅保留紧凑时钟摘要；`hostPhaseObserved=false`明确全局宿主更新顺序尚未实测。新数据来自同一核心，未新增前端时序算法。
+- `pendingDamageActions`新增`bullet-firing-observation-incomplete`，短观察窗或未发完的配置保持unverified；时间轴及报告显示“观察窗口内未发完”。召唤实体依然独立标待接入，不能因其触发弹体已支持而消失。以上都是派生计算字段，没有用户项目保存schema变更。
+
+## 2026-10-19 原生控制选择与旧草稿兼容
+
+- 来源技能等级绑定的`controlId`改由当前活动技能ID定义，`controlLookup`记录native-skill-id-definition、原生方法及legacySubSkillId，原始sourceRow保持不动；纯属性技能为programKind=attribute-group、controlId=null，保留attributeGroupId供属性编译，不借用活动控制。
+- 规范化动作增加`source.controlId/controlLookup`。原始`source.skill.subSkillId`继续保留等级行含义，程序、BeforeSkill标签、装配触发不再从该列猜控制。预览和完整报告的`controlBindings`共享同一投影；原工作台提供折叠来源详情。
+- 默认正常连段的枫糖是四次语义普攻输入，实际派生19900801／02／03／04，不能在保存层硬写内部段号。旧导出器留下的同来源、同角色、同技能且恰好匹配legacySubSkillId的标签可按当前控制重算，错误控制、未知来源和缺失来源保持拒绝。未修改保存schema或恢复旧计算结果。
+- 弹体PlayEffect7保留presentation参数，按继承的normal优先级调度并记录未渲染表现，不伪造为伤害或已渲染效果。默认生成链为source→source-with-bullets→source-with-native-layers→角色缓存；候选目录可通过CLI参数验证后同步，原始客户端表不改。
+
+## 2026-10-19 显式目标查询与碰撞时间
+
+- 弹体运行／出生绑定可携带`targetAcquisition`，策略为`explicit-filtered-sphere-query-reference`，包含初始锁及按世界时点绑定的查询结果。候选距离为原生owner相对Q16输入，不能以缺失值0或默认命中代替球查询。目标排除名单在动作间保留，失败时按当前锁重置再搜，严格小于999的距离哨兵及等距首项规则保持。
+- 目标改变记录进入同一弹体journal，带queryPolicy、锁前后、名单、重搜及collisionTimeRemoved，geometryObserved=false。仅绑定状态未等同绑定轨迹；无查询或缺少真实几何运动的目标更新时仍拒绝。
+- `removeCollisionTime`仅删除目标时间，repeatCount保留；null无操作，关闭碰撞的原clear仍清整份记录。移动切换允许来源常速或原曲线，不改来源速度值。以上均为运行时／合同派生字段，没有用户项目保存schema变更。
+
+## 2026-10-19 召唤物实例与2米参考场景
+
+- 按角色来源缓存新增可选`summonSource`，保存实际battlefield_item行、技能/控制/对象与当前图资源定位；生成链增加`client-summoned-items.py`，复用解码缓存，不重复提取原始资源。该子树与其他定义一样冻结共享，不把大数据往返传到UI线程。
+- `automaticSummonedItems`只用于核心派生实例，不加入主角色公开动作或owned技能表。`instanceOwnedById`保存生成时原技能等级；伤害包的`summonedItemInstanceId`解析实例等级，不能再次从owner的普攻等级回退。
+- 预览/完整报告新增`summonedItems`，带来源动作、unit/skill、生成/销毁/技能停止时间、容量、停止原因及属性快照。淘汰时只保留销毁前帧与伤害；`summoned-item-observation-incomplete`单独标记观察不足。属性快照增加kind，item只保留无标签属性，SP105/228从生成时实例面板读取、由owner收取。
+- `cnBossScenario.initialDistanceMeters=2`记录用户选择的固定参考距离，新方案和运行时投影保留；旧方案缺省可恢复。只增已有metadata中的场景字段，语义动作和保存schema版本不变，未绑定几何仍明确未验证。
+
+## 2026-10-19 目标元素状态与条件伤害
+
+- 通用角色合同新增`targetInjections.elementState`，声明当前来源、空目标状态、更新相位、参考随机流及概率抗性基线；`damagePropertySource`从真实`damageElementalType/elementCalFactor`绑定51+type的增伤、61+type的抗性。当前245托管共享公式与初始化值已核对，不依赖技能文本或猜ID。
+- `cnTargetElementJournal`与`cnRejectedTargetDamageHits`为同一核心派生结果。完整报告增加`effects.targetElements`和`rejectedDamageHits`，预览只带所需的拒绝receipt；`actionCompletions.conditionRejectedHitCount`区分来源未准入与真正打断。原工作台折叠查看目标状态，不改变动作保存格式或schema版本。
+- Native属性源支持当前元素增伤/抗性及228；`frequency<=0`不触发次数移除，有限正寿命的owned属性仍由自身及父Buff到期控制。召唤物传入独立`executionInstanceId`生成事件标识，保留原actorId/actionId归属，避免同一动作多次出生发生ID碰撞。
+
+## 2026-10-19 召唤伤后触发与实际动作展示
+
+- 原生Buff/属性施加新增可选targetEntityId作为接收者，actorId保留来源角色。owned清理按接收者分组；召唤物Self与角色同ID子元素不再互相覆盖。派生cnSummonTriggers及effects.summonTriggers记录实例、触发条件、角色/实例目标和效果，不改变用户保存格式。
+- 角色运行时懒加载数据新增可选actionPresentations，planningAdapter传给原时间轴投影。第二段实际10100341显示重击，保存仍是触发它的语义普攻。生成器按原生标签唯一匹配，不靠ID后缀猜测；23份缓存除该展示字段外逐文件JSON比较不变。
+- 属性显示表补源表51..70及228的官方名称与isRatio，52以百分比显示。以上为来源缓存或结果投影扩展，项目保存schema版本不变。
+
+## 2026-10-19 弹体自身条件SP
+
+- 通用来源绑定增加ownSpRecovery的显式主角色参考策略与锁定基线。弹体own事件保留recoveryIdsBySource及ownReceiverPolicy，独立实例/子弹体未证明接收者时不按主角处理。这些字段为核心派生或来源合同，不写入用户动作。
+- 原Binder可返回nativeSpApplications，记录真实receipt、公式、样本、时点与来源顺序；energy.nativeOwnElement到运行时再求值，不用静态0当实际结果。默认未声明策略的调用保持旧路径。
+- cnOwnSpRecovery/effects.ownSpRecovery增加条件、概率、准入原因、生成amount与实际delta。报告沿用原页面和表格；保存schema、语义普攻及固定2米场景均不改变。
+
+## 2026-10-19 来源发射姿态与距离条件
+
+- fixedBoss核心合同的automaticBulletBirths可增加fixedOwnerFrame，包含当前sourceSnapshotId、单位缩放/静止角色坐标策略和用户选择的2米初距。该字段只为来源和场景绑定，不扩增用户可输入动作，也不改变保存schema。
+- 派生birth/run增加sourcePoseReference，带来源出生点/方向及按branch:index索引的配置距离点；消费现有pose/motion字段，并按原生条件type7读取当前推进位置。动态真实目标、骨骼或其他未表达的矩阵不猜测。
+- 同一cnBulletRuns补投影conditionSamples；完整报告新增bulletPoses、bulletSpatialConditions、bulletStops，原工作台折叠查看。不会把距离未求解或空间参考结果标成实机碰撞验收。
+
+## 2026-10-19 独立发射坐标、追踪状态与查询参考点
+
+- 固定场景合同fixedOwnerFrame增加targetPoint（明确策略、ID、位置、存活/可选声明）。它只参与参考选敌与追踪，不是实际NPC碰撞体或HitPoint证据，原默认命中策略保持。
+- 纯发射/表现独立组可派生independentOwnerFrame，经原shared/static Independent编译器随spawns传递；sourcePoseReference.emitterOwner保存实例归属。用户项目语义动作、保存schema和草稿v18不变。
+- 原运动快照增加nativeTracking路径的trackMode/trackState、bornPosition、controllerMoveDistance及curMoveDistance。target-acquisition journal保留逐次查询中心/半径/候选、排除前后及移动目标更新；完整报告增加bulletTargetQueries，原页面同一折叠详情显示，未新增平行编辑器。
+
+## 2026-10-19 固定向量数组与专用恢复球来源
+
+- NativeFields支持显式24字节stride的ConfigArray<MyVector3>，每分量继续存`_serializedValue`字符串与fractionalBits=16；不先转float，保留大整数精度。补值器只新增已证明字段并核对旧值，未知stride仍拒绝。
+- client-summoned-items新增recovery-only/schema参数，复用原技能槽编译链生成专用实体来源，空槽不创建技能。输出沿用summon-source结构并增加nativeRecovery，记录实际agent、召唤源、unit/碰撞源表及runtimeIntegrated=false。当前工作目录产物尚未替换角色运行时缓存，用户项目schema和草稿不变。
+- 新的接触算法只接受明确的盒体、变换和角色胶囊参数，不提供默认人体尺寸；尚未作为已接通的拾取时间轴或完整治疗结果发布。
+
+## 2026-10-19 恢复球运行时与自身生命参考
+
+- 正式107002来源缓存增加`summonSource`专用恢复球树，原其它字段逐项保持；`nativeRecovery.sourceOnly=true`表示来源本身不认证执行能力，替代前阶段的导出器`runtimeIntegrated=false`。480041由107002214生成、480042由107002220生成，均空技能槽。
+- 核心合同增加可选`automaticRecoveryBalls`，包含来源、随机流及明确站立场景；输出`cnRecoveryBallItems`/`cnRecoveryBallPickups`，完整报告相应为`recoveryItems`/`recoveryPickups`。容量拒绝、寿命/尸体及参考接触分别投影，不新增玩家动作。
+- 同一原生层解释器输出`healingApplications`，治疗包/日志进入同一核心，报告增加`effects.actorHealing`。既有`actorHpBaselines`可从真实培养属性5建立；治疗记录保留生成/请求/实际/过量与前后HP。
+- `cnPlanningReferenceBaseline`增加可选`actorMaxHp`（手动参考默认10000，培养模式按源表面板），经现有通用基线历史/保存链处理，不复用Boss.maxHp。新字段缺省仍兼容现有v18草稿，不升级用户项目schema。
+
+## 2026-10-19 全角色公共装配入口
+
+- `cnPlanningLoadoutCatalog.tables.hero`由1条扩为当前23角色；保留原小玉首条及所有旧字段，其它表和源元数据完全相同。现有`build-planning-loadout.mjs`支持明确输出路径，晋升前逐项核对；不改写来源版本字符串。
+- 通用规划入口接受现有`loadoutCatalog`，与小玉复用原培养/装配合同。`planningAdapter`增加同一套培养、技能配置和装配来源投影；用户仍保存原`nativeEquipment`/灵子字段，语义动作和v18草稿格式不变。
+- 原装配面板新增观察`characterId`属性用于按真实定位筛选；不是新页面或第二套装备规则。未支持的效果依然通过原issues阻止计算，条件不满足的已支持效果作为实际结果显示。
+- 两个既有全角色普查脚本增加可选`--baseline-file`，仅接受同来源快照的明确验收配置；结果保留样例范围及`wholeRosterAccepted=false`，不把配置样例当作配装搜索结果或全组合证明。
+
+## 2026-10-19 全角色定弦来源和运行时投影
+
+- canonical角色缓存新增`gradeSource`，只追加该子树并保留原字段及召唤树；生成器从工作源目录同名文件恢复。其`sourceOnly=true`不认证执行能力。全角色来源导出工具为`client-all-character-grades.py`。
+- `cnGradeAttributes`增加本级初始列表、`skillReplacements`与初始化驱动声明；培养目录可按角色提供`gradeSourcesByHero`，来源树随当前角色加载，不进入用户动作模型。
+- 原own回执新增`native-grade-initialization`来源种类，直接携带真实元素引用，无伪造技能程序或玩家动作。分组元素沿原效果状态，动作运行输入可带`initialTrackGroups`的掩码/锁及来源。
+- 原报告`effects.heroGradeElements`兼容新增初始化请求；`declared`与实际元素准入分开。`gradeAttributes.attributeDisplay`由原属性显示工具投影名称和单位，旧报告仍保留原展示兼容。用户项目/草稿v18格式不变。
+- 本级列表可编辑不等于完整机制可计算；当前未接的替换与触发仍明确阻断对应计算。所有P2统一未接线。
+
+## 2026-10-19 定弦技能替换配置与充能报告
+
+- 无头输入`gameData.nativeSkillLogicRows`携带当前角色实际控制冷却来源；`sourceSkillCooldown`明确声明20ms、闲置回满及无额外CD修正参考。没有把Ruby43配置行的0冷却作为运行时冷却。
+- 编译动作可保留`requestedSkillId`及`source.gradeSkillReplacement`；其实际`skillId`为映射目标。`skillLevel`仍表示实际配置行，伤害包的`sourceIdentity.skillLevel/levelSourceSkillId`表示真正拥有的父级成长，二者可以不同。
+- 无头报告增加可选`gradeSkillReplacements[]`，含公开/实际技能ID、配置/成长等级、充能前后/上限、真实恢复周期与未观察服务器初态声明；旧报告无该字段仍可读。工作台仅显示投影。
+- 未新增用户持久化字段，不升级项目schema或v18草稿。保存恢复仍为原公开语义输入，内部43和充能结果由同一核心重建。
+
+## 2026-10-19 命中触发主技能与只读指令
+
+- `NativeFields`在明确的Int32枚举数组布局声明下新增`ConfigArray<ESkillSlotType>`，每项保留`enumType/rawValue`；芃芃来源缓存及对应工作源只补4个`canInterruptSkillSlotTypes`字段，旧已解码值保持。
+- 运行合同增加`automaticSkillCasts`，编译场景增加`cnTriggeredSkillDerivations`；原伤害包仍保留真实后继技能和父级成长身份。未知字段、其它触发类型和未闭合跨输入归属不能按默认空效果接纳。
+- 报告增加可选`triggeredSkillCasts[]/triggeredSkillGroups[]`，供原时间轴显示原输入的主技能组合、占轴与hit证据；内部`auto-hit-*`不进入用户v18草稿。旧报告缺这些字段仍可读。
+- 预览性能信息可带`extendedInputPrefix`，Worker可带`extendedInputPreviews`；仅作内部验证，不增加用户设置或持久化字段。指令定义只读，操作记录自身仍为独立状态对象。
+
+## 2026-10-19 跨输入追击的因果与占轴分离
+
+- `cnTriggeredSkillDerivations.semanticActionId`保留监听来源的语义根，新增`interruptedSemanticActionId`。原`triggeredSkillGroups.sourceActionIds`用于伤害证据，新增`occupancyActionIds`只合并同一输入的连续主技能。
+- 报告增加可选`triggeredSkillFragments[]`，包含实际后继、来源输入、被打断动作与核心起止时点。原时间轴按此增加只读可视片段；新输入时点改变后片段会消失或恢复，实际模型和v18保存仍只含原输入。
+- 片段带展示标志`sourceTriggeredFragment/sourceInputActionId`，只读选择、键盘和拖动预览归回来源输入，不新增用户动作类型、源技能或持久化schema。前缀复用额外核对新输入晚于已编译后继的起点，避免复用错误的主技能顺序。
+
+## 2026-10-19 来源消费包的共享库存与报告（尚未更新预览）
+
+- 实际KeyFrame自身回执携带运行时`consumePackCanConsume`，Binder生成`nativeConsumePackApplications`。当前声明空初态的来源合同可带`nativeLayerState.sourceConsumePacks`，仅绑定风750／雷250、有序共享消费；250原生资源对象补入法兰塔来源闭包。参数缺失、未知来源或载荷不静默补零。
+- NativeLayerState增加`commonMarkConsumptions`、`markExecutions`、`consumePackEvents`；分别记录实际扣层、Count>0后的共同包执行、普通伤害／属性载荷。运行消费关闭时，后两者仍可发生，库存不变。继续复用原风／简单印记库存、通用印记伤害与目标元素编译器。
+- 三值报告增加可选`effects.consumePacks[]`，包含选择前库存、所选元素、选中数量、实际扣除、运行权限与真实注入元素ID；旧报告缺字段仍可读。无子效果的Block标记使用同一效果时间轴，重复注入不刷新旧到期时间。
+- 以上为运行合同和报告字段，v18用户保存模型仍只记录原配置与输入。336→337的引爆反馈及完整一弦连段仍待接通，不能据此视为完整角色验收。
+
+## 2026-10-20 源执行事件与命中后空Buff标记
+
+- `nativeLayerState.sourceConsumePacks.damageEventPolicy`明确声明当前本人共同包、存活默认命中目标及无额外免疫参考。NativeLayerState只对完整已解码的有限AfterDamage、自身AND标签条件和空Buff标记解释；其它形态继续待接。
+- `sourceDamageEvents`记录源实际准入共同包的执行事件，带实际hitKey、目标、元素标签和包／事件两级来源顺序。`nativeConsumePackApplications.controlId`携带已验证的来源控制，避免前缀形态查询依赖重复receipt集合。
+- 报告增加`effects.sourceDamageEvents`及`effects.afterDamageTriggers`；后者保留触发命中、所发Buff和名称。共同伤害包明确携带`sourceDamageEventsEnabled`，Adapter核对完整对应关系并保留原最终结算要求。没有正扣血触发条件，来源AfterDamage与AfterReceiveDamageActually分开。
+- 原工作台报告补“印记消费与分支”“命中后触发”表，沿用原资源表和同层时间轴。v18仍只保存配置与用户输入。
+- 构建将已有`cn-equipment-event-effects.json`加入既有外置JSON加载清单，完整数据未裁剪，Node/CLI仍读取原JSON；硬预算保持120000/500000/920000。
+
+## 2026-10-20 本人盾与元素获取／失去事件（候选）
+
+- SourceInput可声明`nativeLayerState.actorSourceEvents`，当前接永久自身event2/10/12、精确SkillId/Tag/ElementId条件及Q16间隔。571拥有的监听随父效果释放，独立注入属性不错误继承父寿命。
+- 原程序回放增加过去目标执行回执通道；普通常量准入伤害与共同包都保留实际技能和包身份，供同一NativeLayerState发源事件。KeyFrame自身回执源顺序改为目标阶段之后，符合当前客户端先全部目标后自身的代码；不改变用户动作／保存模型。
+- NativeLayerState可输出`shieldEvents`供原有actorShieldSettlement结算；盾值与装备反应共享resolveCnShieldCapacity。当前仅永久Cover且无来袭场景，遇来袭明确待接；值来自培养与当前属性，原配置isLasting=false不掩盖ShieldElement.Parse的true覆盖。
+- 属性222的动态值进入原削韧倍率；培养投影保留`skillMultiplierRaw`，与动态值合并后只做一次Q16归一化。普通目标伤害包显式携带原生damageType供原盾类型筛选。
+- 报告增加`actorShields`真实历史／末态，原报告对话框增加角色护盾表，仍使用v18用户输入和原时间轴。Node/CLI来源文件格式保持原样；构建仅将cnPlanningDodgeSource.json加入既有原样JSON外置机制。
+
+## 2026-10-20 普通自身回能与普通共鸣获取（候选）
+
+- 来源缓存增加`sourceTables.skillsub_ele_value`（当前SpElement相关原始覆盖行；空数组与缺源分开）、`battle_info`的20个元素增伤/抗性原始属性行。生成器与当前缓存均保留；原始对象/技能值未重生成替换。
+- `ownSpRecovery.ordinaryPolicy/parameterRows/skillDefinitions`用于普通自身注入。等级复用当前拥有映射及直接父链接，实际子技能仍使用自身覆盖空间；报告ownSpRecovery记录`levelBinding`、覆盖行、零间隔不透明身份参考。瞬时Cover按原非lasting路径执行，不套持久Buff语义；减CD仍单独待接。
+- 单角色分享仅在`sharingPolicy=single-observed-hero-no-external-allies-reference`下用已有soleActorSharingReference，未计算其它成员/奇波。主显示“技能额外回能”，原资源名保留sourceEffectName，避免把“每hit0.7”等风味文字当作实际参数。
+- 通用Stack来源按真实资产/元素标签/上限/衰减形态绑定；火雷冰暗木地水获取经原Simple共享库存，风保持原风状态，光仍待原追加伤害回调。`initialCommonCounts/initialCounts`记录明确空初态，39秒观察窗早于第一次40秒衰减。
+- 直接自身、LayerControl、独立Buff子注入可发通用获取；持有属性复用原公式和效果命令，暗属性十项ID来自当前battle_info并与真实嵌套源参数对照。用户v18保存格式没有增加派生动作或新公式。
+
+## 2026-10-20 非消费共享印记检查（候选）
+
+- `nativeLayerState.sourceConsumePacks.policy=source-shared-common-pack-reference`保留原双资源模式，`ownChecksPolicy=source-shared-common-check-reference`接当前七个非光Self/Source检查；实际本人控制回执记录`sourceEntityId/receiverPolicy`，独立物品、弹体和SourcePlayer查询仍不借用该参考。V2自身回执补当前源实际`consumePackCanConsume=true`。
+- 生成器按同批资产路径补消费包引用但本角色未获取的公共Stack父节点；当前7文件新增8节点，备份和逐项保持证明在immune/shared-check-stack-enrichment.json。相同elementId的聚合对象不能覆盖ast_ID.asset|0。
+- Native层保存源选择时写入的`consumePackElementCount`供公式`typeInt=-15`查询，选中不等于实际消费。报告消费事件保留`executeTarget/targetEntityId/receiverPolicy`；依赖尚未实现消耗的检查保留`native-common-check-resource-unimplemented`及来源，不发猜测分支。
+- 属性222的dynamicPercent与既有dynamicExtra、raw基线进入同一Q16削韧倍率；诺诺Buff按原选中计数计算。项目v18保存schema未变，原报告标题改为“印记检查、消费与分支”。
+- 末次等级核对发现噜噜卡108002012有当前Q等级覆盖，新增检查不能只用原Sp-only参数子表。缓存同一个skillsub_ele_value现按全部source/grade元素投影，并以skillsub_ele_valueScope=all-source-elements明确范围；原行保留。新检查ownedParameters复用原SP绑定器的generic导出，沿实际拥有等级和子技能命名空间绑定父包、Buff与子属性，报告记录levelBinding；缺完整表继续待接。当前012为暴击率7的dynamicExtra，一级1000、三级1200，不是攻击属性。
+
+## 2026-10-20 目标型共享检查（源码阶段）
+
+- KeyFrame/V2单目标回执新增consumePackTargetAdmitted；保留V2本轮目标注入被间隔拒绝但自身阶段仍执行的实际区别。nativeLayerState.sourceConsumePacks.targetChecksPolicy只接已解析的普通Damage分支，不开启CastSkill/P2。
+- 共鸣空初态包含light。真实950获取尚未接线的依赖继续阻断需要该库存的检查，不以0冒充；已确定更优先资源满足阈值时，原选择器可通过resolveCount按实际顺序短路读取，返回observed inventory与unreadElementIds，不伪造未读库存。
+- Target载荷进入同一TargetInjectionPackets/场景技能等级绑定/最终三值。报告投影补hasExecutedTarget、resolvedBranchElementIds、executeTarget、receiverPolicy、unreadElementIds；无执行目标不生成伤害，仍记录原生选中计数。
+- 原报告区分“印记不足”与“无印记”。佩佩Q先在ordinal19得1地，ordinal20检查2层，所以空场Q也应显示库存1但未达阈值。v18用户保存schema不变。
+
+## 2026-10-20 实际共享消耗与通用载荷（实现中）
+
+- consumptionPolicy=source-common-consumption-reference沿同一源选择器处理实际扣层，保留runtime canConsume和本轮目标事实；P2非零Cast不开放。普通载荷复用原TargetInjectionPackets，九类共鸣包装由当前源图识别；选择计数与实际移除继续分开。
+- 雷/木Source属性进原Native状态，地/暗/水真实目标属性进原TargetState；后者支持属性Coexist独立实例/容量与源生命周期。extraPropertiesSourceBound使旧Mark编译器不重复生成抽象属性。
+- 火按原198源时钟生成严格Q16阈值的更新，每跳从Source最近consumePackElementCount读取；更早未知写入可被后续明确写入覆盖，仍未决的后续消费不能用旧值代替。原持久属性Inject0仍在注入时定值。
+- 冰394状态在395伤害之前，显式假想固定目标控制参考、不启用额外免疫和衰减；报告scope说明它不是具体Boss配置。Block不刷新。光997/996分别保留真实AfterDamage，950获取/持有回调尚待接，未知光库存仍阻断需要该分支的消费。
+- 增加cnCommonMarkPackets和report.effects.commonMarkHits，直接连接原已结算delta，展示通用引爆、六跳周期与回能。用单遍索引连接，不在UI重算伤害或解析hitKey猜类型。用户v18保存schema不变。
+- 完整回归发现纯检查的未知写集合过宽：consume=false且无Cast仅传播实际注入图的库存变化，所选计数-15单独保留未知写入，不再阻断无关后续消费。独立Own只有已有native-owner-or-self与明确targetActorId匹配英雄时才开放；实际Item/弹体或缺归属证据者继续待接。v18仍不保存运行时回执。
+
+## 2026-10-20 光追加所需原生技能身份（实现中）
+
+- automaticActionPrograms.skillIdentityByActor携当前源gradeReplacements；resolveCnNativeSkillIdentity按客户端顺序逆skin再逆grade，不与parentSkill等级继承混为一谈。
+- 程序run、目标events和直接Own/KeyFrame/V2自身回执新增nativeSkillId，保留既有skillId/实际动作信息。此阶段不改变已验收普通伤害等级命名空间，原始参数查询与原生SkillInfo的后续统一仍须源级审计；光951需要950获取时原生身份。
+- 新字段仅运行时来源投影，v18保存schema不变；尚未构建/更新本批，原工作台仍915412B。
+
+## 2026-10-20 原生光获取与伤害事件（候选）
+
+- NativeLayerState.sourceLight=source-native-after-damage-reference沿真实Own950/Stack子载荷获取。显式单观察英雄、全新零计时和事件后更新参考，950原生SkillId与触发action分别记录；保留已有正HP普通伤害旧参考，不偷换其覆盖范围。
+- 原Light状态机可逐步推进，首次就绪、Combine不重置、5秒float更新、清零到Player更新前复活和跨更新重建均沿同一实现。Native捕获注册序广播快照，子回调新950不追溯父命中；951事件不关闭，零层回调也保留。
+- ActorSourceTrigger支持有限寿命/次数/每N次、SkillTag11及Stack子载荷，仍由原控制器处理；光有限监听不是角色专用规则。普通伤害准入账本传到TargetState按元素下标验证并复用，同一伤害不二次抽样；条件拒绝命中不消费光就绪。
+- MarkEventCompiler.holdingExecutions走原951超限包和最后扣血，倍率直接读当前951参数8。顶层report.sourceLight记录参考policy/源命中，effects.sourceLightHits保持数组合同；commonMarkHits.sourceIdentity增加获取身份、原生技能、因果命中。报告scope明确参考时钟。
+- 用户v18保存结构不变。当前候选918595B预算通过；尚未更新原工作台，相关浏览器/完整回归以STATE记录为准。
+
+### 2026-10-20 光持有检查与子代射手
+
+- Native状态新增派生nativeSpApplications，检查包实际成功分支中的自身Sp载荷汇入原ownSpPackets；保留owned level、恢复control ID与接收者，不新增保存字段。
+- 复杂子弹召唤请求暂带firingPending，经原compileCnBulletShootRequests生成出生条目后移除。子代延迟与批次发射继续使用同一全局网格参考；输出shooters并入原programRuns.bulletShooters，报告bulletEmissions包含子代，未完成发射仍参与pendingDamageActions。
+- v18项目保存结构不变；光/地库存、24秒Buff与301标签增幅仍消费原运行时与最终扣血，不在前端追加公式。
+
+### 原始技能参数空间修复
+
+- 派生skillBindings.gradeReplacementsByActor取已编译actor的当前定弦替换。伤害仍以实际动作技能解析拥有等级，但取逆映射原始ID的现有effectiveDamageLevels profile；没有映射时保持原路径。
+- 映射伤害sourceIdentity并列nativeSkillId/parameterSkillId与真实原始覆盖行；skillId保留实际动作，levelSourceSkillId仍表示等级来源。这些都是派生运行字段，v18保存结构不变。
+
+### SourcePlayer共享盾（实现中）
+
+- 自动程序sourcePlayerReceiver声明单观察主控Player；Player15指令回执新增injectionReceiver，binder输出nativePlayerBuffApplications，进入原Native有序队列。Player包装Buff与共享盾的持有历史独立于Hero属性状态，物理shieldEvents仍使用真实角色目标。
+- Native返回sourcePlayerElements，Adapter/engine/report新增顶层sourcePlayer（policy/elements），原护盾详情可检查持有与到期。effects内部仍全部是数组，v18项目保存结构不变。
+- 当前支持来源中Coexist上限1的无快照值盾、50ms纯条件NoDel包装与SourcePlayer层数查询，有限/永久寿命、替换与旧到期失效均有序处理；外部主控角色间转移保持未接。不是通用Player所有元素的完整实现。
+- 构建继续复用既有JSON资源机制，完整cnPlayablePlanningRoster.json原样外置，字节一致；未改Node/CLI数据或放宽预算。
+
+### 冷却接入（工作中，未更新预览）
+
+- 角色缓存sourceTables.cooldown_game原样保存当前game.SKILL_MIN_CD_PER一行，23角均已增补并保留原始备份，生成器同步。sourceSkillCooldown在有真实配置时声明modifierPolicy/minimumCooldownBasisPoints，旧无配置合同维持原模式。
+- binder新增nativeCooldownApplications，Native求值后输出cooldownModifications；prefix释放准入按当前槽位和拥有技能使用同一Default/Charge池，effects.cooldownModifications为数组。该通路不生成能量packet。
+- 属性118按native dynamicExtra比率读取；115/118名称由当前表/语言生成，显示单位同步。通用事件控制器支持条件7与OR、明确单观察英雄的AllHero CD载荷。
+- 未接的ConfigSummonBehaviorData现在进入pendingDamageActions，原因summoned-behavior-combat-unimplemented，避免零伤害被误认完整。v18项目结构不变。
+
+- 冷却控制器支持一次回放后网格搜索nextReadyAtMs；Adapter→engine→时间轴预览/完整报告新增cooldownReadiness数组，保留inputSkillId、实际skillId、槽位、池状态和观察窗内候选。只投影公开E/Q，不复制角色规则。
+- Workbench追加建议仅消费当前输入对应的核心候选；精确拖入/移动仍保留用户时点，窗内无恢复时点击追加给出提示。没有新增持久化字段，v18不变。
+
+### 行为召唤与原恢复物共用执行
+
+- 原程序 journal 新增 summon-behavior-request，仅真实开始且许可执行的 ConfigSummonBehaviorData 发出；保留原始指令和来源顺序。原通用 Item 编译器同时消费该请求与旧 Element 出生，实例等级来自创建技能的有效拥有等级，不能使用其配置行等级或强行套用 Item 表 parent。
+- 派生 summonedItems 增加 counterType、capacityDeathSkillPending；计数类型与 counterId 共同区分池。纯 ControllingHero 标记进入原 Native 有序队列，销毁后的未发生伤害和标记均裁剪。未实现的超限死亡技能继续产生 pending，不提升 wholeCharacterAccepted。
+- 原恢复球编译器同时接收米砂 Q 的 SelfPoint/Linear 三点请求，记录 counterType、counterDetached、removedAtMs，将超限即时释放计数与尸体延迟移除分开；旧 Element 的随机点、满容量截断和同一 Native/SP/治疗通路保持原行为。
+- 角色缓存由原生成器补齐 Behavior 向量与 Item 技能/控制/参数闭包；v18 项目保存结构不变，无平行前端或第二套角色计算。
+
+### 队伍切人与前台窗口（验收中）
+
+- 继续使用原 actionDrafts 的 switch 类型，零占轴，并保留可选 timingSource/timingSourceIdentity；旧瞬时事件无时序合同的行为不变。cnPlayerSwitchPlan 增加可选 mode=team、initialCharacterId，旧单观察 exits 计划保留。
+- projectTransport 增加可选 cnPlanningBaselinesByCharacter，按角色ID保存原有面板/培养/装配字段；目标防御、Boss HP及镜头开关仍取场景共享值。未配置时按旧全局面板兼容，当前动作库选中角色决定编辑哪位角色的配置。
+- 原 canonical 核心以同一世界组合多Actor来源；runtime目录新增 ownerKeysByActorId/heroesByActorId，原完整heroBundles不改写。前台区间复用 controlledActorTimeline，普通输入的释放时点必须处于所属区间，派生201/203技能按其父切人源单独验证。
+- 输出新增顶层 teamSwitches：foregroundWindows、requests、releases及实际释放时点。时间轴入退星携为只读视图，sourceInputActionId指向父切人，sourceSwitchTriggerPhase区分入/退；不另存进动作草稿。
+- 原共享世界支持留场等待、201晚相位启动与完成后离场；原单观察无201支路仍0.45秒。星携自己的CD不阻塞主控切换，普通短切人CD与目标离场资格仍独立校验。后台主动追击新增rejected-background-owner，201和被动按当前StartSkill例外处理。
+- 第一被动按当前CheckCastPassiveSkill和3|4条件在前台变化重启，tag200例外；切入下一20ms为声明参考，宿主相位未实测。全部第二被动统一未接。当前扩展未改变v18必须字段或另起编辑器，未达到整队完整机制验收。
+
+### 队伍恢复物、跨接收者结算与Player盾转移
+
+- runtime的automaticRecoveryBalls.teamReference显式声明活动角色站立胶囊参考，按每角色unitBinding.collider及实际前台/退场区间扫描，来源Owner与pickupActorId分离；geometryObserved仍false。源ShareAll=2逐角色回能，不使用soleActorSharingReference冒充多角色。
+- 原生治疗/SP包可带sourceActorId，原动作归属仍严格校验来源者，packet.actorId指真正资源接收者。治疗分别取来源MAXHP和治疗加成、接收者HP与受治疗加成。手动面板的actorMaxHp按各角色补入runtime基线，不新增项目保存必填字段。
+- NativeLayerState新增显式source-team-controlled-player-no-incoming-reference。共享盾的逻辑instanceId保持，物理physicalId、targetActorId随真实切人更新；先移除旧物理盾，再发送受盾事件并创建新盾，保留原盾量，原生效果到期时移除当前物理盾。原单角色参考与保护分支保留，不接Boss攻击或消耗后盾转移。
+- client-summoned-items增加--coffin-only/--coffin-projectiles供来源补齐。work-only输出新增nativeCoffin元数据和Item弹体闭包，明确runtimeIntegrated=false；未改角色生产缓存、未宣称CoffinItem或Enemy310283已完成运行时接入。
+
+### 莉莉原生跟随光环与多拥有者召唤来源
+
+- runtime的automaticSummonedItems按sourcesByActorId保留各角色真实图和物件来源，沿同一事件排序、实例计数器、原runSummonedSkill执行，不合并成错误的单一graphSource。旧单角色source字段仍兼容。
+- 新原生FollowedItem使用显式partyMoves=false/enemyAttacks=false站立重叠参考，逐活动角色复用V2注入计时。实际出生位置与宿主阶段仍是声明参考，不冒充实机空间验证。
+- Native层新增有限指定元素免疫及过滤预算；Cover父的原子替换先释放旧子，再执行新子。共存属性子实例有独立ID并由其父控制生命周期，不跨刷新累加，不伪造Cover的AfterLost事件。
+- 原生属性22允许进入效果时间轴，按属性表解释为伤害减免，仍不影响对敌伤害。属性报告增加levelBinding及有限免疫移除/剩余信息；召唤记录保留nativeAgent、receiverPolicy和geometryObserved。界面用现有playerSwitchState.roster显示真实接收者姓名。
+- 原生成器增加按角色/Item真实图提取、完整召唤补缓存及来源表参数（Enemy仍记为enemy，不能假作Item）。补缓存只扩指定角色原生数据，不改v18保存必填字段，不添加第二被动或平行前端。
+
+### 友方KeyFrame治疗、AllHero受治疗事件及原生执行者身份
+
+- 原友方召唤Lowerer共用V2/KeyFrame注入器，增加nativeHealingApplications/nativeTargetSpApplications/nativeTriggerApplications；应用显式带selfEntityId、sourceEntityId、targetEntityId，避免把物件条件、Owner定弦与接收者属性混为一个实体。旧请求无这些字段的语义保持。
+- createCnActorSourceTrigger在显式partyHealReference下支持当前事件17及AllHero11；同一Item的监听器在全部接收者间共用Q16冷却/计数，真实销毁时截止。原Native队列在治疗条件成功后排17，包含过量治疗；专用监听不再次进入普通/light分发。
+- 原healingPackets增加recipient-MAXHP公式路径，仍进入同一HP结算；旧米砂source-MAXHP路径保留。原SP队列保留实际执行者/来源/接收者及条件，零间隔直接恢复沿原SP计算。报告增加治疗和SP的实际接收角色列，未新建页面。
+- 原召唤来源生成器复用既有依赖闭包，补Item公式间接引用定义；补入108002291定义不等于启动P2。友方请求沿既有seeded-reference，不能用固定sample0将原生p=0边界误作失败。仅投影/运行时与指定角色缓存扩展，项目v18保存结构不变。
+
+### CoffinItem原生生命周期与待执行槽请求
+
+- compileCnSummonedItemCasts新增派生nativeCoffinApplications，保留原实例/Owner/创建技能、真实类型5、声明资源回调、原容量和寿命。Adapter将其送入既有Native队列，由cnCoffinItemAgent逐20ms和Owner元素事件查询同一effect timeline；不新增玩家动作或独立Buff库存。
+- Native生命周期注入保留Item攻击者、Owner来源与接收者；原指定元素清理增加DispelExist/AllLayer分支，该分支不注册后续免疫。槽请求nativeCoffinCasts传至layerInjections，executionPending仍true时输出明确未处理原因，原summon-behavior-request不标handled。
+- 原报告事件投影增加可选instanceId/skillLevel/executionPending/resourceCallbackObserved/geometryObserved。101014补缓存增加nativeCoffin和实际弹体/生命周期对象，生成器按原引用补key/references而不覆盖已有角色字段。均为来源和派生运行字段，项目v18保存结构不变。
+
+### CoffinItem共享程序、弹体与创建属性
+
+- 原runSummonedSkill抽到cnSummonedSkillProgram，Common默认行为保持；cnCoffinSkillProgram只消费当前真实程序/帧数并调用同一runner。Native派生nativeCoffinPrograms/nativeCoffinBulletRuns，原Adapter将目标事件、发射器、根/子代、空间证明及未处理项送回既有管线，不另存为用户动作。
+- 创建实例沿原属性快照生成器，保持物理Item身份；instanceOwnedById对Coffin新增由真实来源声明的skillIds集合及逐技能继承等级，旧单技能约束保持。实际等级来自创建者nativeOwnedSkills；原弹体恢复ID模板改用完整targetObjects闭包，避免新Item伤害缺少回能身份。
+- 技能Own与生命周期分别保留真实Attacker/Owner/当前前台。当前direct3已确认AllHero；超限裁剪依据时点和来源顺序，已发出弹体依据真实发射根判断，不因旧技能结束而一并删除后续命中。
+- 原Native层扩父stack4→owned属性stack4及NotDel Buff子项；独立子Buff自身层数为1、Source按Attacker保留。DispelExist/AllLayer清零会发真实AfterLost供新旧Agent观察，Cover仍不制造该事件。均为运行派生字段，项目v18保存结构不变。
+
+### 物件AfterSkill与全队资源接收者
+
+- createCnActorSourceTrigger新增显式coffinSkillReference，当前源允许Item Self/Event6/技能ID条件与AllHero SP；0次间隔阈值仅在该已核对参考开放，原其它触发器的限制保持。仍共用原Q16冷却、次数和条件执行。
+- Native事件增加可选eventEntityId区分Item的停止事件与记伤Owner；按实际物件接收者注册监听。自然结束、主动停止共用一次发送标记，死亡技能结束后注销，避免旧回调重发或旧实例监听新实例。
+- 子SP逐成员进入原actor-sp/恢复准入/最终上限，保留Source、物件与接收者。未创建持久化动作，项目v18结构不变；Item130是定弦效果，角色P2不会因此启动。
+
+### 伤害后目标效果重放与圆形发射计数
+
+- createCnActorSourceTrigger新增显式coffinDamageReference，支持当前源condition13 OR/Target属性及共存监听。Native返回每个真实接收实体的监听历史，记录覆盖/释放范围；该类监听不再进入普通Owner预编译伤害分发，改由原HP后回调执行。
+- Adapter在实际扣血后区分Item及Owner接收者，新增目标注入与原目标事件统一重放，替换原目标commands/journal并刷新原effectTimeline。保留原包准入集合；不为减防维护平行层数表，不把目标属性写到Owner。技能021共存实例有独立ID，022仍由原目标层数上限/刷新/到期处理。
+- 原射击时钟允许Circle布局3的一槽一出生记录；自动birth只在无几何/默认命中参考放行该布局，真实空间姿态继续明确未绑定，Ring4保持未接。沿原Descendant生成末级009、真实HP和资源，不另起发射管线。
+- 均为派生运行状态与报告数据，项目v18保存结构不变；六弦是定弦机制，角色第二被动仍统一未接。
+
+### 专用物件冻结反馈、控制参考与完成边界
+
+- 共享召唤runner增加内部可选feedbackClock，沿原SharedFreezeWorld/FeedbackProgramSession推进实际executionEntityId；Coffin Agent接收该实体delta，原Common默认执行保持。物件周期与技能使用同一尺度，全局寿命不随其自身冻结延长；源/目标冻结请求合入原报告。
+- 目标控制参考扩到已解码的固定时长、零冻结曲线、相机类视觉派生，保留明确的无额外免疫/无递减条件；Block与原到期流共用，视觉未渲染仍明确记录。
+- nativeCoffinOutcomes区分mechanicsComplete与observationIncomplete。原行为只有在实际源执行/效果已接后消耗未接标记，短观察窗保留对应pending；未新增持久化动作或版本门禁，项目v18不变。
+- 优化场景策略和中英本地化JSON沿原Vite插件外置为字节相同资产，保留同一默认导出/数据；三个源文件及全部预算未修改，不改游戏数值、语言选择或项目保存。
+
+### 英雄子弹Own消费与固定目标位移参考
+
+- 原子弹派生请求保留已经绑定的main-hero-owner；Item及独立执行实体保持原归属。Own回执增加实际canConsume与触发当刻接触目标，延迟执行复用原scheduler的payload快照。
+- 真实Hero子弹Own由原action-layer binder统一处理消费包、Buff与资源；不再只放行SP。原未实现子效果仍显式进入报告，没有第二份印记库存。
+- 固定Boss场景派生displacementReference，原目标状态记录Line位移生命周期和来源，但positionApplied/geometryObserved均false；未显式声明的其它场景保留未接。0类CameraShake只记录表现来源，presentationRendered=false。原工作台报告显示固定位置说明。
+- 均为内部派生运行数据，项目v18保存格式不变，不新增可编辑的入场/退场动作副本。
+
+### 璐璐卡E召唤物预帧追踪与实例等级
+
+后续Q生产接线使用独立enemySources/nativeEnemyApplications，实例身份、源技能等级与Enemy初始1级分开；原Native队列执行出生/更新/销毁及出生程序，姿态事件按时应用。新增派生summonedEnemies报告及未接范围，项目v18保存不变。cnEnemyAttributes按真实模板和六项Owner覆盖建立快照，原生暴击伤害15000不误用视图1.5；未接DoMove/普通技能/子效果/弹体/最终HP前保留pending与aiBlocked，本阶段未部署。
+
+- 原V2ProgramRunner增加内部可选entityMotion：先推进旧行为的PreFrame移动，再处理当前帧开始/结束与PostFrame命中；原无运动调用不变。runCnSummonedSkill沿同一时钟创建受支持的FollowTarget消费者，复用原Q16 MyCurve与向量运算。
+- 480061来自实际10800212 E的第30帧召唤，不能按内部“普攻5”名字建立公开A5。参考姿态由源SelfPoint+spawnVector3s、Target继承及不清锁的Flow Position施法推导；真实地形/骨骼/碰撞未代入，明确平地无障碍、默认命中参考。
+- 召唤记录增加派生motionReference/motionJournal/finalPose，超限销毁按原来源顺序截止，报告解析验证基本形状。原报告增加可折叠位移表及范围说明，不新增编辑动作、保存字段或独立结算器，项目v18不变。
+- 原Item来源编译器为实际实例创建等级补候选；无parentSkill的48006101允许原拥有者技能表中实际等级候选，运行时仍凭实例owned map选取，并在子技能原命名空间查询倍率。108002现缓存只扩该技能effectiveDamageLevels 1→1..12，既有字段逐项保持。
+- 六个现有CN静态元数据JSON沿原Vite资产插件外置，内容逐字节保持；失败920758B留档，外置后918468B通过原920000预算，未提高阈值或隐藏警告。
+
+### Q的源移动参数、任务取反与切人后实例状态
+
+- 108002的enemySources[310283]新增派生movementSource，保留当前World playable速度、预制体offset、MonsterFSM AI Translate分支及37/38/45属性来源。旧角色、Item及Enemy技能字段逐项保持，详见work/cn-team-switch/luluka-Q-movement-source-preservation.json。
+- 原Enemy Agent新增Run处理器状态到summonedEnemies.state.movement，并记录实际继承玩家阵营；原Native队列继续驱动。字段geometryObserved/animatorPhaseObserved均false，不把参考运动/朝向写成实测。
+- ConditionTask按当前序列化`_invert`取反；原SignedAngle向量工具供同一AI使用。当前回放aiBlocked=false仅表示未遇到缺失节点，mechanicsComplete/combatWorldIntegrated与伤害pending独立保留。
+- 新5秒切人回放中，原Q动作endMs=5000、mainSkillLifecycle终止原因为source-player-switch-stop，前台窗口变更与Enemy Owner/实时Master分离；未复制可编辑入退场技能、未改变动作/项目保存结构，项目v18不变。详细验收见work/cn-team-switch/LULUKA_Q_MOVEMENT_ACCEPTANCE.md。
+
+### Q出生Own、区域与嘲讽的派生运行数据
+
+- 显式UID闭包现在同时遍历初始对象的真实引用，当前Enemy只补108002103控制定义；不重新导出其它角色，不替换相同数值ID的其它路径对象。
+- 原Native队列新增Enemy Own分发和区域消费者，输出summonedEnemies.ownEffects/areas与state.aiAdmission。executionEntityId、attacker/selfEntityId、sourceEntityId分别保留NPC、按useSelfSource选择的攻击者、固定Owner；Source不随useSelfSource变为NPC。
+- nativeEnemyTargetEvents只作为内部派生事件送原目标状态，新增Taunt控制来源、Cover/2020ms参考时长、区域归属清理。事件保留sourceAreaInstanceId/nativeEnemyInstanceId及默认命中重叠策略，geometryObserved/hostPhaseObserved为false；普通AI准入仍单独按源检查。
+- 510010沿原Buff生命周期，区域时钟沿原Native实体更新，不新增伤害计算器、前端规则或第二份库存。所有新增字段均为来源缓存/运行投影，项目v18保存结构不变；完整Q伤害仍pending，详见work/cn-team-switch/LULUKA_Q_AREA_NEXT.md。
+
+### Enemy直接命中、独立属性与伤害后监听
+
+- nativeSkillBindings新增派生enemyOwnedById，和Item的instanceOwnedById分离，实际初始技能1级不走Owner定弦替换。包来源保留nativeEnemyInstanceId/nativeEnemyCastId/executionEntityId与真实attacker/source，actorId仅作玩家归因。
+- cnEnemyAttributes将真实创建快照适配同一原三值包，普通属性按NPC自身读取；Owner培养/装备/定弦回调和动态Owner效果不重复应用。非零NPC回能仍拒绝，当前NPC四个伤害定义的回能/削韧为0。cast.directDamage仅记录已绑定/属性待解析事件和实际settledHits，不自动清全部伤害pending。
+- cnBeforeSkillTriggers增加真实Enemy伤害后分支与空AND语义，enemyDamageListeners沿原Native注册；最终HP回调统一调度原目标属性回放。六弦读OwnerGrade，子效果Source身份沿origin保留；不伪装为Item，不启用第二被动。
+- Enemy错误状态改为原事件同步记录列表，逐帧检查不再构造全snapshot扫描累计日志，最终快照内容不变。上述均为内部合同/结果投影，项目v18保存结构不变。详见work/cn-team-switch/LULUKA_Q_ENEMY_DAMAGE_NEXT.md。
+
+### Enemy旋转、发射姿态与普通弹体绑定
+
+- 原entityMotion消费者增加FixedSpeed地面旋转；pose增加forward与orientationApplied，原Native时序应用姿态。原V2 runner仅对带entityMotion的发射请求派生executionPose，无运动调用保持原形状。
+- 原角色默认弹体声明原样抽到cnBulletReferenceBinding，Enemy复用同一Shoot/Birth/Descendants/Injection；派生nativeEnemyBulletRuns与projectileExecution记录根发射、未接与观察状态。已发射根按发射时刻过滤技能中断，实例销毁后的事件仍明确待确认，不假装完整。
+- Enemy源技能/控制只补真实弹体damageLeaves/projectileSources与原表等级覆盖，原03的108002101由原attach_projectile_damage编译；源保持报告luluka-Q-projectile-level-preservation.json。未新增持久化动作或前端计算，项目v18不变，完整Q仍未验收。
+
+## 2026-10-21：根运动参考与Own派生记录
+
+- 原Enemy movementSource增加registeredCapsules、engageBlend和skillRootMotionSpeeds（当前单段位置曲线及动画起始、渐入、循环信息）；可选sceneReference.npcCombatFrame仅用于明确声明的AI目标查询参考，未修改默认值。旧角色及Item字段保持，持久化项目v18不变。
+- 原Bullet Target事件增加bulletInstanceId，Enemy派生rootBulletInstanceId取实际parentBulletInstanceId链；Native报告包含根出生，保持玩家归因与NPC执行身份分离。未增加伤害公式。
+- 原Own绑定结果增加nativeFxApplications/nativeTimedFilterApplications。相机来源在原layers报告保留presentationKind/presentationRendered/numericalSideEffects/controllingActorId；有限免疫沿原计时和共享预算。它们都是派生字段，不写项目保存schema。
+- 小玉六弦声明无论来自独立gradeSource还是旧同源培养缓存，都复用curated-before-damage消费者；团队contract.initialHeroGradeElements.controlPolicy使用已有source-player-switch-state-reference。其他角色的Native初始化和P2未接边界保持。
+- Enemy完整日志聚合改为迭代追加，修复68015参数一次展开导致的浏览器栈溢出；事件内容、顺序与输出结构不变，未截断日志或新增保存字段。修正后28文件175项与原工作台5项实址流程通过。
+
+## 2026-10-21：Sif父子状态、长轴观察与Stack源时钟
+
+- 原Native过滤器扩AllLayer与父Buff归属，已失效/被Cover的controller不再过滤；父到期/实际Hero离场清理随附132/262/281，独立750不随父删除。原playerSwitchExits派生快照进Native，清理记录kind=native-executor-exit-buff-clear，保存count/effectName；原报告增加只读表。
+- 属性消费者支持有308标签限制的21 dynamicPercent，原最终HP公式按base*(1+percent)+extra接入；条件子属性事件ID加入条件列表索引，避免同一父内重复源产生相同ID。模型表现记录ownDeadRemove/presentationRendered=false，不宣称实际渲染。
+- 共同库存新增source-admitted-with-stack-decay-reference与clock，原Native查询新增截止sourceSequencePath；Q16稀疏跳tick只压缩不变库存更新，与原逐tick等价。新报告保留allLayers/ownDeadRemove派生字段；旧显式updates及旧policy兼容。
+- observationMs为执行选项，Generic默认仍39000，UI由既有轴长派生并进入Worker输入key。预览/完整普攻追加使用同一核心与原默认尾窗预计算，最终数值按所选轴长；没有新增持久化字段或项目版本，v18保持。
+
+## 2026-10-21：主角退场动态Stack与Own施加条件
+
+- 角色来源缓存增加runtimeElementDependencies：当前game记录表、Stack枚举、407前置和精确default UID查询边。Collector补真实动态GetElement闭包，生产只增加两主角各63对象，原对象/技能/等级/公式保持，来源缓存不等于运行验收。
+- actionLayerBindings.nativeLayerState.runtimeElementCatalog和nativeSpecialStackApplications均为派生合同；source-special-stack journal记录最近Add、比较层数、候选和固定参考随机结果，复用原common-mark/Light。随机补层skillId=0，原类型补层recordPlayerResonance=false；新字段由原报告投影，v18保存结构不变。
+- 原elementFilterJournal增加source-own-before-execute-rejected：只覆盖当前原Hero inject-window的Target1/Enemy1且本人接收，在实际BeforeExecute阵营检查拒绝。记录attacker/executor身份、原类型与physicsExecuted=false；不执行Boss位移或宣称碰撞已还原。原复盘增加两张只读表，没有新增前端计算器。
+
+### 共享光与团队追加优化
+
+- SourceLight仅保留一份Player实例/计时，sourceLightHits增加acquisitionActorId，actorId始终是本次实际触发者。951保留初次获取技能（包括0），面板与动作归因按实际触发队员；报告区分两者，计时资格由原5秒更新恢复。
+- snapshotRuntimeDefinition沿既有私有WeakSet复用已深冻结配置，可变/浅冻结输入仍独立快照；生命周期和冻结配置只共享定义，运行游标/状态不共享。团队Worker用原prepareDefinitions准备静态定义。
+- 私有timelinePrefix扩展到同角色末尾普攻追加；既有切人、Actor与合同参数须相同，其他角色主技能须已结束，观察窗口不能缩短。改早期输入/配置等走原全算。新增输入与全部战斗仍在同一核心重放，没有新的排轴时间表、缩短观察或项目持久化字段，v18不变。
+
+## 2026-10-21：Trigger Zero即时派生和P2消费抑制
+
+- 原automaticSkillCasts消费者接受source-triggered-main-skill-cast-reference，继续兼容旧after-damage合同。Native即时回执为immediateSkillCasts，triggerPhase=zero、causedByOwnEventId绑定实际Own来源；真实重新验证后派生auto-zero动作，沿原semanticActionId合并占轴，派生不写保存，v18保持。
+- Zero的HasElementId条件沿原Native存在性查询，条件不通过仍按实际短寿命保留原元素。原报告只增加触发方式与正确的非前台拒绝说明，不增加UI计算规则。
+- sourceConsumePacks增加按Actor的suppressedPassiveSkillsByActor，来源为统一未接的第二被动声明；仅明确列出的技能分支可跳过调用，消耗/注入仍走原执行器。报告记录suppressedPassiveSkillId/suppressionPolicy，零库存或施加拒绝不虚构抑制调用。
+- 配置等级与拥有等级仍是既有字段；只有原resolveCnSkillConfiguration核实的fallbackLevel=1允许两者不同，有效伤害等级按实际owned/parent选择。没有增加项目字段或另一份等级表。
+
+## 2026-10-21：ElfItem逐帧与自主三值（开发中，未部署）
+
+- Sif召唤来源增加nativeElf描述，数值从当前ElfItem C#常量取得；原Item技能/子弹等级绑定沿原生成器补齐。旧角色非召唤字段和已有子弹对象严格保持；没有项目schema修改，v18不变。
+- 原runCnSummonedSkill/runCnCoffinSkillProgram增加incremental选项，直接复用现有反馈会话。Native Item按实际tick推进，finish可接interruptSample记录真实取消时点；Coffin原全算路径保持。
+- 只有真实P1创建的Item实例可声明instanceOwnedById.origin；原目标注入与packet注册共同核对所有者和已拥有技能，生成packet.autonomousSource。原三值生成器据此调度actionId=null的自主事件，不制造编辑动作或错误归给E。
+- 未知空间分支允许表现action7参加原输出不变性证明，仍检查整个观察窗口的目标/Own/子生成，不默认空间条件通过、不接受仍会改变数值的分支。位置、正常客户端切人销毁与部分触发仍未接，不能据此升级整角成熟度。
+
+## 2026-10-21：召唤目标参考选择、Elf运动和报告恢复
+
+- 用户已明确选择常规默认到位、面向Boss。原参考接口继续使用 `npcCombatFrame.policy=stationary-assumed-arrival-facing-target-reference`；`baseline.npcCombatFrame` 数字1/0沿既有项目transport保存，默认1，明确保存0保持严格点几何。这是共享场景设置，队伍切换角色不改变它；项目仍为v18。
+- Elf沿原实体运动接Rotate、固定距离/角度/高度曲线和跟随点复位；`motionReference/motionJournal/finalPose`沿原召唤报告投影，`cameraRotationReference=identity-unobserved-reference`及`geometryObserved=false`保持。HideModel8只有表现记录，不改数值；实际中断会结束当前运动段。
+- mode0印记条件包允许当前源真实checkTarget2，Item库存取所有者Player，执行接收者仍保留原实例/目标。158的四次检查不消耗印记，按实际0或不少于3层风选择138/159；伤害沿原目标编译和三值结算。
+- 报告新增 `summonedItemSettlements[]`，只汇总已结算delta中匹配独立实例和所有者的自主事件，包含三值合计、次数和首末时点，不新增战斗公式或保存动作。小精灵自主伤害不归入E，不占前台轴。
+- 原报告读取支持由真实P1启动记录引用的无actionId Elf实例，以及相应弹体、空间证明和运动。Zero触发验证使用实际Own事件身份，命中触发仍使用hitKey。导入报告只查看，不覆盖项目；`lifecyclePending`在原面板明确显示为切人观察截断，不能当真实消失。
+
+### 本轮实机观察与直接核心性能补充
+
+- 用户已补充小精灵切人立即消失。固定Boss参考增加 `elfOwnerSwitchLifecycle` 声明，`lifecycleEvidence.kind=user-playtest-observation`；匹配本人切出的接受请求，`destructionReason=observed-owner-switch`、`lifecyclePending=false`，沿原Native死亡/施法终止/运动结束路径处理。未声明该观察的其它输入仍保留旧pending，不能将本项观察当普通客户端C#或服务器全路径已还原。
+- 已实际覆盖40ms和2800ms切走；后者在镜头锁2760ms结束后、前冲2480..2940ms之内，真实终止运动并取消后两次尚未执行的158检查。3000ms已在前冲结束之后，之前要求该时点有运动中断记录的测试预期错误，诊断记录保留。
+- `cnRuntimeDefinitions`来自原Worker的定义准备函数，直接Core与Worker共用静态字段选择。Core扩输入与最终执行现使用同一份准备后的定义；可变输入/状态仍独立，未增加跨请求缓存或哈希门禁，60秒观察不缩短。36.08→19.07秒采样的动作、所有delta、主生命周期、退场和预览逐字段全等。
+
+本批已在原5186原位更新并验收，记录work/cn-team-switch/ELF_MOTION_MODE_ACCEPTANCE.md。报告窄屏自主表只加表内横滚，未更改动作模型、三值公式或保存schema；最终源与原址资源一致，所有整角/全队完成标志继续false。
+
+## 2026-10-21：属性数组与目标刷新顺序（开发中）
+
+- `cnActorPropertyEffects`沿原生概率、公式和属性桶支持同一ChangeProperty元素的无条件属性数组：按当前C#默认项后逐条处理，空条件计数1，仍共享元素叠层、Cover和到期。条件数组／伤害时检查／特殊属性仍明确未接。None默认项只有实际输出为0才记为忽略，不生成属性0修饰项。
+- 原属性编译结果的可选 `journal.properties[]` 保留每项index、attributeId、calculateType、valueRaw、源公式求值与显示名。目标状态及原报告分别保留这份投影；原角色/召唤物属性与目标属性面板可展开分项。仅为运行/报告投影，不写入前台动作或项目保存，项目v18与报告schema1保持。
+- 目标移除命令现在将`sourceIdentity.sourceSequencePath`更新为真实移除路径，与命令自身路径一致；覆盖刷新或到期不得沿用旧施加路径，提前消掉同帧更早命中应享有的旧效果。通用伤害公式未改。
+- 当前C# BattleProperty分支不读取playerProperty；移除这一无关字段造成的拒绝，让898水减防走原统一防御属性3。属性4仍按原ID记录，当前输出公式不另设魔法防御乘区；不将4映射为3。
+- 23人同一E→完整普攻→Q复核中，只有男女主角HP3213→3842，其余21人HP、全23人技能/时点/削韧/SP保持。璐璐卡1项伤害pending及其它32自身/16目标唯一来源仍待接，不能据此宣称整角/全角色完成。
+
+本批已在原5186原位更新并实址验收，见work/cn-team-switch/TARGET_PROPERTY_ACCEPTANCE.md。最终三列目标表仅收紧列宽，不改变数据/动作模型；报告的properties为可选运行投影，未增加持久化派生Buff，v18/schema1保持。
+
+## 2026-10-21 冻结帧执行身份与报告投影
+
+程序编译沿既有冻结配置增加运行期owner/执行实体/当前控制参考；自身与direct目标冻结共用原时钟消费者。`effects.freeze`保留实际作用对象与`actorId`、`actionId`、`elementId`、`injectionKind`、忽略全局标志和源序，`effects.freezeAdmissions`记录实际attacker/executor及控制许可。新字段仅属计算和报告投影，项目保存版本仍v18，旧报告缺少这些字段仍可查看。
+
+三个历史参考合同仅更新已观测的新桥输入时点；角色/动作/倍率/来源对象均未替换。弹体尚未反馈同一世界，不将direct接通等同全来源接通。
+
+## 2026-10-21 弹体共享时钟接线（开发候选）
+
+内部弹体执行支持持续advance/drain/finish，自动出生绑定可只建立当前实例而不生成未来更新。主／独立世界返回已执行的弹体结果给原Adapter；普通手工弹体合同仍保留既有路线。自动弹体fixedClock增加明确maxFixedUpdateFrame上下文，区分当前BulletEntity调用的UpdateSkillFrame递延与旧无max的UpdateBullet参考。
+
+冻结报告增加可选sourceEntityId/creatorEntityId和bullet-target注入方式，kind支持bullet自身。原表格显示“弹体命中／弹体”，不建立新页面或保存派生Buff；项目保存v18、报告schema1不变。Native宿主和真实实体销毁相位尚未全接，不将此变化视为全角色完成。
+
+## 2026-10-21 Native Coffin／Elf／Enemy 当前帧投影
+
+Native宿主施法与弹体复用原持续会话和共享弹体运行器。Enemy弹体投影保留nativeEnemyInstanceId／nativeEnemyCastId／rootBulletInstanceId及实际根发射来源；逐帧程序的sourceSequencePath增加Native program子相位。它们只属于运行结果和因果记录，不写入动作草稿或派生Buff。
+
+Native Enemy的直注及弹体冻结请求进入原effects.freeze与freezeAdmissions报告；原召唤物表按实际实体归因显示。西芙莉雅小精灵的切人立即移除标明用户实机观察依据。项目保存v18、报告schema1均不变；没有把Enemy尚待接的完整结算改为已验。
+
+## 2026-10-21 角色技能结束事件与原槽恢复
+
+反馈程序的clockJournal保留当前实际sourceSequencePath；mainSkillLifecycles在确实停止时新增可选stopSourceSequencePath。原Native队列据此产生AfterSkill事件，记录实际skillId、可解析的释放skillSlot和termination，观察边界不生成技能结束。以上均为运行投影，旧报告缺少这些字段仍可读取。
+
+Native驱散器生成的skillIndexResets进入原skillIndexState；单层Cover清理复用原逻辑，支持已绑定的技能替换与属性效果。当前客户端先映射nextSkillId再触发AfterSkill，因此回调不改写同帧已接受的下一技能。项目保存仍v18，报告schema1，没有持久化派生Buff或新增编辑器字段。
+
+## 2026-10-22 目标击破、召唤结算与高星赋节点
+
+原基线新增可选targetToughness，旧存档缺省10000，队伍使用同一全局值。cnWeakBreakReference由同一培养导出器派生当前23基础模板共有217..221，显式标为假想Boss参考；原三值accumulator接受可选advanceState绝对韧性回执，报告可选targetWeakBreak含真实状态转换、恢复点和参考参数，不另建韧性资源。
+
+手填ATK/DEF/HP通过actor.cnReferenceAttributes提供明确创建时属性，Enemy继承仍走原创建属性查询。召唤报告可选referenceDamageIntegrated与damageReadiness只表示当前观察窗的实际目标包已进入最终HP；mechanicsComplete、combatWorldIntegrated及整角标志保持原含义。cast.directDamage保留expectedHitKeys、unsettledHitKeys、实际属性绑定和HP回执。旧报告缺少新投影仍可读，schema1不变。
+
+talentRunes仍使用原数组，允许次数不超过当前阶段来源节点数的重复ID。当前Lua按ipairs逐项累加，第11/12阶段的同ID节点不能去重；原界面把这类节点合并显示点亮数量，普通节点仍复用复选框。保存v18不变，不保存派生击破或召唤结算状态。
+
+原compileCnCounterDispels新增默认false的allowCoverTriggers；仅Specific/AllLayer/Cover目标产生可选内部triggerRemovals回执。Native原消费者同时清除actorSource/beforeSkill/afterDamage监听与对应到期记录，并沿原effects.layers投影记录native-source-listener-dispel；不引入新的项目保存字段或第二套事件引擎。当前Boss不来袭时卡塔露防御动作三值0保留，未把暂缓反击变成自动出伤。
+
+普通Actor混合目标伤后属性通过内部actorDamageListeners交给原HP消费者，Effect保留effectTargetType并区分Self/Target/AllHero。TargetState暴露历史元素读取，仍用原定义、未知依赖和真实效果时间线；不以全窗口结束状态冒充过去。BeforeSkill沿原事件/回调队列，SP复用actor-sp消费者。
+
+队伍编译在瞬态teamInputs增加resolvedSkillId，skillId仍为原公开输入；Boss范围绑定Actor/action/公开输入和该次编译结果，允许合法定弦替换并拒绝他人技能。该字段不改变v18项目保存，报告仍schema1。本批仅源码/核心已验证，未据此宣称当前网页或全角色完成。
+
+上述Actor路由已通过候选与原5186真实网页验证并原位交付。伤后事件ID沿原命名追加listener.order，区分同一命中的多个真实监听；效果名显示实际Self/Target/AllHero属性。以上仍是计算回执及显示投影，不增加保存字段，不改变v18/schema1。完整角色与未处理效果边界保持原义。
+
+None默认属性允许记录当前真实非零输出，但因属性0未注册保持ignored，不生成modifier。properties中的reason为native-none-property-unregistered，原valueRaw／evaluation保留；不把原始输出改成0。该调整是原计算回执语义修复，项目v18、报告schema1保持，旧回执仍可读取。
+
+Native当前到期记录保存真实elementId/targetEntityId，实际到期在原source队列派发AfterLost12；被刷新取代的到期保持跳过。原counter-dispel回执补既有kind/actor/action/time/elementId/elementIds/targetEntityId，表示实际指定来源清除操作。原属性表只根据这些已记录事件追加“来源驱散／到期结束”行，以原属性施加名称作显示标签；不在UI重算Buff、伤害或寿命。属性原始pre投影保持兼容。保存v18、报告schema1不变，本批尚待网页/原址验收。
+
+上述结束回执与显示已完成候选/原5186各8项实际网页验收并原位交付901854B。仅按真实记录作显示，旧报告缺少结束字段继续正常展示原施加记录；没有持久化派生属性状态。整角、所有移除分支与宿主相位仍需分别验收。
+
+共享冷却来源复用现有SourcePlayer引用。Native冷却修改记录actorId为实际接收者，sourceActorId保留施加者；按来源Self先、同一声明Player其余观察英雄后写入原槽位冷却池，不建立新资源。SourcePlayer声明仅在当前参考的所选英雄范围有效，外部单位未据此接入。原报告冷却表显示施加者/对象，旧记录缺sourceActorId按自身显示。源事件投影保留既有causedByHitKey，供与commonMarkHits的真实packet源序关联；不从ID猜时序。保存v18、报告schema1保持，本批尚未部署。
+
+上述阿比链已通过原址9项实际网页流程、真实双人CD/首击反事实和全644格重验并交付902127B。共享CD/回能/完整性仍使用原核心；特殊形态从当前输入桥自动解析，草稿保持公开重击skillId，不持久化内部form4。旧报告可缺新增可选因果/施加者字段。
+
+卡塔露盾增益沿原Player元素事件分发：HasElementId查询实际Player库存，获得OR与失去NOR保留原逻辑，效果目标分清当前前台与全队。Source2 Buff在原控制变化时复制，保留施加者及绝对期限，旧角色实际退场清理原父子和监听。effects.layers可选native-source-element-inherited的fromActorId/inheritType、原护盾lifetimeReference，以及native-owned-property-remove的elementId/targetEntityId；原属性表据真实清理回执显示“来源移除”。这些均为回执投影，项目v18、报告schema1不变，旧记录仍可读。
+
+AfterGet→AllHero冷却效果按每个真实英雄执行stopSharing=true载荷，actorId为冷却接收者、sourceActorId保留施加者，不再把全队效果压成自身或二次共享。battle_info抗性行的elementType为零，元素选择改沿当前CombatNumericalCalculationEnv的51/61基址与元素枚举；通用印记包按实际伤害叶绑定属性，覆盖父技能上下文的旧元素选择。使用原伤害与冷却消费者，不增加第二套公式或保存字段。当前核心已验证，网页/原址验收以专门状态记录为准。
+
+时间轴临时displayFacts增加可选damageHitTimings（实际packet的hitKey/timeMs）；不改变动作、包时点或伤害公式。Worker从最终报告传入observationEndMs，actionCompletions增加可选outsideObservationHitCount/outsideObservationHitKeys/observationEndMs，expectedHitCount及missingHitKeys只对有时点证据的窗内命中计算。真实窗内缺失仍报打断；停止后的尾段尚在窗外时保持unverified，pendingReason为damage-outside-observation-window。旧事实没有时点则保留原身份检查，不猜测或删除未知命中。原报告显示窗外数量，项目v18与报告schema1保持兼容。
+
+忒拉拉计时机制复用原计算器阶段和HP afterApply快照；内部timedActorListeners只保存已编译监听与生命周期，HP仍来自原actorHp累计器。TimeEvent循环按原float32更新/严格阈值执行，Block属性重复施加保留已有实例，不更新原寿命。计时存在性查询沿用原unknown依赖检查。原effects.layers增加可选blocked/hp/maxHp/checks/attempted回执；属性表每实例仅展示首条重复Block，其余回执保留在来源详情，不把尝试次数当属性叠层。
+
+一次TimeEvent零延迟CastSkill沿原自动主技能展开器产生triggerPhase=time的own事件，继续使用causedByOwnEventId和既有派生分组；公开草稿仍保存原重击，不保存硬设内部form。普通重击缺少真实标记时不派生。即时SP支持来源combine4，按当前SpElement.Combine执行incoming载荷，不乘元素层数。伤后/获取/失去的自身Buff注入交回原Buff子图，子项样本和来源/接收者仍由同一Native处理；NPC/外来拥有者不误归源英雄。保存v18和报告schema1不变，当前阶段尚待原址验收。
+
+末音累计消耗接入沿原Native队列、效果时间线和HP/SP消费者。effects.layers增加可选native-accumulated-listener及native-accumulated-consume记录：counted/consumedCount/totalCount/credit、controlledActorId、causedByConsumptionId/consumingActorId/consumingActionId。记录器的actorId与actionId保留实际施加来源，不改记为消费动作；原属性记录保留相同因果字段。BeforeDamage事件投影保留calculationPhase=after-output-before-hp和affectsTriggeringOutput=false，不能回溯当前已计算输出。报告增加累计消耗表及原属性到期展示，仍为同一Workbench。
+
+原NativeFields及定弦导出器支持已核实的Int32 clearTypes枚举数组，并可定向使用当前decoded/characterIds；当前2451868末音三个数组均为空，未臆造切人重置。队伍合并先核对单观察玩家声明的本人/空初态，再沿原团队normalization统一实际Player及前台时序；不持久化本地玩家别名或运行时计数。项目保存仍v18，报告schema1；旧报告缺少新增可选字段仍可打开。完整原址验收状态见MOYIN_GRADE_STATE.md。
+
+夏儿的checkType2（OnCalculateDamage）属性继续使用原battle-property modifier，新增可选calculationCondition={policy:source-target-element-count-on-damage,elementId,maxChangeCount}。仅在当前HP输出检查实际目标元素；初始applied表示元素准入，原报告明确显示“按目标条件生效”，逐击记录native-damage-property-condition保留conditionElementId/count/passed，不将其误算为常驻面板。当前支持的普通独立实例出生快照排除这种计算时临时属性，静态属性复制保持原规则。
+
+cnWeakBreakReference新增可选weakPointElement，来自当前Unity全局配置weakPointInjectElement和当前MMap子图；原培养导出器支持--weak-point-source，在同一sourceSnapshot重导时保留已有验证引用。原韧性时钟额外投影elementTransitions/pointElementActive：破绽随原生表现更新出现、被实际技能标签消费，通用击破增伤仍使用独立状态。消费43/41经原目标属性/固定目标控制免疫消费者施加与到期。原报告将击破状态、破绽存在及逐击条件分开显示。项目v18和报告schema1保持，旧报告缺新增可选字段可继续读取；此处不宣称动态外部监听或真实宿主次序已还原。
+
+姬瑟贝露二弦的BeforeSkill→AfterDamage子监听复用原pending-trigger、native-owner-listener、native-owner-event-trigger及属性／Buff生命周期记录；不增加项目或报告必填字段。有限子监听与可叠层的自身Buff沿原sourceSequencePath、事件计数、持续时间和接收者处理，窗口结束不等于撤销其独立子Buff。项目保存仍v18，报告schema1，既有保存恢复与原工作台可直接消费。
+
+艾妮丝治疗接线增加运行时Own回执的injectionReceiver.kind=all-heroes及真实playerId／actorIds，仅用于当前场景编译，不持久化。原治疗packet／effects.actorHealing增加可选sourceActorId、levelBinding、healingSnapshotPolicy，区分来源、受疗者及即时执行快照；旧报告缺这些字段时按原角色回退显示。原Native事件层新增native-after-heal-event，保留44→17、causedByHitKey／sourceListenerId；最终HP是否封顶不抹去成功执行通知。
+
+AllHero层控制复用原事件的targetEntityId与原属性命令，sourceActorId保留施加者。未处理AllHero载荷为所有真实接收者登记未知依赖；不能把未实现状态查询当0。属性配置上限保持原值，运行时maxStacks表达首次真实注入或已有超上限层数，之后按原生Combine限制新增；配置0默认首层仍存在。保存v18、报告schema1保持，无新必填字段或第二计算器。
+
+诺诺六弦沿原AfterDamage增加可选damageType／damageElementalType、Self／Source和sourceListenerId／admissionCondition因果投影；条件4只读实际伤害包。原Native层数查询可传当前effectTimeline用于HP后属性准入，默认准备路径不变。HP后属性记录标注source-after-hp-property-injection；原运行时时间线真实EXPIRED可补投影为结束行，标注source-effect-runtime-expired-projection，并按实际最后应用序、接收者及源去重。没有按每次注入猜固定结束，也不新增运行时扣血或Buff算法。项目v18／报告schema1保持，旧报告缺可选字段仍可读。
+
+2026-10-23枫糖逻辑追击：修复hero_bundle.py将skillType2一律视作属性组的分类，按当前实际skillId控制查找；旧subSkillId仅保留来源。当前19900842定向补原控制/程序/对象，P2身份排除不变。actionLayerBindings的可选triggeredPassivePrograms/passiveFreezeFeedback只承载当前源程序、逻辑行、帧数和原冻结配置，不进入项目保存。
+
+原程序时钟增加passive-source-frame及passivePlayerLifetime.configuredFrameCount：被动按float预算/原全局maxFixedUpdateFrame更新，停止于frameCount；主技能原Q16/frameCount-1规则保持。当前时点状态查询复用既有前缀截窗，活动被动才调度后续更新，空闲冻结状态仍通过原共享world推进，不保存第二份轴或时钟。
+
+原目标包支持EDamageType6，复用已有real公式与HP路径，不套普通防御/会心乘区。nativePassiveCastId绑定该次实际施放者的passiveOwnedById及真实加载1级，triggerSourceActorId/sourceListenerId/causedByHitKey保留原效果来源。运行时并行追击不插入主动作、不改变主占轴；原报告effects.layers新增可选native-passive-skill-start/stop记录及实际终止/帧数/观察字段，原Dialog按真实HP deltas统计命中。新增native-passive-program-observation-incomplete原因明确表示未覆盖完整观察窗。项目v18、报告schema1不变，无新必填持久化字段。
+
+2026-10-23目标减防：固定Boss编译增加可选elementState.battleLifecycleReference，声明当前固定目标/存活来源/战斗未退出，供sourceDead|ExitBattle清除66的有限场景处理；不持久化、不在未知来源/泛化战斗中默认为真。原Native队列按观察窗边界停止，避免前缀查询执行队友未来P1预载，不移除实际未来事件或重排原许可。
+
+目标Overlying Buff允许真实子注入并继续走原属性/层数/到期算法；原targetElements可选增加effectId/sourceKey及父级移除原因parentRemovalReason，原Dialog用真实应用/移除记录配对显示层数、Cover及到期，保留结束时被清除的两层。旧报告缺effectId时仍按原元素身份回退显示。项目v18/报告schema1保持，无新必填字段或第二伤害公式。
+
+2026-10-23艾妮丝095冻结：消费者按实际Source分支检查插值，配置interpolateFrameCount2因freezeSource=false不执行；目标/creator弹体实际均-1。报告冻结请求增加可选configuredInterpolateFrameCount/interpolateFrameCount，原时钟及曲线不另造。
+
+共享弹体target/own事件新增可选controlSourceSequencePath表示本次真实共享world阶段，原sourceSequencePath保留出生/分支因果。原own绑定器传给Native应用，同帧回调沿用真实阶段；控制读取不再拿旧出生序替代当前阶段，Maple逻辑被动首次更新亦按真实触发阶段选择本帧/下帧。新增字段只用于编译/运行/投影，不进入项目保存。原Dialog显示前台资格拒绝数量，v18/schema1及旧报告兼容保持。
+
+2026-10-23固定目标位移与表现：elementState.displacementReference可选声明entityType=Monster、movementStateApplied=false；只用于既定固定位置参考，不进入项目保存。原目标位移日志增加displacementType/sourceEntityFilter/interruptPriority/movementStateApplied，短前缀的未到期不补null时点移除；Line配置未用KeyFrame数组不再误挡。目标/小玉优化回退路径共用有限target-presentation-source投影，保留presentationKind/presentationRendered=false/executed=false/numericalSideEffects=false及真实来源；仅识别CameraShake0/Flash1，未声明渲染或其它控制Fx。原Dialog沿用报告增加两项说明。项目v18、报告schema1保持，旧报告缺可选字段仍可读。
+
+审计侧action-cultivation-matrix明确历史unknownEffects的实际范围是target-effects-only（旧ownEffects字段不存在），另存真实unhandledActionEffects；这不是生产报告或保存结构变更，不将目标归零冒充自身效果归零。current-first-passive-coverage另外记录23人真实actionEffects/P1预载与其它诊断来源。
+
+2026-10-23艾妮丝自身血量链：原baseline增加可选actorInitialHpPercent（默认100，旧数据未填保持满血），按当前培养/装配的最大HP生成原actorHpBaselines；初始值向下取整、至少1。沿用原工作台全局/各角色baseline保存，v18不新增必填字段。原afterActorHp将真实before/after和已结算hit/source顺序交给有限HP监听；HP不变不发事件，不建立第二HP池。source HP事件日志可选增加beforeHp/causedByActionId，治疗记录可选增加receivedHealingForceRaw。
+
+属性24的calculateType0有限接入原dynamicForce桶：当前源128是固定受治疗值3000，不能与base/extra相加。只扩未标签的受治疗属性，不泛化其它Force形状；显示“固定为30%”。HP/计时监听遵守真实开始/结束源序，Cover重建后不再由旧监听响应，也不让未来预载提前响应。原效果时间线在同帧保留实际ms及明确来源顺序，旧无来源路径命令相对顺序保持；旧owned移除不继承开场初始化豁免标志。
+
+治疗的44/17通知为HP结算后的后续阶段，真实AllHero接收者为同层兄弟执行路径。原治疗表增加可折叠血量条件/周期移除依据，窄屏通过横向滚动查看实际回血/过量。项目v18、报告schema1保持，Player129与独立Fx097仍未接，不因自身HP链接通宣称完整第一被动或角色完成。
+
+2026-10-23全队属性/Buff载荷：原nativePropertyApplications/nativeBuffApplications支持有限直接AllHero逐接收者分发。沿用actorId标识施放者，可选targetEntityId标识实际队友，selfEntityId/sourceEntityId保留规范化施放来源；每位接收者有独立有序sourceSequencePath及准入/子采样。仅接当前证实的元素掩码0/1023和原生属性/Buff形状，未知过滤/子项继续保留未知。
+
+原属性journal可选acquisitionKind为direct-all-hero-property、receiverPolicy为source-direct-own-all-heroes-reference，拒绝的应用也保留targetEntityId。原报告投影可选透传receiverPolicy，实际接收者显示复用原属性表。Buff AfterGet的事件Self明确设为接收者，Source保持施放者；不改属性公式的Self/Source绑定，不新增属性或Buff结算器。以上为运行时/报告可选来源元数据，项目保存v18、报告schema1及旧草稿兼容保持，无新增必填持久化字段。
+
+审计all-hero-current-P1-E-inventory.json仅投影同一644格矩阵中23个零弦P1开启单E，明确保留自身未处理项；全量测试与修正文件复验分别记录，不把目标归零、合并测试覆盖或本批全队属性验收当整角色完成。后续周期SP及零触发仍从原Native事件/资源/技能槽路径接入。
+
+2026-10-23米蒂周期资源：原时间profile新增内部nativeResourceTime标识，仅支持已证实的纯SP/空AND等有限形状，由原Native队列推进一次，不进入HP后处理重复计时。仍使用actor-sp/nativeSpApplications、原等级绑定、概率、SP接收限制和资源池；sourceKey标识164实际子项，监听163另记于sourceTimeTrigger。
+
+原SP包sourceIdentity可选timeTrigger，原ownSpRecovery报告可选sourceActorId/sourceListenerId/timeTrigger（elementId、listenerId、count、elapsedSeconds、effectTargetType、phase、policy）。actorId仍为实际接收者，技能等级为施放来源；原表小字显示来源及次数。全部为可选运行时/报告元数据，无新增必填保存字段，v18/schema1保持，不建第二SP池或资源公式。
+
+依据当前AliveElementSystem的Update先于寿命清理，SP及原HP计时采用phase4的更新子阶段0，原清理子阶段1；保留自然到期当帧，显式Cover/移除仍按真实源序关闭。sourceTimeTrigger.phase=update-before-lifetime-removal。10000ms输入不能借同帧较晚SP更新，10020ms可用已进原池的最后一次回能，属于事件时序修正而非新面板假设。
+
+审计新增全目录6440培养边界及高培养644动作（0..6弦四常规动作单次），当前阶节点选择由原编译器自动加上已完成阶，范围不等于完整连段/全部变体/装配配队或合法零伤。保留首次9次模型被当前源否定的证据，最终只引用miti-periodic-corrected-*。
+# 2026-10-23 枫糖基础 Buff 链投影（不变更保存结构）
+
+既有报告 schema 1 的 `effects.sourceDamageEvents` 保留可选 `skillId`、`sourceListenerId`、`triggerElementId`、`acquisitionActionId`，用于区分监听取得时的技能与实际触发命中，均来自原运行时因果数据。既有 `cooldownModifications` 支持原索引元素产生的 `setCurrent` / `useBasePeriod` / 显式 `skillId`，原冷却池直接处理，工作台显示设置剩余冷却或恢复原始冷却。保存 schema v18 不变，沿用原导入、草稿与恢复。
+## 2026-10-24 枫糖定弦继承／跨角色追加伤害投影
+
+既有报告schema1的`effects.sourceDamageEvents`新增可选`triggerActorId`、`triggerActionId`、`causedByHitKey`。追加伤害保留原施放者；跨角色触发时用取得监听的原动作承载，触发者／动作另存，既有actor-action身份校验保持。新旧携带者的AllHero监听可以重叠，追加事件ID带监听实例后缀，未合并两条实际伤害或放宽唯一性约束。
+
+原复盘的并行追击表改为本体命中／伤害和直接因果关联的追加次数／伤害分别显示，派生`extraHitCount`／`extraHpDamage`不写入项目保存。保存v18不变。Source基础攻击查询沿现有协议面板读取baseValue（外部基础×(1+外部百分比)+外部固定），不把动态Buff当基础或按接收者攻击反推。详work/cn-team-switch/MAPLE_GRADE_CHAIN_ACCEPTANCE.md。
+
+## 2026-10-24 弹体自身反馈与角色区域投影
+
+现有共享时钟接弹体Hero owner的自身冻结，`injectionKind=bullet-own`与原attacker／executor／source身份来自同一执行链；未另设占轴值。报告schema1既有`effects.layers`可选增加`sourceAreaInstanceId`、`areaGeometryPolicy`、`targetIds`、`checkOrdinal`、`geometryObserved`，仅投影原区域检查与施加记录。原复盘增加角色区域成员表与可横滚来源检查，独立WithoutDelete子项仍显示在原属性表，不改伤害／属性公式或项目保存。
+
+当前角色来源JSON仅补已验证312的ElementParamsUID／refs与真实313对象，并记录runtimeElementDependencies provenance；既有schema-v9保留，当前getter补充另存world-effects schema。保存v18与报告schema1保持，未引入UI专用规则。详work/cn-team-switch/MAPLE_WORLD_EFFECTS_ACCEPTANCE.md。
+
+## 2026-10-24 佩佩形态条件／元素失去投影
+
+原主生命周期增加只读startedAtMs／startSourceSequencePath，前缀与动态轨道查询消费同一实际主Player记录（会话运行中提供open记录），不将未来草稿或独立Player当作本人FSM。原生AfterLost队列内部保留eventTargetActorId，当前Hero-owned路径来自旧Buff的Attacker；事件报告schema1可选增加eventElementId、targetInSkill、logicalStatePolicy、nativeLossPhase，并保留真实来源名称。原复盘新增技能／状态条件表，未满足结果与触发分开；这不是保存结构变更。
+
+共享世界技能槽查询使用原phase1，不提前读取phase4到期；非共享旧路径保持。原横向滚轮漏处理只扩既有同步分支，未添加第二个滚动器或UI计算。保存v18／报告schema1保持；core级别事实与最后小范围前端修复的回归时点在PEPE_MODE_CHAIN_ACCEPTANCE中分别标注。
+
+## 2026-10-24 当前场景受伤监听／owned Force属性投影
+
+原报告schema1的effects.layers新增native-deferred-receive-listener状态记录及可选configuredDurationMs、deferredSkillIds、deferredSustainElementId、executionDeferred。原owner-event表同时显示配置/实际时长与“受伤/反击暂缓”，不写passed=true或捏造反击。监听独立于100ms父，时间与概率取实际来源；非声明场景不全局开放。
+
+113 Force只在已有属性桶扩展；379非零clear通过真实owned、父94覆盖子74且同源自身上下文委托，源clear字段不改，记录sourcePolicy和parentElementId，清理用原ownedChildren。内部函数可选传ownedParent，不改项目保存或新增UI真相。24=受治疗加成、5=MAXHP、113=基础打断优先级，显示依当前属性表；保存v18/报告schema1保持。详LILY_SUMMER_CURRENT_SCENE_ACCEPTANCE。
+
+## 2026-10-24 独立执行身份、全队周期SP与普通队伍连段
+
+内部独立receipt可带independentOwnExecution（ownerActorId、attackerEntityId、executorEntityId、sourceEntityId、creatorEntityId），只由直接Hero程序的实际独立创建上下文生成；静态与共享两条旧编译路径共用解析。原注入目标投影不改。报告schema1的表现事件可保留上述身份和independentInstanceId，097只标明来源/是否前台，不渲染或改数值；SelfSource/Item/嵌套不误认Hero。
+
+AllHero时间触发分别保留source/self为施放者、target/executor为接收Hero，每个接收者独立计数和到期顺序。deleteChildElement例外只覆盖瞬时SP，不开放持续Buff；SP仍走原等级/共享/锁定/上限账本。当前107为常数10次×1；Self/Executor等级公式仅用于身份反事实测试，不是新客户端倍率。
+
+内部teamNormalChain增加source-window-bounded-normal-inputs策略：普通连段使用原normal输入路由、真实skill/form访问集和原maxInputs，资源重复策略保留。普通静态normalSkillIds目录不作为未完整路由的准入表。Worker性能可附normalChainPreviews（prepareInputMs/compileMs/simulateMs/extendedInputPrefix），不写项目保存。
+
+Client.cancel新增可选terminateActive，仅手势clear显式启用，取消自己的active并立即执行最新pending；默认软取消保持。连续普通输入不再重复全轴显示观测，但按原动作顺序合并已有事实，切人/未完成退场/末段照旧。无新前端真相/时序表/HP或SP池；项目schema v18、报告schema1均不变。详AENISS_NATIVE_ACCEPTANCE。
+
+## 2026-10-24 周期回血来源与实例关系
+
+沿用原角色 HP 账本、原生时间队列和 Buff 注入。内部时间配置新增 `nativeBuffTime`，仅接入已核实的无条件自身治疗 Buff 子链；子 Buff 的 `sourceIdentity.ownedTriggerApplicationId` 区分所属触发器应用，结合现有实例记录避免父释放误删同配置的新 Buff。
+
+治疗结果的 `actorHealing[]` 可选增加 `timeTrigger` 与 `parentElementId`，记录周期来源、次数及父 Buff；`levelBinding` 保留实际来源技能等级。原工作台治疗表显示周期次数，新增 `data-heal-element-id` / `data-time-trigger-id` 只用于实际可见行定位。保存格式仍为 v18、结果 schemaVersion 仍为1，没有新增保存字段或第二生命池。验证进度见 `work/cn-team-switch/AENISS_PERIODIC_HEAL_STATE.md`。
+
+同一编译内静态元素来源新增按 `elementConfigId` 分组的索引，保留全部匹配对象及原顺序；层数、未知依赖和同帧事件仍按原逻辑实时读取。索引不进入项目保存或结果合同。优化后的644/280/28、候选/原址各21及动作/生命周期/显示/窗口、四弦完整结果等价对照通过；详 `AENISS_PERIODIC_HEAL_ACCEPTANCE.md`。
+
+## 2026-10-24 Self继承身份与可视化投影
+
+原生继承沿既有事件保存实际inheritType；Self1重绑attacker/executor/self/source/creator至新前台，子元素从其拥有技能取级，未拥有原技能或nativeSkillId0按原生默认1。复制父保留原配置参数，子Parse独立重读；Source2身份保持，所有非None在旧Hero实际退出清理。复制结束仍使用原绝对到期，不新增一套Buff寿命。内部copiedParentParameters只抑制复制父的等级覆盖，不抑制其新子项。
+
+报告schema1已有effects.layers的native-source-element-inherited记录可选带inheritType、attackerEntityId、executorEntityId、sourceEntityId、effectName及expiresAtMs。原报告新增继承来源表，显示时间/效果/从/到/添加者/到期；属性结果仍由同一核心属性桶计算。项目保存v18、结果schema1保持，无新保存字段。候选/原址各13真实流程与四份可视JSON验证，详MITI_Q_BUFF_ACCEPTANCE。
+
+## 2026-10-24 单次分组条件求值内部上下文
+
+内部trackGroupSelection可选createPropertyResolver(context)，同一次同步selector求值惰性建立精确前缀读取器供多个实体操作数复用；下一次selector/frame创建新读取器，原resolveProperty回调兼容路径保留。上下文的receipt/targetEvent/sourceSequence和activeMainPlayer来自原执行器，不进入项目、Worker消息或结果保存，没有跨帧Buff值缓存。项目v18/报告schema1保持。
+
+Ruby真实1014双操作数及下一帧资源0→1测试、原来源组路由等4文件20项过；整14MB结果严格等价。当前只证实计算改善，原5186未构建部署，完整回归/真实网页仍待；详RUBY_CHAIN_PERFORMANCE_STATE。
+
+后续静态索引复用只读取原不可变数据准备器的realm内WeakSet标记，不新增序列化字段或门禁；可变调用仍支持。顿帧和Native注入/层数的sourceKey索引只在已准备资源数组间共享，动态状态保持每次独立；Native相同ID全部来源顺序与原重复key校验不变。8文件58项和280培养通过，完整实际结果对照仍运行，尚未构建部署；保存v18/报告schema1保持。
+
+## 2026-10-24 姬瑟贝露破绽伤后条件
+
+原cnWeakBreakRuntime增加readElementCountAt({elementId,timeMs,sourceSequencePath})，从同一elementTransitions读取Target原始存在性；elementCount继续仅表达可消费active。消费/自然结束置free后，本帧来源动作到LateUpdate参考清理前仍可被existElements条件查到，下一帧消失；保持hostOrderObserved=false。伤后监听及原计算时Target属性条件复用该查询，不新增第二套状态、报告字段或项目持久化字段。
+
+原actorDamage白名单仅增加属性8，271→272继续走原全队属性/独立Add/15秒生命周期与报告投影。项目保存v18、报告schema1和Worker消息结构均不变；默认不暴击参考保持，明确暴击样本只用于因果测试。源码定向27项通过，网页与完整回归尚待，详GISELLE_BREAK_STATE。
+
+## 2026-10-24 Charging输入、持有时长与保存v19（源码待网页验收）
+
+技能动作新增可选chargeDurationMs，非负整数毫秒；缺省/null为自动来源末段。CN运行合同automaticChargingInputs按语义actionId携带durationMs，显式值须20ms网格，界面编辑时对齐。当前非蓄力形态不改变原动作。该字段已贯通draft factory、项目动作映射、拖动/复制所用规范化及JSON/分享/PNG/预设载体，输入缓存key包含它。
+
+2026-10-25补充：Charging4可能用于提前收招，有限程序自身也可能继续执行真正满蓄档。当前实际control/form为有限程序、来源定义包含本体伤害或弹体时，自动模式保留本体执行；纯蓄力或Loop仍按来源末段桥接。报告可选mode=automatic-source-hold、status=source-hold-body及实际stoppedAtMs，不承诺伤害完整性；未选轨道不会因此启用，完整性仍由原命中账本判断。显式时长继续真实松键，不能自动保留伤害。修复分别由阿比f4→f3丢失真实水包/CD、璐璐卡提前停在f2丢失满蓄减防235的反事实回归证明，未改倍率/印记/CD公式；首版误查unhandled中已处理伤害失败，随后已改读当前来源程序并保留失败。
+
+## 2026-10-25 一次Buff计时与元素事件派生
+
+内部nativeBuffTime复用原队列增加nativeOneShot，strict elapsed > interval后释放；实际Buff父子关系用可选sourceBuffParent/ownedBuffApplicationId保存精确应用身份，父释放不误删新实例。只在已验证的有限标记树路径启用拥有子Buff。无来袭场景增加受伤后4的源形监听，实际受击执行仍暂缓，不模拟来袭。
+
+主技能派生新增triggerPhase=event、policy=source-owner-element-event-main-skill-cast-reference、sourceEventId与triggeringElementId。Coexist保持独立监听；存在性走原hasExecutedElement并保留未知依赖检查，零弦没有表内定弦标记定义时不要求凭空补一行。事件请求与Zero/Time/伤后请求共用主技能后继、等级/前台/形态和重验路径，报告解析同步支持time与event的OwnEvent凭据。
+
+effects.layers中的新事件记录可选conditionMode/conditionElementIds，只对新事件施放投影，用于原报告显示需持有/未持有条件标记、实际触发或未满足；监听移除与计时触发也沿原报告可见。草稿v19、Project/报告schema1保持，不新建UI规则或游戏状态。验证详情见KAT_SUMMER_ACCEPTANCE.md。
+
+## 2026-10-25 玩家共享Stack与普通Item队伍接收者
+
+SourcePlayer的已解析常规非光共同Stack复用nativeStackApplications/common-mark；可选receiverPolicy=source-player-common-stack-reference、playerId保留实际玩家身份，gain继续用原Hero/action归属，全队共同池负责容量/衰减/持有/消费。按sourceKey识别常规配置，不按同ID合并异源定义；光追加仍沿既有独立策略。
+
+普通Item在明确本地闭合队伍/静止参考下，可按原触发效果的Self Item/ControllingHero/AllHero/AllyHero映射实际接收者。新队伍应用保留独立ID、接收者顺序、sourceListenerId/causedByHitKey及receiverPolicy=source-summon-after-damage-local-party-reference；出生属性快照和原Item时钟不变。只有真正handled的receipt/source清除重复自身残项；通用Own绑定标签不再豁免未执行召唤的pending，沿用summoned-combat-unimplemented原因。
+
+保存v19、Project/报告schema1保持，无新伤害/印记池或平行工作台。当前验证与已观察边界见PLAYER_ICE_HAN_STATE.md，暂不宣称整角/全角色完成。
+
+持有时长是实际保存语义，旧v18页面无法保留该字段。因此Workbench草稿升v19、storage key为promilia-axis-tool:workbench-draft:v19；保留v18为首个旧键，旧方案读入时未指定时长则自动，旧记录不删除。旧版本通过既有版本检查拒绝v19，避免静默丢参数。通用Project schema1和CN报告schema1保持，以下是可选运行/投影扩展。
+
+原bridge/输入状态机增加Charging4路由；cnTriggeredSkillDerivations增加triggerPhase=charging，仍由同一主技能后继编译器解析等级/形态和语义组，来源由Charging桥验证，不伪造伤害监听。Count Loop只在声明蓄力的实际源程序启用，帧回跳保持世界时间递增；重复起始生成loop occurrence身份，原技能恢复计时命名空间保持。跨活跃注入的ISkillLoopListener.ResetTime尚未接线时明确拒绝，不静默跳过。
+
+报告/时间轴预览增加chargingInputs：mode为automatic-source-final-stage或explicit-duration；status为source-release-resolved、source-release-unresolved、cancelled-before-release，记录实际松开/后继时刻和目标形态。未解析释放进入pendingDamageActions的新charging-source-release-unresolved原因。取消由原完成度投影产生charging-cancelled，轴显示“蓄力取消”，不冒充自然结束或少命中的打断。来源字段/枚举已同步解析器。
+
+42项原生合同/Loop回归、公开入口与旧队伍/Sif24项、界面模型94项分阶段通过；当前版本迁移及更广动作矩阵继续验证，尚未构建/部署本批源码。原5186仍Giselle验收版，详CHARGING_IMPLEMENTATION_STATE。
+
+## 2026-10-25 玩家共享冰与本地队伍召唤回调
+
+璐璐卡Q的SourcePlayer常规Stack复用既有原生印记池，不新增玩家持久化资源或平行计算。内部 `nativeStackApplications`/实际获得事件增加 `playerId` 与 `receiverPolicy=source-player-common-stack-reference`，同时保留原actor/action/UID；同ID异源通过实际assetPath/localId和来源结构区分。消费与衰减仍由原common-mark路径决定。
+
+寒悠悠炸弹的原伤后回调允许明确的闭合本地队伍：按Self、实际当前ControllingHero、完整本地AllHero/AllyHero映射接收者。实际注入保留独立接收者的id与sourceSequencePath、源Hero/Item与executor身份，增加 `sourceListenerId`、`causedByHitKey`、`receiverPolicy=source-summon-after-damage-local-party-reference` 用于因果复核；不把施放者当作切人后的前台。只有确实处理过的源回执才能消除对应未实现诊断。
+
+本批不新增用户输入/保存字段；草稿v19继续兼容原v18，Project/结果报告schema1保持。这里是运行时接线与投影补充，不是新的保存schema。当前验收进度见 `work/cn-team-switch/PLAYER_ICE_HAN_STATE.md`，不能由基础矩阵或局部机制推导整角色完成。
+
+## 2026-10-25 六弦自身伤后、有限松键与周期替换来源
+
+原actorDamage触发器对已闭合来源支持真实计数阈值0，时间间隔仍独立计算。纯Self数值子先由同一工厂确认支持后接入实际HP后回调，未支持的属性子保留原处理路径；红宝石288→408实际为属性8/type1/3000及12秒覆盖，不在UI另外计算暴击。
+
+`chargingInputs`新增派生状态 `source-release-ignored`，只用于显式时长、已观测配置结束的非Loop伤害本体、同一dispatcher确认无活动Charging窗口。保留 `requestedReleaseMs`、实际 `inputTimeMs`、`stoppedAtMs` 和 `reason=no-active-source-window`。无后继请求；循环/观察不足/未解析来源继续原待确认，源切人限制及取消规则保持。原报告显示松开输入与“松开未触发衔接”。
+
+原火周期删除未来包的位置新增 `supersededDamageHits` 来源记录，字段为精确 `hitKey`、原actor/action/target、计划时间/来源序/UID，`reason=source-fire-timer-replaced`，以及 `replacement` 的事件id、actor/action、施加时间/来源序/UID。模拟透传为 `cnSupersededDamageHits`；timeline/full报告共用顶层 `supersededDamageHits`，解析器校验实际动作/施放者与时间。此处没有恢复或新增伤害包。
+
+完整性仅排除核心确证被替换的命中，新增独立 `supersededHitCount`，与条件拒绝、观察窗外和真实漏伤分别记录；`expectedHitCount`为本轴仍有效的来源命中。原报告可见“被后续效果覆盖的周期命中”及因果来源，正常覆盖不再误报动作打断。红宝石三人两种定弦的修正前后各135条deltas及135条snapshots逐字段相同，见 `work/cn-team-switch/dot-replacement-numeric-equivalence.json`，不扩大为全角色等价证明。
+
+本批无保存输入变更，草稿v19/Project1/报告1保持；原Workbench和单一无头核心沿用。最新运行/验收范围见 `work/cn-team-switch/RUBY6_STATE.md`，完整角色及全角色仍未验收。
+
+## 2026-10-25 KeyFrame自身冻结与AllHero反馈来源
+
+原反馈时钟现消费普通Hero Main的KeyFrame Own回执，沿用目标命中数/间隔准入与同一Q16冻结曲线；按原生顺序先目标元素再同一窗口的ToOwn。不借用Hero身份处理尚未绑定的Independent/Item，控制资格拒绝仍记录真实原因。只有确实消费或明确源拒绝的Own回执才增加 `clockHandledFreezeSources`，没有按元素名清诊断。
+
+当前Ruby145将重击主技能结束3360→3500ms、入场5960→6100ms，实际六弦消费首帧2980→3100ms、到期14980→15100ms；不能用总时长差猜每个事件时点。原脚本中的真实Source窗口与时点已按同一核心更新，不改变技能倍率或补造重击伤害。Falan321六弦整组普通输入的许可时点也使用同一时钟。
+
+AllHero CameraShake沿原 `nativeFxApplications` 逐存活本地Hero记录，增加接收者 `targetEntityId` / `executorEntityId`、原施放者 `sourceEntityId` 与 `receiverPolicy=source-direct-own-all-heroes-reference`；事件actor仍为原施放者，前台资格也检查attacker。`native-presentation-source` 保留 `presentationRendered=false` / `numericalSideEffects=false`，原报告增加全队反馈来源表，不能把来源记录当作实际震屏渲染完成。
+
+本批没有保存输入/schema改动，草稿v19/Project1/报告1保持。源引用与阶段验证见 `work/cn-team-switch/RUBY_SELF_FREEZE_REUSE.md`、`ALL_HERO_CAMERA_REUSE.md`、`RUBY_SELF_FREEZE_STATE.md`。角色整体与全角色验收仍未完成。
+
+## 2026-10-25 静止方向输入的普攻CastSkill与直线距离条件
+
+generic来源合同的`automaticActionBridges.scenePolicy=stationary-single-target-assumed-hit`明确允许当前场景的零方向输入。原CastSkill请求在baseOnInput时按当前C#取目标：inputToIndex=true取form4，否则skillId加4/form0；没有显式静止声明仍拒绝。仅该分支追加`inputTargetReference`（零向量与选择方式），固定目标旧请求保持。没有新增玩家方向输入或位移攻击。
+
+`normalContinuations`增加可选kind `source-interrupt-normal-continuation`，使用真实观察到的CastSkill/normal权限窗口并保留来源和已选skill/form。`normal_chain`生成函数同样纳入这些静止边；当前缓存差分候选为Sif1→3、Ruby22→23、Falan11→14最大输入上界，实际输入数量仍由同一核心选择，不是固定塞入这些段数。具体落盘与验收状态见SIF_STANDING_NORMAL_STATE.md。
+
+可证明的恒速、free-space直线弹且无控制器变化，在原position-free movement clock中增加`lineDistanceReference=true`，按原固定步累加`curMoveDistance`并供Normal移动距离条件使用。样本使用`source-free-space-line-distance-reference`、`trajectoryAccepted=false`；运动快照仍position=null/trajectoryPending=true，不能当成实际轨迹或碰撞几何。未知条件、手动谓词覆盖、Track与控制器变更保持原拒绝/未接边界。
+
+本批仅新增内部来源/投影字段，保存输入不变，草稿v19/Project1/报告1保持。原工作台不另建前端/RC/ZIP；整体和全角色验收仍未完成。
+
+追加实际回归修正：已执行的Bullet PlayEffect（actionType7）来源记录增加`kind=native-bullet-presentation-source`、`presentationKind=bullet-effect`、`presentationRendered=false`、`numericalSideEffects=false`。原Coffin/Elf完整性判定仅在实际actionType7和这些明确标记齐全时，将其归为表现待渲染；来源记录仍保留，未知弹体机制不因此放行。Sif E的330条delta、全部状态快照、主技能生命周期及三值与修正前逐字段相同，不能把该诊断误报当成新漏伤。
+
+## 2026-10-25 连续动作的共享SP与结束槽位
+
+内部团队合同的actionLayerBindings.ownSpRecovery.sharingPolicy新增source-player-observed-team-heroes-reference，成员取已有nativeLayerState.sourcePlayer.actorIds。源SP元素只抽一次准入样本；原接收者与共享成员各自按原资源账本封顶。NoShare不扩散，缺玩家/旧single声明/未绑定ShareHalf仍未接，不新增持久化开关。
+
+报告schema1的effects.ownSpRecovery仅对本次普通Own ShareAll可选增加teamSharingReference、sourceActorId、executorActorId、resourceReceiverActorId，保留实际施放者与接收者；不把已有拾取物执行者误写成来源角色。effects.layers可选投影skillSlot，0表示原生未分配槽的真实后继，缺来源不以0填补。旧报告没有字段仍可读。
+
+原CnCombatReportDialog增加共享来源小字、回能来源与技能结束事件的折叠详情。Project1/Draft19及语义动作保存格式不变，未创建平行工作台。源码/验证进度见work/cn-team-switch/CONTINUOUS_SP_SLOT_STATE.md。
+
+## 2026-10-25 owned属性来源离场与普攻Buff治疗（本批已交付）
+
+属性编译内部增加`sourceExitReference`能力参数：仅原生运行时负责实际离场清理时，接纳真实owned Source2父元素的clear74属性子项。`sourceIdentity.clearPolicy=owned-source-field-exit-reference`与`clearSourceActorId`记录真正来源；复用已有`ownedChildren`、`expiryApplications`及接收者元素更新队列，不增加第二属性池。旧夏儿父清除委托不变。
+
+报告schema1的`effects.layers`增加可选事件`kind=native-source-exit-property-clear`，该事件可选投影`clearTrigger`、`sourceActorId`，并保留现有接收者、时点和来源顺序。原属性表显示“来源离场”，不误写成自然到期。Project1/Draft19保存格式不变。
+
+普通Own Buff复用现有治疗样本、`actorHealing`和治疗回调；共存Buff支持改为随`nativeLayerState`启用，避免受其它回血球资源存在与否影响。009普通治疗不套用周期治疗标识，不按编辑名扩成全队。这些均为内部绑定或已有报告字段，不新增用户开关、持久化输入或独立计算核心。本批已完成完整回归和原址网页验收并原位更新；详细范围与未完成主线见`work/cn-team-switch/BUFF_CHILD_STATE.md`。
+# 2026-10-25 伤后追击的目标标记条件
+
+当前法兰塔入场监听111001125复用原AfterDamage技能派生，新增内部可选`targetElementConditionIds`和`native-after-damage-skill-condition`层事件（实际目标、判定时点、逐项层数与passed）。数值目标状态仍读原目标元素账本，缺来源/未接入仍拒绝。原复盘的技能派生区同时展示未满足条件的原因。它们属于派生运行报告，不改变项目schema1、Draft19或报告schema1。
+
+客户端闭包导出增加conditionParam1=10的数值元素ID依赖；它不是UObject指针或公式参数。当前补入111001111定义及真实可打断槽[1,2]，不创建任何活跃目标标记，也不改变原有解析值。
+
+## 2026-10-25 纯切人世界与友方V2投影
+
+队伍只有切人输入时仍推进原共享世界/退出图，不引入虚假技能。友方V2使用同版本的源胶囊参考，经实际在场/未离场筛选产生内部`native-v2-friendly-overlap`接收回执，Boss目标元素保持为空。新报告层`native-friendly-overlap`包含真实Actor名单、Box和`bossAdmitted=false`；互斥事件保留双方原生float32截止。`nativeEndTimeSeconds`区别未来有限到期与观察窗外null，Source继承保留截止，Self继承重读新Source拥有技能等级。友方Buff/子属性读取当前技能等级参数表，原报告区域及属性表消费同一结果。
+
+这些字段属于内部合同与派生报告；Project1、Draft19、报告1均保持。本批Hero边界的历史验收不代表全部友方实体或全配队完成；后续Native Enemy接收见下条。
+
+## 2026-10-25 Native Enemy召唤实例接收友方属性
+
+实例局部复用原Target元素状态与EffectRuntimeTimeline，不向Project Actor添加NPC。`native-friendly-overlap`新增`targetEntityInstanceIds`及注册胶囊参考`entityContacts`；原属性表消费同一`native-property-layer-injection`/`native-owned-property-remove`，targetEntityId保持真实实例ID，Owner独立归属。
+
+Native Enemy outcome新增`propertyEffects`，包含同一状态机的journal/commands/pending。出生`state.attributeSnapshot`保持不可变；非快照目标事件与包携带`nativeEnemyPropertyReference`（真实实例、timeMs、sourceSequencePath、当前modifiers），经原`bindCnEnemyDamagePacket`与`resolveCnEnemyAttribute`按已有原生percent/extra桶取值。真实根弹体来源时点/源序/ID保留到`sourceIdentity.projectileOriginTimeMs`/`projectileOriginSequencePath`/`rootBulletInstanceId`，用于区分发射与命中跨界。
+
+互斥Buff的原生截止比较由Hero与局部Target共用；局部状态支持显式实体更新序与销毁清除。实际只接已核的三种友方加攻载荷、当前Native Enemy非快照伤害，Coffin/未核实体与快照时点仍保留明确缺口。以上均为内部运行/派生报告；Project1、Draft19、报告1保持，不新增保存字段。
+## 2026-10-26 Coffin友方属性与实际释放时点
+
+当前101014生成源及原Coffin缓存仅新增nativeCoffin.friendlyCollisionSource，保留原字节与字段值，记录当前实际注册Box/父变换及未观测动画姿态。编译出的Coffin请求可带friendlyPlacementReference，保存Self初始/回退、实际数组点与原生半径2迭代的静止平地候选范围；只在所有候选都相交/都分离时确定接触，不虚构NavMesh成功点。
+
+Native Buff/属性仍走现存Item实例targetId与原出生/后续属性计算；receiverElementUpdateOrder绑定世界中实际实例注册次序，不添加项目Actor。实际释放时复用原native-expiry/clearOwned清友方根与子属性，sourcePolicy=source-native-item-release-reference。原死亡技起点destroyedAtMs保持；outcome/召唤派生报告新增releasedAtMs、releaseSourceSequencePath、friendlyPlacementReference，原报告区分开始死亡技与实际退场。Project1/Draft19/报告1版本保持，未新增保存字段。
+## 2026-10-26 施法Item对战斗NPC的友方接收（验证中）
+
+召唤编译增加nativeFriendlyItemRequests，将NPC范围查询延迟到原Native源序队列；保留Hero既有路径、真实施法Item/source Owner/Item拥有技能等级。Box与连续Sphere按当前源字段/KF采样，NPC使用真实注册胶囊/Box，棺材候选跨界则native-friendly-placement-result-required，未捏造位置。
+
+NPC治疗在明确无来袭参考下由出生MAXHP满血初始化独立实体HP，调用同一calculateCnHealing和原公式求值，结果并入原actorHealing派生展示，带targetEntityId、nativeEntityKind、sourceInstanceId、hpPolicy、levelBinding、实际/过量等字段；没有项目Actor或保存字段。healingPropertyDefaults从当前完整battle_info取23/24默认，未将动作包的缺省表当作0。全局NPC属性并入原Enemy取值，真实释放/死亡复用同一根清理。新增native-item-friendly-overlap派生源记录及原区域表显示，报告区分NPC接收者。
+
+以上仅内部/派生数据，Project1/Draft19/报告1不变；当前定向83/83、形态/报告70/70及两类NPC×四定弦×两培养16格数值对照已过，完整回归在跑。默认/候选构建与引用检查已过，原址尚未更新，不能以字段存在宣称全实体/整角通过。
+
+同批补查107001的nativeElf.friendlyCollisionSource：当前实际预制体541对象/0失败，无Collider且ModelControl.triggerCallbacks为空，原生InitCollider不会给Item补默认胶囊。元数据以source-registered-prefab-empty-reference记录0个注册碰撞体及实际资源来源；原Box/Sphere查询对此返回明确不接触，缺少来源的实体仍拒绝。原始提取内容未改，生成源和原合并源保留旧字段/字节，prepare-sif可复用相同来源回执。该字段仍是内部来源描述，不是项目保存字段。
+
+3892项首轮完整在该分支发现前通过，保留为before-elf；真实切入西芙莉雅曾报范围来源错误，修复后Hero接收7次治疗/Elf0次、E后Elf59命中3264伤害。相关五文件66/66、最终候选/原址各33/33及各26来源/8图、最终完整565文件3895/3895均通过，包含新增三例及NPC报告JSON往返读取断言。原址首轮30过/1浏览器ERR_NO_BUFFER_SPACE/2未跑保留，新浏览器按同源码/输入/超时完整通过，未推断其底层原因。
+
+公开CLI仅把同一生产报告与核心纳入已有临时bundle，修复Node启动解析；实际序列化三人/双人合同与原API的命中、治疗、属性和来源逐字段相同，新临时bundle残留0，不新增持久格式或第二套计算。原5186/进程保持、12HTTP资产等候选。本批完整索引见FRIENDLY_ITEM_ACCEPTANCE.md及friendly-item-verification.json。所有新字段仍是内部来源/派生报告，Project1/Draft19/报告1不变，全角色目标继续。
+
+## 2026-10-26 目标计时伤害的内部来源与报告派生
+
+目标元素运行状态新增可选timeRuntime，复用共用原生loop clock与原目标元素覆盖、寿命及源序清理。有限、无条件、受支持目标的真实damage子元素按源序重新准入并走现存包结算，不存入Project/Draft。
+
+sourceIdentity.sourceTimeTrigger及target-time-damage-packet journal保留父/子元素、sourceListenerId、hitKey、原actionId/actorId、触发次数/上限、elapsedSeconds及技能等级来源。report.effects.targetTimeHits为可选派生数组：用该hitKey连接真实enemyHpDamage、enemyToughnessDamage、selfEnergyChange，并由结算前后HP生成appliedHpDamage。父结束仍读取原effects.targetElements中的target-element-remove，而非独立计时数据真相。
+
+原CnCombatReportDialog展示上述派生行及结束时点。Project1/Draft19/报告1不变，保存动作不新增字段。当前相关80/80及候选7/7通过，原址验收和完整回归状态见TARGET_TIME_DAMAGE_STATE.md，不能以新增字段宣称整角或全角色完成。
+
+## 2026-10-26 未来护盾事件的短观察范围
+
+createCnCombatTimelinePreview对原合同shieldEvents建立本次观察范围的临时副本：合法整数时间超过当前scenario.time.durationMs的事件留在原合同，供后续更长前缀及最终结算使用，不在早期预览生效。非法时间仍交原校验；最终createCnCombatTimelineAdapter保持完整事件的范围/身份/源序校验。只修原合同内部观察流程，Project1/Draft19/报告1不变，不新增网页盾编辑字段。
+
+实际Pepe整轴、严格最终越界与预览数值测试最终23/23；同一API参考盾四类路径及越界拒绝通过。完整566/3899在本六行修复前通过，后续原位候选/原址进度见FUTURE_SHIELD_PREVIEW_STATE.md，不能把参考合成敌方盾称作当前Boss实机盾。
+
+## 2026-10-26 纯输入控制结束的派生分类
+
+mainSkillLifecycle绑定在源控制引用完整、无damageLeaf、单player且程序只有一个明确全长None/Interrupt输入桥时附可选sourceControlOnly=true。该描述随原mainSkillLifecycles传递，不按角色ID、粗提取runtimeReady或所有0伤动作判定。
+
+原actionCompletions在匹配源事实0命中、实际0命中、真实输入/切人停止且无pending时保留既有complete-follow-through状态，并附completionKind=source-control-ended；缺事实、错形态、有真实载荷或pending保留原判定。原时间轴仅把该派生类型显示为“控制结束”，保留标准动作名和真实占轴。Project1/Draft19/报告1不变，无持久化字段或新动作语义。
+
+当前真实0/6弦红例2已修、最终六文件45/45通过，默认/候选/引用检查通过；新增网页0/6弦×桌面/390四条与旧七条正在候选验收，尚未部署该分类，见PEPE_CONTROL_END_STATE.md。不能以源标记或0伤推广为其它Buff/召唤准备动作完成。
+
+## 2026-10-26 当前世界时间缩放（工作树部分接线，未部署）
+
+新增当前CIL规则的cnWorldTimeScale：优先桶/最新匹配、per-entity过滤、缓存global localScale、TimeManager.localTime、忽略集合及结束残余曲线。原生MyCurve仍用cnNativeCurve的Q16采样。源操作须有实际executionAllowed，观察结束不伪造行为终止。
+
+Owner与Target的局部updateClock可带localTimeScaleAt/localTimeAt函数，当前只在运行时克隆binding内使用，不写输入合同或保存。寿命引用可附elementTimeScalePolicy；原生触发上下文可附elementTimeSeconds以对应TimeManager.localTime。programRuns.worldTimeScale只保存纯数据来源/scale变化，scope明确实体/弹体/召唤等尚待联通，尚未投影为新前端效果。
+
+实际双Q周期SP红例及切人+Q目标四追击红例已修；65相关/22前缀/9最新各阶段过且有重叠，不合并数量。Project1/Draft19/report1保持，未构建/重编API/部署该时钟，不宣称完整世界时钟或全角色验收。当前状态以CULL_WORLD_CLOCK_STATE.md新顶为准。
+
+## 2026-10-26 世界时钟后续接线与原报告投影（候选验收中）
+
+同一cnWorldTimeScaleSession已用于实时共享动作/独立尾段/弹体和后续元素重放；Freeze使用上一提交的localDelta，弹体/Item播放器使用真实camp/type因子，shooter只读SkillOwner global因子，普通技能CD保持raw delta。Native Item/Enemy/被动反馈世界复用完成态时钟。CommonSummonAgent的float32剩余寿命与Item施放时钟分开；观察窗后的单位delta续算只作参考，summonLifetimeReference.expiresAtMs=null不冒充实际退场。
+
+原公共印记Q16衰减、火周期、光再装填、击破恢复/结束期、原技能槽位持续时间和互斥Buff剩余寿命接同一参考。新的寿命引用可含nativeStartedAtMs；互斥比较使用查询时刻的localTime+(total-duration)，仍遵守当前来源动作先于元素的参考顺序，宿主真实相位未验证。
+
+原simulateScenario结果增加纯数据worldTimeScale，再由cnHeadlessResultReport投影policy/sourceSnapshotId/sources/localScaleChanges/connectedTimeDomains/cooldownPolicy/hostOrderObserved；parseCnHeadlessReport拒绝无对应动作的来源、无效倍率和越界时点。原CnCombatReportDialog显示这些来源与倍率，无新页面。运行时clock callbacks未进入报告/保存，Project1、Draft19、report1保持。
+
+本阶段最终五文件64/64相关通过，含真实报告结构克隆、JSON往返和伪造来源拒绝；此前各阶段测试数量有重叠。默认与同一候选正在构建，新8条原工作台拖入/组移/缩放/保存恢复仅--list确认，尚未运行；完整回归、原址更新与网页验收尚未完成。继续以CULL_WORLD_CLOCK_STATE.md顶为当前状态。
+
+## 2026-10-26 世界时钟最终交付
+
+RecoveryBall 另接 Item 扫描时间、cached localDelta 召唤寿命、Q16 实体死亡阶段时间；只保存纯数据 clockPolicy。召唤生命周期可附 summonLifetimeReference，观察窗后预测续算不冒充实际到期。队伍 planningAdapter.actionPresentations 合并原角色展示元数据，原报告以标准动作名为主、风味名小字并显示作用对象；同一动作的两条阵营过滤不会再看起来像重复施放。
+
+时间戳断言按当前客户端的原生时钟校准，原技能时间、事件量、归属、置零对照与 SP 资格保留；没有通过改回原始时间掩盖失败。568文件3928项分批覆盖、候选／原址各21流程和各21源、20代表图、HTTP124资源已验收并原位更新5186。Project1／Draft19／report1不变，完整角色／全角色标记仍false，详细边界见CULL_WORLD_CLOCK_ACCEPTANCE.md。
+
+## 2026-10-26 公开普攻纯控制起手的短按派生
+
+沿现有 `generationBatch.source=cn-normal-input-chain` 识别公开普攻宏；高级单次输入保持 Down。新增运行合同 `normalInputGestures`（policy、sourceSnapshotId、stepMs、inputs.actionId），仅对来源严格识别的纯控制起手补一次合同采样后松开的参考。实际技能槽、输入门槛、许可、冷却、等级、形态和后继均由原编译器决定。
+
+内部主技能派生增加 `triggerPhase=input-press`，与伤害监听和 Charging 分开校验，继续共用原语义动作组。报告可选派生数组 `normalInputGestures` 记录成功 Press 的 actionId、pressActionId、actorId、skillId、formIndex、timeMs、stepMs 与 Down/Press/Charging 事件；它不是完整物理键盘日志。原报告和时间轴均消费相同投影，读取端校验实际动作引用与事件序列，旧报告缺此字段仍可读取。
+
+Project 1、Draft 19、报告 1 保持；不新增保存字段，不保存运行回调。既有公开批次重新编译时获得完整短按，高级单次输入及显式 H 的历史语义保持。原唯一开发 API 路径和 53 个已有导出保持。验收进度见 `work/cn-team-switch/PEPE_NORMAL_TAP_STATE.md`，本条不代表原址已部署或全角色完成。
+
+## 2026-10-26 完整短按连段与独立输入意图
+
+修正首击阶段的批次耦合：新增可选保存字段 `normalInputMode: tap | down`，在 Workbench Draft、Project SkillAction、复制与片段/文件往返中保留。当前代码兼容读取旧 CN 普攻批次并迁移为 tap；原高级单次输入缺省仍为 Down。输入意图与分组拆开，复制清除 generationBatch 后仍保持同一含义。Project1/Draft19/报告1保持，字段是可选扩展；不声明旧代码能理解新输入意图。
+
+佩佩 E 模式后续普攻按真实 Heavy Cast 窗口进入42/form1至3，再零持续释放到02/03/04，继续复用原技能桥接与Charging。Down被拒绝时只记输入回执，语义动作块从实际Press开始，无空技能。`normalPressContinuations`是从同一适配器的私有槽状态派生的纯DTO；函数不进入报告或保存。
+
+实际控制42/form1表示连段第二阶段，显示采用末端普攻的来源序号，避免误标强化。三个提前衔接动作按完整伤害判为完整出伤，保留真实主技能停止与目标追击来源。当前进度见PEPE_NORMAL_TAP_STATE.md；此前570/3941分批只对应首击阶段，当前四段另有定向验证，不沿用为新整仓通过。
+
+本批完整四段已按PEPE_NORMAL_CHAIN_ACCEPTANCE.md原址验收。当前字段往返、同源计算与网页流程通过，完整整仓标记仍false；发布预算不放宽。
+
+## 2026-10-27 KeyFrame Own治疗与Self ATK
+
+原治疗准入扩当前KeyFrame命中Own列表，由实际回执决定自身注入次数和源序。healing packet内部formulaOperandPolicy从仅称MAXHP改为source-owner-properties-at-immediate-execution，允许已核Self ATK与原MAXHP；攻击力读当帧同一属性/Buff，不保存派生倍率或回调。
+
+既有effects.actorHealing、deltas及HP快照容纳新增真实治疗，没有新增保存/报告字段，Project1/Draft19/报告1保持。忒拉拉16次治疗、切人停止、生命阈值反馈及新Worker JSON重放已按TERARA_HEAVY_HEAL_ACCEPTANCE.md原址验收；不是整角色或全名录完成。
+
+## 2026-10-27 派生Charging的语义输入起点与所选分支
+
+已有chargeDurationMs保存语义保持。原chargingInputs报告可选增加semanticActionId、semanticInputStartMs，连接实际派生Charging播放器和公开输入起点；读取端核同一演员/动作与起点，避免从派生时刻重新计算持有时长。没有新增Project/Draft字段或保存运行回调。
+
+显示事实的source可为executed-charging-release-source-prefix，其命中期望来自实际所选分支的原packets，包含此前已发出的尾段，不按时间简单裁切。actionCompletions可选completionKind=source-charging-release只用于已确认衔接且完整执行的prefix；真实漏包、未知和pending仍保留。取消通过semanticActionId传给公开输入。
+
+报告按既有已完整结束的triggeredSkillGroups显示根行完整衔接，内部停止原因与帧/时点保留。Project1/Draft19/报告1保持。新Worker完整JSON、原工作台时长编辑/保存恢复按TERARA_RELEASE_ACCEPTANCE.md验收，仍不是全角色完成。
+
+# 2026-10-27 姬瑟贝露自动后继与已弃用目标属性
+
+报告schema仍1、项目保存版本及chargeDurationMs不变。chargingInputs的既有source-release-ignored新增reason=source-followup-started-before-release，以及sourceFollowupActionId/sourceFollowupStartedAtMs：记录同语义组自动后继在松手前已开始的真实身份/时点，不冒充松手施法。解析器验证同角色、同组和时序；旧no-active-source-window记录保持兼容。原报告显示“已自动衔接”及真实开始时间，真正取消仍显示“蓄力取消”；对实际保留至自然结束的本体，主技能结束表另显示“留场结束，松手取消”。
+
+cnBattlePropertyDisplay的203新增obsolete/sourceAttributeName元数据，来自当前battle_info.isObsolete与WDM_MAGIC，客户端中文“-”改用枚举语义显示“旧魔法削韧倍率（已弃用）”。原属性层接受203状态，283复用条件/叠层/到期；当前削韧仍读202，不恢复203数值乘区。来源见work/cn-team-switch/GISELLE_OBSOLETE_PROPERTY_SOURCE.md；已沿原工作台原位交付，候选/原址独立各20通过，范围与边界见GISELLE_HEAVY_FORMS_ACCEPTANCE.md。
+
+# 2026-10-28 动作完成事实区分程序命中与即时条件附伤
+
+运行展示事实新增可选damageHitScope=source-program-with-contextual-after-damage、programDamageHitKeys、contextualDamageHitKeys。原damageHitKeys和damageHitTimings继续保留前缀参考的全部HP包。只有明确triggerElementId/causedByHitKey且与已记录原因命中同刻的即时附伤，以及同刻触发的光持有附伤单列；延时/周期、主动印记消耗、主控和并行程序本体仍是程序必出。不能按ID字符串含after-damage过滤，也不能把未知原因时间默认成即时。
+
+带有效新分类的actionCompletions中，expectedHitCount/observedHitCount比较程序必出；referenceHitCount记录原前缀全部参考，totalObservedHitCount记录实际全部HP包，contextualReferenceHitCount/contextualObservedHitCount记录即时条件附伤。实际伤害、事件ID、Buff与时间轴时点不变；原数据仍可查看，不能将完成标记当全角色数值/机制验收。旧事实无分类继续原严格比较；非法分类、源失配和pending不据此放行。
+
+这些字段只在计算/展示投影生成，不进入项目持久化，不改变保存版本或报告schema1。来源与真实失败见work/cn-team-switch/MAPLE_NORMAL_COMPLETION_REUSE.md；源码与原页验收结果以对应STATE/ACCEPTANCE为准，文档本身不代表已部署。
+
+# 2026-10-28 小玉Q通用入口周期回能与清理回执
+
+cnCharacterSourceInput的通用合同补已有bondTimers政策stationary-unscaled-reference、stepMs=20，队伍合并沿原入口。使用现有216四弦条件和217每次直接3SP，不增加第二套周期算法；0～3弦仍不触发，单人/队伍四弦在10秒爆发内10次、合计30SP。该时钟仍为明确的网格参考，不冒充实机宿主采样。
+
+compileCnBuffSkillIndices内部新增dispelReceipts，记录实际Self129清理的eventId/index/sourceKey/actorId/timeMs/removedApplicationId，无旧实例时后者为null。Adapter在原CounterDispel源校验后，且automaticBuffSkillIndices=true时，仅按该回执过滤同一目标的重复未接诊断，不扩大通用Block支持，不改变实际清理/HP/削韧/时点。其它目标或未绑定处理器继续保留诊断。
+
+没有新增项目持久化字段，Project/Draft及报告schema1保持。新增回能沿现有包/结算快照和effects.bond计时记录显示；内部清理回执不增加新的前端流程。当前源码及相关71项分轮检查已过，API/网页交付以work/cn-team-switch/XIAOYU_Q_TIMER_RECONNECT_STATE.md最新状态为准，本文不代表已发布。
+
+# 2026-10-28 独立英雄弹体的原生持有者引用
+
+prepareCnIndependentRun复用现有heroOwnerId，新增内部bulletOwnerReference：policy=native-independent-bullet-owner-reference、instanceId、ownerActorId。只有已由直接Hero创建的实例生成；共享/单动作编译路径在spawns携带可选independentBulletOwner。此引用与仅供空间的independentOwnerFrame分开，不更改独立程序Own Self的执行者。
+
+bindCnBulletBirths仅在该政策、实例和原actor匹配时，按当前AliveData.SetOwner的独立持有者展开规则使用既有main-hero-owner；后继仍须继承已确定的原政策。缺失/错实例/错actor、Item/NPC/未明确嵌套继续未知。Bullet Own创建者仍由既有bulletInstanceId保留，来源关联不替代执行者。
+
+米蒂Q的两次250在2520ms沿原通用库存进入0→1→2；允许的镜头跳过分支中主Q在2000ms停止后，仍给原米蒂而非当前队友。默认镜头限制保留。Project/Draft和报告schema1不变，不新增前端页面或另一套印记算法；交付状态见MITI_Q_BULLET_OWN_STATE.md。
+
+# 2026-10-28 艾妮丝静止Line转Track的来源绑定
+
+resolveCnStaticShooterPose沿既有固定角色坐标参考增加源偏航，并接入初始零速Line、后续均为SkillTarget Track的明确配置。复用原targetPoint、bulletPoses和移动时钟字段；所有9类新增匹配弹体当前均属艾妮丝。不是新增用户距离选择或真实Boss碰撞模型。
+
+createCnBulletMovementClock容纳已绑定目标的初始自由空间Line；ChangeMoveType按当前原生方法把当前position作为新bornPosition，再重建移动控制器，避免回到最初出生点。Project/Draft与报告schema不变，已有工作台来源面板直接显示新姿态。源码相关12文件68项已过，七弦Q后三连每次12发姿态与0轨迹残项；一弦完整数值/效果/动作控制与修前严格同。Player129仍未接，交付以AENISS_NORMAL_TRAJECTORY_STATE.md为准。
+# 2026-10-28 重击非零速度与曲线Line的来源位姿
+
+cnBulletShootClock.resolveCnStaticShooterPose的原Line→Track来源过滤补充已有的非零常速／曲线速度；继续复用原bulletPoses、targetPoint、sourcePoseReference和移动时钟字段，不增加Project／Draft／报告schema字段。当前23角色直接发射器净新增小玉H0/H1四发射点和兰香子H一个发射点，完整命中／伤害／Buff／资源／时点均保持。
+
+兰香子首发之后的三个101014033子弹仍有原轨迹／表现诊断，不能因首发已绑定而清掉。原工作台无需新页面即可显示来源，原PID和存档保持；验收见work/cn-team-switch/LAN_HEAVY_TRAJECTORY_ACCEPTANCE.md。
+
+独立验收工具probe-team-normal-roster增加coreReference.bytes／modifiedAt／loadedAt作为输出阶段记录，避免同一路径API原位更新后把历史矩阵错写成新版本；它不进入产品存档，也不构成新哈希门禁。
+# 2026-10-28 父弹Sector出生与移动切换的附加投影
+
+原createCnBulletReferenceBinding继续从完整ConfigBullet补移动参数，只新增内部initialRotation三个原生字段用于判定可复用的初始Line旋转。bindCnBulletBirths保留源发射Euler，既有分裂请求新增可选parentShootFrame（父实例/actor/action/时间/快照/curPos/上次Transform/初始Euler/锁目标）。仅在明确不变Line参考中生成，不补未知追踪旋转。
+
+sourcePoseReference对这类子弹增加emitterOwner.kind=bullet与movementOwnerFrame，仍由同一来源姿态解析器、出生校验和移动器消费；None与SkillTarget均按实际锁目标处理，丢失目标后的shooterOffset用原拥有者矩阵变换。World固定帧内区分移动前的上次LateUpdate位置与本次curPos，避免技能目标逆变换错用同一个位置。
+
+报告schema1增加可选bulletMovementChanges，投影目标/移动类型、切换速度、trajectoryPending及referenceState，不复制整条曲线配置；原来源面板以moves读取，旧报告缺字段按空数组显示。Project/Draft与保存版本不变，无新编辑器或第二伤害核心。验收见work/cn-team-switch/LAN_CHILD_ACCEPTANCE.md。
+# 2026-10-28 HP条件的受击回执路由
+
+沿原observeHp入口保留HP快照更新给周期条件，但匹配事件4的HP条件监听必须额外收到packet.afterReceiveDamage.emitted=true、原生时钟与结算后源顺序；回血/普通HP变化不替代4，无回执拒绝，同HP的真实受击不再被跳过。同帧顺序检查复用原受击反应守卫，避免状态反应跨过下一包。
+
+新journal.kind为native-owner-receive-damage-trigger，显式eventType4；属性获得acquisitionKind为source-after-receive-damage-property。历史hpEvent内部字段名未改，含义是“受击后检查HP条件”，并非事件13；旧native-owner-hp-trigger只在报告兼容读取。报告schema和Project/Draft保存版本不变，原来源面板说明同步纠正。
+
+当前来源枚举4/13/17和真实调用者由当前DLL核实；Player仍独立，不增加Hero别名或默认PlayerHP。验收及与历史断言差异见work/cn-team-switch/AENISS_RECEIVE_EVENT_ACCEPTANCE.md。
+
+# 2026-10-28 第一被动的独立Player监听注册
+
+compileCnPassiveStartup接现有nativeLayerState.sourcePlayer声明，将真实target15注入沿playerOwn路由；层绑定增加内部nativePlayerTriggerApplications，复用原监听表和同源替换。source-player-trigger仅在明确静止不受击参考下注册真实129配置；触发条件和PlayerHP没有用Hero替代，执行仍暂缓。
+
+报告schema1增加可选playerReceiveListeners，来自已有原始层日志，含独立playerId/targetEntityId、eventType4、注册时间、conditionEvaluationDeferred与executionDeferred。原报告组件显示独立接收者和执行边界，并排除将其放入Hero事件表。Project/Draft/存档版本不变；旧报告无字段时不显示。验收见work/cn-team-switch/PLAYER_RECEIVE_BINDING_ACCEPTANCE.md。
+
+# 2026-10-29 队伍公共装配目录、分级profile与Item事件
+
+队伍组合保留同一来源nativeLoadoutCatalog，避免按skillId合并配置表等级行；automaticLoadoutElements的gradeSkills使用skillEntryId/entryRowId/skillId/level/subSkillId，sets包含setId/pieces/level身份。绑定沿已有source-actions-damage-and-player-switch与真实受控2/3人状态，不创建平行团队核心。
+
+自动装备器接当前nativeSkillBindings，在既有Item实例身份/技能等级校验基础上识别actionId=null的自主Item输出。伤前/伤后继续转给owner，条件标签取实际Item控制器，保持原HP结算顺序；不以生成它的Hero动作代替。报告equipment事件增加可选damageSkillId/skillTags，与装备自身skillId区分。
+
+报告schema1的loadoutLifecycle补已有targetId/targetKind/ownership/modifiers/sourceIdentity/appliedToCalculators，activeLoadoutEffects补sourceActorId。原表格新增来源和受益者列，常驻行按effectId+targetId分键；旧summary选择器保持唯一。Project/Draft/存档版本及用户装配字段不变。当前验收入口为work/cn-team-switch/TEAM_LOADOUT_ACCEPTANCE.md，原址复验终态见final-health。
+
+# 2026-10-29 队伍受控上下文与装备常驻预载
+
+inspect/create角色接口增加仅内部使用的actorContext，队伍准备传已有CN_CONTROLLED_HERO_ACTION_POLICY至培养解析。单人未声明控制仍按原限制；最终仍验证实际队伍窗口与native切人回执。该上下文不进入用户保存字段，不改装备profile flags或伪造单人切人状态。
+
+自动装备常驻初始化复用原time0预载声明，sourceActionId为null、sourcePolicy为preloaded-source-declared-reference；装备运行器只为这种真实已激活profile允许无动作初始化。prefix和idle不再要求虚构首次攻击，原显式带动作初始化仍兼容。报告沿用现有lifecycle/actionId/sourceIdentity字段，Project/Draft/schema不升级。完整范围与原址状态见CONTROLLED_LOADOUT_ACCEPTANCE.md及controlled-loadout-preload-final-health.json。
+
+## 2026-10-29 可选普通暴击参考与派生结果
+
+现有cnPlanningReferenceBaseline及逐角色覆盖增加可选ordinaryCritical（0默认不暴击参考/1来源属性逐命中采样）与ordinaryCriticalSeed（uint32，默认12345）；种子按全局共享设置传给各角色，模式保留逐角色选择。沿原语义配置历史/导入导出/localStorage保存，旧草稿缺省兼容，不升级保存schema。采样按种子和实际hitKey复现，不声明客户端随机流。
+
+原运行时包增加可选ordinaryCriticalSample、ordinaryCriticalChanceRaw、ordinaryCriticalDamageRaw，均为来源面板派生，不写玩家动作；Hero与实际Enemy分别按自己的属性读取。事件25允许before-critical-multiplier阶段及真实criticalOutcome，只在普通实际暴击分支自动派发；1/2仍原有阶段。报告增加可选ordinaryCriticalHits逐命中诊断，包含actorId、实际receiverEntityId、种子/样本/概率、判定、25分发及Q16读取的暴伤前后；非暴击不使用该暴伤倍率。独立快照不被当前Owner新增Buff反写。
+
+cnPlanningLoadoutEffects仅重投影当前已实现25能力，保留盘上230来源元数据及既有245内容复用；set9错误调试名改为暴伤，原文sourceDebugName保留。其它未接条件和生命周期原因继续存在，不将supported与automaticSupported混用。详情见work/cn-team-switch/ORDINARY_CRITICAL_ACCEPTANCE.md。
+
+## 2026-10-29 事件计数能力投影及旧单人时钟
+
+cnPlanningLoadoutEffects按TriggerCounter的实际触发类型区分计数：事件规则的sourceFrequency非0不再自动列为finite，仍保留真实counterLimit、事件、属性及其它未接原因。当前五灵子25等级的automatic/controlled能力已投影；源元数据与当前245内容复用方式不变，无新增用户存档字段。
+
+旧createCnPlanningCalculationInput在现有合同字段skillIndexTimers缺省时补同一20ms来源参考；技能索引退场只排除显式null的外部未建模Actor，未知非空身份仍被校验。没有新增Actor、伪造切人输入或绕过真正退场回执。角色Player监听断言更新与存档格式无关；P2统一未接保持。详情见work/cn-team-switch/TRIGGER_FREQUENCY_ACCEPTANCE.md。
+
+## 2026-10-29 派生治疗事件与真实效果显示
+
+现有native-after-heal-event增加派生elementSource、nativeSkillId、healerEntityId/kind、healingReceiverKind；沿真实准入后44流驱动原装备状态机，Map只在同一运行时内消费，不写存档、不跨UI传函数。回复球保留actual ownSkillId，原生目标释放增加派生事件并使绑定在该实例上的装备Buff移除；清理不计为新治疗或条件触发。
+
+原报告equipment诊断包含实际治疗实体、技能/标签、接收者，lifecycle sourceIdentity可带nativeTargetReleasedAtMs；原始effectName仍保留。旧工作台按同一报告的真实modifier与effectReference显示友好名称/数值，active效果从已有生命周期取绑定值，不增加另一套计算。来源满血HP声明移出回复球专用条件，已有actorHpBaselines字段服务所有通用手动参考；无存档schema升级。
+
+Worker仅在来源对象或培养/装配定义有无变化时切到匹配上下文，解决既有冷上下文缺目录；没有新增缓存架构、哈希门禁或第二计算核心。详情见work/cn-team-switch/AFTER_HEAL_ACCEPTANCE.md。
+
+## 2026-10-29 伤害前相位与装备目标条件（已原位验收）
+
+装备事件的派生报告增加targetElementChecks数组，记录elementId、targetId、count、passed。自动事件从原TargetElementState及WeakBreak状态读取实际命中目标在该时点的元素；显式参考事件列表接口保留，未知目标状态继续报错。查询委托仅在无头运行时传递，不进入project或存档。
+
+事件1的calculationPhase现为before-output，原生和六弦记录的affectsTriggeringOutput反映该生效时机，实际准入仍看passed/admitted。参考packet内部相位分别容纳原生1、六弦1、装备1及25；基础式、削韧、SP在各自原生阶段读取原EffectTimeline。25仍位于基础式之后、暴伤倍率之前。旧无来源序号且无同帧歧义的合法输入保持，无Source签名或Hash门禁。
+
+报告在原工作台按实际事件显示目标0/1层和结果，多个装备来源采用不同的行身份；六弦说明同步为触发当次参与会心判定。当前装备能力投影保留原来源元数据，仅更新已接入的目标账本能力，其它属性/有限生命周期等原因不清除。project保存schema和原动作、批次、撤销、保存恢复格式均未改变。验收接续见work/cn-team-switch/BEFORE_DAMAGE_ORDER_STATE.md。
+
+## 2026-10-29 SkillInfo与削韧装配：派生字段及显示
+
+沿原核心增加resolveCnNativeSkillInfo，使用实际包skillId（包含0）；完整skillTagsByControlId的已注册空列表与null SkillInfo区分，部分skillLogicRows缺失实际非零技能仍报来源未闭合。装备damageSkillId/skillTags字段形状不变，语义改为伤害包实际身份，缺省旧包才使用已绑定controlId，不把0当缺省或借UI动作名。
+
+编译后weakness.nativeSkillInfoBinding包含skillId/hasSkillInfo/skillTags，派生calculationTrace增加source-weakness-skill-info，静态/动态222按实际Info存在读取。不是新的Project输入/存档字段，不要求迁移保存格式。既有Item实际实例/所有者校验保留。
+
+报告activeLoadoutEffects增加可选targetKind，来自既有EffectTimeline实体种类；生命周期表以此显示敌方目标，列名改作用目标。cnBattlePropertyDisplay.json仅增加当前来源202（弱点伤害倍率、isRatio=true、sourceNameId867583394816），modifier3000显示+30%，来源与其他条目保全。cnPlanningLoadoutEffects.json仅set13/14能力字段改变，原2302423数据复用元数据保留，不伪造新来源。
+
+无Project schema/version变更，无第二核心/新存储或缓存架构。相应16文件212检查、46参考格和四个明确工作台流程有证据；枫糖两整段及晚段网页30秒缺口保留，不能按核心通过宣称网页完成，正式预算与全角色成熟度均未升级。详work/cn-team-switch/THREE_VALUE_SETS_ACCEPTANCE.md。
+
+## 2026-10-29 召唤SkillInfo补表：元数据闭包修复
+
+四个独立角色源（101003、102001、103002、107001）的sourceTables.skill/skill_level/skillsub_logic仅追加其现有summonSource.skills/controls所需真实原表行；原行、其他表及其他所有源字段保留，sourceSnapshotId和声明的内容一致复用不变。11条拥有者引用含共享48012501，按各角色来源保留，未复制战斗规则或伪造空标签。
+
+client-all-character-runtime-data.py的增量supplement_summon_cache现在复用complete_summon_skill_tables；补充--complete-summon-skill-tables、--characters及--tables用于已有缓存的定向修复。首次整包导出原有同类合并保持；真实行冲突拒绝，缺少实际原表仍报告缺口，不当成空SkillInfo。小精灵48005601实际标签0与Hero普通1区分，运行时查询仍按实际包技能ID。
+
+没有Project输入/保存schema、UI页面、战斗算法或API导出变化。原唯一API53/89654244B；角色元数据独立加载。低韧审计用probe的targetReferenceOverride和targetReferenceWitness记录声明目标HP/韧性及实际击破，属于测试/证据字段，不进入Project。动作审计userDeferred只单列用户搁置两项，不改变运行时能力或用候选数量判完成率。
+
+47相关JS与3Python检查通过，四变更角色8格新验及38未变源保留口径见low-break-skill-info-coverage.json；Boss HP1000000/韧性1是机制控制参考。EEntityTypeFilter宽枚举误读仍单列，尚未修改其格式或批量重导，不声称表现/空间/服务器CD已接通。整角/全角色/正式发布资格未升级。
+
+## 2026-10-29 实体筛选宽枚举：精确源格式
+
+NativeFields对已声明Int64EnumTypes且实际long getter吻合的枚举，沿既有<q读8字节并将rawValue序列化为十进制字符串；现声明当前DLL证实的EEntityTypeFilter。Int32枚举仍为数字，未知或错reader仍显式失败，未无条件扩展数组或其它枚举。对应两个既有导出入口共享此契约。
+
+create_native_reader从原create_context提取同一构造，旧context继续原弹体/元素组装；既有supplement_vectors增加only_field_types用于精准补宽枚举，不触及未核其它字段。现有Reader简化协议保持兼容，55个Python相邻检查和28个JS通过，旧Reader兼容失败日志保留。
+
+23角色缓存2461处仅补实际读出的EEntityTypeFilter字段及其对应source issue，原其它字段逐项相同：2389处0、72处2305843043256233294字符串。101010226 offset0八字节为0，offset8数据字段为-1，未将两者混用。没有Project输入/保存schema、游戏算法或API导出变化，表现/空间/服务器CD资格不因source issue消失而升级。全46 E后完整普通控制格的动作/三值总量/结算/击破/pending与修复前一致。
+
+原工作台本轮只沿既有Sif/小玉六弦四流程核对，实际Worker请求用于同一CLI复算；没有并行前端、Source Hash/HEAD门禁或新权威流水。接续与最终验收见work/cn-team-switch/INT64_ENUM_STATE.md及INT64_ENUM_ACCEPTANCE.md，未完成范围保持。
+
+## 2026-10-29：Enemy召唤物SkillInfo使用实际实例来源
+
+cnCombatTimelineAdapter的222技能信息绑定和破绽消费改为按packet.sourceIdentity.nativeEnemyInstanceId选择既有nativeEnemyById中的Enemy本地sourceTables.skillsub_logic；英雄/Item仍取原来源。复用resolveCnNativeSkillInfo，不复制Enemy表到Hero、不借拥有者当前动作标签，也不把缺失标签默认为空。璐璐卡31028304原表真实tag=0，修复前因取错范围在Q实际击破后报错。
+
+无Project输入/保存schema、导出数据或游戏公式变化，唯一API53个导出保持。原工作台验收保留六弦Q后10800242水柱及下一套普攻三段的来源区别，不以固定块数代替完整连段。65项相邻回归通过；当前原址交付状态见ENEMY_SKILL_INFO_STATE.md，整角/全队列未因此升级。
+
+## 2026-10-29：伤后回调沿原削韧结算钩子分派（验收中）
+
+cnCombatTimelineAdapter保留原HP→削韧→SP累加路径与已有数值读点；HP结算暂存带weakness包的实际HP结果，在原削韧afterApply执行击破通知后，才调用同包Enemy/Item/装配/光附加伤后的既有处理，再继续SP。无weakness包仍在HP后直接处理；完整性检查拒绝遗留未结算回调。没有新保存字段、导出表、第二核心或新的事件系统。
+
+真实Falan/set13调用观察已由旧2→27变为27→2，11文件107回归通过。源修改不等于已部署：当前API被冻结的115矩阵仍旧版，网页候选/原址与同API对照状态以AFTER_DAMAGE_PHASE_STATE.md为准。
+
+## 2026-10-29：真伤绕过普通护盾（源码已接，工作台待验）
+
+当前GetOutputRealDamage和实体SetHp链确认real不经过ShieldHitValue/ShieldOutputValue。原统一settleHp仅对非real调用现有盾吸收，保留HP限制与普通伤害顺序；移除旧两处未取证时的real+shield拒绝。不改变盾容量/排序/普通过滤或免疫，不新建公式/盾模块，尚无保存schema变更。
+
+实际卡塔露/枫糖199008302真伤＋Boss数值盾、通用次数盾、反应后角色盾均有回归证据。10文件81不同测试当前分文件通过，原错误light-real观测及旧拒绝预期失败保留。API/原工作台仍上一版；接续REAL_SHIELD_STATE.md补共享参考盾参数和保存恢复后再交付。161无盾基础场景已完成版本化对照，不以该结果代替新有盾网页验收。
+
+## 2026-10-29：共享目标参考盾参数与报告投影（候选验收中）
+
+cnPlanningReferenceBaseline新增可选targetShieldValue非负安全整数，默认0；延用ProjectTransport已有JSON保存，不提升原Project schema版本，旧存档补默认无盾。队伍从全局baseline共享，角色覆盖不得创建另一份敌盾；cnCharacterSourceInput中的同一参考盾构造被通用和原source-windows入口复用。
+
+原参考面板加入目标数值盾输入，原报告增加enemyShields（核心现有盾终态/历史的只读投影）及敌方剩余盾显示。该投影不是新保存字段，不在UI另算伤害。14文件167不同检查已有分阶段通过证据，API原址53/89656227B，候选构建/实际网页状态见REAL_SHIELD_STATE.md；未通过前不算已交付或全角色完成。
+
+本批已完成原址范围验收：当前viewport候选/原址各4一次通过、8同API请求复算、全23有盾46格及167不同检查证据齐；窄屏两列表复用min-width0样式，盾值实际可见。原址969512B/PID50312不变，无新schema版本或平行页面。详REAL_SHIELD_ACCEPTANCE.md，未完成总目标与其余边界继续保留。
+# 2026-10-29 SpecialState整数元素及窗口投影
+
+角色源objects增量保留SpecialState.GetElement(int)默认根与其UID/原公式层数查询依赖；佩佩211～214和诺诺013共5根，加佩佩206定义，不改gradeSource初始化或P2策略。增量只追加对象，保持其它字段和未提交工作；使用既有native_layer_dependencies闭包，缺真实源仍报错。
+
+运行时回执kind=native-special-state-element，携带nativeBehaviorWindow的sourceKey/endMs/endSourceSequencePath/endReason；仍绑定原生SpecialState指令，不伪装InjectToOwn。effects.layers保留nativeBehaviorWindow，显式实例释放kind=native-behavior-element-free，报告原属性表显示“动作窗口结束”。这是运行时来源/报告字段，不是Project存档schema版本变更。属性35移动速度加入现有显示表与native dynamicPercent支持，取当前battle_info语言，不添加静止场景伤害规则。
+
+## 2026-10-30 层数控制回执的动作与时点
+
+compileCnLayerInjections的回执统一携actorId/actionId/timeMs/sourceSequencePath/layerControlSource；控制汇总kind=native-layer-control，记录elementId/sourceKey与有序layerTargets（sourceKey/elementId/effectName）。只排队子Buff的请求也标记已处理，子元素仍走自己的准入；数量、命令、随机与库存算法保持。原报告资源区域展示请求层数与实际状态两种记录，避免将装填本体0HP当漏伤，或把请求量冒充库存增加。
+
+layerTargets为报告投影字段，非Project持久化schema变更。新元数据对数值/时序的覆盖和当前交付状态见LAYER_CONTROL_RECEIPTS_STATE.md；没有以161基线或row.ok认定全角色完成。
+
+## 2026-10-30 条件逻辑被动的延迟伤害归属
+
+动作自然参考的damage facts可附conditionalDamageGroups：castId、actorId、actionId、skillId、startedAtMs、causedByHitKey与hitKeys，均来自原native-passive-skill-start及nativePassiveCastId来源绑定，不解析hit字符串推断触发。完整轴中明确没有该条件实例时，其参考包不参与原动作漏伤比较；实际已触发同一实例时仍逐hit检查，缺实际实例清单的旧调用保持原严格比较。
+
+actionCompletions可附inactiveConditionalHitCount/inactiveConditionalCastIds；effects.sourceDamageEvents保留原运行时已有的nativePassiveCastId。实际三值、技能/被动调度、冷却、随机与Buff未改。这些均为派生来源/报告字段，不是Project保存schema变更。当前三人回归、工作台验收及剩余边界见THREE_ACTOR_ROTATION_STATE.md。
+
+同批另修开场0ms切人的第一被动与区域初始化：sourceTransitionId存在的0ms前台窗口按已有入场规则在下一20ms更新启动P1，初始区域在场查询显式声明world phase0、早于phase3切换。其它时点与P2排除不变；这是既有参考时序的分支修复，没有新增Project字段或声称实际客户端宿主相位已实测。
+
+## 2026-10-30 后排充能归属与末尾切人自然参考
+
+gradeSkillReplacements沿nativeSkillBindings.catalog.heroesByActorId[actor.id]读取实际角色skillList，单角仍用原hero；避免第二次后排替换E重算已有充能时用首队位槽位。字段、CD公式/最小比例guard与Project保存格式不变。
+
+末尾语义事件为switch时，在最终退场已解析的世界重新采集已自然结束的displayFacts，更新召唤后续参考；仅影响自然参考的命中集合/完成元数据，真正被打断的原反事实保留。Lan6原18个切人后不匹配消失，原实际逐击与全部46格三值/主生命周期保持，详OPENING_PASSIVE_ROSTER_FINDINGS.md。没有新增Project字段、第二算法或来源权威门禁。
+
+## 2026-10-30 Ring源配置与发射参考
+
+自动弹体参考的shooterClock可声明ringReference：seeded-per-emitter-local-ring-reference、seed、worldPoseObserved=false、randomStateObserved=false。该布局从ringShootDataConfig读取真正子ID、总轮次及间隔，普通born数组的0占位不作子ID。仍沿原发射钟、共享世界、出生/移除实现，不修改三种既有布局。
+
+发射回执shooterEmission.ring记录roundIndex/pointIndex/angleIndex/localPoint/attempts/randomDraws及参考政策；Ring的bornIndex为顺序shotIndex，shootSlotId为null，出生ID附ring-born序号。bulletShooters.ring包含实际轮次/数量/存活间距点及未实测声明，bornCount为源计划上限。子弹世界姿态未绑定时poseBindingPending仍true，禁止将局部点位作为已实测世界姿态。Project语义输入、保存schema未改；旧语义存档重建当前源合同即可使用，未提供Ring参考的裸合同继续保留边界错误。
+
+原报告只增加环形执行计数和参考说明，没有声称还原Unity全局随机、真实世界矩阵、全部Lua/服务端回调或播放弹体表现。当前源递归bullet_ids已正确含199008013，无须重写导出器。具体来源和验收见RING_SHOOT_*。
+
+## 2026-10-30 创建者回追的碰撞体来源与状态
+
+bundle.unitBinding可补runtimeCollider（按unitId读取unit_collider_runtime原行）和modelColliderSource（当前默认模型无预置Collider/初始triggerCallbacks为空的实际源记录）。旧unit/collider与colliderRuntimeReady保留，未将局部中心绑定当完整碰撞运行时。导出器的bind_hero_unit接受可选运行时表，缺/歧义不默认成另一单位。当前小玉增量仅这两个键，其它完整字段逐项保持。
+
+automaticBulletBirths.creatorTargetsByActorId按实际actorId携带source-stationary-creator-collider-reference，包含unitId/colliderIndex/localCenter/形状与来源；不是Project保存字段。resolveCnStaticShooterPose仅在当前来源、拥有者、空模型Collider和单位缩放匹配时允许Creator3，未知来源仍保持轨迹待绑定。原动态追踪回调按实际目标类型取点，不将Creator误用成Boss锁定。
+
+共享弹体仍沿原时钟和离场Runtime更新。新增原离场Runtime的isActorOnField查询，不另编切人状态机；Creator碰撞体状态在原明确世界phase读取。实际离场节点禁用Collider后，有效owner的GetTarget仍有效，空bounds中心为zero，弹体继续自己的寿命。bulletCreatorTargets是状态变化回执，保留valid/colliderEnabled/position/来源相位、geometryObserved=false和hostPhaseObserved=false；原报告展示说明及这些记录，不新建页面或实机几何结论。
+
+当前38项源/连段/退场、55报告及15Python检查通过，零/六弦完整五段和三段后切人四格的原逐击、三值、生命周期及所有其它报告章节保持。真实网页状态与未完成边界以CREATOR_TARGET_STATE.md为准，尚未交付前不据源码通过认定前端完成。Project语义输入、保存schema和53个API导出未变。
+
+本批现已原址范围验收：补44时间轴检查及真实焦点修复，最终候选4/原址4、8同API/16图/96HTTP与原50312均核过。原址974650B/唯一53导出89680182B；详情见CREATOR_TARGET_ACCEPTANCE.md。仍为静止单位参考与开发预览，不代表全角色/完整碰撞/正式预算通过。
+
+## 2026-10-31：共同印记消费容器与动态222装配
+
+原compileCnMarkEvents将已实际创建的共同消费父Buff记录为原EffectRuntimeTimeline命令，沿实际asset/localId身份查询目标元素；不从共享库存或长效子Buff推断299/499存在。父实例使用独立effectId，源100ms寿命沿现有float32世界钟，在目标元素更新phase显式移除；创建前、相同源时点、到期更新前后、并存与暂停均可区分。子图仍由既有通路计算，未重复生成伤害/削韧/回能。
+
+cnCombatTimelineAdapter向通用编译器传既有元素时钟与目标更新序；没有Project持久化字段、存档版本、UI输入格式或API导出变更。原生成器nativePropertyIds补222，当前cnPlanningLoadoutEffects仅1901040五级的自动/受控能力字段更新，所有来源/规则/倍率和其它profile保全。动态222沿原Q16与SkillInfo绑定读取，事件2新增效果不回算已生成削韧。
+
+本批机制58项与相邻160项已通过，唯一API仍53导出（89682804B）；原工作台候选四个两宽实拖流程正在验收，交付结论以work/cn-team-switch/GISELLE_SOUL_STATE.md及后续验收记录为准。无新核心/页面/RC/ZIP，整角色与全角色尚未验收。
+
+本批现已原址范围验收：候选4/原址4、八同API完整报告、16实看图及12HTTP/旧5入口均核。原5186已975123B、唯一53导出/89682804B；详GISELLE_SOUL_ACCEPTANCE.md/final-health。此前“正在验收”由此段覆盖，不扩大为整角色/全23/整仓或正式预算通过。
+
+
+## 2026-10-31：原生治疗回执派生装备SP包
+
+cnAutomaticLoadoutElements把既有治疗回执收集抽为唯一helper，源完整/无条件/纯44/Self直接SP的profile使用原EquipmentEventRuntime编译，主属性运行时排除已编译profile。生成包带resourceOrigin，保留healingEventId/causedByHitKey/healerEntityId/receiverEntityId；null动作只有本次编译的真实来源才能进入注册与原native调度，不伪造玩家动作或新建资源池。不是Project保存字段或新API：原53导出和保存schema不变。
+
+直接SP的sourceIdentity补elementConfigId/effectName；治疗回能沿原Q16接收者封顶，报告ownSpRecovery新增kind=native-equipment-sp，记录生成量/实际delta及治疗因果，沿原回能表呈现。当前已声明的零锁/参考时钟及服务器写入边界保留。源profile仅1901150五级的能力字段改变，全部规则、数值、来源保全。
+
+本批214不同检查、候选4/原址4及八完整同API/16实看图/14HTTP均核过，原5186已975957B、唯一53导出89687972B。详AFTER_HEAL_SP_ACCEPTANCE.md与final-health，仅本批范围，不升级为整角/全23/整仓/正式发布完成。
+
+## 2026-10-31：共享获取回执与原生装配属性
+
+cnNativeLayerState新增真实native-element-get-event回执及只派元数据的已记账commonMarkGains观察项，区分holder/source/action/config/tags/front状态。共享1000/1001先向Player、后各Hero复制派发10，库存只由原通路记一次。原cnCharacterSourceInput根据实际Stack标签声明既有SourcePlayer上下文，不为灵子造玩家。真实事件Map校验允许合法跨角色/null原因动作；旧显式事件的动作归属与复合元素来源校验保持。
+
+纯10属性profile复用原EquipmentEventRuntime在原Native模拟中执行，返回命令进入同一admit/生命周期/属性时间轴，编译前缀及召唤重放传同一装配绑定；主装配阶段排除已执行profile。新四份当前原始定义带source元数据；455档与10套既有规则/数值/来源保全，仅16个profile能力字段变化（10ready，6旧SP仍pending）。生成器update入口消费当前源重读文件，历史full入口明确来源并可再生定义，不静默将旧资源变当前权威。
+
+报告equipment投影保留nativeElementEventId、holderEntityId、sourceActorId、elementId/types、holderOnField与复制来源；真实native-element-expiry才显示EXPIRED并保留sourceEventType，观察窗未覆盖的结束为null，UI不当0秒或永久。原报告增加折叠获取表及一梦前台文案差异提示；无Project持久化/schema或API导出变化。399非负源寿命沿既有世界时钟/目标更新相位处理，子图及原三值通路不重复计算。
+
+详AFTER_GET_ELEMENT_ACCEPTANCE.md：272不同检查、30旧请求保持、候选4/原址4、八同API完整报告/16实看图/14HTTP及原50312保持，原5186已978226B内部预览、唯一53导出89712096B。整角/全23/整仓/正式发布仍false。
+
+## 2026-10-31：原完整连段流程的内部查询复用（验收中）
+
+Workbench沿原core的batchTeamNormals执行固定普通输入；新autoNormalChain seed始终独立展开。Team私有preview仅保留最近一份同scenario/合同引用、同观察时点的结果，输入或合同变化就重算，不跨请求或时点复用世界。
+
+原effectRuntimeTimeline增加snapshotEffectRuntimeQueryCommand，借既有snapshotRuntimeDefinition保存每个已追加命令的JSON来源只读快照；私有WeakMap只用于查询命令来源复用。默认完整输入仍逐次深复制，未标记输入也保持原隔离。JSON的undefined/非有限数/日期语义、数值字段重新规范化和事件重放已有直接测试。内部captureEventEvidence=false不返回input/summary，因而省其未使用的报表计数，排序/验证/观察窗裁剪仍运行。
+
+没有Project持久化、动作输入、存档schema或53项API导出变化。当前78相关检查及实际请求完整报告保持，原41网页仍未完成、原址未更新；详RUBY41_UNBLOCK_STATE.md，不以此段宣称整角或全23完成。
+
+## 2026-11-02：共享世界内部延迟形态与只读来源
+
+compileCnActionProgramInputs新增内部可选deferSharedSourcePrefixes，默认false保持低层完整runs；仅已确定由原shared world执行的两个生产调用点选入。内部run.resolveSourcePrefixRun在实际open前执行原模板绑定；私有sourcePrefixContext携带已执行回执/目标事件/时钟操作/已关闭生命周期/冻结和退场快照，有活跃主技能或未结束退场时保守回原路径。轨道组与子独立技能继承实际根完整程序，不使用主播放器过滤后的指令集替代。
+
+原同编译observedSourceReads仅保存有限数值读数，sourceContext未知函数/存取器/循环继续原算，完整动态上下文变化失效，编译退出退休；不保存可变世界。回执和已关闭生命周期只读封存按内容驻留，当前主技能、角色状态、待处理请求不封存。recoveryIdsBySource属于既有源定义，在原定义准备器内只读共享，实际应用状态仍独立。preview模拟有独立同步作用域，统计以performance.simulatedSourceReads区分于编译，不改变完整simulate接口。
+
+没有Project、Action保存字段、存档schema或53项API导出变化。当前最终候选980268B，工作台实际验收与全23完成边界见专门STATE；正式总JS预算未通过，未生成新发布包。
+
+形态查询回退另分起点/未来两份只读前缀；只有目标不依赖prior-bond的当前形态读取使用起点，强化重击未来Buff、初始轨道组及后续属性继续旧完整窗口。最终统一19文件98项与实际完整报告保持；候选现980306B，原址独立验收状态以专门STATE/health为准，不改变保存数据或对外API。
+
+本批最终原址范围accepted，唯一API现场实际54导出（旧53计数过期），所需接口和原17完整报告直接验证。没有为恢复旧计数修改模块或重建门禁；Project/Action持久化与保存恢复保持，详SHARED_SOURCE_PREFIX_ACCEPTANCE.md。
+
+## 2026-11-02：同次展开的前缀形态／操作数事实及原报告渲染
+
+原Linear内部维护已执行前缀，working合同及Actor/装配定义在该同步展开中固定；只记录自己的原formSelections与原公式trace的有限f32属性读数。只在旧身份/序号/skillLevel/control、时间/帧/完整来源路径、实体、参数和公式操作数坐标严格相同且早于最早变更边界/观察窗时使用。单形态短轴不承担无用追踪，动态前缀可以含同样已执行的E/Q事实；源派生、future-bond、未知数据回调等回原逻辑。原公式/分支/锁组/动作/三值与Buff执行不变。observedProgramPrefix及readObservedProperty均内部选项，不进入Project/Action或保存JSON，不跨请求保存世界，不新增权威门禁或计算核心。
+
+原CnCombatReportDialog静态来源按整份report复用VNode，动态nearbyEffects保持更新；曲线路径computed、数字格式器同规则单实例。新report原watch仍重置游标并刷新来源/曲线，原22.6MB来源不隐藏。172不同检查、候选3/原址3、六份完整同API/12图/31HTTP与原50312均核，见RUBY_FULL41_ACCEPTANCE.md。原5186 982209B/唯一API54导出89735840B，正式总预算false，无新持久化schema或发布包，完整全23仍未完成。
+
+## 2026-11-02：常驻元素伤害灵子来源增量
+
+沿既有gradeSkills/initialEffects表达8种元素伤害灵子五档，未增加Project/Actor/Action、灵子选择或报告schema字段。新增的是生成来源元数据source.persistentProperties（当前245控制图与profile审计位置），原230内容缓存及既有SourceProfiles投影声明保持。40个profile接入，其他415及10套装逐项保持；clear74的45个profile继续未接，不能解释成无条件永久增益。
+
+原报告已经支持常驻、单层、来源/受益者与属性标签，无新前端计算或平行核心。原工作台两宽完整动作、拖拽与保存恢复、窄屏最右列，以及八实际网页报告同API和属性归零因果均已收口，见PERSISTENT_SOUL_ACCEPTANCE.md。唯一API89735567B/54导出保持，原5186为982199B开发预览；完整全23/整角/整仓/正式发布仍未完成。
+
+## 2026-11-02：装配来源离场事件与清理参考
+
+将既有真实退出图投影抽为cnPlayerSwitchExit内部共享函数，Native及装配均消费实际entityLeft/leftAtMs；不新增Project/Action字段，不把输入切人35替代实际离场。装配执行器新增内部nativeFieldExitEvents，来源策略显式绑定时在接收英雄更新相位移除。生成来源增量可保留clear74、sourceClearPolicy与sourceLifetimeReference，但45档尚未写入产品数据，不能当支持标记。
+
+该阶段154不同检查、R7实际内存流程与旧四完整报告保持，见CLEAR_SOUL_CORE_PROGRESS.md。API89739617B/54；没有新报告根schema、保存版本、UI或原址部署。来源/服务器未实机边界继续，完整目标仍未完成。
+
+## 2026-11-02：来源清理灵子产品增量与实际装配显示
+
+九种五档45profile保留sourceClearPolicy及sourceLifetimeReference，按来源实体匹配实际离场，再在原接收者更新相位移除；原已出生独立体属性快照保持。没有Project／Action持久化、保存版本或报告根schema变更。其余410profile／10套装与原8种来源历史保持。
+
+原报告装配段按全队实际resolvedEffects／equipment／生命周期决定显示，修复首队员无装配摘要时隐藏后续队员来源的问题；新增客户端来源清理及固定超限样本说明，无前端计算。45＋10／280相关检查／12网页整报及21图验收详CLEAR_SOUL_ACCEPTANCE.md。API89753161B／54，原5186为983267B开发预览；完整目标和正式预算尚未完成。
+
+## 2026-11-02：原主技能停止回执供装配复用（验收中）
+
+cnBeforeSkillTriggers的内部resolveCnActorAfterSkillEvents从原mainSkillLifecycles筛选playerStopApplied，Native与Automatic共用实际stoppedAtMs／stopSourceSequencePath／skillId／槽位；观察窗截断不生成AfterSkill。原装配运行时通过内部nativeSkillEvents绑定事件6和实际SkillInfo，保留原属性桶、标签、叠层、刷新与到期。没有第二时钟、Project／Action持久化或保存版本变化。
+
+原报告在effects.equipment增量保留stoppedSkillId／stoppedSkillSlot／skillTermination／nativeSkillStopPolicy；Buff原sourceIdentity保留nativeSkillStopEventId等回执身份。source.afterSkillProperties记录两条当前245控制图的有限编译；只增10profile，其余445与10套保持。根报告schema1不变，原组件按实际回执显示技能结束条件，无前端计算。最终验收状态见AFTER_SKILL_SOUL_STATE.md，当前全23及正式发布尚未完成。
+
+## 2026-11-02：真实切人停止交回原退场运行时
+
+cnSharedIndependentPrograms仅对本帧已接受的来源切出请求暂缓按有效endMs预关闭；原exitRuntime根据实际swap和退场图调用stopMainSkill，原finishCnMainSkillLifetime产生playerSwitchStop／playerStopApplied／stoppedAtMs／stopSourceSequencePath。新接入的装配与原角色AfterSkill共享该事实，没有按切人输入制造结束，也没有第二时钟或解释器。
+
+无新Project／Action保存字段，保存v19和报告根schema1保持；原生命周期字段现在正确承载强制切出，E后摇切走／重击留场的伤害完整性另由原命中证据决定。258检查、两场景两宽候选4／原址4、八严格整报和18新图均完成，见AFTER_SKILL_SWITCH_ACCEPTANCE.md。当前原5186为984108B／唯一API89757563B，正式总预算false，完整目标尚未完成。
+
+## 2026-11-08：BeforeSkill精通百分比叠层的有限来源增量
+
+源编译器沿既有battle-property表达放行属性229的百分比叠层；当前厨房的秘密1900450五档保留dynamicPercent、scaleWithStacks、12000ms、上限3及实际Tag3条件。原事件/属性/超限公式/刷新时钟复用，不新增运行时模块或前端数值计算。
+
+原有限event-profiles增量支持已绑定的BeforeSkill5，按单一事件类型分档合并；`source.beforeSkillProperties`记录245完整图、各档覆盖、有限审计路径与source-owner-before-skill-reference，不覆盖既有source.afterSkillProperties。只更新5个profile，其余450/10套装保持。保存v19、Project/Action和报告根schema1均无变更。
+
+228不同检查/7文件、四次候选/原址实际网页流程及完整JSON同核心、6图和130HTTP资源验收见KITCHEN_SOUL_ACCEPTANCE.md。原5186已984096B，唯一API89755210B/54；开发预览通过本范围，完整全23和正式总预算仍未完成。
+
+## 2026-11-08：装配父子Buff交回原生元素队列
+
+源编译保留nativeOwnedBuff完整图标记（rootSource、elementSources、实际skillDefinition），规则效果kind为native-owned-buff，包含有限父寿命与子属性描述；运行时不把描述另算一遍。原有nativeElementDefinitions增添此图3定义，保留原4定义及其来源，新增nativeOwnedBuffDefinitionsSource与source.beforeSkillOwnedBuffs审计元数据。只合并1900110五档，其余450/10套保持。
+
+原cnNativeLayerState声明预载注册触发器、在实际BeforeSkill回调执行原owned父子队列；等级参数仍用原owned覆盖工具逐接收者绑定。cnAutomaticLoadoutElements排除此图避免重复执行；自然到期/Cover沿原实例与expiry校验，source74沿真实Hero离场后的接收者更新清理。规则新增有限ownerBuffReference支持，不扩未知触发图。
+
+报告equipment可选保留nativeOwnedBuffEventId、triggeringSkillId、skillEntryId、level；Buff来源可选保留nativeLoadoutPolicy、nativeSourceClearFlags、nativeDurationMs及实际技能/档位/覆盖行。原生命周期投影识别这些原生父/子效果，按真实到期回执显示到期，来源退场显示移除；根监听器不冒充限时Buff。原报告显示实际星携与子效果清理说明，不计算数值。无Project/Action持久化、保存v19或报告schema1变化。
+
+271相关检查/15文件、8网页完整报告同核心/仅子参数归零、12图及130HTTP资源已范围验收；原5186为985126B/唯一API89774058B/54，见ENTRY_BUFF_SOUL_ACCEPTANCE.md。整仓原作业28934仍在运行，存在一项待核的低层轨迹断言，不宣称整仓或全23完成。
+
+## 2026-11-08：装配公式复用实际技能停止时的原生Self库存
+
+功夫是这样的！1900530五档保留nativeOwnerQuerySources／nativeOwnerEffectSources；公式条件的nativeOwnerQueries绑定实际操作数及当前650原始定义，source.afterSkillOwnerQueries和nativeOwnerConditionDefinitionsSource记录有限来源。原nativeElementDefinitions增2项、原7项和450其他profile／10套装保持。投影器保留未变化的旧owned定义来源，避免写成不含旧图的新证据文件。
+
+cnNativeLayerState复用当前共享印记／resolveProperty，按实际AfterSkill回执时点与源序读取Self；属性命令交原Native队列、Cover／expiry与原生时钟。cnAutomaticLoadoutElements排除这类原生条件profile的外层执行，避免双触发。报告equipment可选新增ownerElementChecks（elementId、count、conditionFormula、formulaValue、passed等）及nativeOwnerConditionEventId，用于区分印记公式满足与整个规则触发；实际Buff期限仍由原生寿命给出。
+
+原报告仅投影新增“装配的共享印记条件”表，无前端公式或第二库存。召唤物子属性源预检仅在临时actor副本清空resolvedEffects，避免在缺少事件绑定的预检世界启动真实装配；不改正式actor或其静态面板。无Project／Action保存字段、v19或报告schema1变化。本项267相关检查／13文件、候选4／原址4实际流程、8严格同版本完整报告与攻击归零、12图及130HTTP已范围验收，见KUNG_FU_SOUL_ACCEPTANCE.md。全部本批作业终态；上节旧整仓28934亦已终态并完成分轮补充，见FULL_REGRESSION_SUPPLEMENT_REVIEW.md，不作为本项变更后的新整仓通过证明。
+
+## 2026-11-08：伤后属性与共享目标定义的有限增量
+
+1900120五档新增nativeAfterDamageProperty（policy、elementSources、targetElementSources及skillDefinition），保留原sourceLifetimeReference；目标引用同时带elementId与原始source。source.afterDamageProperties／nativeAfterDamagePropertyDefinitionsSource记录19001108，nativeTargetConditionDefinitionsSource另记599／899的当前245原始Marker定义。nativeElementDefinitions只增这3项，450其他profile／10套／原9定义及旧来源保持。
+
+原装配AfterHp仍是唯一触发点；新属性命令带nativeAfterDamagePropertyEventId／causedByHitKey，交已有nativePropertyApplications重放，原ownedLevelParameters逐实例覆盖。Native来源元数据识别直接伤后policy，不再假定每个清除属性都有父Buff；原SourceExit遍历活动expiryApplications统一清除直接／owned属性。目标目录只为已装备的有限targetElementSources补定义，不创建持有实例，缺源明确拒绝，不转为假0。
+
+原报告把新policy属性投影为装配生命周期，保留原生期限；目标条件继续用既有targetElementChecks，无Project／Action字段、v19或报告schema1变化。15场景、192相关检查／11文件及默认构建通过，本项网页仍待验，整仓78709在跑；见CAN_EAT_SOUL_STATE.md，不称整角／全23完成。
+
+网页首轮发现共享窗口只能显示元素ID，现targetElementChecks可选保留当前有限定义的原始name；原报告组件将“属性overdrive”格式化为“印记消耗窗口”。这只补来源名称，不修改条件或数值；旧无name记录仍沿原名称回退。65组件／6条件／7领域共78补测通过，合前述去重257项／12文件；整仓原作业始于名称补充前，需与该定向结果分清。
+
+最终范围验收已完成，另含Worker预算复验为261检查／13文件；候选6／原址6配置、12严格报告／原生参数归零、18图、130HTTP均已核，见CAN_EAT_SOUL_ACCEPTANCE.md。原址中断前3＋恢复后3由workbench-browser-coverage逐回执合并，未修改Playwright原结果。服务恢复只改变进程身份，保存v19／报告schema1／源数据结构不变；原50312→恢复39640已如实记录。整仓原终态与当前分轮补充见CAN_EAT_SOUL_FULL_REGRESSION.md。
+
+## 2026-11-08 修行中：伤后原生父子Buff
+
+既有nativeOwnedBuff新增有限policy `source-self-owned-buff-after-damage-reference`，沿AfterHp生成仅作原生队列申请的命令，元数据可含nativeAfterDamageOwnedBuffEventId／causedByHitKey，子项采样、ownedLevelParameters、Cover和父期限继续原处理。nativeOwnedBuff的children可保留frequency／frequencyType／countEventPolicy；本项9999／None不增加周期调度或叠层。
+
+编译器保留条件8未读取的param3，不擅自添加第二个机械约束。只有限更新1901010五档，原BeforeSkill／clear74和直接伤后属性路径保持；源码目录新增独立afterDamageOwnedBuffs与nativeAfterDamageOwnedBuffDefinitionsSource来源字段，旧历史不覆盖。原生定义12→15。原报告将新policy投影为装配生命周期，并明确切人保留；无Project／Action、保存v19或报告schema1变更。
+
+最终13数值／249相关检查、候选4／原址4、八严格整报及仅原生参数归零、14实看图／130HTTP已范围验收，见TRAINING_SOUL_ACCEPTANCE.md。双穿戴者同一原生定义保持各自2400／4800与独立到期，佩佩到期时夏儿最新实例仍有效。全23／整仓／正式发布仍未完成；保存字段与报告schema版本保持不变，新增信息在既有来源元数据中表达。
+
+## 2026-11-08 羽夜的思念：原生伤前短属性
+
+新增有限nativeBeforeDamageProperty元数据（source-before-damage-self-property-reference），实际BeforeDamage命令带nativeBeforeDamagePropertyEventId／causedByHitKey，沿原Native属性回放、owned等级、Stack上限及更新网格执行。Native增加当前Self共同库存的只读端口，回放后同步该闭包；不产生第二个库存或计时器。源目录新增beforeDamageProperties／nativeBeforeDamagePropertyDefinitionsSource，Self共同定义扩为650／950／850；旧定义与来源历史保持，不错误改指缺少旧定义的新导出。
+
+原报告的loadoutOwnerChecks派生值保留eventType／hitKey／damageSkillId，展示伤前或实际停止时点；行key包含真实触发源及元素ID，避免同一命中两条条件的重复key。保存v19／Project／Action及报告schema1保持，新增仅为来源元数据和组件派生信息。
+
+最终15数值／274检查、候选4／原址4／八严格整报及原生参数归零、12实看图／130HTTP已范围验收，见FEATHER_SOUL_ACCEPTANCE.md。真实消费2水→1水后重读当前库存、两个条件同时成立的1层上限及每次当前伤害收益均核实；不将该机制完成写成整角／全23或正式发布完成。
+
+## 2026-11-08 林间舞会：技能前全队属性与治疗
+
+源表达新增有限native-heal描述及nativeBeforeSkillEffects完整单根三叶元数据，来源记beforeSkillPartyEffects／nativeBeforeSkillEffectDefinitionsSource。原Native初始化兼容完整程序，实际技能事件逐接收英雄注入属性与actor-heal；公式108读取受疗方MAXHP，沿原等级、时钟、上限和AfterHeal／ReceiveHeal通知，不新增治疗器。
+
+来源身份可含nativeBeforeSkillEffectsEventId，原报告保留它及实际triggeringSkillId；治疗包标明装配来源。保存v19／Project／Action及报告schema1保持。14数值／166检查已过，旧几何诊断完整保留，网页仍验收中，见DANCE_SOUL_STATE.md。
+
+最终范围验收已收口：DANCE_SOUL_ACCEPTANCE.md，候选4／原址4、八完整报告及仅攻击归零、14图／130HTTP通过，原5186更新988334B。四位当前只有退场技能，按真实技能开始触发，不因切回或未好CD刷新；治疗依受疗方MAXHP、保留满血0与最低1点语义。原有两类几何诊断保留，不将其写成全几何／整角／全23完成；没有新增保存字段或更改报告schema。
+
+## 2026-11-08 来者何人：空目标根与原生伤前全队属性
+
+源profile新增rootInjectionBranches，仅在存在已证实的零卡位mask分支时记录原始行为身份、目标18、卡位mask0／阵营与selectedTargetCount0；实际initialElementSources只含Self有效根，保留完整双根来源，不复制为两个Self。nativeBeforeDamageProperty沿用现有字段并增加source-before-damage-party-property-reference有限形状；新来源历史beforeDamagePartyProperties与nativeBeforeDamagePartyPropertyDefinitionsSource独立记录，不覆盖旧Self来源。
+
+原onNativePropertyCommands向实际本队接收者注入，保留来源角色、接收者更新顺序、owned档位与原生Cover／时间／AfterGet／Lost事件。新policy属性命令补真实elementConfigId，允许外部完整定义未预装到角色绑定目录时仍正确到期；旧policy报告元数据保持。原报告识别新policy生命周期并说明冰伤、全队调谐和6秒刷新。保存v19、Project／Action及报告schema1不变。
+
+只合并5profile／1定义，450其他／10套／原21定义和旧来源保持，16场景／177检查已通过；本项网页候选在验，见VISITOR_SOUL_STATE.md。十个场景原有几何诊断及非数值程序未处理项仍保留，不称全23、完整几何或正式发布完成。
+
+## 2026-11-09 纯常量伤前流：执行计划与透明回退
+
+沿原createCnEquipmentEventRuntime／Native参数覆盖编译有资格的常量229事件流，所有实际HP回调仍按身份／内容／顺序检查，概率确定为1且没有Get／Lost或其他Native owned依赖才使用；实际随机采样时点保持。未匹配事件或漏回调使同一原引擎以原逐次方式重跑，不是源数据准入门禁。占轴预览默认开启，完整模拟默认原路径，外部有状态的随机／冷却适配器不使用该计划。
+
+新增仅为内部simulation的cnConstantBeforeDamagePlanStatistics及preview.performance.constantBeforeDamagePlan；不进入伤害来源、Project／Action保存或完整报告schema。v19／完整报告schema1保持；新增计划没有启用旧Native前缀缓存、缩轴或放宽30秒。8项完整字段／随机／回退对照已过，候选网页在收口，见VISITOR_NATIVE_PLAN_STATE.md。
+
+## 2026-11-09 AfterSkill全队属性与治疗有限预览
+
+唤灵1900340和药草大丰收1900350的当前12对象完整图形成10档preview，新增可选profile.nativeAfterSkillEffects，policy为source-after-skill-party-effects-reference，保存原根、三元素来源及技能定义。新增来源历史afterSkillPartyEffects与nativeAfterSkillEffectDefinitionsSource，不覆盖旧BeforeSkill或其他机制来源；当前仅preview，尚未合并生产数据。
+
+原技能停止回执AfterSkill6交同一Native队列，全队属性与治疗保留引用顺序、档位和来源。新增可选nativeAfterSkillEffectsEventId连到原回调、属性生命周期和治疗来源；公式104读取治疗来源MAXHP，108读取受疗者MAXHP，继续复用原生命上限／过量治疗／最低1点／治疗后通知。原BeforeSkill报告字段保持。保存v19、Project／Action与报告schema1不变；这两个条目的正文和原生图差异不由UI猜补。
+
+当前已合并10profile／6定义，其他445／10套／原22定义及旧来源历史保持，总28；产品等于preview。新AfterSkill同步触发日志带真实stoppedSkillId／stoppedSkillSlot／skillTermination／nativeSkillStopPolicy，原结果弹窗可显示技能停止来源。143相关检查、34核心场景与实际Worker／A0已过，网页候选在验；原入口尚未更新。完整Worker对照证据沿原probe复用并压缩为json.gz，未新增运行时存档格式或Project字段。
+
+本批后续已完成原址范围验收：8份实际网页完整JSON及双A0、20实看图和原服务身份收口，原5186为991064B、API89950440B／54。保存v19／报告schema1保持；详情HEALING_SOUL_ACCEPTANCE.md。下一两份五谷／宵祝preview只为独立配置审计，尚未更改生产结构或当前验收版本，远古slot条件缺口明确保留。
+
+## 2026-11-09 通用灵子：实际停止槽位条件与回放日志归属
+
+编译器／有限合并器仅在AfterSkill6允许条件类型6（非负整数技能槽），原装配事件从已验证nativeSkillEvents映射取真实slot。保留原conditionMode，远古原图为slot4 OR Tag4；没有新增条件执行器或Project字段。三条preview仍未合并，原工作台未更新它们。
+
+新增组合核对发现Native回放整体替换journal会抹掉计算器期HP／时间观察器追加行。原回放现在追踪自身行的对象归属，替换自身行并保留外部已结算回执；不改三值公式、执行计划资格或时点。真实完整JSON／连续计数回归在验。保存v19、报告schema1保持；修复可能补回此前遗漏的周期来源记录，不把“数值相同”当旧日志完整。
+
+三通用后续已范围验收：12份候选／原址严格整报及属性消融、24实看图、130HTTP及原服务身份通过。COMMON_SOUL_ACCEPTANCE.md／final-health为范围依据，原5186为991454B；不改变保存或报告schema，也不代表全23完成。
+
+## 2026-11-09 装配实际主控条件与多根累计消费
+
+仅在AfterGet10允许条件14参数0。原Native接收者回执把holderOnField（实际主控）传入既有事件器；需要此条件的携带者另带holderAlive，读取现有actorHpBaselines／原生初始HP／培养面板满血参考。本场景无来袭与死亡转换，不将未知状态当true，未装备该条件的旧报告不增加此生命字段。
+
+有限来源profile增加可选nativeAccumulatedConsume（policy、rootSources、elementSources、skillDefinition），把装配独立根交现有cnAccumulatedConsume监听共享Player真实印记爆发。原生根与子属性沿同一ownedLevelParameters应用等级覆盖，子来源增加causedByConsumptionId／consumingActorId／consumingActionId；不另建计数、时钟或伤害公式。有限编译器逐一核实际Self根，未绑定累计消费根的月下不再被单个已编译Trigger误报supported。
+
+本轮preview15档／4定义尚未合并或网页验收。现有Project／Action保存v19及报告schema1保持；新增元数据属于当前装配来源与结果因果信息，不是用户必须填写的排轴字段。
+
+后续源Worker核查补充nativeAfterSkillProperty（policy、elementSources、skillDefinition）：将月下／恶作剧的普通实际停止属性也交既有Native停止观察器，沿resolveCnElementReferenceLifetime累计世界缩放时间。当前preview新增定义为8、总36，旧28保持；真实5秒属性在Q缩放期间可延至6920ms，不再由通用事件器按固定墙上5000ms到期。结果继续用原sourceIdentity.elementLifetime，不新增存档字段。两条原生停止五档与两个源Worker回归已过，产品与网页尚未更新。
+
+本批现已合并15profile／8定义，24参考场景与完整Q上下文27普通已过；其余440profile／10套／旧28定义保持。只有实际source-controlled-hero-shared-consume-reference记录器且原生sourceDurationMs=-1时，activeLoadoutEffects.permanent修正为true，其他Native policy的原判断保持。记录器在原装配生命周期表明确显示“开始记录”，常驻记录与5秒／15秒属性增益分别说明；当前统计对象／存档schema保持，不新增用户参数。
+
+## 2026-11-09：独立累计消耗装配
+
+1901110／1901160各五档接入既有 `nativeAccumulatedConsume`；纯记录器图保留空 `rules`，不合成虚假的施法事件。当前产品只增4个原生定义（总40）及 `source.accumulatedConsumeProperties` 来源项；其他445品阶、10套装、原36定义保持。装配生命周期继续沿既有 `causedByConsumptionId`、实际接收者与原生寿命投影。报告标题按灵子、携带者和消费因果去重；向三名角色施加仍是一次触发。保存v19和报告schema1均保持。
+
+## 2026-11-09：有序目标准入与重击开始装配
+
+在运行时将现有 `targetInjections.elementState` 及世界元素时钟传给有序准入，使用同一目标元素执行器在实际作用顺序下读取Boss层数。现有 `sourceAdmissions` 形状不变，最终结算用当时真实目标层数核对回执，不重新抽样。风语之愿启用 `nativeBeforeSkillEffects` 的自身重击属性来源，五档及19006000／19006001两个原生定义接入，原450档、10套、40定义保留。保存v19和报告schema1均保持。
+
+唯一API89993608B／54，cn-boss候选992460B；原站未更新，本批网页完整范围尚未收口。首轮准备脚本计数与窄屏测试表定位错误均按实际前端行为修正；保留35输入／27普通与原时限，月下整移超时证据保留，不把迟到回执或源数值通过记成网页通过。
+
+## 2026-11-09：技能开始的队伍属性共用原生结算
+
+装配 `nativeBeforeSkillEffects` 复用原角色 BeforeSkill 监听器、AllHero 接收者和原生属性生命周期；当前允许来自完整图的平坦全队属性配置，技能 Tag 读取实际 control，角色技能 ID 条件维持原语义。未来之星五档、复奏之章四件套的绑定由现有生成器按形状产生。装配来源可在效果报告 `sourceIdentity.setId` 标识四件套；技能开始治疗有可选 `actorHealing[].nativeBeforeSkillEffectsEventId` 以区分实际治疗。保存v19与报告schema1不变。
+
+## 2026-11-09：获取元素回能与同刻运行期结算
+
+`nativeAfterGetEffects` 从当前完整图绑定普通SP叶到同一个原生监听器。实际Hero获取回执包含元素标签、主控及来源；普通SP沿现有`actor-sp`的公式、时钟、Q16封顶和同池扣费。报告 `effects.ownSpRecovery` 对这类回能附实际 `nativeElementGet`、`sourceActorId` 和可空 `causedByHitKey`，接收者仍为 `actorId`。
+
+原生三值 `afterApply` 可以返回已登记、同刻且有父包身份的普通SP；复用初始包到delta的转换，在父HP/削韧结算后即时入原队列。按真实获取/监听身份避免重放重复。无运行期插入的旧事件顺序和ID保持。召唤火印记准入和同一账本使用共同衰减能力约束，保留无衰减声明的短窗限制。保存v19、报告schema1不变。
+
+## 2026-11-09：技能开始的短时 owned 属性和共享盾
+
+`nativeOwnedBuff`复用现有BeforeSkill和Add型父子执行。精打细算的永久子属性仍归有限时父Buff，等父到期清除，不写入静态面板。耕种之时通过 `nativeBeforeSkillEffects` 的共享盾形状启用有序盾事件；实际Player实例按受盾者面板计算增量、按原施法者面板和原档位计算上限。原盾账本新增仅由实际原生事件发出的 `overlie`，保留同一物理实例并更新排序时刻；切人继续走原移除/转入。层报告记录施法来源、实际受盾者、叠加增量/上限及转移前后盾ID。保存v19、报告schema1不变。
+
+## 2026-11-09：技能开始及伤后槽位的削韧属性
+
+`nativeBeforeSkillEffects` 的Self属性可复用已核 `sourceLifetimeReference` 的clear74实际退场清理。`nativeAfterDamageProperty` 可按实际已结算伤害的原生技能槽/标签绑定无离场清除的时限属性，沿同一AfterDamage回调、原生时钟和叠层，不改触发包。报告 `effects.equipment` 的可选 `damageSlotChecks` 保留来源技能、槽位、期望值和结果；旧AfterSkill槽位检查仍走独立的停止回执。保存v19、报告schema1不变。
+
+## 2026-11-09：普通技能属性图
+
+`nativeSkillProperties` 记录已验证原生监听根、完整属性叶引用及拥有技能定义。生成器由实际控制、根注入、条件和目标发现，档位覆盖在原生载荷执行时绑定。原属性执行器支持同元素内多个无条件属性行；队伍收件人按实际本地角色成员和存活参考。报告重用技能开始/停止回执 ID，套装回执可带 `setId`；属性生命周期仍读原元素时钟。保存v19、报告schema1不变。
+
+## 2026-11-09：固定场景装配投影
+
+`nativeFixedSceneEffects` 保留完整原生定义引用、可达根和空分支依据；仅随现有固定Boss声明参与装配，原全局支持位保持。运行时用同一监听/属性队列处理保留分支，拒绝越过当前场景约束的来袭与实际弹反回执。报告已解析效果可附 `scopeNotice`，界面明确条件；无额外保存字段。保存v19、报告schema1不变。
+
+## 2026-11-09：独立 Pet 搭档和停技回执
+
+固定Boss Worker可选输入 `petDeployments` 与 `petCommands`，编译至同一合约的 `nativePetCommands`。共享世界按实际Pet实体执行205/206，输出在 `nativePets` 保留指挥/能量/停技及来源；仅实际Pet命中的三值行附独立 `sourceIdentity`。角色和奇波可在同一元素队列读取彼此停技，Pet(9)、SelfPet(13)、Self(0)和ControllingHero(3)按实际目标执行。保留所有无出战及未实现场景限制。保存v19、报告schema1不变。
+
+## 2026-11-09：工作台奇波指挥草稿
+
+复用 `projectTransport` 持久化可选 `cnPlanningPetByCharacter`（奇波ID、等级、初始能量）；指挥仍是已有 `skill` 草稿。Worker从已准入Hero槽5起手生成独立Pet指挥回执，回执可附 `heroActionId`，保留Hero主动作和Pet停技的两套事实。周期按实际SelfPet接收者及原元素时钟，属性来源记录 `clearExecutorEntityId` 和原clear80。旧存档不含该字段时默认不出战。保存v19、报告schema1不变。
+
+## 2026-11-09：Pet留场与消隐回执
+
+`nativePets.fieldEvents` 记录已接的普通Pet留场、真实停技后的退场和消隐；与Hero切人动作及停止事实独立。普通Pet消隐只改变显示/碰撞，不构造 `ExitBattleField`，元素执行者与清除标记保留。保存v19、报告schema1不变。
+
+## 2026-11-09：治疗后装配效果的来源与回执
+
+`nativeAfterHealEffects` 只绑定原生监听根、载荷引用和拥有技能定义。三类技能通过共同的施疗方事件 44 分发，按实际受疗目标或施疗方执行。装配报告带 `nativeAfterHealEventId` 与实际治疗 `hitKey`；回能记录 `kind: native-after-heal-sp`，可追溯施疗实体、实际受疗者和结算值。原存档 v19、报告 schema1 不变。
+
+## 2026-11-09：切入属性来源
+
+`nativeSwitchProperties` 绑定装配中完整的切入根与属性叶，可与同一套装的其它伤害规则共存。报告的装配事件和属性 `sourceIdentity` 记录 `nativeSwitchEventId`、`switchRequestId`。成功切人但无实际星携施法时，切入效果 `actionId` 可为空。原存档 v19、报告 schema1 不变。
+
+## 2026-11-09：共享属性接收者
+
+共享属性的运行回执可带 `teamProperty`，以同一个来项 ID 区分 Player 实际结算和各英雄复制。效果保留原施加者、接收者及独立寿命，Player 不作为可操作角色。原存档 v19、报告 schema1 不变。
+
+## 2026-11-09：元素获取效果来源
+
+`nativeAfterGetEffects` 增加普通属性的来源形状，包含监听根、元素引用及拥有技能定义。属性命令和报告沿用 `nativeElementEventId`，能追溯实际取得元素的英雄和原始施加者；全队分发按每个真实接收者的更新顺序到期。原生回能入口和保存 v19、报告 schema1 保持。
+
+## 2026-11-09：会心属性图和实际回执
+
+`nativeCriticalProperties` 绑定原生会心监听、属性叶与拥有技能定义。装配触发和属性寿命带同一个 `nativeBeforeCriticalEventId`，属性来源另含 `causedByHitKey` 与 `calculationPhase: before-critical-multiplier`。仍使用保存 v19 和报告 schema1。
+
+## 2026-11-09：普通伤害属性图
+
+`nativeDamageProperties` 记录来源图的伤前／伤后根、属性叶、拥有技能及根清除旗标。混合装配只接已绑定的根；条件回执保留实际目标层数与技能槽。报告用 `nativeDamagePropertyEventId` 和 `causedByHitKey` 关联触发与属性变化，`calculationPhase` 区分本击前及当前 HP／削韧后。保存 v19 和报告 schema1 保持。
+
+## 2026-11-09：奇波命中回能报告
+
+`nativePets.hitRecovery` 按实际命中、恢复 ID 和接收搭档记录共享、原始 `petRecoverSp`、生成／实际入账量和能量前后值；`nativePets.instances` 增加 `initialSp`，`remainingSp` 为命中回能及实际费用结算后的余量。用于指挥判断的已结算前缀是内部运行证据，不由存档声明。保存 v19、报告 schema1 保持。
+
+## 2026-11-09：混合属性根与直接拥有等级
+
+`nativeSkillProperties` 与 `nativeDamageProperties` 可共存，根分别保留原始引用，注册时按同一控制的注入顺序分配身份。没有独立 `skill` 行且有同版精确等级时，图可带 `directSkillLevel`（`id`、`skillId`、`level`、`subSkillId`）作为直接参数来源。仍使用原施法／伤前回执和寿命字段；保存 v19、报告 schema1 保持。
+
+## 2026-11-09：实际伤后目标属性
+
+需要敌方库存的 `nativeDamageProperties` 增加 `requiresTargetState`。固定场景已声明当前目标和来源存活时，以实际伤后回执向原目标库存注入属性，报告保留 `nativeDamagePropertyEventId`、`causedByHitKey`、清除旗标和目标到期原因。到期仍显示为到期，覆盖和移除按真实目标库存事件记录。保存 v19、报告 schema1 保持。
+
+## 2026-11-09：佩戴者登记的有限敌方击破监听
+
+`nativeTimedTargetBreak` 保存原计时根、短监听及目标属性定义，按固定 Boss 声明准入。佩戴者队列给目标事件传递真实登记窗口，报告以 `nativeTargetBreakEventId`、`targetBreakListenerId` 和 `causedByHitKey` 连接实际击破、监听实例及属性寿命。保存 v19、报告 schema1 保持。
+
+## 2026-11-09：计时读取佩戴者的技能属性层数
+
+`nativeTimedProperty.propertyLayerSources` 保留对同一控制内原技能属性叶的引用，可与 `nativeSkillProperties` 共用一个装配激活。报告区分施法和计时的回执，有限计数耗尽时保留实际父子清理原因。保存 v19、报告 schema1 保持。
+
+## 2026-11-09：受击词条的场景装配投影
+
+`nativeFixedSceneEffects` 可附在有原显式受击规则的词条上。新增投影只说明固定无来袭范围的可达性；保留旧 `rules`、`actorHpReaction`、原始参数及自动支持位。保存 v19、报告 schema1 保持。
+
+## 2026-11-09：伤害监听来源与编译审计
+
+现有 `nativeDamageProperties` 可引用按实际佩戴者 `Source(2)` 登记的原根；监听对象与接收目标分别来自原图和实际回执。生成审计新增 `teamRootShapeCoverage`，按原始事件、登记对象、条件类型及效果目标和种类统计档位根绑定。它只用于批量发现，不参与产品准入。保存 v19、报告 schema1 保持。
+
+## 2026-11-09：奇波普通施法候选回执
+
+固定 Boss 合同显式选择 `ordinaryCastReference` 时，候选报告的 `nativePets` 可包含 `native-pet-ordinary-response`、槽 1 起停及 `pendingProjectiles`。普通施法以 `nativePetResponseId` 与实际 `heroSourceActionId` 关联；待验证的弹体发射不创建 HP 包。默认工作台不启用该候选，保存 v19、报告 schema1 保持。
+
+## 2026-11-09：实际奇波普通弹体与命中来源
+
+默认火灵仔来源带当前固定场景的 `runtimeReady` 及点接触策略。`nativePets.projectiles` 记录实际世界出生，命中来源保留 `nativePetBulletInstanceId`、`nativePetProjectileRequestId`、`projectileOriginTimeMs` 及 `heroSourceActionId`；独立奇波命中仍不把触发的英雄动作当伤害执行者。保存 v19、报告 schema1 保持。
+
+## 2026-11-09：原生固定属性的叠层实例来源
+
+符合源形状的 Overlying 属性命令可带 `sourceIdentity.stackPayloadPolicy`，生效实例保留首次应用的属性及来源，之后的回执仍保留实际触发者。装配生命周期刷新行的可选 `activeStack` 描述实际使用的来源、档位、属性和到期；原 `sourceIdentity`、`modifiers` 继续表示触发来项。保存 v19、报告 schema1 保持。
+
+## 2026-11-09：技能根与独立累计消费根可共存
+
+同一等级投影可同时引用已有 `nativeSkillProperties` 和 `nativeAccumulatedConsume`，按当前控制图覆盖不同根。普通停技属性迁移后移除同一根的旧 `nativeAfterSkillProperty` 绑定；其回执使用已有 `nativeAfterSkillEffectsEventId`，独立消费仍用实际消费回执。技能原始数值、覆盖行与公开存档字段不变，保存 v19、报告 schema1 保持。
+
+## 2026-11-09：技能持有条件的回执
+
+`nativeSkillProperties` 可绑定已有 `nativeOwnerQueries`（共享印记）或同控制图的 `layerQueries`（实际持有属性）条件。报告 `ownerElementChecks` 保留实际读取的层数和公式结果；普通属性条目可带 `attributeId`／`calculateType`。因技能标签不符而未运行公式时不生成读层回执。保存 v19、报告 schema1 保持。
+
+## 2026-11-09：技能属性的固定战斗寿命
+
+`nativeSkillProperties.requiresBattleLifecycle` 标记已编译的清除位 66 属性图，只有已声明在战及来源存活才启用原生时钟。应用回执保留 `clearType`、`clearPolicy`、`clearSourceActorId` 和原 `elementLifetime`，普通角色退场不会合成死亡或战斗退出。保存 v19、报告 schema1 保持。
+
+## 2026-11-10：伤害属性的实际目标条件
+
+`nativeDamageProperties.targetElementSources` 是派生的目标元素定义引用；固定战斗中的实际持有层数从已有目标状态读取，引用自身不创建印记。装配报告用同一实际命中的 `nativeDamagePropertyEventId`，并分别保留每个来源根的回执和目标条件名称。普通属性的接收者、叠层、到期和来源退场仍沿原生效果调度。保存 v19、报告 schema1 保持。
+
+## 2026-11-10：伤前持有层数与召唤行为随机参考
+
+伤前原生属性回执可带已有 `ownerElementChecks`，记录实际佩戴者、当前持有层数及公式判定；不满足前置技能标签的命中不制造查库记录。固定场景的召唤 AI 参考抽样与英雄元素准入分别推进，不新增用户输入或存档字段。保存 v19、报告 schema1 保持。
+
+## 2026-11-10：伤前全队属性和没有接收系统的回能回执
+
+原生伤害属性的来源可带 `nativeDamageEffectTargetType`，供报告结合已有伤前相位展示全队调谐强度。固定范围内的已知召唤实体若通过普通回能元素的准入但无实际接收系统，原生层可记录 `source-recover-sp-no-receiver-system`，没有任何英雄资源包。预排统计仍是运行时内部信息。保存 v19、报告 schema1 保持。
+
+## 2026-11-10：共用印记包的目标回能回执
+
+目标侧 `effects.targetElements` 可带 `target-sp-no-receiver-system`，保留实际固定 Monster 的 `targetId`、通过准入的来源和尝试值。此项没有生成回能轨道包；消耗库存及其它同包载荷独立结算。保存 v19、报告 schema1 保持。
+
+## 2026-11-10：常驻装配属性的原生开场来源
+
+等级投影可带 `nativeInitialProperties`，引用实际 Self 属性根和拥有等级来源。原生世界在开场登记，旧显式输入仍使用原 `initialEffects`；同一自动作用域只执行一份。报告用现有 `sourceIdentity` 记录 `source-preloaded-owner-property-reference`、等级覆盖与原始清除标志。原始寿命 -1 保留为常驻，标志 74 的实际离场按原生移除回执展示。保存 v19、报告 schema1 保持。
+
+## 2026-11-10：伤后自有 Buff 与已结算命中关联
+
+现有 `nativeOwnedBuff` 原始根可在原生层登记伤后自有 Buff。报告 `effects.equipment` 中相应触发携带 `nativeAfterDamageOwnedBuffEventId`（即实际伤后回执 ID）及 `hitKey`；Buff 来源沿用同一回执与实际拥有等级，清理沿父子实例。回放用最新原生记录替换上一次，显式旧记录仍按原入口。保存 v19、报告 schema1 保持。
+
+## 2026-11-10：伤后回执的实际接收者阶段
+
+同一 Item 命中的 `sourceSequencePath` 在原伤后阶段中区分实际攻击实体与转发 Source，前者全部处理完才进入后者。报告继续用同一 `hitKey` 关联盾、HP、物件载荷及主人装备回执。保存 v19、报告 schema1 保持。
+
+## 2026-11-10：原层数及实际奇波的共享属性回执
+
+原 `effects.layers` 的 `teamProperty` 可有 `copiedToPet:true`，实际接收者仍用 `targetEntityId`，与 Hero 副本使用同一 Player 来项 ID。来自层数控制的属性继续记录 `layerControlSource` 与实际 `layerCount`。保存 v19、报告 schema1 保持。
+
+## 2026-11-10：共享父 Buff 来项与归属
+
+报告 `effects.layers` 可有 `native-team-buff-application`，携带实际父层数、期限与可选 `teamBuff`（来项 ID、Player ID、是否 Hero 副本）。属性子项及到期沿同一来项与真实接收者追溯。保存 v19、报告 schema1 保持。
+
+## 2026-11-10：瞬时队伍回能的来项与接收者
+
+报告 `effects.ownSpRecovery` 及相应 `effects.layers` 可携带 `teamSpCopy`（来项 ID 和 Player ID）。`native-team-sp-player-execution` 记录原来项的 Player 执行，普通 SP 只按各 Hero 的实际执行者和接收者入账；原请求量与封顶后的实际变更分别记录。百分比共享继续用原 `teamSharingReference`。保存 v19、报告 schema1 保持。
+
+## 2026-11-10：共享治疗与父项来路
+
+报告 `effects.actorHealing` 的实际英雄治疗及相应 `effects.layers` 回执可携带 `teamBuff` 和 `parentElementId`。`native-player-heal-execution` 记录原来项在声明零生命容量的 Player 上实际入账 0，并产生 `healingReceiverKind: 'player'` 的 AfterHeal；Player 不列入英雄治疗账本。英雄行保留实际施疗者、受疗者、封顶和过量。保存 v19、报告 schema1 保持。
+
+## 2026-11-10：共享父项的继承结果与副本状态
+
+报告 `effects.layers` 的 `native-team-buff-application` 记录准入；由切人参考重发时，`teamBuff.inheritedFromTeamBuffId` 追溯上一次来项，新 Hero 副本的 `inheritType` 是实际执行时的状态。未通过准入的切人记为 `native-team-buff-inherit-rejected`，不列作继承成功。已有原生来源、属性与到期字段继续区分实际接收者。保存 v19、报告 schema1 保持。
+
+## 2026-11-10：条件独立共享属性的层数与来源
+
+实际条件独立共享属性行可带 `stackAfter`（实际结算后层数），`layerCount` 仍为来层。`teamProperty.parentTeamBuffId` 关联父项来项，`teamProperty.receivedFromEntityId` 记录该次执行子项的 Player 或 Hero；属性仍按其实际接收者与自己的到期执行。报告层数列在有 `stackAfter` 时显示该值。保存 v19、报告 schema1 保持。
+
+## 2026-11-10：共享父项的拥有属性层数
+
+共享父项下的 Overlying 属性也可带 `stackAfter`，用于棺材升层后实际生效的队员层数。零弦的拥有子项有独立截止，六弦由父项清理；两者都以现有 `teamBuff`、`parentElementId` 和 `lifetime` 追溯。报告列名使用「层数」，保留来层字段与保存 v19、报告 schema1。
+
+## 2026-11-10：拾取共享治疗的原接收者
+
+拾取共享治疗使用 `teamBuff.receivedFromActorId` 表示实际拾取者；`sourceActorId` 仍是施疗者，治疗行的 `actorId` 是各 Hero 实际接收者。同帧两次独立实体拾取分别有各自 `teamBuff.id`。仍用现有生成、入账、过量和 `parentElementId` 字段，保存 v19、报告 schema1 保持。
+
+## 2026-11-25：公测来源与伤害规则
+
+现有 v19 草稿的 `cnPlanning.source` 可记录 `cn-pc-3217420-planning`，报告 schema1 的 `identity` 同时记录公测数据与计算版本。无头输入用同版本 `nativeDamageGameTable` 编译场景内的 `cnDamageProfile`。该数值规则属于运行时派生数据，草稿继续保存动作输入与来源身份。
+
+## 2026-11-25 轨道持有 Buff 的免疫与表现投影
+
+`effects.layers` 的标签免疫回执用 `immunityTagIds` 记录来源标签，生效行的 `dispelExisting` 区分两种原生免疫方式。子项解除行沿用原元素、来源动作与实际时点，并带相同标签供原工作台显示。轨道持有 Buff 的应用与移除归入 `effects.sourceBuffs`，`sourceIdentity.nativeBehaviorWindow` 记录行为结束，实际解除按 `remove` 行读取。武器流光等单位专属表现来源行可带 `presentationUnitId`。这些字段属于报告 schema1 的派生记录。
+
+## 2026-11-25 公测动态调谐来源
+
+托管布局导出用 `runtimeEnums.EStackElementType` 保存原生枚举值。角色运行缓存以 `runtimeElementDependencies` 记录调谐常量、枚举和默认元素依赖，并按 `build`、`sourceSnapshotId` 与本次计算绑定。队伍最近调谐和两类增强回能沿用报告现有的印记与 `ownSpRecovery` 回执。
+
+## 2026-11-25 本人伤害过滤与拥有属性
+
+自身伤害被动作免疫拦截时，`effects.layers` 的 `native-timed-element-filtered` 回执保留伤害元素和本人接收者，并带 `filteredByElementId`、`immunityTagIds` 与来源键供工作台显示。拥有的 Cover 属性记录 `ownedBuffApplicationId`，便于父项按其实际子实例解绑。队伍属性沿用原技能等级覆盖与效果回执。
+
+## 2026-11-25 原生击破接收与基础调谐强度
+
+敌方实际进入击破状态后，已登记的英雄监听通过同一个队伍效果队列接收事件 27。属性行保留原施放动作、实际接收者、技能等级覆盖和击破命中来源。公测手填参考属性的 229 取自本来用于伤害计算的调谐强度参考值，供来源基本值查询。棺木武器图与召唤物实例一同装配，冻结来源可记录 `disablesPetCatch` 标记。
+
+## 公测奇波来源与指挥
+
+动作目录和出战奇波按 `sourceSnapshotId` 取对应来源。3217420 的奇波合同携带同版本 `fieldSource`，供现有奇波实例、切人时钟及回能重放读取。草稿沿用 `cnPlanningPetByCharacter` 记录 `petId`、`petLevel` 和 `initialSp`，战报沿用 `nativePets` 保留施技及能量回执。
+
+普通响应的 `ordinaryBulletGraph` 由当前奇波槽 1 控制闭合弹体与伤害叶。`fieldSource.ordinaryProjectilePoses` 绑定同版 prefab、动画状态和入场偏移。报告的 `nativePets.projectiles` 保留实际出生时点，扣血流水通过 `nativePetBulletInstanceId` 与出生记录对应。
+
+## 公测目标合击窗口
+
+共享草稿基线以可选的 `targetJointStrikeEnemyId` 指向当期敌人表来源。运行时把该敌人的百分比阈值和局部计时加入现有击破参考。战报的 `targetWeakBreak.jointStrike` 记录来源、窗口类型、实际韧性阈值和开放、关闭时点。
+
+星结合击沿用技能草稿。编译结果在 `postCounterInputs[].jointStrike` 保存实际采用的窗口、英雄与奇波身份、输入时点和配对起手时点。英雄与奇波命中沿用原伤害流水，奇波 601 保留独立施法实例。目标状态变化以 `little-breaking`、`little-ending` 表示小击破及结束期。
+
+## 公测奇波多来源与箱形弹体
+
+公测奇波缓存位于 `src/data/generated/cn-pet-sources/cn-pc-3217420-planning`，按出战奇波 ID 独立加载。队伍中的每只奇波从对应缓存读取 `ordinaryProjectilePoses` 与实际伤害元素。箱形弹体的几何绑定携带原生碰撞尺寸、旋转和补偿字段。角斗蜥的固定目标体积来自相同版本 prefab 登记的胶囊体。
+
+## 公测角色与奇波双轴
+
+草稿继续保存原有的指挥及星结合击技能输入。公测工作台将指挥转为现有奇波调度队列的 `commands`，保留原输入 ID、所属角色和时点。占轴预览新增 `nativePets.receipts`、`nativePets.stops` 及合击配对的 `postCounterInputs`，供原时间轴显示实际奇波施法。自动跟招和合击的奇波侧动作由这批回执派生，合击两侧共用一个可编辑输入 ID。
+
+## 公测奇波批量来源
+
+`normal-companion-source-slot-catalogue` 保存原表编排后的技能槽、当期各档位行、共享弹体图和 AI 选槽来源。`aiSource` 绑定固定目标可施法参考中的原生检测节点，运行时用实际冷却组、响应标签和优先级选槽。奇波的直接元素回执沿用队伍属性、Buff、印记和治疗队列。工作台目录通过批量回放回执生成，草稿继续以奇波 ID、等级和初始能量保存选装。
+
+## 公测奇波连线弹体
+
+链接及端点的出生回执在 `bulletSpawns[].nativeLinkShot` 记录发射器、源链接 ID 和 `role`。端点记录 `shotIndex`，链接记录 `startId` 与 `targetIds`，结算沿用奇波的 `nativePetBulletInstanceId` 关联实际扣血。时间轴仍从奇波施法回执派生自动跟招，草稿恢复后按原输入重放链接与命中。
+
+## 公测奇波弹道与同帧停弹回执
+
+`spatialProjections[].proof.sameTickMotionSwitchAfterChildEmission` 记录固定命中参考中已先发射独立子弹、同帧存在独立停弹条件的证明。`childSpawnCount`、`knownStopMs` 与 `bulletSpawns`、`bulletStops` 对应。射线状态未绑定时，`spatialOutcomeResolved` 保持 `false`。草稿沿用现有动作输入。
+
+`bulletPoses` 可记录奇波子弹采用的父弹体当前矩阵、已同步 Transform 和发射器初始化矩阵。`bulletControllerContacts` 记录会改变弹体运行状态的 Boss 盒形接触，`initialLogic` 标记首次移动前的查询。`bulletSpatialConditions` 保留已执行的胶囊射线及其起点、方向、距离和结果。默认命中伤害叶继续通过 `nativePetBulletInstanceId` 对应实际的派生弹体。
+
+圆柱条件在 `bulletSpatialConditions` 保留来源坐标、轴向及径向距离、成功次数和当次接收者。子发射的 `nativeRangeTargetId` 对应条件收集的实际目标。`bulletRangeLinks` 保留同一收集结果触发的单目标连线及其子元素回执。`bulletPoses.launchRoot` 可引用同版位移曲线及发射帧，草稿继续保存原有动作输入。
+
+已绑定范围目标的恒定半径球形弹体可产生 `bulletSweptContacts`，记录固定参考中实际通过的扫掠对象及发生时点。目标瞄准点 `hitPoint` 源于同版 prefab，圆柱选敌仍读取单位原点。奇波自身恢复沿用 `actorHealing`，通过 `nativePetHealingInstanceId` 绑定实际施疗实例，并在 `targetEntityId` 保存受治疗实例。
+
+奇波固定参考的 `unitCapsules` 可附带 `additionalCapsules`。同时注册的普通和精确命中胶囊参与同次查询，按目标实体归并接触。具有验证过的发射位姿的移动友方球形弹体复用 `bulletSweptContacts` 及 `nativePets.friendlyContacts`，之后沿用友方治疗和属性队列。固定场景的 `controllingHeroPosition` 供读取前台英雄方向的发射来源使用。
+
+`bulletTerrainContacts` 记录地表接触的球体扫掠、逻辑时点和弹体来源。`nativePets.terrainDeployments` 归并同次触地的派生链、实际友方接收者和逻辑停止状态，供战报显示到期或仍待结算的弹体。友方弹体的直接回能继续进入原奇波和角色资源账本。
+
+奇波弹体的 `effects.consumePacks` 回执保存实际奇波、施法、弹体实例，派生伤害保留同一来源链。印记选择与扣除沿用玩家共享库存，风印直接回能沿用奇波资源账本。
+
+奇波战报按实例展示现有 `nativePets.formEvents` 里的形态切换时间和形态序号。定时切换沿用来源技能的定时元素，下一次对应槽位施法按当时选中的来源播放器执行。草稿沿用现有奇波与动作输入。
+
+目标冻结的施加与结束进入 `effects.targetElements`，共用控制事件 ID。来源解冻攻击在扣血行保留 `sourceIdentity.sourceControlRelease`，记录实际冻结、解除原因及原施法归属。原生 Zero 类型保留攻击事件，扣血为零。
+
+贴地跟踪弹的 `source-shooter-pose-reference` 保留发射点矩阵。受控制分支使用的球形碰撞记录进入 `bulletControllerContacts`，保留上一查询球心、当前关键帧球心和半径。累计行程与条件结果进入 `bulletSpatialConditions`，通过同一弹体实例和逻辑时点关联扣血来源。
+
+返程奇波弹体的 `bulletSpatialConditions` 增加 `source-pet-owner-capsule-probe` 通过记录，包含弹体实例、原生分支、逻辑时点及胶囊目标。战报按弹体显示首次回程接触。混合阵营弹体按实际接触先登记原生触发次数，`bullet-element-recipient-filter` 记录接收者掩码拦截的元素与实际接触目标。敌方进入 `effects.targetElements`，友方进入 `effects.elementFilters`。暴击伤害沿用既有队伍属性和定时增益账本，草稿继续使用已有奇波与动作输入。
+
+`bulletRotationResets` 记录原生重置动作的弹体实例、所属分支、发生时点、旋转与正向，子发射继承当时的弹体位姿。`bulletSpatialConditions` 记录平地射线的采样位置、方向、地面高度与交点距离。所有者距离条件使用弹体出生时由施法者局部偏移生成的坐标，贴地抛物线的累计距离按装饰器实际提交的位移递增。
+
+`nativePets.banishEvents` 按奇波实例和施法记录原生不可选中、碰撞禁用及恢复。固定区域的属性和治疗沿用同一元素队列，区域清理按来源实例释放各接收者的子效果。奇波合击槽可携带来源 `spCost`，实际起手的扣费记入现有 `energyBefore` 和 `energyAfter`。
+
+公测奇波的通用施技召唤物经同一 `summoned-item-cast` 路径执行。该类 `origin` 记录原施法回执、奇波实例和施法 ID，`attributeSnapshot` 记录无标签出生属性及来源实体。V2 `useSelfSource=false` 时，命中 `sourceIdentity.executionEntityId` 指向施技的 Item，`attackerEntityId` 和 `sourceEntityId` 指向奇波，伤害沿用奇波命中时的属性。`summonedItemSettlements.sourceEntityId` 供战报显示召唤者。图 `Finished` 后的延迟终点记录为 `graphDestroyAtMs`，并与源配置寿命比较得到固定参考内的实际结束时点。
+
+公测固定 Boss 的 `sourceSkillCooldown.localCooldownReference` 记录客户端来源、无服务端冷却回写的取值范围及静态装备属性 ID。该引用进入冷却可用时间回执和相关装配战报，装备原值保留在原有装配属性组。字段属于计算合同与只读报告投影。旧草稿按各自的来源恢复。
+
+公测方案的 `projectTransport.cnPlanningReferenceBaseline.targetEnemyPreset` 可保存 `{ enemyId, packId, level }`。未选择时沿用手填目标。生产目录 `cn3217420EnemyCatalog.json` 保存按敌人链接的配置包、基础模板、等级成长和分段权重。恢复方案和开始计算时均按来源重新解析。`targetEnemyPreset` 战报投影标注实际使用的生命、防御、初始韧性和模板行，手填目标参数不随预设选择改写。

@@ -1,0 +1,2232 @@
+{
+  "sourceSnapshotId": "cn-pc-2451868-planning",
+  "entries": [
+    {
+      "characterId": 101003,
+      "skillId": 10100312,
+      "instructions": [
+        {
+          "ordinal": 19,
+          "sourceKey": "Assets/Program/Battle/Character/Config/Hero/101003/SubSkill/ast_17199120232220001.asset|1065156743566832471",
+          "behaviorType": "ConfigInjectToTargetBehaviorV2Data",
+          "startFrame": 61,
+          "endFrame": 62,
+          "eventFrames": [],
+          "trackOccurrence": 19,
+          "lineOrdinal": 0,
+          "behaviorOrdinal": 0,
+          "opcode": "inject-window",
+          "fields": {
+            "behaviorIndexStrVS": {
+              "vStringId": 555757,
+              "value": "1ec2c390-0e15-4a8a-9e02-b16a37da8934"
+            },
+            "bindTransformNameVS": {
+              "vStringId": 433362,
+              "value": ""
+            },
+            "toOwnElements": [],
+            "detectCountStructs": [],
+            "toOwnElementDatas": [],
+            "elementIdDatas": [
+              {
+                "localId": "0",
+                "assetPathId": 469065,
+                "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_101003033.asset",
+                "null": false
+              },
+              {
+                "localId": "0",
+                "assetPathId": 469092,
+                "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_101003079.asset",
+                "null": false
+              }
+            ],
+            "elementIds": [],
+            "elementList": [],
+            "keyFrameDatas": [],
+            "collisionLayer": {
+              "enumType": "ECollisionLayer",
+              "rawValue": 5
+            },
+            "injectType": {
+              "enumType": "EElementInjectType",
+              "rawValue": 0
+            },
+            "elementalType": {
+              "enumType": "EEntityElementalType",
+              "rawValue": 1023
+            },
+            "injectDirectlyTargetType": {
+              "enumType": "InjectToTargetBehaviorV2Data.EInjectDirectlyTargetType",
+              "rawValue": 0
+            },
+            "raycastLayerMask": {
+              "enumType": "ELayerBit",
+              "rawValue": -1
+            },
+            "lockType": {
+              "enumType": "InjectToTargetBehaviorV2Data.ELockType",
+              "rawValue": 0
+            },
+            "positionType": {
+              "enumType": "InjectToTargetBehaviorV2Data.EPositionType",
+              "rawValue": 0
+            },
+            "targetType": {
+              "enumType": "ETargetType",
+              "rawValue": 1
+            },
+            "targetExecutionEnvironment": {
+              "enumType": "TrackTargetExecutionEnvironment",
+              "rawValue": 3
+            },
+            "interval": 0,
+            "toOwnInterval": 0,
+            "timelineGroupIndex": 0,
+            "behaviorIndex": 207209672,
+            "frameCount": 1,
+            "startFrame": 61,
+            "maxTargetCount": 0,
+            "independentSkillGroup": 0,
+            "damageEffectId": 0,
+            "toOwnMaxCount": 0,
+            "behaviorGroupId": 0,
+            "ringAngle": 360,
+            "onGroundMaxHeight": 0,
+            "verticalAngleDownLimit": 0,
+            "verticalAngleUpLimit": 0,
+            "onGroundMinHeight": 0,
+            "useRaycast": false,
+            "verticalFollowTarget": false,
+            "preventRemote": false,
+            "isMainControlBehavior": false,
+            "toGround": true,
+            "isFormationControlBehavior": false,
+            "unFollow": false,
+            "independentUse": true,
+            "runOnRemote": false
+          },
+          "unresolvedFields": [
+            {
+              "field": "raycastLaunchEuler",
+              "type": "MyVector3",
+              "code": "getter-offset-unresolved"
+            },
+            {
+              "field": "raycastLaunchOffset",
+              "type": "MyVector3",
+              "code": "getter-offset-unresolved"
+            },
+            {
+              "field": "noTargetOffset",
+              "type": "MyVector3",
+              "code": "getter-offset-unresolved"
+            },
+            {
+              "field": "size",
+              "type": "MyVector3",
+              "code": "getter-offset-unresolved"
+            },
+            {
+              "field": "euler",
+              "type": "MyVector3",
+              "code": "getter-offset-unresolved"
+            },
+            {
+              "field": "offset",
+              "type": "MyVector3",
+              "code": "getter-offset-unresolved"
+            }
+          ],
+          "targetElements": [
+            {
+              "sourceKey": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_101003033.asset|0",
+              "resolved": true,
+              "elementId": 101003033,
+              "type": "ConfigTDamageElementParams"
+            },
+            {
+              "sourceKey": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_101003079.asset|0",
+              "resolved": true,
+              "elementId": 101003079,
+              "type": "ConfigTBuffElementParams"
+            }
+          ],
+          "ownElements": [],
+          "numericReferences": {}
+        },
+        {
+          "ordinal": 20,
+          "sourceKey": "Assets/Program/Battle/Character/Config/Hero/101003/SubSkill/ast_17199120232220001.asset|-7552690824094557167",
+          "behaviorType": "ConfigInjectToTargetBehaviorV2Data",
+          "startFrame": 68,
+          "endFrame": 69,
+          "eventFrames": [],
+          "trackOccurrence": 19,
+          "lineOrdinal": 1,
+          "behaviorOrdinal": 0,
+          "opcode": "inject-window",
+          "fields": {
+            "behaviorIndexStrVS": {
+              "vStringId": 555758,
+              "value": "25804ad4-496a-4e9a-8f64-eee34df8cdd0"
+            },
+            "bindTransformNameVS": {
+              "vStringId": 433362,
+              "value": ""
+            },
+            "toOwnElements": [],
+            "detectCountStructs": [],
+            "toOwnElementDatas": [],
+            "elementIdDatas": [
+              {
+                "localId": "0",
+                "assetPathId": 469065,
+                "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_101003033.asset",
+                "null": false
+              },
+              {
+                "localId": "0",
+                "assetPathId": 469092,
+                "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_101003079.asset",
+                "null": false
+              }
+            ],
+            "elementIds": [],
+            "elementList": [],
+            "keyFrameDatas": [],
+            "collisionLayer": {
+              "enumType": "ECollisionLayer",
+              "rawValue": 5
+            },
+            "injectType": {
+              "enumType": "EElementInjectType",
+              "rawValue": 0
+            },
+            "elementalType": {
+              "enumType": "EEntityElementalType",
+              "rawValue": 1023
+            },
+            "injectDirectlyTargetType": {
+              "enumType": "InjectToTargetBehaviorV2Data.EInjectDirectlyTargetType",
+              "rawValue": 0
+            },
+            "raycastLayerMask": {
+              "enumType": "ELayerBit",
+              "rawValue": -1
+            },
+            "lockType": {
+              "enumType": "InjectToTargetBehaviorV2Data.ELockType",
+              "rawValue": 0
+            },
+            "positionType": {
+              "enumType": "InjectToTargetBehaviorV2Data.EPositionType",
+              "rawValue": 0
+            },
+            "targetType": {
+              "enumType": "ETargetType",
+              "rawValue": 1
+            },
+            "targetExecutionEnvironment": {
+              "enumType": "TrackTargetExecutionEnvironment",
+              "rawValue": 3
+            },
+            "interval": 0,
+            "toOwnInterval": 0,
+            "timelineGroupIndex": 0,
+            "behaviorIndex": -646154372,
+            "frameCount": 1,
+            "startFrame": 68,
+            "maxTargetCount": 0,
+            "independentSkillGroup": 0,
+            "damageEffectId": 0,
+            "toOwnMaxCount": 0,
+            "behaviorGroupId": 0,
+            "ringAngle": 360,
+            "onGroundMaxHeight": 0,
+            "verticalAngleDownLimit": 0,
+            "verticalAngleUpLimit": 0,
+            "onGroundMinHeight": 0,
+            "useRaycast": false,
+            "verticalFollowTarget": false,
+            "preventRemote": false,
+            "isMainControlBehavior": false,
+            "toGround": true,
+            "isFormationControlBehavior": false,
+            "unFollow": false,
+            "independentUse": true,
+            "runOnRemote": false
+          },
+          "unresolvedFields": [
+            {
+              "field": "raycastLaunchEuler",
+              "type": "MyVector3",
+              "code": "getter-offset-unresolved"
+            },
+            {
+              "field": "raycastLaunchOffset",
+              "type": "MyVector3",
+              "code": "getter-offset-unresolved"
+            },
+            {
+              "field": "noTargetOffset",
+              "type": "MyVector3",
+              "code": "getter-offset-unresolved"
+            },
+            {
+              "field": "size",
+              "type": "MyVector3",
+              "code": "getter-offset-unresolved"
+            },
+            {
+              "field": "euler",
+              "type": "MyVector3",
+              "code": "getter-offset-unresolved"
+            },
+            {
+              "field": "offset",
+              "type": "MyVector3",
+              "code": "getter-offset-unresolved"
+            }
+          ],
+          "targetElements": [
+            {
+              "sourceKey": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_101003033.asset|0",
+              "resolved": true,
+              "elementId": 101003033,
+              "type": "ConfigTDamageElementParams"
+            },
+            {
+              "sourceKey": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_101003079.asset|0",
+              "resolved": true,
+              "elementId": 101003079,
+              "type": "ConfigTBuffElementParams"
+            }
+          ],
+          "ownElements": [],
+          "numericReferences": {}
+        },
+        {
+          "ordinal": 21,
+          "sourceKey": "Assets/Program/Battle/Character/Config/Hero/101003/SubSkill/ast_17199120232220001.asset|-7149765778026649434",
+          "behaviorType": "ConfigInjectToTargetBehaviorV2Data",
+          "startFrame": 73,
+          "endFrame": 74,
+          "eventFrames": [],
+          "trackOccurrence": 19,
+          "lineOrdinal": 2,
+          "behaviorOrdinal": 0,
+          "opcode": "inject-window",
+          "fields": {
+            "behaviorIndexStrVS": {
+              "vStringId": 555759,
+              "value": "7c72fc21-2b7d-43f7-8b4c-c680493861df"
+            },
+            "bindTransformNameVS": {
+              "vStringId": 433362,
+              "value": ""
+            },
+            "toOwnElements": [],
+            "detectCountStructs": [],
+            "toOwnElementDatas": [],
+            "elementIdDatas": [
+              {
+                "localId": "0",
+                "assetPathId": 469065,
+                "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_101003033.asset",
+                "null": false
+              },
+              {
+                "localId": "0",
+                "assetPathId": 469092,
+                "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_101003079.asset",
+                "null": false
+              }
+            ],
+            "elementIds": [],
+            "elementList": [],
+            "keyFrameDatas": [],
+            "collisionLayer": {
+              "enumType": "ECollisionLayer",
+              "rawValue": 5
+            },
+            "injectType": {
+              "enumType": "EElementInjectType",
+              "rawValue": 0
+            },
+            "elementalType": {
+              "enumType": "EEntityElementalType",
+              "rawValue": 1023
+            },
+            "injectDirectlyTargetType": {
+              "enumType": "InjectToTargetBehaviorV2Data.EInjectDirectlyTargetType",
+              "rawValue": 0
+            },
+            "raycastLayerMask": {
+              "enumType": "ELayerBit",
+              "rawValue": -1
+            },
+            "lockType": {
+              "enumType": "InjectToTargetBehaviorV2Data.ELockType",
+              "rawValue": 0
+            },
+            "positionType": {
+              "enumType": "InjectToTargetBehaviorV2Data.EPositionType",
+              "rawValue": 0
+            },
+            "targetType": {
+              "enumType": "ETargetType",
+              "rawValue": 1
+            },
+            "targetExecutionEnvironment": {
+              "enumType": "TrackTargetExecutionEnvironment",
+              "rawValue": 3
+            },
+            "interval": 0,
+            "toOwnInterval": 0,
+            "timelineGroupIndex": 0,
+            "behaviorIndex": -2113038831,
+            "frameCount": 1,
+            "startFrame": 73,
+            "maxTargetCount": 0,
+            "independentSkillGroup": 0,
+            "damageEffectId": 0,
+            "toOwnMaxCount": 0,
+            "behaviorGroupId": 0,
+            "ringAngle": 360,
+            "onGroundMaxHeight": 0,
+            "verticalAngleDownLimit": 0,
+            "verticalAngleUpLimit": 0,
+            "onGroundMinHeight": 0,
+            "useRaycast": false,
+            "verticalFollowTarget": false,
+            "preventRemote": false,
+            "isMainControlBehavior": false,
+            "toGround": true,
+            "isFormationControlBehavior": false,
+            "unFollow": false,
+            "independentUse": true,
+            "runOnRemote": false
+          },
+          "unresolvedFields": [
+            {
+              "field": "raycastLaunchEuler",
+              "type": "MyVector3",
+              "code": "getter-offset-unresolved"
+            },
+            {
+              "field": "raycastLaunchOffset",
+              "type": "MyVector3",
+              "code": "getter-offset-unresolved"
+            },
+            {
+              "field": "noTargetOffset",
+              "type": "MyVector3",
+              "code": "getter-offset-unresolved"
+            },
+            {
+              "field": "size",
+              "type": "MyVector3",
+              "code": "getter-offset-unresolved"
+            },
+            {
+              "field": "euler",
+              "type": "MyVector3",
+              "code": "getter-offset-unresolved"
+            },
+            {
+              "field": "offset",
+              "type": "MyVector3",
+              "code": "getter-offset-unresolved"
+            }
+          ],
+          "targetElements": [
+            {
+              "sourceKey": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_101003033.asset|0",
+              "resolved": true,
+              "elementId": 101003033,
+              "type": "ConfigTDamageElementParams"
+            },
+            {
+              "sourceKey": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_101003079.asset|0",
+              "resolved": true,
+              "elementId": 101003079,
+              "type": "ConfigTBuffElementParams"
+            }
+          ],
+          "ownElements": [],
+          "numericReferences": {}
+        },
+        {
+          "ordinal": 22,
+          "sourceKey": "Assets/Program/Battle/Character/Config/Hero/101003/SubSkill/ast_17199120232220001.asset|5162177681489207746",
+          "behaviorType": "ConfigInjectToTargetBehaviorV2Data",
+          "startFrame": 94,
+          "endFrame": 95,
+          "eventFrames": [],
+          "trackOccurrence": 20,
+          "lineOrdinal": 0,
+          "behaviorOrdinal": 0,
+          "opcode": "inject-window",
+          "fields": {
+            "behaviorIndexStrVS": {
+              "vStringId": 555753,
+              "value": "eeabcafc-8132-454a-8dee-bdc039cdeff3"
+            },
+            "bindTransformNameVS": {
+              "vStringId": 433362,
+              "value": ""
+            },
+            "toOwnElements": [],
+            "detectCountStructs": [],
+            "toOwnElementDatas": [],
+            "elementIdDatas": [
+              {
+                "localId": "0",
+                "assetPathId": 469111,
+                "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_101003108.asset",
+                "null": false
+              },
+              {
+                "localId": "0",
+                "assetPathId": 469092,
+                "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_101003079.asset",
+                "null": false
+              }
+            ],
+            "elementIds": [],
+            "elementList": [],
+            "keyFrameDatas": [],
+            "collisionLayer": {
+              "enumType": "ECollisionLayer",
+              "rawValue": 5
+            },
+            "injectType": {
+              "enumType": "EElementInjectType",
+              "rawValue": 0
+            },
+            "elementalType": {
+              "enumType": "EEntityElementalType",
+              "rawValue": 1023
+            },
+            "injectDirectlyTargetType": {
+              "enumType": "InjectToTargetBehaviorV2Data.EInjectDirectlyTargetType",
+              "rawValue": 0
+            },
+            "raycastLayerMask": {
+              "enumType": "ELayerBit",
+              "rawValue": -1
+            },
+            "lockType": {
+              "enumType": "InjectToTargetBehaviorV2Data.ELockType",
+              "rawValue": 0
+            },
+            "positionType": {
+              "enumType": "InjectToTargetBehaviorV2Data.EPositionType",
+              "rawValue": 0
+            },
+            "targetType": {
+              "enumType": "ETargetType",
+              "rawValue": 1
+            },
+            "targetExecutionEnvironment": {
+              "enumType": "TrackTargetExecutionEnvironment",
+              "rawValue": 3
+            },
+            "interval": 0,
+            "toOwnInterval": 0,
+            "timelineGroupIndex": 0,
+            "behaviorIndex": -491434230,
+            "frameCount": 1,
+            "startFrame": 94,
+            "maxTargetCount": 0,
+            "independentSkillGroup": 0,
+            "damageEffectId": 0,
+            "toOwnMaxCount": 0,
+            "behaviorGroupId": 0,
+            "ringAngle": 360,
+            "onGroundMaxHeight": 0,
+            "verticalAngleDownLimit": 0,
+            "verticalAngleUpLimit": 0,
+            "onGroundMinHeight": 0,
+            "useRaycast": false,
+            "verticalFollowTarget": false,
+            "preventRemote": false,
+            "isMainControlBehavior": false,
+            "toGround": true,
+            "isFormationControlBehavior": false,
+            "unFollow": false,
+            "independentUse": true,
+            "runOnRemote": false
+          },
+          "unresolvedFields": [
+            {
+              "field": "raycastLaunchEuler",
+              "type": "MyVector3",
+              "code": "getter-offset-unresolved"
+            },
+            {
+              "field": "raycastLaunchOffset",
+              "type": "MyVector3",
+              "code": "getter-offset-unresolved"
+            },
+            {
+              "field": "noTargetOffset",
+              "type": "MyVector3",
+              "code": "getter-offset-unresolved"
+            },
+            {
+              "field": "size",
+              "type": "MyVector3",
+              "code": "getter-offset-unresolved"
+            },
+            {
+              "field": "euler",
+              "type": "MyVector3",
+              "code": "getter-offset-unresolved"
+            },
+            {
+              "field": "offset",
+              "type": "MyVector3",
+              "code": "getter-offset-unresolved"
+            }
+          ],
+          "targetElements": [
+            {
+              "sourceKey": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_101003108.asset|0",
+              "resolved": true,
+              "elementId": 101003108,
+              "type": "ConfigTDamageElementParams"
+            },
+            {
+              "sourceKey": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_101003079.asset|0",
+              "resolved": true,
+              "elementId": 101003079,
+              "type": "ConfigTBuffElementParams"
+            }
+          ],
+          "ownElements": [],
+          "numericReferences": {}
+        },
+        {
+          "ordinal": 23,
+          "sourceKey": "Assets/Program/Battle/Character/Config/Hero/101003/SubSkill/ast_17199120232220001.asset|1025955368157370913",
+          "behaviorType": "ConfigInjectToTargetBehaviorV2Data",
+          "startFrame": 99,
+          "endFrame": 100,
+          "eventFrames": [],
+          "trackOccurrence": 20,
+          "lineOrdinal": 1,
+          "behaviorOrdinal": 0,
+          "opcode": "inject-window",
+          "fields": {
+            "behaviorIndexStrVS": {
+              "vStringId": 555754,
+              "value": "335b7323-1f58-40bf-b3f9-7b4794600611"
+            },
+            "bindTransformNameVS": {
+              "vStringId": 433362,
+              "value": ""
+            },
+            "toOwnElements": [],
+            "detectCountStructs": [],
+            "toOwnElementDatas": [],
+            "elementIdDatas": [
+              {
+                "localId": "0",
+                "assetPathId": 469111,
+                "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_101003108.asset",
+                "null": false
+              },
+              {
+                "localId": "0",
+                "assetPathId": 469092,
+                "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_101003079.asset",
+                "null": false
+              }
+            ],
+            "elementIds": [],
+            "elementList": [],
+            "keyFrameDatas": [],
+            "collisionLayer": {
+              "enumType": "ECollisionLayer",
+              "rawValue": 5
+            },
+            "injectType": {
+              "enumType": "EElementInjectType",
+              "rawValue": 0
+            },
+            "elementalType": {
+              "enumType": "EEntityElementalType",
+              "rawValue": 1023
+            },
+            "injectDirectlyTargetType": {
+              "enumType": "InjectToTargetBehaviorV2Data.EInjectDirectlyTargetType",
+              "rawValue": 0
+            },
+            "raycastLayerMask": {
+              "enumType": "ELayerBit",
+              "rawValue": -1
+            },
+            "lockType": {
+              "enumType": "InjectToTargetBehaviorV2Data.ELockType",
+              "rawValue": 0
+            },
+            "positionType": {
+              "enumType": "InjectToTargetBehaviorV2Data.EPositionType",
+              "rawValue": 0
+            },
+            "targetType": {
+              "enumType": "ETargetType",
+              "rawValue": 1
+            },
+            "targetExecutionEnvironment": {
+              "enumType": "TrackTargetExecutionEnvironment",
+              "rawValue": 3
+            },
+            "interval": 0,
+            "toOwnInterval": 0,
+            "timelineGroupIndex": 0,
+            "behaviorIndex": 309645357,
+            "frameCount": 1,
+            "startFrame": 99,
+            "maxTargetCount": 0,
+            "independentSkillGroup": 0,
+            "damageEffectId": 0,
+            "toOwnMaxCount": 0,
+            "behaviorGroupId": 0,
+            "ringAngle": 360,
+            "onGroundMaxHeight": 0,
+            "verticalAngleDownLimit": 0,
+            "verticalAngleUpLimit": 0,
+            "onGroundMinHeight": 0,
+            "useRaycast": false,
+            "verticalFollowTarget": false,
+            "preventRemote": false,
+            "isMainControlBehavior": false,
+            "toGround": true,
+            "isFormationControlBehavior": false,
+            "unFollow": false,
+            "independentUse": true,
+            "runOnRemote": false
+          },
+          "unresolvedFields": [
+            {
+              "field": "raycastLaunchEuler",
+              "type": "MyVector3",
+              "code": "getter-offset-unresolved"
+            },
+            {
+              "field": "raycastLaunchOffset",
+              "type": "MyVector3",
+              "code": "getter-offset-unresolved"
+            },
+            {
+              "field": "noTargetOffset",
+              "type": "MyVector3",
+              "code": "getter-offset-unresolved"
+            },
+            {
+              "field": "size",
+              "type": "MyVector3",
+              "code": "getter-offset-unresolved"
+            },
+            {
+              "field": "euler",
+              "type": "MyVector3",
+              "code": "getter-offset-unresolved"
+            },
+            {
+              "field": "offset",
+              "type": "MyVector3",
+              "code": "getter-offset-unresolved"
+            }
+          ],
+          "targetElements": [
+            {
+              "sourceKey": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_101003108.asset|0",
+              "resolved": true,
+              "elementId": 101003108,
+              "type": "ConfigTDamageElementParams"
+            },
+            {
+              "sourceKey": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_101003079.asset|0",
+              "resolved": true,
+              "elementId": 101003079,
+              "type": "ConfigTBuffElementParams"
+            }
+          ],
+          "ownElements": [],
+          "numericReferences": {}
+        },
+        {
+          "ordinal": 24,
+          "sourceKey": "Assets/Program/Battle/Character/Config/Hero/101003/SubSkill/ast_17199120232220001.asset|4898667451620822613",
+          "behaviorType": "ConfigInjectToTargetBehaviorV2Data",
+          "startFrame": 104,
+          "endFrame": 105,
+          "eventFrames": [],
+          "trackOccurrence": 20,
+          "lineOrdinal": 2,
+          "behaviorOrdinal": 0,
+          "opcode": "inject-window",
+          "fields": {
+            "behaviorIndexStrVS": {
+              "vStringId": 555755,
+              "value": "3a41d7cc-dfb2-43c7-bef3-d330c2c07290"
+            },
+            "bindTransformNameVS": {
+              "vStringId": 433362,
+              "value": ""
+            },
+            "toOwnElements": [],
+            "detectCountStructs": [],
+            "toOwnElementDatas": [],
+            "elementIdDatas": [
+              {
+                "localId": "0",
+                "assetPathId": 469111,
+                "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_101003108.asset",
+                "null": false
+              },
+              {
+                "localId": "0",
+                "assetPathId": 469092,
+                "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_101003079.asset",
+                "null": false
+              }
+            ],
+            "elementIds": [],
+            "elementList": [],
+            "keyFrameDatas": [],
+            "collisionLayer": {
+              "enumType": "ECollisionLayer",
+              "rawValue": 5
+            },
+            "injectType": {
+              "enumType": "EElementInjectType",
+              "rawValue": 0
+            },
+            "elementalType": {
+              "enumType": "EEntityElementalType",
+              "rawValue": 1023
+            },
+            "injectDirectlyTargetType": {
+              "enumType": "InjectToTargetBehaviorV2Data.EInjectDirectlyTargetType",
+              "rawValue": 0
+            },
+            "raycastLayerMask": {
+              "enumType": "ELayerBit",
+              "rawValue": -1
+            },
+            "lockType": {
+              "enumType": "InjectToTargetBehaviorV2Data.ELockType",
+              "rawValue": 0
+            },
+            "positionType": {
+              "enumType": "InjectToTargetBehaviorV2Data.EPositionType",
+              "rawValue": 0
+            },
+            "targetType": {
+              "enumType": "ETargetType",
+              "rawValue": 1
+            },
+            "targetExecutionEnvironment": {
+              "enumType": "TrackTargetExecutionEnvironment",
+              "rawValue": 3
+            },
+            "interval": 0,
+            "toOwnInterval": 0,
+            "timelineGroupIndex": 0,
+            "behaviorIndex": -1292170947,
+            "frameCount": 1,
+            "startFrame": 104,
+            "maxTargetCount": 0,
+            "independentSkillGroup": 0,
+            "damageEffectId": 0,
+            "toOwnMaxCount": 0,
+            "behaviorGroupId": 0,
+            "ringAngle": 360,
+            "onGroundMaxHeight": 0,
+            "verticalAngleDownLimit": 0,
+            "verticalAngleUpLimit": 0,
+            "onGroundMinHeight": 0,
+            "useRaycast": false,
+            "verticalFollowTarget": false,
+            "preventRemote": false,
+            "isMainControlBehavior": false,
+            "toGround": true,
+            "isFormationControlBehavior": false,
+            "unFollow": false,
+            "independentUse": true,
+            "runOnRemote": false
+          },
+          "unresolvedFields": [
+            {
+              "field": "raycastLaunchEuler",
+              "type": "MyVector3",
+              "code": "getter-offset-unresolved"
+            },
+            {
+              "field": "raycastLaunchOffset",
+              "type": "MyVector3",
+              "code": "getter-offset-unresolved"
+            },
+            {
+              "field": "noTargetOffset",
+              "type": "MyVector3",
+              "code": "getter-offset-unresolved"
+            },
+            {
+              "field": "size",
+              "type": "MyVector3",
+              "code": "getter-offset-unresolved"
+            },
+            {
+              "field": "euler",
+              "type": "MyVector3",
+              "code": "getter-offset-unresolved"
+            },
+            {
+              "field": "offset",
+              "type": "MyVector3",
+              "code": "getter-offset-unresolved"
+            }
+          ],
+          "targetElements": [
+            {
+              "sourceKey": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_101003108.asset|0",
+              "resolved": true,
+              "elementId": 101003108,
+              "type": "ConfigTDamageElementParams"
+            },
+            {
+              "sourceKey": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_101003079.asset|0",
+              "resolved": true,
+              "elementId": 101003079,
+              "type": "ConfigTBuffElementParams"
+            }
+          ],
+          "ownElements": [],
+          "numericReferences": {}
+        },
+        {
+          "ordinal": 25,
+          "sourceKey": "Assets/Program/Battle/Character/Config/Hero/101003/SubSkill/ast_17199120232220001.asset|5169604612122040789",
+          "behaviorType": "ConfigInjectToTargetBehaviorV2Data",
+          "startFrame": 109,
+          "endFrame": 110,
+          "eventFrames": [],
+          "trackOccurrence": 20,
+          "lineOrdinal": 3,
+          "behaviorOrdinal": 0,
+          "opcode": "inject-window",
+          "fields": {
+            "behaviorIndexStrVS": {
+              "vStringId": 555756,
+              "value": "0ed83612-314e-4109-b406-7de2b86a5121"
+            },
+            "bindTransformNameVS": {
+              "vStringId": 433362,
+              "value": ""
+            },
+            "toOwnElements": [],
+            "detectCountStructs": [],
+            "toOwnElementDatas": [],
+            "elementIdDatas": [
+              {
+                "localId": "0",
+                "assetPathId": 469111,
+                "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_101003108.asset",
+                "null": false
+              },
+              {
+                "localId": "0",
+                "assetPathId": 469092,
+                "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_101003079.asset",
+                "null": false
+              }
+            ],
+            "elementIds": [],
+            "elementList": [],
+            "keyFrameDatas": [],
+            "collisionLayer": {
+              "enumType": "ECollisionLayer",
+              "rawValue": 5
+            },
+            "injectType": {
+              "enumType": "EElementInjectType",
+              "rawValue": 0
+            },
+            "elementalType": {
+              "enumType": "EEntityElementalType",
+              "rawValue": 1023
+            },
+            "injectDirectlyTargetType": {
+              "enumType": "InjectToTargetBehaviorV2Data.EInjectDirectlyTargetType",
+              "rawValue": 0
+            },
+            "raycastLayerMask": {
+              "enumType": "ELayerBit",
+              "rawValue": -1
+            },
+            "lockType": {
+              "enumType": "InjectToTargetBehaviorV2Data.ELockType",
+              "rawValue": 0
+            },
+            "positionType": {
+              "enumType": "InjectToTargetBehaviorV2Data.EPositionType",
+              "rawValue": 0
+            },
+            "targetType": {
+              "enumType": "ETargetType",
+              "rawValue": 1
+            },
+            "targetExecutionEnvironment": {
+              "enumType": "TrackTargetExecutionEnvironment",
+              "rawValue": 3
+            },
+            "interval": 0,
+            "toOwnInterval": 0,
+            "timelineGroupIndex": 0,
+            "behaviorIndex": -476033914,
+            "frameCount": 1,
+            "startFrame": 109,
+            "maxTargetCount": 0,
+            "independentSkillGroup": 0,
+            "damageEffectId": 0,
+            "toOwnMaxCount": 0,
+            "behaviorGroupId": 0,
+            "ringAngle": 360,
+            "onGroundMaxHeight": 0,
+            "verticalAngleDownLimit": 0,
+            "verticalAngleUpLimit": 0,
+            "onGroundMinHeight": 0,
+            "useRaycast": false,
+            "verticalFollowTarget": false,
+            "preventRemote": false,
+            "isMainControlBehavior": false,
+            "toGround": true,
+            "isFormationControlBehavior": false,
+            "unFollow": false,
+            "independentUse": true,
+            "runOnRemote": false
+          },
+          "unresolvedFields": [
+            {
+              "field": "raycastLaunchEuler",
+              "type": "MyVector3",
+              "code": "getter-offset-unresolved"
+            },
+            {
+              "field": "raycastLaunchOffset",
+              "type": "MyVector3",
+              "code": "getter-offset-unresolved"
+            },
+            {
+              "field": "noTargetOffset",
+              "type": "MyVector3",
+              "code": "getter-offset-unresolved"
+            },
+            {
+              "field": "size",
+              "type": "MyVector3",
+              "code": "getter-offset-unresolved"
+            },
+            {
+              "field": "euler",
+              "type": "MyVector3",
+              "code": "getter-offset-unresolved"
+            },
+            {
+              "field": "offset",
+              "type": "MyVector3",
+              "code": "getter-offset-unresolved"
+            }
+          ],
+          "targetElements": [
+            {
+              "sourceKey": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_101003108.asset|0",
+              "resolved": true,
+              "elementId": 101003108,
+              "type": "ConfigTDamageElementParams"
+            },
+            {
+              "sourceKey": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_101003079.asset|0",
+              "resolved": true,
+              "elementId": 101003079,
+              "type": "ConfigTBuffElementParams"
+            }
+          ],
+          "ownElements": [],
+          "numericReferences": {}
+        }
+      ]
+    },
+    {
+      "characterId": 112002,
+      "skillId": 11200213,
+      "instructions": [
+        {
+          "ordinal": 15,
+          "sourceKey": "Assets/Program/Battle/Character/Config/Hero/112002/SubSkill/ast_17448945228190000.asset|4752489666457151274",
+          "behaviorType": "ConfigInjectToTargetBehaviorV2Data",
+          "startFrame": 128,
+          "endFrame": 129,
+          "eventFrames": [],
+          "trackOccurrence": 13,
+          "lineOrdinal": 0,
+          "behaviorOrdinal": 0,
+          "opcode": "inject-window",
+          "fields": {
+            "behaviorIndexStrVS": {
+              "vStringId": 556037,
+              "value": "7255fb42-becc-4531-a444-e9792d173410"
+            },
+            "bindTransformNameVS": {
+              "vStringId": 433362,
+              "value": ""
+            },
+            "toOwnElements": [],
+            "detectCountStructs": [],
+            "toOwnElementDatas": [],
+            "elementIdDatas": [
+              {
+                "localId": "0",
+                "assetPathId": 475986,
+                "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_112002105.asset",
+                "null": false
+              }
+            ],
+            "elementIds": [],
+            "elementList": [],
+            "keyFrameDatas": [],
+            "collisionLayer": {
+              "enumType": "ECollisionLayer",
+              "rawValue": 5
+            },
+            "injectType": {
+              "enumType": "EElementInjectType",
+              "rawValue": 0
+            },
+            "elementalType": {
+              "enumType": "EEntityElementalType",
+              "rawValue": 1023
+            },
+            "injectDirectlyTargetType": {
+              "enumType": "InjectToTargetBehaviorV2Data.EInjectDirectlyTargetType",
+              "rawValue": 0
+            },
+            "raycastLayerMask": {
+              "enumType": "ELayerBit",
+              "rawValue": -1
+            },
+            "lockType": {
+              "enumType": "InjectToTargetBehaviorV2Data.ELockType",
+              "rawValue": 4
+            },
+            "positionType": {
+              "enumType": "InjectToTargetBehaviorV2Data.EPositionType",
+              "rawValue": 0
+            },
+            "targetType": {
+              "enumType": "ETargetType",
+              "rawValue": 1
+            },
+            "targetExecutionEnvironment": {
+              "enumType": "TrackTargetExecutionEnvironment",
+              "rawValue": 3
+            },
+            "interval": 0,
+            "toOwnInterval": 999,
+            "timelineGroupIndex": 0,
+            "behaviorIndex": -2140091728,
+            "frameCount": 1,
+            "startFrame": 128,
+            "maxTargetCount": 0,
+            "independentSkillGroup": 0,
+            "damageEffectId": 0,
+            "toOwnMaxCount": 1,
+            "behaviorGroupId": 0,
+            "ringAngle": 360,
+            "onGroundMaxHeight": 0,
+            "verticalAngleDownLimit": 0,
+            "verticalAngleUpLimit": 0,
+            "onGroundMinHeight": 0,
+            "useRaycast": false,
+            "verticalFollowTarget": false,
+            "preventRemote": false,
+            "isMainControlBehavior": false,
+            "toGround": false,
+            "isFormationControlBehavior": false,
+            "unFollow": false,
+            "independentUse": false,
+            "runOnRemote": false
+          },
+          "unresolvedFields": [
+            {
+              "field": "raycastLaunchEuler",
+              "type": "MyVector3",
+              "code": "getter-offset-unresolved"
+            },
+            {
+              "field": "raycastLaunchOffset",
+              "type": "MyVector3",
+              "code": "getter-offset-unresolved"
+            },
+            {
+              "field": "noTargetOffset",
+              "type": "MyVector3",
+              "code": "getter-offset-unresolved"
+            },
+            {
+              "field": "size",
+              "type": "MyVector3",
+              "code": "getter-offset-unresolved"
+            },
+            {
+              "field": "euler",
+              "type": "MyVector3",
+              "code": "getter-offset-unresolved"
+            },
+            {
+              "field": "offset",
+              "type": "MyVector3",
+              "code": "getter-offset-unresolved"
+            }
+          ],
+          "targetElements": [
+            {
+              "sourceKey": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_112002105.asset|0",
+              "resolved": true,
+              "elementId": 112002105,
+              "type": "ConfigTDamageElementParams"
+            }
+          ],
+          "ownElements": [],
+          "numericReferences": {}
+        },
+        {
+          "ordinal": 16,
+          "sourceKey": "Assets/Program/Battle/Character/Config/Hero/112002/SubSkill/ast_17448945228190000.asset|8767744242978548585",
+          "behaviorType": "ConfigInjectToTargetBehaviorV2Data",
+          "startFrame": 140,
+          "endFrame": 141,
+          "eventFrames": [],
+          "trackOccurrence": 14,
+          "lineOrdinal": 0,
+          "behaviorOrdinal": 0,
+          "opcode": "inject-window",
+          "fields": {
+            "behaviorIndexStrVS": {
+              "vStringId": 556033,
+              "value": "41a06df3-1ffa-415e-b46d-2d687ddb378d"
+            },
+            "bindTransformNameVS": {
+              "vStringId": 433362,
+              "value": ""
+            },
+            "toOwnElements": [],
+            "detectCountStructs": [],
+            "toOwnElementDatas": [],
+            "elementIdDatas": [
+              {
+                "localId": "0",
+                "assetPathId": 475986,
+                "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_112002105.asset",
+                "null": false
+              }
+            ],
+            "elementIds": [],
+            "elementList": [],
+            "keyFrameDatas": [],
+            "collisionLayer": {
+              "enumType": "ECollisionLayer",
+              "rawValue": 5
+            },
+            "injectType": {
+              "enumType": "EElementInjectType",
+              "rawValue": 0
+            },
+            "elementalType": {
+              "enumType": "EEntityElementalType",
+              "rawValue": 1023
+            },
+            "injectDirectlyTargetType": {
+              "enumType": "InjectToTargetBehaviorV2Data.EInjectDirectlyTargetType",
+              "rawValue": 0
+            },
+            "raycastLayerMask": {
+              "enumType": "ELayerBit",
+              "rawValue": -1
+            },
+            "lockType": {
+              "enumType": "InjectToTargetBehaviorV2Data.ELockType",
+              "rawValue": 4
+            },
+            "positionType": {
+              "enumType": "InjectToTargetBehaviorV2Data.EPositionType",
+              "rawValue": 0
+            },
+            "targetType": {
+              "enumType": "ETargetType",
+              "rawValue": 1
+            },
+            "targetExecutionEnvironment": {
+              "enumType": "TrackTargetExecutionEnvironment",
+              "rawValue": 3
+            },
+            "interval": 0,
+            "toOwnInterval": 999,
+            "timelineGroupIndex": 0,
+            "behaviorIndex": -2136565653,
+            "frameCount": 1,
+            "startFrame": 140,
+            "maxTargetCount": 0,
+            "independentSkillGroup": 0,
+            "damageEffectId": 0,
+            "toOwnMaxCount": 1,
+            "behaviorGroupId": 0,
+            "ringAngle": 360,
+            "onGroundMaxHeight": 0,
+            "verticalAngleDownLimit": 0,
+            "verticalAngleUpLimit": 0,
+            "onGroundMinHeight": 0,
+            "useRaycast": false,
+            "verticalFollowTarget": false,
+            "preventRemote": false,
+            "isMainControlBehavior": false,
+            "toGround": false,
+            "isFormationControlBehavior": false,
+            "unFollow": false,
+            "independentUse": false,
+            "runOnRemote": false
+          },
+          "unresolvedFields": [
+            {
+              "field": "raycastLaunchEuler",
+              "type": "MyVector3",
+              "code": "getter-offset-unresolved"
+            },
+            {
+              "field": "raycastLaunchOffset",
+              "type": "MyVector3",
+              "code": "getter-offset-unresolved"
+            },
+            {
+              "field": "noTargetOffset",
+              "type": "MyVector3",
+              "code": "getter-offset-unresolved"
+            },
+            {
+              "field": "size",
+              "type": "MyVector3",
+              "code": "getter-offset-unresolved"
+            },
+            {
+              "field": "euler",
+              "type": "MyVector3",
+              "code": "getter-offset-unresolved"
+            },
+            {
+              "field": "offset",
+              "type": "MyVector3",
+              "code": "getter-offset-unresolved"
+            }
+          ],
+          "targetElements": [
+            {
+              "sourceKey": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_112002105.asset|0",
+              "resolved": true,
+              "elementId": 112002105,
+              "type": "ConfigTDamageElementParams"
+            }
+          ],
+          "ownElements": [],
+          "numericReferences": {}
+        },
+        {
+          "ordinal": 17,
+          "sourceKey": "Assets/Program/Battle/Character/Config/Hero/112002/SubSkill/ast_17448945228190000.asset|-7327770716020867908",
+          "behaviorType": "ConfigInjectToTargetBehaviorV2Data",
+          "startFrame": 152,
+          "endFrame": 153,
+          "eventFrames": [],
+          "trackOccurrence": 15,
+          "lineOrdinal": 0,
+          "behaviorOrdinal": 0,
+          "opcode": "inject-window",
+          "fields": {
+            "behaviorIndexStrVS": {
+              "vStringId": 556031,
+              "value": "11df2c07-cc12-47c0-8d5c-b321b3c41841"
+            },
+            "bindTransformNameVS": {
+              "vStringId": 433362,
+              "value": ""
+            },
+            "toOwnElements": [],
+            "detectCountStructs": [],
+            "toOwnElementDatas": [],
+            "elementIdDatas": [
+              {
+                "localId": "0",
+                "assetPathId": 475986,
+                "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_112002105.asset",
+                "null": false
+              }
+            ],
+            "elementIds": [],
+            "elementList": [],
+            "keyFrameDatas": [],
+            "collisionLayer": {
+              "enumType": "ECollisionLayer",
+              "rawValue": 5
+            },
+            "injectType": {
+              "enumType": "EElementInjectType",
+              "rawValue": 0
+            },
+            "elementalType": {
+              "enumType": "EEntityElementalType",
+              "rawValue": 1023
+            },
+            "injectDirectlyTargetType": {
+              "enumType": "InjectToTargetBehaviorV2Data.EInjectDirectlyTargetType",
+              "rawValue": 0
+            },
+            "raycastLayerMask": {
+              "enumType": "ELayerBit",
+              "rawValue": -1
+            },
+            "lockType": {
+              "enumType": "InjectToTargetBehaviorV2Data.ELockType",
+              "rawValue": 4
+            },
+            "positionType": {
+              "enumType": "InjectToTargetBehaviorV2Data.EPositionType",
+              "rawValue": 0
+            },
+            "targetType": {
+              "enumType": "ETargetType",
+              "rawValue": 1
+            },
+            "targetExecutionEnvironment": {
+              "enumType": "TrackTargetExecutionEnvironment",
+              "rawValue": 3
+            },
+            "interval": 0,
+            "toOwnInterval": 999,
+            "timelineGroupIndex": 0,
+            "behaviorIndex": -1394997439,
+            "frameCount": 1,
+            "startFrame": 152,
+            "maxTargetCount": 0,
+            "independentSkillGroup": 0,
+            "damageEffectId": 0,
+            "toOwnMaxCount": 1,
+            "behaviorGroupId": 0,
+            "ringAngle": 360,
+            "onGroundMaxHeight": 0,
+            "verticalAngleDownLimit": 0,
+            "verticalAngleUpLimit": 0,
+            "onGroundMinHeight": 0,
+            "useRaycast": false,
+            "verticalFollowTarget": false,
+            "preventRemote": false,
+            "isMainControlBehavior": false,
+            "toGround": false,
+            "isFormationControlBehavior": false,
+            "unFollow": false,
+            "independentUse": false,
+            "runOnRemote": false
+          },
+          "unresolvedFields": [
+            {
+              "field": "raycastLaunchEuler",
+              "type": "MyVector3",
+              "code": "getter-offset-unresolved"
+            },
+            {
+              "field": "raycastLaunchOffset",
+              "type": "MyVector3",
+              "code": "getter-offset-unresolved"
+            },
+            {
+              "field": "noTargetOffset",
+              "type": "MyVector3",
+              "code": "getter-offset-unresolved"
+            },
+            {
+              "field": "size",
+              "type": "MyVector3",
+              "code": "getter-offset-unresolved"
+            },
+            {
+              "field": "euler",
+              "type": "MyVector3",
+              "code": "getter-offset-unresolved"
+            },
+            {
+              "field": "offset",
+              "type": "MyVector3",
+              "code": "getter-offset-unresolved"
+            }
+          ],
+          "targetElements": [
+            {
+              "sourceKey": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_112002105.asset|0",
+              "resolved": true,
+              "elementId": 112002105,
+              "type": "ConfigTDamageElementParams"
+            }
+          ],
+          "ownElements": [],
+          "numericReferences": {}
+        },
+        {
+          "ordinal": 18,
+          "sourceKey": "Assets/Program/Battle/Character/Config/Hero/112002/SubSkill/ast_17448945228190000.asset|2092617567657391354",
+          "behaviorType": "ConfigInjectToTargetBehaviorV2Data",
+          "startFrame": 164,
+          "endFrame": 165,
+          "eventFrames": [],
+          "trackOccurrence": 16,
+          "lineOrdinal": 0,
+          "behaviorOrdinal": 0,
+          "opcode": "inject-window",
+          "fields": {
+            "behaviorIndexStrVS": {
+              "vStringId": 556034,
+              "value": "47e915a7-2828-4cd2-977e-82d38ef11eaf"
+            },
+            "bindTransformNameVS": {
+              "vStringId": 433362,
+              "value": ""
+            },
+            "toOwnElements": [],
+            "detectCountStructs": [],
+            "toOwnElementDatas": [
+              {
+                "localId": "0",
+                "assetPathId": 476001,
+                "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_112002120.asset",
+                "null": false
+              },
+              {
+                "localId": "0",
+                "assetPathId": 476026,
+                "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_112002407.asset",
+                "null": false
+              },
+              {
+                "localId": "0",
+                "assetPathId": 476002,
+                "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_112002121.asset",
+                "null": false
+              }
+            ],
+            "elementIdDatas": [
+              {
+                "localId": "0",
+                "assetPathId": 475986,
+                "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_112002105.asset",
+                "null": false
+              }
+            ],
+            "elementIds": [],
+            "elementList": [],
+            "keyFrameDatas": [],
+            "collisionLayer": {
+              "enumType": "ECollisionLayer",
+              "rawValue": 5
+            },
+            "injectType": {
+              "enumType": "EElementInjectType",
+              "rawValue": 0
+            },
+            "elementalType": {
+              "enumType": "EEntityElementalType",
+              "rawValue": 1023
+            },
+            "injectDirectlyTargetType": {
+              "enumType": "InjectToTargetBehaviorV2Data.EInjectDirectlyTargetType",
+              "rawValue": 0
+            },
+            "raycastLayerMask": {
+              "enumType": "ELayerBit",
+              "rawValue": -1
+            },
+            "lockType": {
+              "enumType": "InjectToTargetBehaviorV2Data.ELockType",
+              "rawValue": 4
+            },
+            "positionType": {
+              "enumType": "InjectToTargetBehaviorV2Data.EPositionType",
+              "rawValue": 0
+            },
+            "targetType": {
+              "enumType": "ETargetType",
+              "rawValue": 1
+            },
+            "targetExecutionEnvironment": {
+              "enumType": "TrackTargetExecutionEnvironment",
+              "rawValue": 3
+            },
+            "interval": 0,
+            "toOwnInterval": 999,
+            "timelineGroupIndex": 0,
+            "behaviorIndex": 146212436,
+            "frameCount": 1,
+            "startFrame": 164,
+            "maxTargetCount": 0,
+            "independentSkillGroup": 0,
+            "damageEffectId": 0,
+            "toOwnMaxCount": 1,
+            "behaviorGroupId": 0,
+            "ringAngle": 360,
+            "onGroundMaxHeight": 0,
+            "verticalAngleDownLimit": 0,
+            "verticalAngleUpLimit": 0,
+            "onGroundMinHeight": 0,
+            "useRaycast": false,
+            "verticalFollowTarget": false,
+            "preventRemote": false,
+            "isMainControlBehavior": false,
+            "toGround": false,
+            "isFormationControlBehavior": false,
+            "unFollow": false,
+            "independentUse": false,
+            "runOnRemote": false
+          },
+          "unresolvedFields": [
+            {
+              "field": "raycastLaunchEuler",
+              "type": "MyVector3",
+              "code": "getter-offset-unresolved"
+            },
+            {
+              "field": "raycastLaunchOffset",
+              "type": "MyVector3",
+              "code": "getter-offset-unresolved"
+            },
+            {
+              "field": "noTargetOffset",
+              "type": "MyVector3",
+              "code": "getter-offset-unresolved"
+            },
+            {
+              "field": "size",
+              "type": "MyVector3",
+              "code": "getter-offset-unresolved"
+            },
+            {
+              "field": "euler",
+              "type": "MyVector3",
+              "code": "getter-offset-unresolved"
+            },
+            {
+              "field": "offset",
+              "type": "MyVector3",
+              "code": "getter-offset-unresolved"
+            }
+          ],
+          "targetElements": [
+            {
+              "sourceKey": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_112002105.asset|0",
+              "resolved": true,
+              "elementId": 112002105,
+              "type": "ConfigTDamageElementParams"
+            }
+          ],
+          "ownElements": [
+            {
+              "sourceKey": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_112002120.asset|0",
+              "resolved": true,
+              "elementId": 112002120,
+              "type": "ConfigTConsumePackElementParams"
+            },
+            {
+              "sourceKey": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_112002407.asset|0",
+              "resolved": true,
+              "elementId": 112002407,
+              "type": "ConfigTConsumePackElementParams"
+            },
+            {
+              "sourceKey": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_112002121.asset|0",
+              "resolved": true,
+              "elementId": 112002121,
+              "type": "ConfigTConsumePackElementParams"
+            }
+          ],
+          "numericReferences": {}
+        },
+        {
+          "ordinal": 19,
+          "sourceKey": "Assets/Program/Battle/Character/Config/Hero/112002/SubSkill/ast_17448945228190000.asset|-3565039570872215907",
+          "behaviorType": "ConfigInjectToTargetBehaviorV2Data",
+          "startFrame": 176,
+          "endFrame": 177,
+          "eventFrames": [],
+          "trackOccurrence": 17,
+          "lineOrdinal": 0,
+          "behaviorOrdinal": 0,
+          "opcode": "inject-window",
+          "fields": {
+            "behaviorIndexStrVS": {
+              "vStringId": 556032,
+              "value": "44d8e83c-993d-4f06-b7a4-9802b339fb12"
+            },
+            "bindTransformNameVS": {
+              "vStringId": 433362,
+              "value": ""
+            },
+            "toOwnElements": [],
+            "detectCountStructs": [],
+            "toOwnElementDatas": [],
+            "elementIdDatas": [
+              {
+                "localId": "0",
+                "assetPathId": 475986,
+                "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_112002105.asset",
+                "null": false
+              }
+            ],
+            "elementIds": [],
+            "elementList": [],
+            "keyFrameDatas": [],
+            "collisionLayer": {
+              "enumType": "ECollisionLayer",
+              "rawValue": 5
+            },
+            "injectType": {
+              "enumType": "EElementInjectType",
+              "rawValue": 0
+            },
+            "elementalType": {
+              "enumType": "EEntityElementalType",
+              "rawValue": 1023
+            },
+            "injectDirectlyTargetType": {
+              "enumType": "InjectToTargetBehaviorV2Data.EInjectDirectlyTargetType",
+              "rawValue": 0
+            },
+            "raycastLayerMask": {
+              "enumType": "ELayerBit",
+              "rawValue": -1
+            },
+            "lockType": {
+              "enumType": "InjectToTargetBehaviorV2Data.ELockType",
+              "rawValue": 4
+            },
+            "positionType": {
+              "enumType": "InjectToTargetBehaviorV2Data.EPositionType",
+              "rawValue": 0
+            },
+            "targetType": {
+              "enumType": "ETargetType",
+              "rawValue": 1
+            },
+            "targetExecutionEnvironment": {
+              "enumType": "TrackTargetExecutionEnvironment",
+              "rawValue": 3
+            },
+            "interval": 0,
+            "toOwnInterval": 999,
+            "timelineGroupIndex": 0,
+            "behaviorIndex": -1396029699,
+            "frameCount": 1,
+            "startFrame": 176,
+            "maxTargetCount": 0,
+            "independentSkillGroup": 0,
+            "damageEffectId": 0,
+            "toOwnMaxCount": 1,
+            "behaviorGroupId": 0,
+            "ringAngle": 360,
+            "onGroundMaxHeight": 0,
+            "verticalAngleDownLimit": 0,
+            "verticalAngleUpLimit": 0,
+            "onGroundMinHeight": 0,
+            "useRaycast": false,
+            "verticalFollowTarget": false,
+            "preventRemote": false,
+            "isMainControlBehavior": false,
+            "toGround": false,
+            "isFormationControlBehavior": false,
+            "unFollow": false,
+            "independentUse": true,
+            "runOnRemote": false
+          },
+          "unresolvedFields": [
+            {
+              "field": "raycastLaunchEuler",
+              "type": "MyVector3",
+              "code": "getter-offset-unresolved"
+            },
+            {
+              "field": "raycastLaunchOffset",
+              "type": "MyVector3",
+              "code": "getter-offset-unresolved"
+            },
+            {
+              "field": "noTargetOffset",
+              "type": "MyVector3",
+              "code": "getter-offset-unresolved"
+            },
+            {
+              "field": "size",
+              "type": "MyVector3",
+              "code": "getter-offset-unresolved"
+            },
+            {
+              "field": "euler",
+              "type": "MyVector3",
+              "code": "getter-offset-unresolved"
+            },
+            {
+              "field": "offset",
+              "type": "MyVector3",
+              "code": "getter-offset-unresolved"
+            }
+          ],
+          "targetElements": [
+            {
+              "sourceKey": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_112002105.asset|0",
+              "resolved": true,
+              "elementId": 112002105,
+              "type": "ConfigTDamageElementParams"
+            }
+          ],
+          "ownElements": [],
+          "numericReferences": {}
+        },
+        {
+          "ordinal": 20,
+          "sourceKey": "Assets/Program/Battle/Character/Config/Hero/112002/SubSkill/ast_17448945228190000.asset|6410954920839745008",
+          "behaviorType": "ConfigInjectToTargetBehaviorV2Data",
+          "startFrame": 188,
+          "endFrame": 189,
+          "eventFrames": [],
+          "trackOccurrence": 18,
+          "lineOrdinal": 0,
+          "behaviorOrdinal": 0,
+          "opcode": "inject-window",
+          "fields": {
+            "behaviorIndexStrVS": {
+              "vStringId": 556039,
+              "value": "0ab892ee-1b7f-45fa-b7a1-51145ef56223"
+            },
+            "bindTransformNameVS": {
+              "vStringId": 433362,
+              "value": ""
+            },
+            "toOwnElements": [],
+            "detectCountStructs": [],
+            "toOwnElementDatas": [],
+            "elementIdDatas": [
+              {
+                "localId": "0",
+                "assetPathId": 475986,
+                "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_112002105.asset",
+                "null": false
+              }
+            ],
+            "elementIds": [],
+            "elementList": [],
+            "keyFrameDatas": [],
+            "collisionLayer": {
+              "enumType": "ECollisionLayer",
+              "rawValue": 5
+            },
+            "injectType": {
+              "enumType": "EElementInjectType",
+              "rawValue": 0
+            },
+            "elementalType": {
+              "enumType": "EEntityElementalType",
+              "rawValue": 1023
+            },
+            "injectDirectlyTargetType": {
+              "enumType": "InjectToTargetBehaviorV2Data.EInjectDirectlyTargetType",
+              "rawValue": 0
+            },
+            "raycastLayerMask": {
+              "enumType": "ELayerBit",
+              "rawValue": -1
+            },
+            "lockType": {
+              "enumType": "InjectToTargetBehaviorV2Data.ELockType",
+              "rawValue": 4
+            },
+            "positionType": {
+              "enumType": "InjectToTargetBehaviorV2Data.EPositionType",
+              "rawValue": 0
+            },
+            "targetType": {
+              "enumType": "ETargetType",
+              "rawValue": 1
+            },
+            "targetExecutionEnvironment": {
+              "enumType": "TrackTargetExecutionEnvironment",
+              "rawValue": 3
+            },
+            "interval": 0,
+            "toOwnInterval": 999,
+            "timelineGroupIndex": 0,
+            "behaviorIndex": -53199346,
+            "frameCount": 1,
+            "startFrame": 188,
+            "maxTargetCount": 0,
+            "independentSkillGroup": 0,
+            "damageEffectId": 0,
+            "toOwnMaxCount": 1,
+            "behaviorGroupId": 0,
+            "ringAngle": 360,
+            "onGroundMaxHeight": 0,
+            "verticalAngleDownLimit": 0,
+            "verticalAngleUpLimit": 0,
+            "onGroundMinHeight": 0,
+            "useRaycast": false,
+            "verticalFollowTarget": false,
+            "preventRemote": false,
+            "isMainControlBehavior": false,
+            "toGround": false,
+            "isFormationControlBehavior": false,
+            "unFollow": false,
+            "independentUse": true,
+            "runOnRemote": false
+          },
+          "unresolvedFields": [
+            {
+              "field": "raycastLaunchEuler",
+              "type": "MyVector3",
+              "code": "getter-offset-unresolved"
+            },
+            {
+              "field": "raycastLaunchOffset",
+              "type": "MyVector3",
+              "code": "getter-offset-unresolved"
+            },
+            {
+              "field": "noTargetOffset",
+              "type": "MyVector3",
+              "code": "getter-offset-unresolved"
+            },
+            {
+              "field": "size",
+              "type": "MyVector3",
+              "code": "getter-offset-unresolved"
+            },
+            {
+              "field": "euler",
+              "type": "MyVector3",
+              "code": "getter-offset-unresolved"
+            },
+            {
+              "field": "offset",
+              "type": "MyVector3",
+              "code": "getter-offset-unresolved"
+            }
+          ],
+          "targetElements": [
+            {
+              "sourceKey": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_112002105.asset|0",
+              "resolved": true,
+              "elementId": 112002105,
+              "type": "ConfigTDamageElementParams"
+            }
+          ],
+          "ownElements": [],
+          "numericReferences": {}
+        },
+        {
+          "ordinal": 21,
+          "sourceKey": "Assets/Program/Battle/Character/Config/Hero/112002/SubSkill/ast_17448945228190000.asset|6124143359304417398",
+          "behaviorType": "ConfigInjectToTargetBehaviorV2Data",
+          "startFrame": 200,
+          "endFrame": 201,
+          "eventFrames": [],
+          "trackOccurrence": 19,
+          "lineOrdinal": 0,
+          "behaviorOrdinal": 0,
+          "opcode": "inject-window",
+          "fields": {
+            "behaviorIndexStrVS": {
+              "vStringId": 556038,
+              "value": "c161660c-d506-4471-8a0b-d1d6e66605b0"
+            },
+            "bindTransformNameVS": {
+              "vStringId": 433362,
+              "value": ""
+            },
+            "toOwnElements": [],
+            "detectCountStructs": [],
+            "toOwnElementDatas": [],
+            "elementIdDatas": [
+              {
+                "localId": "0",
+                "assetPathId": 475986,
+                "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_112002105.asset",
+                "null": false
+              }
+            ],
+            "elementIds": [],
+            "elementList": [],
+            "keyFrameDatas": [],
+            "collisionLayer": {
+              "enumType": "ECollisionLayer",
+              "rawValue": 5
+            },
+            "injectType": {
+              "enumType": "EElementInjectType",
+              "rawValue": 0
+            },
+            "elementalType": {
+              "enumType": "EEntityElementalType",
+              "rawValue": 1023
+            },
+            "injectDirectlyTargetType": {
+              "enumType": "InjectToTargetBehaviorV2Data.EInjectDirectlyTargetType",
+              "rawValue": 0
+            },
+            "raycastLayerMask": {
+              "enumType": "ELayerBit",
+              "rawValue": -1
+            },
+            "lockType": {
+              "enumType": "InjectToTargetBehaviorV2Data.ELockType",
+              "rawValue": 4
+            },
+            "positionType": {
+              "enumType": "InjectToTargetBehaviorV2Data.EPositionType",
+              "rawValue": 0
+            },
+            "targetType": {
+              "enumType": "ETargetType",
+              "rawValue": 1
+            },
+            "targetExecutionEnvironment": {
+              "enumType": "TrackTargetExecutionEnvironment",
+              "rawValue": 3
+            },
+            "interval": 0,
+            "toOwnInterval": 999,
+            "timelineGroupIndex": 0,
+            "behaviorIndex": -789725653,
+            "frameCount": 1,
+            "startFrame": 200,
+            "maxTargetCount": 0,
+            "independentSkillGroup": 0,
+            "damageEffectId": 0,
+            "toOwnMaxCount": 1,
+            "behaviorGroupId": 0,
+            "ringAngle": 360,
+            "onGroundMaxHeight": 0,
+            "verticalAngleDownLimit": 0,
+            "verticalAngleUpLimit": 0,
+            "onGroundMinHeight": 0,
+            "useRaycast": false,
+            "verticalFollowTarget": false,
+            "preventRemote": false,
+            "isMainControlBehavior": false,
+            "toGround": false,
+            "isFormationControlBehavior": false,
+            "unFollow": false,
+            "independentUse": true,
+            "runOnRemote": false
+          },
+          "unresolvedFields": [
+            {
+              "field": "raycastLaunchEuler",
+              "type": "MyVector3",
+              "code": "getter-offset-unresolved"
+            },
+            {
+              "field": "raycastLaunchOffset",
+              "type": "MyVector3",
+              "code": "getter-offset-unresolved"
+            },
+            {
+              "field": "noTargetOffset",
+              "type": "MyVector3",
+              "code": "getter-offset-unresolved"
+            },
+            {
+              "field": "size",
+              "type": "MyVector3",
+              "code": "getter-offset-unresolved"
+            },
+            {
+              "field": "euler",
+              "type": "MyVector3",
+              "code": "getter-offset-unresolved"
+            },
+            {
+              "field": "offset",
+              "type": "MyVector3",
+              "code": "getter-offset-unresolved"
+            }
+          ],
+          "targetElements": [
+            {
+              "sourceKey": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_112002105.asset|0",
+              "resolved": true,
+              "elementId": 112002105,
+              "type": "ConfigTDamageElementParams"
+            }
+          ],
+          "ownElements": [],
+          "numericReferences": {}
+        },
+        {
+          "ordinal": 22,
+          "sourceKey": "Assets/Program/Battle/Character/Config/Hero/112002/SubSkill/ast_17448945228190000.asset|2204081814041511408",
+          "behaviorType": "ConfigInjectToTargetBehaviorV2Data",
+          "startFrame": 212,
+          "endFrame": 213,
+          "eventFrames": [],
+          "trackOccurrence": 20,
+          "lineOrdinal": 0,
+          "behaviorOrdinal": 0,
+          "opcode": "inject-window",
+          "fields": {
+            "behaviorIndexStrVS": {
+              "vStringId": 556035,
+              "value": "a4ef3831-0287-4f7d-b7c3-66182202a920"
+            },
+            "bindTransformNameVS": {
+              "vStringId": 433362,
+              "value": ""
+            },
+            "toOwnElements": [],
+            "detectCountStructs": [],
+            "toOwnElementDatas": [],
+            "elementIdDatas": [
+              {
+                "localId": "0",
+                "assetPathId": 475986,
+                "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_112002105.asset",
+                "null": false
+              }
+            ],
+            "elementIds": [],
+            "elementList": [],
+            "keyFrameDatas": [],
+            "collisionLayer": {
+              "enumType": "ECollisionLayer",
+              "rawValue": 5
+            },
+            "injectType": {
+              "enumType": "EElementInjectType",
+              "rawValue": 0
+            },
+            "elementalType": {
+              "enumType": "EEntityElementalType",
+              "rawValue": 1023
+            },
+            "injectDirectlyTargetType": {
+              "enumType": "InjectToTargetBehaviorV2Data.EInjectDirectlyTargetType",
+              "rawValue": 0
+            },
+            "raycastLayerMask": {
+              "enumType": "ELayerBit",
+              "rawValue": -1
+            },
+            "lockType": {
+              "enumType": "InjectToTargetBehaviorV2Data.ELockType",
+              "rawValue": 4
+            },
+            "positionType": {
+              "enumType": "InjectToTargetBehaviorV2Data.EPositionType",
+              "rawValue": 0
+            },
+            "targetType": {
+              "enumType": "ETargetType",
+              "rawValue": 1
+            },
+            "targetExecutionEnvironment": {
+              "enumType": "TrackTargetExecutionEnvironment",
+              "rawValue": 3
+            },
+            "interval": 0,
+            "toOwnInterval": 999,
+            "timelineGroupIndex": 0,
+            "behaviorIndex": -2041176465,
+            "frameCount": 1,
+            "startFrame": 212,
+            "maxTargetCount": 0,
+            "independentSkillGroup": 0,
+            "damageEffectId": 0,
+            "toOwnMaxCount": 1,
+            "behaviorGroupId": 0,
+            "ringAngle": 360,
+            "onGroundMaxHeight": 0,
+            "verticalAngleDownLimit": 0,
+            "verticalAngleUpLimit": 0,
+            "onGroundMinHeight": 0,
+            "useRaycast": false,
+            "verticalFollowTarget": false,
+            "preventRemote": false,
+            "isMainControlBehavior": false,
+            "toGround": false,
+            "isFormationControlBehavior": false,
+            "unFollow": false,
+            "independentUse": true,
+            "runOnRemote": false
+          },
+          "unresolvedFields": [
+            {
+              "field": "raycastLaunchEuler",
+              "type": "MyVector3",
+              "code": "getter-offset-unresolved"
+            },
+            {
+              "field": "raycastLaunchOffset",
+              "type": "MyVector3",
+              "code": "getter-offset-unresolved"
+            },
+            {
+              "field": "noTargetOffset",
+              "type": "MyVector3",
+              "code": "getter-offset-unresolved"
+            },
+            {
+              "field": "size",
+              "type": "MyVector3",
+              "code": "getter-offset-unresolved"
+            },
+            {
+              "field": "euler",
+              "type": "MyVector3",
+              "code": "getter-offset-unresolved"
+            },
+            {
+              "field": "offset",
+              "type": "MyVector3",
+              "code": "getter-offset-unresolved"
+            }
+          ],
+          "targetElements": [
+            {
+              "sourceKey": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_112002105.asset|0",
+              "resolved": true,
+              "elementId": 112002105,
+              "type": "ConfigTDamageElementParams"
+            }
+          ],
+          "ownElements": [],
+          "numericReferences": {}
+        }
+      ]
+    }
+  ],
+  "nativeEvidence": {
+    "client": "C:/AP/AzurPromilia/AzurPromilia_Game",
+    "dispatch": "16c3af5 skips type1 in Update; 16c3c8c..16c3ca6 selects overlap pose for 0/2/3; 16c5d54 calls common InjectToTargets",
+    "oncePose": "16c4288..16c43ed uses start m_attackerPosition/forward, rather than current actor position",
+    "cap": "16c23d8..16c23e7 applies maxTargetCount only when >0; zero is uncapped",
+    "start": "16c2f1f..16c2f32 calls DirectInject only for type1",
+    "scope": "single target overlap admitted by stationary assumed-hit scene; no geometry reconstruction"
+  }
+}

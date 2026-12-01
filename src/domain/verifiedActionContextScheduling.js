@@ -1,15 +1,15 @@
 import { frameToMs, msToFrame, snapMsToFrame } from './timebase';
 import {
+  ACTION_INPUT_SEMANTICS,
+  classifyActionInputSemantics,
+  resolveActionInputExecutionOffset,
+} from './actionInputSemantics';
+import {
   VERIFIED_NORMAL_ATTACK_INPUT_PHASES,
   resolveVerifiedNormalAttackInputPhase,
 } from './verifiedNormalAttackInputAuthority';
 
-export const VERIFIED_CONTEXT_INPUT_SEMANTICS = Object.freeze({
-  IMMEDIATE_INTERRUPT: 'immediate-interrupt',
-  BUFFERED_UNTIL_FRAME: 'buffered-until-frame',
-  IMMEDIATE_CONTINUOUS: 'immediate-continuous',
-  UNRESOLVED: 'unresolved',
-});
+export const VERIFIED_CONTEXT_INPUT_SEMANTICS = ACTION_INPUT_SEMANTICS;
 
 export const VERIFIED_ATTACK_INPUT_SELECTION_MODES = Object.freeze({
   CHAIN: 'chain',
@@ -1257,14 +1257,15 @@ function createContextInputSchedulingResult({
   const executionOffsetFrame =
     isEdgeIntent && Number.isInteger(generatedExecutionOffsetFrame)
       ? generatedExecutionOffsetFrame
-      : inputSemantics === VERIFIED_CONTEXT_INPUT_SEMANTICS.BUFFERED_UNTIL_FRAME
-        ? Math.max(
-            inputOffsetFrame,
+      : resolveActionInputExecutionOffset({
+          inputSemantics,
+          inputOffsetFrame,
+          bufferUntilFrame:
             Number(edge.inputScheduling?.bufferUntilFrame) ||
-              Number(predecessorEffectiveEndFrame) ||
-              inputOffsetFrame
-          )
-        : inputOffsetFrame;
+            Number(predecessorEffectiveEndFrame) ||
+            inputOffsetFrame,
+        });
+  if (executionOffsetFrame == null) return null;
   const contextualPredecessorEndOffsetFrame =
     isEdgeIntent && Number.isInteger(generatedPredecessorEndFrame)
       ? generatedPredecessorEndFrame
@@ -1304,18 +1305,7 @@ function createContextInputSchedulingResult({
 }
 
 function classifyVerifiedContextInputSemantics(window) {
-  const bridgeType = Number(window?.bridgeType);
-  const continuousAttackType = Number(window?.continuousAttackType);
-  if (bridgeType === 3) {
-    return VERIFIED_CONTEXT_INPUT_SEMANTICS.IMMEDIATE_INTERRUPT;
-  }
-  if (bridgeType === 0 && continuousAttackType === 0) {
-    return VERIFIED_CONTEXT_INPUT_SEMANTICS.BUFFERED_UNTIL_FRAME;
-  }
-  if (bridgeType === 0 && continuousAttackType === 1) {
-    return VERIFIED_CONTEXT_INPUT_SEMANTICS.IMMEDIATE_CONTINUOUS;
-  }
-  return VERIFIED_CONTEXT_INPUT_SEMANTICS.UNRESOLVED;
+  return classifyActionInputSemantics(window);
 }
 
 function selectContextEdge(edges, inputFrame) {

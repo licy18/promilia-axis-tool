@@ -349,7 +349,7 @@ export async function readAfterDamageTargetPropertyRuntimeEvidenceSource({
     path: normalizeSourcePath(sourcePath, projectRoot),
     bytes: sourceBytes.byteLength,
     sha256: hashBytes(sourceBytes),
-    value: structuredClone(value),
+    value: { ...structuredClone(value), verifiedLocalization: observations.localizationIdentity },
     observations,
   };
 }
@@ -378,7 +378,8 @@ export function validateAfterDamageTargetPropertyRuntimeEvidence(
   assertIdentity(
     value.reviewedLocalization,
     observations?.localizationIdentity,
-    'localization-drift'
+    'localization-drift',
+    false
   );
   assertIdentity(
     value.reviewedBattleElementAssets,
@@ -510,10 +511,11 @@ function createFileIdentity(sourcePath, bytes) {
   };
 }
 
-function assertIdentity(expected, observed, code) {
+function assertIdentity(expected, observed, code, comparePath = true) {
   if (
-    normalizeIdentityPath(expected?.path) !==
-      normalizeIdentityPath(observed?.path) ||
+    !observed?.path ||
+    (comparePath && normalizeIdentityPath(expected?.path) !==
+      normalizeIdentityPath(observed?.path)) ||
     Number(expected?.bytes) !== Number(observed?.bytes) ||
     expected?.sha256 !== observed?.sha256
   ) {

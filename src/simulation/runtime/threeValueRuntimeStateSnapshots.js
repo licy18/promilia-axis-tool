@@ -3,6 +3,8 @@ import {
   createThreeValueRuntimeCalculatorInvocation,
   summarizeThreeValueRuntimeCalculatorInvocations,
 } from './threeValueRuntimeCalculatorInvocation';
+import {createCnNativePacketDeltas} from '../generation/threeValueGenerationLayer';
+import {compareSourceSequencePaths} from '../../domain/actionSourceSequence';
 
 export const THREE_VALUE_RUNTIME_STATE_SNAPSHOT_CONTRACT_NAME =
   'AzPrThreeValueRuntimeStateSnapshot';
@@ -26,19 +28,50 @@ export function createThreeValueRuntimeStateSnapshots({
   const enemyToughnessState = createRuntimeStateAccumulator({
     baseline: enemyBaseline.toughness,
     deltaDirection: 'decrease',
+    preservePrecision:threeValueMechanicsAdapterRegistry?.adaptersByTrack?.enemyToughnessDamage?.numericPrecision==='exact',
   });
   const selfEnergyStateByActor = new Map();
+  const preserveEnergyPrecision=threeValueMechanicsAdapterRegistry?.adaptersByTrack?.selfEnergyChange?.numericPrecision==='exact';
+  const actorHpStateByActor=new Map();
+  for(const [actorId,baseline] of Object.entries(scenario.cnActorHpBaselines??{})) {
+    if(!actorRecords.has(actorId)||!Number.isFinite(baseline.initialHp)||!Number.isFinite(baseline.maxHp)||
+        baseline.maxHp<=0||baseline.initialHp<0||baseline.initialHp>baseline.maxHp)
+      throw new Error('explicit CN actor HP baseline required');
+    actorHpStateByActor.set(actorId,createRuntimeStateAccumulator({baseline:{initialValue:baseline.initialHp,maxValue:baseline.maxHp,
+      sourceStatus:'cn-explicit-actor-hp'},deltaDirection:'decrease',
+      preservePrecision:threeValueMechanicsAdapterRegistry?.adaptersByTrack?.actorHpDamage?.numericPrecision==='exact'}));
+  }
 
   for (const { actor, order } of actorRecords.values()) {
     selfEnergyStateByActor.set(
       actor.id,
-      createRuntimeSelfEnergyActorState({ actor, order, scenario })
+      createRuntimeSelfEnergyActorState({ actor, order, scenario,preservePrecision:preserveEnergyPrecision })
     );
   }
 
   const runtimeDeltas = [];
   const calculatorInvocations = [];
-  const snapshots = appliedDeltas.map((delta, index) => {
+  const stateAdvances=[];
+  const advanceToughness=timeMs=>{
+    const advance=threeValueMechanicsAdapterRegistry?.adaptersByTrack?.enemyToughnessDamage?.advanceState;
+    if(typeof advance!=='function')return;
+    for(const update of advance({timeMs,currentPoint:enemyToughnessState.currentValue})??[]){
+      if(update.metric!=='enemyToughness'||!Number.isFinite(update.value)||update.value<0||update.value>enemyToughnessState.maxValue)
+        throw new Error('运行期韧性时钟必须返回有效的明确资源值');
+      const before=enemyToughnessState.currentValue;
+      applyRuntimeStateDelta(enemyToughnessState,before-update.value);
+      stateAdvances.push({...update,before,after:enemyToughnessState.currentValue});
+    }
+  };
+  const snapshots=[];
+  let queue=appliedDeltas,callbackOrdinal=appliedDeltas.length,callbackActions;
+  for(let index=0;index<queue.length;index++){
+    // Keep old packet ordinals for simulations without runtime insertions.
+    const delta=callbackActions?{...queue[index],runtimeSequenceIndex:index}:queue[index];
+    advanceToughness(delta.timeMs);
+    const hpTargetActorId=delta.trackKey==='actorHpDamage'?(delta.mechanismContext?.ownership?.hpTargetActorId??delta.actorId):null;
+    const actorHpState=hpTargetActorId?actorHpStateByActor.get(hpTargetActorId):null;
+    if(hpTargetActorId&&!actorHpState) throw new Error('CN received damage has no actor HP baseline');
     const energyOwnerActorId = resolveRuntimeEnergyOwnerActorId(delta);
     const energyActorState = ensureRuntimeSelfEnergyActorState({
       delta,
@@ -46,13 +79,15 @@ export function createThreeValueRuntimeStateSnapshots({
       actorRecords,
       selfEnergyStateByActor,
       scenario,
+      preservePrecision:preserveEnergyPrecision,
     });
     const before = createRuntimeStateSnapshotValues({
       enemyHpState,
       enemyToughnessState,
       energyActorState,
+      actorHpState,hpTargetActorId,
     });
-    const targetEnemyId =
+    const targetEnemyId = hpTargetActorId?null:
       delta.mechanismContext?.ownership?.targetEnemyId ??
       (scenario?.enemy ? (scenario.enemy.id ?? 'scenario-enemy') : null) ??
       null;
@@ -60,7 +95,7 @@ export function createThreeValueRuntimeStateSnapshots({
       createThreeValueRuntimeCalculatorInvocation({
         delta,
         stateBefore: before,
-        runtimeOwnership: { energyOwnerActorId, targetEnemyId },
+        runtimeOwnership: { energyOwnerActorId, targetEnemyId,hpTargetActorId },
         threeValueMechanicsAdapterRegistry,
       });
     const runtimeDelta = createRuntimeAppliedDeltaFromInvocation(
@@ -78,6 +113,7 @@ export function createThreeValueRuntimeStateSnapshots({
 
     applyRuntimeStateDelta(enemyHpState, deltaValues.enemyHp);
     applyRuntimeStateDelta(enemyToughnessState, deltaValues.enemyToughness);
+    if(actorHpState) applyRuntimeStateDelta(actorHpState,deltaValues.actorHp);
     if (energyActorState) {
       applyRuntimeStateDelta(energyActorState.state, deltaValues.selfEnergy);
     }
@@ -86,11 +122,34 @@ export function createThreeValueRuntimeStateSnapshots({
       enemyHpState,
       enemyToughnessState,
       energyActorState,
+      actorHpState,hpTargetActorId,
     });
+    const afterApply=threeValueMechanicsAdapterRegistry?.adaptersByTrack?.[delta.trackKey]?.afterApply;
+    if(stateEffectProposal.ready&&typeof afterApply==='function'){
+      const emitted=afterApply({delta:runtimeDelta,before,after})?.nativeCallbackPackets;
+      if(emitted?.length){
+        if(delta.sourceKind!=='cn-native-packet'||emitted.some(p=>{
+          if(p.timeMs!==delta.timeMs||p.sourceIdentity?.causedByHitKey!==delta.hitKey||p.damage||p.weakness||p.incomingDamage)return true;
+          if(p.energy?.nativeOwnElement&&!p.healing)return false;
+          const defeat=p.sourceIdentity?.nativeDefeat;
+          return !(p.healing&&!p.energy&&defeat?.policy==='source-local-settled-death-reference'&&
+            defeat.hitKey===delta.hitKey&&defeat.beforeHp>0&&defeat.afterHp===0&&after.enemyHp?.currentValue===0&&
+            defeat.targetId===targetEnemyId&&defeat.killerActorId===p.actorId&&p.targetId===p.actorId);
+        }))throw new Error('原生回调载荷必须由刚完成的同刻结算包发出');
+        if(!callbackActions){
+          queue=[...queue];callbackActions=new Map(scenario.actions.map(action=>[action.id,action]));
+        }
+        const added=[...emitted].sort((a,b)=>compareSourceSequencePaths(a.sourceSequencePath,b.sourceSequencePath)).flatMap(packet=>
+          createCnNativePacketDeltas({scenario,actionsById:callbackActions,packet,index:callbackOrdinal++}));
+        // Native callbacks execute after the committed HP/weakness, before
+        // the next scheduled phase of the original hit.
+        queue.splice(index+1,0,...added);
+      }
+    }
     const primaryState = before[primaryMetricKey] ?? null;
     const baselineConfirmed = primaryState?.baselineConfirmed === true;
 
-    return {
+    snapshots.push({
       schemaVersion: 2,
       sourceKind: 'azpr-three-value-runtime-state-snapshot',
       contractName: THREE_VALUE_RUNTIME_STATE_SNAPSHOT_CONTRACT_NAME,
@@ -110,6 +169,7 @@ export function createThreeValueRuntimeStateSnapshots({
       ),
       energyOwnerActorId,
       targetEnemyId,
+      ...(hpTargetActorId?{hpTargetActorId}:{}),
       mechanismContextStatus:
         delta.mechanismContextStatus ?? delta.mechanismContext?.status ?? null,
       runtimeCalculatorInvocation,
@@ -121,8 +181,8 @@ export function createThreeValueRuntimeStateSnapshots({
       delta: deltaValues,
       after,
       applied: stateEffectProposal.ready,
-    };
-  });
+    });
+  }
 
   const selfEnergyByActor = [...selfEnergyStateByActor.values()]
     .sort((left, right) => left.order - right.order)
@@ -135,6 +195,7 @@ export function createThreeValueRuntimeStateSnapshots({
         actorId: actorState.actorId,
       }),
     }));
+  advanceToughness(scenario.time?.durationMs??appliedDeltas.at(-1)?.timeMs??0);
   const finalEnemyHp = createRuntimeStateSnapshotValue(enemyHpState);
   const finalEnemyToughness =
     createRuntimeStateSnapshotValue(enemyToughnessState);
@@ -145,6 +206,7 @@ export function createThreeValueRuntimeStateSnapshots({
     summarizeThreeValueRuntimeCalculatorInvocations(calculatorInvocations);
 
   return {
+    ...(stateAdvances.length?{stateAdvances}:{}),
     schemaVersion: 2,
     sourceKind: 'azpr-three-value-runtime-state-snapshots',
     contractName: THREE_VALUE_RUNTIME_STATE_SNAPSHOT_CONTRACT_NAME,
@@ -158,6 +220,7 @@ export function createThreeValueRuntimeStateSnapshots({
     },
     snapshots,
     runtimeDeltas,
+    ...(actorHpStateByActor.size?{actorHpByActor:[...actorHpStateByActor].map(([actorId,state])=>({actorId,finalState:createRuntimeStateSnapshotValue(state,{actorId})}))}:{}),
     calculatorInvocations,
     calculatorInvocationSummary,
     summary: {
@@ -358,7 +421,7 @@ export function createThreeValueRuntimeEnemyBaseline(scenario) {
   };
 }
 
-export function createThreeValueRuntimeSelfEnergyBaseline(actor, scenario) {
+export function createThreeValueRuntimeSelfEnergyBaseline(actor, scenario, preservePrecision=false) {
   const inheritedEnergy = findInheritedSelfEnergyState(actor, scenario);
   const defaultInitialValue = firstRuntimeNumber(
     actor?.initialSp,
@@ -393,8 +456,8 @@ export function createThreeValueRuntimeSelfEnergyBaseline(actor, scenario) {
         ? 'pending battle start/current SP evidence'
         : 'scenario.actor.initialSp|initialEnergy|resourceState.sp',
     initialValue:
-      initialValue == null ? null : roundRuntimeStateValue(initialValue),
-    maxValue: maxValue == null ? null : roundRuntimeStateValue(maxValue),
+      initialValue == null ? null : preservePrecision?initialValue:roundRuntimeStateValue(initialValue),
+    maxValue: maxValue == null ? null : preservePrecision?maxValue:roundRuntimeStateValue(maxValue),
     maxValueSourceStatus:
       maxValue == null ? 'max-sp-missing' : 'max-sp-derived-from-actor-stats',
     valueUnit: 'sp',
@@ -460,8 +523,8 @@ export function createThreeValueRuntimeStateMetric({
   };
 }
 
-function createRuntimeSelfEnergyActorState({ actor, order, scenario }) {
-  const baseline = createThreeValueRuntimeSelfEnergyBaseline(actor, scenario);
+function createRuntimeSelfEnergyActorState({ actor, order, scenario,preservePrecision=false }) {
+  const baseline = createThreeValueRuntimeSelfEnergyBaseline(actor, scenario,preservePrecision);
   return {
     actorId: actor?.id ?? null,
     actorName: actor?.name ?? '未知角色',
@@ -470,6 +533,7 @@ function createRuntimeSelfEnergyActorState({ actor, order, scenario }) {
     state: createRuntimeStateAccumulator({
       baseline,
       deltaDirection: 'increase',
+      preservePrecision,
     }),
   };
 }
@@ -480,6 +544,7 @@ function ensureRuntimeSelfEnergyActorState({
   actorRecords,
   selfEnergyStateByActor,
   scenario,
+  preservePrecision=false,
 }) {
   if (!energyOwnerActorId) {
     return null;
@@ -495,6 +560,7 @@ function ensureRuntimeSelfEnergyActorState({
     actor,
     order: selfEnergyStateByActor.size,
     scenario,
+    preservePrecision,
   });
   selfEnergyStateByActor.set(energyOwnerActorId, actorState);
   return actorState;
@@ -536,12 +602,13 @@ function resolveRuntimeEnergyOwnerActorId(delta) {
   );
 }
 
-function createRuntimeStateAccumulator({ baseline, deltaDirection }) {
+function createRuntimeStateAccumulator({ baseline, deltaDirection,preservePrecision=false }) {
   const initialValue = strictRuntimeNumberOrNull(baseline?.initialValue);
   return {
     initialValue,
     maxValue: strictRuntimeNumberOrNull(baseline?.maxValue),
     rawCurrentValue: initialValue,
+    preservePrecision,
     currentValue: initialValue,
     cumulativeDelta: 0,
     overrunValue: 0,
@@ -555,8 +622,10 @@ function createRuntimeStateSnapshotValues({
   enemyHpState,
   enemyToughnessState,
   energyActorState,
+  actorHpState=null,hpTargetActorId=null,
 }) {
   return {
+    ...(actorHpState?{actorHp:createRuntimeStateSnapshotValue(actorHpState,{actorId:hpTargetActorId})}:{}),
     enemyHp: createRuntimeStateSnapshotValue(enemyHpState),
     enemyToughness: createRuntimeStateSnapshotValue(enemyToughnessState),
     selfEnergy: energyActorState
@@ -597,28 +666,31 @@ function createMissingRuntimeSelfEnergySnapshotValue() {
 
 function createRuntimeStateSnapshotDeltaValues(proposal) {
   const values = { enemyHp: 0, enemyToughness: 0, selfEnergy: 0 };
+  if(proposal?.writeMetric==='actorHp') values.actorHp=0;
   if (proposal?.ready && proposal.writeMetric in values) {
     values[proposal.writeMetric] =
-      normalizeRuntimeStateNumber(proposal.delta) ?? 0;
+      (proposal.numericPrecision==='exact'?strictRuntimeNumberOrNull(proposal.delta):normalizeRuntimeStateNumber(proposal.delta)) ?? 0;
   }
   return values;
 }
 
 function applyRuntimeStateDelta(state, delta) {
-  const normalizedDelta = normalizeRuntimeStateNumber(delta) ?? 0;
-  state.cumulativeDelta = roundRuntimeStateValue(
+  const normalize=state.preservePrecision?strictRuntimeNumberOrNull:normalizeRuntimeStateNumber;
+  const round=state.preservePrecision?Number:roundRuntimeStateValue;
+  const normalizedDelta = normalize(delta) ?? 0;
+  state.cumulativeDelta = round(
     state.cumulativeDelta + normalizedDelta
   );
   if (!state.baselineConfirmed) {
     return;
   }
-  const rawCurrentValue = roundRuntimeStateValue(
+  const rawCurrentValue = round(
     state.deltaDirection === 'decrease'
       ? state.currentValue - normalizedDelta
       : state.currentValue + normalizedDelta
   );
   state.rawCurrentValue = rawCurrentValue;
-  const maxValue = normalizeRuntimeStateNumber(state.maxValue);
+  const maxValue = normalize(state.maxValue);
   state.currentValue =
     state.deltaDirection === 'decrease'
       ? Math.max(0, rawCurrentValue)

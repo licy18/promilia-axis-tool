@@ -22,6 +22,16 @@ import {
 } from '../../domain/workbenchProjectFactory';
 
 describe('workbench timeline fragment', () => {
+  it('keeps normal tap intent when fragment grouping and original identities are discarded',()=>{
+    const context=createFragmentContext();context.actions[0].normalInputMode='tap';
+    const fragment=createWorkbenchTimelineFragment({...context,selectedActionIds:['action-0001'],metadata:{id:'normal-mode'}});
+    expect(fragment.actions[0].source.normalInputMode).toBe('tap');
+    let next=0;
+    const result=instantiateWorkbenchTimelineFragment(JSON.parse(JSON.stringify(fragment)),{targetStartMs:6000,
+      teamSlots:context.teamSlots,actorConfigs:context.actorConfigs,kiboActionsById:new Map([[context.kiboId,[{skillId:context.kiboSkillId}]]]),
+      createActionId:()=>`mode-${next++}`,createRelationId:()=>`mode-relation-${next++}`});
+    expect(result.committable).toBe(true);expect(result.actions[0]).toMatchObject({normalInputMode:'tap',generationBatch:null});
+  });
   it('captures a complete relation group with fixed-slot identities and no old runtime state', () => {
     const context = createFragmentContext();
     const fragment = createWorkbenchTimelineFragment({

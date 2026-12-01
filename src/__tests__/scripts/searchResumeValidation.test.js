@@ -29,7 +29,7 @@ describe('search resume validation (sixth-round review)', () => {
 
   it('rejects resume on fingerprint mismatch', () => {
     const result = validateResumeContinuation({
-      priorFingerprint: { ...okFingerprint(), authorityHead: '0'.repeat(40) },
+      priorFingerprint: { ...okFingerprint(), mechanismHash: '0'.repeat(64) },
       priorPlan: { planHash: 'a' },
       newPlan: { planHash: 'a' },
       currentFingerprint: okFingerprint(),

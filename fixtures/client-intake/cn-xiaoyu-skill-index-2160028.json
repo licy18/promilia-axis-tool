@@ -1,0 +1,673 @@
+{
+  "build": "2160028",
+  "objects": [
+    {
+      "key": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_101010113.asset|0",
+      "references": [],
+      "source": {
+        "localId": "0",
+        "assetPathId": 470451,
+        "pointer": 1428497,
+        "typeId": 499820,
+        "declaredTypeId": 497142,
+        "type": "ConfigTSwitchSkillIndexElementParams",
+        "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_101010113.asset"
+      },
+      "data": {
+        "sourcePointer": 1428497,
+        "sourceType": "ConfigTSwitchSkillIndexElementParams",
+        "fields": {
+          "affectedEntityTypeData": "-1",
+          "elementIndexVS": {
+            "vStringId": 433362,
+            "value": ""
+          },
+          "groupGuidVS": {
+            "vStringId": 497441,
+            "value": "f037eea090f0fd14ab3f53f15c8ee687"
+          },
+          "elementNameVS": {
+            "vStringId": 499840,
+            "value": "重击覆盖为右滑"
+          },
+          "describeVS": {
+            "vStringId": 499829,
+            "value": "切换子技能"
+          },
+          "baseIntParams": [
+            1,
+            0
+          ],
+          "cancelWithTags": [],
+          "baseEffectParams": [],
+          "types": [],
+          "functionParams": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            10000,
+            0,
+            0,
+            101010115,
+            0,
+            101010115,
+            4,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "formulaParams": {
+            "sourcePointer": 1428773,
+            "sourceType": "ConfigFormulaParams",
+            "fields": {
+              "formulaParamValues": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                10000,
+                0,
+                0,
+                101010115,
+                0,
+                101010115,
+                4,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "function_2": 0,
+              "function_1": 1
+            },
+            "issues": []
+          },
+          "combineType": {
+            "enumType": "ECombineType",
+            "rawValue": 3
+          },
+          "clearType": {
+            "enumType": "EElementClearType",
+            "rawValue": 8
+          },
+          "inheritType": {
+            "enumType": "EElementInheritType",
+            "rawValue": 0
+          },
+          "elementType": {
+            "enumType": "EElementType",
+            "rawValue": 18
+          },
+          "executeTargetType": {
+            "enumType": "EExecuteTargetType",
+            "rawValue": 0
+          },
+          "kiBoApplyType": {
+            "enumType": "TElementParams.EKiBoApplyType",
+            "rawValue": 1
+          },
+          "skillSlot": {
+            "enumType": "ESkillSlotType",
+            "rawValue": 702
+          },
+          "areaType": 2,
+          "mutuallyExclusiveId": 0,
+          "elementConfigId": 101010113,
+          "customSkillCDOnFree": 0,
+          "maxCount": 0,
+          "customSkillCDOnExecute": 0,
+          "duration": -1,
+          "subSkillIndex": 1,
+          "skillID": 10101010,
+          "stateType": 0,
+          "combineNumber": 0,
+          "snapshot": false,
+          "autoGenerateTags": false,
+          "isLasting": false,
+          "useCustomSkillCDOnFree": false,
+          "setSkillCDOnFree": false,
+          "overrideSkillCDOnExecute": false,
+          "exitBattleClear": false,
+          "switchOriginalSkill": false
+        },
+        "issues": [
+          {
+            "field": "affectedEntityType",
+            "type": "EEntityTypeFilter",
+            "code": "enum-reader-mismatch"
+          },
+          {
+            "field": "customVector3s",
+            "type": "ConfigArray<MyVector3>",
+            "code": "array-element-type-unresolved"
+          }
+        ]
+      }
+    },
+    {
+      "key": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_101010116.asset|0",
+      "references": [],
+      "source": {
+        "localId": "0",
+        "assetPathId": 470454,
+        "pointer": 1428893,
+        "typeId": 499820,
+        "declaredTypeId": 497142,
+        "type": "ConfigTSwitchSkillIndexElementParams",
+        "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_101010116.asset"
+      },
+      "data": {
+        "sourcePointer": 1428893,
+        "sourceType": "ConfigTSwitchSkillIndexElementParams",
+        "fields": {
+          "affectedEntityTypeData": "-1",
+          "elementIndexVS": {
+            "vStringId": 433362,
+            "value": ""
+          },
+          "groupGuidVS": {
+            "vStringId": 497441,
+            "value": "f037eea090f0fd14ab3f53f15c8ee687"
+          },
+          "elementNameVS": {
+            "vStringId": 499841,
+            "value": "爆发重击"
+          },
+          "describeVS": {
+            "vStringId": 499829,
+            "value": "切换子技能"
+          },
+          "baseIntParams": [
+            1,
+            0
+          ],
+          "cancelWithTags": [],
+          "baseEffectParams": [],
+          "types": [],
+          "functionParams": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            10000,
+            0,
+            0,
+            101010115,
+            3,
+            101010115,
+            4,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "formulaParams": {
+            "sourcePointer": 1429169,
+            "sourceType": "ConfigFormulaParams",
+            "fields": {
+              "formulaParamValues": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                10000,
+                0,
+                0,
+                101010115,
+                3,
+                101010115,
+                4,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "function_2": 0,
+              "function_1": 1
+            },
+            "issues": []
+          },
+          "combineType": {
+            "enumType": "ECombineType",
+            "rawValue": 3
+          },
+          "clearType": {
+            "enumType": "EElementClearType",
+            "rawValue": 0
+          },
+          "inheritType": {
+            "enumType": "EElementInheritType",
+            "rawValue": 0
+          },
+          "elementType": {
+            "enumType": "EElementType",
+            "rawValue": 18
+          },
+          "executeTargetType": {
+            "enumType": "EExecuteTargetType",
+            "rawValue": 0
+          },
+          "kiBoApplyType": {
+            "enumType": "TElementParams.EKiBoApplyType",
+            "rawValue": 1
+          },
+          "skillSlot": {
+            "enumType": "ESkillSlotType",
+            "rawValue": 0
+          },
+          "areaType": 2,
+          "mutuallyExclusiveId": 0,
+          "elementConfigId": 101010116,
+          "customSkillCDOnFree": 0,
+          "maxCount": 0,
+          "customSkillCDOnExecute": 0,
+          "duration": -1,
+          "subSkillIndex": 2,
+          "skillID": 10101010,
+          "stateType": 0,
+          "combineNumber": 0,
+          "snapshot": false,
+          "autoGenerateTags": false,
+          "isLasting": false,
+          "useCustomSkillCDOnFree": false,
+          "setSkillCDOnFree": false,
+          "overrideSkillCDOnExecute": false,
+          "exitBattleClear": false,
+          "switchOriginalSkill": false
+        },
+        "issues": [
+          {
+            "field": "affectedEntityType",
+            "type": "EEntityTypeFilter",
+            "code": "enum-reader-mismatch"
+          },
+          {
+            "field": "customVector3s",
+            "type": "ConfigArray<MyVector3>",
+            "code": "array-element-type-unresolved"
+          }
+        ]
+      }
+    },
+    {
+      "key": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_101010140.asset|0",
+      "references": [],
+      "source": {
+        "localId": "0",
+        "assetPathId": 470478,
+        "pointer": 1429289,
+        "typeId": 499820,
+        "declaredTypeId": 497142,
+        "type": "ConfigTSwitchSkillIndexElementParams",
+        "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_101010140.asset"
+      },
+      "data": {
+        "sourcePointer": 1429289,
+        "sourceType": "ConfigTSwitchSkillIndexElementParams",
+        "fields": {
+          "affectedEntityTypeData": "-1",
+          "elementIndexVS": {
+            "vStringId": 433362,
+            "value": ""
+          },
+          "groupGuidVS": {
+            "vStringId": 497441,
+            "value": "f037eea090f0fd14ab3f53f15c8ee687"
+          },
+          "elementNameVS": {
+            "vStringId": 499842,
+            "value": "爆发状态切普攻"
+          },
+          "describeVS": {
+            "vStringId": 499829,
+            "value": "切换子技能"
+          },
+          "baseIntParams": [
+            1,
+            0
+          ],
+          "cancelWithTags": [],
+          "baseEffectParams": [],
+          "types": [],
+          "functionParams": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            10000,
+            0,
+            0,
+            101010115,
+            3,
+            101010115,
+            4,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "formulaParams": {
+            "sourcePointer": 1429565,
+            "sourceType": "ConfigFormulaParams",
+            "fields": {
+              "formulaParamValues": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                10000,
+                0,
+                0,
+                101010115,
+                3,
+                101010115,
+                4,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "function_2": 0,
+              "function_1": 1
+            },
+            "issues": []
+          },
+          "combineType": {
+            "enumType": "ECombineType",
+            "rawValue": 3
+          },
+          "clearType": {
+            "enumType": "EElementClearType",
+            "rawValue": 0
+          },
+          "inheritType": {
+            "enumType": "EElementInheritType",
+            "rawValue": 0
+          },
+          "elementType": {
+            "enumType": "EElementType",
+            "rawValue": 18
+          },
+          "executeTargetType": {
+            "enumType": "EExecuteTargetType",
+            "rawValue": 0
+          },
+          "kiBoApplyType": {
+            "enumType": "TElementParams.EKiBoApplyType",
+            "rawValue": 1
+          },
+          "skillSlot": {
+            "enumType": "ESkillSlotType",
+            "rawValue": 0
+          },
+          "areaType": 2,
+          "mutuallyExclusiveId": 0,
+          "elementConfigId": 101010140,
+          "customSkillCDOnFree": 0,
+          "maxCount": 0,
+          "customSkillCDOnExecute": 0,
+          "duration": -1,
+          "subSkillIndex": 1,
+          "skillID": 10101001,
+          "stateType": 0,
+          "combineNumber": 0,
+          "snapshot": false,
+          "autoGenerateTags": false,
+          "isLasting": false,
+          "useCustomSkillCDOnFree": false,
+          "setSkillCDOnFree": false,
+          "overrideSkillCDOnExecute": false,
+          "exitBattleClear": false,
+          "switchOriginalSkill": false
+        },
+        "issues": [
+          {
+            "field": "affectedEntityType",
+            "type": "EEntityTypeFilter",
+            "code": "enum-reader-mismatch"
+          },
+          {
+            "field": "customVector3s",
+            "type": "ConfigArray<MyVector3>",
+            "code": "array-element-type-unresolved"
+          }
+        ]
+      }
+    },
+    {
+      "key": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_101010154.asset|0",
+      "references": [],
+      "source": {
+        "localId": "0",
+        "assetPathId": 470492,
+        "pointer": 1430081,
+        "typeId": 499820,
+        "declaredTypeId": 497142,
+        "type": "ConfigTSwitchSkillIndexElementParams",
+        "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_101010154.asset"
+      },
+      "data": {
+        "sourcePointer": 1430081,
+        "sourceType": "ConfigTSwitchSkillIndexElementParams",
+        "fields": {
+          "affectedEntityTypeData": "-1",
+          "elementIndexVS": {
+            "vStringId": 433362,
+            "value": ""
+          },
+          "groupGuidVS": {
+            "vStringId": 497441,
+            "value": "f037eea090f0fd14ab3f53f15c8ee687"
+          },
+          "elementNameVS": {
+            "vStringId": 499844,
+            "value": "爆发状态切派生重击"
+          },
+          "describeVS": {
+            "vStringId": 499829,
+            "value": "切换子技能"
+          },
+          "baseIntParams": [
+            1,
+            0
+          ],
+          "cancelWithTags": [],
+          "baseEffectParams": [],
+          "types": [],
+          "functionParams": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            10000,
+            0,
+            0,
+            101010115,
+            3,
+            101010115,
+            4,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "formulaParams": {
+            "sourcePointer": 1430357,
+            "sourceType": "ConfigFormulaParams",
+            "fields": {
+              "formulaParamValues": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                10000,
+                0,
+                0,
+                101010115,
+                3,
+                101010115,
+                4,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "function_2": 0,
+              "function_1": 1
+            },
+            "issues": []
+          },
+          "combineType": {
+            "enumType": "ECombineType",
+            "rawValue": 3
+          },
+          "clearType": {
+            "enumType": "EElementClearType",
+            "rawValue": 0
+          },
+          "inheritType": {
+            "enumType": "EElementInheritType",
+            "rawValue": 0
+          },
+          "elementType": {
+            "enumType": "EElementType",
+            "rawValue": 18
+          },
+          "executeTargetType": {
+            "enumType": "EExecuteTargetType",
+            "rawValue": 0
+          },
+          "kiBoApplyType": {
+            "enumType": "TElementParams.EKiBoApplyType",
+            "rawValue": 1
+          },
+          "skillSlot": {
+            "enumType": "ESkillSlotType",
+            "rawValue": 0
+          },
+          "areaType": 2,
+          "mutuallyExclusiveId": 0,
+          "elementConfigId": 101010154,
+          "customSkillCDOnFree": 0,
+          "maxCount": 0,
+          "customSkillCDOnExecute": 0,
+          "duration": -1,
+          "subSkillIndex": 1,
+          "skillID": 10101042,
+          "stateType": 0,
+          "combineNumber": 0,
+          "snapshot": false,
+          "autoGenerateTags": false,
+          "isLasting": false,
+          "useCustomSkillCDOnFree": false,
+          "setSkillCDOnFree": false,
+          "overrideSkillCDOnExecute": false,
+          "exitBattleClear": false,
+          "switchOriginalSkill": false
+        },
+        "issues": [
+          {
+            "field": "affectedEntityType",
+            "type": "EEntityTypeFilter",
+            "code": "enum-reader-mismatch"
+          },
+          {
+            "field": "customVector3s",
+            "type": "ConfigArray<MyVector3>",
+            "code": "array-element-type-unresolved"
+          }
+        ]
+      }
+    }
+  ]
+}

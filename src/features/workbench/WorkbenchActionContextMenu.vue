@@ -43,7 +43,7 @@
           @click="runCommand('nudge-left')"
         >
           <ArrowLeft />
-          <span>前移 1 帧</span>
+          <span>前移 {{ nudgeLabel }}</span>
           <kbd>←</kbd>
         </button>
         <button
@@ -54,7 +54,7 @@
           @click="runCommand('nudge-right')"
         >
           <ArrowRight />
-          <span>后移 1 帧</span>
+          <span>后移 {{ nudgeLabel }}</span>
           <kbd>→</kbd>
         </button>
         <div class="menu-separator" role="separator"></div>
@@ -129,6 +129,7 @@ import {
 } from 'vue';
 
 const props = defineProps({
+  nudgeLabel: { type: String, default: '1 帧' },
   mode: {
     type: String,
     default: 'actions',
@@ -193,14 +194,18 @@ onMounted(() => {
   window.addEventListener('pointerdown', closeMenu);
   window.addEventListener('keydown', handleKeydown);
   window.addEventListener('resize', closeMenu);
-  window.addEventListener('scroll', closeMenu, true);
+  // Timeline focus/scroll synchronization must not dismiss a just-opened
+  // menu. Outside pointer input and deliberate scroll gestures still do.
+  window.addEventListener('wheel', closeMenu, {capture:true,passive:true});
+  window.addEventListener('touchmove', closeMenu, {capture:true,passive:true});
 });
 
 onBeforeUnmount(() => {
   window.removeEventListener('pointerdown', closeMenu);
   window.removeEventListener('keydown', handleKeydown);
   window.removeEventListener('resize', closeMenu);
-  window.removeEventListener('scroll', closeMenu, true);
+  window.removeEventListener('wheel', closeMenu, true);
+  window.removeEventListener('touchmove', closeMenu, true);
 });
 
 function updatePosition() {
@@ -225,6 +230,7 @@ function closeMenu() {
 }
 
 function handleKeydown(event) {
+  if(props.visible&&['PageUp','PageDown','Home','End'].includes(event.key)){emit('close');return;}
   if (props.visible && event.key === 'Escape') {
     event.preventDefault();
     emit('close');

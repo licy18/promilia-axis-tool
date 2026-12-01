@@ -3,6 +3,12 @@ const OPERATION_KEYS = Object.freeze([
   'authoritativeSimulation',
   'placementPreviewEvaluation',
   'placementCandidateEvaluation',
+  'cnWorkerPrepare',
+  'cnWorkerCompile',
+  'cnWorkerSimulation',
+  'cnWorkerReport',
+  'cnWorkerRoundTrip',
+  'cnWorkerPostMessage',
 ]);
 
 const counters = Object.fromEntries(OPERATION_KEYS.map(key => [key, 0]));

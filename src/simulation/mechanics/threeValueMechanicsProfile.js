@@ -18,6 +18,9 @@ const TRACK_KEYS = [
 ];
 
 export const THREE_VALUE_STATE_EFFECT_BY_TRACK_KEY = {
+  actorHpDamage: {
+    readMetric: 'actorHp', writeMetric: 'actorHp', target: 'hpTargetActor', applyMode: 'decrease',
+  },
   enemyHpDamage: {
     readMetric: 'enemyHp',
     writeMetric: 'enemyHp',

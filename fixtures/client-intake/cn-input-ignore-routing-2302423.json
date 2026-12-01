@@ -1,0 +1,57 @@
+{
+  "sourceSnapshotId": "cn-pc-2302423-planning",
+  "binary": "C:/AP/AzurPromilia/AzurPromilia_Game/GameAssembly.dll",
+  "methodRva": "0x1858800",
+  "tableRva": "0x1858c9c",
+  "tableHex": "b48a8501bb8a8501bb8a8501c28a8501ff8a8501ff8a8501c98a8501d08a8501c28a8501d78a8501ff8a8501ff8a8501ff8a8501ff8a8501de8a8501e58a8501f38a8501ec8a8501f38a8501fa8a8501",
+  "branches": [
+    {
+      "targetRva": 25529012,
+      "firstFiveHex": "bb03000000"
+    },
+    {
+      "targetRva": 25529019,
+      "firstFiveHex": "bb05000000"
+    },
+    {
+      "targetRva": 25529026,
+      "firstFiveHex": "bb06000000"
+    },
+    {
+      "targetRva": 25529033,
+      "firstFiveHex": "bb04000000"
+    },
+    {
+      "targetRva": 25529040,
+      "firstFiveHex": "bb07000000"
+    },
+    {
+      "targetRva": 25529047,
+      "firstFiveHex": "bb09000000"
+    },
+    {
+      "targetRva": 25529054,
+      "firstFiveHex": "bb0c000000"
+    },
+    {
+      "targetRva": 25529061,
+      "firstFiveHex": "bb0d000000"
+    },
+    {
+      "targetRva": 25529068,
+      "firstFiveHex": "bb0f000000"
+    },
+    {
+      "targetRva": 25529075,
+      "firstFiveHex": "bb0e000000"
+    },
+    {
+      "targetRva": 25529082,
+      "firstFiveHex": "bb10000000"
+    },
+    {
+      "targetRva": 25529087,
+      "firstFiveHex": "4d8bce48c7"
+    }
+  ]
+}

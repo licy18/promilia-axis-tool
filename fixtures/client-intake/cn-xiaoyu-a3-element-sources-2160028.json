@@ -1,0 +1,709 @@
+[
+  {
+    "source": {
+      "localId": "0",
+      "assetPathId": 470429,
+      "pointer": 62345725,
+      "typeId": 585134,
+      "declaredTypeId": 497142,
+      "type": "ConfigTDamageElementParams",
+      "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_101010091.asset"
+    },
+    "data": {
+      "sourcePointer": 62345725,
+      "sourceType": "ConfigTDamageElementParams",
+      "fields": {
+        "groundCurveRatio": {
+          "x": 1.0,
+          "y": 1.0,
+          "z": 1.0
+        },
+        "airCurveRatio": {
+          "x": 1.0,
+          "y": 1.0,
+          "z": 1.0
+        },
+        "amp": {
+          "_serializedValue": "13107",
+          "fractionalBits": 16
+        },
+        "collectionDamageConfigs2": [],
+        "types": [
+          22,
+          32,
+          300
+        ],
+        "cancelWithTags": [],
+        "baseIntParams": [
+          1,
+          2,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          6553,
+          0,
+          0
+        ],
+        "functionParams": [
+          1000,
+          800,
+          0,
+          0,
+          0,
+          0,
+          10000,
+          10000,
+          1,
+          0,
+          0,
+          0,
+          108001156,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "collectionDamageConfigs1": [],
+        "baseEffectParams": [
+          {
+            "sourcePointer": 62346225,
+            "sourceType": "ConfigElementEffect",
+            "fields": {
+              "rotateType": {
+                "enumType": "EEffectRotateType",
+                "rawValue": 1
+              },
+              "hideFadeType": {
+                "enumType": "EffectHideFadeType",
+                "rawValue": 0
+              },
+              "effectExecutionEnvironment": {
+                "enumType": "TrackTargetExecutionEnvironment",
+                "rawValue": 3
+              },
+              "unitId": 0,
+              "layer": 0,
+              "duration": 9999,
+              "effectScaleType": 0,
+              "effectBindType": 0,
+              "playSpeedRatio": 0.0,
+              "freezeRotZ": false,
+              "freezeRotX": false,
+              "isScaleByCfg": false,
+              "isBindBones": false,
+              "ownDeadRemove": false,
+              "retrigger": true,
+              "freezeRotY": false
+            },
+            "issues": [
+              {
+                "field": "overrideDuration",
+                "type": "int",
+                "code": "getter-offset-unresolved"
+              },
+              {
+                "field": "overridePathVS",
+                "type": "VString",
+                "code": "getter-offset-unresolved"
+              },
+              {
+                "field": "boneOffsetPosition",
+                "type": "MyVector3",
+                "code": "getter-offset-unresolved"
+              },
+              {
+                "field": "offset",
+                "type": "MyVector3",
+                "code": "getter-offset-unresolved"
+              },
+              {
+                "field": "euler",
+                "type": "MyVector3",
+                "code": "getter-offset-unresolved"
+              },
+              {
+                "field": "scale",
+                "type": "MyVector3",
+                "code": "getter-offset-unresolved"
+              },
+              {
+                "field": "boneOffsetRotation",
+                "type": "Quaternion",
+                "code": "getter-offset-unresolved"
+              },
+              {
+                "field": "pathVS",
+                "type": "VString",
+                "code": "getter-offset-unresolved"
+              },
+              {
+                "field": "bindPointVS",
+                "type": "VString",
+                "code": "getter-offset-unresolved"
+              },
+              {
+                "field": "audioPackNameVS",
+                "type": "VString",
+                "code": "getter-offset-unresolved"
+              },
+              {
+                "field": "mediaPackNameVS",
+                "type": "VString",
+                "code": "getter-offset-unresolved"
+              }
+            ]
+          },
+          {
+            "sourcePointer": 62346396,
+            "sourceType": "ConfigElementEffect",
+            "fields": {
+              "rotateType": {
+                "enumType": "EEffectRotateType",
+                "rawValue": 1
+              },
+              "hideFadeType": {
+                "enumType": "EffectHideFadeType",
+                "rawValue": 0
+              },
+              "effectExecutionEnvironment": {
+                "enumType": "TrackTargetExecutionEnvironment",
+                "rawValue": 3
+              },
+              "unitId": 0,
+              "layer": 0,
+              "duration": 9999,
+              "effectScaleType": 0,
+              "effectBindType": 0,
+              "playSpeedRatio": 0.0,
+              "freezeRotZ": false,
+              "freezeRotX": false,
+              "isScaleByCfg": false,
+              "isBindBones": false,
+              "ownDeadRemove": false,
+              "retrigger": true,
+              "freezeRotY": false
+            },
+            "issues": [
+              {
+                "field": "overrideDuration",
+                "type": "int",
+                "code": "getter-offset-unresolved"
+              },
+              {
+                "field": "overridePathVS",
+                "type": "VString",
+                "code": "getter-offset-unresolved"
+              },
+              {
+                "field": "boneOffsetPosition",
+                "type": "MyVector3",
+                "code": "getter-offset-unresolved"
+              },
+              {
+                "field": "offset",
+                "type": "MyVector3",
+                "code": "getter-offset-unresolved"
+              },
+              {
+                "field": "euler",
+                "type": "MyVector3",
+                "code": "getter-offset-unresolved"
+              },
+              {
+                "field": "scale",
+                "type": "MyVector3",
+                "code": "getter-offset-unresolved"
+              },
+              {
+                "field": "boneOffsetRotation",
+                "type": "Quaternion",
+                "code": "getter-offset-unresolved"
+              },
+              {
+                "field": "pathVS",
+                "type": "VString",
+                "code": "getter-offset-unresolved"
+              },
+              {
+                "field": "bindPointVS",
+                "type": "VString",
+                "code": "getter-offset-unresolved"
+              },
+              {
+                "field": "audioPackNameVS",
+                "type": "VString",
+                "code": "getter-offset-unresolved"
+              },
+              {
+                "field": "mediaPackNameVS",
+                "type": "VString",
+                "code": "getter-offset-unresolved"
+              }
+            ]
+          }
+        ],
+        "formulaParams": {
+          "sourcePointer": 62346567,
+          "sourceType": "ConfigFormulaParams",
+          "fields": {
+            "formulaParamValues": [
+              1000,
+              800,
+              0,
+              0,
+              0,
+              0,
+              10000,
+              10000,
+              1,
+              0,
+              0,
+              0,
+              108001156,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              1,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            "function_2": 2,
+            "function_1": 1
+          },
+          "issues": []
+        },
+        "knockBackParams": {
+          "sourcePointer": 62346687,
+          "sourceType": "ConfigTKnockBackParams",
+          "fields": {
+            "directionType": {
+              "enumType": "TKnockBackParams.DirectionType",
+              "rawValue": 0
+            },
+            "level": 0,
+            "angle": 0,
+            "force": 0,
+            "active": false
+          },
+          "issues": []
+        },
+        "damageMinimunValueType": {
+          "enumType": "TDamageElementParams.DamageMinimunValueType",
+          "rawValue": 0
+        },
+        "combineType": {
+          "enumType": "ECombineType",
+          "rawValue": 1
+        },
+        "damageElementalType": {
+          "enumType": "EDamageElementalType",
+          "rawValue": 2
+        },
+        "rotateType": {
+          "enumType": "TDamageElementParams.EDamageRotateType",
+          "rawValue": 2
+        },
+        "damageSourceType": {
+          "enumType": "TDamageElementParams.EDamageSourceType",
+          "rawValue": 0
+        },
+        "damageType": {
+          "enumType": "EDamageType",
+          "rawValue": 1
+        },
+        "clearType": {
+          "enumType": "EElementClearType",
+          "rawValue": 0
+        },
+        "inheritType": {
+          "enumType": "EElementInheritType",
+          "rawValue": 0
+        },
+        "elementType": {
+          "enumType": "EElementType",
+          "rawValue": 1
+        },
+        "entityRotateType": {
+          "enumType": "TDamageElementParams.EEntityRotateType",
+          "rawValue": 3
+        },
+        "executeTargetType": {
+          "enumType": "EExecuteTargetType",
+          "rawValue": 0
+        },
+        "kiBoApplyType": {
+          "enumType": "TElementParams.EKiBoApplyType",
+          "rawValue": 1
+        },
+        "hitType": {
+          "enumType": "TDamageElementParams.HitType",
+          "rawValue": 1
+        },
+        "reboundType": {
+          "enumType": "HeroReboundBehaviorData.ReboundType",
+          "rawValue": 0
+        },
+        "knockBackForce": 1,
+        "knockBackId": 1,
+        "elementConfigId": 101010091,
+        "rotateOffset": 0,
+        "magicRatio": 10000,
+        "combineNumber": -1,
+        "stateType": 0,
+        "mutuallyExclusiveId": 0,
+        "leech": -1,
+        "rebound": -1,
+        "physicalRatio": 10000,
+        "healUp": 0,
+        "magicPenetration": -1,
+        "armerPenetration": -1,
+        "elementCalFactor": 10000,
+        "function_3": 201,
+        "interruptPriority": 15,
+        "fxRandomID": 10101003,
+        "recoverSP": 1599,
+        "weakBreakDamageRate": 154,
+        "areaType": 2,
+        "maxCount": 0,
+        "burstId": 1,
+        "petRecoverSP": 6100,
+        "recoverInterval": 79,
+        "affectedEntityTypeData": "-21693202435",
+        "damageEffectHeight": 0.0,
+        "limitHeight": 1.2200000286102295,
+        "minimunHpValue": 0.0,
+        "limitFallSpeed": 0.10000000149011612,
+        "displacementRotation": 0.0,
+        "ignoreDamageEvent": false,
+        "snapshot": false,
+        "mercy": false,
+        "autoGenerateTags": false,
+        "isLasting": false,
+        "collectionDamage": false,
+        "disableFlash": false,
+        "disableBoneShake": false,
+        "useShake": false,
+        "isLimitHeight": false,
+        "useOneBreak": false,
+        "useCountermeasures": false,
+        "isModifyKnockBackConfig": false,
+        "useConfigHeight": false,
+        "exitBattleClear": false,
+        "hitIgnoreTimeScale": false
+      },
+      "issues": [
+        {
+          "field": "affectedEntityType",
+          "type": "EEntityTypeFilter",
+          "code": "getter-offset-unresolved"
+        },
+        {
+          "field": "elementNameVS",
+          "type": "VString",
+          "code": "getter-offset-unresolved"
+        },
+        {
+          "field": "describeVS",
+          "type": "VString",
+          "code": "getter-offset-unresolved"
+        },
+        {
+          "field": "elementIndexVS",
+          "type": "VString",
+          "code": "getter-offset-unresolved"
+        },
+        {
+          "field": "groupGuidVS",
+          "type": "VString",
+          "code": "getter-offset-unresolved"
+        },
+        {
+          "field": "customVector3s",
+          "type": "ConfigArray<MyVector3>",
+          "code": "array-element-type-unresolved"
+        }
+      ]
+    }
+  },
+  {
+    "source": {
+      "localId": "0",
+      "assetPathId": 470470,
+      "pointer": 1834966,
+      "typeId": 500261,
+      "declaredTypeId": 497142,
+      "type": "ConfigTDisplacementElementParams",
+      "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_101010132.asset"
+    },
+    "data": {
+      "sourcePointer": 1834966,
+      "sourceType": "ConfigTDisplacementElementParams",
+      "fields": {
+        "euler": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.0
+        },
+        "size": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.0
+        },
+        "offsetPos": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 3.0
+        },
+        "entityFilterData": "18688",
+        "affectedEntityTypeData": "-1",
+        "groupGuidVS": {
+          "vStringId": 497441,
+          "value": "f037eea090f0fd14ab3f53f15c8ee687"
+        },
+        "bindPointVS": {
+          "vStringId": 433362,
+          "value": ""
+        },
+        "elementIndexVS": {
+          "vStringId": 433362,
+          "value": ""
+        },
+        "elementNameVS": {
+          "vStringId": 500294,
+          "value": "位移元素"
+        },
+        "describeVS": {
+          "vStringId": 500266,
+          "value": "实现推,拉,以及以某个目标为中心的范围推拉"
+        },
+        "cancelWithTags": [],
+        "baseIntParams": [
+          0,
+          0
+        ],
+        "functionParams": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "KeyFrameDatas": [],
+        "baseEffectParams": [],
+        "types": [
+          0
+        ],
+        "formulaParams": {
+          "sourcePointer": 1835329,
+          "sourceType": "ConfigFormulaParams",
+          "fields": {
+            "formulaParamValues": [
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            "function_2": 0,
+            "function_1": 0
+          },
+          "issues": []
+        },
+        "displacementCurve": {
+          "sourcePointer": 1835449,
+          "sourceType": "ConfigMyCurve",
+          "fields": {
+            "Length": {
+              "_serializedValue": "65536",
+              "fractionalBits": 16
+            },
+            "keys": [
+              {
+                "time": {
+                  "_serializedValue": "0",
+                  "fractionalBits": 16
+                },
+                "value": {
+                  "_serializedValue": "-65536",
+                  "fractionalBits": 16
+                },
+                "inSlope": {
+                  "_serializedValue": "262144",
+                  "fractionalBits": 16
+                },
+                "outSlope": {
+                  "_serializedValue": "262144",
+                  "fractionalBits": 16
+                }
+              },
+              {
+                "time": {
+                  "_serializedValue": "65536",
+                  "fractionalBits": 16
+                },
+                "value": {
+                  "_serializedValue": "65536",
+                  "fractionalBits": 16
+                },
+                "inSlope": {
+                  "_serializedValue": "0",
+                  "fractionalBits": 16
+                },
+                "outSlope": {
+                  "_serializedValue": "0",
+                  "fractionalBits": 16
+                }
+              }
+            ],
+            "warpMode": {
+              "enumType": "MyCurve.WrapMode",
+              "rawValue": 2
+            }
+          },
+          "issues": []
+        },
+        "combineType": {
+          "enumType": "ECombineType",
+          "rawValue": 3
+        },
+        "displacementType": {
+          "enumType": "TDisplacementElementParams.EDisplacementType",
+          "rawValue": 0
+        },
+        "clearType": {
+          "enumType": "EElementClearType",
+          "rawValue": 0
+        },
+        "inheritType": {
+          "enumType": "EElementInheritType",
+          "rawValue": 0
+        },
+        "elementType": {
+          "enumType": "EElementType",
+          "rawValue": 17
+        },
+        "executeTargetType": {
+          "enumType": "EExecuteTargetType",
+          "rawValue": 0
+        },
+        "kiBoApplyType": {
+          "enumType": "TElementParams.EKiBoApplyType",
+          "rawValue": 1
+        },
+        "moveType": {
+          "enumType": "TDisplacementElementParams.ELineMoveType",
+          "rawValue": 0
+        },
+        "positionType": {
+          "enumType": "TDisplacementElementParams.EPositionType",
+          "rawValue": 0
+        },
+        "rayCastType": {
+          "enumType": "TDisplacementElementParams.ERayCastType",
+          "rawValue": 0
+        },
+        "targetType": {
+          "enumType": "ETargetType",
+          "rawValue": 1
+        },
+        "stateType": 1,
+        "maxCount": 0,
+        "mutuallyExclusiveId": 0,
+        "interruptPriority": 15,
+        "elementConfigId": 101010132,
+        "areaType": 2,
+        "durationTime": 200,
+        "combineNumber": -1,
+        "radius": 12.0,
+        "speed": -25.0,
+        "maxDistance": 0.0,
+        "isLasting": false,
+        "useBindPoint": false,
+        "isFollowTarget": false,
+        "autoGenerateTags": false,
+        "snapshot": false,
+        "followDirection": true,
+        "exitBattleClear": false
+      },
+      "issues": [
+        {
+          "field": "affectedEntityType",
+          "type": "EEntityTypeFilter",
+          "code": "enum-reader-mismatch"
+        },
+        {
+          "field": "entityType",
+          "type": "EEntityTypeFilter",
+          "code": "enum-reader-mismatch"
+        },
+        {
+          "field": "customVector3s",
+          "type": "ConfigArray<MyVector3>",
+          "code": "array-element-type-unresolved"
+        }
+      ]
+    }
+  }
+]

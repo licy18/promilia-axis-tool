@@ -4,7 +4,26 @@
 
 当前生产入口是 Workbench。访问站点根路径、旧 `/editor` 路径或未知旧路径都会进入 `/#/workbench`；旧 `/preset` 路径会直接打开 Workbench 内的真实预设轴库。
 
-## 当前能力
+## 国服公测 3217420 固定 Boss 试排
+
+- 原 Workbench 支持标准动作名、整段普攻拖入、多选移动、缩放、保存恢复。角色与奇波分轴，自动跟招在奇波轴显示，星结合击在两轴对齐。切人按前台窗口、星携冷却和原角色留场规则结算。
+- 23 名角色的 103 个公开动作入口已跑出战报，216 只奇波完成 648 项普通技、特技和合击回放。17,840 个装配格通过编译检查，采用无服务端冷却回写口径后，原暂缓的 320 格已通过浏览器 Worker 回放。
+- 敌人目录收录 390 条公测记录，其中 378 个敌人的 1,139 个配置包可以按等级计算初始生命、防御、韧性与可用的合击阈值。
+
+当前场景为单目标、Boss 静止且不攻击、2 米默认命中。敌人多血条按首段生命结算，弹体使用固定碰撞参考。逐敌几何、抗性和免疫、转阶段与敌方行为尚待接入。所有角色第二被动及受击反击、位移攻击暂缓。
+
+使用 Node.js 24、npm 和 Git LFS，在仓库根目录运行以下命令，再打开 [排轴工作台](http://127.0.0.1:5186/#/workbench)。
+
+~~~powershell
+git lfs pull
+npm ci
+npm run build -- --mode cn-boss-public-beta
+npm run preview -- --host 127.0.0.1 --port 5186 --strictPort
+~~~
+
+默认开发模式继续提供历史工作台与工具。客户端接入流程见 [客户端摄入说明](./CLIENT_INTAKE.md)。部分历史回放测试依赖对应的原始表、采样和本地验收记录。
+
+## 历史通用模式能力
 
 - 真实 AzPr 数据生成管线：角色、技能、敌人、属性、装备、奇波和灵子数据进入 `src/data/generated/`，Workbench 使用可追溯的 v3 生产投影。
 - 60fps 时间轴：动作起始、持续时间、命中候选和状态曲线统一以 1 帧为最小颗粒度。
@@ -26,7 +45,7 @@
 npm run test:trial-release
 ```
 
-命令只有在单元/组件测试、生产引用、生产数据、包体、applied source、生产构建和全部必需 Playwright 能力通过时才会成功。
+命令只有在单元/组件与客户端接入测试、数据库结构/引用、生产引用、生产数据、一次构建/包体审计和必需 Playwright 能力通过时才会成功。不再重建历史资格、签名或 Ledger。
 
 ## 精度边界
 
@@ -83,16 +102,17 @@ npm run runtime-capture:self-test
 
 ## 数据更新
 
-生成器默认从本机 AzPr 数据工作区读取来源文件：
-
-```text
-C:\PC2\Codex\AzPr
-```
-
-重新生成提交到仓库的访问层数据：
+新客户端直接从安装目录导出到独立快照：
 
 ```powershell
-npm run data:generate
+npm run client:probe -- --input "D:\CB3\AzurPromilia_Data" --out "work\cb3\probe"
+npm run data:generate -- --input "D:\CB3\AzurPromilia_Data" --out "work\cb3\client" --client-id "cb3-20260915"
+```
+
+二测 BWiki 兼容生成器仍从 `C:\PC2\Codex\AzPr` 读取来源，显式调用：
+
+```powershell
+npm run data:generate:legacy
 ```
 
 生成结果和来源审计位于 `src/data/generated/manifest.json` 与 `src/data/generated/validation-report.json`。不要手工维护生成文件中可由来源表重新产生的字段。

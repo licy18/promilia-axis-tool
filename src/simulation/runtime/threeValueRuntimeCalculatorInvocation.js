@@ -126,6 +126,7 @@ export function createRuntimeAppliedDeltaFromInvocation(delta, invocation) {
     hpDelta: invocation.output.hpDelta,
     toughnessDelta: invocation.output.toughnessDelta,
     energyDelta: invocation.output.energyDelta,
+    ...(invocation.input.outputField==='actorHpDelta'?{actorHpDelta:invocation.output.actorHpDelta}:{}),
     runtimeCalculatorInvocation: invocation,
     runtimeCalculatorAdapterKey: invocation.adapter.key,
     runtimeCalculatorInvocationStatus: invocation.status,
@@ -287,7 +288,9 @@ export function createThreeValueStateEffectProposal({
 } = {}) {
   const expected = THREE_VALUE_STATE_EFFECT_BY_TRACK_KEY[input?.trackKey];
   const targetId =
-    expected?.target === 'energyOwner'
+    expected?.target === 'hpTargetActor'
+      ? (input?.mechanismContext?.ownership?.hpTargetActorId??runtimeOwnership?.hpTargetActorId??null)
+      : expected?.target === 'energyOwner'
       ? (input?.mechanismContext?.ownership?.energyOwnerActorId ??
         runtimeOwnership?.energyOwnerActorId ??
         input?.action?.actorId ??
@@ -318,10 +321,11 @@ export function createThreeValueStateEffectProposal({
     trackKey: input?.trackKey ?? null,
     readMetric: expected?.readMetric ?? null,
     writeMetric: expected?.writeMetric ?? null,
-    targetKind: expected?.target === 'energyOwner' ? 'actor' : 'enemy',
+    targetKind: ['energyOwner','hpTargetActor'].includes(expected?.target) ? 'actor' : 'enemy',
     targetId,
     applyMode: expected?.applyMode ?? null,
-    delta: normalizeRuntimeCalculatorNumber(output?.delta),
+    delta: output?.numericPrecision==='exact'?output.delta:normalizeRuntimeCalculatorNumber(output?.delta),
+    ...(output?.numericPrecision==='exact'?{numericPrecision:'exact'}:{}),
     hitKey: input?.hit?.hitKey ?? null,
     frameIndex: normalizeRuntimeCalculatorNumber(input?.hit?.frameIndex),
   };
@@ -333,7 +337,8 @@ function invokeRuntimeCalculatorAdapter(adapter, input) {
       result: adapter.calculate(input),
       fallbackReason: null,
     };
-  } catch {
+  } catch (error) {
+    if (adapter.failurePolicy === 'reject') throw error;
     return {
       result: null,
       fallbackReason: 'runtime-calculator-adapter-threw',
@@ -352,7 +357,7 @@ function createRuntimeCalculatorOutput({
     typeof result === 'number'
       ? result
       : (result?.delta ?? result?.[outputField]);
-  const normalizedCandidate = normalizeRuntimeCalculatorNumber(candidateValue);
+  const normalizedCandidate = result?.numericPrecision==='exact'&&Number.isFinite(candidateValue)?candidateValue:normalizeRuntimeCalculatorNumber(candidateValue);
   const fallbackReason =
     calculation.fallbackReason ??
     (Number.isFinite(normalizedCandidate)
@@ -364,6 +369,7 @@ function createRuntimeCalculatorOutput({
   const mechanicsEvaluation = result?.mechanicsEvaluation ?? null;
   const output = {
     delta: outputDelta,
+    ...(result?.numericPrecision==='exact'?{numericPrecision:'exact'}:{}),
     hpDelta: input.generatedDelta.hpDelta,
     toughnessDelta: input.generatedDelta.toughnessDelta,
     energyDelta: input.generatedDelta.energyDelta,
@@ -377,6 +383,7 @@ function createRuntimeCalculatorOutput({
       delta.calculationStatus ?? delta.calculator?.status ?? null,
     calculatedFromLayerInputs: result?.calculatedFromLayerInputs === true,
     mechanicsEvaluation,
+    ...(result?.trace ? {calculationTrace:result.trace} : {}),
     fallbackReason,
   };
   if (outputField !== 'delta') {

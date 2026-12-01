@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import {CN_PLANNING_REFERENCE_BASELINE} from '../../domain/cnPlanningCalculation';
+import {createCurrentCnPlanning} from '../../domain/cnPlanningDraft';
 import {
   LEGACY_WORKBENCH_DRAFT_STORAGE_KEYS,
   WORKBENCH_DRAFT_STORAGE_KEY,
@@ -16,6 +18,15 @@ import {
 } from '../../domain/workbenchDraftStorage';
 
 describe('workbench draft storage project files', () => {
+  it('round-trips the shared target shield reference and keeps old projects shield-free',()=>{
+    const state=createWorkbenchScenarioDraftSnapshot({cnPlanning:createCurrentCnPlanning(),
+      projectTransport:{cnPlanningReferenceBaseline:{targetShieldValue:1000000}}});
+    const restored=parseWorkbenchProjectFile(serializeWorkbenchProjectFile(state));
+    expect(restored.projectTransport.cnPlanningReferenceBaseline.targetShieldValue).toBe(1000000);
+    delete state.projectTransport.cnPlanningReferenceBaseline.targetShieldValue;
+    const old=parseWorkbenchProjectFile(serializeWorkbenchProjectFile(state));
+    expect({...CN_PLANNING_REFERENCE_BASELINE,...old.projectTransport.cnPlanningReferenceBaseline}.targetShieldValue).toBe(0);
+  });
   it('round-trips critical policy, seed, and per-hit overrides through JSON and share code', () => {
     const state = createWorkbenchScenarioDraftSnapshot({
       combatScenario: {
@@ -829,7 +840,7 @@ describe('workbench draft storage project files', () => {
       profileVersion: 1,
     };
     expect(migrated).toMatchObject({
-      schemaVersion: 17,
+      schemaVersion: WORKBENCH_DRAFT_SCHEMA_VERSION,
       mechanicsProfileSelection: expectedSelection,
       scenarioWorkspace: {
         scenarios: [
@@ -877,7 +888,7 @@ describe('workbench draft storage project files', () => {
     const migrated = parseWorkbenchProjectFile(project);
 
     expect(migrated).toMatchObject({
-      schemaVersion: 17,
+      schemaVersion: WORKBENCH_DRAFT_SCHEMA_VERSION,
       actorConfigs: [
         { characterId: 109001, initialSp: 25 },
         { characterId: 101003, initialSp: 100 },

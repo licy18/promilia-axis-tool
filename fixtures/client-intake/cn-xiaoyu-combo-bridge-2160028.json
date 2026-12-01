@@ -1,0 +1,100 @@
+{
+  "build": "2160028",
+  "occurrence": {
+    "control": "00146-10101001.json",
+    "controlId": 10101001,
+    "trackOccurrence": 2,
+    "lineOrdinal": 0,
+    "behaviorOrdinal": 0,
+    "trackPointer": 106332579,
+    "linePointer": 106332617,
+    "startFrame": 20,
+    "endFrame": 65,
+    "eventFrame": [],
+    "objectKey": [
+      "-5783978813462854043",
+      447251
+    ],
+    "pointer": 20499896,
+    "type": "ConfigEventBridgeBehaviorData",
+    "sourceKey": "Assets/Program/Battle/Character/Config/Hero/101010/SubSkill/ast_17351305434450000.asset|-5783978813462854043",
+    "formIndices": [
+      0
+    ],
+    "trackGroupIndex": 0,
+    "trackLabel": "立即跳转-跳转至普攻2",
+    "trackMuted": false,
+    "runtimeReady": false
+  },
+  "object": {
+    "key": "Assets/Program/Battle/Character/Config/Hero/101010/SubSkill/ast_17351305434450000.asset|-5783978813462854043",
+    "references": [],
+    "source": {
+      "localId": "-5783978813462854043",
+      "assetPathId": 447251,
+      "pointer": 20499896,
+      "typeId": 545677,
+      "declaredTypeId": 497142,
+      "type": "ConfigEventBridgeBehaviorData",
+      "assetPath": "Assets/Program/Battle/Character/Config/Hero/101010/SubSkill/ast_17351305434450000.asset"
+    },
+    "data": {
+      "sourcePointer": 20499896,
+      "sourceType": "ConfigEventBridgeBehaviorData",
+      "fields": {
+        "behaviorIndexStrVS": {
+          "vStringId": 546310,
+          "value": "34d08345-5cd5-4fd0-8be0-a7b7961a798e"
+        },
+        "emojiNameVS": {
+          "vStringId": 433362,
+          "value": ""
+        },
+        "elementList": [],
+        "type": {
+          "enumType": "EventBridgeBehaviorData.EContinuousAttackType",
+          "rawValue": 1
+        },
+        "bridge": {
+          "enumType": "ESkillEventType",
+          "rawValue": 0
+        },
+        "interruptBehavior": {
+          "enumType": "EventBridgeBehaviorData.ESkillInterruptBehavior",
+          "rawValue": 0
+        },
+        "targetExecutionEnvironment": {
+          "enumType": "TrackTargetExecutionEnvironment",
+          "rawValue": 3
+        },
+        "timelineGroupIndex": 0,
+        "independentSkillGroup": 0,
+        "runFactor": 0,
+        "frameIndex": 0,
+        "skillIndex": 0,
+        "behaviorGroupId": 0,
+        "behaviorIndex": 1990492604,
+        "startFrame": 20,
+        "frameCount": 45,
+        "skillId": 10101002,
+        "isMainControlBehavior": false,
+        "isFormationControlBehavior": false,
+        "independentUse": false,
+        "allowAttack": false,
+        "baseOnInput": false,
+        "allowCountermeasuresSkill": true,
+        "allowJointStrikeSkill": false,
+        "allowHomeSkill": false,
+        "allowDodge": false,
+        "allowJump": false,
+        "allowMove": false,
+        "allowSkill3": false,
+        "allowSkill2": false,
+        "allowSkill1": false,
+        "inputToIndex": false,
+        "runOnRemote": false
+      },
+      "issues": []
+    }
+  }
+}

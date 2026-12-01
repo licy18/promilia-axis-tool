@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import { classifyActionInputSemantics } from '../../src/domain/actionInputSemantics.js';
 import { getMachineAxisEnemySettlementContract } from '../../src/machine-axis/machineAxisEnemySettlementContract.js';
 import {
   HEADLESS_ASSUMPTION_HASH_ALGORITHM,
@@ -8174,20 +8175,7 @@ function createContextInputScheduling({ window, sourceExecutionTiming }) {
 }
 
 function classifyInputSemantics(window) {
-  if (Number(window?.bridgeType) === 3) return 'immediate-interrupt';
-  if (
-    Number(window?.bridgeType) === 0 &&
-    Number(window?.continuousAttackType) === 0
-  ) {
-    return 'buffered-until-frame';
-  }
-  if (
-    Number(window?.bridgeType) === 0 &&
-    Number(window?.continuousAttackType) === 1
-  ) {
-    return 'immediate-continuous';
-  }
-  return 'unresolved';
+  return classifyActionInputSemantics(window);
 }
 
 function classifyWindowAgainstOccupancy({ window, occupancyEndFrame }) {

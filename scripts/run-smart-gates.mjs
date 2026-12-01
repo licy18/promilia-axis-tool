@@ -340,7 +340,8 @@ function isMainModule() {
 
 if (isMainModule()) {
   try {
-    const result = await runSmartGates();
+    const { runVerification } = await import('./verify-project.mjs');
+    const result = await runVerification();
     process.exitCode = result.exitCode;
   } catch (error) {
     process.stderr.write(

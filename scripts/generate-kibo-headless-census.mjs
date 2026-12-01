@@ -172,11 +172,13 @@ const ENTITY_ELEMENTAL_TYPE_NAME_BY_MASK = Object.freeze({
 export async function createKiboHeadlessCensus({
   repoRoot = DEFAULT_REPO_ROOT,
   azprRoot = DEFAULT_AZPR_ROOT,
+  assetsRoot = path.join(azprRoot, 'Assets'),
   extractorBattleRoot = DEFAULT_EXTRACTOR_ROOT,
 } = {}) {
   const sources = createSourcePaths({
     repoRoot,
     azprRoot,
+    assetsRoot,
     extractorBattleRoot,
   });
   const [
@@ -388,10 +390,9 @@ function createPortableReportSources(sources) {
   };
 }
 
-function createSourcePaths({ repoRoot, azprRoot, extractorBattleRoot }) {
+function createSourcePaths({ repoRoot, azprRoot, assetsRoot, extractorBattleRoot }) {
   const tableRoot = path.join(
-    azprRoot,
-    'Assets',
+    assetsRoot,
     'ResourcesAssets',
     'Config',
     'NewTable'
@@ -416,8 +417,7 @@ function createSourcePaths({ repoRoot, azprRoot, extractorBattleRoot }) {
     skillLogicTable: path.join(tableRoot, 'skillsub_logic.json'),
     elementFormulaTable: path.join(tableRoot, 'element_formula.json'),
     skillLevelLanguage: path.join(
-      azprRoot,
-      'Assets',
+      assetsRoot,
       'ResourcesLang',
       'chs',
       'Table',

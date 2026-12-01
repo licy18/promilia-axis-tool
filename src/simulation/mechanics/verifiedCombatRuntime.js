@@ -2,6 +2,10 @@ import {
   getInstalledVerifiedCombatMechanicsPackage,
   resolveVerifiedCombatActionMechanics,
 } from '../../data/verifiedCombatMechanicsPackage';
+// Explicit CN numeric stages; callers must supply CN source contracts. These
+// do not reinterpret the installed legacy package or bypass HP settlement.
+export { calculateCnDamage, calculateCnWeakness, calculateCnSp, distributeCnSp,
+  cnCommonMarkBase } from './cnCombatCalculations';
 import { ACTION_TYPES } from '../../domain/projectSchema';
 import { resolveControlledActorAt } from '../runtime/controlledActorTimeline';
 import { resolveActiveEffectsAt } from '../runtime/effectRuntimeTimeline';
@@ -47,6 +51,7 @@ import {
 } from '../../domain/verifiedJointAttackRuntimePair';
 import { evaluateVerifiedJointAttackRuntimeEligibility } from '../../domain/verifiedJointAttackRuntimeContract';
 import { advanceEnemyClockTime } from './cinematicTimeScaleRuntime';
+import {IS_CN_BOSS_RELEASE} from '../../domain/buildProfile';
 
 export { VERIFIED_ENEMY_DAMAGE_PACKET_SETTLEMENT_ORDER };
 
@@ -134,7 +139,7 @@ const WEAKNESS_SKILL_ATTRIBUTE_KEY_BY_ACTION_KIND = Object.freeze({
 
 export function isVerifiedCombatMechanicsScenario(scenario) {
   return (
-    scenario?.mechanicsProfile?.profileId ===
+    !IS_CN_BOSS_RELEASE&&scenario?.mechanicsProfile?.profileId ===
     VERIFIED_COMBAT_MECHANICS_PROFILE_ID
   );
 }
@@ -152,8 +157,8 @@ export function createVerifiedCombatRuntime({
   criticalRandomSource = null,
   runtimeMode = 'full',
 } = {}) {
-  const enabled = isVerifiedCombatMechanicsScenario(scenario);
-  const mechanicsPackage = getInstalledVerifiedCombatMechanicsPackage();
+  const enabled = !IS_CN_BOSS_RELEASE&&isVerifiedCombatMechanicsScenario(scenario);
+  const mechanicsPackage = IS_CN_BOSS_RELEASE?null:getInstalledVerifiedCombatMechanicsPackage();
   if (!enabled || !mechanicsPackage) {
     return createUnavailableRuntime({
       enabled,

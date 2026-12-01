@@ -1,0 +1,257 @@
+{
+  "sourceSnapshotId": "cn-pc-2451868-planning",
+  "ownerKey": "hero:103002",
+  "skillId": 10300213,
+  "instruction": {
+    "ordinal": 16,
+    "sourceKey": "Assets/Program/Battle/Character/Config/Hero/103002/SubSkill/ast_17387497992030000.asset|7255424769294208755",
+    "behaviorType": "ConfigTrackGroupSelectBehaviorData",
+    "startFrame": 0,
+    "endFrame": 1,
+    "eventFrames": [],
+    "trackOccurrence": 13,
+    "lineOrdinal": 0,
+    "behaviorOrdinal": 0,
+    "opcode": "native-behavior",
+    "fields": {
+      "behaviorIndexStrVS": {
+        "vStringId": 499153,
+        "value": "81dc665c-69b7-417f-b30b-c493d2bd24a3"
+      },
+      "functionParam": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        6,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "functionKeys": [
+        {
+          "vStringId": 499096,
+          "value": "A"
+        },
+        {
+          "vStringId": 499097,
+          "value": "B"
+        },
+        {
+          "vStringId": 499098,
+          "value": "C"
+        },
+        {
+          "vStringId": 499099,
+          "value": "D"
+        },
+        {
+          "vStringId": 499100,
+          "value": "E"
+        },
+        {
+          "vStringId": 499101,
+          "value": "F"
+        },
+        {
+          "vStringId": 499102,
+          "value": "G"
+        },
+        {
+          "vStringId": 499103,
+          "value": "H"
+        },
+        {
+          "vStringId": 499104,
+          "value": "I"
+        },
+        {
+          "vStringId": 499105,
+          "value": "J"
+        },
+        {
+          "vStringId": 499106,
+          "value": "K"
+        },
+        {
+          "vStringId": 499107,
+          "value": "L"
+        },
+        {
+          "vStringId": 499108,
+          "value": "M"
+        },
+        {
+          "vStringId": 499109,
+          "value": "N"
+        },
+        {
+          "vStringId": 499110,
+          "value": "O"
+        },
+        {
+          "vStringId": 499111,
+          "value": "P"
+        },
+        {
+          "vStringId": 499112,
+          "value": "Q"
+        },
+        {
+          "vStringId": 499113,
+          "value": "R"
+        },
+        {
+          "vStringId": 499114,
+          "value": "S"
+        },
+        {
+          "vStringId": 499115,
+          "value": "T"
+        },
+        {
+          "vStringId": 499116,
+          "value": "U"
+        },
+        {
+          "vStringId": 499117,
+          "value": "V"
+        },
+        {
+          "vStringId": 499118,
+          "value": "W"
+        },
+        {
+          "vStringId": 499119,
+          "value": "X"
+        },
+        {
+          "vStringId": 499120,
+          "value": "Y"
+        },
+        {
+          "vStringId": 499121,
+          "value": "Z"
+        }
+      ],
+      "elementList": [],
+      "targetExecutionEnvironment": {
+        "enumType": "TrackTargetExecutionEnvironment",
+        "rawValue": 3
+      },
+      "frameCount": 1,
+      "independentSkillGroup": 0,
+      "startFrame": 0,
+      "timelineGroupIndex": 0,
+      "behaviorGroupId": 0,
+      "defaultSelectGroup": 65536,
+      "behaviorIndex": 439945314,
+      "isMainControlBehavior": false,
+      "isFormationControlBehavior": false,
+      "independentUse": false,
+      "runOnRemote": true,
+      "conditions": [
+        {
+          "x": 107214,
+          "y": 0,
+          "z": 0
+        }
+      ]
+    },
+    "unresolvedFields": []
+  },
+  "formulas": [
+    {
+      "id": 107214,
+      "formula": [
+        {
+          "elementType": 1,
+          "targetType": 3,
+          "typeInt": -19,
+          "prefix": 1,
+          "customMyFloat": {
+            "_serializedValue": 0
+          },
+          "customInt": 0,
+          "isFilter": 0
+        },
+        {
+          "elementType": 3,
+          "targetType": 1,
+          "typeInt": 11,
+          "prefix": 1,
+          "customMyFloat": {
+            "_serializedValue": 0
+          },
+          "customInt": 0,
+          "isFilter": 0
+        },
+        {
+          "elementType": 2,
+          "targetType": 0,
+          "typeInt": 3,
+          "prefix": 0,
+          "customMyFloat": {
+            "_serializedValue": 0
+          },
+          "customInt": 0,
+          "isFilter": 0
+        },
+        {
+          "elementType": 4,
+          "targetType": 0,
+          "typeInt": 0,
+          "prefix": 0,
+          "customMyFloat": {
+            "_serializedValue": 65536
+          },
+          "customInt": 0,
+          "isFilter": 0
+        },
+        {
+          "elementType": 4,
+          "targetType": 0,
+          "typeInt": 0,
+          "prefix": 0,
+          "customMyFloat": {
+            "_serializedValue": 0
+          },
+          "customInt": 0,
+          "isFilter": 0
+        },
+        {
+          "elementType": 0,
+          "targetType": 0,
+          "typeInt": 0,
+          "prefix": 0,
+          "customMyFloat": {
+            "_serializedValue": 0
+          },
+          "customInt": 0,
+          "isFilter": 0
+        }
+      ],
+      "usedEntityProperty": [],
+      "build": "2160028"
+    }
+  ],
+  "evidence": "work/cn-all-characters/source-complete-fields/hero-103002/action-programs.json"
+}

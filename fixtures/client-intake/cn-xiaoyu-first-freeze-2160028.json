@@ -1,0 +1,250 @@
+{
+  "build": "2160028",
+  "object": {
+    "key": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_101010001.asset|0",
+    "references": [],
+    "source": {
+      "localId": "0",
+      "assetPathId": 470340,
+      "pointer": 5320143,
+      "typeId": 518883,
+      "declaredTypeId": 497142,
+      "type": "ConfigTFreezeFrameElementParams",
+      "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_101010001.asset"
+    },
+    "data": {
+      "sourcePointer": 5320143,
+      "sourceType": "ConfigTFreezeFrameElementParams",
+      "fields": {
+        "affectedEntityTypeData": "-1",
+        "describeVS": {
+          "vStringId": 518935,
+          "value": "2帧冻结"
+        },
+        "elementNameVS": {
+          "vStringId": 518936,
+          "value": "通用冻结|2F"
+        },
+        "elementIndexVS": {
+          "vStringId": 433362,
+          "value": ""
+        },
+        "groupGuidVS": {
+          "vStringId": 497441,
+          "value": "f037eea090f0fd14ab3f53f15c8ee687"
+        },
+        "baseEffectParams": [],
+        "functionParams": [
+          10,
+          0,
+          0,
+          0,
+          0,
+          0,
+          10000,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "baseIntParams": [
+          1,
+          3,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "types": [
+          0
+        ],
+        "cancelWithTags": [],
+        "formulaParams": {
+          "sourcePointer": 5320448,
+          "sourceType": "ConfigFormulaParams",
+          "fields": {
+            "formulaParamValues": [
+              10,
+              0,
+              0,
+              0,
+              0,
+              0,
+              10000,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            "function_2": 3,
+            "function_1": 1
+          },
+          "issues": []
+        },
+        "timeScaleCurve": {
+          "sourcePointer": 5320568,
+          "sourceType": "ConfigMyCurve",
+          "fields": {
+            "Length": {
+              "_serializedValue": "65536",
+              "fractionalBits": 16
+            },
+            "keys": [
+              {
+                "time": {
+                  "_serializedValue": "0",
+                  "fractionalBits": 16
+                },
+                "value": {
+                  "_serializedValue": "6553",
+                  "fractionalBits": 16
+                },
+                "inSlope": {
+                  "_serializedValue": "0",
+                  "fractionalBits": 16
+                },
+                "outSlope": {
+                  "_serializedValue": "0",
+                  "fractionalBits": 16
+                }
+              },
+              {
+                "time": {
+                  "_serializedValue": "44157",
+                  "fractionalBits": 16
+                },
+                "value": {
+                  "_serializedValue": "22898",
+                  "fractionalBits": 16
+                },
+                "inSlope": {
+                  "_serializedValue": "75238",
+                  "fractionalBits": 16
+                },
+                "outSlope": {
+                  "_serializedValue": "75238",
+                  "fractionalBits": 16
+                }
+              },
+              {
+                "time": {
+                  "_serializedValue": "65536",
+                  "fractionalBits": 16
+                },
+                "value": {
+                  "_serializedValue": "65536",
+                  "fractionalBits": 16
+                },
+                "inSlope": {
+                  "_serializedValue": "131250",
+                  "fractionalBits": 16
+                },
+                "outSlope": {
+                  "_serializedValue": "131250",
+                  "fractionalBits": 16
+                }
+              }
+            ],
+            "warpMode": {
+              "enumType": "MyCurve.WrapMode",
+              "rawValue": 2
+            }
+          },
+          "issues": []
+        },
+        "combineType": {
+          "enumType": "ECombineType",
+          "rawValue": 1
+        },
+        "clearType": {
+          "enumType": "EElementClearType",
+          "rawValue": 0
+        },
+        "inheritType": {
+          "enumType": "EElementInheritType",
+          "rawValue": 0
+        },
+        "elementType": {
+          "enumType": "EElementType",
+          "rawValue": 10
+        },
+        "executeTargetType": {
+          "enumType": "EExecuteTargetType",
+          "rawValue": 0
+        },
+        "kiBoApplyType": {
+          "enumType": "TElementParams.EKiBoApplyType",
+          "rawValue": 1
+        },
+        "stateType": 0,
+        "maxCount": 0,
+        "areaType": 2,
+        "freezeFrameCount": 2,
+        "interpolateFrameCount": 0,
+        "combineNumber": -1,
+        "mutuallyExclusiveId": 0,
+        "elementConfigId": 101010001,
+        "freezeBullet": false,
+        "freezeEffect": true,
+        "freezeSourceffect": true,
+        "freezeTarget": true,
+        "freeHitRotateType": false,
+        "freezeSourceIgnoreGlobalScale": true,
+        "freezeSource": true,
+        "exitBattleClear": false,
+        "autoGenerateTags": true,
+        "snapshot": false,
+        "isLasting": false,
+        "freezeHitEffect": true,
+        "freezeTargetIgnoreGlobalScale": false
+      },
+      "issues": [
+        {
+          "field": "affectedEntityType",
+          "type": "EEntityTypeFilter",
+          "code": "enum-reader-mismatch"
+        },
+        {
+          "field": "customVector3s",
+          "type": "ConfigArray<MyVector3>",
+          "code": "array-element-type-unresolved"
+        }
+      ]
+    }
+  },
+  "runtimeReady": false
+}

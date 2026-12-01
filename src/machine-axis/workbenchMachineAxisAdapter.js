@@ -365,6 +365,16 @@ function createMachineActionFromProject({
     hitOverrides: createMachineHitOverrides(action.hitOverrides),
     note: textOrNull(action.note),
   };
+  if (
+    action.type === ACTION_TYPES.ENEMY_EVENT &&
+    action.eventType === 'successful-parry'
+  ) {
+    return {
+      ...base,
+      owner: { kind: 'system', slotId: null },
+      intent: { kind: 'scenario-event', eventType: action.eventType },
+    };
+  }
   if (action.type === ACTION_TYPES.WAIT) {
     return {
       ...base,

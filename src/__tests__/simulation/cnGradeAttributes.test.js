@@ -1,0 +1,33 @@
+import {it,expect} from 'vitest';
+import catalog from '../../data/cnXiaoyuCultivation.json';
+import {compileCnGradeAttributes,bindCnGradeDamagePacket} from '../../simulation/mechanics/cnGradeAttributes';
+import {compileCnCultivationAttributes} from '../../simulation/mechanics/cnCultivationAttributes';
+const actor=grade=>({id:'a',characterId:101010,level:50,cultivation:{grade,rank:5,breakLevel:0,runeIds:[]}});
+it('preserves previously unlocked grade bonuses at grades four and five',()=>{
+  expect(compileCnGradeAttributes({actor:actor(2),catalog}).attributes).toEqual({});
+  const third=compileCnGradeAttributes({actor:actor(3),catalog});
+  expect(third.attributes).toEqual({229:50,21:300,53:800});
+  expect(compileCnGradeAttributes({actor:actor(4),catalog}).attributes).toEqual(third.attributes);
+  const fifth=compileCnGradeAttributes({actor:actor(5),catalog});
+  expect(fifth.attributes).toEqual({229:100,21:300,53:800,231:500,59:800});
+  expect(fifth.sources.filter(s=>s.table==='hero_grade').map(s=>s.grade)).toEqual([0,1,2,3,4,5]);
+  const base=compileCnCultivationAttributes({actor:actor(2),catalog}),high=compileCnCultivationAttributes({actor:actor(5),catalog});
+  expect(high.attributes.find(a=>a.id===229).effectiveValue-base.attributes.find(a=>a.id===229).effectiveValue).toBe(100);
+  expect(high.journal.filter(j=>j.moduleType===10).some(j=>j.attributeId===229)).toBe(true);
+  expect(compileCnGradeAttributes({actor:actor(6),catalog}).initialElementIds).toEqual([101010222,101010226]);
+  expect(()=>compileCnGradeAttributes({actor:actor(7),catalog})).toThrow('supported source binding');
+});
+it('routes wind, light and true damage separately, and retains raw mastery critical units',()=>{
+  const a={...actor(5),cnGradeAttributes:compileCnGradeAttributes({actor:actor(5),catalog})};
+  const make=elementType=>({damage:{mode:'overlimit',elementType,mastery:20,masteryCriticalChance:0}});
+  const wind=bindCnGradeDamagePacket(make(2),a),light=bindCnGradeDamagePacket(make(8),a);
+  expect(wind.damage).toMatchObject({mastery:120,masteryCriticalChanceRaw:500,elementPropertyId:53,elementUp:0.079986572265625,damageUp:0.029998779296875});
+  expect(light.damage.elementPropertyId).toBe(59);expect(light.damage.elementUp).toBe(wind.damage.elementUp);
+  expect(wind.damage.masteryCriticalChance).toBeUndefined();
+  const real={damage:{mode:'real',attack:1000}};expect(bindCnGradeDamagePacket(real,a)).toBe(real);
+  expect(()=>bindCnGradeDamagePacket({damage:{mode:'normal'}},a)).toThrow('elemental type');
+  expect(()=>bindCnGradeDamagePacket(wind,a)).toThrow('twice');
+  a.cnCultivationAttributes=compileCnCultivationAttributes({actor:actor(5),catalog});
+  const cultivated=make(2);cultivated.damage.mastery=366;
+  expect(bindCnGradeDamagePacket(cultivated,a).damage.mastery).toBe(366);
+});

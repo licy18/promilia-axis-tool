@@ -1,0 +1,116 @@
+{
+  "playerSwitch": {
+    "id": "cn-player-switch-3217420",
+    "sourceSnapshotId": "cn-pc-3217420-planning",
+    "dataBuild": "3217420",
+    "mechanicsBuild": "3217420",
+    "rulesetId": "cn-pc-1.0.0.30",
+    "defaultPackageBuild": "3217420",
+    "defaults": {
+      "maximumSwitchEnergy": 3,
+      "defaultSwitchEnergy": 0,
+      "switchEnergyRecoverSeconds": 8,
+      "switchStateCooldownMs": 400,
+      "formationDeadlineSeconds": 1
+    },
+    "heroBehaviorById": {
+      "101003": 199001, "101007": 199001, "101008": 199001, "101010": 199001, "101014": 199001,
+      "102001": 199001, "103002": 199001, "107001": 199001, "107002": 199001, "107003": 199001,
+      "108001": 199001, "108002": 199001, "108003": 199001, "108005": 199001, "109001": 199001,
+      "109002": 199001, "111001": 199001, "112001": 199001, "112002": 199001, "199001": 199001,
+      "199002": 199001, "199003": 199001, "199008": 199001
+    },
+    "graphPolicy": "first-node-prime-reachable-current-world-no-ai-override",
+    "defaultBehaviorId": 199001,
+    "activeGraph": "Config/Battle/BehaviorTree/ast_behavior_hero_main.asset",
+    "switchEnergyDelta": 0,
+    "exit": {
+      "policy": "source-hero-main-no-leave-skill-reference",
+      "sourceSlot": 201,
+      "waitActiveNode": "26",
+      "delayNode": "29",
+      "stopNode": "30",
+      "leaveNode": "33",
+      "graphDelaySeconds": 0.45,
+      "activeSkillTimeoutSeconds": 6,
+      "swapStateType": 28,
+      "fullCyclePoint": 0,
+      "startPoint": 1,
+      "endPoint": 2
+    },
+    "codeEvidence": [
+      "work/cn-open-beta-3217420/managed-code/PlayerUnitAdapter-3217420.cs",
+      "work/cn-open-beta-3217420/managed-code/HeroSwitchComponent-3217420.cs",
+      "work/cn-open-beta-3217420/managed-code/PlayerSwitchSystem-3217420.cs",
+      "work/cn-open-beta-3217420/managed-code/WaitActiveSkillEnd-3217420.cs",
+      "work/cn-open-beta-3217420/managed-code/SpecialStateBehaviorData-3217420.cs"
+    ],
+    "dataEvidence": [
+      "work/cn-open-beta-3217420/switch-native-objects.json",
+      "work/cn-open-beta-3217420/switch-comparison.json"
+    ]
+  },
+  "mainSkillLifecycle": {
+    "id": "cn-main-skill-player-stop-3217420",
+    "scope": "固定地面主技能帧钟参考",
+    "nativeMethods": {
+      "setupFrameCount": "SubSkillPlayer.SetupFrameCount",
+      "processFixedUpdateFrame": "SubSkillPlayer.ProcessFixedUpdateFrame",
+      "handleFrameUpdateFailure": "SubSkillPlayer.HandleFrameUpdateFailure"
+    },
+    "stopRequest": {"transmitType": 21, "stopNormalAttack": true, "nextSkillId": 0, "nextSkillIndex": 0},
+    "playerStop": {"skillState": 0, "frameIndex": 0, "running": false},
+    "evidence": "work/cn-open-beta-3217420/managed-code/SubSkillPlayer-3217420.cs"
+  },
+  "independentSkillLifecycle": {
+    "id": "cn-independent-stop-dispatch-3217420",
+    "mechanicsBuild": "3217420",
+    "rulesetId": "cn-pc-1.0.0.30",
+    "reviewedClientPackageBuild": "3217420",
+    "scope": "独立技能停止与移除资格的固定场景参考",
+    "evidence": "work/cn-open-beta-3217420/managed-code/IndependentEntity-3217420.cs",
+    "stopRequest": {"transmitType": 21, "stopNormalAttack": true, "nextSkillId": 0, "nextSkillIndex": 0, "frameThreshold": "source-frame-count-minus-one"},
+    "playerStop": {"skillState": 0, "frameIndex": 0, "running": false},
+    "entityRemoval": {
+      "eligibilityPhase": "independent-on-update-after-base",
+      "condition": "skill-state-zero",
+      "request": "remove-entity-with-id",
+      "removalMode": "main-control-notifies-summon-service",
+      "worldDrainVerified": false
+    }
+  },
+  "fixedBossRay": {
+    "bulletId": 101010003,
+    "branchIndex": 2,
+    "conditionIndex": 1,
+    "conditionType": 18,
+    "campType": 4,
+    "collisionLayer": 0,
+    "collisionEntityType": 1,
+    "distance": 1.5,
+    "policy": "fixed-boss-empty-obstacle-reference",
+    "geometryObserved": false
+  },
+  "skillCooldown": {
+    "policy": "source-local-skill-cooldown-reference",
+    "sourceSnapshotId": "cn-pc-3217420-planning",
+    "serverWriteback": false,
+    "staticEquipmentAttributeIds": [115, 118],
+    "staticEquipmentAffectsPeriod": false,
+    "evidence": [
+      "work/cn-open-beta-3217420/cooldown-properties-115-118/CoolDown-3217420.cs",
+      "work/cn-open-beta-3217420/cooldown-properties-115-118/local-cooldown-dataflow.json"
+    ]
+  },
+  "inputControl": {
+    "id": "cn-player-input-ignore-3217420",
+    "nativeMethods": {
+      "inputIgnoreStart": "InputIgnoreBehavior.Start",
+      "inputIgnoreUpdate": "InputIgnoreBehavior.Update",
+      "inputIgnoreEnd": "InputIgnoreBehavior.End",
+      "setIgnore": "InputIgnoreBehavior.SetIgnore"
+    },
+    "evidence": "work/cn-open-beta-3217420/managed-code/InputIgnoreBehavior-3217420.cs",
+    "cameraScope": "公测 enableWhenTimeline 只在技能镜头生效时添加屏蔽，镜头进入时点为参考值"
+  }
+}

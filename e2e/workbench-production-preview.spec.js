@@ -3015,7 +3015,7 @@ test('[m6-verified-combat-workflow] drives eight curves from verified Pangpang a
   };
   await page.getByTestId('workbench-save-draft').click();
   await page.evaluate(pangAction => {
-    const storageKey = 'promilia-axis-tool:workbench-draft:v17';
+    const storageKey = 'promilia-axis-tool:workbench-draft:v19';
     const draft = JSON.parse(window.localStorage.getItem(storageKey));
     const initialRuntimeState = {
       controlledActor: {

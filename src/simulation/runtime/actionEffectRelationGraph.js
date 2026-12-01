@@ -63,6 +63,15 @@ export function createActionEffectRelationGraph({
       ),
     }))
   );
+  // Post-settlement CN reactions are produced by the runtime, not authored
+  // action.effectCommands. Retain their causal action/hit provenance too.
+  const authoredCommandIds=new Set(commandEntries.map(entry=>entry.commandId));
+  for(const command of runtimeCommandById.values()) {
+    if(command.sourceIdentity?.sourceStatus!=='cn-runtime-generated'||!command.sourceIdentity?.causedByHitKey||
+        authoredCommandIds.has(command.commandId)) continue;
+    const action=actionById.get(command.sourceActionId);
+    if(action) commandEntries.push({action,command,commandId:command.commandId,commandIndex:commandEntries.length});
+  }
   const effectNodes = new Map();
 
   for (const entry of commandEntries) {

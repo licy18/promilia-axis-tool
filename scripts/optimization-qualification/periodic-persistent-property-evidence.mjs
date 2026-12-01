@@ -95,7 +95,8 @@ export async function readPeriodicPersistentPropertyRuntimeEvidenceSource({ sour
   validatePeriodicPersistentPropertyRuntimeEvidence(value, observations);
   return {
     path: normalizeSourcePath(sourcePath, projectRoot), bytes: sourceBytes.byteLength, sha256: hashBytes(sourceBytes),
-    value: { ...value, verifiedBinary: observations.binaryIdentity, verifiedIl2CppDump: observations.dumpIdentity }, observations,
+    value: { ...value, verifiedBinary: observations.binaryIdentity, verifiedIl2CppDump: observations.dumpIdentity,
+      verifiedElementFormula: observations.formulaIdentity }, observations,
   };
 }
 
@@ -104,7 +105,12 @@ export function validatePeriodicPersistentPropertyRuntimeEvidence(value, observa
   assertIdentity(value.reviewedBinary, observations?.binaryIdentity, 'binary-drift');
   assertIdentity(value.reviewedIl2CppDump, observations?.dumpIdentity, 'dump-drift');
   assertIdentity(value.reviewedBattleElements, observations?.battleIdentity, 'battle-elements-drift');
-  assertIdentity(value.reviewedElementFormula, observations?.formulaIdentity, 'element-formula-drift');
+  // An archived byte-identical table can move while the current Assets alias
+  // changes. Keep the original content identity and record the actual path.
+  const reviewedFormula = value.reviewedElementFormula;
+  const observedFormula = observations?.formulaIdentity;
+  if (!observedFormula?.path || Number(reviewedFormula?.bytes) !== Number(observedFormula.bytes) ||
+      reviewedFormula?.sha256 !== observedFormula.sha256) fail('element-formula-drift');
   for (const required of REQUIRED_METHODS) {
     const row = value.dumpBindings?.methods?.find(candidate => candidate.identity === required.identity);
     if (row?.rva !== required.rva || row?.declaration !== required.declaration || !dumpBindsMethod(observations?.dumpText, required.rva, required.declaration)) fail('method-binding-drift', required.identity);

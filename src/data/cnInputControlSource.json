@@ -1,0 +1,13 @@
+{
+  "id":"cn-player-input-ignore-v1",
+  "rulesetId":"cn-pc-0.3.0.6",
+  "mechanicsBuild":"2160028",
+  "dataBuild":"2302423",
+  "inputEventToPlayerInputType":{"1":3,"2":5,"3":5,"4":6,"7":4,"8":7,"9":6,"10":9,"15":12,"16":13,"17":14,"18":15,"19":14,"20":16},
+  "ignoreFields":{"1":"ignoreMove","2":"ignoreJump","3":"ignoreAttack","4":"ignoreEvade","5":"ignoreSkill","6":"ignoreUltimateSkill","7":"ignorePetSkill","8":"ignorePetCatch","9":"ignoreJointStrikeSkill","10":"ignoreLookAt","11":"ignoreSwitchHero"},
+  "inputNames":{"1":"移动","2":"跳跃","3":"普攻","4":"闪避","5":"重击／战技","6":"星决","7":"奇波技能","8":"奇波捕捉","9":"联携","10":"锁定","11":"切人"},
+  "nativeMethods":{"inputIgnoreStart":"0x16d3090","inputIgnoreUpdate":"0x16d3150","inputIgnoreEnd":"0x16d26c0","setIgnore":"0x16d2890","skillCastCheck":"0x1858800","inputTypeSwitchTable":"0x1858c9c","canPlayerSkillInput":"0x184c530","skillTimelineStart":"0x16f2770","skillTimelineEnd":"0x16f2040"},
+  "activation":"not IsInKiBoBattle and (enableWhenTimeline or IsCurrentCamera(SkillTimeline=7))",
+  "evidence":"work/visual-continuation/input-control-source-20261017.json",
+  "cameraScope":"source timeline immediate-acquisition or disabled reference; asynchronous camera acquisition not observed"
+}

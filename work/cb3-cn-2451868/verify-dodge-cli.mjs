@@ -1,0 +1,20 @@
+import {readFile} from 'node:fs/promises';
+import assert from 'node:assert/strict';
+const read=async name=>JSON.parse(await readFile(new URL(name,import.meta.url),'utf8'));
+const [input,report]=await Promise.all([read('./dodge-cli-generated-input.json'),read('./dodge-cli-generated-result.json')]);
+assert.equal(input.project.actors[0].initialEnergy,0);
+assert.equal(report.identity.dataBuild,'2451868');
+assert.equal(report.identity.packageBuilds.default_package,'2302423');
+assert.deepEqual(report.actions.map(a=>a.skillId),[10101014,10101015]);
+assert.equal(report.wholeCharacterAccepted,false);
+const damage=report.deltas.filter(d=>d.trackKey==='enemyHpDamage');
+const energy=report.deltas.filter(d=>d.trackKey==='selfEnergyChange');
+assert.deepEqual(damage.map(d=>[d.timeMs,d.delta]),[[260,273],[340,273],[420,273]]);
+assert.deepEqual(energy.map(d=>[d.timeMs,d.delta]),[[260,0.239898681640625],[340,0],[420,0]]);
+const leaf=input.cnCombatContract.targetInjections.objects.find(o=>o.data.fields?.elementConfigId===101010043);
+assert.equal(leaf.data.fields.recoverSP,2399);
+assert.equal(leaf.data.fields.recoverInterval,9999);
+assert.deepEqual(report.totals,{enemyHpDamage:819,enemyToughnessDamage:27,selfEnergyChange:0.239898681640625});
+assert.deepEqual(report.groundDodge.casts[0].poolsAfter.map(p=>p.count),[2,2]);
+console.log(JSON.stringify({verified:true,totals:report.totals,nativeRecoverSP:2399,nativeIntervalMs:9999,
+  sourceSnapshotId:report.identity.sourceSnapshotId,wholeCharacterAccepted:false}));
