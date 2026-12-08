@@ -1,0 +1,131 @@
+<template>
+  <section v-if="detail" class="review-detail" aria-label="复盘详情" data-testid="cn-timeline-review-detail">
+    <header>
+      <strong>{{ detail.title ?? (detail.kind === 'hit' ? '命中结算' : '状态变化') }} · {{ formatTime(detail.timeMs) }}</strong>
+      <button type="button" aria-label="关闭复盘详情" @click="emit('close')">关闭</button>
+    </header>
+    <label v-if="entries.length > 1" class="event-selector">
+      {{ eventSelectorName }}
+      <select v-model.number="index" :aria-label="eventSelectorName" data-testid="cn-timeline-review-event">
+        <option v-for="(entry, i) in entries" :key="entry.id" :value="i">
+          {{ i + 1 }} · {{ entry.title ?? entry.sourceName ?? entry.changes?.[0]?.label }}<template v-if="eventSelectorName === '附近回执'"> · {{ formatTime(entry.timeMs) }}</template>
+        </option>
+      </select>
+    </label>
+    <CnRecoveredEventDetail v-if="detail.capturedEvent" :key="detail.id" :event="detail.capturedEvent" :participants="detail.participants" />
+    <dl v-if="!detail.capturedEvent || sourceAction">
+      <template v-if="detail.sourceName"><dt>施放者</dt><dd>{{ detail.sourceName }}</dd></template>
+      <template v-if="detail.targetName"><dt>目标</dt><dd>{{ detail.targetName }}</dd></template>
+      <template v-if="sourceAction || detail.sourceSkillId">
+        <dt>来源</dt>
+        <dd>
+          {{ sourceAction?.name ?? '技能' }}<small v-if="detail.sourceSkillId"> · {{ detail.sourceSkillId }}</small>
+          <button v-if="sourceAction" type="button" data-testid="cn-timeline-review-locate"
+            @click="emit('locate', sourceAction.id)">定位动作</button>
+        </dd>
+      </template>
+      <template v-if="detail.endMs != null">
+        <dt>{{ detail.activeAtScenarioEnd ? '已观察到' : '结束' }}</dt>
+        <dd>{{ formatTime(detail.endMs) }}<small v-if="detail.activeAtScenarioEnd"> · {{ detail.kind === 'cooldown' ? '轴末仍在恢复' : '轴末仍有效' }}</small></dd>
+      </template>
+      <template v-for="(change, i) in detail.changes" :key="i">
+        <dt>{{ change.label }}</dt>
+        <dd>
+          {{ format(change.before) }} → {{ format(change.after) }}
+          <small v-if="detail.kind === 'hit' && change.calculated != null">
+            · 计算量 {{ format(change.calculated) }} · 实际减少 {{ format(change.before - change.after) }}
+          </small>
+        </dd>
+      </template>
+      <template v-if="detail.baseDurationMs != null">
+        <dt>基础冷却</dt><dd>{{ formatTime(detail.baseDurationMs) }}</dd>
+      </template>
+      <template v-if="detail.sourceElementId"><dt>来源元素</dt><dd>{{ detail.sourceElementId }}</dd></template>
+      <template v-if="detail.causedByHitKey || detail.sourceListenerId || detail.condition">
+        <dt>触发条件</dt>
+        <dd data-testid="cn-timeline-review-condition">
+          <span v-if="detail.causedByHitKey">来源命中 {{ detail.causedByHitKey }}</span>
+          <span v-if="detail.sourceListenerId"> · 监听 {{ detail.sourceListenerId }}</span>
+          <span v-if="detail.condition">{{ printCondition(detail.condition) }}</span>
+        </dd>
+      </template>
+    </dl>
+    <details v-if="detail.lifecycle?.length || detail.cooldownTransitions?.length || detail.hitKey || detail.sourceKey">
+      <summary>结算回执</summary>
+      <ul v-if="detail.lifecycle?.length">
+        <li v-for="event in detail.lifecycle" :key="event.eventId">
+          {{ formatTime(event.timeMs) }} · {{ effectEventName[event.type] ?? event.type }}
+          {{ format(event.stackBefore) }} → {{ format(event.stackAfter) }} 层
+        </li>
+      </ul>
+      <ul v-if="detail.cooldownTransitions?.length">
+        <li v-for="(row, position) in detail.cooldownTransitions" :key="position">
+          {{ formatTime(row.timeMs) }} · {{ cooldownEventName[row.kind] }}
+          <template v-if="row.after.mode === 'charge'">
+            {{ row.before.count }} → {{ row.after.count }}/{{ row.after.maximum }} 层充能
+          </template>
+          <template v-else>{{ formatTime(Math.max(0, row.before.remainingMs)) }} → {{ formatTime(Math.max(0, row.after.remainingMs)) }}</template>
+        </li>
+      </ul>
+      <p v-if="detail.hitKey">{{ detail.hitKey }}</p>
+      <p v-if="detail.sourceKey">{{ detail.sourceKey }}</p>
+    </details>
+  </section>
+</template>
+
+<script setup>
+import { computed, ref, watch } from 'vue';
+import CnRecoveredEventDetail from './CnRecoveredEventDetail.vue';
+
+const props = defineProps({
+  entries: { type: Array, required: true },
+  actions: { type: Array, required: true },
+});
+const emit = defineEmits(['close', 'locate']);
+const index = ref(0);
+watch(() => props.entries, () => { index.value = 0; });
+const detail = computed(() => props.entries[index.value] ?? props.entries[0]);
+const eventSelectorName = computed(() => props.entries.some(entry => entry.timeMs !== props.entries[0]?.timeMs) ? '附近回执' : '同刻事件');
+const sourceAction = computed(() => props.actions.find(action => action.id === detail.value?.sourceActionId));
+const numbers = new Intl.NumberFormat('zh-CN', { maximumFractionDigits: 3 });
+const format = value => Number.isFinite(value) ? numbers.format(value) : '—';
+const formatTime = timeMs => format(timeMs / 1000) + ' 秒';
+const printCondition = condition => typeof condition === 'string' ? condition : JSON.stringify(condition);
+const effectEventName = {
+  EFFECT_INHERITED: '继承', EFFECT_APPLIED: '施加', EFFECT_REFRESHED: '刷新',
+  EFFECT_TRANSFERRED: '转移', EFFECT_REMOVED: '移除', EFFECT_EXPIRED: '到期',
+};
+const cooldownEventName = { initial: '初始冷却', cast: '施放', modify: '实际冷却调整', tick: '恢复' };
+</script>
+
+<style scoped>
+.review-detail {
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid #526573;
+  border-radius: 6px;
+  background: #202b33;
+  color: #e8eef2;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.review-detail header { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.review-detail strong { color: #ffddbb; }
+.review-detail button,
+.review-detail select {
+  padding: 2px 7px;
+  border: 1px solid #61747e;
+  border-radius: 4px;
+  background: #263841;
+  color: inherit;
+  font: inherit;
+}
+.review-detail button, .review-detail summary { cursor: pointer; }
+.review-detail dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 4px 10px; margin: 8px 0 4px; }
+.review-detail dt, .review-detail small { color: #afc4cd; }
+.review-detail dd { margin: 0; }
+.review-detail dd button { margin-inline-start: 6px; }
+.review-detail ul { padding-inline-start: 18px; margin: 4px 0; }
+.review-detail p { margin: 4px 0; }
+.event-selector { display: flex; align-items: center; gap: 6px; margin-top: 5px; }
+</style>

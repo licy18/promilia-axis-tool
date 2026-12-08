@@ -1,0 +1,23 @@
+{
+  "kind": "cn-joint-strike-target-source",
+  "sourceSnapshotId": "cn-pc-3217420-planning",
+  "dataBuild": "3217420",
+  "pointWindowMs": 10000,
+  "targets": [
+    {
+      "enemyId": 311004,
+      "name": "角斗蜥",
+      "largeThreshold": 2500,
+      "points": [
+        7000
+      ],
+      "littleWeakMs": 1000.0
+    }
+  ],
+  "sources": [
+    "enemy.breakPoint",
+    "enemy.kinsAtkPoint",
+    "enemy.kinsHitTime",
+    "game.PET_BREAKSKILL_TIMER"
+  ]
+}

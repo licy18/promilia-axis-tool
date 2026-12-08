@@ -1,7 +1,8 @@
 <template>
   <section
     class="panel timeline-panel"
-    :class="{ 'timeline-export-mode': exportMode }"
+    :class="{ 'timeline-export-mode': exportMode, 'cn-live-drag': planningMode && (dragState || planningPreview?.active), 'compact-planning': compactPlanning }"
+    :data-planning-preview-status="planningPreview?.status ?? 'idle'"
     :data-flow-selected-action-id="flowSelectedActionId"
     :data-action-relation-count="actionRelations.length"
     :data-cycle-boundary-count="cycleBoundaries.length"
@@ -32,7 +33,9 @@
       <Clock class="panel-icon" />
       <h2>时间轴</h2>
       <div class="timeline-tools">
+        <slot v-if="compactPlanning" name="review-controls" />
         <div
+          v-if="!compactPlanning"
           class="timeline-placement-mode"
           role="group"
           aria-label="排轴模式"
@@ -44,6 +47,7 @@
             type="button"
             :class="{ active: actionPlacementMode === option.key }"
             :aria-pressed="actionPlacementMode === option.key"
+            :disabled="planningMode && option.key !== 'free'"
             :data-mode="option.key"
             data-testid="workbench-action-placement-mode-option"
             :title="option.title"
@@ -52,7 +56,7 @@
             {{ option.label }}
           </button>
         </div>
-        <details class="timeline-entry-palette">
+        <details v-if="!compactPlanning" class="timeline-entry-palette">
           <summary
             data-testid="workbench-timeline-entry-palette-toggle"
             title="编排素材"
@@ -86,6 +90,7 @@
           type="button"
           data-testid="workbench-timeline-box-select-toggle"
           aria-label="框选动作"
+          :aria-pressed="boxSelectionMode"
           aria-keyshortcuts="Control+B Meta+B"
           title="框选动作"
           @click="$emit('toggle-box-selection-mode')"
@@ -93,6 +98,7 @@
           <Aim class="control-icon" />
         </button>
         <button
+          v-if="!compactPlanning"
           class="icon-control"
           type="button"
           data-testid="workbench-timeline-create-relations"
@@ -191,7 +197,7 @@
           :data-character-id="controlledActorAtCursor?.characterId ?? ''"
           data-testid="workbench-controlled-actor-readout"
         >
-          前台 · {{ controlledActorAtCursor?.actorName ?? '未配置' }}
+          {{ planningMode && !compactPlanning ? `观察 · ${actors.map(actor=>actor.name).join('、')||'请选择角色'}` : `前台 · ${controlledActorAtCursor?.actorName ?? '未配置'}` }}
         </output>
         <label class="timeline-duration-control">
           <span>轴长</span>
@@ -211,6 +217,7 @@
             </option>
           </select>
         </label>
+        <div class="timeline-zoom-controls">
         <button
           class="icon-control"
           type="button"
@@ -224,11 +231,12 @@
           class="zoom-slider"
           data-testid="workbench-timeline-zoom-input"
           type="range"
-          :min="MIN_ZOOM"
-          :max="MAX_ZOOM"
+          :min="planningMode ? 0.5 : MIN_ZOOM"
+          :max="planningMode ? 12 : MAX_ZOOM"
           :step="ZOOM_STEP"
           :value="timelineZoom"
           aria-label="时间轴缩放"
+          title="Ctrl+滚轮围绕鼠标缩放；Shift+滚轮横向滚动"
           @input="setTimelineZoom($event.target.value)"
         />
         <button
@@ -243,18 +251,33 @@
         <span class="zoom-value" data-testid="workbench-timeline-zoom-value">{{
           formatZoom(timelineZoom)
         }}</span>
+        </div>
+        <slot v-if="!compactPlanning" name="review-controls" />
       </div>
     </div>
 
+    <slot name="review-detail" />
+    <div v-if="planningMode" class="cn-drag-feedback" :class="[cnDragFeedbackStatus,{'pending-warning':planningPreview?.pendingError}]"
+      data-testid="cn-drag-feedback" :data-status="cnDragFeedbackStatus" :title="planningPreview?.error || ''" role="status">
+      <WarningFilled v-if="cnDragFeedbackStatus==='blocked' || cnWrongDropLaneId" aria-hidden="true" />
+      <span v-if="cnLibraryDrag && !cnLibraryDrag.targetLaneId">{{ cnLibraryDropInstruction }}</span>
+      <span v-else>{{ planningPreview?.status==='blocked' ? `当前位置冲突：${planningPreview.error}` :
+        planningPreview?.pendingError ? `正在确认当前位置 · 上次检查：${planningPreview.pendingError}` :
+        planningPreview?.status==='running' ? '拖动预览 · 执行时长与冲突正在确认' :
+        planningPreview?.status==='ready' ? '拖动中 · 当前占轴已更新，未发现执行冲突' :
+        cnLibraryDrag ? '松开放置 · Esc 取消' : '拖动时实时预览占轴与冲突 · Esc 取消' }}</span>
+    </div>
     <div class="timeline-scale">
-      <span class="scale-spacer">按键</span>
+      <span class="scale-spacer">{{ planningMode ? '时间' : '按键' }}</span>
       <div
         ref="scaleViewportRef"
         class="scale-viewport"
         data-testid="workbench-timeline-scale-viewport"
         @scroll="synchronizeTimelineScroll('scale')"
+        @wheel="handleTimelineWheel"
       >
         <TimelineOperationAxis
+          v-if="!planningMode"
           class="operation-axis-slot"
           :style="timelineTrackStyle"
           :actions="actions"
@@ -275,6 +298,11 @@
             data-testid="workbench-timeline-scale-tick"
             >{{ tick.label }}</span
           >
+          <button v-for="pause in recordedPauseWindows" :key="pause.startMs" type="button"
+            class="cn-recorded-pause-label" :style="recordedPauseStyle(pause)"
+            :title="recordedPauseTitle(pause)" :aria-label="recordedPauseTitle(pause)"
+            :data-start-ms="pause.startMs" :data-end-ms="pause.endMs" data-testid="cn-recorded-pause"
+            @pointerdown.stop @click.stop="selectReviewPoint(pause.reviewIds ?? [], pause.startMs)">停表</button>
           <i
             class="timeline-scale-cursor"
             :style="timelineCursorStyle"
@@ -284,11 +312,11 @@
       </div>
     </div>
 
-    <div class="timeline-shell" data-testid="workbench-timeline-shell">
+    <div ref="timelineShellRef" class="timeline-shell" data-testid="workbench-timeline-shell" @scroll.passive="refreshLibraryDrop">
       <div class="lane-labels">
         <div
           v-for="lane in timelineLanes"
-          :key="lane.id"
+          :key="compactPlanning && lane.identity?.slotId ? `${lane.kind}-${lane.identity.slotId}` : lane.id"
           class="lane-label"
           :class="{
             system: lane.type === 'system',
@@ -298,6 +326,7 @@
             identity: isIdentityLane(lane),
             active: isActiveIdentityLane(lane),
             'controlled-actor': isControlledActorLane(lane),
+            'cn-drop-eligible': cnDropLaneIds.has(lane.id),
           }"
           :style="[laneRowStyle(lane), laneIdentityStyle(lane)]"
           :data-lane-id="lane.id"
@@ -317,38 +346,46 @@
           "
           data-testid="workbench-timeline-lane-label"
           @click="handleTimelineLaneLabelClick(lane)"
-          @keydown.enter.prevent="handleTimelineLaneLabelClick(lane)"
-          @keydown.space.prevent="handleTimelineLaneLabelClick(lane)"
+          @keydown.enter.self.prevent="handleTimelineLaneLabelClick(lane)"
+          @keydown.space.self.prevent="handleTimelineLaneLabelClick(lane)"
         >
           <template v-if="lane.kind === 'actor-action'">
-            <button
+            <component
+              :is="$slots['character-picker'] ? 'div' : 'button'"
               class="lane-avatar lane-avatar-command"
-              type="button"
-              :title="`更换${lane.name}`"
-              :aria-label="`更换${lane.name}`"
+              :class="{ 'empty-avatar': !lane.actorId }"
+              :type="$slots['character-picker'] ? undefined : 'button'"
+              :title="lane.actorId ? `更换${lane.name}` : `为${lane.name}选择角色`"
+              :aria-label="$slots['character-picker'] ? undefined : `更换${lane.name}`"
               data-testid="workbench-direct-character-picker"
-              @click.stop="openLaneLoadoutPicker(lane, 'character')"
+              @click.stop="!$slots['character-picker'] && openLaneLoadoutPicker(lane, 'character')"
             >
-              <span>{{ lane.identity.initial }}</span>
+              <span aria-hidden="true">{{ lane.identity.initial }}</span>
               <img
                 v-if="lane.identity.avatarUrl"
+                :key="lane.identity.avatarUrl"
                 :src="lane.identity.avatarUrl"
-                :alt="lane.name"
+                alt=""
                 @error="$event.currentTarget.classList.add('missing')"
               />
-            </button>
-            <button
-              class="lane-identity-copy lane-identity-command"
-              type="button"
-              title="查看角色详细配置"
-              @click.stop="selectTimelineLaneIdentity(lane)"
-            >
-              <strong>{{ lane.name }}</strong>
-              <small>
-                {{ lane.identity.role }} · {{ lane.identity.elementName }}
-              </small>
-            </button>
-            <div class="lane-loadout-rack">
+              <slot name="character-picker" :lane="lane" />
+            </component>
+            <div v-if="lane.actorId" class="lane-identity-content">
+              <button
+                class="lane-identity-copy lane-identity-command" type="button"
+                :title="compactPlanning ? `打开${lane.name}的动作库` : '查看角色详细配置'"
+                :aria-pressed="compactPlanning ? isActiveIdentityLane(lane) : undefined"
+                @click.stop="selectTimelineLaneIdentity(lane, compactPlanning)"
+              >
+                <strong>{{ lane.name }}</strong>
+                <small v-if="!compactPlanning">{{ lane.identity.role }} · {{ lane.identity.elementName }}</small>
+              </button>
+              <button v-if="compactPlanning" type="button" class="lane-build-command" data-testid="cn-lane-build"
+                :title="`${lane.name}培养与配装`" :aria-label="`${lane.name}培养与配装`"
+                @click.stop="openLaneLoadoutPicker(lane, 'build')">配装</button>
+            </div>
+            <span v-else class="lane-empty-name">{{ lane.name }}</span>
+            <div v-if="!planningMode" class="lane-loadout-rack">
               <button
                 v-for="slot in lane.identity.loadoutSlots"
                 :key="slot.key"
@@ -397,28 +434,38 @@
             </button>
           </template>
           <template v-else-if="lane.kind === 'actor-kibo'">
-            <button
+            <component
+              :is="$slots['kibo-picker'] ? 'div' : 'button'"
               class="lane-direct-identity lane-kibo-command"
-              type="button"
-              title="选择奇波"
+              :type="$slots['kibo-picker'] ? undefined : 'button'"
+              :title="!$slots['kibo-picker'] ? (planningMode && !compactPlanning ? '定位奇波配置' : '选择奇波') : undefined"
               :data-selected-id="lane.identity?.kiboId || ''"
-              data-testid="workbench-direct-kibo-picker"
-              @click.stop="openLaneLoadoutPicker(lane, 'kibo')"
+              :data-testid="!$slots['kibo-picker'] ? 'workbench-direct-kibo-picker' : undefined"
+              @click.stop="!$slots['kibo-picker'] && openLaneLoadoutPicker(lane, 'kibo')"
             >
-              <span class="lane-kibo-icon" aria-hidden="true">
-                <span>奇</span>
+              <span class="lane-kibo-icon" :aria-hidden="$slots['kibo-picker'] ? undefined : true"
+                :class="{ 'empty-avatar': $slots['kibo-picker'] && !lane.identity.kiboId }"
+                :title="$slots['kibo-picker'] ? (lane.actorId ? '更换奇波' : '先选择同组角色') : undefined">
+                <span aria-hidden="true">{{ compactPlanning ? (lane.identity.kiboId ? lane.identity.kiboName[0] : '+') : '奇' }}</span>
                 <img
                   v-if="lane.identity.kiboIconUrl"
+                  :key="lane.identity.kiboIconUrl"
                   :src="lane.identity.kiboIconUrl"
                   alt=""
                   @error="$event.currentTarget.classList.add('missing')"
                 />
+                <slot name="kibo-picker" :lane="lane" />
               </span>
-              <span class="lane-subtrack-copy">
-                <strong>奇波</strong>
-                <small>{{ lane.detail }}</small>
-              </span>
-            </button>
+              <component :is="$slots['kibo-picker'] ? 'button' : 'span'" class="lane-subtrack-copy"
+                :type="$slots['kibo-picker'] ? 'button' : undefined"
+                :disabled="$slots['kibo-picker'] && !lane.actorId || undefined"
+                :title="$slots['kibo-picker'] && lane.actorId ? '奇波配置' : undefined"
+                :data-testid="$slots['kibo-picker'] ? 'workbench-direct-kibo-picker' : undefined"
+                @click="$slots['kibo-picker'] && openLaneLoadoutPicker(lane, 'kibo')">
+                <strong>{{ compactPlanning && lane.identity?.kiboId ? lane.detail : '奇波' }}</strong>
+                <small v-if="!compactPlanning || !lane.identity?.kiboId">{{ compactPlanning ? (lane.actorId ? '选择奇波' : '先选角色') : lane.detail }}</small>
+              </component>
+            </component>
           </template>
           <template v-else-if="lane.curve">
             <i class="lane-curve-mark" aria-hidden="true" />
@@ -479,6 +526,7 @@
         class="timeline-viewport"
         data-testid="workbench-timeline-viewport"
         @scroll="synchronizeTimelineScroll('timeline')"
+        @wheel="handleTimelineWheel"
       >
         <div
           ref="laneRef"
@@ -620,6 +668,8 @@
             :key="lane.id"
             class="lane-row"
             :class="{
+              'cn-drop-eligible': cnDropLaneIds.has(lane.id),
+              'cn-drop-rejected': lane.id === cnWrongDropLaneId,
               'drop-target':
                 (lane.id === dragTargetLaneId &&
                   lane.id !== dragInitialLaneId) ||
@@ -629,6 +679,7 @@
             :data-lane-id="lane.id"
             :data-lane-kind="lane.kind"
             :data-actor-id="lane.actorId || ''"
+            :data-team-slot-id="lane.identity?.slotId || ''"
             :data-editable="lane.editable ? 'true' : 'false'"
             :data-library-drop-target="
               lane.id === externalTimelineEntryDrag?.targetLaneId
@@ -643,6 +694,28 @@
             @dragleave="handleTimelineEntryDragLeave($event, lane)"
             @drop="handleTimelineEntryDrop($event, lane)"
           >
+            <i v-for="pause in recordedPauseWindows" :key="pause.startMs" class="cn-recorded-pause-band"
+              :style="recordedPauseStyle(pause)" aria-hidden="true" />
+            <div v-if="lane.id === cnLibraryDrag?.targetLaneId" class="cn-drop-time"
+              :class="{ 'label-before': cnDropTimeNearRight }"
+              data-testid="cn-library-drop-time" :data-start-ms="cnLibraryDrag.startMs"
+              :style="{ left: `${clampPercent(cnLibraryDrag.startMs / durationMs * 100)}%` }">
+              <span>{{ (cnLibraryDrag.startMs / 1000).toFixed(2) }}s</span>
+            </div>
+            <template v-if="compactPlanning && !cnLibraryDrag && !dragState && !planningPreview?.active">
+              <button v-for="[start, group] in planningConflictMarkers.get(lane.id)" :key="`conflict-${start}`"
+                type="button" class="cn-conflict-marker" data-testid="cn-conflict-marker"
+                :class="{ 'marker-before': start > durationMs * 0.98 }" :data-start-ms="start"
+                :style="{ left: timeToTimelinePercent(start) + '%', top: Math.max(0, getTimelineActionTop(lane, 0) - 20) + 'px' }"
+                :aria-pressed="group.some(action => action.id === selectedActionId)"
+                :aria-label="conflictMarkerTitle(start, group)" :title="conflictMarkerTitle(start, group)"
+                @pointerdown.stop @click.stop="selectConflictMarker($event, group)">
+                <span aria-hidden="true">!{{ group.length > 1 ? group.length : '' }}</span>
+              </button>
+            </template>
+            <div v-for="marker in planningMode?planningSwitchMarkers.filter(m=>m.actorId===lane.actorId):[]" :key="`cn-switch-${marker.id}`"
+              class="cn-switch-marker" data-testid="cn-switch-exit-marker" :data-time-ms="marker.timeMs" :title="`${marker.label} · ${marker.timeMs}ms · 待核心验证`"
+              :style="{left:`${clampPercent(marker.timeMs/durationMs*100)}%`}"><span>{{ marker.label }}</span></div>
             <div
               v-for="ghost in placementGhostsForLane(lane)"
               :key="ghost.id"
@@ -724,6 +797,7 @@
                 class="timeline-state-curve-node"
                 :class="{
                   selected: isTimelineCurveNodeSelected(lane, point),
+                  'cn-review-interaction': planningReview,
                 }"
                 type="button"
                 :style="runtimeCurveNodeStyle(point)"
@@ -750,9 +824,27 @@
               />
             </div>
             <button
+              v-for="hit in lane.reviewHits"
+              :key="hit.timeMs"
+              type="button"
+              class="cn-review-hit cn-review-interaction"
+              :class="{ selected: hit.ids.some(id => selectedReviewIds.includes(id)), 'cn-review-recorded-event': hit.recordedEvent }"
+              :style="{ left: clampPercent(hit.timeMs / durationMs * 100) + '%', top: getTimelineActionAreaBottom(lane) + 3 + 'px' }"
+              :title="reviewHitTitle(hit)"
+              :aria-label="reviewHitTitle(hit)"
+              :data-time-ms="hit.timeMs"
+              :data-hit-count="hit.ids.length"
+              data-testid="cn-timeline-review-hit"
+              @pointerdown.stop
+              @click.stop="selectReviewPoint(hit.ids, hit.timeMs)"
+            >
+              <span v-if="hit.ids.length > 1">{{ hit.ids.length }}</span>
+            </button>
+            <button
               v-for="window in lane.cooldownWindows"
               :key="window.windowId"
               class="cooldown-window"
+              :class="{ 'cn-review-interaction': window.reviewId, 'cn-review-selected': selectedReviewIds.includes(window.reviewId) }"
               type="button"
               :style="cooldownWindowStyle(window, lane)"
               :title="formatCooldownWindowTitle(window)"
@@ -780,6 +872,7 @@
               :data-owner-id="window.ownerId || window.actorId || ''"
               :data-cooldown-slot="window.cooldownSlot ?? 0"
               :data-window-id="window.windowId"
+              :data-review-id="window.reviewId"
               data-testid="workbench-timeline-cooldown-window"
               @pointerdown.stop
               @click.stop="selectCooldownWindow(window)"
@@ -825,9 +918,10 @@
               class="action-block"
               :class="[
                 {
-                  selected: action.id === flowSelectedActionId,
-                  'multi-selected': selectedActionIdSet.has(action.id),
-                  dragging: isDraggingAction(action.id),
+                  selected: planningEditActionId(action) === flowSelectedActionId,
+                  'multi-selected': selectedActionIdSet.has(planningEditActionId(action)),
+                  dragging: isDraggingAction(planningEditActionId(action)),
+                  'primary-dragging': dragState?.actionId === planningEditActionId(action),
                   overlap: overlapActionIds.has(action.id),
                   resizing: action.id === resizingActionId,
                   'auto-delayed': action.insertion?.autoDelayed,
@@ -840,21 +934,35 @@
                   'readiness-unresolved':
                     getActionReadiness(action).status ===
                     'ready-with-unresolved-conditions',
-                  'derived-readonly': isSwitchTriggeredDerivedAction(action),
+                  'derived-readonly': isSwitchTriggeredDerivedAction(action)||(action.sourceTriggeredFragment&&!action.pairedJointAttack),
+                  'cn-source-action': planningMode,
+                  'cn-timing-pending': planningMode && (!['computed','observed'].includes(action.timing?.status) || action.displayTimingPending),
+                  'cn-preview-changed': planningMode && isPlanningPreviewChanged(action),
+                  'cn-preview-conflict': planningMode && (action.timingWarning || planningConflictIds.has(planningEditActionId(action))),
+                  'cn-damage-interrupted': planningMode && action.timing?.status==='computed' && !action.displayTimingPending && action.completion?.status==='damage-interrupted',
+                  'cn-preview-insert': planningMode && planningPreview?.kind==='insert' && !actionsById.has(action.id),
                 },
                 `type-${action.type}`,
               ]"
               :style="actionStyle(action, lane)"
               :data-action-id="action.id"
+              :data-source-triggered-fragment="action.sourceTriggeredFragment ? 'true' : 'false'"
+              :data-source-input-action-id="action.sourceInputActionId ?? ''"
               :data-action-type="action.type"
               :data-skill-id="action.skillId ?? ''"
               :data-start-ms="action.startMs"
               :data-duration-ms="action.durationMs"
+              :data-display-duration-ms="action.displayDurationMs ?? action.durationMs"
+              :data-display-timing-pending="action.displayTimingPending ? 'true' : 'false'"
+              :data-action-outcome="planningMode ? action.completion?.status ?? 'unknown' : ''"
+              :data-timing-status="action.timing?.status ?? ''"
+              :data-preview-changed="isPlanningPreviewChanged(action) ? 'true' : 'false'"
+              :data-preview-conflict="(action.timingWarning || planningConflictIds.has(planningEditActionId(action))) ? 'true' : 'false'"
               :data-cursor-active="
                 isActionActiveAtTimelineCursor(action) ? 'true' : 'false'
               "
               :data-selected="
-                selectedActionIdSet.has(action.id) ? 'true' : 'false'
+                selectedActionIdSet.has(planningEditActionId(action)) ? 'true' : 'false'
               "
               :data-lane-id="lane.id"
               :data-readiness-status="getActionReadiness(action).status"
@@ -864,7 +972,7 @@
               :data-derived-action-kind="action.derivedAction?.kind || ''"
               :data-parent-action-id="action.parentActionId || ''"
               :data-read-only="
-                isSwitchTriggeredDerivedAction(action) ? 'true' : 'false'
+                isSwitchTriggeredDerivedAction(action)||(action.sourceTriggeredFragment&&!action.pairedJointAttack) ? 'true' : 'false'
               "
               :data-status-generation-status="
                 action.statusGeneration?.status || ''
@@ -886,6 +994,7 @@
               :data-edit-focus-summary="getActionEditFocusSummary(action)"
               data-testid="workbench-timeline-action"
               :title="formatTimelineActionTitle(action)"
+              :aria-label="formatTimelineActionTitle(action)"
               tabindex="0"
               @click.stop="handleActionClick($event, action)"
               @contextmenu.prevent.stop="
@@ -899,24 +1008,26 @@
               @pointerdown.stop="beginEditableDrag($event, action)"
             >
               <img
-                v-if="resolveWorkbenchActionVisualIdentity(action).iconUrl"
+                v-if="!planningMode && resolveWorkbenchActionVisualIdentity(action).iconUrl"
                 class="action-kind-icon action-image-icon"
                 :src="resolveWorkbenchActionVisualIdentity(action).iconUrl"
                 alt=""
                 aria-hidden="true"
               />
               <component
-                v-else
+                v-else-if="!planningMode"
                 :is="actionIconComponent(action)"
                 class="action-kind-icon"
                 aria-hidden="true"
               />
               <span class="action-block-copy">
                 <strong>{{ actionLabel(action) }}</strong>
-                <small v-if="actionDetail(action)">{{
+                <small v-if="!planningMode && actionDetail(action)">{{
                   actionDetail(action)
                 }}</small>
               </span>
+              <span v-if="planningMode && action.timing?.status==='computed' && !action.displayTimingPending && action.completion?.status==='damage-interrupted'"
+                class="cn-damage-warning" data-testid="cn-action-damage-warning" :title="action.completion.label" aria-label="动作被打断，部分伤害未打出">!</span>
               <button
                 v-if="
                   isTimelineActionResultEditVisible(action) &&
@@ -940,6 +1051,10 @@
                 <EditPen class="timeline-action-result-edit-icon" />
               </button>
               <span
+                 v-if="planningMode && (action.timingWarning || planningConflictIds.has(planningEditActionId(action)))"
+                 class="overlap-badge" data-testid="cn-action-conflict-warning" :title="action.timingWarning || planningPreview?.error"
+              >冲突</span>
+              <span
                 v-if="overlapActionIds.has(action.id)"
                 class="overlap-badge"
                 data-testid="workbench-action-overlap-warning"
@@ -954,7 +1069,7 @@
                 推迟
               </span>
               <button
-                v-if="!isSwitchTriggeredDerivedAction(action)"
+                v-if="!planningMode && !isSwitchTriggeredDerivedAction(action)"
                 class="duration-handle"
                 type="button"
                 data-testid="workbench-action-duration-handle"
@@ -972,7 +1087,8 @@
               :class="[
                 'target-' + interval.targetKind,
                 {
-                  selected: interval.intervalId === selectedEffectIntervalId,
+                  selected: interval.intervalId === selectedEffectIntervalId || selectedReviewIds.includes(interval.reviewId),
+                  'cn-review-interaction': interval.reviewId,
                   persistent: interval.persistent,
                   active: interval.activeAtScenarioEnd,
                 },
@@ -982,6 +1098,7 @@
               :title="formatEffectIntervalTitle(interval)"
               :aria-label="formatEffectIntervalTitle(interval)"
               :data-interval-id="interval.intervalId"
+              :data-review-id="interval.reviewId"
               :data-effect-id="interval.effectId"
               :data-source-element-id="interval.sourceIdentity?.elementId ?? ''"
               :data-target-kind="interval.targetKind"
@@ -989,8 +1106,8 @@
               :data-source-action-id="interval.sourceActionId || ''"
               :data-start-ms="interval.startMs"
               :data-end-ms="interval.endMs"
-              :data-start-frame-index="interval.startFrame"
-              :data-end-frame-index="interval.endFrame"
+              :data-start-frame-index="interval.reviewId ? msToFrame(interval.startMs) : interval.startFrame"
+              :data-end-frame-index="interval.reviewId ? msToFrame(interval.endMs) : interval.endFrame"
               :data-icon-name="interval.icon || ''"
               :data-confidence="interval.confidence || ''"
               :data-tracking-status="interval.trackingStatus || ''"
@@ -1021,7 +1138,9 @@
               <span class="effect-interval-label">
                 {{ interval.effectName || interval.effectId }}
               </span>
+              <small v-if="interval.reviewId">{{ interval.finalStacks }}层</small>
               <span
+                v-else
                 v-if="
                   formatEffectIntervalStatus(interval) || interval.maxStacks > 1
                 "
@@ -1035,7 +1154,7 @@
                 </small>
               </span>
               <i
-                v-for="event in interval.lifecycleEvents.slice(1)"
+                v-for="event in interval.reviewId ? [] : interval.lifecycleEvents.slice(1)"
                 :key="event.eventId"
                 class="effect-lifecycle-marker"
                 :class="[
@@ -1079,6 +1198,7 @@
 </template>
 
 <script setup>
+import {getWorkbenchCharacterPortraitUrl} from '../../data/cnCharacterPortraits';
 import {
   computed,
   defineAsyncComponent,
@@ -1109,6 +1229,7 @@ import {
   DEFAULT_TIMELINE_ACTION_DURATION_MS,
   resolveTimelineActionLaneId,
 } from './timelineDiagnostics';
+import {projectCnPlanningDragDisplay} from './cnPlanningDragDisplay';
 import {
   WORKBENCH_FRAME_MS,
   frameToMs,
@@ -1120,6 +1241,7 @@ import { createWorkbenchMainFlowActionSurface } from './workbenchMainFlowActions
 import { createWorkbenchRuntimeReviewContextView } from './workbenchFlowModel';
 import {
   WORKBENCH_TIMELINE_ENTRY_MIME,
+  canDropCnPlanningEntry,
   createWorkbenchTimelineBatchLaneMovePlan,
   createWorkbenchTimelineEntry,
   isWorkbenchTimelineEntryAllowedInLane,
@@ -1202,6 +1324,15 @@ const props = defineProps({
     type: Array,
     required: true,
   },
+  planningMode: {
+    type: Boolean,
+    default: false,
+  },
+  compactPlanning: Boolean,
+  planningSwitchMarkers: {type:Array,default:()=>[]},
+  planningPreview: {type:Object,default:null},
+  planningConflicts: {type:Array,default:() => []},
+  planningContextKey: {type:String,default:''},
   characters: {
     type: Array,
     default: () => [],
@@ -1421,6 +1552,9 @@ const props = defineProps({
     type: Object,
     default: () => ({ actions: [], cooldownWindows: [] }),
   },
+  planningReview: { type: Object, default: null },
+  recordedPauseWindows: { type: Array, default: () => [] },
+  selectedReviewIds: { type: Array, default: () => [] },
   initialEnergyEditing: {
     type: Boolean,
     default: false,
@@ -1445,6 +1579,7 @@ const emit = defineEmits([
   'select-action-relation',
   'select-action-effect-relation',
   'select-effect-interval',
+  'select-timeline-review',
   'open-action-relation-context-menu',
   'select-cycle-boundary',
   'update-cycle-boundary',
@@ -1467,13 +1602,50 @@ const emit = defineEmits([
   'update-action-placement-mode',
   'preview-action-placement',
   'clear-action-placement-preview',
+  'refresh-library-drop',
   'update-initial-energy',
 ]);
 const laneRef = ref(null);
+const timelineShellRef = ref(null);
+const slotViewportHeight = ref(0);
+watch([timelineShellRef, () => props.compactPlanning], ([shell, compact], _, onCleanup) => {
+  if (!shell || !compact || typeof ResizeObserver === 'undefined') return;
+  const observer = new ResizeObserver(([entry]) => { slotViewportHeight.value = entry.contentRect.height; });
+  observer.observe(shell);
+  onCleanup(() => observer.disconnect());
+}, { flush: 'post' });
 const scaleViewportRef = ref(null);
 const timelineViewportRef = ref(null);
 const laneRowRefs = new Map();
 const dragState = ref(null);
+let dragPreviewFrame=null,pendingDragPreview=null;
+let edgeScrollFrame=null,zoomSequence=0;
+// Drag anchors always use the committed actions. Only rendering consumes the
+// live core projection, so a delayed reply cannot apply the pointer delta twice.
+const displayedActions=computed(()=>{
+  if(!props.planningMode)return props.actions;
+  const projected=new Map((props.planningPreview?.actions??props.actions).map(a=>[a.id,a]));
+  const exact=props.planningPreview?.status==='ready'&&props.planningPreview.reportKey===props.planningPreview.key;
+  const actions=props.actions.map(base=>{
+    if(base.sourceTriggeredFragment&&exact)return projected.get(base.id)??null;
+    const action=projected.get(base.id)??base;
+    const dragId=base.sourceTriggeredFragment?base.sourceInputActionId:base.id;
+    return {...action,startMs:base.startMs+(isDraggingAction(dragId)?dragState.value.currentOffsetMs:0)};
+  }).filter(Boolean);
+  for(const action of projected.values())if((props.planningPreview?.kind==='insert'||action.sourceTriggeredFragment)&&!props.actions.some(base=>base.id===action.id))actions.push(action);
+  return props.planningPreview?.active||dragState.value||actions.some(a=>a.timing?.status==='stale')?
+    projectCnPlanningDragDisplay(actions,{confirmed:props.planningPreview?.status==='ready'&&actions.every(a=>a.startMs===projected.get(a.id)?.startMs)}):actions;
+});
+const planningConflictIds=computed(()=>{
+  const preview=props.planningPreview;
+  return new Set(preview?.status==='blocked'?[...(preview.actionIds??[]),
+    ...props.actions.filter(a=>preview.error?.includes(a.id)).map(a=>a.id)]:[]);
+});
+function isPlanningPreviewChanged(action){
+  if(!props.planningMode||!props.planningPreview?.active)return false;
+  const base=actionsById.value.get(action.id);
+  return !base||base.startMs!==action.startMs||base.durationMs!==action.durationMs||base.skillId!==action.skillId;
+}
 const externalDropTargetLaneId = ref('');
 const timelineShelfEntryDrag = ref(null);
 const timelineEntryPlacementPreviewKey = ref('');
@@ -1482,7 +1654,8 @@ const boxSelectionState = ref(null);
 const cycleBoundaryDragState = ref(null);
 const timelineCursorDragState = ref(null);
 const suppressClickActionId = ref('');
-const timelineZoom = ref(1);
+const timelineZoom = ref(props.compactPlanning && globalThis.matchMedia?.('(max-width: 640px)').matches
+  ? 2.5 : props.planningMode ? 4 : 1);
 const mainFlowActionSurface = computed(() =>
   createWorkbenchMainFlowActionSurface({
     mainFlowCommandSurface: props.mainFlowCommandSurface,
@@ -1560,6 +1733,24 @@ const dragInitialLaneId = computed(
   () => dragState.value?.initialLaneId ?? null
 );
 const dragTargetLaneId = computed(() => dragState.value?.targetLaneId ?? null);
+const cnLibraryDrag = computed(() => props.compactPlanning && props.externalTimelineEntryDrag?.active &&
+  props.externalTimelineEntryDrag.entry ? props.externalTimelineEntryDrag : null);
+const cnDropLaneIds = computed(() => {
+  const drag = cnLibraryDrag.value;
+  return new Set(drag ? timelineLanes.value.filter(lane => canDropCnPlanningEntry(drag.entry, lane, drag.sourceActorId)).map(lane => lane.id) : []);
+});
+const cnWrongDropLaneId = computed(() => cnLibraryDrag.value && !cnLibraryDrag.value.targetLaneId ? cnLibraryDrag.value.hoveredLaneId : '');
+const cnDropTimeNearRight = computed(() => cnLibraryDrag.value?.targetLaneId && timelineViewportRef.value &&
+  timelineViewportRef.value.getBoundingClientRect().right - cnLibraryDrag.value.clientX < 60);
+const cnDragFeedbackStatus = computed(() => cnWrongDropLaneId.value ? 'wrong-lane' :
+  props.planningPreview?.status ?? (cnLibraryDrag.value ? 'targeting' : 'idle'));
+const cnLibraryDropInstruction = computed(() => {
+  const drag = cnLibraryDrag.value;
+  if (!drag) return '';
+  if (drag.entry.type === 'switch') return '拖到要切入的角色轴';
+  const actor = props.actors.find(item => item.id === drag.sourceActorId);
+  return `请拖到${actor?.name ?? '当前角色'}的${drag.entry.type === 'kiboEvent' ? '奇波轴' : '角色轴'}`;
+});
 const resizingActionId = computed(() => resizeState.value?.actionId ?? null);
 const selectedActionIdSet = computed(
   () => new Set(props.selectedActionIds ?? [])
@@ -1569,7 +1760,7 @@ const actionRelationLayoutByActionId = computed(() => {
   let laneTop = 0;
   for (const lane of timelineLanes.value) {
     for (const action of lane.actions) {
-      const previewOffsetMs = isDraggingAction(action.id)
+      const previewOffsetMs = !props.planningMode && isDraggingAction(action.id)
         ? (dragState.value?.currentOffsetMs ?? 0)
         : 0;
       const startPercent = clampPercent(
@@ -1740,7 +1931,8 @@ const timelineTrackStyle = computed(() => ({
     WORKBENCH_TIMELINE_BASE_PIXELS_PER_SECOND *
     timelineZoom.value
   }px`,
-  minWidth: '100%',
+  minWidth: props.planningMode?'0':'100%',
+  ...(props.compactPlanning ? { '--timeline-grid-step': `${ticks.value[1]?.leftPercent || 100}%` } : {}),
 }));
 const actionsById = computed(
   () => new Map(props.actions.map(action => [action.id, action]))
@@ -1819,7 +2011,22 @@ const timelineLanes = computed(() => {
     detail: '系统事件',
     editable: false,
   });
-  const allLanes = [
+  const allLanes = props.planningMode
+    ? [
+        ...actorGroups.flatMap(group => [
+          group.actionLane,
+          ...(props.planningReview && group.energyCurveLane?.curve.observed ? [group.energyCurveLane] : []),
+          ...(group.actorHpCurveLane ? [group.actorHpCurveLane] : []),
+          ...(props.timelineTopology ? [group.kiboLane] : []),
+          ...(props.planningReview && group.kiboEnergyCurveLane?.curve.observed ? [group.kiboEnergyCurveLane] : []),
+        ]),
+        ...(props.planningReview ? [
+          enemyLane,
+          ...[enemyGroup.hpCurveLane, enemyGroup.toughnessCurveLane].filter(lane => lane.curve.observed),
+          systemLane,
+        ] : []),
+      ]
+    : [
     ...tuningMarkLanes,
     ...actorGroups.flatMap(group => [
       group.actionLane,
@@ -1834,8 +2041,23 @@ const timelineLanes = computed(() => {
     systemLane,
   ];
   const allLanesById = new Map(allLanes.map(lane => [lane.id, lane]));
+  const reviewHitsByLane = new Map();
+  for (const hit of props.planningReview?.hits ?? []) {
+    const laneId = hit.ownerKind === 'kibo' ? kiboLaneIdByActorId.value.get(hit.actorId) : hit.actorId;
+    const lane = allLanesById.get(laneId) ?? enemyLane;
+    const byTime = reviewHitsByLane.get(lane) ?? new Map();
+    const group = byTime.get(hit.timeMs) ?? { timeMs: hit.timeMs, ids: [] };
+    group.ids.push(hit.id);
+    if (hit.kind && hit.kind !== 'hit') group.recordedEvent = true;
+    byTime.set(hit.timeMs, group);
+    reviewHitsByLane.set(lane, byTime);
+  }
+  for (const [lane, byTime] of reviewHitsByLane) {
+    const hits = [...byTime.values()];
+    lane.reviewHits = props.planningReview?.captured ? groupRecordedReviewHits(hits) : hits;
+  }
 
-  props.actions.forEach(action => {
+  displayedActions.value.forEach(action => {
     const lane =
       action.type === 'enemyEvent'
         ? enemyLane
@@ -1849,7 +2071,9 @@ const timelineLanes = computed(() => {
       const lane =
         interval.targetKind === 'actor'
           ? lanesById.get(interval.targetId)
-          : null;
+          : interval.targetKind === 'kibo' && interval.reviewId
+            ? allLanesById.get(kiboLaneIdByActorId.value.get(interval.targetId))
+            : null;
       (lane ?? systemLane).effectIntervals.push(interval);
     });
 
@@ -1869,7 +2093,7 @@ const timelineLanes = computed(() => {
         : window.actorId;
     const lane = allLanesById.get(laneId);
     const action = lane?.actions.find(item => item.id === window.actionId);
-    if (!lane || !action) {
+    if (!lane || !action && !window.reviewId) {
       return;
     }
     lane.cooldownWindows.push({
@@ -1883,7 +2107,8 @@ const timelineLanes = computed(() => {
     lane.cooldownSlotCount = cooldownLayout.slotCount;
   });
 
-  const visibleLanes = allLanes.filter(lane => lane !== systemLane);
+  const visibleLanes = allLanes.filter(lane => lane !== systemLane &&
+    (!props.planningReview || lane !== enemyLane || lane.effectIntervals.length || lane.reviewHits.length || lane.actions.length));
   return systemLane.actions.length > 0 || systemLane.effectIntervals.length > 0
     ? [...visibleLanes, systemLane]
     : visibleLanes;
@@ -1891,11 +2116,22 @@ const timelineLanes = computed(() => {
 
 function createTimelineActorGroups() {
   const topologyGroups = props.timelineTopology?.actorGroups ?? [];
-  return props.actors.map((actor, index) => {
+  const slots = props.planningMode && props.timelineTopology?.teamSlots;
+  return (slots || props.actors).map((entry, index) => {
+    const actor = slots ? props.actors.find(item => item.characterId === entry.characterId) : entry;
+    if (!actor) {
+      const identity = { slotId: entry.slotId, slotIndex: index, characterId: null, initial: '+' };
+      return {
+        actionLane: createEmptyTimelineLane({ id: `empty-${entry.slotId}`, kind: 'actor-action', type: 'actor',
+          name: `角色位 ${index + 1}`, editable: false, identity }),
+        kiboLane: createEmptyTimelineLane({ id: `kibo-empty-${entry.slotId}`, kind: 'actor-kibo', type: 'kibo',
+          name: '奇波', editable: false, identity }),
+      };
+    }
     const character = props.characters.find(
       item => Number(item.id) === Number(actor.characterId)
     );
-    const identity = createActorLaneIdentity(actor, character, index);
+    const identity = createActorLaneIdentity(actor, character, index, slots ? entry.slotId : undefined);
     const topology = topologyGroups.find(group => group.actorId === actor.id) ??
       topologyGroups[index] ?? {
         actionLane: { laneId: actor.id },
@@ -1914,6 +2150,8 @@ function createTimelineActorGroups() {
     const specialResourceCurves = (
       props.runtimeStateCurves?.resources?.curvesBySpecialResource ?? []
     ).filter(curve => curve.actorId === actor.id);
+    const actorHpTrace = props.planningReview?.runtimeStateCurves.resources.curvesByActorHp
+      .find(curve => curve.actorId === actor.id && curve.points.length);
     return {
       actionLane: createEmptyTimelineLane({
         id: topology.actionLane?.laneId ?? actor.id,
@@ -1960,12 +2198,12 @@ function createTimelineActorGroups() {
         actorId: actor.id,
         name: '奇波',
         detail: kibo?.name ?? '未配置',
-        editable: true,
+        editable: !props.planningMode || Boolean(kibo),
         identity: {
           ...identity,
           kiboId: kibo?.id ?? null,
           kiboName: kibo?.name ?? '待绑定奇波',
-          kiboIconUrl: resolveLoadoutItemIcon('kibo', kibo?.id),
+          kiboIconUrl: (slots && kibo && availableKiboPortrait(kibo.id)) || resolveLoadoutItemIcon('kibo', kibo?.id),
         },
       }),
       energyCurveLane: createEmptyTimelineLane({
@@ -1984,6 +2222,17 @@ function createTimelineActorGroups() {
           fallbackMaxValue: actor.stats?.maxSp,
         }),
       }),
+      actorHpCurveLane: actorHpTrace ? createEmptyTimelineLane({
+        id: `hp-${actor.id}`,
+        kind: 'actor-hp-curve',
+        type: 'curve',
+        actorId: actor.id,
+        name: '角色生命',
+        detail: actor.name,
+        editable: false,
+        identity,
+        curve: createTimelineStateCurve({ trackKey: 'actorHpDamage', actorId: actor.id, color: '#df8493' }),
+      }) : null,
       kiboEnergyCurveLane: createEmptyTimelineLane({
         id:
           topology.kiboEnergyCurve?.laneId ??
@@ -2016,12 +2265,19 @@ function createTimelineActorGroups() {
   });
 }
 
-function createActorLaneIdentity(actor, character, index) {
+const kiboPortraitPaths = new Set(Object.keys(import.meta.glob('/public/assets/loadout/tex_icon_pet_*.png')));
+function availableKiboPortrait(id) {
+  const path = `/assets/loadout/tex_icon_pet_${id}.png`;
+  return kiboPortraitPaths.has(`/public${path}`) ? path : '';
+}
+
+function createActorLaneIdentity(actor, character, index, slotId = `team-slot-${index + 1}`) {
   const label = actor?.name || character?.name || '角色';
   return {
     kind: 'actor',
     actorId: actor?.id ?? '',
-    slotId: `team-slot-${index + 1}`,
+    slotId,
+    slotIndex: index,
     characterId: Number(actor?.characterId ?? character?.id),
     label,
     initial: Array.from(label)[0] ?? '角',
@@ -2083,7 +2339,7 @@ function resolveLoadoutDetailIcon(kind, detail) {
 function resolveCharacterAvatarUrl(characterId) {
   const normalizedId = Number(characterId);
   return Number.isFinite(normalizedId)
-    ? `/assets/characters/${normalizedId}.png`
+    ? getWorkbenchCharacterPortraitUrl(normalizedId)
     : '';
 }
 
@@ -2092,6 +2348,7 @@ function isIdentityLane(lane) {
     'actor-action',
     'actor-kibo',
     'actor-energy-curve',
+    'actor-hp-curve',
     'kibo-energy-curve',
     'enemy-event',
     'enemy-hp-curve',
@@ -2114,6 +2371,7 @@ function isKeyboardIdentityLane(lane) {
 function isActiveIdentityLane(lane) {
   return (
     lane?.kind === 'actor-action' &&
+    lane.identity?.characterId != null &&
     Number(lane.identity?.characterId) === Number(props.activeActorCharacterId)
   );
 }
@@ -2180,13 +2438,14 @@ function openLaneLoadoutPicker(lane, kind, slot = null) {
   });
 }
 
-function selectTimelineLaneIdentity(lane) {
+function selectTimelineLaneIdentity(lane, openActionLibrary = false) {
   if (!isIdentityLane(lane)) return;
   const isEnemy = lane.kind.startsWith('enemy-');
   const isKibo =
     lane.kind === 'actor-kibo' || lane.kind === 'kibo-energy-curve';
   emit('select-identity', {
     kind: isEnemy ? 'enemy' : 'actor',
+    ...(openActionLibrary ? { openActionLibrary: true } : {}),
     actorId: lane.identity?.actorId ?? lane.actorId ?? '',
     characterId: lane.identity?.characterId ?? '',
     enemyId: lane.identity?.enemyId ?? '',
@@ -2215,7 +2474,7 @@ function createTimelineEnemyGroup(effectIntervals) {
       type: 'enemy',
       name: props.enemy?.name || '敌人',
       detail: '事件 / 状态',
-      editable: true,
+      editable: !props.planningReview,
       identity: {
         kind: 'enemy',
         enemyId: props.enemy?.enemyId ?? props.enemy?.id ?? '',
@@ -2230,7 +2489,7 @@ function createTimelineEnemyGroup(effectIntervals) {
       id: topology.hpCurve?.laneId ?? 'enemy-hp-curve',
       kind: 'enemy-hp-curve',
       type: 'curve',
-      name: 'HP',
+      name: props.planningReview ? '生命' : 'HP',
       detail: props.enemy?.name || '敌人',
       editable: false,
       identity: {
@@ -2350,6 +2609,7 @@ function createEmptyTimelineLane({
     actions: [],
     cooldownWindows: [],
     cooldownSlotCount: 0,
+    reviewHits: [],
     effectIntervals: [...effectIntervals],
   };
 }
@@ -2456,9 +2716,9 @@ function createTimelineStateCurve({
     initialValue,
     maxValue,
     durationMs: props.durationMs,
-    resolveStatePointId: point =>
-      runtimeStatePointContextByDeltaId.value.get(point.sourceDeltaId)
-        ?.statePointId ?? '',
+    ...(props.planningReview ? { semanticClusterMs: 0 } : {}),
+    resolveStatePointId: point => props.planningReview ? point.sourceDeltaId :
+      runtimeStatePointContextByDeltaId.value.get(point.sourceDeltaId)?.statePointId ?? '',
   });
   const cursorValue = displaySeries.valueAtTime(timelineCursor.value.timeMs);
 
@@ -2485,10 +2745,14 @@ function createTimelineStateCurve({
     stepPoints: displaySeries.linePoints
       .map(point => `${point.xPercent},${point.yPercent}`)
       .join(' '),
+    observed: Number.isFinite(stateMetric?.initialValue),
   };
 }
 
 function resolveRuntimeStateCurve(trackKey, { actorId, slotId, kiboId }) {
+  if (props.planningReview && trackKey === 'actorHpDamage') {
+    return props.planningReview.runtimeStateCurves.resources.curvesByActorHp.find(curve => curve.actorId === actorId);
+  }
   if (String(trackKey).startsWith('specialResource:')) {
     return (
       props.runtimeStateCurves?.resources?.curvesBySpecialResource?.find(
@@ -2504,6 +2768,9 @@ function resolveRuntimeStateCurve(trackKey, { actorId, slotId, kiboId }) {
     );
   }
   if (trackKey === 'kiboEnergyChange') {
+    if (props.planningReview) {
+      return props.planningReview.runtimeStateCurves.resources.curvesByKibo.find(curve => curve.actorId === actorId);
+    }
     return (
       props.runtimeStateCurves?.resources?.curvesByKibo?.find(curve => {
         if (slotId && curve.slotId === slotId) return true;
@@ -2605,7 +2872,7 @@ function normalizeActionEditFocusField(fieldKey) {
 }
 
 function actionStyle(action, lane) {
-  const previewOffsetMs = isDraggingAction(action.id)
+  const previewOffsetMs = !props.planningMode && isDraggingAction(action.id)
     ? (dragState.value?.currentOffsetMs ?? 0)
     : 0;
   const left = clampPercent(
@@ -2681,8 +2948,8 @@ function formatActionPlacementPreviewTitle(action) {
 function getTimelineActionWidthPercent(action, leftPercent = 0) {
   if (action?.type === 'switch') return 0;
   const durationMs = Math.max(
-    MIN_ACTION_DURATION_MS,
-    resolveTimelineActionDurationMs(action)
+    props.planningMode ? 0 : MIN_ACTION_DURATION_MS,
+    resolveTimelineActionDisplayDurationMs(action)
   );
   return clampPercent(
     (durationMs / props.durationMs) * 100,
@@ -2692,6 +2959,7 @@ function getTimelineActionWidthPercent(action, leftPercent = 0) {
 }
 
 function resolveTimelineActionDurationMs(action) {
+  if(props.planningMode)return Number.isFinite(action.durationMs)?Math.max(0,action.durationMs):0;
   const resolution = resolveVerifiedActionRuntimeResolution(
     props.verifiedCombatRuntime,
     action.id
@@ -2703,6 +2971,10 @@ function resolveTimelineActionDurationMs(action) {
   );
 }
 
+function resolveTimelineActionDisplayDurationMs(action){
+  return props.planningMode&&Number.isFinite(action.displayDurationMs)?action.displayDurationMs:resolveTimelineActionDurationMs(action);
+}
+
 function cooldownWindowStyle(window, lane) {
   const startMs = Math.max(0, Number(window.startMs) || 0);
   const endMs = Math.min(
@@ -2712,7 +2984,7 @@ function cooldownWindowStyle(window, lane) {
   return {
     left: `${clampPercent((startMs / props.durationMs) * 100)}%`,
     top: `${getTimelineCooldownTop(lane, window.cooldownSlot)}px`,
-    width: `${clampPercent(((endMs - startMs) / props.durationMs) * 100, 0.5, 100)}%`,
+    width: `${clampPercent(((endMs - startMs) / props.durationMs) * 100, window.reviewId ? 0 : 0.5, 100)}%`,
   };
 }
 
@@ -2731,7 +3003,7 @@ function effectIntervalStyle(interval, lane) {
     top: String(top) + 'px',
     width:
       String(
-        clampPercent(((endMs - startMs) / props.durationMs) * 100, 1.5, 100)
+        clampPercent(((endMs - startMs) / props.durationMs) * 100, interval.reviewId ? 0 : 1.5, 100)
       ) + '%',
   };
 }
@@ -2765,6 +3037,9 @@ function formatEffectIntervalStatus(interval) {
 }
 
 function formatEffectIntervalTitle(interval) {
+  if (interval.reviewId) {
+    return `${interval.effectName} · ${interval.finalStacks} 层 · ${interval.startMs / 1000}–${interval.endMs / 1000} 秒`;
+  }
   const lifecycleText = interval.lifecycleEvents
     .map(event => formatEffectLifecycleOperation(event.type))
     .join(' -> ');
@@ -2798,6 +3073,10 @@ function formatEffectIntervalTitle(interval) {
 }
 
 function selectCooldownWindow(window) {
+  if (window.reviewId) {
+    selectReviewPoint([window.reviewId], window.startMs);
+    return;
+  }
   emitTimelineFrame({
     timeMs: window.startMs,
     source: 'timeline-cooldown-window',
@@ -2837,6 +3116,10 @@ function formatEffectLifecycleMarkerTitle(event, interval) {
 }
 
 function selectEffectInterval(interval) {
+  if (interval.reviewId) {
+    selectReviewPoint([interval.reviewId], interval.startMs);
+    return;
+  }
   emit('select-effect-interval', {
     intervalId: interval.intervalId,
     eventId: interval.selectionEventId,
@@ -2854,10 +3137,10 @@ function laneRowStyle(lane) {
 }
 
 function getTimelineActionTop(lane, slot) {
-  const preferredTop =
-    lane?.kind === 'actor-action'
-      ? TIMELINE_ACTOR_ACTION_TOP_PX
-      : TIMELINE_ACTION_TOP_PX;
+  const actorLane = lane?.kind === 'actor-action';
+  const preferredTop = actorLane
+    ? (props.compactPlanning ? 38 : TIMELINE_ACTOR_ACTION_TOP_PX)
+    : (props.compactPlanning ? 18 : TIMELINE_ACTION_TOP_PX);
   return (
     Math.max(
       preferredTop,
@@ -2898,6 +3181,7 @@ function getTimelineDataTop(lane) {
 function getTimelineCooldownTop(lane, slot = 0) {
   return (
     getTimelineActionAreaBottom(lane) +
+    (lane.reviewHits.length ? 18 : 0) +
     (getTimelineCooldownSlotCount(lane) > 0 ? TIMELINE_COOLDOWN_GAP_PX : 0) +
     Math.max(0, Number(slot) || 0) *
       (TIMELINE_COOLDOWN_HEIGHT_PX + TIMELINE_EFFECT_INTERVAL_GAP_PX)
@@ -2906,7 +3190,7 @@ function getTimelineCooldownTop(lane, slot = 0) {
 
 function getTimelineCooldownAreaBottom(lane) {
   const slotCount = getTimelineCooldownSlotCount(lane);
-  if (slotCount === 0) return getTimelineActionAreaBottom(lane);
+  if (slotCount === 0) return getTimelineCooldownTop(lane);
   return (
     getTimelineCooldownTop(lane, 0) +
     slotCount * TIMELINE_COOLDOWN_HEIGHT_PX +
@@ -2915,16 +3199,44 @@ function getTimelineCooldownAreaBottom(lane) {
 }
 
 function getTimelineLaneHeight(lane) {
+  const base = getTimelineMinimumLaneHeight(lane);
+  if (!props.compactPlanning || props.planningReview) return base;
+  return Math.max(base, Math.floor(slotHeightUnit.value * (lane.type === 'actor' ? 2 : 1)));
+}
+
+const slotHeightUnit = computed(() => {
+  if (!props.timelineTopology?.teamSlots || !slotViewportHeight.value) return 0;
+  const lanes = timelineLanes.value;
+  const viewport = timelineViewportRef.value;
+  const scrollbar = viewport ? viewport.offsetHeight - viewport.clientHeight : 0;
+  let available = slotViewportHeight.value - scrollbar - 22 - lanes.length * TIMELINE_LANE_GAP_PX;
+  let weight = props.timelineTopology.teamSlots.length * 3;
+  // Share each pair 2:1. Reserve rows that need more room for their contents first.
+  const sizes = lanes.map(lane => ({ min: getTimelineMinimumLaneHeight(lane), weight: lane.type === 'actor' ? 2 : 1 }));
+  sizes.sort((a, b) => b.min / b.weight - a.min / a.weight);
+  for (const row of sizes) {
+    if (available / weight >= row.min / row.weight) return available / weight;
+    available -= row.min;
+    weight -= row.weight;
+  }
+  return 0;
+});
+
+function getTimelineMinimumLaneHeight(lane) {
   if (lane.kind === 'tuning-mark-curve') {
     return TIMELINE_TUNING_MARK_LANE_HEIGHT_PX;
   }
   if (lane.kind === 'tuning-mark-empty') {
     return TIMELINE_TUNING_MARK_EMPTY_HEIGHT_PX;
   }
-  if (lane.type === 'curve') return TIMELINE_CURVE_LANE_HEIGHT_PX;
-  if (lane.type === 'kibo' && lane.actions.length === 0) {
-    return TIMELINE_EMPTY_KIBO_LANE_HEIGHT_PX;
+  if (lane.type === 'curve') return props.compactPlanning ? 36 : TIMELINE_CURVE_LANE_HEIGHT_PX;
+  if (props.compactPlanning && !props.planningReview && lane.type === 'actor' &&
+      !lane.actions.length && !lane.effectIntervals.length && !lane.cooldownWindows.length) return 64;
+  if (lane.type === 'kibo' && !lane.actions.length && !lane.reviewHits.length &&
+      !lane.effectIntervals.length && !lane.cooldownWindows.length) {
+    return props.compactPlanning ? 44 : TIMELINE_EMPTY_KIBO_LANE_HEIGHT_PX;
   }
+  if (props.compactPlanning) return Math.max(88, getTimelineDataTop(lane) + 10);
   return Math.max(
     lane.kind === 'actor-action'
       ? TIMELINE_ACTOR_LANE_MIN_HEIGHT_PX
@@ -2946,6 +3258,7 @@ function getTimelineCooldownSlotCount(lane) {
 }
 
 function createTimelineActionLayout(actions) {
+  if(props.planningMode)return {actions:actions.map(action=>({...action,timelineSlot:0})),slotCount:1};
   const slotEndTimes = [];
   const slotByActionId = new Map();
   const sortedActions = timelineBlockActions({ actions }).sort(
@@ -2993,8 +3306,8 @@ function createTimelineEffectLayout(intervals) {
       startMs +
       Math.max(
         Number(interval.durationMs) || 0,
-        props.durationMs * 0.015,
-        WORKBENCH_FRAME_MS
+        interval.reviewId ? 0 : props.durationMs * 0.015,
+        interval.reviewId ? 0 : WORKBENCH_FRAME_MS
       );
     const slotIndex = findAvailableTimelineActionSlot(slotEndTimes, startMs);
     slotEndTimes[slotIndex] = endMs;
@@ -3027,8 +3340,8 @@ function createTimelineCooldownLayout(windows) {
       startMs +
       Math.max(
         Number(window.durationMs) || Number(window.endMs) - startMs || 0,
-        props.durationMs * 0.005,
-        WORKBENCH_FRAME_MS
+        window.reviewId ? 0 : props.durationMs * 0.005,
+        window.reviewId ? 0 : WORKBENCH_FRAME_MS
       );
     const slotIndex = findAvailableTimelineActionSlot(slotEndTimes, startMs);
     slotEndTimes[slotIndex] = endMs;
@@ -3070,6 +3383,11 @@ function actionIconComponent(action) {
 }
 
 function actionLabel(action) {
+  if (props.planningMode) {
+    const width=resolveTimelineActionDisplayDurationMs(action)/1000*WORKBENCH_TIMELINE_BASE_PIXELS_PER_SECOND*timelineZoom.value;
+    const name=action.timelineName??action.name;
+    return width>=name.length*12+12 ? name : action.shortName??name;
+  }
   if (action.attackSequenceIndex != null) {
     return action.attackInput?.label ?? `A${action.attackSequenceIndex}`;
   }
@@ -3083,6 +3401,11 @@ function actionLabel(action) {
 }
 
 function actionDetail(action) {
+  if (props.planningMode) {
+    if(action.displayTimingPending)return `预览 ${Number((action.displayDurationMs/1000).toFixed(3))}秒 · 待确认`;
+    if(action.timing?.status==='pending')return '等待计算占轴';
+    return `${Number((action.durationMs/1000).toFixed(3))}秒 · ${action.timing?.status==='stale'?'待重算':action.completion?.label??'结束类型待确认'}`;
+  }
   if (action.type === 'skill' || action.type === 'kiboEvent') {
     const identity = resolveWorkbenchActionVisualIdentity(action);
     const durationFrames = msToFrame(resolveTimelineActionDurationMs(action));
@@ -3114,6 +3437,10 @@ function actionDetail(action) {
 }
 
 function getActionReadiness(action) {
+  if (props.planningMode) {
+    const blocked=Boolean(action.timingWarning)||planningConflictIds.value.has(planningEditActionId(action));
+    return {status:blocked?'blocked':action.timing?.status==='computed'?'ready':'unverified',executable:!blocked&&action.timing?.status==='computed'};
+  }
   return (
     readinessByActionId.value.get(action?.id) ?? {
       status: 'ready',
@@ -3123,6 +3450,9 @@ function getActionReadiness(action) {
 }
 
 function formatTimelineActionTitle(action) {
+  if (props.planningMode) {
+    return [action.name,action.flavorName,actionDetail(action),action.timing?.status==='computed'&&!action.displayTimingPending?action.completion?.detail:null,action.note].filter(Boolean).join(' · ');
+  }
   const readiness = getActionReadiness(action);
   const { name, executionLabel } = resolveTimelineActionRuntimeIdentity(action);
   const status =
@@ -3169,10 +3499,12 @@ function resolveTimelineActionRuntimeIdentity(action) {
 }
 
 function formatCooldownWindowTitle(window) {
+  if (window.reviewId) return `${window.actionName} · ${window.startMs / 1000}–${window.endMs / 1000} 秒${window.closed ? '' : ' · 轴末仍在恢复'}`;
   return `${window.actionName} · CD ${msToFrame(window.startMs)}F-${msToFrame(window.endMs)}F · ${formatCooldownWindowStatus(window)} · 槽位 ${window.chargeIndex + 1}/${window.cooldownCount}`;
 }
 
 function formatCooldownWindowStatus(window) {
+  if (window.reviewId) return window.closed ? '' : '恢复中';
   if (window.trackingStatus === 'applied-to-readiness') return '就绪生效';
   return window.trackingStatus ? '追踪' : 'CD';
 }
@@ -3185,7 +3517,33 @@ function resolveActionLaneId(action) {
   );
 }
 
+const planningConflictMarkers = computed(() => {
+  const lanes = new Map();
+  for (const action of props.planningConflicts) {
+    const laneId = resolveActionLaneId(action);
+    if (!lanes.has(laneId)) lanes.set(laneId, new Map());
+    const groups = lanes.get(laneId);
+    if (!groups.has(action.startMs)) groups.set(action.startMs, []);
+    groups.get(action.startMs).push(action);
+  }
+  return lanes;
+});
+
+function conflictMarkerTitle(start, group) {
+  const reasons = group.map(action => `${action.timelineName ?? action.name} · ${action.timingWarningReason}`);
+  return `${(start / 1000).toFixed(2)} 秒 · ${reasons.join('；')}`;
+}
+
+function selectConflictMarker(event, group) {
+  const index = group.findIndex(action => action.id === props.selectedActionId);
+  handleActionSelect(event, group[(index + 1) % group.length]);
+}
+
 function selectTimelineCurveNode(lane, point) {
+  if (props.planningReview) {
+    selectReviewPoint(point.statePointIds, point.timeMs);
+    return;
+  }
   if (['tuning-mark', 'special-resource'].includes(lane?.curve?.curveKind)) {
     if (point.actionId) {
       emit('select-action', { actionId: point.actionId, mode: 'replace' });
@@ -3229,6 +3587,7 @@ function selectRuntimeCurveBreakpoint(point) {
 }
 
 function isTimelineCurveNodeSelected(lane, point) {
+  if (props.planningReview) return point.statePointIds.some(id => props.selectedReviewIds.includes(id));
   if (['tuning-mark', 'special-resource'].includes(lane?.curve?.curveKind)) {
     return Boolean(
       point.actionId &&
@@ -3237,6 +3596,39 @@ function isTimelineCurveNodeSelected(lane, point) {
     );
   }
   return point.statePointIds.includes(flowSelectedStateCurvePointId.value);
+}
+
+function reviewHitTitle(hit) {
+  const time = hit.endTimeMs > hit.timeMs ? `${hit.timeMs / 1000}–${hit.endTimeMs / 1000}` : hit.timeMs / 1000;
+  return `${time} 秒 · ${hit.ids.length} ${hit.captured ? '条实战回执' : '次命中'}`;
+}
+
+function groupRecordedReviewHits(hits) {
+  const gapMs = 28 * 1000 / (WORKBENCH_TIMELINE_BASE_PIXELS_PER_SECOND * timelineZoom.value);
+  const groups = [];
+  for (const hit of hits.sort((a, b) => a.timeMs - b.timeMs)) {
+    const group = groups.at(-1);
+    if (group && hit.timeMs - group.timeMs < gapMs) {
+      group.ids.push(...hit.ids);
+      group.endTimeMs = hit.timeMs;
+      group.recordedEvent ||= hit.recordedEvent;
+    } else groups.push({ ...hit, captured: true });
+  }
+  return groups;
+}
+
+function recordedPauseStyle(pause) {
+  const left = timeToTimelinePercent(pause.startMs), right = timeToTimelinePercent(pause.endMs);
+  return { left: `${left}%`, width: `${Math.max(0, right - left)}%` };
+}
+
+function recordedPauseTitle(pause) {
+  return `副本停表 ${pause.startMs / 1000}–${pause.endMs / 1000} 秒 · 持续 ${(pause.endMs - pause.startMs) / 1000} 秒`;
+}
+
+function selectReviewPoint(ids, timeMs) {
+  emit('select-timeline-review', { ids, timeMs });
+  emitTimelineFrame({ timeMs, source: 'timeline-review' });
 }
 
 function runtimeCurveNodeStyle(point) {
@@ -3306,6 +3698,11 @@ function clampPercent(value, min = 0, max = 100) {
 }
 
 function beginDrag(event, action) {
+  if(action.sourceTriggeredFragment){event.preventDefault();handleActionSelect(event,action);suppressClickActionId.value=action.id;return;}
+  if(dragState.value)return;
+  // A canceled drag can still dispatch a click on pointer release. Retain its
+  // suppression until that click, or clear it when a new gesture starts.
+  suppressClickActionId.value = '';
   if (
     (event.button ?? 0) !== 0 ||
     event.ctrlKey ||
@@ -3322,6 +3719,9 @@ function beginDrag(event, action) {
   }
 
   event.preventDefault();
+  // preventDefault keeps the drag stable, but also suppresses native focus.
+  // Keep keyboard edits on the action just clicked without scrolling the lane.
+  event.currentTarget?.focus?.({preventScroll:true});
   event.currentTarget?.setPointerCapture?.(event.pointerId);
   const actionIds = selectedActionIdSet.value.has(action.id)
     ? props.actions
@@ -3336,19 +3736,24 @@ function beginDrag(event, action) {
   );
   const minStartMs = Math.min(...draggedActions.map(item => item.startMs));
   const maxEndMs = Math.max(
-    ...draggedActions.map(
+    ...props.actions.filter(item=>actionIds.includes(planningEditActionId(item))).map(
       item =>
         item.startMs + (item.durationMs ?? DEFAULT_TIMELINE_ACTION_DURATION_MS)
     )
   );
   dragState.value = {
+    pointerId:event.pointerId,
     actionId: action.id,
     actionIds,
-    canChangeLane: canChangeActionBatchLane(draggedActions, action),
+    canChangeLane: !props.planningMode && canChangeActionBatchLane(draggedActions, action),
     initialLaneId: resolveActionLaneId(action),
     targetLaneId: null,
     laneWidth: rect.width,
     initialClientX: event.clientX,
+    initialPointerTimeMs:((event.clientX-rect.left)/rect.width)*props.durationMs,
+    lastClientX:event.clientX,
+    lastClientY:event.clientY,
+    pointerDirection:0,
     minOffsetMs: -minStartMs,
     maxOffsetMs: Math.max(-minStartMs, props.durationMs - maxEndMs),
     currentOffsetMs: 0,
@@ -3358,15 +3763,21 @@ function beginDrag(event, action) {
   window.addEventListener('pointermove', handleDragMove);
   window.addEventListener('pointerup', endDrag);
   window.addEventListener('pointercancel', endDrag);
+  window.addEventListener('keydown', cancelDragOnEscape);
+  window.addEventListener('blur', endDrag);
 }
 
 function beginEditableDrag(event, action) {
   if (isSwitchTriggeredDerivedAction(action)) return;
-  beginDrag(event, action);
+  beginDrag(event, actionsById.value.get(planningEditActionId(action))??action);
+}
+
+function planningEditActionId(action) {
+  return action.pairedJointAttack ? action.sourceInputActionId : action.id;
 }
 
 function beginResize(event, action) {
-  if (isSwitchTriggeredDerivedAction(action)) return;
+  if (isSwitchTriggeredDerivedAction(action)||action.sourceTriggeredFragment) return;
   if ((event.button ?? 0) !== 0) {
     return;
   }
@@ -3397,6 +3808,7 @@ function beginResize(event, action) {
 }
 
 function nudgeAction(event, action, direction) {
+  if(action.sourceTriggeredFragment){const origin=props.actions.find(item=>item.id===action.sourceInputActionId);if(origin)nudgeAction(event,origin,direction);return;}
   const stepMs = event.shiftKey ? props.snapMs * 4 : props.snapMs;
   const actionIds = selectedActionIdSet.value.has(action.id)
     ? props.selectedActionIds
@@ -3441,6 +3853,7 @@ function handleDragMove(event) {
   if (!dragState.value) {
     return;
   }
+  if(event.pointerId!=null&&dragState.value.pointerId!=null&&event.pointerId!==dragState.value.pointerId)return;
 
   let targetLaneId = dragState.value.targetLaneId;
   if (dragState.value.canChangeLane) {
@@ -3452,12 +3865,13 @@ function handleDragMove(event) {
     );
   }
 
-  const deltaMs =
-    ((event.clientX - dragState.value.initialClientX) /
-      dragState.value.laneWidth) *
-    props.durationMs;
+  const rect=laneRef.value?.getBoundingClientRect();
+  if(!rect?.width)return;
+  // Compare coordinates within the content, so scrolling or resizing the
+  // viewport during a captured pointer gesture cannot change the drop time.
+  const deltaMs=((event.clientX-rect.left)/rect.width)*props.durationMs-dragState.value.initialPointerTimeMs;
   const currentOffsetMs = clampNumber(
-    snapTimeMs(deltaMs),
+    props.planningMode ? snapTimeMs((actionsById.value.get(dragState.value.actionId)?.startMs??0)+deltaMs)-(actionsById.value.get(dragState.value.actionId)?.startMs??0) : snapTimeMs(deltaMs),
     dragState.value.minOffsetMs,
     dragState.value.maxOffsetMs
   );
@@ -3470,22 +3884,63 @@ function handleDragMove(event) {
   const shouldEmitPreview = previewKey !== dragState.value.previewKey;
   dragState.value = {
     ...dragState.value,
+    pointerDirection:event.clientX===dragState.value.lastClientX?dragState.value.pointerDirection:Math.sign(event.clientX-dragState.value.lastClientX),
+    lastClientX:event.clientX,
+    lastClientY:event.clientY,
     targetLaneId,
     currentOffsetMs,
     previewKey,
   };
+  if(props.planningMode&&edgeScrollFrame==null)edgeScrollFrame=requestAnimationFrame(scrollDraggedActionsAtEdge);
   if (shouldEmitPreview) {
-    emit('preview-action-placement', {
+    const payload={
       kind: 'move',
       actionIds: dragState.value.actionIds,
       primaryActionId: dragState.value.actionId,
       offsetMs: currentOffsetMs,
       targetLaneId: targetMoveLaneId,
-    });
+    };
+    if(props.planningMode){
+      pendingDragPreview=payload;
+      if(dragPreviewFrame==null)dragPreviewFrame=requestAnimationFrame(flushDragPreview);
+    }else emit('preview-action-placement',payload);
   }
 }
 
+function flushDragPreview(){
+  if(dragPreviewFrame!=null)cancelAnimationFrame(dragPreviewFrame);
+  dragPreviewFrame=null;
+  const payload=pendingDragPreview;pendingDragPreview=null;
+  if(payload)emit('preview-action-placement',payload);
+}
+
+function scrollDraggedActionsAtEdge(){
+  edgeScrollFrame=null;
+  const state=dragState.value,viewport=timelineViewportRef.value;
+  if(!state||!viewport)return;
+  const rect=viewport.getBoundingClientRect(),margin=28;
+  const x=state.lastClientX;
+  // Do not pan away from a short block grabbed at the left edge while the
+  // user is moving right (or vice versa). Keep direction while held still.
+  const delta=x<rect.left+margin&&state.pointerDirection<0?-Math.ceil(16*Math.min(1,(rect.left+margin-x)/margin)):
+    x>rect.right-margin&&state.pointerDirection>0?Math.ceil(16*Math.min(1,(x-rect.right+margin)/margin)):0;
+  if(!delta)return;
+  const previous=viewport.scrollLeft;viewport.scrollLeft+=delta;
+  if(viewport.scrollLeft!==previous)synchronizeTimelineScroll('timeline');
+}
+
+function cancelDragOnEscape(event) {
+  if (event.key !== 'Escape' || !dragState.value) return;
+  event.preventDefault();
+  endDrag(event);
+}
+
 function endDrag(event) {
+  if(event?.pointerId!=null&&dragState.value?.pointerId!=null&&event.pointerId!==dragState.value.pointerId)return;
+  if(edgeScrollFrame!=null)cancelAnimationFrame(edgeScrollFrame);edgeScrollFrame=null;
+  if(event?.type==='pointerup'&&dragState.value)handleDragMove(event);
+  if(event?.type==='pointerup')flushDragPreview();
+  else {if(dragPreviewFrame!=null)cancelAnimationFrame(dragPreviewFrame);dragPreviewFrame=null;pendingDragPreview=null;}
   const completedDrag = dragState.value;
   if (!completedDrag) {
     return;
@@ -3513,9 +3968,9 @@ function endDrag(event) {
       });
     }
   }
-  if (completedMove) {
+  if (completedMove || event?.type === 'keydown' && event.key === 'Escape') {
     suppressClickActionId.value = completedDrag.actionId;
-    window.setTimeout(() => {
+    if(completedMove)window.setTimeout(() => {
       if (suppressClickActionId.value === completedDrag.actionId) {
         suppressClickActionId.value = '';
       }
@@ -3523,10 +3978,13 @@ function endDrag(event) {
   }
 
   dragState.value = null;
+  if(edgeScrollFrame!=null)cancelAnimationFrame(edgeScrollFrame);edgeScrollFrame=null;
   emit('clear-action-placement-preview');
   window.removeEventListener('pointermove', handleDragMove);
   window.removeEventListener('pointerup', endDrag);
   window.removeEventListener('pointercancel', endDrag);
+  window.removeEventListener('keydown', cancelDragOnEscape);
+  window.removeEventListener('blur', endDrag);
 }
 
 function isDraggingAction(actionId) {
@@ -3534,7 +3992,7 @@ function isDraggingAction(actionId) {
 }
 
 function handleActionClick(event, action) {
-  if (suppressClickActionId.value === action.id) {
+  if (suppressClickActionId.value === planningEditActionId(action)) {
     suppressClickActionId.value = '';
     return;
   }
@@ -3542,12 +4000,19 @@ function handleActionClick(event, action) {
 }
 
 function handleActionSelect(event, action) {
+  // Modifier selection skips beginDrag's focus path. A committed selection
+  // must also transfer keyboard edits away from the last form input.
+  event.currentTarget?.focus?.({preventScroll:true});
+  if (action.sourceTriggeredFragment && action.capturedReviewId) {
+    selectReviewPoint([action.capturedReviewId], action.originalStartMs);
+    return;
+  }
   emitTimelineFrame({
     timeMs: action.startMs,
     source: 'timeline-action',
   });
   emit('select-action', {
-    actionId: action.id,
+    actionId: action.sourceInputActionId??action.id,
     mode: event.shiftKey
       ? 'range'
       : event.ctrlKey || event.metaKey
@@ -3566,6 +4031,12 @@ function selectTimelineFrameFromPointer(event) {
     return;
   }
   emitTimelineFrameFromClientX(event.clientX, 'timeline-grid');
+  if (props.compactPlanning) {
+    const row = event.target?.closest?.('.lane-row');
+    if (row?.dataset.actorId && ['actor-action','actor-kibo'].includes(row.dataset.laneKind)) {
+      selectTimelineLaneIdentity(timelineLanes.value.find(lane => lane.id === row.dataset.laneId));
+    }
+  }
 }
 
 function beginTimelineCursorDrag(event) {
@@ -3659,6 +4130,7 @@ function isActionActiveAtTimelineCursor(action) {
 }
 
 function deleteActionSelection(action) {
+  if(action.sourceTriggeredFragment){const origin=props.actions.find(item=>item.id===action.sourceInputActionId);if(origin)deleteActionSelection(origin);return;}
   const actionIds = selectedActionIdSet.value.has(action.id)
     ? props.selectedActionIds
     : [action.id];
@@ -3674,8 +4146,9 @@ function deleteEditableActionSelection(action) {
 }
 
 function openActionContextMenu(event, action) {
+  if(action.sourceTriggeredFragment&&!action.pairedJointAttack)return;
   emit('open-action-context-menu', {
-    actionId: action.id,
+    actionId: planningEditActionId(action),
     x: event.clientX,
     y: event.clientY,
     targetStartMs: action.startMs,
@@ -3887,9 +4360,8 @@ function endBoxSelection() {
         .map(element => element.dataset.actionId)
         .filter(Boolean)
     );
-    const actionIds = props.actions
-      .map(action => action.id)
-      .filter(actionId => foundActionIds.has(actionId));
+    const actionIds = [...new Set(props.actions.filter(action=>foundActionIds.has(action.id))
+      .map(action=>action.sourceInputActionId??action.id))];
     if (actionIds.length > 0) {
       emit('select-action-group', {
         actionIds,
@@ -3934,8 +4406,38 @@ function endResize() {
   window.removeEventListener('pointercancel', endResize);
 }
 
-function setTimelineZoom(value) {
-  timelineZoom.value = clampNumber(Number(value), MIN_ZOOM, MAX_ZOOM);
+async function setTimelineZoom(value,anchorClientX) {
+  const next=clampNumber(Number(value),props.planningMode?0.5:MIN_ZOOM,props.planningMode?12:MAX_ZOOM);
+  if(next===timelineZoom.value)return;
+  const viewport=timelineViewportRef.value,track=laneRef.value,sequence=++zoomSequence;
+  if(!props.planningMode||!viewport||!track){timelineZoom.value=next;return;}
+  const rect=viewport.getBoundingClientRect();
+  const offset=clampNumber((anchorClientX??(rect.left+viewport.clientWidth/2))-rect.left,0,viewport.clientWidth);
+  const anchorTime=(viewport.scrollLeft+offset)/track.getBoundingClientRect().width*props.durationMs;
+  timelineZoom.value=next;await nextTick();
+  if(sequence!==zoomSequence||!viewport.isConnected)return;
+  viewport.scrollLeft=Math.max(0,anchorTime/props.durationMs*track.getBoundingClientRect().width-offset);
+  if(dragState.value){
+    const geometry=track.getBoundingClientRect(),state=dragState.value;
+    // ScrollLeft can round to whole CSS pixels, especially when zoomed far
+    // out. Re-anchor the gesture so zoom itself never edits semantic times.
+    dragState.value={...state,initialPointerTimeMs:(state.lastClientX-geometry.left)/geometry.width*props.durationMs-state.currentOffsetMs};
+  }
+  synchronizeTimelineScroll('timeline');
+}
+
+function handleTimelineWheel(event){
+  if(!props.planningMode)return;
+  if(event.ctrlKey||event.metaKey){
+    event.preventDefault();const direction=event.deltaY<0?1:-1;
+    const scaled=Math.round(timelineZoom.value*(direction>0?1.15:1/1.15)/ZOOM_STEP)*ZOOM_STEP;
+    void setTimelineZoom(scaled===timelineZoom.value?scaled+direction*ZOOM_STEP:scaled,event.clientX);
+  }else if(event.shiftKey||Math.abs(event.deltaX)>Math.abs(event.deltaY)){
+    event.preventDefault();const viewport=timelineViewportRef.value;if(!viewport)return;
+    const unit=event.deltaMode===1?16:event.deltaMode===2?viewport.clientWidth:1;
+    const delta=event.shiftKey?(event.deltaY||event.deltaX):event.deltaX;
+    viewport.scrollLeft+=delta*unit;synchronizeTimelineScroll('timeline');
+  }
 }
 
 function handleTimelineDurationChange(event) {
@@ -3960,10 +4462,19 @@ function synchronizeTimelineScroll(source) {
   ) {
     targetElement.scrollLeft = sourceElement.scrollLeft;
   }
+  if(dragState.value)handleDragMove({clientX:dragState.value.lastClientX,clientY:dragState.value.lastClientY});
+  refreshLibraryDrop();
+}
+
+function refreshLibraryDrop() {
+  if (cnLibraryDrag.value) emit('refresh-library-drop');
 }
 
 async function ensureTimelineCursorVisible() {
   await nextTick();
+  // Selecting the grabbed block also moves the cursor. Its automatic reveal
+  // must not scroll the content underneath the pointer and change the grab.
+  if(dragState.value||props.externalTimelineEntryDrag?.active)return;
   const viewport = timelineViewportRef.value;
   const track = laneRef.value;
   if (!viewport || !track || viewport.clientWidth <= 0) {
@@ -3984,6 +4495,21 @@ async function ensureTimelineCursorVisible() {
   synchronizeTimelineScroll('timeline');
 }
 
+async function revealPlanningAction(action) {
+  // An explicit jump also reveals a cursor that was panned away without changing its frame.
+  await ensureTimelineCursorVisible();
+  const row = laneRowRefs.get(resolveActionLaneId(action));
+  const shell = timelineShellRef.value;
+  if (!row || !shell) return;
+  const block = Array.from(row.querySelectorAll('[data-action-id]')).find(el => el.dataset.actionId === action.id);
+  const target = (block ?? row).getBoundingClientRect();
+  const viewport = shell.getBoundingClientRect();
+  if (target.top < viewport.top) shell.scrollTop += target.top - viewport.top;
+  else if (target.bottom > viewport.bottom) shell.scrollTop += target.bottom - viewport.bottom;
+}
+
+defineExpose({ revealPlanningAction });
+
 watch(
   () => props.boxSelectionMode,
   enabled => {
@@ -3993,9 +4519,17 @@ watch(
   }
 );
 
-watch([() => props.cursorFrameIndex, timelineZoom], () => {
-  void ensureTimelineCursorVisible();
+// Editing/restoring the underlying document invalidates the gesture's anchors.
+// Result-only duration publications must not cancel an active pointer session.
+watch(()=>props.planningMode?props.actions.map(a=>`${a.id}:${a.startMs}:${a.inputSkillId??a.skillId}`).join('|'):'',()=>{
+  if(dragState.value)endDrag();
 });
+watch(()=>props.planningContextKey,()=>{if(dragState.value)endDrag();});
+
+watch([() => props.cursorFrameIndex, timelineZoom], () => {
+  if(!props.planningMode)void ensureTimelineCursorVisible();
+});
+watch(()=>props.cursorFrameIndex,()=>{if(props.planningMode)void ensureTimelineCursorVisible();});
 
 function setLaneRowRef(element, laneId) {
   if (element) {
@@ -4055,7 +4589,8 @@ function resolveLegalBatchLaneAtPoint(clientY, actions, primaryAction) {
 
 function handleTimelineEntryDragOver(event, lane) {
   const entry = resolveTimelineEntryDrag(event);
-  if (!isWorkbenchTimelineEntryAllowedInLane(entry, lane)) {
+  if (!acceptsTimelineEntry(entry, lane)) {
+    if (externalDropTargetLaneId.value) endTimelineShelfEntryHover();
     return;
   }
   event.preventDefault();
@@ -4086,15 +4621,14 @@ function handleTimelineEntryDragLeave(event, lane) {
     externalDropTargetLaneId.value === lane.id &&
     !event.currentTarget?.contains?.(event.relatedTarget)
   ) {
-    externalDropTargetLaneId.value = '';
-    timelineEntryPlacementPreviewKey.value = '';
-    emit('clear-action-placement-preview');
+    endTimelineShelfEntryHover();
   }
 }
 
 function handleTimelineEntryDrop(event, lane) {
   const entry = resolveTimelineEntryDrag(event);
-  if (!isWorkbenchTimelineEntryAllowedInLane(entry, lane)) {
+  if (!acceptsTimelineEntry(entry, lane)) {
+    if (externalDropTargetLaneId.value) endTimelineShelfEntryHover();
     return;
   }
   event.preventDefault();
@@ -4106,9 +4640,12 @@ function handleTimelineEntryDrop(event, lane) {
     actorId: lane.actorId ?? null,
     startMs,
   });
-  externalDropTargetLaneId.value = '';
-  timelineEntryPlacementPreviewKey.value = '';
-  emit('clear-action-placement-preview');
+  endTimelineShelfEntryHover();
+}
+
+function acceptsTimelineEntry(entry, lane) {
+  return props.planningMode ? canDropCnPlanningEntry(entry, lane, props.timelineEntryDefaultActorId)
+    : isWorkbenchTimelineEntryAllowedInLane(entry, lane);
 }
 
 function resolveTimelineEntryDropStartMs(event, lane) {
@@ -4154,6 +4691,10 @@ function beginTimelineShelfEntryDrag(event, source) {
 
 function endTimelineShelfEntryDrag() {
   timelineShelfEntryDrag.value = null;
+  endTimelineShelfEntryHover();
+}
+
+function endTimelineShelfEntryHover() {
   externalDropTargetLaneId.value = '';
   timelineEntryPlacementPreviewKey.value = '';
   emit('clear-action-placement-preview');
@@ -4211,6 +4752,7 @@ onBeforeUnmount(() => {
 </script>
 
 <style scoped>
+.cn-switch-marker{position:absolute;top:0;bottom:0;border-left:1px dashed #fbbf24;z-index:2;pointer-events:none}.cn-switch-marker span{position:absolute;bottom:2px;left:4px;max-width:160px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;background:#172127;color:#fbbf24;font-size:11px;padding:2px 4px;border-radius:3px}
 .panel {
   min-width: 0;
   border: 1px solid rgba(255, 255, 255, 0.09);
@@ -4255,6 +4797,8 @@ h2 {
   gap: 6px;
   margin-left: auto;
 }
+.timeline-zoom-controls { display: flex; align-items: center; gap: 5px; }
+.lane-identity-content { min-width: 0; }
 
 .timeline-placement-mode {
   display: inline-grid;
@@ -4676,6 +5220,17 @@ h2 {
 .scale-track span:last-of-type {
   transform: translateX(-100%);
 }
+
+.cn-recorded-pause-label,.cn-recorded-pause-band{
+  position:absolute;top:0;bottom:0;box-sizing:border-box;
+  border-inline:1px solid #e5bb6673;
+  background:repeating-linear-gradient(135deg,#c0933a30 0 3px,#c0933a12 3px 7px);
+}
+.cn-recorded-pause-label{
+  overflow:hidden;z-index:1;padding:0;border-block:0;color:#ffdf99;font:inherit;font-size:11px;
+  white-space:nowrap;cursor:pointer;
+}
+.cn-recorded-pause-band{pointer-events:none}
 
 .timeline-shell {
   display: grid;
@@ -5406,6 +5961,13 @@ h2 {
   z-index: 2;
 }
 
+.cn-source-action { container-type: normal; container-name: none; min-width: 0; border: 0; border-radius: 2px; box-shadow: inset 0 0 0 1px #547d75; }
+.cn-source-action .action-block-copy { inset: 0; line-height: 1.1; text-align: center; pointer-events: none; }
+.cn-source-action .action-block-copy strong { text-overflow: clip; font-size: 12px; }
+.cn-source-action.cn-timing-pending { opacity: .6; border-style: dashed; }
+.cn-source-action.cn-damage-interrupted { box-shadow: inset 0 0 0 1px #ef7373; }
+.cn-damage-warning { position: absolute; right: 1px; top: 0; color: #ff9e9e; font-size: 10px; line-height: 12px; pointer-events: none; }
+
 .action-placement-ghost {
   position: absolute;
   z-index: 6;
@@ -5492,6 +6054,61 @@ h2 {
   font-size: 9px;
   letter-spacing: 0;
   text-align: left;
+}
+
+.cn-review-hit {
+  position: absolute;
+  z-index: 5;
+  display: grid;
+  place-items: center;
+  transform: translateX(-50%);
+  min-width: 16px;
+  height: 14px;
+  padding: 0 2px;
+  border: 0;
+  background: transparent;
+  color: #ffd3bb;
+  font: inherit;
+  font-size: 10px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.cn-review-hit::before {
+  position: absolute;
+  width: 7px;
+  height: 7px;
+  border: 1px solid #ffbd9a;
+  border-radius: 1px;
+  background: #a94a38;
+  transform: rotate(45deg);
+  content: '';
+}
+
+.cn-review-recorded-event::before{border-color:#acd9e3;background:#447888;transform:none;border-radius:50%}
+
+.cn-review-hit span {
+  position: relative;
+  padding: 0 3px;
+  background: #542c29;
+  border-radius: 3px;
+}
+
+.cn-review-hit.selected,
+.cn-review-interaction:focus-visible,
+.cooldown-window.cn-review-selected {
+  outline: 2px solid #ffe2ad;
+  outline-offset: 1px;
+}
+
+.cn-live-drag .cn-review-interaction {
+  opacity: 0.3;
+  pointer-events: none;
+}
+
+.cooldown-window.cn-review-interaction,
+.effect-interval.cn-review-interaction {
+  min-width: 3px;
 }
 
 .cooldown-window:hover,
@@ -5670,6 +6287,20 @@ h2 {
     0 0 0 3px rgba(242, 179, 102, 0.22),
     0 12px 30px rgba(0, 0, 0, 0.28);
 }
+
+.cn-drag-feedback { height: 40px; flex: none; box-sizing: border-box; display: flex; align-items: center; gap: 6px; padding: 4px 10px; color: #a9c9c4; font-size: 12px; }
+.cn-drag-feedback svg { width: 16px; height: 16px; flex-shrink: 0; }
+.cn-drag-feedback span { overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.cn-drag-feedback.blocked { color: #ffd3bd; background: #4b2925; border-left: 3px solid #ff8d70; }
+.cn-drag-feedback.ready { color: #b2f1df; }
+.cn-drag-feedback.pending-warning { color: #f2d7a4; background: #393126; }
+.cn-live-drag .cn-source-action { transition: none; }
+.cn-live-drag .cn-source-action.primary-dragging { transition: none; }
+.cn-live-drag .cn-source-action.cn-timing-pending { opacity: 1; }
+.cn-live-drag .cn-preview-changed { box-shadow: 0 0 0 1px #8de4cf; }
+.cn-live-drag .cn-preview-conflict, .compact-planning .action-block.cn-preview-conflict { border-color: #ff8d70; box-shadow: 0 0 0 1px #ff8d70; }
+.cn-preview-insert { pointer-events: none; opacity: 0.8; border-style: dashed; }
+@media (prefers-reduced-motion: reduce) { .cn-live-drag .cn-source-action { transition: none; } }
 
 .action-block.dragging {
   cursor: grabbing;
@@ -6043,5 +6674,128 @@ h2 {
   .lane-slot-index {
     display: none;
   }
+}
+.timeline-panel.compact-planning {
+  --timeline-label-width: 142px;
+  --timeline-scrollbar-clearance-height: 22px;
+  position: relative;
+  border-color: #34464d;
+  background: #121c22;
+}
+.compact-planning .panel-title { min-height: 40px; padding: 5px 8px; }
+.compact-planning .panel-title h2 { white-space: nowrap; }
+.compact-planning .timeline-tools { flex-wrap: wrap; justify-content: flex-end; gap: 4px 7px; overflow: visible; }
+.compact-planning .zoom-slider { width: 58px; min-width: 0; }
+.compact-planning .controlled-actor-readout { min-width: 0; max-width: 145px; padding-inline: 6px; overflow: hidden; text-overflow: ellipsis; }
+.compact-planning .timeline-scale,
+.compact-planning .timeline-shell { grid-template-columns: var(--timeline-label-width) minmax(0, 1fr); }
+.compact-planning .timeline-scale { padding: 6px 6px 0; background: #162228; }
+.compact-planning .scale-track { height: 22px; }
+.compact-planning .scale-spacer { padding-top: 2px; }
+.compact-planning .timeline-shell { margin: 0 6px 6px; }
+.compact-planning .lane-label[data-lane-kind='actor-action'] { align-items: center; padding: 6px; }
+.compact-planning .lane-avatar-command { width: 34px; height: 34px; flex-basis: 34px; }
+.compact-planning .lane-slot-index { display: none; }
+.compact-planning .lane-identity-content { display: grid; justify-items: start; gap: 4px; }
+.compact-planning .lane-identity-command { width: 100%; }
+.compact-planning .lane-empty-name { color: #a2b3b8; font-size: 12px; }
+.compact-planning .empty-avatar { border-style: dashed; background: #18272a; color: #8daaa8; }
+.compact-planning .lane-avatar:focus-within, .compact-planning .lane-kibo-icon:focus-within {
+  outline: 2px solid #a9e3d7;
+  outline-offset: 1px;
+}
+.compact-planning .lane-avatar :deep(select), .compact-planning .lane-kibo-icon :deep(select) {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.compact-planning .lane-kibo-command { cursor: default; }
+.compact-planning .lane-kibo-icon { width: 32px; height: 32px; flex: 0 0 32px; font-size: 13px; }
+.compact-planning .lane-kibo-command:hover { outline: none; }
+.compact-planning .lane-kibo-icon:has(select:enabled):hover { border-color: #bde8de; }
+.compact-planning .lane-kibo-icon:has(select:disabled) { opacity: .48; }
+.compact-planning .lane-kibo-icon select:disabled { cursor: default; }
+.compact-planning .lane-kibo-command button {
+  padding: 0; border: 0; background: transparent; color: inherit; text-align: left; font: inherit; cursor: pointer;
+}
+.compact-planning .lane-kibo-command button:disabled { cursor: default; color: #94a6a5; }
+.compact-planning .lane-kibo-command button:enabled:hover { color: #b5e9df; }
+.lane-build-command {
+  border: 1px solid #3e615e;
+  border-radius: 3px;
+  padding: 2px 5px;
+  background: #203331;
+  color: #d1e8e4;
+  cursor: pointer;
+  font: inherit;
+  font-size: 11px;
+  white-space: nowrap;
+}
+.lane-build-command:hover, .lane-build-command:focus-visible { border-color: #82bdb0; }
+.compact-planning .lane-row {
+  background: repeating-linear-gradient(90deg, #a6c9ce13 0 1px, transparent 1px var(--timeline-grid-step)), #121b21;
+}
+.compact-planning .lane-row[data-lane-kind='actor-kibo'] { background-color: #111f1c; }
+.compact-planning .lane-label.cn-drop-eligible,
+.compact-planning .lane-row.cn-drop-eligible { outline: 1px dashed #88cbbf; outline-offset: -2px; }
+.compact-planning .lane-row.cn-drop-eligible.drop-target { outline-style: solid; background-color: #203d38; }
+.compact-planning .lane-row.cn-drop-rejected { outline: 1px dashed #de987f; outline-offset: -2px; cursor: no-drop; }
+.cn-drop-time {
+  position: absolute; inset-block: 0; z-index: 7; border-inline-start: 2px solid #a2e2d6;
+  pointer-events: none;
+}
+.cn-drop-time span {
+  display: block; margin: 2px; padding: 1px 4px; border-radius: 3px; background: #24433d;
+  color: #e3fff9; font: 600 11px/16px var(--font-mono, monospace); white-space: nowrap;
+}
+.cn-drop-time.label-before span { transform: translateX(calc(-100% - 6px)); }
+.cn-conflict-marker {
+  position: absolute; z-index: 6; display: flex; align-items: flex-end; justify-content: flex-start;
+  min-width: 24px; height: 20px; padding: 0 1px 2px; border: 0; background: transparent; cursor: pointer;
+}
+.cn-conflict-marker span {
+  min-width: 15px; padding: 0 2px; border-radius: 3px 3px 3px 0; background: #ffd09a; color: #372516;
+  font: 700 12px/15px var(--font-mono, monospace);
+}
+.cn-conflict-marker.marker-before { transform: translateX(-100%); justify-content: flex-end; }
+.cn-conflict-marker[aria-pressed='true'] span, .cn-conflict-marker:focus-visible span { outline: 1px solid #fff1d6; }
+.compact-planning .action-block,
+.compact-planning .timeline-frame-cursor-handle,
+.compact-planning :deep(.switch-event-marker) { touch-action: none; }
+.compact-planning .controlled-actor-interval { border-top-width: 1px; background: color-mix(in srgb, var(--controlled-actor-accent) 7%, transparent); }
+.compact-planning .cn-drag-feedback[data-status='idle'] { display: none; }
+.compact-planning .cn-drag-feedback {
+  position: absolute;
+  z-index: 12;
+  inset-inline-end: 12px;
+  inset-block-end: 26px;
+  width: min(390px, calc(100% - 24px));
+  height: auto;
+  min-height: 30px;
+  pointer-events: none;
+  border: 1px solid #4b6d66;
+  border-radius: 4px;
+  background: #1c302c;
+}
+.compact-planning .cn-drag-feedback.blocked, .compact-planning .cn-drag-feedback.wrong-lane { border-color: #c17a65; background: #4b2925; color: #ffd9c9; }
+.compact-planning .cn-drag-feedback.pending-warning { border-color: #9c8056; background: #393126; }
+@media (max-width: 1180px) {
+  .compact-planning .controlled-actor-readout { display: none; }
+}
+@media (max-width: 640px) {
+  .timeline-panel.compact-planning { --timeline-label-width: 100px; }
+  .compact-planning .panel-title > h2, .compact-planning .panel-title > .panel-icon { display: none; }
+  .compact-planning .timeline-tools { justify-content: flex-start; margin-left: 0; width: 100%; }
+  .compact-planning .timeline-cursor-readout { min-width: 0; padding-inline: 2px; font-size: 10px; }
+  .compact-planning .timeline-duration-control > span { display: none; }
+  .compact-planning .timeline-duration-control select { padding-inline: 3px; }
+  .compact-planning .lane-label[data-lane-kind='actor-action'] { gap: 4px; padding: 4px; }
+  .compact-planning .lane-label[data-lane-kind='actor-action'] .lane-avatar { width: 38px; height: 38px; flex-basis: 38px; }
+  .compact-planning .lane-label.kibo { padding-left: 7px; }
+  .compact-planning .lane-identity-copy strong { font-size: 11px; }
 }
 </style>

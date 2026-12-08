@@ -31,6 +31,7 @@ export const MACHINE_AXIS_INTENT_KINDS = Object.freeze([
   'public-action',
   'switch',
   'wait',
+  'scenario-event',
 ]);
 export const MACHINE_AXIS_OWNER_KINDS = Object.freeze([
   'actor',
@@ -361,6 +362,9 @@ function normalizeMachineAxisAction(value, index) {
       semanticVariant: normalizeSemanticVariant(intent.semanticVariant),
       attackInput: normalizeAttackInput(intent.attackInput),
       physicalInput: normalizePhysicalInput(intent.physicalInput),
+      ...(intent.eventType == null
+        ? {}
+        : { eventType: textOrNull(intent.eventType) }),
     },
     schedule: {
       mode: textOrNull(schedule.mode) ?? 'absolute',
@@ -561,15 +565,7 @@ function validateDataIdentity(value, issues) {
       )
     );
   }
-  if (!value.verifiedMechanicsPackageHash) {
-    issues.push(
-      diagnostic(
-        'machine-axis-data-package-hash-required',
-        'dataIdentity.verifiedMechanicsPackageHash',
-        'verified mechanics package hash is required'
-      )
-    );
-  }
+  // 输入摘要仅追溯。实际动作、配置和 profile 由当前安装的数据重新验证。
   if (!value.mechanicsProfileId) {
     issues.push(
       diagnostic(
@@ -766,6 +762,32 @@ function validateActions(actions, issues) {
 
 function validateIntent(action, index, issues) {
   const path = `actions.${index}.intent`;
+  if (
+    (action.intent.kind === 'scenario-event' &&
+      (action.owner.kind !== 'system' ||
+        action.intent.eventType !== 'successful-parry' ||
+        (action.intent.durationFrames != null &&
+          action.intent.durationFrames !== 0) ||
+        [
+          'publicActionId',
+          'actionKind',
+          'targetSlotId',
+          'level',
+          'semanticVariant',
+          'attackInput',
+          'physicalInput',
+        ].some(key => action.intent[key] != null))) ||
+    (action.intent.kind !== 'scenario-event' && action.intent.eventType != null)
+  ) {
+    issues.push(
+      diagnostic(
+        'machine-axis-scenario-event-invalid',
+        path,
+        'Scenario events require system ownership and a supported explicit eventType',
+        { actionId: action.id }
+      )
+    );
+  }
   if (action.intent.kind === 'public-action' && !action.intent.publicActionId) {
     issues.push(
       diagnostic(

@@ -1,15 +1,15 @@
 <template>
   <section
     class="panel action-library"
-    :class="{ 'fragment-mode': activeLibraryView === 'fragments' }"
+    :class="{ 'fragment-mode': activeLibraryView === 'fragments', 'compact-planning-library': compactPlanning }"
     :data-library-view="activeLibraryView"
   >
     <div class="panel-title">
       <Collection class="panel-icon" />
-      <h2>动作库</h2>
+      <h2>{{ compactPlanning ? actor.name : '动作库' }}</h2>
     </div>
 
-    <div class="library-mode-switch" role="tablist" aria-label="动作库视图">
+    <div v-if="!planningCatalog" class="library-mode-switch" role="tablist" aria-label="动作库视图">
       <button
         type="button"
         role="tab"
@@ -47,7 +47,7 @@
       @begin-fragment-drag="$emit('begin-timeline-fragment-drag', $event)"
     />
 
-    <div class="actor-tabs" role="tablist" aria-label="动作库角色">
+    <div v-if="!compactPlanning" class="actor-tabs" role="tablist" aria-label="动作库角色">
       <button
         v-for="teamActor in actors"
         :key="teamActor.id"
@@ -71,8 +71,9 @@
       </button>
     </div>
 
-    <div class="toolbox">
+    <div v-if="!compactPlanning || actors.length > 1" class="toolbox">
       <button
+        v-if="!compactPlanning"
         class="icon-button"
         data-testid="workbench-add-action"
         type="button"
@@ -91,6 +92,7 @@
         + 动作
       </button>
       <button
+        v-if="!planningCatalog"
         class="icon-button"
         data-testid="workbench-add-wait-action"
         type="button"
@@ -101,6 +103,7 @@
       <button
         class="icon-button"
         data-testid="workbench-add-switch-action"
+        :disabled="Boolean(planningCatalog)&&actors.length<2"
         type="button"
         data-drag-enabled="true"
         data-entry-type="switch"
@@ -110,6 +113,7 @@
         + 切人
       </button>
       <button
+        v-if="!planningCatalog"
         class="icon-button"
         data-testid="workbench-add-annotation-action"
         type="button"
@@ -118,6 +122,7 @@
         + 注释
       </button>
       <button
+        v-if="!planningCatalog"
         class="icon-button"
         data-testid="workbench-add-resource-action"
         type="button"
@@ -131,6 +136,7 @@
         + 资源
       </button>
       <button
+        v-if="!planningCatalog"
         class="icon-button"
         data-testid="workbench-add-kibo-event-action"
         type="button"
@@ -144,6 +150,7 @@
         + {{ activeKibo?.name ?? '奇波' }}
       </button>
       <button
+        v-if="!planningCatalog"
         class="icon-button"
         data-testid="workbench-add-enemy-event-action"
         type="button"
@@ -158,10 +165,11 @@
       </button>
     </div>
 
-    <div class="actor-block">
+    <div v-if="!compactPlanning" class="actor-block">
       <span>
         <strong class="actor-name">{{ actor.name }}</strong>
         <small
+          v-if="!planningCatalog"
           class="actor-kibo"
           data-testid="workbench-action-library-kibo"
           :data-kibo-id="activeKibo?.id ?? ''"
@@ -200,9 +208,9 @@
           :data-timing-status="entry.timingStatus"
           :data-scheduling-status="entry.schedulingStatus"
           :data-attack-input-count="entry.attackInputSegments?.length ?? 0"
-          :title="entry.mechanicsTooltip"
+          :title="compactPlanning ? `${entry.label} · ${formatActionEntryMeta(entry)}` : entry.mechanicsTooltip"
           :disabled="entry.mechanicsClassification === 'loading'"
-          data-entry-type="skill"
+          :data-entry-type="entry.timelineEntryType ?? 'skill'"
           :data-drag-enabled="entry.mechanicsClassification !== 'loading'"
           @pointerdown="beginSkillTimelineEntryDrag($event, entry)"
           @click="$emit('add-skill-action', entry)"
@@ -216,11 +224,20 @@
           />
           <span class="skill-entry-copy">
             <span class="skill-entry-name">{{ entry.label }}</span>
-            <span class="skill-entry-meta">{{
+            <span v-if="entry.flavorName && entry.flavorName !== entry.label && (!compactPlanning || !/^Skill\d+\s*-/i.test(entry.flavorName))"
+              class="skill-entry-flavor" data-testid="workbench-skill-flavor">{{ entry.flavorName }}</span>
+            <small v-else-if="compactPlanning && entry.kind === 'pet-command'" class="skill-entry-flavor">奇波轴</small>
+            <small v-else-if="compactPlanning && entry.kind === 'joint-attack'" class="skill-entry-flavor">角色与奇波共占轴</small>
+            <span v-if="!compactPlanning" class="skill-entry-meta">{{
               formatActionEntryMeta(entry)
             }}</span>
           </span>
         </button>
+        <button v-if="entry.normalAttackMode==='chain'" type="button" class="single-normal-entry" data-testid="cn-normal-single-entry"
+          :data-skill-id="entry.skillId" title="仅放置一次普攻输入，用于手动细调连段"
+          aria-label="单次普攻"
+          @pointerdown="beginSkillTimelineEntryDrag($event,{...entry,normalAttackMode:'single'})"
+          @click="$emit('add-skill-action',{...entry,normalAttackMode:'single'})">{{ compactPlanning ? '单次' : '单次普攻' }}</button>
       </div>
     </div>
 
@@ -268,6 +285,8 @@
       </div>
     </div>
 
+    <component :is="compactPlanning ? 'details' : 'div'" :class="{ 'scheduled-actions': compactPlanning }">
+    <summary v-if="compactPlanning" data-testid="cn-scheduled-actions">已排动作 <span v-if="actions.length">{{ actions.length }}</span></summary>
     <section
       class="batch-summary-panel"
       data-testid="workbench-action-batch-summary-panel"
@@ -308,7 +327,7 @@
               batch.maxStartMs
             }}ms</small
           >
-          <small>{{ batch.batchId }}</small>
+          <small v-if="!planningCatalog">{{ batch.batchId }}</small>
         </div>
         <strong
           v-if="batch.selected"
@@ -351,7 +370,7 @@
             type="button"
             @click.stop="emitBatchShift(batch.batchId, -batchShiftStepMs)"
           >
-            -30f
+            {{ planningCatalog ? '-20ms' : '-30f' }}
           </button>
           <button
             class="tool-button"
@@ -359,7 +378,7 @@
             type="button"
             @click.stop="emitBatchShift(batch.batchId, batchShiftStepMs)"
           >
-            +30f
+            {{ planningCatalog ? '+20ms' : '+30f' }}
           </button>
           <label class="batch-shift-control">
             <span>批次偏移 ms</span>
@@ -452,6 +471,7 @@
             {{ formatActionReadiness(action) }}
           </span>
         </div>
+        <small v-if="planningCatalog && action.flavorName && action.flavorName!==action.name" class="skill-entry-flavor">{{ action.flavorName }}</small>
         <div v-if="!isActionReadOnly(action)" class="action-tools">
           <button
             v-if="getActionResultEditCommand(action).actionId === action.id"
@@ -485,7 +505,8 @@
             删除
           </button>
         </div>
-        <dl>
+        <p v-if="planningCatalog" class="timing-note neutral">{{ action.timing?.status==='computed' ? `主技能占轴 ${Number((action.durationMs/1000).toFixed(3))} 秒` : action.note }}</p>
+        <dl v-else>
           <div>
             <dt>类型</dt>
             <dd>{{ actionTypeLabel(action.type) }}</dd>
@@ -531,6 +552,7 @@
         </p>
       </article>
     </div>
+    </component>
   </section>
 </template>
 
@@ -554,6 +576,11 @@ const props = defineProps({
     type: Object,
     required: true,
   },
+  planningCatalog: {
+    type: Object,
+    default: null,
+  },
+  compactPlanning: Boolean,
   actors: {
     type: Array,
     required: true,
@@ -617,6 +644,7 @@ const emit = defineEmits([
   'add-enemy-event-action',
   'copy-action',
   'copy-action-batch',
+  'select-action-group',
   'delete-action',
   'delete-action-batch',
   'dispatch-flow-action',
@@ -636,7 +664,7 @@ const emit = defineEmits([
 const activeLibraryView = ref('actions');
 const batchAlignStarts = reactive({});
 const batchShiftOffsets = reactive({});
-const batchShiftStepMs = frameToMs(30);
+const batchShiftStepMs = computed(()=>props.planningCatalog?20:frameToMs(30));
 const readinessByActionId = computed(
   () =>
     new Map(
@@ -653,6 +681,24 @@ const activeKibo = computed(() =>
 );
 
 const actionEntries = computed(() => {
+  if (props.planningCatalog) {
+    return (props.planningCatalog.actions ?? []).map(action => ({
+      id: `cn-source-${action.skillId}`,
+      skillId: action.skillId,
+      label: action.standardName??action.name,
+      flavorName:action.name,
+      icon: action.icon,
+      kind: action.actionKind??'source-semantic',
+      timelineEntryType: action.timelineEntryType,
+      ...(action.skillId===props.planningCatalog.normalChainSkillId?{normalAttackMode:'chain'}:{}),
+      actionVariantIndex: 0,
+      mechanicsClassification: 'planning',
+      timingStatus: 'unresolved',
+      schedulingStatus: 'planning',
+      mechanicsTooltip: `来源 ${props.planningCatalog.sourceSnapshotId}；编辑可用；合法性未验证；时序待确认；数值未计算`,
+      planningSource: true,
+    })).sort((a,b)=>planningKindOrder(a.kind)-planningKindOrder(b.kind));
+  }
   void props.mechanicsRevision;
   return getSkillActionCatalog(props.skills, 1).map(entry =>
     annotateMechanicsCoverage(entry, ACTION_TYPES.SKILL)
@@ -664,6 +710,10 @@ const defaultTimelineSkillEntry = computed(
       entry => entry.mechanicsClassification !== 'loading'
     ) ?? null
 );
+function planningKindOrder(kind){
+  const index=['normal-attack','charged-attack','star-skill','ultimate','entry-skill','dodge','dodge-attack','plunging-attack'].indexOf(kind);
+  return index<0?99:index;
+}
 const kiboTimelineEntries = computed(() =>
   (activeKibo.value?.actions ?? [])
     .filter(action => isKiboAxisActionKindIncluded(action.kind))
@@ -708,7 +758,7 @@ function beginDefaultSkillDrag(event) {
 function beginSkillTimelineEntryDrag(event, actionEntry) {
   beginActionLibraryTimelineEntryDrag(event, {
     ...actionEntry,
-    type: ACTION_TYPES.SKILL,
+    type: actionEntry?.timelineEntryType ?? ACTION_TYPES.SKILL,
   });
 }
 
@@ -823,6 +873,9 @@ const actionBatches = computed(() => {
 });
 
 function selectBatchFirstAction(batch) {
+  if(props.planningCatalog&&batch?.batchId){
+    emit('select-action-group',{actionIds:props.actions.filter(a=>a.generationBatch?.batchId===batch.batchId).map(a=>a.id),primaryActionId:batch.firstActionId,mode:'replace'});return;
+  }
   if (batch?.firstActionId) {
     emit('select-action', batch.firstActionId);
   }
@@ -900,6 +953,7 @@ function getActionRuntimeResult(actionId) {
 }
 
 function getActionReadiness(action) {
+  if (props.planningCatalog) return { status: action.timing?.status==='computed'?'ready':'unverified', executable: action.timing?.status==='computed', cooldown: null };
   return (
     readinessByActionId.value.get(action?.id) ?? {
       status: 'ready',
@@ -910,6 +964,7 @@ function getActionReadiness(action) {
 }
 
 function formatActionReadiness(action) {
+  if (props.planningCatalog) return action.timing?.status==='computed'?'本轴已计算':'待计算';
   const readiness = getActionReadiness(action);
   if (readiness.status === 'blocked') {
     return '不可执行';
@@ -1060,6 +1115,11 @@ function formatSigned(value) {
 }
 
 function formatActionEntryMeta(entry) {
+  if (entry.planningSource) {
+    if (entry.kind === 'pet-command') return '点击追加，或拖入搭档的奇波轴';
+    if (entry.kind === 'joint-attack') return '拖入角色轴，角色与奇波同步占轴';
+    return entry.normalAttackMode==='chain'?'点击或拖入整套连段':'点击追加 · 拖入时间轴';
+  }
   const source =
     entry.sourceLabel && entry.sourceLabel !== entry.label
       ? `${entry.sourceLabel} / `
@@ -1187,12 +1247,14 @@ function actionEntryIconUrl(entry) {
 }
 
 function resolveBatchSkillName(batch, action) {
+  if(batch.source==='cn-normal-input-chain')return '普攻连段';
   const skillId = Number(batch.skillId ?? action.skillId);
   const skill = props.skills.find(item => Number(item.id) === skillId);
   return skill?.name || action.name || `技能 ${skillId}`;
 }
 
 function formatBatchSource(source) {
+  if(source==='cn-normal-input-chain')return '连续普攻';
   if (source === 'skill-segment-split') {
     return '旧动作形态生成';
   }
@@ -1634,6 +1696,9 @@ h2 {
   gap: 8px;
 }
 
+.single-normal-entry { grid-column: 1 / -1; justify-self: end; padding: 3px 7px; border: 1px solid #45645f; border-radius: 4px; background: #1b2c2a; color: #bfd8d2; font-size: 11px; cursor: pointer; }
+.skill-entry-flavor { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #9bb9b2; font-size: 11px; font-weight: 400; }
+
 .skill-entry {
   display: grid;
   grid-template-columns: 32px minmax(0, 1fr);
@@ -1660,6 +1725,7 @@ h2 {
 
 .skill-entry-copy {
   display: grid;
+  grid-column: 2;
   min-width: 0;
   gap: 2px;
 }
@@ -1832,5 +1898,36 @@ dd {
 .timing-note.batch-note {
   background: rgba(121, 199, 185, 0.1);
   color: #9ad9ce;
+}
+.compact-planning-library { position: relative; background: #172228; border-color: #34464d; }
+.compact-planning-library .panel-title { min-height: 39px; padding: 6px 8px; }
+.compact-planning-library h2 { font-size: 13px; }
+.compact-planning-library .toolbox { position: absolute; right: 7px; top: 6px; display: flex; padding: 0; border: 0; }
+.compact-planning-library .skill-entry-list { gap: 5px; padding: 6px; }
+.compact-planning-library .skill-entry-row { gap: 3px; }
+.compact-planning-library .skill-entry { min-height: 42px; gap: 6px; padding: 4px 6px; }
+.compact-planning-library .skill-entry:not(:has(img)) .skill-entry-copy { grid-column: 1 / -1; }
+.compact-planning-library .single-normal-entry { grid-column: auto; align-self: stretch; white-space: nowrap; }
+.compact-planning-library .icon-button,
+.compact-planning-library .skill-entry,
+.compact-planning-library .single-normal-entry { touch-action: none; }
+.scheduled-actions > summary {
+  padding: 7px 8px;
+  color: #c1d2d5;
+  font-size: 12px;
+  cursor: pointer;
+}
+.scheduled-actions > summary span { margin-left: 3px; color: #96b8b8; }
+@media (max-width: 899px) {
+  .compact-planning-library .skill-entry-list {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .compact-planning-library .panel-title { min-height: 30px; }
+  .compact-planning-library .toolbox { top: 3px; }
+  .compact-planning-library .skill-entry { grid-template-columns: 20px minmax(0, 1fr); min-height: 38px; padding: 3px 4px; gap: 3px; }
+  .compact-planning-library .skill-entry-icon { width: 20px; height: 20px; }
+  .compact-planning-library .single-normal-entry { padding: 2px 4px; }
+  .scheduled-actions > summary { position: absolute; top: 3px; right: 6px; padding: 3px 5px; }
+  .compact-planning-library:has(.toolbox) .scheduled-actions > summary { right: 60px; }
 }
 </style>

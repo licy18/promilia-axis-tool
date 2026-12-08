@@ -1,0 +1,195 @@
+{
+  "key": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_101010210.asset|0",
+  "references": [
+    "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_799.asset|0"
+  ],
+  "source": {
+    "localId": "0",
+    "assetPathId": 470548,
+    "pointer": 2420534,
+    "typeId": 511340,
+    "declaredTypeId": 497142,
+    "type": "ConfigTConsumePackElementParams",
+    "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_101010210.asset"
+  },
+  "data": {
+    "sourcePointer": 2420534,
+    "sourceType": "ConfigTConsumePackElementParams",
+    "fields": {
+      "affectedEntityTypeData": "-1",
+      "elementIndexVS": {
+        "vStringId": 433362,
+        "value": ""
+      },
+      "groupGuidVS": {
+        "vStringId": 497441,
+        "value": "f037eea090f0fd14ab3f53f15c8ee687"
+      },
+      "describeVS": {
+        "vStringId": 323895,
+        "value": "1"
+      },
+      "elementNameVS": {
+        "vStringId": 511384,
+        "value": "消耗1层风调谐"
+      },
+      "types": [
+        53
+      ],
+      "cancelWithTags": [],
+      "injectElementList_2": [],
+      "injectElementList_1": [],
+      "baseIntParams": [
+        1,
+        0
+      ],
+      "injectElementDataList_1": [],
+      "functionParams": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        10000,
+        0,
+        0,
+        0,
+        0,
+        6,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "injectElementDataEffects": [
+        {
+          "sourcePointer": 2420868,
+          "sourceType": "ConfigelementConsumeEffects",
+          "fields": {
+            "elements": [],
+            "elementAttr": 750
+          },
+          "issues": []
+        }
+      ],
+      "elementArr": [
+        750
+      ],
+      "baseEffectParams": [],
+      "injectElementDataList_2": [
+        {
+          "localId": "0",
+          "assetPathId": 464633,
+          "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_799.asset",
+          "null": false
+        }
+      ],
+      "formulaParams": {
+        "sourcePointer": 2420908,
+        "sourceType": "ConfigFormulaParams",
+        "fields": {
+          "formulaParamValues": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            10000,
+            0,
+            0,
+            0,
+            0,
+            6,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "function_2": 0,
+          "function_1": 1
+        },
+        "issues": []
+      },
+      "combineType": {
+        "enumType": "ECombineType",
+        "rawValue": 1
+      },
+      "clearType": {
+        "enumType": "EElementClearType",
+        "rawValue": 0
+      },
+      "inheritType": {
+        "enumType": "EElementInheritType",
+        "rawValue": 0
+      },
+      "elementType": {
+        "enumType": "EElementType",
+        "rawValue": 16
+      },
+      "executeTargetType": {
+        "enumType": "EExecuteTargetType",
+        "rawValue": 0
+      },
+      "kiBoApplyType": {
+        "enumType": "TElementParams.EKiBoApplyType",
+        "rawValue": 1
+      },
+      "areaType": 2,
+      "maxCount": 0,
+      "combineNumber": 0,
+      "skillId_1": 0,
+      "consumeMode": 0,
+      "checkTarget": 0,
+      "executeTarget": 0,
+      "consumeLayerNum": 1,
+      "consumeLayerMaxNum": 1,
+      "skillIndex_1": 0,
+      "judgmentType": 0,
+      "skillIndex_2": 0,
+      "elementConfigId": 101010210,
+      "stateType": 0,
+      "mutuallyExclusiveId": 0,
+      "skillId_2": 0,
+      "autoGenerateTags": false,
+      "canConsume": false,
+      "consume": true,
+      "isLasting": false,
+      "snapshot": false,
+      "exitBattleClear": false
+    },
+    "issues": [
+      {
+        "field": "affectedEntityType",
+        "type": "EEntityTypeFilter",
+        "code": "enum-reader-mismatch"
+      },
+      {
+        "field": "customVector3s",
+        "type": "ConfigArray<MyVector3>",
+        "code": "array-element-type-unresolved"
+      }
+    ]
+  }
+}

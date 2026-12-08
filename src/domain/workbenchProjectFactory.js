@@ -3,6 +3,7 @@ import {
   getAzprWorkbenchSeed,
 } from '../data/azprGenerated';
 import { attachActionSourceSequence } from './actionSourceSequence';
+import {normalizeCnNormalInputMode} from './actionInputSemantics';
 import { WORKBENCH_FRAME_MS, msToFrame, snapMsToFrame } from './timebase';
 import {
   ACTION_TYPES,
@@ -21,6 +22,7 @@ import {
   createSkillAction,
   createSwitchAction,
   createWaitAction,
+  normalizeActionChargeDurationMs,
 } from './projectSchema';
 import { getSkillActionCatalog } from './skillActionCatalog';
 import { normalizeWorkbenchRuntimeSampleCaptures } from './workbenchRuntimeSampleCapture';
@@ -226,6 +228,8 @@ export function createWorkbenchActionDraft({
   timingSourceIdentity = null,
   needsTimingData = null,
   controlSubSkillIndex = null,
+  chargeDurationMs = null,
+  normalInputMode = null,
   variantInputSelection = null,
   physicalInput = null,
   actionScheduling = null,
@@ -246,8 +250,10 @@ export function createWorkbenchActionDraft({
   ...attackInputFields
 } = {}) {
   const actionId = String(id ?? '').trim() || DEFAULT_WORKBENCH_ACTION_ID;
+  const normalizedNormalInputMode=normalizeCnNormalInputMode(normalInputMode,generationBatch);
   const isSwitchAction = type === ACTION_TYPES.SWITCH;
-  const normalizedStartMs = Math.max(0, snapMsToFrame(Number(startMs) || 0));
+  const sourcePlanning=timingSource==='cn-current-source-planning';
+  const normalizedStartMs = Math.max(0, sourcePlanning?(Number(startMs)||0):snapMsToFrame(Number(startMs) || 0));
   const normalizedActionVariantIndex = Math.max(
     0,
     Number(actionVariantIndex ?? damageSegmentIndex) || 0
@@ -256,7 +262,10 @@ export function createWorkbenchActionDraft({
     type === ACTION_TYPES.KIBO_EVENT
       ? positiveIntegerOrNull(skillId)
       : Number(skillId ?? DEFAULT_WORKBENCH_SELECTION.skillId);
-  const skill = findById(effectiveGameData().skills, normalizedSkillId);
+  // Current-source planning actions must not inherit matching-ID legacy seed effects.
+  const skill = sourcePlanning
+    ? null
+    : findById(effectiveGameData().skills, normalizedSkillId);
   const statusGeneration =
     type === ACTION_TYPES.SKILL && skill
       ? createSkillActionStatusGeneration({
@@ -304,9 +313,14 @@ export function createWorkbenchActionDraft({
     actorCharacterId:
       Number(actorCharacterId) || DEFAULT_WORKBENCH_SELECTION.characterId,
     startMs: normalizedStartMs,
-    durationMs: isSwitchAction
-      ? 0
-      : Math.max(WORKBENCH_FRAME_MS, snapMsToFrame(Number(durationMs) || 1000)),
+    durationMs:
+      isSwitchAction ||
+      (type === ACTION_TYPES.ENEMY_EVENT && Number(durationMs) === 0)
+        ? 0
+        : Math.max(
+            WORKBENCH_FRAME_MS,
+            snapMsToFrame(Number(durationMs) || 1000)
+          ),
     level: Math.max(1, Number(level) || 1),
     actionVariantIndex: normalizedActionVariantIndex,
     damageSegmentIndex: normalizedActionVariantIndex,
@@ -318,6 +332,8 @@ export function createWorkbenchActionDraft({
     reason,
     eventType,
     controlSubSkillIndex: nonNegativeIntegerOrNull(controlSubSkillIndex),
+    ...(chargeDurationMs==null?{}:{chargeDurationMs:normalizeActionChargeDurationMs(chargeDurationMs)}),
+    ...(normalizedNormalInputMode==null?{}:{normalInputMode:normalizedNormalInputMode}),
     variantInputSelection: normalizeActionVariantInputSelection(
       variantInputSelection
     ),
@@ -340,6 +356,8 @@ export function createWorkbenchActionDraft({
           startFrame: msToFrame(normalizedStartMs),
           endFrame: msToFrame(normalizedStartMs),
           durationFrames: 0,
+          ...(hasTimingContract?{timingSource:textOrNull(timingSource),timingStatus:textOrNull(timingStatus),
+            timingReasons:normalizedTimingReasons,timingSourceIdentity:textOrNull(timingSourceIdentity),needsTimingData:Boolean(needsTimingData)}:{}),
         }
       : hasTimingContract
         ? {
@@ -593,6 +611,7 @@ export function normalizeWorkbenchLoadout(loadout = {}) {
   const equipment = source.equipment ?? {};
 
   return {
+    ...(Array.isArray(source.nativeEquipment) ? {nativeEquipment:cloneWorkbenchSerializableValue(source.nativeEquipment)} : {}),
     kiboId: normalizeCatalogId(source.kiboId, effectiveGameData().kibos),
     equipment: Object.fromEntries(
       Object.keys(WORKBENCH_EQUIPMENT_SLOT_TYPES).map(slotKey => [
@@ -1094,6 +1113,8 @@ export function normalizeWorkbenchActionDrafts(
           needsTimingData: draft.needsTimingData,
           controlSubSkillIndex: draft.controlSubSkillIndex,
           variantInputSelection: draft.variantInputSelection,
+          chargeDurationMs: draft.chargeDurationMs,
+          normalInputMode: draft.normalInputMode,
           actionScheduling: draft.actionScheduling,
           sourceEvidenceStatus: draft.sourceEvidenceStatus,
           scenarioRuntimeStatus: draft.scenarioRuntimeStatus,
@@ -1154,6 +1175,8 @@ export function normalizeWorkbenchActionDrafts(
         needsTimingData: draft.needsTimingData,
         controlSubSkillIndex: draft.controlSubSkillIndex,
         variantInputSelection: draft.variantInputSelection,
+        chargeDurationMs: draft.chargeDurationMs,
+        normalInputMode: draft.normalInputMode,
         actionScheduling: draft.actionScheduling,
         sourceEvidenceStatus: draft.sourceEvidenceStatus,
         scenarioRuntimeStatus: draft.scenarioRuntimeStatus,
@@ -1276,6 +1299,7 @@ function createProjectActionFromDraft(
       id: draft.id,
       targetId,
       startMs: draft.startMs,
+      durationMs: draft.durationMs === 0 ? 0 : undefined,
       eventType: draft.eventType || 'phase',
       note: draft.note || '敌人阶段标记',
       insertion: draft.insertion,
@@ -1304,6 +1328,8 @@ function createProjectActionFromDraft(
       needsTimingData: draft.needsTimingData,
       controlSubSkillIndex: draft.controlSubSkillIndex,
       variantInputSelection: draft.variantInputSelection,
+      chargeDurationMs: draft.chargeDurationMs,
+      normalInputMode: draft.normalInputMode,
       actionScheduling: draft.actionScheduling,
       sourceEvidenceStatus: draft.sourceEvidenceStatus,
       scenarioRuntimeStatus: draft.scenarioRuntimeStatus,
@@ -1318,6 +1344,35 @@ function createProjectActionFromDraft(
     });
   }
 
+  if (draft.timingSource === 'cn-current-source-planning') {
+    // Semantic projection only: never resolve this ID against the legacy seed.
+    return {
+      id: draft.id,
+      type: ACTION_TYPES.SKILL,
+      actorId: sourceActor.id,
+      skillId: draft.skillId,
+      name: draft.note?.split(' · ')[1] || `来源动作 ${draft.skillId}`,
+      startMs: draft.startMs,
+      durationMs: draft.durationMs,
+      level: draft.level,
+      actionVariantIndex: draft.actionVariantIndex,
+      targetId,
+      timing: {
+        needsTimingData: true,
+        source: draft.timingSource,
+        status: 'unresolved',
+        reasons: draft.timingReasons,
+        sourceIdentity: draft.timingSourceIdentity,
+        durationFrames: null,
+        damageTicks: [],
+        cancelWindows: [],
+      },
+      sourceEvidenceStatus: draft.sourceEvidenceStatus,
+      scenarioRuntimeStatus: 'not-verified',
+      note: draft.note,
+      effectCommands: [],
+    };
+  }
   const skill = findById(effectiveGameData().skills, draft.skillId);
   const actor =
     sourceActor ??
@@ -1339,6 +1394,8 @@ function createProjectActionFromDraft(
       needsTimingData: draft.needsTimingData,
       controlSubSkillIndex: draft.controlSubSkillIndex,
       variantInputSelection: draft.variantInputSelection,
+      chargeDurationMs: draft.chargeDurationMs,
+      normalInputMode: draft.normalInputMode,
       actionScheduling: draft.actionScheduling,
       sourceEvidenceStatus: draft.sourceEvidenceStatus,
       scenarioRuntimeStatus: draft.scenarioRuntimeStatus,

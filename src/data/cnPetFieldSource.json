@@ -1,0 +1,38 @@
+{
+  "kind": "cn-ordinary-companion-field-source",
+  "sourceSnapshotId": "cn-pc-2451868-planning",
+  "defaultPackageBuild": "2302423",
+  "battleConfigAsset": "d_assets_resourcesassets_config_battle_ast_globalbattleconfig",
+  "assetSliceCrc": 2833905404,
+  "ordinaryExitDurationMs": 1000,
+  "ordinaryEnterEffectDurationMs": 1500,
+  "exitEffect": "display-and-collider-only",
+  "ordinaryProjectilePoses": {
+    "500005": {
+      "unitId": 200041,
+      "controlId": 501051,
+      "bulletId": 50105101,
+      "sourcePrefab": "pre_2_81_500005",
+      "boneName": "Spell",
+      "boneLocalPosition": {"x": 0, "y": 1.100000023841858, "z": 0.4000000059604645},
+      "enterOffsetQ16": {"x": -262144, "y": 0, "z": 65536},
+      "animationStates": ["Process_Loop", "Skill_Fire_Loop", "Skill_Fire_End"],
+      "fixedRootAndBoneDuringCast": true
+    }
+  },
+  "attackSpSharing": {
+    "shareEnergyPercent": 0.5,
+    "petShareEnergyPercent": 1.0,
+    "mainPetSharePercent": 1.0
+  },
+  "sourceMethods": [
+    "PlayerSwitchSystem.SwitchPet",
+    "PetFluentBehaviorSystem.OnTransmit",
+    "FluentBehaviorSystem.OnUpdateDeltaTime",
+    "PetSwitchExitBehavior.Initialize",
+    "MoveDirectionAction.IsFinished",
+    "PetUltimateBehavior.OnFinish",
+    "PetStaySystem.OnTransmit",
+    "PetEntity.SetDisappear"
+  ]
+}

@@ -1,0 +1,526 @@
+{
+  "build": "2160028",
+  "source": "current default_package/ast_elementformulaconfig",
+  "programs": [
+    {
+      "id": 1,
+      "formula": [
+        {
+          "elementType": 3,
+          "targetType": 1,
+          "typeInt": 6,
+          "prefix": 1,
+          "customMyFloat": {
+            "_serializedValue": 0
+          },
+          "customInt": 0,
+          "isFilter": 0
+        },
+        {
+          "elementType": 4,
+          "targetType": 0,
+          "typeInt": 0,
+          "prefix": 0,
+          "customMyFloat": {
+            "_serializedValue": 655360000
+          },
+          "customInt": 0,
+          "isFilter": 0
+        },
+        {
+          "elementType": 2,
+          "targetType": 0,
+          "typeInt": 9,
+          "prefix": 0,
+          "customMyFloat": {
+            "_serializedValue": 0
+          },
+          "customInt": 0,
+          "isFilter": 0
+        }
+      ],
+      "usedEntityProperty": [],
+      "build": "2160028"
+    },
+    {
+      "id": 2,
+      "formula": [
+        {
+          "elementType": 1,
+          "targetType": 1,
+          "typeInt": 1,
+          "prefix": 1,
+          "customMyFloat": {
+            "_serializedValue": 0
+          },
+          "customInt": 0,
+          "isFilter": 0
+        },
+        {
+          "elementType": 3,
+          "targetType": 1,
+          "typeInt": 0,
+          "prefix": 1,
+          "customMyFloat": {
+            "_serializedValue": 0
+          },
+          "customInt": 0,
+          "isFilter": 0
+        },
+        {
+          "elementType": 4,
+          "targetType": 0,
+          "typeInt": 0,
+          "prefix": 0,
+          "customMyFloat": {
+            "_serializedValue": 655360000
+          },
+          "customInt": 0,
+          "isFilter": 0
+        },
+        {
+          "elementType": 1,
+          "targetType": 3,
+          "typeInt": -19,
+          "prefix": 1,
+          "customMyFloat": {
+            "_serializedValue": 0
+          },
+          "customInt": 0,
+          "isFilter": 0
+        },
+        {
+          "elementType": 4,
+          "targetType": 0,
+          "typeInt": 0,
+          "prefix": 0,
+          "customMyFloat": {
+            "_serializedValue": 65536
+          },
+          "customInt": 0,
+          "isFilter": 0
+        },
+        {
+          "elementType": 2,
+          "targetType": 0,
+          "typeInt": 3,
+          "prefix": 0,
+          "customMyFloat": {
+            "_serializedValue": 0
+          },
+          "customInt": 0,
+          "isFilter": 0
+        },
+        {
+          "elementType": 3,
+          "targetType": 1,
+          "typeInt": 16,
+          "prefix": 1,
+          "customMyFloat": {
+            "_serializedValue": 0
+          },
+          "customInt": 0,
+          "isFilter": 0
+        },
+        {
+          "elementType": 4,
+          "targetType": 0,
+          "typeInt": 0,
+          "prefix": 0,
+          "customMyFloat": {
+            "_serializedValue": 0
+          },
+          "customInt": 0,
+          "isFilter": 0
+        },
+        {
+          "elementType": 0,
+          "targetType": 0,
+          "typeInt": 0,
+          "prefix": 0,
+          "customMyFloat": {
+            "_serializedValue": 0
+          },
+          "customInt": 0,
+          "isFilter": 0
+        },
+        {
+          "elementType": 2,
+          "targetType": 0,
+          "typeInt": 6,
+          "prefix": 0,
+          "customMyFloat": {
+            "_serializedValue": 0
+          },
+          "customInt": 0,
+          "isFilter": 0
+        },
+        {
+          "elementType": 1,
+          "targetType": 3,
+          "typeInt": -19,
+          "prefix": 1,
+          "customMyFloat": {
+            "_serializedValue": 0
+          },
+          "customInt": 0,
+          "isFilter": 0
+        },
+        {
+          "elementType": 4,
+          "targetType": 0,
+          "typeInt": 0,
+          "prefix": 0,
+          "customMyFloat": {
+            "_serializedValue": 131072
+          },
+          "customInt": 0,
+          "isFilter": 0
+        },
+        {
+          "elementType": 2,
+          "targetType": 0,
+          "typeInt": 3,
+          "prefix": 0,
+          "customMyFloat": {
+            "_serializedValue": 0
+          },
+          "customInt": 0,
+          "isFilter": 0
+        },
+        {
+          "elementType": 3,
+          "targetType": 1,
+          "typeInt": 17,
+          "prefix": 1,
+          "customMyFloat": {
+            "_serializedValue": 0
+          },
+          "customInt": 0,
+          "isFilter": 0
+        },
+        {
+          "elementType": 4,
+          "targetType": 0,
+          "typeInt": 0,
+          "prefix": 0,
+          "customMyFloat": {
+            "_serializedValue": 0
+          },
+          "customInt": 0,
+          "isFilter": 0
+        },
+        {
+          "elementType": 0,
+          "targetType": 0,
+          "typeInt": 0,
+          "prefix": 0,
+          "customMyFloat": {
+            "_serializedValue": 0
+          },
+          "customInt": 0,
+          "isFilter": 0
+        },
+        {
+          "elementType": 2,
+          "targetType": 0,
+          "typeInt": 6,
+          "prefix": 0,
+          "customMyFloat": {
+            "_serializedValue": 0
+          },
+          "customInt": 0,
+          "isFilter": 0
+        },
+        {
+          "elementType": 1,
+          "targetType": 3,
+          "typeInt": -19,
+          "prefix": 1,
+          "customMyFloat": {
+            "_serializedValue": 0
+          },
+          "customInt": 0,
+          "isFilter": 0
+        },
+        {
+          "elementType": 4,
+          "targetType": 0,
+          "typeInt": 0,
+          "prefix": 0,
+          "customMyFloat": {
+            "_serializedValue": 262144
+          },
+          "customInt": 0,
+          "isFilter": 0
+        },
+        {
+          "elementType": 2,
+          "targetType": 0,
+          "typeInt": 3,
+          "prefix": 0,
+          "customMyFloat": {
+            "_serializedValue": 0
+          },
+          "customInt": 0,
+          "isFilter": 0
+        },
+        {
+          "elementType": 3,
+          "targetType": 1,
+          "typeInt": 18,
+          "prefix": 1,
+          "customMyFloat": {
+            "_serializedValue": 0
+          },
+          "customInt": 0,
+          "isFilter": 0
+        },
+        {
+          "elementType": 4,
+          "targetType": 0,
+          "typeInt": 0,
+          "prefix": 0,
+          "customMyFloat": {
+            "_serializedValue": 0
+          },
+          "customInt": 0,
+          "isFilter": 0
+        },
+        {
+          "elementType": 0,
+          "targetType": 0,
+          "typeInt": 0,
+          "prefix": 0,
+          "customMyFloat": {
+            "_serializedValue": 0
+          },
+          "customInt": 0,
+          "isFilter": 0
+        },
+        {
+          "elementType": 2,
+          "targetType": 0,
+          "typeInt": 6,
+          "prefix": 0,
+          "customMyFloat": {
+            "_serializedValue": 0
+          },
+          "customInt": 0,
+          "isFilter": 0
+        },
+        {
+          "elementType": 1,
+          "targetType": 3,
+          "typeInt": -19,
+          "prefix": 1,
+          "customMyFloat": {
+            "_serializedValue": 0
+          },
+          "customInt": 0,
+          "isFilter": 0
+        },
+        {
+          "elementType": 4,
+          "targetType": 0,
+          "typeInt": 0,
+          "prefix": 0,
+          "customMyFloat": {
+            "_serializedValue": 393216
+          },
+          "customInt": 0,
+          "isFilter": 0
+        },
+        {
+          "elementType": 2,
+          "targetType": 0,
+          "typeInt": 3,
+          "prefix": 0,
+          "customMyFloat": {
+            "_serializedValue": 0
+          },
+          "customInt": 0,
+          "isFilter": 0
+        },
+        {
+          "elementType": 3,
+          "targetType": 1,
+          "typeInt": 20,
+          "prefix": 1,
+          "customMyFloat": {
+            "_serializedValue": 0
+          },
+          "customInt": 0,
+          "isFilter": 0
+        },
+        {
+          "elementType": 4,
+          "targetType": 0,
+          "typeInt": 0,
+          "prefix": 0,
+          "customMyFloat": {
+            "_serializedValue": 0
+          },
+          "customInt": 0,
+          "isFilter": 0
+        },
+        {
+          "elementType": 0,
+          "targetType": 0,
+          "typeInt": 0,
+          "prefix": 0,
+          "customMyFloat": {
+            "_serializedValue": 0
+          },
+          "customInt": 0,
+          "isFilter": 0
+        },
+        {
+          "elementType": 2,
+          "targetType": 0,
+          "typeInt": 6,
+          "prefix": 0,
+          "customMyFloat": {
+            "_serializedValue": 0
+          },
+          "customInt": 0,
+          "isFilter": 0
+        },
+        {
+          "elementType": 2,
+          "targetType": 0,
+          "typeInt": 8,
+          "prefix": 0,
+          "customMyFloat": {
+            "_serializedValue": 0
+          },
+          "customInt": 0,
+          "isFilter": 0
+        },
+        {
+          "elementType": 4,
+          "targetType": 0,
+          "typeInt": 0,
+          "prefix": 0,
+          "customMyFloat": {
+            "_serializedValue": 655360000
+          },
+          "customInt": 0,
+          "isFilter": 0
+        },
+        {
+          "elementType": 2,
+          "targetType": 0,
+          "typeInt": 9,
+          "prefix": 0,
+          "customMyFloat": {
+            "_serializedValue": 0
+          },
+          "customInt": 0,
+          "isFilter": 0
+        },
+        {
+          "elementType": 2,
+          "targetType": 0,
+          "typeInt": 8,
+          "prefix": 0,
+          "customMyFloat": {
+            "_serializedValue": 0
+          },
+          "customInt": 0,
+          "isFilter": 0
+        },
+        {
+          "elementType": 4,
+          "targetType": 0,
+          "typeInt": 0,
+          "prefix": 0,
+          "customMyFloat": {
+            "_serializedValue": 655360000
+          },
+          "customInt": 0,
+          "isFilter": 0
+        },
+        {
+          "elementType": 2,
+          "targetType": 0,
+          "typeInt": 9,
+          "prefix": 0,
+          "customMyFloat": {
+            "_serializedValue": 0
+          },
+          "customInt": 0,
+          "isFilter": 0
+        }
+      ],
+      "usedEntityProperty": [
+        1
+      ],
+      "build": "2160028"
+    },
+    {
+      "id": 101,
+      "formula": [
+        {
+          "elementType": 1,
+          "targetType": 1,
+          "typeInt": 1,
+          "prefix": 1,
+          "customMyFloat": {
+            "_serializedValue": 0
+          },
+          "customInt": 0,
+          "isFilter": 0
+        },
+        {
+          "elementType": 3,
+          "targetType": 1,
+          "typeInt": 0,
+          "prefix": 1,
+          "customMyFloat": {
+            "_serializedValue": 0
+          },
+          "customInt": 0,
+          "isFilter": 0
+        },
+        {
+          "elementType": 2,
+          "targetType": 0,
+          "typeInt": 8,
+          "prefix": 0,
+          "customMyFloat": {
+            "_serializedValue": 0
+          },
+          "customInt": 0,
+          "isFilter": 0
+        },
+        {
+          "elementType": 4,
+          "targetType": 0,
+          "typeInt": 0,
+          "prefix": 0,
+          "customMyFloat": {
+            "_serializedValue": 655360000
+          },
+          "customInt": 0,
+          "isFilter": 0
+        },
+        {
+          "elementType": 2,
+          "targetType": 0,
+          "typeInt": 9,
+          "prefix": 0,
+          "customMyFloat": {
+            "_serializedValue": 0
+          },
+          "customInt": 0,
+          "isFilter": 0
+        }
+      ],
+      "usedEntityProperty": [
+        1
+      ],
+      "build": "2160028"
+    }
+  ]
+}

@@ -1,0 +1,250 @@
+{
+  "sourceSnapshotId": "cn-pc-2451868-planning",
+  "sourceTables": [
+    "battle_info",
+    "lang_battle_info"
+  ],
+  "contentReuse": {
+    "baselineSnapshotId": "cn-pc-2302423-planning",
+    "baselineDataBuild": "2302423",
+    "policy": "decoded-containers-byte-identical",
+    "containers": [
+      {
+        "logicalName": "rd_assets_resourcesassets_config_vstring_azurconfig_azurconfig_bytes",
+        "decodedBytes": 133180113
+      },
+      {
+        "logicalName": "rd_assets_resourcesassets_config_vstring_sobytes_sodata_bytes",
+        "decodedBytes": 34970301
+      },
+      {
+        "logicalName": "rd_assets_resourcesassets_config_vstring_vstring_bytes",
+        "decodedBytes": 113686286
+      },
+      {
+        "logicalName": "rs_assets_resourcesassets_config_newtablemmap_table_data_bytes",
+        "decodedBytes": 33612224
+      }
+    ],
+    "scope": "四个核心容器内容一致；业务脚本和其他Unity资源不在此复用声明内"
+  },
+  "properties": {
+    "1": {
+      "name": "攻击",
+      "isRatio": false,
+      "sourceNameId": "4294968320"
+    },
+    "3": {
+      "name": "防御",
+      "isRatio": false,
+      "sourceNameId": "12884902912"
+    },
+    "5": {
+      "name": "生命",
+      "isRatio": false,
+      "sourceNameId": "21474837504"
+    },
+    "7": {
+      "name": "暴击率",
+      "isRatio": true,
+      "sourceNameId": "30064772096"
+    },
+    "8": {
+      "name": "暴击伤害",
+      "isRatio": true,
+      "sourceNameId": "34359739392"
+    },
+    "21": {
+      "name": "伤害增幅",
+      "isRatio": true,
+      "sourceNameId": "90194314240"
+    },
+    "22": {
+      "name": "伤害减免",
+      "isRatio": true,
+      "sourceNameId": "94489281536"
+    },
+    "23": {
+      "name": "治疗加成",
+      "isRatio": true,
+      "sourceNameId": "98784248832"
+    },
+    "24": {
+      "name": "受到治疗加成",
+      "isRatio": true,
+      "sourceNameId": "103079216128"
+    },
+    "29": {
+      "name": "防御百分比穿透",
+      "isRatio": true,
+      "sourceNameId": "124554052608"
+    },
+    "35": {
+      "name": "移动速度",
+      "isRatio": true,
+      "sourceNameId": "150323856384"
+    },
+    "51": {
+      "name": "无属性伤害增幅",
+      "isRatio": true,
+      "sourceNameId": "219043333120"
+    },
+    "52": {
+      "name": "火属性伤害增幅",
+      "isRatio": true,
+      "sourceNameId": "223338300416"
+    },
+    "53": {
+      "name": "风属性伤害增幅",
+      "isRatio": true,
+      "sourceNameId": "227633267712"
+    },
+    "54": {
+      "name": "地属性伤害增幅",
+      "isRatio": true,
+      "sourceNameId": "231928235008"
+    },
+    "55": {
+      "name": "木属性伤害增幅",
+      "isRatio": true,
+      "sourceNameId": "236223202304"
+    },
+    "56": {
+      "name": "冰属性伤害增幅",
+      "isRatio": true,
+      "sourceNameId": "240518169600"
+    },
+    "57": {
+      "name": "水属性伤害增幅",
+      "isRatio": true,
+      "sourceNameId": "244813136896"
+    },
+    "58": {
+      "name": "雷属性伤害增幅",
+      "isRatio": true,
+      "sourceNameId": "249108104192"
+    },
+    "59": {
+      "name": "光属性伤害增幅",
+      "isRatio": true,
+      "sourceNameId": "253403071488"
+    },
+    "60": {
+      "name": "暗属性伤害增幅",
+      "isRatio": true,
+      "sourceNameId": "257698038784"
+    },
+    "61": {
+      "name": "无属性伤害减免",
+      "isRatio": true,
+      "sourceNameId": "261993006080"
+    },
+    "62": {
+      "name": "火属性伤害减免",
+      "isRatio": true,
+      "sourceNameId": "266287973376"
+    },
+    "63": {
+      "name": "风属性伤害减免",
+      "isRatio": true,
+      "sourceNameId": "270582940672"
+    },
+    "64": {
+      "name": "地属性伤害减免",
+      "isRatio": true,
+      "sourceNameId": "274877907968"
+    },
+    "65": {
+      "name": "木属性伤害减免",
+      "isRatio": true,
+      "sourceNameId": "279172875264"
+    },
+    "66": {
+      "name": "冰属性伤害减免",
+      "isRatio": true,
+      "sourceNameId": "283467842560"
+    },
+    "67": {
+      "name": "水属性伤害减免",
+      "isRatio": true,
+      "sourceNameId": "287762809856"
+    },
+    "68": {
+      "name": "雷属性伤害减免",
+      "isRatio": true,
+      "sourceNameId": "292057777152"
+    },
+    "69": {
+      "name": "光属性伤害减免",
+      "isRatio": true,
+      "sourceNameId": "296352744448"
+    },
+    "70": {
+      "name": "暗属性伤害减免",
+      "isRatio": true,
+      "sourceNameId": "300647711744"
+    },
+    "105": {
+      "name": "能量回复增幅",
+      "isRatio": true,
+      "sourceNameId": "450971567104"
+    },
+    "107": {
+      "name": "物理防御固定穿透",
+      "isRatio": false,
+      "sourceNameId": "459561501696"
+    },
+    "113": {
+      "name": "基础打断优先级",
+      "isRatio": false,
+      "sourceNameId": "485331305472"
+    },
+    "115": {
+      "name": "冷却缩减",
+      "isRatio": true,
+      "sourceNameId": "493921240064"
+    },
+    "118": {
+      "name": "星鸣技冷却缩减",
+      "isRatio": true,
+      "sourceNameId": "506806141952"
+    },
+    "202": {
+      "name": "弱点伤害倍率",
+      "isRatio": true,
+      "sourceNameId": "867583394816"
+    },
+    "203": {
+      "name": "旧魔法削韧倍率",
+      "isRatio": true,
+      "sourceNameId": "871878362112",
+      "obsolete": true,
+      "sourceAttributeName": "WDM_MAGIC"
+    },
+    "222": {
+      "name": "架势条破坏效率",
+      "isRatio": true,
+      "sourceNameId": "953482740736"
+    },
+    "228": {
+      "name": "能量攻击回复增幅",
+      "isRatio": true,
+      "sourceNameId": "979252544512"
+    },
+    "229": {
+      "name": "超限强度",
+      "isRatio": false,
+      "sourceNameId": "983547511808"
+    },
+    "230": {
+      "name": "破韧值",
+      "isRatio": false,
+      "sourceNameId": "987842479104"
+    },
+    "231": {
+      "name": "超限会心率",
+      "isRatio": true,
+      "sourceNameId": "992137446400"
+    }
+  }
+}

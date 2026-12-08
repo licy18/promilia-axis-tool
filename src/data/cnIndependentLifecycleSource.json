@@ -1,0 +1,37 @@
+{
+  "schemaVersion": 1,
+  "id": "cn-independent-stop-dispatch-v1",
+  "rulesetId": "cn-pc-0.3.0.6",
+  "mechanicsBuild": "2160028",
+  "reviewedClientPackageBuild": "2302423",
+  "scope": "当前安装二进制的原生方法路径；预加载固定面板参考，不代表实机调度验收",
+  "evidence": "work/cb3-cn-2302423/INDEPENDENT_LIFECYCLE.md",
+  "stopRequest": {
+    "transmitType": 21,
+    "stopNormalAttack": true,
+    "nextSkillId": 0,
+    "nextSkillIndex": 0,
+    "frameThreshold": "source-frame-count-minus-one"
+  },
+  "playerStop": { "skillState": 0, "frameIndex": 0, "running": false },
+  "entityRemoval": {
+    "eligibilityPhase": "independent-on-update-after-base",
+    "condition": "skill-state-zero",
+    "request": "last-post-remove-entity-with-id",
+    "removalMode": "runtime-switch-and-entity-state-dependent",
+    "worldDrainVerified": false
+  },
+  "sourceMethods": [
+    { "name": "SubSkillPlayer.HandleFrameUpdateFailure", "rva": "0x17306f0" },
+    { "name": "AliveEntity.Transmit", "rva": "0x592d950" },
+    { "name": "Entity.Transmit", "rva": "0x57f0770" },
+    { "name": "AliveSkillSystem.ITransmit.OnTransmit", "rva": "0x167dfa0" },
+    { "name": "AliveSkillSystem.StopSkill", "rva": "0x1689c10" },
+    { "name": "AliveSkillSystem.InterruptSkill", "rva": "0x167dca0" },
+    { "name": "SkillPlayer.Stop", "rva": "0x172b2c0" },
+    { "name": "SubSkillPlayer.Stop", "rva": "0x1733490" },
+    { "name": "IndependentEntity.OnUpdate", "rva": "0x17d3ba0" },
+    { "name": "EntityManager.RemoveEntityWithEntityId", "rva": "0x195f960" },
+    { "name": "EntityManager.LastPostRemoveEntityWithEntityId", "rva": "0x1956fd0" }
+  ]
+}

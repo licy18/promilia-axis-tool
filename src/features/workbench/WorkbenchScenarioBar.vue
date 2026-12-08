@@ -1,12 +1,13 @@
 <template>
   <section
     class="scenario-bar"
+    :class="{ compact }"
     :data-active-scenario-id="workspace.activeScenarioId"
     :data-scenario-count="workspace.scenarios.length"
     data-testid="workbench-scenario-bar"
   >
     <div class="scenario-current">
-      <span class="scenario-eyebrow">方案工作区</span>
+      <span v-if="!compact" class="scenario-eyebrow">方案工作区</span>
       <div class="scenario-title-row">
         <input
           v-if="renaming"
@@ -23,6 +24,7 @@
         <strong
           v-else
           class="scenario-name"
+          :aria-hidden="compact || undefined"
           data-testid="workbench-scenario-name"
           @dblclick="startRename"
         >
@@ -32,6 +34,7 @@
           <button
             type="button"
             title="重命名当前方案"
+            aria-label="重命名当前方案"
             data-testid="workbench-scenario-rename"
             @click="startRename"
           >
@@ -40,6 +43,7 @@
           <button
             type="button"
             title="复制当前方案"
+            aria-label="复制当前方案"
             data-testid="workbench-scenario-duplicate"
             :disabled="workspace.scenarios.length >= maxScenarios"
             @click="emit('duplicate', workspace.activeScenarioId)"
@@ -49,6 +53,7 @@
           <button
             type="button"
             title="删除当前方案"
+            aria-label="删除当前方案"
             data-testid="workbench-scenario-delete"
             :disabled="workspace.scenarios.length <= 1"
             @click="emit('delete', workspace.activeScenarioId)"
@@ -72,13 +77,14 @@
         data-testid="workbench-scenario-tab"
         @click="emit('switch', scenario.id)"
       >
-        <span>{{ String(index + 1).padStart(2, '0') }}</span>
+        <span v-if="!compact">{{ String(index + 1).padStart(2, '0') }}</span>
         <strong>{{ scenario.name }}</strong>
       </button>
       <button
         class="scenario-add"
         type="button"
         title="新建方案"
+        aria-label="新建方案"
         data-testid="workbench-scenario-add"
         :disabled="workspace.scenarios.length >= maxScenarios"
         @click="emit('add')"
@@ -87,10 +93,11 @@
       </button>
     </div>
 
-    <div class="scenario-count">
+    <div v-if="!compact" class="scenario-count">
       <strong>{{ workspace.scenarios.length }}</strong>
       <span>/ {{ maxScenarios }}</span>
     </div>
+    <slot name="tools" />
   </section>
 </template>
 
@@ -107,6 +114,7 @@ const props = defineProps({
     type: Number,
     default: 14,
   },
+  compact: Boolean,
 });
 const emit = defineEmits(['switch', 'add', 'duplicate', 'rename', 'delete']);
 
@@ -314,5 +322,29 @@ function cancelRename() {
   .scenario-tab {
     width: 126px;
   }
+}
+.scenario-bar.compact {
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  min-height: 40px;
+  gap: 8px;
+  padding: 4px 10px;
+}
+.compact .scenario-tabs { grid-area: 1 / 1; }
+.compact .scenario-current { grid-area: 1 / 2; }
+.compact .scenario-name { display: none; }
+.compact .scenario-name-input { width: clamp(88px, 14vw, 176px); }
+.compact .scenario-tab {
+  display: block;
+  width: auto;
+  max-width: 180px;
+  height: 28px;
+}
+.compact .scenario-tab strong { display: block; }
+.compact .scenario-add { flex: 0 0 28px; }
+@media (max-width: 540px) {
+  .scenario-bar.compact { gap: 5px; padding-inline: 6px; }
+  .compact .scenario-tab { max-width: 132px; }
+  .compact .scenario-commands { gap: 2px; }
+  .compact .scenario-commands button { width: 26px; }
 }
 </style>

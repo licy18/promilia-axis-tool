@@ -1,5 +1,6 @@
 import { GENERATED_ACTION_STATUS_SOURCE } from './actionStatusGeneration';
 import { ACTION_TYPES } from './projectSchema';
+import {normalizeCnNormalInputMode} from './actionInputSemantics';
 import { WORKBENCH_FRAME_MS, snapMsToFrame } from './timebase';
 import {
   expandWorkbenchPlacementActionIds,
@@ -406,6 +407,7 @@ export function instantiateWorkbenchTimelineFragment(
       id,
       startMs: insertStartMs + fragmentAction.relativeStartMs,
       insertion: null,
+      normalInputMode:normalizeCnNormalInputMode(source.normalInputMode,source.generationBatch),
       generationBatch: null,
     });
   });
@@ -475,10 +477,12 @@ function createFragmentAction({
 }
 
 function createFragmentActionSource(action, actorConfig) {
+  const normalInputMode=normalizeCnNormalInputMode(action.normalInputMode,action.generationBatch);
   const type = Object.values(ACTION_TYPES).includes(action?.type)
     ? action.type
     : ACTION_TYPES.SKILL;
   const source = {
+    ...(normalInputMode==null?{}:{normalInputMode}),
     type,
     skillId:
       type === ACTION_TYPES.KIBO_EVENT
@@ -620,7 +624,9 @@ function normalizeFragmentActionSource(source) {
   if (!source || !Object.values(ACTION_TYPES).includes(source.type)) {
     return null;
   }
+  const normalInputMode=normalizeCnNormalInputMode(source.normalInputMode,source.generationBatch);
   const normalized = {
+    ...(normalInputMode==null?{}:{normalInputMode}),
     type: source.type,
     skillId:
       source.type === ACTION_TYPES.KIBO_EVENT

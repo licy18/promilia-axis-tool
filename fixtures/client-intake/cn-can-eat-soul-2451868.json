@@ -1,0 +1,3002 @@
+{
+  "sourceBuild": "2451868",
+  "records": [
+    {
+      "source": {
+        "localId": "0",
+        "assetPathId": 466330,
+        "pointer": 10445714,
+        "typeId": 526988,
+        "declaredTypeId": 497142,
+        "type": "ConfigTTriggerElementParams",
+        "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_19001201.asset"
+      },
+      "data": {
+        "sourcePointer": 10445714,
+        "sourceType": "ConfigTTriggerElementParams",
+        "fields": {
+          "affectedEntityType": {
+            "enumType": "EEntityTypeFilter",
+            "rawValue": "0"
+          },
+          "affectedEntityTypeData": "-1",
+          "groupGuidVS": {
+            "vStringId": 497436,
+            "value": "2b57d3a95e2d82b46a3ddedb42fa6471"
+          },
+          "describeVS": {
+            "vStringId": 527439,
+            "value": "重击增加BUFF 水overdrive"
+          },
+          "elementIndexVS": {
+            "vStringId": 433362,
+            "value": ""
+          },
+          "elementNameVS": {
+            "vStringId": 527436,
+            "value": "灵子技能 触发器 阿比"
+          },
+          "triggerEffectList": [
+            {
+              "sourcePointer": 10445948,
+              "sourceType": "ConfigTriggerElementEffect",
+              "fields": {
+                "targetElementUID": {
+                  "localId": "0",
+                  "assetPathId": 466328,
+                  "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_19001108.asset",
+                  "null": false
+                },
+                "strParam1VS": {
+                  "vStringId": 0,
+                  "value": null
+                },
+                "canInterruptSkillSlotTypes": [],
+                "targetType": {
+                  "enumType": "ETriggerEffectTargetType",
+                  "rawValue": 0
+                },
+                "effectType": {
+                  "enumType": "TTriggerElementParams.ETriggerEffectType",
+                  "rawValue": 0
+                },
+                "param1": 0,
+                "param2": 0,
+                "param3": 0,
+                "param4": 0,
+                "param5": 0,
+                "fParam1": 0,
+                "bParam1": false,
+                "bParam2": false,
+                "bParam3": false,
+                "considerInterrupt": false
+              },
+              "issues": [
+                {
+                  "field": "targetElement",
+                  "type": "ConfigObject",
+                  "code": "getter-offset-unresolved"
+                }
+              ]
+            }
+          ],
+          "finishTriggerConditionList": [],
+          "zeroTriggerConditionList": [],
+          "triggerConditionList": [
+            {
+              "sourcePointer": 10446028,
+              "sourceType": "ConfigTriggerElementCondition",
+              "fields": {
+                "conditionParamList": [],
+                "conditionParam1": 11,
+                "conditionParam2": 2,
+                "conditionParam3": 0,
+                "conditionParam4": 0
+              },
+              "issues": []
+            },
+            {
+              "sourcePointer": 10446052,
+              "sourceType": "ConfigTriggerElementCondition",
+              "fields": {
+                "conditionParamList": [],
+                "conditionParam1": 12,
+                "conditionParam2": 899,
+                "conditionParam3": 0,
+                "conditionParam4": 0
+              },
+              "issues": []
+            }
+          ],
+          "types": [
+            0
+          ],
+          "cancelWithTags": [],
+          "zeroEffectList": [],
+          "customVector3s": [],
+          "baseIntParams": [
+            1,
+            5
+          ],
+          "functionParams": [
+            10000,
+            0,
+            0,
+            0,
+            111001,
+            0,
+            10000,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            1000
+          ],
+          "baseEffectParams": [],
+          "finishEffectList": [],
+          "formulaParams": {
+            "sourcePointer": 10446224,
+            "sourceType": "ConfigFormulaParams",
+            "fields": {
+              "formulaParamValues": [
+                10000,
+                0,
+                0,
+                0,
+                111001,
+                0,
+                10000,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                1000
+              ],
+              "function_2": 5,
+              "function_1": 1
+            },
+            "issues": []
+          },
+          "combineType": {
+            "enumType": "ECombineType",
+            "rawValue": 3
+          },
+          "clearType": {
+            "enumType": "EElementClearType",
+            "rawValue": 0
+          },
+          "inheritType": {
+            "enumType": "EElementInheritType",
+            "rawValue": 0
+          },
+          "triggerConditionType": {
+            "enumType": "EElementTriggerConditionType",
+            "rawValue": 0
+          },
+          "zeroTriggerConditionType": {
+            "enumType": "EElementTriggerConditionType",
+            "rawValue": 0
+          },
+          "finishTriggerConditionType": {
+            "enumType": "EElementTriggerConditionType",
+            "rawValue": 0
+          },
+          "triggerTargetType": {
+            "enumType": "EElementTriggerTargetType",
+            "rawValue": 0
+          },
+          "zeroTriggerTargetType": {
+            "enumType": "EElementTriggerTargetType",
+            "rawValue": 0
+          },
+          "finishTriggerTargetType": {
+            "enumType": "EElementTriggerTargetType",
+            "rawValue": 0
+          },
+          "triggerType": {
+            "enumType": "EElementTriggerType",
+            "rawValue": 1
+          },
+          "elementType": {
+            "enumType": "EElementType",
+            "rawValue": 5
+          },
+          "executeTargetType": {
+            "enumType": "EExecuteTargetType",
+            "rawValue": 0
+          },
+          "kiBoApplyType": {
+            "enumType": "TElementParams.EKiBoApplyType",
+            "rawValue": 1
+          },
+          "stackTriggerType": {
+            "enumType": "EStackElementTriggerType",
+            "rawValue": 0
+          },
+          "elementConfigId": 19001201,
+          "maxCount": 0,
+          "areaType": 2,
+          "triggerFrequency": 999,
+          "triggerParam1": 2,
+          "triggerParam2": 0,
+          "triggerTargetParam1": 0,
+          "triggerTargetParam2": 0,
+          "zeroTriggerTargetParam1": 0,
+          "triggerIntervalTimes": 0,
+          "zeroTriggerTargetParam2": 0,
+          "finishTriggerTargetParam2": 0,
+          "mutuallyExclusiveId": 0,
+          "stateType": 0,
+          "combineNumber": -1,
+          "triggerInv": 0,
+          "triggerCounter": -1,
+          "sustainElement": 49,
+          "finishTriggerTargetParam1": 0,
+          "duration": -1,
+          "exitBattleClear": false,
+          "timeExeFirstFrame": false,
+          "autoGenerateTags": false,
+          "isLasting": false,
+          "deleteChildElement": false,
+          "snapshot": false
+        },
+        "issues": []
+      },
+      "priorProjectedValuesPreserved": true
+    },
+    {
+      "source": {
+        "localId": "0",
+        "assetPathId": 466328,
+        "pointer": 18487743,
+        "typeId": 541407,
+        "declaredTypeId": 497142,
+        "type": "ConfigTChangePropertyElementParams",
+        "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_19001108.asset"
+      },
+      "data": {
+        "sourcePointer": 18487743,
+        "sourceType": "ConfigTChangePropertyElementParams",
+        "fields": {
+          "affectedEntityType": {
+            "enumType": "EEntityTypeFilter",
+            "rawValue": "0"
+          },
+          "affectedEntityTypeData": "-201326593",
+          "elementIndexVS": {
+            "vStringId": 433362,
+            "value": ""
+          },
+          "groupGuidVS": {
+            "vStringId": 497436,
+            "value": "2b57d3a95e2d82b46a3ddedb42fa6471"
+          },
+          "describeVS": {
+            "vStringId": 542334,
+            "value": "52%"
+          },
+          "elementNameVS": {
+            "vStringId": 542335,
+            "value": "break倍率"
+          },
+          "cancelWithTags": [],
+          "types": [
+            11
+          ],
+          "changePeopertyConditionArrayDatas": [],
+          "defaultPropertyTags": [],
+          "defaultConditions": [],
+          "customVector3s": [],
+          "baseIntParams": [
+            1,
+            5
+          ],
+          "functionParams": [
+            5240,
+            0,
+            0,
+            0,
+            0,
+            0,
+            10000,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "baseEffectParams": [],
+          "formulaParams": {
+            "sourcePointer": 18488056,
+            "sourceType": "ConfigFormulaParams",
+            "fields": {
+              "formulaParamValues": [
+                5240,
+                0,
+                0,
+                0,
+                0,
+                0,
+                10000,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "function_2": 5,
+              "function_1": 1
+            },
+            "issues": []
+          },
+          "attributeID": {
+            "enumType": "EBattlePropertyType",
+            "rawValue": 222
+          },
+          "changeType": {
+            "enumType": "TChangePropertyElementParams.EChangeType",
+            "rawValue": 0
+          },
+          "checkType": {
+            "enumType": "ChangePropertyConditionData.ECheckType",
+            "rawValue": 0
+          },
+          "combineType": {
+            "enumType": "ECombineType",
+            "rawValue": 3
+          },
+          "clearType": {
+            "enumType": "EElementClearType",
+            "rawValue": 74
+          },
+          "frequencyType": {
+            "enumType": "EElementCountChangedEvent",
+            "rawValue": 0
+          },
+          "inheritType": {
+            "enumType": "EElementInheritType",
+            "rawValue": 0
+          },
+          "elementType": {
+            "enumType": "EElementType",
+            "rawValue": 2
+          },
+          "executeTargetType": {
+            "enumType": "EExecuteTargetType",
+            "rawValue": 0
+          },
+          "kiBoApplyType": {
+            "enumType": "TElementParams.EKiBoApplyType",
+            "rawValue": 1
+          },
+          "playerProperty": {
+            "enumType": "TChangePropertyElementParams.EPlayerProperty",
+            "rawValue": 0
+          },
+          "calculateType": {
+            "enumType": "EPropertyCalculateType",
+            "rawValue": 1
+          },
+          "specialPropertyType": {
+            "enumType": "ESpecialPropertyType",
+            "rawValue": 0
+          },
+          "mutuallyExclusiveId": 0,
+          "stateType": 0,
+          "combineNumber": 1,
+          "elementConfigId": 19001108,
+          "time": 12000,
+          "frequency": 0,
+          "areaType": 2,
+          "maxCount": 0,
+          "snapshot": false,
+          "autoGenerateTags": false,
+          "activeInBigWorld": true,
+          "exitBattleClear": true,
+          "isLasting": false
+        },
+        "issues": []
+      },
+      "priorProjectedValuesPreserved": true
+    },
+    {
+      "source": {
+        "localId": "0",
+        "assetPathId": 466334,
+        "pointer": 10446942,
+        "typeId": 526988,
+        "declaredTypeId": 497142,
+        "type": "ConfigTTriggerElementParams",
+        "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_19001205.asset"
+      },
+      "data": {
+        "sourcePointer": 10446942,
+        "sourceType": "ConfigTTriggerElementParams",
+        "fields": {
+          "affectedEntityType": {
+            "enumType": "EEntityTypeFilter",
+            "rawValue": "0"
+          },
+          "affectedEntityTypeData": "-1",
+          "groupGuidVS": {
+            "vStringId": 497436,
+            "value": "2b57d3a95e2d82b46a3ddedb42fa6471"
+          },
+          "describeVS": {
+            "vStringId": 527440,
+            "value": "重击增加BUFF 木overdrive"
+          },
+          "elementIndexVS": {
+            "vStringId": 433362,
+            "value": ""
+          },
+          "elementNameVS": {
+            "vStringId": 527436,
+            "value": "灵子技能 触发器 阿比"
+          },
+          "triggerEffectList": [
+            {
+              "sourcePointer": 10447176,
+              "sourceType": "ConfigTriggerElementEffect",
+              "fields": {
+                "targetElementUID": {
+                  "localId": "0",
+                  "assetPathId": 466328,
+                  "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_19001108.asset",
+                  "null": false
+                },
+                "strParam1VS": {
+                  "vStringId": 0,
+                  "value": null
+                },
+                "canInterruptSkillSlotTypes": [],
+                "targetType": {
+                  "enumType": "ETriggerEffectTargetType",
+                  "rawValue": 0
+                },
+                "effectType": {
+                  "enumType": "TTriggerElementParams.ETriggerEffectType",
+                  "rawValue": 0
+                },
+                "param1": 0,
+                "param2": 0,
+                "param3": 0,
+                "param4": 0,
+                "param5": 0,
+                "fParam1": 0,
+                "bParam1": false,
+                "bParam2": false,
+                "bParam3": false,
+                "considerInterrupt": false
+              },
+              "issues": [
+                {
+                  "field": "targetElement",
+                  "type": "ConfigObject",
+                  "code": "getter-offset-unresolved"
+                }
+              ]
+            }
+          ],
+          "finishTriggerConditionList": [],
+          "zeroTriggerConditionList": [],
+          "triggerConditionList": [
+            {
+              "sourcePointer": 10447256,
+              "sourceType": "ConfigTriggerElementCondition",
+              "fields": {
+                "conditionParamList": [],
+                "conditionParam1": 11,
+                "conditionParam2": 2,
+                "conditionParam3": 0,
+                "conditionParam4": 0
+              },
+              "issues": []
+            },
+            {
+              "sourcePointer": 10447280,
+              "sourceType": "ConfigTriggerElementCondition",
+              "fields": {
+                "conditionParamList": [],
+                "conditionParam1": 12,
+                "conditionParam2": 599,
+                "conditionParam3": 0,
+                "conditionParam4": 0
+              },
+              "issues": []
+            }
+          ],
+          "types": [
+            0
+          ],
+          "cancelWithTags": [],
+          "zeroEffectList": [],
+          "customVector3s": [],
+          "baseIntParams": [
+            1,
+            5
+          ],
+          "functionParams": [
+            10000,
+            0,
+            0,
+            0,
+            111001,
+            0,
+            10000,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            1000
+          ],
+          "baseEffectParams": [],
+          "finishEffectList": [],
+          "formulaParams": {
+            "sourcePointer": 10447452,
+            "sourceType": "ConfigFormulaParams",
+            "fields": {
+              "formulaParamValues": [
+                10000,
+                0,
+                0,
+                0,
+                111001,
+                0,
+                10000,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                1000
+              ],
+              "function_2": 5,
+              "function_1": 1
+            },
+            "issues": []
+          },
+          "combineType": {
+            "enumType": "ECombineType",
+            "rawValue": 3
+          },
+          "clearType": {
+            "enumType": "EElementClearType",
+            "rawValue": 0
+          },
+          "inheritType": {
+            "enumType": "EElementInheritType",
+            "rawValue": 0
+          },
+          "triggerConditionType": {
+            "enumType": "EElementTriggerConditionType",
+            "rawValue": 0
+          },
+          "zeroTriggerConditionType": {
+            "enumType": "EElementTriggerConditionType",
+            "rawValue": 0
+          },
+          "finishTriggerConditionType": {
+            "enumType": "EElementTriggerConditionType",
+            "rawValue": 0
+          },
+          "triggerTargetType": {
+            "enumType": "EElementTriggerTargetType",
+            "rawValue": 0
+          },
+          "zeroTriggerTargetType": {
+            "enumType": "EElementTriggerTargetType",
+            "rawValue": 0
+          },
+          "finishTriggerTargetType": {
+            "enumType": "EElementTriggerTargetType",
+            "rawValue": 0
+          },
+          "triggerType": {
+            "enumType": "EElementTriggerType",
+            "rawValue": 1
+          },
+          "elementType": {
+            "enumType": "EElementType",
+            "rawValue": 5
+          },
+          "executeTargetType": {
+            "enumType": "EExecuteTargetType",
+            "rawValue": 0
+          },
+          "kiBoApplyType": {
+            "enumType": "TElementParams.EKiBoApplyType",
+            "rawValue": 1
+          },
+          "stackTriggerType": {
+            "enumType": "EStackElementTriggerType",
+            "rawValue": 0
+          },
+          "elementConfigId": 19001205,
+          "maxCount": 0,
+          "areaType": 2,
+          "triggerFrequency": 999,
+          "triggerParam1": 2,
+          "triggerParam2": 0,
+          "triggerTargetParam1": 0,
+          "triggerTargetParam2": 0,
+          "zeroTriggerTargetParam1": 0,
+          "triggerIntervalTimes": 0,
+          "zeroTriggerTargetParam2": 0,
+          "finishTriggerTargetParam2": 0,
+          "mutuallyExclusiveId": 0,
+          "stateType": 0,
+          "combineNumber": -1,
+          "triggerInv": 0,
+          "triggerCounter": -1,
+          "sustainElement": 49,
+          "finishTriggerTargetParam1": 0,
+          "duration": -1,
+          "exitBattleClear": false,
+          "timeExeFirstFrame": false,
+          "autoGenerateTags": false,
+          "isLasting": false,
+          "deleteChildElement": false,
+          "snapshot": false
+        },
+        "issues": []
+      },
+      "priorProjectedValuesPreserved": true
+    }
+  ],
+  "profiles": [
+    {
+      "setId": null,
+      "skillId": 1900120,
+      "rules": [
+        {
+          "source": {
+            "localId": "0",
+            "assetPathId": 466330,
+            "pointer": 10445714,
+            "typeId": 526988,
+            "declaredTypeId": 497142,
+            "type": "ConfigTTriggerElementParams",
+            "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_19001201.asset"
+          },
+          "eventType": 2,
+          "conditionMode": 0,
+          "conditions": [
+            {
+              "conditionParamList": [],
+              "conditionParam1": 11,
+              "conditionParam2": 2,
+              "conditionParam3": 0,
+              "conditionParam4": 0
+            },
+            {
+              "conditionParamList": [],
+              "conditionParam1": 12,
+              "conditionParam2": 899,
+              "conditionParam3": 0,
+              "conditionParam4": 0
+            }
+          ],
+          "effects": [
+            {
+              "source": {
+                "localId": "0",
+                "assetPathId": 466328,
+                "pointer": 18487743,
+                "typeId": 541407,
+                "declaredTypeId": 497142,
+                "type": "ConfigTChangePropertyElementParams",
+                "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_19001108.asset"
+              },
+              "elementId": 19001108,
+              "targetType": 0,
+              "durationMs": 12000,
+              "clearType": 74,
+              "stackMode": "replace",
+              "maxStacks": 1,
+              "clearOnOwnerDeath": true,
+              "sourceClearPolicy": "source-owner-clear-flags-reference",
+              "modifiers": [
+                {
+                  "kind": "battle-property",
+                  "attributeId": 222,
+                  "bucket": "dynamicExtra",
+                  "valueRaw": 850,
+                  "propertyTags": [],
+                  "scaleWithStacks": false
+                }
+              ]
+            }
+          ],
+          "cooldownMs": 0,
+          "initialLastTriggerSeconds": -1111,
+          "registrationTargetType": 0,
+          "counterLimit": -1,
+          "sourceFrequency": 999,
+          "deleteChildrenOnReset": false,
+          "clearOnExitBattle": false,
+          "triggerKind": "event"
+        },
+        {
+          "source": {
+            "localId": "0",
+            "assetPathId": 466334,
+            "pointer": 10446942,
+            "typeId": 526988,
+            "declaredTypeId": 497142,
+            "type": "ConfigTTriggerElementParams",
+            "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_19001205.asset"
+          },
+          "eventType": 2,
+          "conditionMode": 0,
+          "conditions": [
+            {
+              "conditionParamList": [],
+              "conditionParam1": 11,
+              "conditionParam2": 2,
+              "conditionParam3": 0,
+              "conditionParam4": 0
+            },
+            {
+              "conditionParamList": [],
+              "conditionParam1": 12,
+              "conditionParam2": 599,
+              "conditionParam3": 0,
+              "conditionParam4": 0
+            }
+          ],
+          "effects": [
+            {
+              "source": {
+                "localId": "0",
+                "assetPathId": 466328,
+                "pointer": 18487743,
+                "typeId": 541407,
+                "declaredTypeId": 497142,
+                "type": "ConfigTChangePropertyElementParams",
+                "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_19001108.asset"
+              },
+              "elementId": 19001108,
+              "targetType": 0,
+              "durationMs": 12000,
+              "clearType": 74,
+              "stackMode": "replace",
+              "maxStacks": 1,
+              "clearOnOwnerDeath": true,
+              "sourceClearPolicy": "source-owner-clear-flags-reference",
+              "modifiers": [
+                {
+                  "kind": "battle-property",
+                  "attributeId": 222,
+                  "bucket": "dynamicExtra",
+                  "valueRaw": 850,
+                  "propertyTags": [],
+                  "scaleWithStacks": false
+                }
+              ]
+            }
+          ],
+          "cooldownMs": 0,
+          "initialLastTriggerSeconds": -1111,
+          "registrationTargetType": 0,
+          "counterLimit": -1,
+          "sourceFrequency": 999,
+          "deleteChildrenOnReset": false,
+          "clearOnExitBattle": false,
+          "triggerKind": "event"
+        }
+      ],
+      "issues": [],
+      "supported": true,
+      "sourceLifetimeReference": {
+        "policy": "source-owner-clear-flags-reference",
+        "validityCondition": 3,
+        "controllingHeroRequired": false,
+        "ordinaryEntryReinitializes": false,
+        "sourceIdentity": "existing-hero-without-external-owner-reference",
+        "serverReceiptObserved": false
+      },
+      "nativeAfterDamageProperty": {
+        "policy": "source-after-damage-self-property-reference",
+        "elementSources": [
+          {
+            "localId": "0",
+            "assetPathId": 466328,
+            "pointer": 18487743,
+            "typeId": 541407,
+            "declaredTypeId": 497142,
+            "type": "ConfigTChangePropertyElementParams",
+            "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_19001108.asset"
+          }
+        ],
+        "skillDefinition": {
+          "id": 1900120,
+          "skillType": 1,
+          "skillDisplayType": 0,
+          "name": "8160953258477056",
+          "icon": "",
+          "battleSkillIcon": "",
+          "skillElement": "",
+          "parentSkill": 0,
+          "skillShowResponse": 0,
+          "skillModuleTag": 2
+        },
+        "targetElementSources": [
+          {
+            "elementId": 899,
+            "source": {
+              "localId": "0",
+              "assetPathId": 464653,
+              "pointer": 6761741,
+              "typeId": 521490,
+              "declaredTypeId": 497142,
+              "type": "ConfigTBuffElementParams",
+              "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_899.asset"
+            }
+          },
+          {
+            "elementId": 599,
+            "source": {
+              "localId": "0",
+              "assetPathId": 464576,
+              "pointer": 6759065,
+              "typeId": 521490,
+              "declaredTypeId": 497142,
+              "type": "ConfigTBuffElementParams",
+              "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_599.asset"
+            }
+          }
+        ]
+      },
+      "skillEntryId": 1900120,
+      "entryRowId": 281,
+      "skillType": 2,
+      "level": 1,
+      "subSkillId": 1900120,
+      "overrides": [
+        {
+          "id": 200146,
+          "elementId": 19001108,
+          "skillId": 1900120,
+          "level": 1,
+          "valueParam": "1#850|7#10000",
+          "overrideDuration": 0
+        }
+      ],
+      "initialElementSources": [
+        {
+          "localId": "0",
+          "assetPathId": 466330,
+          "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_19001201.asset",
+          "null": false
+        },
+        {
+          "localId": "0",
+          "assetPathId": 466334,
+          "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_19001205.asset",
+          "null": false
+        }
+      ],
+      "controlSource": {
+        "localId": "0",
+        "assetPathId": 490470,
+        "pointer": 54444014,
+        "typeId": 560043,
+        "declaredTypeId": 497142,
+        "type": "ConfigSkillControlConfig",
+        "assetPath": "Assets/ResourcesAssets/Config/Battle/SkillList/skill_control_1900120.asset"
+      },
+      "sourceWarnings": [],
+      "sourceBranches": [
+        {
+          "source": {
+            "localId": "0",
+            "assetPathId": 466330,
+            "pointer": 10445714,
+            "typeId": 526988,
+            "declaredTypeId": 497142,
+            "type": "ConfigTTriggerElementParams",
+            "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_19001201.asset"
+          },
+          "elementId": 19001201,
+          "injectedByControl": true,
+          "parentTriggerEdges": [],
+          "registrationTargetType": 0,
+          "triggerParam1": 2,
+          "triggerParam2": 0,
+          "combineType": 3,
+          "clearType": 0,
+          "exitBattleClear": false,
+          "deleteChildrenOnReset": false,
+          "triggerKind": "event",
+          "eventType": 2,
+          "intervalMs": 0,
+          "eventCounter": -1,
+          "timerFrequency": 999,
+          "timerIntervalMs": null,
+          "intervalTimes": 0,
+          "durationMs": -1,
+          "firstFrame": false,
+          "conditionMode": 0,
+          "conditions": [
+            {
+              "conditionParamList": [],
+              "conditionParam1": 11,
+              "conditionParam2": 2,
+              "conditionParam3": 0,
+              "conditionParam4": 0
+            },
+            {
+              "conditionParamList": [],
+              "conditionParam1": 12,
+              "conditionParam2": 899,
+              "conditionParam3": 0,
+              "conditionParam4": 0
+            }
+          ],
+          "effects": [
+            {
+              "reference": {
+                "localId": "0",
+                "assetPathId": 466328,
+                "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_19001108.asset",
+                "null": false
+              },
+              "targetType": 0,
+              "effectType": 0,
+              "source": {
+                "localId": "0",
+                "assetPathId": 466328,
+                "pointer": 18487743,
+                "typeId": 541407,
+                "declaredTypeId": 497142,
+                "type": "ConfigTChangePropertyElementParams",
+                "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_19001108.asset"
+              },
+              "elementId": 19001108,
+              "combineType": 3,
+              "durationMs": 12000,
+              "formula": {
+                "formulaParamValues": [
+                  850,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  10000,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0
+                ],
+                "function_2": 5,
+                "function_1": 1
+              }
+            }
+          ],
+          "pendingCapabilities": []
+        },
+        {
+          "source": {
+            "localId": "0",
+            "assetPathId": 466334,
+            "pointer": 10446942,
+            "typeId": 526988,
+            "declaredTypeId": 497142,
+            "type": "ConfigTTriggerElementParams",
+            "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_19001205.asset"
+          },
+          "elementId": 19001205,
+          "injectedByControl": true,
+          "parentTriggerEdges": [],
+          "registrationTargetType": 0,
+          "triggerParam1": 2,
+          "triggerParam2": 0,
+          "combineType": 3,
+          "clearType": 0,
+          "exitBattleClear": false,
+          "deleteChildrenOnReset": false,
+          "triggerKind": "event",
+          "eventType": 2,
+          "intervalMs": 0,
+          "eventCounter": -1,
+          "timerFrequency": 999,
+          "timerIntervalMs": null,
+          "intervalTimes": 0,
+          "durationMs": -1,
+          "firstFrame": false,
+          "conditionMode": 0,
+          "conditions": [
+            {
+              "conditionParamList": [],
+              "conditionParam1": 11,
+              "conditionParam2": 2,
+              "conditionParam3": 0,
+              "conditionParam4": 0
+            },
+            {
+              "conditionParamList": [],
+              "conditionParam1": 12,
+              "conditionParam2": 599,
+              "conditionParam3": 0,
+              "conditionParam4": 0
+            }
+          ],
+          "effects": [
+            {
+              "reference": {
+                "localId": "0",
+                "assetPathId": 466328,
+                "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_19001108.asset",
+                "null": false
+              },
+              "targetType": 0,
+              "effectType": 0,
+              "source": {
+                "localId": "0",
+                "assetPathId": 466328,
+                "pointer": 18487743,
+                "typeId": 541407,
+                "declaredTypeId": 497142,
+                "type": "ConfigTChangePropertyElementParams",
+                "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_19001108.asset"
+              },
+              "elementId": 19001108,
+              "combineType": 3,
+              "durationMs": 12000,
+              "formula": {
+                "formulaParamValues": [
+                  850,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  10000,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0
+                ],
+                "function_2": 5,
+                "function_1": 1
+              }
+            }
+          ],
+          "pendingCapabilities": []
+        }
+      ]
+    },
+    {
+      "setId": null,
+      "skillId": 1900120,
+      "rules": [
+        {
+          "source": {
+            "localId": "0",
+            "assetPathId": 466330,
+            "pointer": 10445714,
+            "typeId": 526988,
+            "declaredTypeId": 497142,
+            "type": "ConfigTTriggerElementParams",
+            "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_19001201.asset"
+          },
+          "eventType": 2,
+          "conditionMode": 0,
+          "conditions": [
+            {
+              "conditionParamList": [],
+              "conditionParam1": 11,
+              "conditionParam2": 2,
+              "conditionParam3": 0,
+              "conditionParam4": 0
+            },
+            {
+              "conditionParamList": [],
+              "conditionParam1": 12,
+              "conditionParam2": 899,
+              "conditionParam3": 0,
+              "conditionParam4": 0
+            }
+          ],
+          "effects": [
+            {
+              "source": {
+                "localId": "0",
+                "assetPathId": 466328,
+                "pointer": 18487743,
+                "typeId": 541407,
+                "declaredTypeId": 497142,
+                "type": "ConfigTChangePropertyElementParams",
+                "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_19001108.asset"
+              },
+              "elementId": 19001108,
+              "targetType": 0,
+              "durationMs": 12000,
+              "clearType": 74,
+              "stackMode": "replace",
+              "maxStacks": 1,
+              "clearOnOwnerDeath": true,
+              "sourceClearPolicy": "source-owner-clear-flags-reference",
+              "modifiers": [
+                {
+                  "kind": "battle-property",
+                  "attributeId": 222,
+                  "bucket": "dynamicExtra",
+                  "valueRaw": 1062,
+                  "propertyTags": [],
+                  "scaleWithStacks": false
+                }
+              ]
+            }
+          ],
+          "cooldownMs": 0,
+          "initialLastTriggerSeconds": -1111,
+          "registrationTargetType": 0,
+          "counterLimit": -1,
+          "sourceFrequency": 999,
+          "deleteChildrenOnReset": false,
+          "clearOnExitBattle": false,
+          "triggerKind": "event"
+        },
+        {
+          "source": {
+            "localId": "0",
+            "assetPathId": 466334,
+            "pointer": 10446942,
+            "typeId": 526988,
+            "declaredTypeId": 497142,
+            "type": "ConfigTTriggerElementParams",
+            "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_19001205.asset"
+          },
+          "eventType": 2,
+          "conditionMode": 0,
+          "conditions": [
+            {
+              "conditionParamList": [],
+              "conditionParam1": 11,
+              "conditionParam2": 2,
+              "conditionParam3": 0,
+              "conditionParam4": 0
+            },
+            {
+              "conditionParamList": [],
+              "conditionParam1": 12,
+              "conditionParam2": 599,
+              "conditionParam3": 0,
+              "conditionParam4": 0
+            }
+          ],
+          "effects": [
+            {
+              "source": {
+                "localId": "0",
+                "assetPathId": 466328,
+                "pointer": 18487743,
+                "typeId": 541407,
+                "declaredTypeId": 497142,
+                "type": "ConfigTChangePropertyElementParams",
+                "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_19001108.asset"
+              },
+              "elementId": 19001108,
+              "targetType": 0,
+              "durationMs": 12000,
+              "clearType": 74,
+              "stackMode": "replace",
+              "maxStacks": 1,
+              "clearOnOwnerDeath": true,
+              "sourceClearPolicy": "source-owner-clear-flags-reference",
+              "modifiers": [
+                {
+                  "kind": "battle-property",
+                  "attributeId": 222,
+                  "bucket": "dynamicExtra",
+                  "valueRaw": 1062,
+                  "propertyTags": [],
+                  "scaleWithStacks": false
+                }
+              ]
+            }
+          ],
+          "cooldownMs": 0,
+          "initialLastTriggerSeconds": -1111,
+          "registrationTargetType": 0,
+          "counterLimit": -1,
+          "sourceFrequency": 999,
+          "deleteChildrenOnReset": false,
+          "clearOnExitBattle": false,
+          "triggerKind": "event"
+        }
+      ],
+      "issues": [],
+      "supported": true,
+      "sourceLifetimeReference": {
+        "policy": "source-owner-clear-flags-reference",
+        "validityCondition": 3,
+        "controllingHeroRequired": false,
+        "ordinaryEntryReinitializes": false,
+        "sourceIdentity": "existing-hero-without-external-owner-reference",
+        "serverReceiptObserved": false
+      },
+      "nativeAfterDamageProperty": {
+        "policy": "source-after-damage-self-property-reference",
+        "elementSources": [
+          {
+            "localId": "0",
+            "assetPathId": 466328,
+            "pointer": 18487743,
+            "typeId": 541407,
+            "declaredTypeId": 497142,
+            "type": "ConfigTChangePropertyElementParams",
+            "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_19001108.asset"
+          }
+        ],
+        "skillDefinition": {
+          "id": 1900120,
+          "skillType": 1,
+          "skillDisplayType": 0,
+          "name": "8160953258477056",
+          "icon": "",
+          "battleSkillIcon": "",
+          "skillElement": "",
+          "parentSkill": 0,
+          "skillShowResponse": 0,
+          "skillModuleTag": 2
+        },
+        "targetElementSources": [
+          {
+            "elementId": 899,
+            "source": {
+              "localId": "0",
+              "assetPathId": 464653,
+              "pointer": 6761741,
+              "typeId": 521490,
+              "declaredTypeId": 497142,
+              "type": "ConfigTBuffElementParams",
+              "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_899.asset"
+            }
+          },
+          {
+            "elementId": 599,
+            "source": {
+              "localId": "0",
+              "assetPathId": 464576,
+              "pointer": 6759065,
+              "typeId": 521490,
+              "declaredTypeId": 497142,
+              "type": "ConfigTBuffElementParams",
+              "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_599.asset"
+            }
+          }
+        ]
+      },
+      "skillEntryId": 1900120,
+      "entryRowId": 282,
+      "skillType": 2,
+      "level": 2,
+      "subSkillId": 1900120,
+      "overrides": [
+        {
+          "id": 200147,
+          "elementId": 19001108,
+          "skillId": 1900120,
+          "level": 2,
+          "valueParam": "1#1062|7#10000",
+          "overrideDuration": 0
+        }
+      ],
+      "initialElementSources": [
+        {
+          "localId": "0",
+          "assetPathId": 466330,
+          "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_19001201.asset",
+          "null": false
+        },
+        {
+          "localId": "0",
+          "assetPathId": 466334,
+          "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_19001205.asset",
+          "null": false
+        }
+      ],
+      "controlSource": {
+        "localId": "0",
+        "assetPathId": 490470,
+        "pointer": 54444014,
+        "typeId": 560043,
+        "declaredTypeId": 497142,
+        "type": "ConfigSkillControlConfig",
+        "assetPath": "Assets/ResourcesAssets/Config/Battle/SkillList/skill_control_1900120.asset"
+      },
+      "sourceWarnings": [],
+      "sourceBranches": [
+        {
+          "source": {
+            "localId": "0",
+            "assetPathId": 466330,
+            "pointer": 10445714,
+            "typeId": 526988,
+            "declaredTypeId": 497142,
+            "type": "ConfigTTriggerElementParams",
+            "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_19001201.asset"
+          },
+          "elementId": 19001201,
+          "injectedByControl": true,
+          "parentTriggerEdges": [],
+          "registrationTargetType": 0,
+          "triggerParam1": 2,
+          "triggerParam2": 0,
+          "combineType": 3,
+          "clearType": 0,
+          "exitBattleClear": false,
+          "deleteChildrenOnReset": false,
+          "triggerKind": "event",
+          "eventType": 2,
+          "intervalMs": 0,
+          "eventCounter": -1,
+          "timerFrequency": 999,
+          "timerIntervalMs": null,
+          "intervalTimes": 0,
+          "durationMs": -1,
+          "firstFrame": false,
+          "conditionMode": 0,
+          "conditions": [
+            {
+              "conditionParamList": [],
+              "conditionParam1": 11,
+              "conditionParam2": 2,
+              "conditionParam3": 0,
+              "conditionParam4": 0
+            },
+            {
+              "conditionParamList": [],
+              "conditionParam1": 12,
+              "conditionParam2": 899,
+              "conditionParam3": 0,
+              "conditionParam4": 0
+            }
+          ],
+          "effects": [
+            {
+              "reference": {
+                "localId": "0",
+                "assetPathId": 466328,
+                "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_19001108.asset",
+                "null": false
+              },
+              "targetType": 0,
+              "effectType": 0,
+              "source": {
+                "localId": "0",
+                "assetPathId": 466328,
+                "pointer": 18487743,
+                "typeId": 541407,
+                "declaredTypeId": 497142,
+                "type": "ConfigTChangePropertyElementParams",
+                "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_19001108.asset"
+              },
+              "elementId": 19001108,
+              "combineType": 3,
+              "durationMs": 12000,
+              "formula": {
+                "formulaParamValues": [
+                  1062,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  10000,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0
+                ],
+                "function_2": 5,
+                "function_1": 1
+              }
+            }
+          ],
+          "pendingCapabilities": []
+        },
+        {
+          "source": {
+            "localId": "0",
+            "assetPathId": 466334,
+            "pointer": 10446942,
+            "typeId": 526988,
+            "declaredTypeId": 497142,
+            "type": "ConfigTTriggerElementParams",
+            "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_19001205.asset"
+          },
+          "elementId": 19001205,
+          "injectedByControl": true,
+          "parentTriggerEdges": [],
+          "registrationTargetType": 0,
+          "triggerParam1": 2,
+          "triggerParam2": 0,
+          "combineType": 3,
+          "clearType": 0,
+          "exitBattleClear": false,
+          "deleteChildrenOnReset": false,
+          "triggerKind": "event",
+          "eventType": 2,
+          "intervalMs": 0,
+          "eventCounter": -1,
+          "timerFrequency": 999,
+          "timerIntervalMs": null,
+          "intervalTimes": 0,
+          "durationMs": -1,
+          "firstFrame": false,
+          "conditionMode": 0,
+          "conditions": [
+            {
+              "conditionParamList": [],
+              "conditionParam1": 11,
+              "conditionParam2": 2,
+              "conditionParam3": 0,
+              "conditionParam4": 0
+            },
+            {
+              "conditionParamList": [],
+              "conditionParam1": 12,
+              "conditionParam2": 599,
+              "conditionParam3": 0,
+              "conditionParam4": 0
+            }
+          ],
+          "effects": [
+            {
+              "reference": {
+                "localId": "0",
+                "assetPathId": 466328,
+                "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_19001108.asset",
+                "null": false
+              },
+              "targetType": 0,
+              "effectType": 0,
+              "source": {
+                "localId": "0",
+                "assetPathId": 466328,
+                "pointer": 18487743,
+                "typeId": 541407,
+                "declaredTypeId": 497142,
+                "type": "ConfigTChangePropertyElementParams",
+                "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_19001108.asset"
+              },
+              "elementId": 19001108,
+              "combineType": 3,
+              "durationMs": 12000,
+              "formula": {
+                "formulaParamValues": [
+                  1062,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  10000,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0
+                ],
+                "function_2": 5,
+                "function_1": 1
+              }
+            }
+          ],
+          "pendingCapabilities": []
+        }
+      ]
+    },
+    {
+      "setId": null,
+      "skillId": 1900120,
+      "rules": [
+        {
+          "source": {
+            "localId": "0",
+            "assetPathId": 466330,
+            "pointer": 10445714,
+            "typeId": 526988,
+            "declaredTypeId": 497142,
+            "type": "ConfigTTriggerElementParams",
+            "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_19001201.asset"
+          },
+          "eventType": 2,
+          "conditionMode": 0,
+          "conditions": [
+            {
+              "conditionParamList": [],
+              "conditionParam1": 11,
+              "conditionParam2": 2,
+              "conditionParam3": 0,
+              "conditionParam4": 0
+            },
+            {
+              "conditionParamList": [],
+              "conditionParam1": 12,
+              "conditionParam2": 899,
+              "conditionParam3": 0,
+              "conditionParam4": 0
+            }
+          ],
+          "effects": [
+            {
+              "source": {
+                "localId": "0",
+                "assetPathId": 466328,
+                "pointer": 18487743,
+                "typeId": 541407,
+                "declaredTypeId": 497142,
+                "type": "ConfigTChangePropertyElementParams",
+                "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_19001108.asset"
+              },
+              "elementId": 19001108,
+              "targetType": 0,
+              "durationMs": 12000,
+              "clearType": 74,
+              "stackMode": "replace",
+              "maxStacks": 1,
+              "clearOnOwnerDeath": true,
+              "sourceClearPolicy": "source-owner-clear-flags-reference",
+              "modifiers": [
+                {
+                  "kind": "battle-property",
+                  "attributeId": 222,
+                  "bucket": "dynamicExtra",
+                  "valueRaw": 1275,
+                  "propertyTags": [],
+                  "scaleWithStacks": false
+                }
+              ]
+            }
+          ],
+          "cooldownMs": 0,
+          "initialLastTriggerSeconds": -1111,
+          "registrationTargetType": 0,
+          "counterLimit": -1,
+          "sourceFrequency": 999,
+          "deleteChildrenOnReset": false,
+          "clearOnExitBattle": false,
+          "triggerKind": "event"
+        },
+        {
+          "source": {
+            "localId": "0",
+            "assetPathId": 466334,
+            "pointer": 10446942,
+            "typeId": 526988,
+            "declaredTypeId": 497142,
+            "type": "ConfigTTriggerElementParams",
+            "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_19001205.asset"
+          },
+          "eventType": 2,
+          "conditionMode": 0,
+          "conditions": [
+            {
+              "conditionParamList": [],
+              "conditionParam1": 11,
+              "conditionParam2": 2,
+              "conditionParam3": 0,
+              "conditionParam4": 0
+            },
+            {
+              "conditionParamList": [],
+              "conditionParam1": 12,
+              "conditionParam2": 599,
+              "conditionParam3": 0,
+              "conditionParam4": 0
+            }
+          ],
+          "effects": [
+            {
+              "source": {
+                "localId": "0",
+                "assetPathId": 466328,
+                "pointer": 18487743,
+                "typeId": 541407,
+                "declaredTypeId": 497142,
+                "type": "ConfigTChangePropertyElementParams",
+                "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_19001108.asset"
+              },
+              "elementId": 19001108,
+              "targetType": 0,
+              "durationMs": 12000,
+              "clearType": 74,
+              "stackMode": "replace",
+              "maxStacks": 1,
+              "clearOnOwnerDeath": true,
+              "sourceClearPolicy": "source-owner-clear-flags-reference",
+              "modifiers": [
+                {
+                  "kind": "battle-property",
+                  "attributeId": 222,
+                  "bucket": "dynamicExtra",
+                  "valueRaw": 1275,
+                  "propertyTags": [],
+                  "scaleWithStacks": false
+                }
+              ]
+            }
+          ],
+          "cooldownMs": 0,
+          "initialLastTriggerSeconds": -1111,
+          "registrationTargetType": 0,
+          "counterLimit": -1,
+          "sourceFrequency": 999,
+          "deleteChildrenOnReset": false,
+          "clearOnExitBattle": false,
+          "triggerKind": "event"
+        }
+      ],
+      "issues": [],
+      "supported": true,
+      "sourceLifetimeReference": {
+        "policy": "source-owner-clear-flags-reference",
+        "validityCondition": 3,
+        "controllingHeroRequired": false,
+        "ordinaryEntryReinitializes": false,
+        "sourceIdentity": "existing-hero-without-external-owner-reference",
+        "serverReceiptObserved": false
+      },
+      "nativeAfterDamageProperty": {
+        "policy": "source-after-damage-self-property-reference",
+        "elementSources": [
+          {
+            "localId": "0",
+            "assetPathId": 466328,
+            "pointer": 18487743,
+            "typeId": 541407,
+            "declaredTypeId": 497142,
+            "type": "ConfigTChangePropertyElementParams",
+            "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_19001108.asset"
+          }
+        ],
+        "skillDefinition": {
+          "id": 1900120,
+          "skillType": 1,
+          "skillDisplayType": 0,
+          "name": "8160953258477056",
+          "icon": "",
+          "battleSkillIcon": "",
+          "skillElement": "",
+          "parentSkill": 0,
+          "skillShowResponse": 0,
+          "skillModuleTag": 2
+        },
+        "targetElementSources": [
+          {
+            "elementId": 899,
+            "source": {
+              "localId": "0",
+              "assetPathId": 464653,
+              "pointer": 6761741,
+              "typeId": 521490,
+              "declaredTypeId": 497142,
+              "type": "ConfigTBuffElementParams",
+              "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_899.asset"
+            }
+          },
+          {
+            "elementId": 599,
+            "source": {
+              "localId": "0",
+              "assetPathId": 464576,
+              "pointer": 6759065,
+              "typeId": 521490,
+              "declaredTypeId": 497142,
+              "type": "ConfigTBuffElementParams",
+              "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_599.asset"
+            }
+          }
+        ]
+      },
+      "skillEntryId": 1900120,
+      "entryRowId": 283,
+      "skillType": 2,
+      "level": 3,
+      "subSkillId": 1900120,
+      "overrides": [
+        {
+          "id": 200148,
+          "elementId": 19001108,
+          "skillId": 1900120,
+          "level": 3,
+          "valueParam": "1#1275|7#10000",
+          "overrideDuration": 0
+        }
+      ],
+      "initialElementSources": [
+        {
+          "localId": "0",
+          "assetPathId": 466330,
+          "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_19001201.asset",
+          "null": false
+        },
+        {
+          "localId": "0",
+          "assetPathId": 466334,
+          "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_19001205.asset",
+          "null": false
+        }
+      ],
+      "controlSource": {
+        "localId": "0",
+        "assetPathId": 490470,
+        "pointer": 54444014,
+        "typeId": 560043,
+        "declaredTypeId": 497142,
+        "type": "ConfigSkillControlConfig",
+        "assetPath": "Assets/ResourcesAssets/Config/Battle/SkillList/skill_control_1900120.asset"
+      },
+      "sourceWarnings": [],
+      "sourceBranches": [
+        {
+          "source": {
+            "localId": "0",
+            "assetPathId": 466330,
+            "pointer": 10445714,
+            "typeId": 526988,
+            "declaredTypeId": 497142,
+            "type": "ConfigTTriggerElementParams",
+            "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_19001201.asset"
+          },
+          "elementId": 19001201,
+          "injectedByControl": true,
+          "parentTriggerEdges": [],
+          "registrationTargetType": 0,
+          "triggerParam1": 2,
+          "triggerParam2": 0,
+          "combineType": 3,
+          "clearType": 0,
+          "exitBattleClear": false,
+          "deleteChildrenOnReset": false,
+          "triggerKind": "event",
+          "eventType": 2,
+          "intervalMs": 0,
+          "eventCounter": -1,
+          "timerFrequency": 999,
+          "timerIntervalMs": null,
+          "intervalTimes": 0,
+          "durationMs": -1,
+          "firstFrame": false,
+          "conditionMode": 0,
+          "conditions": [
+            {
+              "conditionParamList": [],
+              "conditionParam1": 11,
+              "conditionParam2": 2,
+              "conditionParam3": 0,
+              "conditionParam4": 0
+            },
+            {
+              "conditionParamList": [],
+              "conditionParam1": 12,
+              "conditionParam2": 899,
+              "conditionParam3": 0,
+              "conditionParam4": 0
+            }
+          ],
+          "effects": [
+            {
+              "reference": {
+                "localId": "0",
+                "assetPathId": 466328,
+                "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_19001108.asset",
+                "null": false
+              },
+              "targetType": 0,
+              "effectType": 0,
+              "source": {
+                "localId": "0",
+                "assetPathId": 466328,
+                "pointer": 18487743,
+                "typeId": 541407,
+                "declaredTypeId": 497142,
+                "type": "ConfigTChangePropertyElementParams",
+                "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_19001108.asset"
+              },
+              "elementId": 19001108,
+              "combineType": 3,
+              "durationMs": 12000,
+              "formula": {
+                "formulaParamValues": [
+                  1275,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  10000,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0
+                ],
+                "function_2": 5,
+                "function_1": 1
+              }
+            }
+          ],
+          "pendingCapabilities": []
+        },
+        {
+          "source": {
+            "localId": "0",
+            "assetPathId": 466334,
+            "pointer": 10446942,
+            "typeId": 526988,
+            "declaredTypeId": 497142,
+            "type": "ConfigTTriggerElementParams",
+            "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_19001205.asset"
+          },
+          "elementId": 19001205,
+          "injectedByControl": true,
+          "parentTriggerEdges": [],
+          "registrationTargetType": 0,
+          "triggerParam1": 2,
+          "triggerParam2": 0,
+          "combineType": 3,
+          "clearType": 0,
+          "exitBattleClear": false,
+          "deleteChildrenOnReset": false,
+          "triggerKind": "event",
+          "eventType": 2,
+          "intervalMs": 0,
+          "eventCounter": -1,
+          "timerFrequency": 999,
+          "timerIntervalMs": null,
+          "intervalTimes": 0,
+          "durationMs": -1,
+          "firstFrame": false,
+          "conditionMode": 0,
+          "conditions": [
+            {
+              "conditionParamList": [],
+              "conditionParam1": 11,
+              "conditionParam2": 2,
+              "conditionParam3": 0,
+              "conditionParam4": 0
+            },
+            {
+              "conditionParamList": [],
+              "conditionParam1": 12,
+              "conditionParam2": 599,
+              "conditionParam3": 0,
+              "conditionParam4": 0
+            }
+          ],
+          "effects": [
+            {
+              "reference": {
+                "localId": "0",
+                "assetPathId": 466328,
+                "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_19001108.asset",
+                "null": false
+              },
+              "targetType": 0,
+              "effectType": 0,
+              "source": {
+                "localId": "0",
+                "assetPathId": 466328,
+                "pointer": 18487743,
+                "typeId": 541407,
+                "declaredTypeId": 497142,
+                "type": "ConfigTChangePropertyElementParams",
+                "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_19001108.asset"
+              },
+              "elementId": 19001108,
+              "combineType": 3,
+              "durationMs": 12000,
+              "formula": {
+                "formulaParamValues": [
+                  1275,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  10000,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0
+                ],
+                "function_2": 5,
+                "function_1": 1
+              }
+            }
+          ],
+          "pendingCapabilities": []
+        }
+      ]
+    },
+    {
+      "setId": null,
+      "skillId": 1900120,
+      "rules": [
+        {
+          "source": {
+            "localId": "0",
+            "assetPathId": 466330,
+            "pointer": 10445714,
+            "typeId": 526988,
+            "declaredTypeId": 497142,
+            "type": "ConfigTTriggerElementParams",
+            "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_19001201.asset"
+          },
+          "eventType": 2,
+          "conditionMode": 0,
+          "conditions": [
+            {
+              "conditionParamList": [],
+              "conditionParam1": 11,
+              "conditionParam2": 2,
+              "conditionParam3": 0,
+              "conditionParam4": 0
+            },
+            {
+              "conditionParamList": [],
+              "conditionParam1": 12,
+              "conditionParam2": 899,
+              "conditionParam3": 0,
+              "conditionParam4": 0
+            }
+          ],
+          "effects": [
+            {
+              "source": {
+                "localId": "0",
+                "assetPathId": 466328,
+                "pointer": 18487743,
+                "typeId": 541407,
+                "declaredTypeId": 497142,
+                "type": "ConfigTChangePropertyElementParams",
+                "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_19001108.asset"
+              },
+              "elementId": 19001108,
+              "targetType": 0,
+              "durationMs": 12000,
+              "clearType": 74,
+              "stackMode": "replace",
+              "maxStacks": 1,
+              "clearOnOwnerDeath": true,
+              "sourceClearPolicy": "source-owner-clear-flags-reference",
+              "modifiers": [
+                {
+                  "kind": "battle-property",
+                  "attributeId": 222,
+                  "bucket": "dynamicExtra",
+                  "valueRaw": 1487,
+                  "propertyTags": [],
+                  "scaleWithStacks": false
+                }
+              ]
+            }
+          ],
+          "cooldownMs": 0,
+          "initialLastTriggerSeconds": -1111,
+          "registrationTargetType": 0,
+          "counterLimit": -1,
+          "sourceFrequency": 999,
+          "deleteChildrenOnReset": false,
+          "clearOnExitBattle": false,
+          "triggerKind": "event"
+        },
+        {
+          "source": {
+            "localId": "0",
+            "assetPathId": 466334,
+            "pointer": 10446942,
+            "typeId": 526988,
+            "declaredTypeId": 497142,
+            "type": "ConfigTTriggerElementParams",
+            "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_19001205.asset"
+          },
+          "eventType": 2,
+          "conditionMode": 0,
+          "conditions": [
+            {
+              "conditionParamList": [],
+              "conditionParam1": 11,
+              "conditionParam2": 2,
+              "conditionParam3": 0,
+              "conditionParam4": 0
+            },
+            {
+              "conditionParamList": [],
+              "conditionParam1": 12,
+              "conditionParam2": 599,
+              "conditionParam3": 0,
+              "conditionParam4": 0
+            }
+          ],
+          "effects": [
+            {
+              "source": {
+                "localId": "0",
+                "assetPathId": 466328,
+                "pointer": 18487743,
+                "typeId": 541407,
+                "declaredTypeId": 497142,
+                "type": "ConfigTChangePropertyElementParams",
+                "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_19001108.asset"
+              },
+              "elementId": 19001108,
+              "targetType": 0,
+              "durationMs": 12000,
+              "clearType": 74,
+              "stackMode": "replace",
+              "maxStacks": 1,
+              "clearOnOwnerDeath": true,
+              "sourceClearPolicy": "source-owner-clear-flags-reference",
+              "modifiers": [
+                {
+                  "kind": "battle-property",
+                  "attributeId": 222,
+                  "bucket": "dynamicExtra",
+                  "valueRaw": 1487,
+                  "propertyTags": [],
+                  "scaleWithStacks": false
+                }
+              ]
+            }
+          ],
+          "cooldownMs": 0,
+          "initialLastTriggerSeconds": -1111,
+          "registrationTargetType": 0,
+          "counterLimit": -1,
+          "sourceFrequency": 999,
+          "deleteChildrenOnReset": false,
+          "clearOnExitBattle": false,
+          "triggerKind": "event"
+        }
+      ],
+      "issues": [],
+      "supported": true,
+      "sourceLifetimeReference": {
+        "policy": "source-owner-clear-flags-reference",
+        "validityCondition": 3,
+        "controllingHeroRequired": false,
+        "ordinaryEntryReinitializes": false,
+        "sourceIdentity": "existing-hero-without-external-owner-reference",
+        "serverReceiptObserved": false
+      },
+      "nativeAfterDamageProperty": {
+        "policy": "source-after-damage-self-property-reference",
+        "elementSources": [
+          {
+            "localId": "0",
+            "assetPathId": 466328,
+            "pointer": 18487743,
+            "typeId": 541407,
+            "declaredTypeId": 497142,
+            "type": "ConfigTChangePropertyElementParams",
+            "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_19001108.asset"
+          }
+        ],
+        "skillDefinition": {
+          "id": 1900120,
+          "skillType": 1,
+          "skillDisplayType": 0,
+          "name": "8160953258477056",
+          "icon": "",
+          "battleSkillIcon": "",
+          "skillElement": "",
+          "parentSkill": 0,
+          "skillShowResponse": 0,
+          "skillModuleTag": 2
+        },
+        "targetElementSources": [
+          {
+            "elementId": 899,
+            "source": {
+              "localId": "0",
+              "assetPathId": 464653,
+              "pointer": 6761741,
+              "typeId": 521490,
+              "declaredTypeId": 497142,
+              "type": "ConfigTBuffElementParams",
+              "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_899.asset"
+            }
+          },
+          {
+            "elementId": 599,
+            "source": {
+              "localId": "0",
+              "assetPathId": 464576,
+              "pointer": 6759065,
+              "typeId": 521490,
+              "declaredTypeId": 497142,
+              "type": "ConfigTBuffElementParams",
+              "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_599.asset"
+            }
+          }
+        ]
+      },
+      "skillEntryId": 1900120,
+      "entryRowId": 284,
+      "skillType": 2,
+      "level": 4,
+      "subSkillId": 1900120,
+      "overrides": [
+        {
+          "id": 200149,
+          "elementId": 19001108,
+          "skillId": 1900120,
+          "level": 4,
+          "valueParam": "1#1487|7#10000",
+          "overrideDuration": 0
+        }
+      ],
+      "initialElementSources": [
+        {
+          "localId": "0",
+          "assetPathId": 466330,
+          "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_19001201.asset",
+          "null": false
+        },
+        {
+          "localId": "0",
+          "assetPathId": 466334,
+          "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_19001205.asset",
+          "null": false
+        }
+      ],
+      "controlSource": {
+        "localId": "0",
+        "assetPathId": 490470,
+        "pointer": 54444014,
+        "typeId": 560043,
+        "declaredTypeId": 497142,
+        "type": "ConfigSkillControlConfig",
+        "assetPath": "Assets/ResourcesAssets/Config/Battle/SkillList/skill_control_1900120.asset"
+      },
+      "sourceWarnings": [],
+      "sourceBranches": [
+        {
+          "source": {
+            "localId": "0",
+            "assetPathId": 466330,
+            "pointer": 10445714,
+            "typeId": 526988,
+            "declaredTypeId": 497142,
+            "type": "ConfigTTriggerElementParams",
+            "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_19001201.asset"
+          },
+          "elementId": 19001201,
+          "injectedByControl": true,
+          "parentTriggerEdges": [],
+          "registrationTargetType": 0,
+          "triggerParam1": 2,
+          "triggerParam2": 0,
+          "combineType": 3,
+          "clearType": 0,
+          "exitBattleClear": false,
+          "deleteChildrenOnReset": false,
+          "triggerKind": "event",
+          "eventType": 2,
+          "intervalMs": 0,
+          "eventCounter": -1,
+          "timerFrequency": 999,
+          "timerIntervalMs": null,
+          "intervalTimes": 0,
+          "durationMs": -1,
+          "firstFrame": false,
+          "conditionMode": 0,
+          "conditions": [
+            {
+              "conditionParamList": [],
+              "conditionParam1": 11,
+              "conditionParam2": 2,
+              "conditionParam3": 0,
+              "conditionParam4": 0
+            },
+            {
+              "conditionParamList": [],
+              "conditionParam1": 12,
+              "conditionParam2": 899,
+              "conditionParam3": 0,
+              "conditionParam4": 0
+            }
+          ],
+          "effects": [
+            {
+              "reference": {
+                "localId": "0",
+                "assetPathId": 466328,
+                "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_19001108.asset",
+                "null": false
+              },
+              "targetType": 0,
+              "effectType": 0,
+              "source": {
+                "localId": "0",
+                "assetPathId": 466328,
+                "pointer": 18487743,
+                "typeId": 541407,
+                "declaredTypeId": 497142,
+                "type": "ConfigTChangePropertyElementParams",
+                "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_19001108.asset"
+              },
+              "elementId": 19001108,
+              "combineType": 3,
+              "durationMs": 12000,
+              "formula": {
+                "formulaParamValues": [
+                  1487,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  10000,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0
+                ],
+                "function_2": 5,
+                "function_1": 1
+              }
+            }
+          ],
+          "pendingCapabilities": []
+        },
+        {
+          "source": {
+            "localId": "0",
+            "assetPathId": 466334,
+            "pointer": 10446942,
+            "typeId": 526988,
+            "declaredTypeId": 497142,
+            "type": "ConfigTTriggerElementParams",
+            "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_19001205.asset"
+          },
+          "elementId": 19001205,
+          "injectedByControl": true,
+          "parentTriggerEdges": [],
+          "registrationTargetType": 0,
+          "triggerParam1": 2,
+          "triggerParam2": 0,
+          "combineType": 3,
+          "clearType": 0,
+          "exitBattleClear": false,
+          "deleteChildrenOnReset": false,
+          "triggerKind": "event",
+          "eventType": 2,
+          "intervalMs": 0,
+          "eventCounter": -1,
+          "timerFrequency": 999,
+          "timerIntervalMs": null,
+          "intervalTimes": 0,
+          "durationMs": -1,
+          "firstFrame": false,
+          "conditionMode": 0,
+          "conditions": [
+            {
+              "conditionParamList": [],
+              "conditionParam1": 11,
+              "conditionParam2": 2,
+              "conditionParam3": 0,
+              "conditionParam4": 0
+            },
+            {
+              "conditionParamList": [],
+              "conditionParam1": 12,
+              "conditionParam2": 599,
+              "conditionParam3": 0,
+              "conditionParam4": 0
+            }
+          ],
+          "effects": [
+            {
+              "reference": {
+                "localId": "0",
+                "assetPathId": 466328,
+                "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_19001108.asset",
+                "null": false
+              },
+              "targetType": 0,
+              "effectType": 0,
+              "source": {
+                "localId": "0",
+                "assetPathId": 466328,
+                "pointer": 18487743,
+                "typeId": 541407,
+                "declaredTypeId": 497142,
+                "type": "ConfigTChangePropertyElementParams",
+                "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_19001108.asset"
+              },
+              "elementId": 19001108,
+              "combineType": 3,
+              "durationMs": 12000,
+              "formula": {
+                "formulaParamValues": [
+                  1487,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  10000,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0
+                ],
+                "function_2": 5,
+                "function_1": 1
+              }
+            }
+          ],
+          "pendingCapabilities": []
+        }
+      ]
+    },
+    {
+      "setId": null,
+      "skillId": 1900120,
+      "rules": [
+        {
+          "source": {
+            "localId": "0",
+            "assetPathId": 466330,
+            "pointer": 10445714,
+            "typeId": 526988,
+            "declaredTypeId": 497142,
+            "type": "ConfigTTriggerElementParams",
+            "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_19001201.asset"
+          },
+          "eventType": 2,
+          "conditionMode": 0,
+          "conditions": [
+            {
+              "conditionParamList": [],
+              "conditionParam1": 11,
+              "conditionParam2": 2,
+              "conditionParam3": 0,
+              "conditionParam4": 0
+            },
+            {
+              "conditionParamList": [],
+              "conditionParam1": 12,
+              "conditionParam2": 899,
+              "conditionParam3": 0,
+              "conditionParam4": 0
+            }
+          ],
+          "effects": [
+            {
+              "source": {
+                "localId": "0",
+                "assetPathId": 466328,
+                "pointer": 18487743,
+                "typeId": 541407,
+                "declaredTypeId": 497142,
+                "type": "ConfigTChangePropertyElementParams",
+                "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_19001108.asset"
+              },
+              "elementId": 19001108,
+              "targetType": 0,
+              "durationMs": 12000,
+              "clearType": 74,
+              "stackMode": "replace",
+              "maxStacks": 1,
+              "clearOnOwnerDeath": true,
+              "sourceClearPolicy": "source-owner-clear-flags-reference",
+              "modifiers": [
+                {
+                  "kind": "battle-property",
+                  "attributeId": 222,
+                  "bucket": "dynamicExtra",
+                  "valueRaw": 1700,
+                  "propertyTags": [],
+                  "scaleWithStacks": false
+                }
+              ]
+            }
+          ],
+          "cooldownMs": 0,
+          "initialLastTriggerSeconds": -1111,
+          "registrationTargetType": 0,
+          "counterLimit": -1,
+          "sourceFrequency": 999,
+          "deleteChildrenOnReset": false,
+          "clearOnExitBattle": false,
+          "triggerKind": "event"
+        },
+        {
+          "source": {
+            "localId": "0",
+            "assetPathId": 466334,
+            "pointer": 10446942,
+            "typeId": 526988,
+            "declaredTypeId": 497142,
+            "type": "ConfigTTriggerElementParams",
+            "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_19001205.asset"
+          },
+          "eventType": 2,
+          "conditionMode": 0,
+          "conditions": [
+            {
+              "conditionParamList": [],
+              "conditionParam1": 11,
+              "conditionParam2": 2,
+              "conditionParam3": 0,
+              "conditionParam4": 0
+            },
+            {
+              "conditionParamList": [],
+              "conditionParam1": 12,
+              "conditionParam2": 599,
+              "conditionParam3": 0,
+              "conditionParam4": 0
+            }
+          ],
+          "effects": [
+            {
+              "source": {
+                "localId": "0",
+                "assetPathId": 466328,
+                "pointer": 18487743,
+                "typeId": 541407,
+                "declaredTypeId": 497142,
+                "type": "ConfigTChangePropertyElementParams",
+                "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_19001108.asset"
+              },
+              "elementId": 19001108,
+              "targetType": 0,
+              "durationMs": 12000,
+              "clearType": 74,
+              "stackMode": "replace",
+              "maxStacks": 1,
+              "clearOnOwnerDeath": true,
+              "sourceClearPolicy": "source-owner-clear-flags-reference",
+              "modifiers": [
+                {
+                  "kind": "battle-property",
+                  "attributeId": 222,
+                  "bucket": "dynamicExtra",
+                  "valueRaw": 1700,
+                  "propertyTags": [],
+                  "scaleWithStacks": false
+                }
+              ]
+            }
+          ],
+          "cooldownMs": 0,
+          "initialLastTriggerSeconds": -1111,
+          "registrationTargetType": 0,
+          "counterLimit": -1,
+          "sourceFrequency": 999,
+          "deleteChildrenOnReset": false,
+          "clearOnExitBattle": false,
+          "triggerKind": "event"
+        }
+      ],
+      "issues": [],
+      "supported": true,
+      "sourceLifetimeReference": {
+        "policy": "source-owner-clear-flags-reference",
+        "validityCondition": 3,
+        "controllingHeroRequired": false,
+        "ordinaryEntryReinitializes": false,
+        "sourceIdentity": "existing-hero-without-external-owner-reference",
+        "serverReceiptObserved": false
+      },
+      "nativeAfterDamageProperty": {
+        "policy": "source-after-damage-self-property-reference",
+        "elementSources": [
+          {
+            "localId": "0",
+            "assetPathId": 466328,
+            "pointer": 18487743,
+            "typeId": 541407,
+            "declaredTypeId": 497142,
+            "type": "ConfigTChangePropertyElementParams",
+            "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_19001108.asset"
+          }
+        ],
+        "skillDefinition": {
+          "id": 1900120,
+          "skillType": 1,
+          "skillDisplayType": 0,
+          "name": "8160953258477056",
+          "icon": "",
+          "battleSkillIcon": "",
+          "skillElement": "",
+          "parentSkill": 0,
+          "skillShowResponse": 0,
+          "skillModuleTag": 2
+        },
+        "targetElementSources": [
+          {
+            "elementId": 899,
+            "source": {
+              "localId": "0",
+              "assetPathId": 464653,
+              "pointer": 6761741,
+              "typeId": 521490,
+              "declaredTypeId": 497142,
+              "type": "ConfigTBuffElementParams",
+              "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_899.asset"
+            }
+          },
+          {
+            "elementId": 599,
+            "source": {
+              "localId": "0",
+              "assetPathId": 464576,
+              "pointer": 6759065,
+              "typeId": 521490,
+              "declaredTypeId": 497142,
+              "type": "ConfigTBuffElementParams",
+              "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_599.asset"
+            }
+          }
+        ]
+      },
+      "skillEntryId": 1900120,
+      "entryRowId": 285,
+      "skillType": 2,
+      "level": 5,
+      "subSkillId": 1900120,
+      "overrides": [
+        {
+          "id": 200150,
+          "elementId": 19001108,
+          "skillId": 1900120,
+          "level": 5,
+          "valueParam": "1#1700|7#10000",
+          "overrideDuration": 0
+        }
+      ],
+      "initialElementSources": [
+        {
+          "localId": "0",
+          "assetPathId": 466330,
+          "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_19001201.asset",
+          "null": false
+        },
+        {
+          "localId": "0",
+          "assetPathId": 466334,
+          "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_19001205.asset",
+          "null": false
+        }
+      ],
+      "controlSource": {
+        "localId": "0",
+        "assetPathId": 490470,
+        "pointer": 54444014,
+        "typeId": 560043,
+        "declaredTypeId": 497142,
+        "type": "ConfigSkillControlConfig",
+        "assetPath": "Assets/ResourcesAssets/Config/Battle/SkillList/skill_control_1900120.asset"
+      },
+      "sourceWarnings": [],
+      "sourceBranches": [
+        {
+          "source": {
+            "localId": "0",
+            "assetPathId": 466330,
+            "pointer": 10445714,
+            "typeId": 526988,
+            "declaredTypeId": 497142,
+            "type": "ConfigTTriggerElementParams",
+            "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_19001201.asset"
+          },
+          "elementId": 19001201,
+          "injectedByControl": true,
+          "parentTriggerEdges": [],
+          "registrationTargetType": 0,
+          "triggerParam1": 2,
+          "triggerParam2": 0,
+          "combineType": 3,
+          "clearType": 0,
+          "exitBattleClear": false,
+          "deleteChildrenOnReset": false,
+          "triggerKind": "event",
+          "eventType": 2,
+          "intervalMs": 0,
+          "eventCounter": -1,
+          "timerFrequency": 999,
+          "timerIntervalMs": null,
+          "intervalTimes": 0,
+          "durationMs": -1,
+          "firstFrame": false,
+          "conditionMode": 0,
+          "conditions": [
+            {
+              "conditionParamList": [],
+              "conditionParam1": 11,
+              "conditionParam2": 2,
+              "conditionParam3": 0,
+              "conditionParam4": 0
+            },
+            {
+              "conditionParamList": [],
+              "conditionParam1": 12,
+              "conditionParam2": 899,
+              "conditionParam3": 0,
+              "conditionParam4": 0
+            }
+          ],
+          "effects": [
+            {
+              "reference": {
+                "localId": "0",
+                "assetPathId": 466328,
+                "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_19001108.asset",
+                "null": false
+              },
+              "targetType": 0,
+              "effectType": 0,
+              "source": {
+                "localId": "0",
+                "assetPathId": 466328,
+                "pointer": 18487743,
+                "typeId": 541407,
+                "declaredTypeId": 497142,
+                "type": "ConfigTChangePropertyElementParams",
+                "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_19001108.asset"
+              },
+              "elementId": 19001108,
+              "combineType": 3,
+              "durationMs": 12000,
+              "formula": {
+                "formulaParamValues": [
+                  1700,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  10000,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0
+                ],
+                "function_2": 5,
+                "function_1": 1
+              }
+            }
+          ],
+          "pendingCapabilities": []
+        },
+        {
+          "source": {
+            "localId": "0",
+            "assetPathId": 466334,
+            "pointer": 10446942,
+            "typeId": 526988,
+            "declaredTypeId": 497142,
+            "type": "ConfigTTriggerElementParams",
+            "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_19001205.asset"
+          },
+          "elementId": 19001205,
+          "injectedByControl": true,
+          "parentTriggerEdges": [],
+          "registrationTargetType": 0,
+          "triggerParam1": 2,
+          "triggerParam2": 0,
+          "combineType": 3,
+          "clearType": 0,
+          "exitBattleClear": false,
+          "deleteChildrenOnReset": false,
+          "triggerKind": "event",
+          "eventType": 2,
+          "intervalMs": 0,
+          "eventCounter": -1,
+          "timerFrequency": 999,
+          "timerIntervalMs": null,
+          "intervalTimes": 0,
+          "durationMs": -1,
+          "firstFrame": false,
+          "conditionMode": 0,
+          "conditions": [
+            {
+              "conditionParamList": [],
+              "conditionParam1": 11,
+              "conditionParam2": 2,
+              "conditionParam3": 0,
+              "conditionParam4": 0
+            },
+            {
+              "conditionParamList": [],
+              "conditionParam1": 12,
+              "conditionParam2": 599,
+              "conditionParam3": 0,
+              "conditionParam4": 0
+            }
+          ],
+          "effects": [
+            {
+              "reference": {
+                "localId": "0",
+                "assetPathId": 466328,
+                "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_19001108.asset",
+                "null": false
+              },
+              "targetType": 0,
+              "effectType": 0,
+              "source": {
+                "localId": "0",
+                "assetPathId": 466328,
+                "pointer": 18487743,
+                "typeId": 541407,
+                "declaredTypeId": 497142,
+                "type": "ConfigTChangePropertyElementParams",
+                "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_19001108.asset"
+              },
+              "elementId": 19001108,
+              "combineType": 3,
+              "durationMs": 12000,
+              "formula": {
+                "formulaParamValues": [
+                  1700,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  10000,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0
+                ],
+                "function_2": 5,
+                "function_1": 1
+              }
+            }
+          ],
+          "pendingCapabilities": []
+        }
+      ]
+    }
+  ],
+  "profileSource": {
+    "dataBuild": "2451868",
+    "sourceSnapshotId": "cn-pc-2451868-planning",
+    "expressionSource": "work\\cn-team-switch\\after-entry-soul-current-source.json"
+  }
+}

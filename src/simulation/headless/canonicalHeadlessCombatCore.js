@@ -3,6 +3,20 @@ import {
   compileProject,
 } from '../compiler/compileProject';
 import { simulateScenario } from '../engine/simulateScenario';
+import { compileCnProject } from '../compiler/compileCnProject';
+import { expandCnBridgeSuccessors } from '../compiler/expandCnBridgeSuccessors';
+import { expandCnCounterSuccessors } from '../compiler/expandCnCounterSuccessors';
+import { expandCnPostCounterInputs,expandCnSourceInputSequence } from '../compiler/expandCnPostCounterInputs';
+import {expandCnTeamInputs} from '../compiler/expandCnTeamInputs';
+import {CN_CONSTANT_BEFORE_DAMAGE_PLAN_FALLBACK} from '../mechanics/cnAutomaticLoadoutElements';
+import {isCnRuntimeIdentity,resolveCnSourceSnapshot} from '../compiler/cnSourceSnapshot';
+import {cloneRuntimeData} from '../../domain/immutableRuntimeData';
+import {prepareCnRuntimeDefinitions} from '../../domain/cnRuntimeDefinitions';
+import {withCnNativePrefixReadCache} from '../mechanics/cnNativePrefixReadCache';
+import {projectCnNormalContinuations} from '../projection/cnNormalContinuations';
+import {projectCnActionCompletions,getCnContextualDamageHitKeys} from '../projection/cnActionCompletions';
+import {projectCnControlBindings,projectCnSummonedItems,projectCnTriggeredSkillGroups,projectCnTriggeredSkillFragments,projectCnTeamSwitches,projectCnNormalInputGestures} from '../projection/cnHeadlessResultReport';
+import {IS_CN_BOSS_RELEASE} from '../../domain/buildProfile';
 import {
   CANONICAL_HASH_ALGORITHM,
   canonicalizeValue,
@@ -36,15 +50,100 @@ export const CANONICAL_HEADLESS_COMBAT_COMPILATION_KIND =
 export const CANONICAL_HEADLESS_COMBAT_RUN_KIND =
   'azpr-canonical-headless-combat-run';
 
+// Only an unchanged, privately retained preview prefix may be extended.
+// All new input permissions, effects and final output still run in the core.
+function sameCnTimelineDefinition(a,b,path=''){
+  if(path==='project.metadata.planningAdapter'||path==='cnCombatContract.sourceInputSequence.inputs'||
+      path==='cnCombatContract.normalInputGestures.inputs'||
+      /^cnCombatContract\.teamSourcesByActorId\.[^.]+\.normalInputGestures\.inputs$/.test(path))return true;
+  if(Object.is(a,b))return true;
+  if(!a||!b||typeof a!=='object'||typeof b!=='object'||Array.isArray(a)!==Array.isArray(b))return false;
+  if(Object.getPrototypeOf(a)!==Object.getPrototypeOf(b)||
+    ![Object.prototype,Array.prototype,null].includes(Object.getPrototypeOf(a)))return false;
+  const keys=Object.keys(a);
+  return keys.length===Object.keys(b).length&&keys.every(key=>Object.hasOwn(b,key)&&sameCnTimelineDefinition(a[key],b[key],path?`${path}.${key}`:key));
+}
+// Ignore the growing tap-id list only after proving every retained input is
+// unchanged and the sole new marker belongs to the newly appended action.
+function canExtendCnNormalInputGestures(previous,next,actionId){
+  if(sameCnTimelineDefinition(previous,next))return true;
+  if(!Array.isArray(previous?.inputs)||!Array.isArray(next?.inputs)||next.inputs.length!==previous.inputs.length+1||
+      next.inputs.at(-1).actionId!==actionId||!previous.inputs.every((input,index)=>sameCnTimelineDefinition(input,next.inputs[index])))return false;
+  return sameCnTimelineDefinition({...previous,inputs:[]},{...next,inputs:[]});
+}
+function canExtendCnTimelinePrefix(previous,input){
+  const a=previous?.input?.cnCombatContract?.sourceInputSequence,b=input.cnCombatContract?.sourceInputSequence;
+  if(a?.policy!=='standing-general-source-input-sequence'||b?.policy!==a.policy||a.autoNormalChain||b.autoNormalChain||
+      a.initialEntry||b.initialEntry||input.cnCombatContract.playerSwitches||b.inputs.length!==a.inputs.length+1||
+      b.inputs.at(-1).timeMs<=previous.scenario.actions.at(-1).startMs||
+      !a.inputs.every((item,index)=>sameCnTimelineDefinition(item,b.inputs[index]))||
+      !canExtendCnNormalInputGestures(previous.input.cnCombatContract.normalInputGestures,input.cnCombatContract.normalInputGestures,b.inputs.at(-1).actionId))return false;
+  const oldEnd=previous.input.project.time.durationMs,newEnd=input.project.time.durationMs;
+  if(newEnd===oldEnd)return sameCnTimelineDefinition(previous.input,input);
+  if(newEnd<oldEnd||a.counterDurationMs!==oldEnd||b.counterDurationMs!==newEnd)return false;
+  const oldRoot=previous.input.project.actions[0],newRoot=input.project.actions[0];
+  if(oldRoot.durationMs!==newRoot.durationMs&&!(oldRoot.startMs+oldRoot.durationMs===oldEnd&&newRoot.startMs+newRoot.durationMs===newEnd))return false;
+  const definition=value=>({...value,project:{...value.project,time:{...value.project.time,durationMs:0},
+    actions:value.project.actions.map(action=>({...action,durationMs:0}))},cnCombatContract:{...value.cnCombatContract,
+      sourceInputSequence:{...value.cnCombatContract.sourceInputSequence,counterDurationMs:0}}});
+  return sameCnTimelineDefinition(definition(previous.input),definition(input));
+}
+
+export function sameCnTeamPreviewGameData(a,b){
+  return a?.kind==='cn-headless-source'&&b?.kind===a.kind&&sameCnTimelineDefinition(a,b);
+}
+
+function selectCnTeamTimelinePrefix(previous,input,batchNormals,compileOptions){
+  const a=previous?.input?.cnCombatContract,b=input.cnCombatContract;
+  if(!a?.teamSwitches||!b?.teamSwitches||a.teamNormalChain||b.teamNormalChain||
+      !Array.isArray(a.teamInputs)||b.teamInputs?.length!==a.teamInputs.length+1||
+      !a.teamInputs.length||input.project.time.durationMs<previous.scenario.time.durationMs)return null;
+  const last=a.teamInputs.at(-1),added=b.teamInputs.at(-1);
+  const checkpoint=previous.switchCheckpoint;
+  const afterSwitch=checkpoint&&added.timeMs>checkpoint.timeMs&&input.project.time.durationMs===checkpoint.scenario.time.durationMs&&
+    batchNormals===checkpoint.batchNormals&&sameCnTimelineDefinition(compileOptions,checkpoint.compileOptions);
+  const normalAppend=last.inputType===1&&added.inputType===1&&added.actorId===last.actorId&&added.skillId===last.skillId&&
+    previous.scenario.actions.at(-1)?.id===last.actionId&&
+    !previous.scenario.actions.some(action=>action.actorId!==added.actorId&&action.endMs>added.timeMs);
+  if((!afterSwitch&&!normalAppend)||added.timeMs<=last.timeMs||a.teamSwitches.inputs.some(switchInput=>switchInput.timeMs>=added.timeMs)||
+      !a.teamInputs.every((item,index)=>sameCnTimelineDefinition(item,b.teamInputs[index]))||
+      !canExtendCnNormalInputGestures(a.normalInputGestures,b.normalInputGestures,added.actionId)||
+      !Object.entries(a.teamSourcesByActorId??{}).every(([id,member])=>canExtendCnNormalInputGestures(
+        member.normalInputGestures,b.teamSourcesByActorId?.[id]?.normalInputGestures,added.actionId)))return null;
+  const oldActions=previous.input.project.actions,newActions=input.project.actions;
+  if(newActions.length!==oldActions.length+1||newActions.at(-1).id!==added.actionId)return null;
+  // At a switch boundary this can be the actual incoming star-carry,
+  // rather than the last authored input of the departing actor.
+  const priorOwner=afterSwitch?oldActions.findLast(action=>action.actorId===added.actorId)?.id:last.actionId;
+  for(const [index,old]of oldActions.entries()){
+    const next=newActions[index];
+    const {durationMs:oldDuration,...oldFields}=old,{durationMs:newDuration,...newFields}=next;
+    if(!sameCnTimelineDefinition(oldFields,newFields))return null;
+    if(oldDuration!==newDuration&&!(old.id===priorOwner&&newDuration===added.timeMs-old.startMs)&&
+      !(old.startMs+oldDuration===previous.input.project.time.durationMs&&next.startMs+newDuration===input.project.time.durationMs))return null;
+  }
+  const definition=value=>{
+    const c=value.cnCombatContract,p=value.project;
+    const members=Object.fromEntries(Object.entries(c.teamSourcesByActorId??{}).map(([id,member])=>[id,{...member,
+      ...(member.sourceInputSequence?{sourceInputSequence:{...member.sourceInputSequence,counterDurationMs:0}}:{})}]));
+    return {...value,project:{...p,time:{...p.time,durationMs:0},actions:[]},cnCombatContract:{...c,
+      teamInputs:[],teamSwitchState:null,teamSourcesByActorId:members,
+      ...(c.passiveStartup?{passiveStartup:{...c.passiveStartup,foregroundWindows:[]}}:{})}};
+  };
+  if(!sameCnTimelineDefinition(definition(previous.input),definition(input)))return null;
+  return afterSwitch?{input:previous.input,scenario:checkpoint.scenario,displayFacts:checkpoint.displayFacts,afterSwitch:true}:previous;
+}
+
 export function createCanonicalHeadlessCombatCore({
   gameData,
   compileOptions = {},
   simulationOptions = {},
-  compileProjectImpl = compileProject,
+  compileProjectImpl = IS_CN_BOSS_RELEASE ? null : compileProject,
   simulateScenarioImpl = simulateScenario,
 } = {}) {
   assertGameData(gameData);
   const authoritativeCompilations = new WeakSet();
+  let timelinePrefix=null,extendedInputPrefix=false;
 
   function catalog() {
     const value = createCatalogProjection(gameData);
@@ -59,6 +158,23 @@ export function createCanonicalHeadlessCombatCore({
   }
 
   function compile(input, options = {}) {
+    return compileInternal(input,options,true);
+  }
+
+  let nativePrefixReadStatistics;
+  function compileInternal(input, options = {}, fingerprints = true, previewObservations) {
+    if(gameData.kind!=='cn-headless-source')return compileInternalBody(input,options,fingerprints);
+    // 未完成完整等价与网页验收的缓存试改，仅供显式诊断启用。
+    const result=withCnNativePrefixReadCache(()=>compileInternalBody(input,options,fingerprints,previewObservations),
+      {enabled:options.nativePrefixReadCache===true,onUncacheable:options.onUncacheableNativePrefixRead});
+    nativePrefixReadStatistics=result.statistics;return result.value;
+  }
+
+  function compileInternalBody(input, options = {}, fingerprints = true, previewObservations) {
+    extendedInputPrefix=false;
+    if(IS_CN_BOSS_RELEASE&&gameData.kind!=='cn-headless-source')
+      throw new Error('固定 Boss 工作台只接受当前国服来源');
+    let cnCombatContract = resolveCnHeadlessContract(input, options, simulationOptions);
     if (isCompilation(input)) {
       if (!authoritativeCompilations.has(input)) {
         throw new CanonicalHeadlessCombatValidationError([
@@ -84,31 +200,82 @@ export function createCanonicalHeadlessCombatCore({
       );
     }
     const normalizedInput = normalizeCoreInput(input);
+    if (cnCombatContract) {
+      cnCombatContract=prepareCnRuntimeDefinitions({cnCombatContract}).cnCombatContract;
+      normalizedInput.cnCombatContract=cloneRuntimeData(cnCombatContract);
+    }
     const resolvedCompileOptions = {
       ...compileOptions,
       ...(options.compileOptions ?? {}),
+      ...(gameData.kind==='cn-headless-source'?{cnActionCostPolicy:cnCombatContract?.actionCosts?.policy}:{}),
     };
-    const scenario = compileProjectImpl(
+    if (gameData.kind === 'cn-headless-source' && !cnCombatContract) {
+      throw new CanonicalHeadlessCombatValidationError([{ code: 'cn-contract-required', path: 'cnCombatContract', message: 'CN source requires its runtime contract' }]);
+    }
+    const scenarioCompiler = IS_CN_BOSS_RELEASE || gameData.kind === 'cn-headless-source' ? compileCnProject : compileProjectImpl;
+    let scenario = scenarioCompiler(
       normalizedInput.project,
       gameData,
       resolvedCompileOptions
     );
+    if (gameData.kind === 'cn-headless-source') {
+      const observedProperties=cnCombatContract.recordedPropertyEffects;
+      if(observedProperties){
+        if(observedProperties.policy!=='recorded-native-property-instances'||cnCombatContract.sourceSnapshotId!==scenario.sourceSnapshot?.id)
+          throw new Error('日志属性时间轴需要匹配的原生来源');
+        scenario.cnObservedPropertyEffects=observedProperties;
+      }
+      if(cnCombatContract.teamSwitchState){
+        scenario.cnTeamSwitchState=cnCombatContract.teamSwitchState;
+        scenario.cnTeamInputIds=(cnCombatContract.teamInputs??[]).map(input=>input.actionId);
+      }
+      if(cnCombatContract.recoveredAbyssCasts?.policy==='observed-native-casts'){
+        if(!cnCombatContract.teamSwitches||!normalizedInput.project.metadata?.targetEnemyPreset?.abyss)
+          throw new Error('实战施放需绑定深渊关卡和队伍切换');
+      }else if(cnCombatContract.teamSwitches){
+        const batchNormals=options.batchTeamNormals===true;
+        const prefix=fingerprints?null:selectCnTeamTimelinePrefix(timelinePrefix,normalizedInput,batchNormals,resolvedCompileOptions);
+        scenario=expandCnTeamInputs({project:normalizedInput.project,scenario,gameData,contract:cnCombatContract,collectTimelineDisplayFacts:!fingerprints,prefix,
+          batchNormals,onSwitchCheckpoint:previewObservations?checkpoint=>{
+            previewObservations.switchCheckpoint={...checkpoint,batchNormals,compileOptions:structuredClone(resolvedCompileOptions)};
+          }:undefined});
+        extendedInputPrefix=prefix!=null;
+      }else if(cnCombatContract.sourceInputSequence!=null){
+        const prefix=!fingerprints&&canExtendCnTimelinePrefix(timelinePrefix,normalizedInput)?timelinePrefix:null;
+        scenario=expandCnSourceInputSequence({project:normalizedInput.project,scenario,gameData,contract:cnCombatContract,collectTimelineDisplayFacts:!fingerprints,prefix});
+        extendedInputPrefix=prefix!=null;
+      }
+      else {
+        scenario=expandCnBridgeSuccessors({project:normalizedInput.project,scenario,gameData,contract:cnCombatContract});
+        scenario=expandCnCounterSuccessors({project:normalizedInput.project,scenario,gameData,contract:cnCombatContract});
+        scenario=expandCnPostCounterInputs({project:normalizedInput.project,scenario,gameData,contract:cnCombatContract});
+      }
+    }
     assertScenarioDerivationAuthority(scenario);
-    const dataIdentity = createDataIdentity({ scenario, gameData });
+    const dataIdentity = fingerprints ? createDataIdentity({ scenario, gameData }) : {};
+    if (cnCombatContract) dataIdentity.cnCombat = {
+      rulesetId: cnCombatContract.rulesetId,
+      build: cnCombatContract.build,
+      scheduling: cnCombatContract.scheduling,
+      ...(scenario.sourceSnapshot?{sourceSnapshotId:scenario.sourceSnapshot.id,dataBuild:scenario.sourceSnapshot.dataBuild,mechanicsBuild:scenario.sourceSnapshot.mechanicsBuild,packageBuilds:scenario.sourceSnapshot.packageBuilds}:{}),
+    };
     const kiboAutoCastDerivationAuthority =
       projectKiboAutoCastDerivationRegistry(
         scenario.kiboAutoCastDerivationRegistry
       );
     const switchTriggerGenerationAuthority =
       projectSwitchTriggerGenerationAuthority(scenario.switchTriggerGeneration);
-    const inputProjection = canonicalizeValue({
+    // hashCanonicalValue canonicalizes once. Pre-canonicalizing the same
+    // multi-megabyte contract here duplicated that work on every edit.
+    const inputProjection = fingerprints ? {
       schemaVersion: normalizedInput.schemaVersion,
       project: createCanonicalProjectInput(normalizedInput.project),
       critical: scenario.combatScenario?.critical ?? null,
       dataIdentity,
       kiboAutoCastDerivationAuthority,
       switchTriggerGenerationAuthority,
-    });
+      ...(cnCombatContract ? { cnCombatContract: normalizedInput.cnCombatContract } : {}),
+    } : null;
     const compilation = {
       schemaVersion: CANONICAL_HEADLESS_COMBAT_CORE_SCHEMA_VERSION,
       contractName: CANONICAL_HEADLESS_COMBAT_CORE_CONTRACT,
@@ -119,8 +286,8 @@ export function createCanonicalHeadlessCombatCore({
       diagnostics: canonicalizeValue(scenario.diagnostics ?? {}),
       hashes: {
         algorithm: CANONICAL_HASH_ALGORITHM,
-        input: hashCanonicalValue(inputProjection),
-        data: hashCanonicalValue(dataIdentity),
+        input: fingerprints ? hashCanonicalValue(inputProjection) : null,
+        data: fingerprints ? hashCanonicalValue(dataIdentity) : null,
       },
       dataIdentity,
     };
@@ -156,10 +323,7 @@ export function createCanonicalHeadlessCombatCore({
 
   function simulate(input, options = {}) {
     const compilation = compile(input, options);
-    const simulation = simulateScenarioImpl(compilation.scenario, {
-      ...simulationOptions,
-      ...(options.simulationOptions ?? {}),
-    });
+    const simulation = executeSimulation(compilation,options);
     const trace = createCanonicalCombatTrace({ compilation, simulation });
     const evaluation = createCanonicalCombatEvaluation(simulation);
     const traceHash = hashCanonicalValue(trace);
@@ -201,6 +365,99 @@ export function createCanonicalHeadlessCombatCore({
     };
   }
 
+  function simulateForCnReport(input,options={}){
+    if(gameData.kind!=='cn-headless-source')throw new Error('CN combat reports require current CN source data');
+    let at=performance.now();
+    const compilation=compile(input,options);
+    const compileMs=performance.now()-at;at=performance.now();
+    const simulation=executeSimulation(compilation,options);
+    const trace={cnCombat:canonicalizeValue(projectCnCombatTrace({compilation,simulation}))};
+    return {compilation,simulation,trace,performance:{compileMs,simulateMs:performance.now()-at}};
+  }
+
+  // Same compiler, source-input validation and simulation as simulate().
+  // Interactive editors need the resulting main lifetimes, not a second
+  // serialization/hash of the full source contract and combat trace.
+  function previewTimeline(input,options={}){
+    if(gameData.kind!=='cn-headless-source')throw new Error('Timeline preview requires CN source data');
+    let at=performance.now();
+    const observations={};
+    const compilation=compileInternal(input,options,false,observations);
+    const compileMs=performance.now()-at;at=performance.now();
+    const compileReadStatistics=nativePrefixReadStatistics;
+    const previewOptions={...options,simulationOptions:{cnPreplanConstantBeforeDamage:true,...options.simulationOptions}};
+    const simulated=withCnNativePrefixReadCache(()=>executeSimulation(compilation,previewOptions),{enabled:false});
+    const simulation=simulated.value;
+    const pets=simulation.cnActionProgramRuns?.nativePetCommands;
+    const simulateMs=performance.now()-at;
+    // The ordinary source DTO is small; do not compare against caller edits
+    // to a project that was already observed by the previous compilation.
+    timelinePrefix={...compilation,...observations,...(observations.switchCheckpoint?
+      {input:{...compilation.input,project:structuredClone(compilation.input.project)}}:{})};
+    const projectAction=action=>Object.fromEntries(['id','actorId','skillId','skillLevel','startMs','endMs','durationMs']
+      .filter(key=>action[key]!==undefined).map(key=>[key,action[key]]));
+    return {report:{
+      schemaVersion:1,kind:'cn-headless-timeline-preview',identity:compilation.dataIdentity.cnCombat,
+      observationEndMs:compilation.scenario.time.durationMs,
+      planningAdapter:structuredClone(compilation.scenario.sourceProject?.metadata?.planningAdapter??null),
+      actions:compilation.scenario.actions.map(projectAction),
+      controlBindings:projectCnControlBindings(compilation.scenario.actions),
+      triggeredSkillCasts:structuredClone(simulation.cnTriggeredSkillCasts??[]),
+      chargingInputs:structuredClone(simulation.cnActionBridges?.chargingPlans??[]),
+      ...(pets?{nativePets:{receipts:pets.receipts.filter(row=>row.kind==='native-pet-skill-start'||row.kind==='native-pet-command-receipt'),
+        stops:pets.stops},postCounterInputs:compilation.scenario.cnPostCounterInputDerivations?.filter(row=>row.jointStrike)}:{}),
+      normalInputGestures:projectCnNormalInputGestures({scenario:compilation.scenario}),
+      triggeredSkillGroups:projectCnTriggeredSkillGroups({scenario:compilation.scenario,lifecycles:simulation.cnActionProgramRuns?.mainSkillLifecycles}),
+      triggeredSkillFragments:projectCnTriggeredSkillFragments({scenario:compilation.scenario,lifecycles:simulation.cnActionProgramRuns?.mainSkillLifecycles}),
+      mainSkillLifecycles:structuredClone(simulation.cnActionProgramRuns?.mainSkillLifecycles??[]),
+      teamSwitches:projectCnTeamSwitches(compilation.scenario),
+      playerSwitchState:simulation.cnActionProgramRuns?.playerSwitchState??null,
+      playerSwitchExits:simulation.cnActionProgramRuns?.playerSwitchExits??null,
+      displayFacts:structuredClone(compilation.scenario.cnTimelineDisplayFacts??[]),
+      actionCompletions:projectCnActionCompletions({lifecycles:simulation.cnActionProgramRuns?.mainSkillLifecycles,
+        displayFacts:compilation.scenario.cnTimelineDisplayFacts,
+        deltas:simulation.threeValueRuntimeProjection?.runtimeStateSnapshots?.runtimeDeltas,pendingDamageActions:simulation.cnPendingDamageActions,
+        rejectedDamageHits:simulation.cnRejectedTargetDamageHits,
+        supersededDamageHits:simulation.cnSupersededDamageHits,
+        contextualDamageHitKeys:getCnContextualDamageHitKeys({sourceDamageEvents:simulation.cnSourceDamageEvents,markPackets:simulation.cnCommonMarkPackets}),
+        nativePassiveCasts:simulation.cnActionProgramRuns?.journal??[],
+        chargingInputs:simulation.cnActionBridges?.chargingPlans,
+        triggeredSkillGroups:projectCnTriggeredSkillGroups({scenario:compilation.scenario,lifecycles:simulation.cnActionProgramRuns?.mainSkillLifecycles})}),
+      pendingDamageActions:structuredClone(simulation.cnPendingDamageActions??[]),
+      summonedItems:projectCnSummonedItems(simulation.cnActionProgramRuns?.journal),
+      rejectedDamageHits:structuredClone(simulation.cnRejectedTargetDamageHits??[]),
+      supersededDamageHits:structuredClone(simulation.cnSupersededDamageHits??[]),
+      bulletShooters:(simulation.cnActionProgramRuns?.bulletShooters??[]).map(({updates,...shooter})=>({...shooter,updateCount:updates.length})),
+      normalContinuations:projectCnNormalContinuations({scenario:compilation.scenario,contract:compilation.input.cnCombatContract,simulation}),
+      nativeCounters:structuredClone(simulation.cnNativeCounters??[]),
+      cooldownReadiness:structuredClone(simulation.cnCooldownReadiness??[]),
+      spatialProjections:structuredClone(simulation.cnBulletRuns?.spatialProjections??[]),
+      scope:'同一核心的占轴投影；完整战斗报告按需生成',wholeCharacterAccepted:false,
+    },performance:{compileMs,simulateMs,extendedInputPrefix,nativePrefixReads:compileReadStatistics,
+      simulatedSourceReads:simulated.statistics.observedSourceReads??null,
+      ...(simulation.cnConstantBeforeDamagePlanStatistics?{constantBeforeDamagePlan:simulation.cnConstantBeforeDamagePlanStatistics}:{})}};
+  }
+
+  function executeSimulation(compilation,options){
+    const executionOptions={
+      ...simulationOptions,
+      ...(options.simulationOptions ?? {}),
+      ...(compilation.input.cnCombatContract
+        ? { cnCombatContract: cloneRuntimeData(compilation.input.cnCombatContract) } : {}),
+    };
+    if(executionOptions.cnPreplanConstantBeforeDamage&&(executionOptions.criticalRandomSource||executionOptions.actionCooldownEvaluationAdapter))
+      executionOptions.cnPreplanConstantBeforeDamage=false;
+    try{return simulateScenarioImpl(compilation.scenario,executionOptions);}
+    catch(error){
+      if(!executionOptions.cnPreplanConstantBeforeDamage||error.code!==CN_CONSTANT_BEFORE_DAMAGE_PLAN_FALLBACK)throw error;
+      // A late or omitted packet invalidates only the static event plan. The
+      // same canonical engine reruns its original incremental callbacks.
+      const result=simulateScenarioImpl(compilation.scenario,{...executionOptions,cnPreplanConstantBeforeDamage:false,
+        cnCombatContract:cloneRuntimeData(compilation.input.cnCombatContract)});
+      return {...result,cnConstantBeforeDamagePlanStatistics:{enabled:false,fallback:true,reason:error.message}};
+    }
+  }
+
   function evaluate(input, options = {}) {
     return isRun(input)
       ? input.evaluation
@@ -235,6 +492,8 @@ export function createCanonicalHeadlessCombatCore({
     compile,
     validate,
     simulate,
+    simulateForCnReport,
+    previewTimeline,
     evaluate,
     explain,
     acceptanceCatalog,
@@ -406,8 +665,17 @@ export function createCanonicalCombatTrace({ compilation, simulation }) {
     },
     summary: simulation.summary,
     diagnostics: projectDiagnostics(simulation),
+    ...(simulation.cnShieldSettlement ? {cnCombat:projectCnCombatTrace({compilation,simulation})} : {}),
   };
   return canonicalizeValue(trace);
+}
+
+function projectCnCombatTrace({compilation,simulation}){
+  return {
+    identity:compilation.dataIdentity.cnCombat??null,
+    threeValue:simulation.threeValueRuntimeProjection?.runtimeStateSnapshots??null,
+    ...Object.fromEntries(Object.entries(simulation).filter(([key])=>key.startsWith('cn'))),
+  };
 }
 
 function projectCinematicTimeScaleRuntime(runtime) {
@@ -757,6 +1025,7 @@ function projectRuntimePayload(payload = null) {
   if (!payload || typeof payload !== 'object') return payload;
   const result = {};
   const scalarKeys = [
+    'eventType',
     'actionName',
     'actionType',
     'skillId',
@@ -1665,6 +1934,33 @@ export function createCanonicalCombatExplanation(run, selector = {}) {
   });
 }
 
+function resolveCnHeadlessContract(input, options, defaults) {
+  const compiled = isCompilation(input);
+  const bound = compiled ? input.input?.cnCombatContract : input?.cnCombatContract;
+  const override = options.simulationOptions?.cnCombatContract;
+  const fallback = defaults.cnCombatContract;
+  const values = [bound, override, fallback].filter(value => value != null);
+  if (!values.length) return null;
+  const contract = values[0];
+  if (compiled && !bound || values.some(value => value !== contract &&
+    JSON.stringify(canonicalizeValue(value)) !== JSON.stringify(canonicalizeValue(contract)))) {
+    throw new CanonicalHeadlessCombatValidationError([{
+      code: 'cn-contract-conflict', path: 'cnCombatContract',
+      message: 'CN input and simulation options must use the same contract; recompile to change it',
+    }]);
+  }
+  if (!isCnRuntimeIdentity(contract) ||
+      !Array.isArray(contract.packets) ||
+      !['none', 'native-ordered'].includes(contract.shieldPolicy) ||
+      contract.scheduling !== 'native-packets') {
+    throw new CanonicalHeadlessCombatValidationError([{
+      code: 'cn-contract-invalid', path: 'cnCombatContract',
+      message: 'Headless CN input requires current build, packets, explicit shield policy and native-packets scheduling',
+    }]);
+  }
+  return contract;
+}
+
 function normalizeCoreInput(input) {
   const project = input?.project ?? input;
   if (!project || typeof project !== 'object' || Array.isArray(project)) {
@@ -1726,6 +2022,29 @@ function resolveCoreCriticalInput(input) {
 }
 
 function createCatalogProjection(gameData) {
+  if (gameData.kind === 'cn-headless-source') {
+    const sourceSnapshot=resolveCnSourceSnapshot(gameData);
+    const characters = (gameData.heroBundles ?? []).map(b => ({ id: b.hero.id, name: b.name, elementId: b.hero.element }));
+    const cultivation=gameData.nativeCultivationCatalog;
+    if(cultivation) {
+      if(cultivation.build!==gameData.build||cultivation.rulesetId!==gameData.rulesetId) throw new Error('CN cultivation catalog identity mismatch');
+      for(const character of characters) {
+        const hero=cultivation.tables?.hero?.find(h=>h.id===character.id);
+        if(!hero) continue;
+        character.cultivation={status:'source-extracted',runtimeReady:false,
+          levels:(cultivation.tables.template_hero??[]).filter(r=>r.type===hero.levelUpType).map(r=>r.level).sort((a,b)=>a-b),
+          rankLevelLimits:(cultivation.tables.hero_rank??[]).filter(r=>r.heroId===character.id).sort((a,b)=>a.rank-b.rank)
+            .map(r=>({rank:r.rank,maximumLevel:r.rankLevelLimit,sourceRowId:r.id})),
+          sourceTables:['template_hero','hero_rank']};
+      }
+    }
+    const skills = (gameData.heroBundles ?? []).flatMap(b => b.skills.map(s => ({
+      id: s.skillId, characterId: b.hero.id, levels: s.levels.map(l => l.sourceRow.level),
+      status: 'source-extracted', runtimeReady: false,
+    })));
+    return { rulesetId: gameData.rulesetId, build: gameData.build,...(sourceSnapshot?{sourceSnapshot}:{}), characters, skills, enemies: [], elements: [],
+      summary: { characterCount: characters.length, skillCount: skills.length, enemyCount: 0, elementCount: 0 } };
+  }
   return canonicalizeValue({
     characters: (gameData.characters ?? []).map(character => ({
       id: character.id,
@@ -1759,6 +2078,16 @@ function createCatalogProjection(gameData) {
 }
 
 function createDataIdentity({ scenario, gameData }) {
+  if (gameData.kind === 'cn-headless-source') return canonicalizeValue({
+    rulesetId: gameData.rulesetId, build: gameData.build,
+    ...(scenario.sourceSnapshot?{sourceSnapshot:scenario.sourceSnapshot}:{}),
+    sourceKind: gameData.kind, sourceDataHash: hashCanonicalValue(gameData),
+    mechanicsProfileId: scenario.mechanicsProfile.profileId,
+    mechanicsProfileVersion: scenario.mechanicsProfile.profileVersion,
+    headlessAssumptionContracts: [],
+    actorBaselines: scenario.actors.map(a => ({ id: a.id, source: a.baselineSource, stats: a.stats })),
+    enemyBaseline: { id: scenario.enemy.id, source: scenario.enemy.baselineSource, stats: scenario.enemy.stats },
+  });
   const mechanicsPackage = getInstalledVerifiedCombatMechanicsPackage();
   const scenarioOwnerIds = new Set(
     (scenario.actors ?? []).map(actor => Number(actor.characterId))
@@ -1894,7 +2223,7 @@ function accumulateContributionValue(current, event) {
 
 function normalizeValidationIssues(error) {
   if (
-    error instanceof CompileProjectError ||
+    !IS_CN_BOSS_RELEASE && error instanceof CompileProjectError ||
     error instanceof CanonicalHeadlessCombatValidationError
   ) {
     return canonicalizeValue(error.issues ?? []);

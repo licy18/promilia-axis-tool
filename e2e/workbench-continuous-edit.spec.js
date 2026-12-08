@@ -4701,6 +4701,8 @@ async function seedGeneratedActionBatchDraft(page) {
       segmentCount: 2,
       createdAt: '2026-07-09T00:00:00.000Z',
     };
+    window.localStorage.removeItem('promilia-axis-tool:workbench-draft:v19');
+    window.localStorage.removeItem('promilia-axis-tool:workbench-draft:v18');
     window.localStorage.removeItem('promilia-axis-tool:workbench-draft:v17');
     window.localStorage.removeItem('promilia-axis-tool:workbench-draft:v16');
     window.localStorage.setItem(
@@ -4852,6 +4854,8 @@ async function ensureActionContentEditResultSynced(
 async function readStoredWorkbenchDraft(page) {
   return await page.evaluate(() => {
     const rawDraft =
+      window.localStorage.getItem('promilia-axis-tool:workbench-draft:v19') ??
+      window.localStorage.getItem('promilia-axis-tool:workbench-draft:v18') ??
       window.localStorage.getItem('promilia-axis-tool:workbench-draft:v17') ??
       window.localStorage.getItem('promilia-axis-tool:workbench-draft:v16') ??
       window.localStorage.getItem('promilia-axis-tool:workbench-draft:v15') ??

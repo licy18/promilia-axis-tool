@@ -1,0 +1,83 @@
+{
+  "sourceSnapshotId": "cn-pc-3217420-planning",
+  "floors": [
+    {
+      "floorId": 20002,
+      "name": "恒溯圜影Ⅱ",
+      "environment": {"id": 1020002, "enemyBuffId": 17001102, "name": "溃伤", "breakDamageUpBasisPoints": 22000},
+      "rooms": [
+        {
+          "id": 34850, "level": 65, "sceneId": 6814,
+          "waves": [{
+            "spawnObjectId": 1500006, "spawnGroupId": 15110, "attributeMultipliers": {"1": 15000, "5": 31000, "201": 10000},
+            "enemies": [
+              {"enemyId": 310295, "packId": 20001022, "count": 1, "attackTemplate": [13000, 824]},
+              {"enemyId": 310012, "packId": 20000001, "count": 4, "attackTemplate": [11590, 676]}
+            ]
+          }]
+        },
+        {
+          "id": 34860, "level": 65, "sceneId": 6815,
+          "waves": [{
+            "spawnObjectId": 1500006, "spawnGroupId": 15111, "attributeMultipliers": {"1": 15000, "5": 31000, "201": 10000},
+            "enemies": [
+              {"enemyId": 310032, "packId": 20001009, "count": 1, "attackTemplate": [12530, 824]},
+              {"enemyId": 310439, "packId": 20000204, "count": 4, "attackTemplate": [12060, 676]}
+            ]
+          }]
+        }
+      ]
+    },
+    {
+      "floorId": 20003,
+      "name": "恒溯圜影Ⅲ",
+      "environment": {
+        "id": 1020003,
+        "actorBuffId": 17001007,
+        "actorPropertyElementId": 17001311,
+        "name": "增谐",
+        "actorModifier": {"attributeId": 229, "bucket": "dynamicExtra", "valueRaw": 200}
+      },
+      "rooms": [
+        {
+          "id": 34870, "level": 68, "sceneId": 6816,
+          "waves": [
+            {
+              "spawnObjectId": 1500011, "spawnGroupId": 15120, "attributeMultipliers": {"1": 15000, "5": 26000, "201": 10000},
+              "enemies": [
+                {"enemyId": 310787, "packId": 20000240, "count": 4, "attackTemplate": [8676, 706]},
+                {"enemyId": 310022, "packId": 20000088, "count": 4, "attackTemplate": [6882, 706]}
+              ]
+            },
+            {
+              "spawnObjectId": 1500012, "spawnGroupId": 15121, "attributeMultipliers": {"1": 15000, "5": 24000, "201": 10000},
+              "enemies": [
+                {"enemyId": 310788, "packId": 20001114, "count": 1, "attackTemplate": [9277, 862]},
+                {"enemyId": 310023, "packId": 20000008, "count": 2, "attackTemplate": [7489, 706]}
+              ]
+            }
+          ]
+        },
+        {
+          "id": 34880, "level": 68, "sceneId": 6817,
+          "waves": [
+            {
+              "spawnObjectId": 1500009, "spawnGroupId": 15122, "attributeMultipliers": {"1": 15000, "5": 35000, "201": 10000},
+              "enemies": [
+                {"enemyId": 300071, "packId": 20000094, "count": 3, "attackTemplate": [9277, 706]},
+                {"enemyId": 310087, "packId": 20000024, "count": 3, "attackTemplate": [7185, 706]}
+              ]
+            },
+            {
+              "spawnObjectId": 1500010, "spawnGroupId": 15123, "attributeMultipliers": {"1": 15000, "5": 35000, "201": 10000},
+              "enemies": [
+                {"enemyId": 310052, "packId": 20000128, "count": 3, "attackTemplate": [9277, 706]},
+                {"enemyId": 310120, "packId": 20000037, "count": 3, "attackTemplate": [7100, 706]}
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,1350 @@
+{
+  "sourceSnapshotId": "cn-pc-2451868-planning",
+  "dataBuild": "2451868",
+  "parentBulletId": 199008012,
+  "shooter": {
+    "sourcePointer": 37506369,
+    "sourceType": "ConfigBulletShootDataConfig",
+    "fields": {
+      "shootOffset": {
+        "x": 0,
+        "y": 0,
+        "z": 0
+      },
+      "shootDir": {
+        "x": 89,
+        "y": 0,
+        "z": 0
+      },
+      "boneOffsetPosition": {
+        "x": 0,
+        "y": 0,
+        "z": 0
+      },
+      "boneNameVS": {
+        "vStringId": 498257,
+        "value": "LeftHandWeapon"
+      },
+      "bullets": [
+        {
+          "sourcePointer": 37506486,
+          "sourceType": "ConfigBulletBornConfig",
+          "fields": {
+            "shootSlotId": 0,
+            "delayTime": 0,
+            "bulletId": 0
+          },
+          "issues": []
+        }
+      ],
+      "ringShootDataConfig": {
+        "sourcePointer": 37506498,
+        "sourceType": "ConfigRingShootDataConfig",
+        "fields": {
+          "shotMode": {
+            "enumType": "RingShootDataConfig.ShotMode",
+            "rawValue": 0
+          },
+          "shotTimeInterval": 600,
+          "pointLifeTime": 1200,
+          "shotOnceBulletCount": 1,
+          "shotTotalTime": 3500,
+          "shotRoundCount": 0,
+          "bulletId": 199008013,
+          "angleOfCenter": 0,
+          "outerRadius": 4,
+          "innerRadius": 0,
+          "startAngle": -360,
+          "endAngle": 360,
+          "pointMinDistance": 2.5
+        },
+        "issues": []
+      },
+      "lookAtType": {
+        "enumType": "EBulletShootLookAtType",
+        "rawValue": 0
+      },
+      "positionType": {
+        "enumType": "EPositionType",
+        "rawValue": 0
+      },
+      "shotLayoutType": {
+        "enumType": "EShotLayoutType",
+        "rawValue": 4
+      },
+      "bulletCount": 1,
+      "linkBulletId": 0,
+      "bulletCircleAngle": 20,
+      "angle": 0,
+      "radius": 0,
+      "horDistance": 0.10000000149011612,
+      "bindBone": false,
+      "buildLink": false,
+      "ignoreScale": false,
+      "isLocalRotation": false,
+      "followBindRot": false,
+      "horizontalY": false,
+      "followBinePos": false,
+      "worldCenter": false,
+      "isBakeBones": false
+    },
+    "issues": [
+      {
+        "field": "boneOffsetRotation",
+        "type": "Quaternion",
+        "code": "getter-offset-unresolved"
+      }
+    ]
+  },
+  "child": {
+    "bulletId": 199008013,
+    "source": {
+      "localId": "0",
+      "assetPathId": 462352,
+      "pointer": 37509607,
+      "typeId": 550388,
+      "declaredTypeId": 497142,
+      "type": "ConfigBulletConfig",
+      "assetPath": "Assets/ResourcesAssets/Config/Battle/BulletList/ast_bullet_199008013.asset"
+    },
+    "data": {
+      "sourcePointer": 37509607,
+      "sourceType": "ConfigBulletConfig",
+      "fields": {
+        "deathEffectScale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        },
+        "deathOffset": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "targetOffset": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "rotationAxis": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "collisionSize": {
+          "x": 4,
+          "y": 2,
+          "z": 4
+        },
+        "colliderOffset": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "colliderDir": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "shooterOffset": {
+          "x": 0,
+          "y": 1.5,
+          "z": 50
+        },
+        "preCollisionSize": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "effectScaleOfRoot": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        },
+        "effectDirOfRoot": {
+          "x": -89,
+          "y": 0,
+          "z": 0
+        },
+        "effectOffsetOfRoot": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "targetEur": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "preColliderOffset": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "preColliderDir": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "deathEffectDir": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "bulletLogicObjects": [
+          {
+            "sourcePointer": 37510103,
+            "sourceType": "ConfigBulletLogicObject",
+            "fields": {
+              "conditionObjects": [
+                {
+                  "sourcePointer": 37510123,
+                  "sourceType": "ConfigBulletConditionObject",
+                  "fields": {
+                    "eulerOffset": {
+                      "x": 0,
+                      "y": 0,
+                      "z": 0
+                    },
+                    "offset": {
+                      "x": 0,
+                      "y": 1.5,
+                      "z": 50
+                    },
+                    "customVariables": [],
+                    "rotationInfos": [],
+                    "conditionType": {
+                      "enumType": "EBulletConditionType",
+                      "rawValue": 3
+                    },
+                    "targetDirType": {
+                      "enumType": "BulletConditionObject.ETargetDirType",
+                      "rawValue": 0
+                    },
+                    "campType": {
+                      "enumType": "ETargetType",
+                      "rawValue": 1
+                    },
+                    "moveValueType": {
+                      "enumType": "BulletConditionObject.EValueConditionType",
+                      "rawValue": 0
+                    },
+                    "heightDistanceType": {
+                      "enumType": "BulletConditionObject.EValueConditionType",
+                      "rawValue": 0
+                    },
+                    "targePosDistanceType": {
+                      "enumType": "BulletConditionObject.EValueConditionType",
+                      "rawValue": 0
+                    },
+                    "loopType": {
+                      "enumType": "BulletConditionObject.LoopType",
+                      "rawValue": 0
+                    },
+                    "loopCount": 0,
+                    "totalTime": 0,
+                    "loopInterval": 0,
+                    "delayTime": 0,
+                    "skillBoardType": 0,
+                    "eCollisionLayer": 0,
+                    "injectCount": 0,
+                    "elementId": 0,
+                    "collisionLayerCount": 0,
+                    "lifeTime": 1500,
+                    "targetPosDistance": 2,
+                    "radius": 0,
+                    "intervalTime": 0,
+                    "heightDistance": 2,
+                    "rayCastDistance": 0,
+                    "moveDistance": 16,
+                    "collisionEntityType": 0,
+                    "collisionEntityTypeCount": 0,
+                    "sumInjectCount": false,
+                    "useHeightCheck": false,
+                    "realTarget": false
+                  },
+                  "issues": [
+                    {
+                      "field": "targetAngleInfo",
+                      "type": "ConfigFloatValueInfo",
+                      "code": "getter-offset-unresolved"
+                    },
+                    {
+                      "field": "targePosDistanceInfo",
+                      "type": "ConfigFloatValueInfo",
+                      "code": "getter-offset-unresolved"
+                    },
+                    {
+                      "field": "heightDistanceInfo",
+                      "type": "ConfigFloatValueInfo",
+                      "code": "getter-offset-unresolved"
+                    },
+                    {
+                      "field": "moveInfo",
+                      "type": "ConfigFloatValueInfo",
+                      "code": "getter-offset-unresolved"
+                    }
+                  ]
+                }
+              ],
+              "actionObjects": [
+                {
+                  "sourcePointer": 37510306,
+                  "sourceType": "ConfigBulletActionObject",
+                  "fields": {
+                    "actionChangeMoveParameter": {
+                      "sourcePointer": 37510378,
+                      "sourceType": "ConfigActionChangeMoveParameter",
+                      "fields": {
+                        "shooterOffset": {
+                          "x": 0,
+                          "y": 1.5,
+                          "z": 50
+                        },
+                        "targetEur": {
+                          "x": 0,
+                          "y": 0,
+                          "z": 0
+                        },
+                        "targetOffset": {
+                          "x": 0,
+                          "y": 0,
+                          "z": 0
+                        },
+                        "rotationAxis": {
+                          "x": 0,
+                          "y": 0,
+                          "z": 0
+                        },
+                        "speedCurve": {
+                          "sourcePointer": 37510571,
+                          "sourceType": "ConfigAnimationCurve",
+                          "fields": {
+                            "Length": 1,
+                            "keys": [
+                              {
+                                "time": 0,
+                                "value": 0,
+                                "inTangent": 0,
+                                "outTangent": 1,
+                                "tangentMode": 0,
+                                "weightedMode": 0,
+                                "inWeight": 0,
+                                "outWeight": 0
+                              },
+                              {
+                                "time": 1,
+                                "value": 1,
+                                "inTangent": 1,
+                                "outTangent": 0,
+                                "tangentMode": 0,
+                                "weightedMode": 0,
+                                "inWeight": 0,
+                                "outWeight": 0
+                              }
+                            ],
+                            "postWrapMode": {
+                              "enumType": "WrapMode",
+                              "rawValue": 8
+                            },
+                            "preWrapMode": {
+                              "enumType": "WrapMode",
+                              "rawValue": 8
+                            }
+                          },
+                          "issues": []
+                        },
+                        "angularSpeedCurve": {
+                          "sourcePointer": 37510651,
+                          "sourceType": "ConfigAnimationCurve",
+                          "fields": {
+                            "Length": 1,
+                            "keys": [
+                              {
+                                "time": 0,
+                                "value": 0,
+                                "inTangent": 0,
+                                "outTangent": 1,
+                                "tangentMode": 0,
+                                "weightedMode": 0,
+                                "inWeight": 0,
+                                "outWeight": 0
+                              },
+                              {
+                                "time": 1,
+                                "value": 1,
+                                "inTangent": 1,
+                                "outTangent": 0,
+                                "tangentMode": 0,
+                                "weightedMode": 0,
+                                "inWeight": 0,
+                                "outWeight": 0
+                              }
+                            ],
+                            "postWrapMode": {
+                              "enumType": "WrapMode",
+                              "rawValue": 8
+                            },
+                            "preWrapMode": {
+                              "enumType": "WrapMode",
+                              "rawValue": 8
+                            }
+                          },
+                          "issues": []
+                        },
+                        "bulletAdGroundParameter": {
+                          "sourcePointer": 37510731,
+                          "sourceType": "ConfigBulletAdGroundParameter",
+                          "fields": {
+                            "adhereGroundType": {
+                              "enumType": "BulletAdGroundParameter.EAdhereGroundType",
+                              "rawValue": 0
+                            },
+                            "groundHeight": 0,
+                            "groundHeightUpRange": 0.10000000149011612,
+                            "groundHeightDownRange": 0.10000000149011612,
+                            "allowGroundHeightDifference": 2,
+                            "adhereToTheGroundVecSpeed": 0.30000001192092896
+                          },
+                          "issues": []
+                        },
+                        "bulletMoveType": {
+                          "enumType": "EBulletMoveType",
+                          "rawValue": 0
+                        },
+                        "bulletRotateTargetType": {
+                          "enumType": "BulletConfig.EBulletRotateTargetType",
+                          "rawValue": 0
+                        },
+                        "angularSpeedType": {
+                          "enumType": "EBulletSpeedType",
+                          "rawValue": 0
+                        },
+                        "speedType": {
+                          "enumType": "EBulletSpeedType",
+                          "rawValue": 0
+                        },
+                        "bulletTargetType": {
+                          "enumType": "EBulletTargetType",
+                          "rawValue": 0
+                        },
+                        "bulletTransformTargetType": {
+                          "enumType": "BulletConfig.EBulletTransformTargetType",
+                          "rawValue": 0
+                        },
+                        "minParabolaHeight": 0,
+                        "parabolaHeight": 5,
+                        "g": 0,
+                        "startRotateSpeed": 180,
+                        "rotateAcceleratedSpeed": 180,
+                        "captureDistance": 1,
+                        "angularSpeed": 0,
+                        "speed": 0,
+                        "maxTransformDistance": -1,
+                        "decoyTargetDistance": -1,
+                        "horizontal": false,
+                        "baseShooter": false,
+                        "followMainControl": false,
+                        "forceToDecoyTarget": false
+                      },
+                      "issues": [
+                        {
+                          "field": "surroundInfo",
+                          "type": "ConfigSurroundInfo",
+                          "code": "getter-offset-unresolved"
+                        },
+                        {
+                          "field": "followInfo",
+                          "type": "ConfigFollowInfo",
+                          "code": "getter-offset-unresolved"
+                        }
+                      ]
+                    },
+                    "actionEarlyWarning": {
+                      "sourcePointer": 37510755,
+                      "sourceType": "ConfigActionEarlyWarning",
+                      "fields": {
+                        "EarlyWaringBehaviorData": {
+                          "sourcePointer": 37510759,
+                          "sourceType": "ConfigEarlyWaringBehaviorData",
+                          "fields": {
+                            "lineDirection": {
+                              "x": 0,
+                              "y": 0,
+                              "z": 1
+                            },
+                            "_effectPathVS": {
+                              "vStringId": 433362,
+                              "value": ""
+                            },
+                            "_mediaPackNameVS": {
+                              "vStringId": 433362,
+                              "value": ""
+                            },
+                            "audioPackNameVS": {
+                              "vStringId": 433362,
+                              "value": ""
+                            },
+                            "_bindPointNameVS": {
+                              "vStringId": 433362,
+                              "value": ""
+                            },
+                            "_bindPointName2VS": {
+                              "vStringId": 433362,
+                              "value": ""
+                            },
+                            "_ScaleCurve": {
+                              "sourcePointer": 37510952,
+                              "sourceType": "ConfigMyCurve",
+                              "fields": {
+                                "Length": {
+                                  "_serializedValue": "65536",
+                                  "fractionalBits": 16
+                                },
+                                "keys": [
+                                  {
+                                    "time": {
+                                      "_serializedValue": "0",
+                                      "fractionalBits": 16
+                                    },
+                                    "value": {
+                                      "_serializedValue": "65536",
+                                      "fractionalBits": 16
+                                    },
+                                    "inSlope": {
+                                      "_serializedValue": "0",
+                                      "fractionalBits": 16
+                                    },
+                                    "outSlope": {
+                                      "_serializedValue": "0",
+                                      "fractionalBits": 16
+                                    }
+                                  },
+                                  {
+                                    "time": {
+                                      "_serializedValue": "65536",
+                                      "fractionalBits": 16
+                                    },
+                                    "value": {
+                                      "_serializedValue": "65536",
+                                      "fractionalBits": 16
+                                    },
+                                    "inSlope": {
+                                      "_serializedValue": "0",
+                                      "fractionalBits": 16
+                                    },
+                                    "outSlope": {
+                                      "_serializedValue": "0",
+                                      "fractionalBits": 16
+                                    }
+                                  }
+                                ],
+                                "warpMode": {
+                                  "enumType": "MyCurve.WrapMode",
+                                  "rawValue": 2
+                                }
+                              },
+                              "issues": []
+                            },
+                            "scanCurve": {
+                              "sourcePointer": 37511028,
+                              "sourceType": "ConfigMyCurve",
+                              "fields": {
+                                "Length": {
+                                  "_serializedValue": "65536",
+                                  "fractionalBits": 16
+                                },
+                                "keys": [
+                                  {
+                                    "time": {
+                                      "_serializedValue": "0",
+                                      "fractionalBits": 16
+                                    },
+                                    "value": {
+                                      "_serializedValue": "65536",
+                                      "fractionalBits": 16
+                                    },
+                                    "inSlope": {
+                                      "_serializedValue": "0",
+                                      "fractionalBits": 16
+                                    },
+                                    "outSlope": {
+                                      "_serializedValue": "0",
+                                      "fractionalBits": 16
+                                    }
+                                  },
+                                  {
+                                    "time": {
+                                      "_serializedValue": "65536",
+                                      "fractionalBits": 16
+                                    },
+                                    "value": {
+                                      "_serializedValue": "65536",
+                                      "fractionalBits": 16
+                                    },
+                                    "inSlope": {
+                                      "_serializedValue": "0",
+                                      "fractionalBits": 16
+                                    },
+                                    "outSlope": {
+                                      "_serializedValue": "0",
+                                      "fractionalBits": 16
+                                    }
+                                  }
+                                ],
+                                "warpMode": {
+                                  "enumType": "MyCurve.WrapMode",
+                                  "rawValue": 2
+                                }
+                              },
+                              "issues": []
+                            },
+                            "_circleScaleType": {
+                              "enumType": "SkillEarlyWaringBehaviorData.CircleScaleType",
+                              "rawValue": 0
+                            },
+                            "_effectBindType": {
+                              "enumType": "EEffectBindType",
+                              "rawValue": 0
+                            },
+                            "_effectScaleType": {
+                              "enumType": "EEffectScaleType",
+                              "rawValue": 0
+                            },
+                            "_curEarlyWaringType": {
+                              "enumType": "SkillEarlyWaringBehaviorData.EarlyWaringType",
+                              "rawValue": 0
+                            },
+                            "_rectangeScaleType": {
+                              "enumType": "SkillEarlyWaringBehaviorData.RectangeScaleType",
+                              "rawValue": 0
+                            },
+                            "_positionTargetType": {
+                              "enumType": "SkillEarlyWaringBehaviorData.TargetType",
+                              "rawValue": 0
+                            },
+                            "_rotationTargetType": {
+                              "enumType": "SkillEarlyWaringBehaviorData.TargetType",
+                              "rawValue": 0
+                            },
+                            "_flashFrame": 0,
+                            "duration": 0,
+                            "_effectDuration": 0,
+                            "_circleAngle": 0,
+                            "fadeDuration": 0,
+                            "_cutSceneTime": 0,
+                            "_rotationAngle": 0,
+                            "_circleInnerRadius": 0,
+                            "maxDistance": 0,
+                            "_rectangeHeight": 0,
+                            "_rectangeWidth": 0,
+                            "_circleRadius": 0,
+                            "lockTarget": false,
+                            "passObstacle": true,
+                            "fllowBindPointRot": false,
+                            "ignoreRotate": false,
+                            "passEnemy": true
+                          },
+                          "issues": [
+                            {
+                              "field": "_eulerVector",
+                              "type": "MyVector3",
+                              "code": "getter-offset-unresolved"
+                            },
+                            {
+                              "field": "_offsetVector",
+                              "type": "MyVector3",
+                              "code": "getter-offset-unresolved"
+                            },
+                            {
+                              "field": "_effectScale",
+                              "type": "MyVector3",
+                              "code": "getter-offset-unresolved"
+                            }
+                          ]
+                        }
+                      },
+                      "issues": []
+                    },
+                    "actionElementParameter": {
+                      "sourcePointer": 37511104,
+                      "sourceType": "ConfigActionElementParameter",
+                      "fields": {
+                        "elementInfos": []
+                      },
+                      "issues": []
+                    },
+                    "actionGetBulletParameter": {
+                      "sourcePointer": 37511112,
+                      "sourceType": "ConfigActionGetBulletParameter",
+                      "fields": {
+                        "radius": 3
+                      },
+                      "issues": []
+                    },
+                    "actionModifyCollider": {
+                      "sourcePointer": 37511116,
+                      "sourceType": "ConfigActionModifyCollider",
+                      "fields": {
+                        "colliderDir": {
+                          "x": 0,
+                          "y": 0,
+                          "z": 0
+                        },
+                        "collisionSize": {
+                          "x": 0,
+                          "y": 0,
+                          "z": 0
+                        },
+                        "colliderOffset": {
+                          "x": 0,
+                          "y": 0,
+                          "z": 0
+                        },
+                        "keyBulletCollisionInfos": [],
+                        "bulletCollisionState": {
+                          "enumType": "EBulletCollisionState",
+                          "rawValue": 0
+                        },
+                        "collisionType": {
+                          "enumType": "EBulletCollisionType",
+                          "rawValue": 0
+                        },
+                        "repeatCount": 0,
+                        "innerRadius": 0,
+                        "repeatTime": 1000,
+                        "repeatObstacleTime": 0,
+                        "height": 0,
+                        "radius": 0,
+                        "angle": 0,
+                        "freezeColliderRotZ": false,
+                        "modifyColliderInfo": false,
+                        "freezeColliderRotX": false,
+                        "freezeColliderRotY": false,
+                        "collider": false
+                      },
+                      "issues": []
+                    },
+                    "actionModifyCustomVariable": {
+                      "sourcePointer": 37511201,
+                      "sourceType": "ConfigActionModifyCustomVariable",
+                      "fields": {
+                        "customVariables": []
+                      },
+                      "issues": []
+                    },
+                    "actionModifyPreCollider": {
+                      "sourcePointer": 37511209,
+                      "sourceType": "ConfigActionModifyPreCollider",
+                      "fields": {
+                        "preCollisionSize": {
+                          "x": 0,
+                          "y": 0,
+                          "z": 0
+                        },
+                        "preColliderDir": {
+                          "x": 0,
+                          "y": 0,
+                          "z": 0
+                        },
+                        "preColliderOffset": {
+                          "x": 0,
+                          "y": 0,
+                          "z": 0
+                        },
+                        "preKeyBulletCollisionInfos": [],
+                        "preBulletCollisionState": {
+                          "enumType": "EBulletCollisionState",
+                          "rawValue": 0
+                        },
+                        "preCollisionType": {
+                          "enumType": "EBulletCollisionType",
+                          "rawValue": 0
+                        },
+                        "innerRadius": 0,
+                        "preRadius": 0,
+                        "height": 0,
+                        "angle": 0,
+                        "preHeight": 0,
+                        "preInnerRadius": 0,
+                        "preAngle": 0,
+                        "preFreezeColliderRotX": false,
+                        "preCollider": false,
+                        "modifyPreColliderInfo": false,
+                        "preFreezeColliderRotY": false,
+                        "preFreezeColliderRotZ": false
+                      },
+                      "issues": []
+                    },
+                    "actionPetCatchParameter": {
+                      "sourcePointer": 37511294,
+                      "sourceType": "ConfigActionPetCatchParameter",
+                      "fields": {},
+                      "issues": []
+                    },
+                    "actionPlayEffect": {
+                      "sourcePointer": 37511294,
+                      "sourceType": "ConfigActionPlayEffect",
+                      "fields": {
+                        "offset": {
+                          "x": 0,
+                          "y": 0,
+                          "z": 0
+                        },
+                        "dir": {
+                          "x": 0,
+                          "y": 0,
+                          "z": 0
+                        },
+                        "effectScaleOfRoot": {
+                          "x": 1,
+                          "y": 1,
+                          "z": 1
+                        },
+                        "effectMediaPackNameVS": {
+                          "vStringId": 433362,
+                          "value": ""
+                        },
+                        "effectAudioPackNameVS": {
+                          "vStringId": 433362,
+                          "value": ""
+                        },
+                        "effectBindType": {
+                          "enumType": "EEffectBindType",
+                          "rawValue": 0
+                        },
+                        "duration": 0,
+                        "playSpeedRatio": 0,
+                        "noRemoveWithEntity": false,
+                        "freezeEffectRotX": false,
+                        "freezeEffectRotY": false,
+                        "freezeEffectRotZ": false,
+                        "onGround": false
+                      },
+                      "issues": []
+                    },
+                    "actionReflexBulletParameter": {
+                      "sourcePointer": 37511355,
+                      "sourceType": "ConfigActionReflexBulletParameter",
+                      "fields": {
+                        "reflex": {
+                          "enumType": "BulletActionObject.ActionReflexBulletParameter.ReflexDir",
+                          "rawValue": 0
+                        },
+                        "collisionLayer": 0
+                      },
+                      "issues": []
+                    },
+                    "actionRemoveBulletParameter": {
+                      "sourcePointer": 37511363,
+                      "sourceType": "ConfigActionRemoveBulletParameter",
+                      "fields": {
+                        "delay": 0,
+                        "disableDeadEffect": false
+                      },
+                      "issues": []
+                    },
+                    "actionResetRotationParameter": {
+                      "sourcePointer": 37511368,
+                      "sourceType": "ConfigActionResetRotationParameter",
+                      "fields": {
+                        "modifyType": {
+                          "enumType": "BulletActionObject.ActionResetRotationParameter.EModifyType",
+                          "rawValue": 0
+                        },
+                        "rotationSpace": {
+                          "enumType": "BulletActionObject.ActionResetRotationParameter.ERotationSpace",
+                          "rawValue": 0
+                        },
+                        "pitch": 0,
+                        "yaw": 0,
+                        "roll": 0
+                      },
+                      "issues": []
+                    },
+                    "actionSummonBulletParameter": {
+                      "sourcePointer": 37511388,
+                      "sourceType": "ConfigActionSummonBulletParameter",
+                      "fields": {
+                        "bulletShootDataConfigs": []
+                      },
+                      "issues": []
+                    },
+                    "actionType": {
+                      "enumType": "EBulletActionType",
+                      "rawValue": 2
+                    },
+                    "doDelayActionTime": 0,
+                    "doActionMaxCount": 1
+                  },
+                  "issues": [
+                    {
+                      "field": "triggerActionIndex",
+                      "type": "int",
+                      "code": "getter-offset-unresolved"
+                    },
+                    {
+                      "field": "actionCatchBack",
+                      "type": "ConfigActionCatchBack",
+                      "code": "getter-offset-unresolved"
+                    }
+                  ]
+                }
+              ],
+              "operatorType": {
+                "enumType": "EBulletLogicOperatorType",
+                "rawValue": 1
+              }
+            },
+            "issues": []
+          }
+        ],
+        "detectCountStructs": [],
+        "preKeyBulletCollisionInfos": [],
+        "keyBulletCollisionInfos": [],
+        "angularSpeedCurve": {
+          "sourcePointer": 37511408,
+          "sourceType": "ConfigAnimationCurve",
+          "fields": {
+            "Length": 1,
+            "keys": [
+              {
+                "time": 0,
+                "value": 0,
+                "inTangent": 0,
+                "outTangent": 1,
+                "tangentMode": 0,
+                "weightedMode": 0,
+                "inWeight": 0,
+                "outWeight": 0
+              },
+              {
+                "time": 1,
+                "value": 1,
+                "inTangent": 1,
+                "outTangent": 0,
+                "tangentMode": 0,
+                "weightedMode": 0,
+                "inWeight": 0,
+                "outWeight": 0
+              }
+            ],
+            "postWrapMode": {
+              "enumType": "WrapMode",
+              "rawValue": 8
+            },
+            "preWrapMode": {
+              "enumType": "WrapMode",
+              "rawValue": 8
+            }
+          },
+          "issues": []
+        },
+        "speedCurve": {
+          "sourcePointer": 37511488,
+          "sourceType": "ConfigAnimationCurve",
+          "fields": {
+            "Length": 1,
+            "keys": [
+              {
+                "time": 0,
+                "value": 0,
+                "inTangent": 0,
+                "outTangent": 1,
+                "tangentMode": 0,
+                "weightedMode": 0,
+                "inWeight": 0,
+                "outWeight": 0
+              },
+              {
+                "time": 1,
+                "value": 1,
+                "inTangent": 1,
+                "outTangent": 0,
+                "tangentMode": 0,
+                "weightedMode": 0,
+                "inWeight": 0,
+                "outWeight": 0
+              }
+            ],
+            "postWrapMode": {
+              "enumType": "WrapMode",
+              "rawValue": 8
+            },
+            "preWrapMode": {
+              "enumType": "WrapMode",
+              "rawValue": 8
+            }
+          },
+          "issues": []
+        },
+        "bulletAdGroundParameter": {
+          "sourcePointer": 37511568,
+          "sourceType": "ConfigBulletAdGroundParameter",
+          "fields": {
+            "adhereGroundType": {
+              "enumType": "BulletAdGroundParameter.EAdhereGroundType",
+              "rawValue": 2
+            },
+            "groundHeight": 0,
+            "groundHeightUpRange": 0.10000000149011612,
+            "groundHeightDownRange": 0.10000000149011612,
+            "allowGroundHeightDifference": 2,
+            "adhereToTheGroundVecSpeed": 999
+          },
+          "issues": []
+        },
+        "linkBulletInfo": {
+          "sourcePointer": 37511592,
+          "sourceType": "ConfigLinkBulletInfo",
+          "fields": {
+            "linkElementEffect": null,
+            "forkedTargetDeadProcess": {
+              "enumType": "EForkedTargetDeadProcess",
+              "rawValue": 0
+            },
+            "collisionType": {
+              "enumType": "LinkBulletInfo.ELinkBulletCollisionType",
+              "rawValue": 0
+            },
+            "preCollisionType": {
+              "enumType": "LinkBulletInfo.ELinkBulletCollisionType",
+              "rawValue": 0
+            },
+            "linkTargetDeadProcess": {
+              "enumType": "ELinkTargetDeadProcess",
+              "rawValue": 0
+            },
+            "linkType": {
+              "enumType": "LinkBulletInfo.ELinkType",
+              "rawValue": 0
+            },
+            "startPointType": {
+              "enumType": "LinkBulletInfo.EStartPointType",
+              "rawValue": 0
+            },
+            "maxLimit": 0,
+            "interval": 0,
+            "time": 0,
+            "closeLink": false
+          },
+          "issues": []
+        },
+        "preBulletCollisionState": {
+          "enumType": "EBulletCollisionState",
+          "rawValue": 0
+        },
+        "bulletCollisionState": {
+          "enumType": "EBulletCollisionState",
+          "rawValue": 0
+        },
+        "collisionType": {
+          "enumType": "EBulletCollisionType",
+          "rawValue": 0
+        },
+        "preCollisionType": {
+          "enumType": "EBulletCollisionType",
+          "rawValue": 0
+        },
+        "bulletFilterType": {
+          "enumType": "EBulletFilterType",
+          "rawValue": 0
+        },
+        "bulletMoveType": {
+          "enumType": "EBulletMoveType",
+          "rawValue": 0
+        },
+        "bulletRotateTargetType": {
+          "enumType": "BulletConfig.EBulletRotateTargetType",
+          "rawValue": 0
+        },
+        "speedType": {
+          "enumType": "EBulletSpeedType",
+          "rawValue": 0
+        },
+        "angularSpeedType": {
+          "enumType": "EBulletSpeedType",
+          "rawValue": 0
+        },
+        "bulletTargetType": {
+          "enumType": "EBulletTargetType",
+          "rawValue": 0
+        },
+        "bulletTransformTargetType": {
+          "enumType": "BulletConfig.EBulletTransformTargetType",
+          "rawValue": 0
+        },
+        "bulletType": {
+          "enumType": "EBulletType",
+          "rawValue": 0
+        },
+        "damageEffectId": 0,
+        "effectDuration": -1,
+        "reboundSkillId": 0,
+        "repeatCount": 0,
+        "reboundSubSkillId": 0,
+        "repeatTime": 300,
+        "innerRadius": 0,
+        "repeatObstacleTime": 0,
+        "preRadius": 0,
+        "angle": 0,
+        "height": 0,
+        "radius": 0,
+        "preHeight": 0,
+        "preAngle": 0,
+        "captureDistance": 0.10000000149011612,
+        "preInnerRadius": 0,
+        "rotateAcceleratedSpeed": 180,
+        "speed": 0,
+        "deathEffectPlaySpeed": 0,
+        "startRotateSpeed": 180,
+        "maxTransformDistance": 25,
+        "decoyTargetDistance": 0,
+        "g": 0,
+        "parabolaHeight": 5,
+        "minParabolaHeight": 0,
+        "effectPlaySpeed": 0,
+        "angularSpeed": 0,
+        "bulletId": 199008013,
+        "preFreezeColliderRotZ": false,
+        "preFreezeColliderRotY": false,
+        "preFreezeColliderRotX": false,
+        "debugInfo": false,
+        "baseShooter": false,
+        "forceToDecoyTarget": false,
+        "horizontal": false,
+        "freezeEffectRotX": false,
+        "freezeEffectRotY": false,
+        "deathSyncEffectTransformInfo": true,
+        "collision": true,
+        "preCollision": false,
+        "followMainControl": false,
+        "canBeRebound": false,
+        "replaceReboundEffect": false,
+        "freezeEffectRotZ": false,
+        "freezeColliderRotZ": false,
+        "freezeColliderRotX": false,
+        "freezeColliderRotY": false
+      },
+      "issues": [
+        {
+          "field": "surroundInfo",
+          "type": "ConfigSurroundInfo",
+          "code": "getter-offset-unresolved"
+        },
+        {
+          "field": "followInfo",
+          "type": "ConfigFollowInfo",
+          "code": "getter-offset-unresolved"
+        },
+        {
+          "field": "effectAudioPackNameVS",
+          "type": "VString",
+          "code": "getter-offset-unresolved"
+        },
+        {
+          "field": "deathEffectMediaPackNameVS",
+          "type": "VString",
+          "code": "getter-offset-unresolved"
+        },
+        {
+          "field": "effectMediaPackNameVS",
+          "type": "VString",
+          "code": "getter-offset-unresolved"
+        },
+        {
+          "field": "prefabPathVS",
+          "type": "VString",
+          "code": "getter-offset-unresolved"
+        },
+        {
+          "field": "deathEffectAudioPackNameVS",
+          "type": "VString",
+          "code": "getter-offset-unresolved"
+        }
+      ]
+    },
+    "branches": [
+      {
+        "index": 0,
+        "conditionMode": 1,
+        "conditions": [
+          {
+            "eulerOffset": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "offset": {
+              "x": 0,
+              "y": 1.5,
+              "z": 50
+            },
+            "customVariables": [],
+            "rotationInfos": [],
+            "conditionType": {
+              "enumType": "EBulletConditionType",
+              "rawValue": 3
+            },
+            "targetDirType": {
+              "enumType": "BulletConditionObject.ETargetDirType",
+              "rawValue": 0
+            },
+            "campType": {
+              "enumType": "ETargetType",
+              "rawValue": 1
+            },
+            "moveValueType": {
+              "enumType": "BulletConditionObject.EValueConditionType",
+              "rawValue": 0
+            },
+            "heightDistanceType": {
+              "enumType": "BulletConditionObject.EValueConditionType",
+              "rawValue": 0
+            },
+            "targePosDistanceType": {
+              "enumType": "BulletConditionObject.EValueConditionType",
+              "rawValue": 0
+            },
+            "loopType": {
+              "enumType": "BulletConditionObject.LoopType",
+              "rawValue": 0
+            },
+            "loopCount": 0,
+            "totalTime": 0,
+            "loopInterval": 0,
+            "delayTime": 0,
+            "skillBoardType": 0,
+            "eCollisionLayer": 0,
+            "injectCount": 0,
+            "elementId": 0,
+            "collisionLayerCount": 0,
+            "lifeTime": 1500,
+            "targetPosDistance": 2,
+            "radius": 0,
+            "intervalTime": 0,
+            "heightDistance": 2,
+            "rayCastDistance": 0,
+            "moveDistance": 16,
+            "collisionEntityType": 0,
+            "collisionEntityTypeCount": 0,
+            "sumInjectCount": false,
+            "useHeightCheck": false,
+            "realTarget": false
+          }
+        ],
+        "actions": [
+          {
+            "ordinal": 0,
+            "actionType": 2,
+            "delay": 0,
+            "maxCount": 1,
+            "elements": [],
+            "remove": {
+              "delay": 0,
+              "disableDeadEffect": false
+            }
+          }
+        ]
+      }
+    ],
+    "collision": {
+      "repeatTime": 300,
+      "repeatCount": 0,
+      "geometry": {
+        "collision": true,
+        "collisionType": {
+          "enumType": "EBulletCollisionType",
+          "rawValue": 0
+        },
+        "bulletCollisionState": {
+          "enumType": "EBulletCollisionState",
+          "rawValue": 0
+        },
+        "radius": 0,
+        "colliderOffset": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "keyBulletCollisionInfos": []
+      }
+    },
+    "initialMovement": {
+      "bulletMoveType": {
+        "enumType": "EBulletMoveType",
+        "rawValue": 0
+      },
+      "bulletTargetType": {
+        "enumType": "EBulletTargetType",
+        "rawValue": 0
+      },
+      "speedType": {
+        "enumType": "EBulletSpeedType",
+        "rawValue": 0
+      },
+      "speed": 0,
+      "speedCurve": {
+        "sourcePointer": 37511488,
+        "sourceType": "ConfigAnimationCurve",
+        "fields": {
+          "Length": 1,
+          "keys": [
+            {
+              "time": 0,
+              "value": 0,
+              "inTangent": 0,
+              "outTangent": 1,
+              "tangentMode": 0,
+              "weightedMode": 0,
+              "inWeight": 0,
+              "outWeight": 0
+            },
+            {
+              "time": 1,
+              "value": 1,
+              "inTangent": 1,
+              "outTangent": 0,
+              "tangentMode": 0,
+              "weightedMode": 0,
+              "inWeight": 0,
+              "outWeight": 0
+            }
+          ],
+          "postWrapMode": {
+            "enumType": "WrapMode",
+            "rawValue": 8
+          },
+          "preWrapMode": {
+            "enumType": "WrapMode",
+            "rawValue": 8
+          }
+        },
+        "issues": []
+      },
+      "baseShooter": false,
+      "bulletAdGroundParameter": {
+        "sourcePointer": 37511568,
+        "sourceType": "ConfigBulletAdGroundParameter",
+        "fields": {
+          "adhereGroundType": {
+            "enumType": "BulletAdGroundParameter.EAdhereGroundType",
+            "rawValue": 2
+          },
+          "groundHeight": 0,
+          "groundHeightUpRange": 0.10000000149011612,
+          "groundHeightDownRange": 0.10000000149011612,
+          "allowGroundHeightDifference": 2,
+          "adhereToTheGroundVecSpeed": 999
+        },
+        "issues": []
+      },
+      "startRotateSpeed": 180,
+      "rotateAcceleratedSpeed": 180,
+      "captureDistance": 0.10000000149011612,
+      "horizontal": false
+    },
+    "referencedBulletIds": [],
+    "runtimeReady": false
+  }
+}

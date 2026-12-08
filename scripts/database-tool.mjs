@@ -196,14 +196,14 @@ export function updateHash() {
 // validate：只查 schema + 引用完整性，不查数值正确性
 // ---------------------------------------------------------------------------
 
-export function validate() {
+export function validate({ databaseDir = DATABASE } = {}) {
   const issues = [];
-  const content = readDatabaseContent();
+  const warnings = [];
+  const content = readDatabaseContent(databaseDir);
 
   // P2-6 修复：manifest/contentHash/schemaVersion/kind/count/重复 ID 校验
-  const manifest = fs.existsSync(MANIFEST_PATH)
-    ? readJson(MANIFEST_PATH)
-    : null;
+  const manifestPath = path.join(databaseDir, 'manifest.json');
+  const manifest = fs.existsSync(manifestPath) ? readJson(manifestPath) : null;
   if (!manifest) {
     issues.push('manifest missing (run export first)');
   } else {
@@ -214,14 +214,11 @@ export function validate() {
       issues.push(`manifest kind mismatch (expected ${DATABASE_KIND})`);
     }
   }
-  if (!manifest?.contentHash) {
-    issues.push('manifest contentHash missing (run export or hash first)');
-  } else if (manifest.contentHash !== computeContentHash()) {
-    issues.push(
-      `manifest contentHash mismatch (recorded ${manifest.contentHash.slice(
-        0,
-        8
-      )}..., actual ${computeContentHash().slice(0, 8)}...) — run db:hash`
+  // 内容摘要仅用于追溯；编辑数值不需要重新签名或重建准入权。
+  const contentHash = computeContentHash(databaseDir);
+  if (manifest?.contentHash !== contentHash) {
+    warnings.push(
+      'manifest contentHash is absent or stale; current content was validated directly'
     );
   }
   for (const [name, data] of Object.entries(content)) {
@@ -392,6 +389,8 @@ export function validate() {
         ? 'azpr-database-schema-valid'
         : 'azpr-database-schema-invalid',
     issues,
+    warnings,
+    contentHash,
     counts: {
       characters: characterIds.size,
       skills: skillIds.size,
@@ -417,14 +416,27 @@ export function createRunIdentity({ databaseDir } = {}) {
   } catch {
     databaseContentHash = null;
   }
-  let layerHashes = null;
-  try {
-    layerHashes = readJson(
-      path.join(GENERATED, 'verified-combat-mechanics-layer-hashes.json')
-    );
-  } catch {
-    layerHashes = null;
-  }
+  // 从当前执行输入直接记录摘要，不消费需要重新建权的 layer-hashes 收据。
+  const mechanismHash = digestSourceDirectories([
+    'src/domain',
+    'src/simulation',
+    'src/machine-axis',
+    'src/optimization-scenario',
+    'src/optimization-qualification',
+  ]);
+  const dataVersionHash = digestSourceDirectories(['src/data']);
+  const verifiedMechanicsPackageHash = fs.existsSync(
+    path.join(GENERATED, 'verified-combat-mechanics-package.json')
+  )
+    ? crypto
+        .createHash('sha256')
+        .update(
+          fs.readFileSync(
+            path.join(GENERATED, 'verified-combat-mechanics-package.json')
+          )
+        )
+        .digest('hex')
+    : null;
   let authorityHead = null;
   try {
     authorityHead = execSync('git rev-parse HEAD', {
@@ -439,12 +451,38 @@ export function createRunIdentity({ databaseDir } = {}) {
     kind: 'azpr-m12c-search-input-identity',
     authorityHead,
     databaseContentHash,
-    mechanismHash: layerHashes?.mechanismHash ?? null,
-    dataVersionHash: layerHashes?.dataVersionHash ?? null,
-    verifiedMechanicsPackageHash: layerHashes?.packageHash ?? null,
+    mechanismHash,
+    dataVersionHash,
+    verifiedMechanicsPackageHash,
     databaseEdited:
-      readJson(path.join(DATABASE, 'manifest.json'))?.edited ?? null,
+      readJson(path.join(databaseDir ?? DATABASE, 'manifest.json'))?.edited ??
+      null,
   };
+}
+
+function digestSourceDirectories(directories) {
+  const hash = crypto.createHash('sha256');
+  function visit(directory) {
+    for (const entry of fs
+      .readdirSync(directory, { withFileTypes: true })
+      .sort((a, b) => a.name.localeCompare(b.name))) {
+      if (
+        entry.name === 'database' ||
+        entry.name === 'verified-combat-mechanics-layer-hashes.json'
+      )
+        continue;
+      const file = path.join(directory, entry.name);
+      if (entry.isDirectory()) visit(file);
+      else if (/\.(?:js|mjs|json)$/.test(entry.name)) {
+        hash.update(path.relative(REPO_ROOT, file).replaceAll('\\', '/'));
+        hash.update('\0');
+        hash.update(fs.readFileSync(file));
+        hash.update('\0');
+      }
+    }
+  }
+  for (const directory of directories) visit(path.join(REPO_ROOT, directory));
+  return hash.digest('hex');
 }
 
 // ---------------------------------------------------------------------------

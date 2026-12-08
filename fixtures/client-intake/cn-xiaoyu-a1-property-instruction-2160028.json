@@ -1,0 +1,151 @@
+{
+  "ordinal": 9,
+  "sourceKey": "Assets/Program/Battle/Character/Config/Hero/101010/SubSkill/ast_17351305434450000.asset|4467507765258973871",
+  "behaviorType": "ConfigSpecialStateBehaviorData",
+  "startFrame": 0,
+  "endFrame": 999,
+  "eventFrames": [],
+  "trackOccurrence": 9,
+  "lineOrdinal": 0,
+  "behaviorOrdinal": 0,
+  "opcode": "native-behavior",
+  "fields": {
+    "eulerAngle": {
+      "x": 0.0,
+      "y": 0.0,
+      "z": 0.0
+    },
+    "position": {
+      "x": 0.0,
+      "y": 0.0,
+      "z": 0.0
+    },
+    "behaviorIndexStrVS": {
+      "vStringId": 606769,
+      "value": "b424b962-d11d-4e24-b3fa-835ee8d5f414"
+    },
+    "stringParamVS": {
+      "vStringId": 433362,
+      "value": ""
+    },
+    "bindBoneNameVS": {
+      "vStringId": 433362,
+      "value": ""
+    },
+    "elementList": [],
+    "lookatIKAngle": [],
+    "gravityCurve": {
+      "sourcePointer": 73735017,
+      "sourceType": "ConfigMyCurve",
+      "fields": {
+        "Length": {
+          "_serializedValue": "65536",
+          "fractionalBits": 16
+        },
+        "keys": [
+          {
+            "time": {
+              "_serializedValue": "0",
+              "fractionalBits": 16
+            },
+            "value": {
+              "_serializedValue": "65536",
+              "fractionalBits": 16
+            },
+            "inSlope": {
+              "_serializedValue": "0",
+              "fractionalBits": 16
+            },
+            "outSlope": {
+              "_serializedValue": "0",
+              "fractionalBits": 16
+            }
+          },
+          {
+            "time": {
+              "_serializedValue": "65536",
+              "fractionalBits": 16
+            },
+            "value": {
+              "_serializedValue": "65536",
+              "fractionalBits": 16
+            },
+            "inSlope": {
+              "_serializedValue": "0",
+              "fractionalBits": 16
+            },
+            "outSlope": {
+              "_serializedValue": "0",
+              "fractionalBits": 16
+            }
+          }
+        ],
+        "warpMode": {
+          "enumType": "MyCurve.WrapMode",
+          "rawValue": 2
+        }
+      },
+      "issues": []
+    },
+    "battlePropertyType": {
+      "enumType": "EBattlePropertyType",
+      "rawValue": 113
+    },
+    "modifyBindBoneType": {
+      "enumType": "SpecialStateBehaviorData.EModifyBindBoneType",
+      "rawValue": 0
+    },
+    "specialStateType": {
+      "enumType": "SpecialStateBehaviorData.ESpecialStateBehaviorType",
+      "rawValue": 1
+    },
+    "specialState": {
+      "enumType": "SpecialStateBehaviorData.SpecialState",
+      "rawValue": 0
+    },
+    "targetExecutionEnvironment": {
+      "enumType": "TrackTargetExecutionEnvironment",
+      "rawValue": 3
+    },
+    "timelineGroupIndex": 0,
+    "exitBlendTime": 1000,
+    "startFrame": 0,
+    "frameCount": 999,
+    "behaviorGroupId": 0,
+    "behaviorIndex": 1667352036,
+    "centerType": 0,
+    "monsterIdx": 0,
+    "worldMapId": 0,
+    "storyId": 0,
+    "guideId": 0,
+    "intParam1": 0,
+    "intParam": 29,
+    "independentSkillGroup": 0,
+    "floatParam": 0.0,
+    "useMonsterRotation": false,
+    "useOverrideLookIKAngle": false,
+    "boolParam1": false,
+    "boolParam": false,
+    "isMainControlBehavior": false,
+    "isFormationControlBehavior": false,
+    "independentUse": false,
+    "runOnRemote": true
+  },
+  "unresolvedFields": [
+    {
+      "field": "yBindBoneInfo",
+      "type": "ConfigBindBoneInfo",
+      "code": "getter-offset-unresolved"
+    },
+    {
+      "field": "zBindBoneInfo",
+      "type": "ConfigBindBoneInfo",
+      "code": "getter-offset-unresolved"
+    },
+    {
+      "field": "xBindBoneInfo",
+      "type": "ConfigBindBoneInfo",
+      "code": "getter-offset-unresolved"
+    }
+  ]
+}

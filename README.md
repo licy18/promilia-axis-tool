@@ -4,6 +4,22 @@
 
 当前生产入口是 Workbench。访问站点根路径、旧 `/editor` 路径或未知旧路径都会进入 `/#/workbench`；旧 `/preset` 路径会直接打开 Workbench 内的真实预设轴库。
 
+当前三测规划使用国服 PC 清单2451868，默认资源包2302423；小玉已接入部分动作、培养、装配和连续状态计算。默认验证已取消 HEAD/哈希准入与反复建权。新客户端流程见 [`CLIENT_INTAKE.md`](./CLIENT_INTAKE.md)。下方通用 Workbench／M1 能力包含二测历史范围，不能当作三测全角色已验收。
+
+## 小玉固定 Boss 网页验收版
+
+当前为0.1.0-rc.2，已接回原Workbench布局、动作库、时间轴、分隔条及键盘／右键交互。实际占轴自动读取同一核心的主技能停止时刻，不再使用500ms编辑占位；名称图标、真实拖入、多选移动、Escape取消和20ms时点已按桌面／窄屏实际操作验收。旧rc.1仅作历史对照。
+
+按2026-10-17用户指定，先验收Boss固定、不攻击、单目标默认命中的常规动作：普攻／增强普攻、重击、E、Q、入场及切出再入场。反击、闪避／位移及空中攻击暂缓；完整队友与奇波联动尚未计入，所有角色第二被动统一未接线。输入20ms对齐、含尾段观察短于40秒，普通伤害采用不暴击参考。
+
+```powershell
+npm run build:boss
+npm run test:e2e:boss
+npm run preview:boss
+```
+
+打开 `http://127.0.0.1:5186/#/workbench`，首屏提供可编辑样例，点击计算查看实际结果；可保存、撤销和导入导出JSON。本模式保留唯一Workbench与同一无头核心，使用独立存储，不覆盖普通编辑器草稿。机器轴、数据编辑器与历史帮助页不打入本轮限定包，普通构建继续保留。当前验收状态和发布物见 [`work/cn-boss-release/STATE.md`](./work/cn-boss-release/STATE.md)。
+
 ## 当前能力
 
 - 真实 AzPr 数据生成管线：角色、技能、敌人、属性、装备、奇波和灵子数据进入 `src/data/generated/`，Workbench 使用可追溯的 v3 生产投影。
@@ -26,7 +42,7 @@
 npm run test:trial-release
 ```
 
-命令只有在单元/组件测试、生产引用、生产数据、包体、applied source、生产构建和全部必需 Playwright 能力通过时才会成功。
+命令只有在单元/组件与客户端接入测试、数据库结构/引用、生产引用、生产数据、一次构建/包体审计和必需 Playwright 能力通过时才会成功。不再重建历史资格、签名或 Ledger。
 
 ## 精度边界
 
@@ -83,16 +99,17 @@ npm run runtime-capture:self-test
 
 ## 数据更新
 
-生成器默认从本机 AzPr 数据工作区读取来源文件：
-
-```text
-C:\PC2\Codex\AzPr
-```
-
-重新生成提交到仓库的访问层数据：
+新客户端直接从安装目录导出到独立快照：
 
 ```powershell
-npm run data:generate
+npm run client:probe -- --input "D:\CB3\AzurPromilia_Data" --out "work\cb3\probe"
+npm run data:generate -- --input "D:\CB3\AzurPromilia_Data" --out "work\cb3\client" --client-id "cb3-20260915"
+```
+
+二测 BWiki 兼容生成器仍从 `C:\PC2\Codex\AzPr` 读取来源，显式调用：
+
+```powershell
+npm run data:generate:legacy
 ```
 
 生成结果和来源审计位于 `src/data/generated/manifest.json` 与 `src/data/generated/validation-report.json`。不要手工维护生成文件中可由来源表重新产生的字段。

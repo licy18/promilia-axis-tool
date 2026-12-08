@@ -1,4 +1,5 @@
 import { ACTION_TYPES } from '../../domain/projectSchema';
+import { isCnRuntimeIdentity } from '../compiler/cnSourceSnapshot';
 import { isFrameWithinVerifiedInputWindow } from '../../domain/verifiedActionContextScheduling';
 import {
   compareActionSourceSequence,
@@ -117,6 +118,9 @@ export function createActionRuleDiagnostics({
   actionResolutionById = null,
 } = {}) {
   const actions = [...(scenario.actions ?? [])].sort(compareActions);
+  // CN action programs own their input transitions. Never resolve a matching
+  // numeric skill ID against an installed historical attack-chain package.
+  const legacyInputActions = isCnRuntimeIdentity(scenario) ? [] : actions;
   const baseNonCooldownDiagnostics = [
     ...createLaneOverlapDiagnostics(actions),
     ...createSwitchOccupancyDiagnostics(
@@ -136,12 +140,12 @@ export function createActionRuleDiagnostics({
       scenario
     ),
     ...createAttackInputChainDiagnostics(
-      actions,
+      legacyInputActions,
       scenario.time?.fps,
       isFormalActionLegalityScenario(scenario)
     ),
     ...createNormalAttackInputPhaseDiagnostics(
-      actions,
+      legacyInputActions,
       scenario.time?.fps,
       isFormalActionLegalityScenario(scenario)
     ),
@@ -354,6 +358,13 @@ function createControlledActorActionDiagnostics({
   blockingDiagnostics = [],
   externallyBlockedActionIds = [],
 }) {
+  if(isCnRuntimeIdentity(scenario)&&scenario.cnTeamSwitchState){
+    const inputIds=new Set(scenario.cnTeamInputIds??[]),timeline=scenario.cnTeamSwitchState.controlTimeline;
+    return actions.filter(action=>inputIds.has(action.id)&&!timeline.intervals.some(window=>window.actorId===action.actorId&&
+      window.startMs<=action.startMs&&action.startMs<window.endMs)).map(action=>createControlledActorUnavailableDiagnostic({action,
+        controlledActorId:timeline.intervals.find(window=>window.startMs<=action.startMs&&action.startMs<window.endMs)?.actorId??null,
+        reason:'cn-source-team-input-outside-foreground-window'}));
+  }
   const actorsById = new Map(
     (actors ?? []).map(actor => [
       String(actor.id ?? actor.actorId ?? ''),
@@ -3901,7 +3912,7 @@ function isBlockingActorAction(action) {
 function createActionRange(action) {
   const startMs = Math.max(0, Number(action.startMs) || 0);
   const durationMs =
-    action.contextualEffectiveEndMs == null
+    action.contextualEffectiveEndMs == null && action.cnInstantCounterSource !== true
       ? Math.max(1, Number(action.durationMs) || 1)
       : Math.max(0, Number(action.durationMs) || 0);
   return {

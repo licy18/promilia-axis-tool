@@ -519,7 +519,8 @@ function printFailure(stdout, report) {
 }
 
 if (path.resolve(process.argv[1] ?? '') === fileURLToPath(import.meta.url)) {
-  runSearchCoreAuthorityVerification()
+  import('./verify-project.mjs')
+    .then(({ runVerification }) => runVerification())
     .then(result => {
       process.exitCode = result.exitCode;
     })

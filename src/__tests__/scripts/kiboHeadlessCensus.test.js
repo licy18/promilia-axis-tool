@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import path from 'node:path';
+import {existsSync} from 'node:fs';
 import generatedPassiveCatalog from '../../../src/data/generated/kibo-passive-mechanics.json';
 import generatedCensus from '../../../reports/kibo-headless/kibo-mechanics-census.json';
 import generatedMaturityMatrix from '../../../reports/kibo-headless/kibo-maturity-matrix.json';
@@ -7,7 +9,37 @@ import {
   createKiboHeadlessCensus,
 } from '../../../scripts/generate-kibo-headless-census.mjs';
 
-describe('kibo headless census', () => {
+// Frozen CB2 assertions must not read the mutable current-client Assets alias.
+const historicalSources = {
+  assetsRoot: 'C:/PC2/Codex/AzPr/Assets_PRE_2160028_20260915',
+};
+function requireHistoricalUnityArchive(context, outputs) {
+  const root=outputs.mechanicsCatalog.source.extractorBattleRoot;
+  const archivedRoot='C:/Codex/AzPr Extractor/ExtractedAssets/Unity/default_package/ResourcesAssets/Config/Battle';
+  if(path.resolve(root).toLowerCase()===path.resolve(archivedRoot).toLowerCase()&&
+      !existsSync(path.join(root,'SkillList'))&&!existsSync(path.join(root,'Element'))){
+    // An absent optional archive must remain unresolved. Do not recreate the
+    // old certificate from current CN3 tables or count missing bodies as ready.
+    expect(outputs.census.pvePassiveSkills).toHaveLength(44);
+    expect(outputs.census.pvePassiveSkills.every(row=>row.runtimeStatus==='runtime-unresolved'&&row.mechanic===null&&
+      row.unresolvedReasons.length===2&&row.unresolvedReasons.includes('passive-control-root-missing')&&
+      row.unresolvedReasons.includes('passive-element-assets-missing'))).toBe(true);
+    context.skip(`Optional historical CB2 Unity source archive is not installed: ${root}`);
+  }
+}
+function withArchivedSourcePaths(value) {
+  if (typeof value === 'string') {
+    return value.replaceAll('C:/PC2/Codex/AzPr/Assets/', `${historicalSources.assetsRoot}/`)
+      .replaceAll('C:\\PC2\\Codex\\AzPr\\Assets\\', `${historicalSources.assetsRoot.replaceAll('/', '\\')}\\`);
+  }
+  if (Array.isArray(value)) return value.map(withArchivedSourcePaths);
+  if (value && typeof value === 'object') return Object.fromEntries(
+    Object.entries(value).map(([key, item]) => [key, withArchivedSourcePaths(item)])
+  );
+  return value;
+}
+
+describe('kibo headless census (historical 2160028)', () => {
   it('classifies trigger counters without passive identity special cases', () => {
     expect(classifyTriggerCounterLifetime(-1)).toMatchObject({
       configuredTriggerCounter: -1,
@@ -33,8 +65,9 @@ describe('kibo headless census', () => {
     });
   });
 
-  it('locks every Workbench kibo, public action, fixed skill and explicit gap', async () => {
-    const outputs = await createKiboHeadlessCensus();
+  it('locks every Workbench kibo, public action, fixed skill and explicit gap', async (context) => {
+    const outputs = await createKiboHeadlessCensus(historicalSources);
+    requireHistoricalUnityArchive(context, outputs);
 
     expect(outputs.census.denominators).toEqual({
       kiboCount: 122,
@@ -126,8 +159,8 @@ describe('kibo headless census', () => {
       outputs.maturityMatrix.rows.filter(row => row.remainingGaps.length === 0)
     ).toHaveLength(122);
 
-    expect(outputs.census).toEqual(generatedCensus);
-    expect(outputs.mechanicsCatalog).toEqual(generatedPassiveCatalog);
+    expect(outputs.census).toEqual(withArchivedSourcePaths(generatedCensus));
+    expect(outputs.mechanicsCatalog).toEqual(withArchivedSourcePaths(generatedPassiveCatalog));
     expect(outputs.maturityMatrix).toEqual(generatedMaturityMatrix);
   }, 30_000);
 
@@ -1127,8 +1160,9 @@ describe('kibo headless census', () => {
     });
   });
 
-  it('parses PetOwner water or light damage into a five-stack SPGETUP effect without reviving the orphan heal', async () => {
-    const liveOutputs = await createKiboHeadlessCensus();
+  it('parses PetOwner water or light damage into a five-stack SPGETUP effect without reviving the orphan heal', async (context) => {
+    const liveOutputs = await createKiboHeadlessCensus(historicalSources);
+    requireHistoricalUnityArchive(context, liveOutputs);
     const current = liveOutputs.census.pvePassiveSkills.find(
       row => row.skillId === 520019
     );
@@ -1254,8 +1288,9 @@ describe('kibo headless census', () => {
     ).toBe(false);
   });
 
-  it('parses BeforeSkill composite graphs without treating unreachable wrappers or cooldown gaps as defaults', async () => {
-    const liveOutputs = await createKiboHeadlessCensus();
+  it('parses BeforeSkill composite graphs without treating unreachable wrappers or cooldown gaps as defaults', async (context) => {
+    const liveOutputs = await createKiboHeadlessCensus(historicalSources);
+    requireHistoricalUnityArchive(context, liveOutputs);
     const recoil = liveOutputs.census.pvePassiveSkills.find(
       row => row.skillId === 520044
     );

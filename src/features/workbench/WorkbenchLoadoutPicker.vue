@@ -135,6 +135,7 @@
 </template>
 
 <script setup>
+import {getWorkbenchCharacterPortraitUrl} from '../../data/cnCharacterPortraits';
 import {
   computed,
   nextTick,
@@ -218,7 +219,7 @@ const rawOptions = computed(() => {
         id: characterId,
         name: character.name,
         initial: initialOf(character.name),
-        iconUrl: `/assets/characters/${characterId}.png`,
+        iconUrl: getWorkbenchCharacterPortraitUrl(characterId),
         summary: [character.position?.name, character.element?.name]
           .filter(Boolean)
           .join(' · '),

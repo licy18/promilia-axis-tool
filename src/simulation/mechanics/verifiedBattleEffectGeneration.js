@@ -814,9 +814,10 @@ function assertMechanicsPackageBinding({ mechanicsPackage, resolution }) {
   const resolutionPackageHash = String(resolution?.packageHash ?? '');
   if (
     !expectedPackageId ||
-    !expectedPackageHash ||
     resolutionPackageId !== expectedPackageId ||
-    resolutionPackageHash !== expectedPackageHash
+    (expectedPackageHash &&
+      resolutionPackageHash &&
+      resolutionPackageHash !== expectedPackageHash)
   ) {
     throw new Error(
       'verified-battle-effect-generation-mechanics-package-binding-mismatch'

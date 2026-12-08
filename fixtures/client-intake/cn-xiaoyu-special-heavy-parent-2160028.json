@@ -1,0 +1,523 @@
+{
+  "build": "2160028",
+  "bulletId": 101010015,
+  "source": {
+    "localId": "0",
+    "assetPathId": 462194,
+    "pointer": 36663748,
+    "typeId": 550388,
+    "declaredTypeId": 497142,
+    "type": "ConfigBulletConfig",
+    "assetPath": "Assets/ResourcesAssets/Config/Battle/BulletList/ast_bullet_101010015.asset"
+  },
+  "branches": [
+    {
+      "index": 0,
+      "conditionMode": 0,
+      "conditions": [
+        {
+          "eulerOffset": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "offset": {
+            "x": 0,
+            "y": 1.5,
+            "z": 50
+          },
+          "customVariables": [],
+          "rotationInfos": [],
+          "conditionType": {
+            "enumType": "EBulletConditionType",
+            "rawValue": 3
+          },
+          "targetDirType": {
+            "enumType": "BulletConditionObject.ETargetDirType",
+            "rawValue": 0
+          },
+          "campType": {
+            "enumType": "ETargetType",
+            "rawValue": 1
+          },
+          "moveValueType": {
+            "enumType": "BulletConditionObject.EValueConditionType",
+            "rawValue": 0
+          },
+          "heightDistanceType": {
+            "enumType": "BulletConditionObject.EValueConditionType",
+            "rawValue": 0
+          },
+          "targePosDistanceType": {
+            "enumType": "BulletConditionObject.EValueConditionType",
+            "rawValue": 0
+          },
+          "loopType": {
+            "enumType": "BulletConditionObject.LoopType",
+            "rawValue": 0
+          },
+          "loopCount": 0,
+          "totalTime": 0,
+          "loopInterval": 0,
+          "delayTime": 0,
+          "skillBoardType": 0,
+          "eCollisionLayer": 0,
+          "injectCount": 0,
+          "elementId": 0,
+          "collisionLayerCount": 0,
+          "lifeTime": 2000,
+          "targetPosDistance": 2,
+          "radius": 0,
+          "intervalTime": 0,
+          "heightDistance": 2,
+          "rayCastDistance": 0,
+          "moveDistance": 0,
+          "collisionEntityType": 0,
+          "collisionEntityTypeCount": 0,
+          "sumInjectCount": false,
+          "useHeightCheck": false,
+          "realTarget": false
+        }
+      ],
+      "actions": [
+        {
+          "ordinal": 0,
+          "actionType": 2,
+          "delay": 0,
+          "maxCount": 1,
+          "elements": [],
+          "remove": {
+            "delay": 2000,
+            "disableDeadEffect": false
+          }
+        }
+      ]
+    },
+    {
+      "index": 1,
+      "conditionMode": 0,
+      "conditions": [
+        {
+          "eulerOffset": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "offset": {
+            "x": 0,
+            "y": 1.5,
+            "z": 50
+          },
+          "customVariables": [],
+          "rotationInfos": [],
+          "conditionType": {
+            "enumType": "EBulletConditionType",
+            "rawValue": 12
+          },
+          "targetDirType": {
+            "enumType": "BulletConditionObject.ETargetDirType",
+            "rawValue": 0
+          },
+          "campType": {
+            "enumType": "ETargetType",
+            "rawValue": 1
+          },
+          "moveValueType": {
+            "enumType": "BulletConditionObject.EValueConditionType",
+            "rawValue": 0
+          },
+          "heightDistanceType": {
+            "enumType": "BulletConditionObject.EValueConditionType",
+            "rawValue": 0
+          },
+          "targePosDistanceType": {
+            "enumType": "BulletConditionObject.EValueConditionType",
+            "rawValue": 0
+          },
+          "loopType": {
+            "enumType": "BulletConditionObject.LoopType",
+            "rawValue": 0
+          },
+          "loopCount": 0,
+          "totalTime": 0,
+          "loopInterval": 0,
+          "delayTime": 0,
+          "skillBoardType": 0,
+          "eCollisionLayer": 0,
+          "injectCount": 0,
+          "elementId": 0,
+          "collisionLayerCount": 0,
+          "lifeTime": 0,
+          "targetPosDistance": 2,
+          "radius": 0,
+          "intervalTime": 0,
+          "heightDistance": 2,
+          "rayCastDistance": 0,
+          "moveDistance": 0,
+          "collisionEntityType": 5,
+          "collisionEntityTypeCount": 0,
+          "sumInjectCount": false,
+          "useHeightCheck": false,
+          "realTarget": false
+        }
+      ],
+      "actions": [
+        {
+          "ordinal": 0,
+          "actionType": 0,
+          "delay": 0,
+          "maxCount": -1,
+          "elements": [
+            {
+              "elementId": 101010130,
+              "status": "unique",
+              "sources": [
+                {
+                  "localId": "0",
+                  "assetPathId": 470468,
+                  "pointer": 62362559,
+                  "typeId": 585134,
+                  "declaredTypeId": 497142,
+                  "type": "ConfigTDamageElementParams",
+                  "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_101010130.asset"
+                }
+              ]
+            },
+            {
+              "elementId": 101010133,
+              "status": "unique",
+              "sources": [
+                {
+                  "localId": "0",
+                  "assetPathId": 470471,
+                  "pointer": 1835525,
+                  "typeId": 500261,
+                  "declaredTypeId": 497142,
+                  "type": "ConfigTDisplacementElementParams",
+                  "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_101010133.asset"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "index": 2,
+      "conditionMode": 0,
+      "conditions": [
+        {
+          "eulerOffset": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "offset": {
+            "x": 0,
+            "y": 1.5,
+            "z": 50
+          },
+          "customVariables": [],
+          "rotationInfos": [],
+          "conditionType": {
+            "enumType": "EBulletConditionType",
+            "rawValue": 3
+          },
+          "targetDirType": {
+            "enumType": "BulletConditionObject.ETargetDirType",
+            "rawValue": 0
+          },
+          "campType": {
+            "enumType": "ETargetType",
+            "rawValue": 1
+          },
+          "moveValueType": {
+            "enumType": "BulletConditionObject.EValueConditionType",
+            "rawValue": 0
+          },
+          "heightDistanceType": {
+            "enumType": "BulletConditionObject.EValueConditionType",
+            "rawValue": 0
+          },
+          "targePosDistanceType": {
+            "enumType": "BulletConditionObject.EValueConditionType",
+            "rawValue": 0
+          },
+          "loopType": {
+            "enumType": "BulletConditionObject.LoopType",
+            "rawValue": 0
+          },
+          "loopCount": 0,
+          "totalTime": 0,
+          "loopInterval": 0,
+          "delayTime": 0,
+          "skillBoardType": 0,
+          "eCollisionLayer": 0,
+          "injectCount": 0,
+          "elementId": 0,
+          "collisionLayerCount": 0,
+          "lifeTime": 900,
+          "targetPosDistance": 2,
+          "radius": 0,
+          "intervalTime": 0,
+          "heightDistance": 2,
+          "rayCastDistance": 0,
+          "moveDistance": 0,
+          "collisionEntityType": 0,
+          "collisionEntityTypeCount": 0,
+          "sumInjectCount": false,
+          "useHeightCheck": false,
+          "realTarget": false
+        }
+      ],
+      "actions": [
+        {
+          "ordinal": 0,
+          "actionType": 9,
+          "delay": 0,
+          "maxCount": 1,
+          "elements": [],
+          "colliderModification": {
+            "colliderDir": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "collisionSize": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "colliderOffset": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "keyBulletCollisionInfos": [],
+            "bulletCollisionState": {
+              "enumType": "EBulletCollisionState",
+              "rawValue": 0
+            },
+            "collisionType": {
+              "enumType": "EBulletCollisionType",
+              "rawValue": 0
+            },
+            "repeatCount": 0,
+            "innerRadius": 0,
+            "repeatTime": 1000,
+            "repeatObstacleTime": 0,
+            "height": 0,
+            "radius": 0,
+            "angle": 0,
+            "freezeColliderRotZ": false,
+            "modifyColliderInfo": false,
+            "freezeColliderRotX": false,
+            "freezeColliderRotY": false,
+            "collider": false
+          }
+        },
+        {
+          "ordinal": 1,
+          "actionType": 3,
+          "delay": 0,
+          "maxCount": 1,
+          "elements": [],
+          "summon": {
+            "bulletShootDataConfigs": [
+              {
+                "sourcePointer": 36669245,
+                "sourceType": "ConfigBulletShootDataConfig",
+                "fields": {
+                  "shootOffset": {
+                    "x": 0,
+                    "y": 0,
+                    "z": 0
+                  },
+                  "shootDir": {
+                    "x": 0,
+                    "y": 0,
+                    "z": 0
+                  },
+                  "boneOffsetPosition": {
+                    "x": 0,
+                    "y": 0,
+                    "z": 0
+                  },
+                  "boneNameVS": {
+                    "vStringId": 550387,
+                    "value": "root"
+                  },
+                  "bullets": [
+                    {
+                      "sourcePointer": 36669362,
+                      "sourceType": "ConfigBulletBornConfig",
+                      "fields": {
+                        "shootSlotId": 0,
+                        "delayTime": 0,
+                        "bulletId": 101010017
+                      },
+                      "issues": []
+                    }
+                  ],
+                  "ringShootDataConfig": {
+                    "sourcePointer": 36669374,
+                    "sourceType": "ConfigRingShootDataConfig",
+                    "fields": {
+                      "shotMode": {
+                        "enumType": "RingShootDataConfig.ShotMode",
+                        "rawValue": 0
+                      },
+                      "shotTimeInterval": 0,
+                      "pointLifeTime": 0,
+                      "shotOnceBulletCount": 0,
+                      "shotTotalTime": 0,
+                      "shotRoundCount": 0,
+                      "bulletId": 0,
+                      "angleOfCenter": 0,
+                      "outerRadius": 0,
+                      "innerRadius": 0,
+                      "startAngle": 0,
+                      "endAngle": 0,
+                      "pointMinDistance": 0
+                    },
+                    "issues": []
+                  },
+                  "lookAtType": {
+                    "enumType": "EBulletShootLookAtType",
+                    "rawValue": 0
+                  },
+                  "positionType": {
+                    "enumType": "EPositionType",
+                    "rawValue": 0
+                  },
+                  "shotLayoutType": {
+                    "enumType": "EShotLayoutType",
+                    "rawValue": 1
+                  },
+                  "bulletCount": 1,
+                  "linkBulletId": 0,
+                  "bulletCircleAngle": 20,
+                  "angle": 0,
+                  "radius": 0,
+                  "horDistance": 0.10000000149011612,
+                  "bindBone": false,
+                  "buildLink": false,
+                  "ignoreScale": false,
+                  "isLocalRotation": false,
+                  "followBindRot": false,
+                  "horizontalY": false,
+                  "followBinePos": true,
+                  "worldCenter": false,
+                  "isBakeBones": false
+                },
+                "issues": [
+                  {
+                    "field": "boneOffsetRotation",
+                    "type": "Quaternion",
+                    "code": "getter-offset-unresolved"
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ],
+  "collision": {
+    "repeatTime": 200,
+    "repeatCount": 0,
+    "geometry": {
+      "collision": true,
+      "collisionType": {
+        "enumType": "EBulletCollisionType",
+        "rawValue": 1
+      },
+      "bulletCollisionState": {
+        "enumType": "EBulletCollisionState",
+        "rawValue": 0
+      },
+      "radius": 4,
+      "colliderOffset": {
+        "x": 0,
+        "y": 0,
+        "z": 0
+      },
+      "keyBulletCollisionInfos": []
+    }
+  },
+  "initialMovement": {
+    "bulletMoveType": {
+      "enumType": "EBulletMoveType",
+      "rawValue": 0
+    },
+    "bulletTargetType": {
+      "enumType": "EBulletTargetType",
+      "rawValue": 0
+    },
+    "speedType": {
+      "enumType": "EBulletSpeedType",
+      "rawValue": 1
+    },
+    "speed": 0,
+    "speedCurve": {
+      "sourcePointer": 36669518,
+      "sourceType": "ConfigAnimationCurve",
+      "fields": {
+        "Length": 1,
+        "keys": [
+          {
+            "time": 0,
+            "value": 3,
+            "inTangent": 0,
+            "outTangent": 0,
+            "tangentMode": 0,
+            "weightedMode": 0,
+            "inWeight": 0,
+            "outWeight": 0
+          },
+          {
+            "time": 1,
+            "value": 0,
+            "inTangent": 0,
+            "outTangent": 0,
+            "tangentMode": 0,
+            "weightedMode": 0,
+            "inWeight": 0,
+            "outWeight": 0
+          }
+        ],
+        "postWrapMode": {
+          "enumType": "WrapMode",
+          "rawValue": 8
+        },
+        "preWrapMode": {
+          "enumType": "WrapMode",
+          "rawValue": 8
+        }
+      },
+      "issues": []
+    },
+    "baseShooter": false,
+    "bulletAdGroundParameter": {
+      "sourcePointer": 36669598,
+      "sourceType": "ConfigBulletAdGroundParameter",
+      "fields": {
+        "adhereGroundType": {
+          "enumType": "BulletAdGroundParameter.EAdhereGroundType",
+          "rawValue": 0
+        },
+        "groundHeight": 0,
+        "groundHeightUpRange": 0.10000000149011612,
+        "groundHeightDownRange": 0.10000000149011612,
+        "allowGroundHeightDifference": 2,
+        "adhereToTheGroundVecSpeed": 0.30000001192092896
+      },
+      "issues": []
+    },
+    "startRotateSpeed": 0,
+    "rotateAcceleratedSpeed": 90,
+    "captureDistance": 2,
+    "horizontal": false
+  }
+}

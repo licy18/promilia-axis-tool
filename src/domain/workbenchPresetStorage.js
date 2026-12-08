@@ -4,6 +4,7 @@ import {
   parseWorkbenchProjectFile,
 } from './workbenchDraftStorage';
 import { getWorkbenchGameDataCompatibilityReport } from './workbenchGameDataCatalog';
+import { CN_PLANNING_MODE, resolveCnPlanningSource } from './cnPlanningDraft';
 
 export const WORKBENCH_PRESET_LIBRARY_SCHEMA_VERSION = 1;
 export const WORKBENCH_PRESET_LIBRARY_TYPE = 'workbench-preset-library';
@@ -245,7 +246,9 @@ function normalizeWorkbenchPreset(preset, index) {
   );
   const parsedDraft = parseWorkbenchProjectFile(projectPayload);
   const gameDataCompatibility = parsedDraft
-    ? getWorkbenchGameDataCompatibilityReport(parsedDraft)
+    ? parsedDraft.cnPlanning?.mode === CN_PLANNING_MODE
+      ? { importAllowed: resolveCnPlanningSource(parsedDraft.cnPlanning).status === 'ready' }
+      : getWorkbenchGameDataCompatibilityReport(parsedDraft)
     : null;
   const createdAt =
     normalizeIsoDate(preset.createdAt) ??

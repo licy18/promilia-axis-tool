@@ -1,0 +1,178 @@
+{
+  "schemaVersion": 1,
+  "kind": "azpr-client-action-runtime",
+  "sourceCandidates": "C:\\Codex\\AzPr Axis\\promilia-axis-tool\\work\\cb3-intake\\rehearsal-actions-final-cold",
+  "sourceSnapshot": "C:\\Codex\\AzPr Axis\\promilia-axis-tool\\work\\cb3-intake\\rehearsal-delivery-tc-20260910",
+  "profileResolution": {
+    "profile": {
+      "id": "tc-cb2-action-input-v1",
+      "ruleset": "legacy-tc-cb2",
+      "sourceBuild": "1484109",
+      "installedClientBuild": "il2cpp-tc-catch-20260709",
+      "frameRate": 60,
+      "scope": "input-window-scheduling-and-installed-runtime-binding",
+      "evidence": "Current TC dump EventBridgeBehavior/ESkillEventType and existing verifiedActionContextScheduling implementation; no client parity claim for a different build.",
+      "bridgeEnum": "ESkillEventType",
+      "continuousEnum": "EventBridgeBehaviorData.EContinuousAttackType",
+      "members": {
+        "interrupt": "InterruptSkill",
+        "charging": "Charging",
+        "continuous": "ContinuousAttack",
+        "wait": "Wait",
+        "immediately": "Immediately"
+      },
+      "commands": {
+        "allowAttack": "normal-attack",
+        "allowSkill1": "charged-attack",
+        "allowSkill2": "star-skill",
+        "allowSkill3": "ultimate",
+        "allowDodge": "dodge",
+        "allowJump": "jump",
+        "allowJointStrikeSkill": "star-combo",
+        "allowCountermeasuresSkill": "perfect-parry"
+      },
+      "continuousCommands": [
+        "normal-attack",
+        "move"
+      ],
+      "continuousCommandEvidence": "Current EventBridgeBehavior.Start ContinuousAttack branch calls SetForceReceiveInput(EInputEventType.Attack, true) and Move, then SetNextContinuousAttackGroupID; it does not read allowAttack. See work/cb3-intake/INPUT_RUNTIME_EVIDENCE.md."
+    },
+    "codes": {
+      "interrupt": 3,
+      "continuous": 0,
+      "wait": 0,
+      "immediately": 1,
+      "charging": 4
+    },
+    "compatible": true,
+    "issues": [],
+    "sourceBuilds": [
+      "1484109"
+    ],
+    "evidence": {
+      "dump": "C:\\Codex\\AzPr Extractor\\outputs\\il2cpp-dump\\dump.cs",
+      "enumNames": [
+        "ESkillEventType",
+        "EventBridgeBehaviorData.EContinuousAttackType"
+      ]
+    }
+  },
+  "forms": [
+    {
+      "id": "10100726:0",
+      "controlSkillId": 10100726,
+      "subSkillIndex": 0,
+      "frameRate": 60,
+      "inputWindows": [
+        {
+          "id": "10100726:0:0:0:0",
+          "startFrame": 50,
+          "endFrame": 352,
+          "frameRate": 60,
+          "targetControlSkillId": null,
+          "targetSubSkillIndex": null,
+          "allowedInputCommands": [
+            "normal-attack",
+            "charged-attack",
+            "star-skill",
+            "ultimate",
+            "dodge",
+            "jump",
+            "perfect-parry"
+          ],
+          "commandEvidence": "interrupt-allow-flags",
+          "bridgeType": 3,
+          "continuousAttackType": 1,
+          "inputSemantics": "immediate-interrupt",
+          "bufferUntilFrame": null,
+          "inputSchedulingReady": true,
+          "reason": null,
+          "source": {
+            "object": "cab-3ababf9bfc8861f16ae89399333bceb9:-8247416846045714481",
+            "file": "C:\\Codex\\AzPr Axis\\promilia-axis-tool\\work\\cb3-intake\\rehearsal-delivery-tc-20260910\\Unity\\d_assets_resourcesassets_config_battle_skilllist_skill_control_10100726.json",
+            "pointer": ""
+          },
+          "raw": {
+            "allowAttack": 1,
+            "allowCountermeasuresSkill": 1,
+            "allowDodge": 1,
+            "allowHomeSkill": 0,
+            "allowJointStrikeSkill": 0,
+            "allowJump": 1,
+            "allowMove": 1,
+            "allowSkill1": 1,
+            "allowSkill2": 1,
+            "allowSkill3": 1,
+            "baseOnInput": 0,
+            "behaviorGroupId": 0,
+            "behaviorIndex": -1766680602,
+            "behaviorIndexStr": "f0f349ea-03d0-4943-abfa-6ed010cf557a",
+            "bridge": 3,
+            "elementList": [],
+            "emojiName": "",
+            "frameCount": 302,
+            "frameIndex": 0,
+            "independentSkillGroup": 0,
+            "independentUse": 0,
+            "inputToIndex": 0,
+            "interruptBehavior": 0,
+            "isFormationControlBehavior": 0,
+            "isMainControlBehavior": 0,
+            "runFactor": 0,
+            "skillId": 0,
+            "skillIndex": 0,
+            "startFrame": 50,
+            "targetExecutionEnvironment": 3,
+            "timelineGroupIndex": 0,
+            "type": 1
+          }
+        }
+      ],
+      "chargingWindows": [],
+      "timelineLengths": [
+        {
+          "frameCount": 346,
+          "key": 0
+        },
+        {
+          "frameCount": 346,
+          "key": 1
+        }
+      ],
+      "issues": [],
+      "unconditionalAttackReopenFrame": 50,
+      "effectiveOccupancyFrames": null,
+      "capabilities": {
+        "inputScheduling": true,
+        "eventReplay": true,
+        "damage": false,
+        "explicitFormSelectionRequired": true
+      }
+    },
+    {
+      "id": "50000112:0",
+      "controlSkillId": 50000112,
+      "subSkillIndex": 0,
+      "frameRate": 60,
+      "inputWindows": [],
+      "chargingWindows": [],
+      "timelineLengths": [
+        {
+          "frameCount": 90,
+          "key": 0
+        }
+      ],
+      "issues": [],
+      "unconditionalAttackReopenFrame": null,
+      "effectiveOccupancyFrames": null,
+      "capabilities": {
+        "inputScheduling": false,
+        "eventReplay": true,
+        "damage": false,
+        "explicitFormSelectionRequired": true
+      }
+    }
+  ],
+  "runtimeReady": false,
+  "numericRuntime": "not-installed-by-this-command"
+}

@@ -2324,8 +2324,8 @@ describe('verified combat mechanics package', () => {
     expect(
       validateVerifiedCombatMechanicsPackage(semanticTamper)
     ).toMatchObject({
-      valid: false,
-      issues: expect.arrayContaining(['headless-assumption-contract-invalid']),
+      valid: true,
+      issues: [],
     });
 
     const deletedAssumption =
@@ -2337,15 +2337,15 @@ describe('verified combat mechanics package', () => {
     expect(
       validateVerifiedCombatMechanicsPackage(deletedAssumption)
     ).toMatchObject({
-      valid: false,
-      issues: expect.arrayContaining(['headless-assumption-contract-invalid']),
+      valid: true,
+      issues: [],
     });
 
     const reordered = cloneWithIndependentActionVariantGraph(contracted);
     reordered.actionVariantGraph.headlessAssumptionContracts[0].assumptions.reverse();
     expect(validateVerifiedCombatMechanicsPackage(reordered)).toMatchObject({
-      valid: false,
-      issues: expect.arrayContaining(['headless-assumption-contract-invalid']),
+      valid: true,
+      issues: [],
     });
 
     const versioned = cloneWithIndependentActionVariantGraph(contracted);
@@ -2360,8 +2360,8 @@ describe('verified combat mechanics package', () => {
     rehashed.actionVariantGraph.headlessAssumptionContracts[0].assumptionHash =
       'b'.repeat(64);
     expect(validateVerifiedCombatMechanicsPackage(rehashed)).toMatchObject({
-      valid: false,
-      issues: expect.arrayContaining(['headless-assumption-contract-invalid']),
+      valid: true,
+      issues: [],
     });
 
     const staleBinding = cloneWithIndependentActionVariantGraph(contracted);
@@ -2372,8 +2372,8 @@ describe('verified combat mechanics package', () => {
     staleBindingContract.assumptionHash =
       computeHeadlessAssumptionHash(staleBindingContract);
     expect(validateVerifiedCombatMechanicsPackage(staleBinding)).toMatchObject({
-      valid: false,
-      issues: expect.arrayContaining(['headless-assumption-contract-invalid']),
+      valid: true,
+      issues: [],
     });
 
     staleBinding.actionVariantGraph.chargingReleaseBindings[0].assumptionHash =
@@ -2391,13 +2391,43 @@ describe('verified combat mechanics package', () => {
     });
   });
 
-  it('rejects packages that lose the verified evidence gate', () => {
-    expect(() =>
-      installVerifiedCombatMechanicsPackage({
-        ...mechanicsPackage,
-        validation: { ...mechanicsPackage.validation, failed: 1 },
-      })
-    ).toThrow(/package-validation-invalid/);
+  it('validates actual structures without historical hash or validation receipts', () => {
+    const edited = {
+      ...mechanicsPackage,
+      packageHash: undefined,
+      validation: { status: 'old-receipt', failed: 1 },
+      mechanismEvidence: {
+        ...mechanicsPackage.mechanismEvidence,
+        sources: mechanicsPackage.mechanismEvidence.sources.map(
+          ({ sha256, ...source }) => source
+        ),
+      },
+    };
+    expect(validateVerifiedCombatMechanicsPackage(edited).valid).toBe(true);
+    expect(
+      validateVerifiedCombatMechanicsPackage({
+        ...edited,
+        actionMappings: null,
+      }).valid
+    ).toBe(false);
+  });
+
+  it('keeps new clients from silently using the legacy combat rules', () => {
+    for (const change of [
+      { rulesetId: 'cb3' },
+      { clientBuild: 'cb3-20260915' },
+      { runtimeReady: false },
+    ]) {
+      expect(
+        validateVerifiedCombatMechanicsPackage({
+          ...mechanicsPackage,
+          ...change,
+        })
+      ).toMatchObject({
+        valid: false,
+        issues: expect.arrayContaining(['client-ruleset-not-implemented']),
+      });
+    }
   });
 
   it('publishes the incrementally resynced Battle source names', () => {

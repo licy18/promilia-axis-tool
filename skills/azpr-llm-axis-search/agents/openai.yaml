@@ -1,0 +1,4 @@
+interface:
+  display_name: "AzPr LLM Axis Search"
+  short_description: "Pure LLM axis authoring with Machine Axis core verification for AzPr"
+  default_prompt: "Author complete team/build and action axes directly as an LLM, then verify legality and compute cycle DPS / kill time with the Machine Axis core (validate/simulate/cycle/kill/batch); iterate by hand-writing improved axes."

@@ -465,7 +465,7 @@ describe('M12-C outer search integration', () => {
     ).toThrow(/initial front/i);
 
     const staleTemplate = createTemplate();
-    staleTemplate.dataIdentity.verifiedMechanicsPackageHash = '0'.repeat(64);
+    staleTemplate.dataIdentity.verifiedMechanicsPackageId = 'another-client-ruleset';
     const service = createM12cOuterSearchService({
       machineAxisService: createMachineAxisService(),
       outerBuildService,
@@ -476,7 +476,7 @@ describe('M12-C outer search integration', () => {
         options: { objective: 'cycle-dps-no-toughness' },
       })
     ).rejects.toMatchObject({
-      issues: ['m12c-outer-search-mechanics-package-mismatch'],
+      issues: ['m12c-outer-search-mechanics-package-id-mismatch'],
     });
 
     const outOfTeamObjectId = [

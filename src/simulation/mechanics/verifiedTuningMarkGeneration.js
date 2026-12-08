@@ -2,6 +2,7 @@ import {
   getInstalledVerifiedCombatMechanicsPackage,
   resolveVerifiedCombatActionMechanics,
 } from '../../data/verifiedCombatMechanicsPackage';
+export { resolveCnCommonMarkHolding, resolveCnCommonMarkConsumption } from '../../domain/cnCommonMarks';
 import {
   ACTION_TYPES,
   EFFECT_OPERATIONS,

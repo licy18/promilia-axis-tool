@@ -62,6 +62,7 @@ async function loadSharedModules(projectRoot) {
 
 export async function createM12B3BindingMatrix({
   projectRoot = projectRootDefault,
+  sharedModules = null,
 } = {}) {
   const [
     summary,
@@ -105,7 +106,7 @@ export async function createM12B3BindingMatrix({
     stageGateModule,
     canonicalModule,
     normalAttackAuthorityModule,
-  } = await loadSharedModules(projectRoot);
+  } = sharedModules ?? await loadSharedModules(projectRoot);
 
   try {
     packageModule.installVerifiedCombatMechanicsPackage(mechanicsPackage);

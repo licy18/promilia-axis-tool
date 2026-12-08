@@ -1,0 +1,99 @@
+{
+  "sourceSnapshotId": "cn-pc-2451868-planning",
+  "scope": "实际零弦E/Q两套与切回输入；Boss固定2米不攻击、默认命中、P1开/P2未接",
+  "observationMs": 60000,
+  "grade": 0,
+  "team": [
+    101008,
+    107002
+  ],
+  "actions": [
+    {
+      "id": "prelude-E",
+      "type": "skill",
+      "skillId": 10100812,
+      "actorCharacterId": 101008,
+      "targetCharacterId": 101003,
+      "startMs": 0
+    },
+    {
+      "id": "prelude-Q",
+      "type": "skill",
+      "skillId": 10100813,
+      "actorCharacterId": 101008,
+      "targetCharacterId": 101003,
+      "startMs": 6080
+    },
+    {
+      "id": "A1",
+      "type": "skill",
+      "skillId": 10100801,
+      "actorCharacterId": 101008,
+      "targetCharacterId": 101003,
+      "startMs": 11880
+    },
+    {
+      "id": "C2-A1",
+      "type": "skill",
+      "skillId": 10100801,
+      "actorCharacterId": 101008,
+      "targetCharacterId": 101003,
+      "startMs": 23300
+    },
+    {
+      "id": "C2-A2",
+      "type": "skill",
+      "skillId": 10100801,
+      "actorCharacterId": 101008,
+      "targetCharacterId": 101003,
+      "startMs": 23660
+    },
+    {
+      "id": "C2-A3",
+      "type": "skill",
+      "skillId": 10100801,
+      "actorCharacterId": 101008,
+      "targetCharacterId": 101003,
+      "startMs": 24420
+    },
+    {
+      "id": "C2-A4",
+      "type": "skill",
+      "skillId": 10100801,
+      "actorCharacterId": 101008,
+      "targetCharacterId": 101003,
+      "startMs": 25220
+    },
+    {
+      "id": "C1-out",
+      "type": "switch",
+      "skillId": 10900101,
+      "actorCharacterId": 101008,
+      "targetCharacterId": 107002,
+      "startMs": 12900
+    },
+    {
+      "id": "C1-partner-E",
+      "type": "skill",
+      "skillId": 10700212,
+      "actorCharacterId": 107002,
+      "targetCharacterId": 101003,
+      "startMs": 12920
+    },
+    {
+      "id": "C1-return",
+      "type": "switch",
+      "skillId": 10900101,
+      "actorCharacterId": 107002,
+      "targetCharacterId": 101008,
+      "startMs": 18620
+    }
+  ],
+  "missing": {
+    "elementId": 101008023,
+    "childElementId": 101008022,
+    "injectedAtMs": 26620,
+    "count": 4,
+    "intervalMs": 100
+  }
+}

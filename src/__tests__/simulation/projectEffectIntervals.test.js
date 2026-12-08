@@ -1,7 +1,33 @@
 import { describe, expect, it } from 'vitest';
 import { projectEffectRuntimeIntervals } from '../../simulation/projection/projectEffectIntervals';
+import { projectCnTimelineReview } from '../../simulation/projection/projectCnTimelineReview';
 
 describe('effect interval projection', () => {
+  it('draws actual stack changes through consumption and expiration in CN review', () => {
+    const events = [
+      ['EFFECT_APPLIED', 100, 0, 1],
+      ['EFFECT_REFRESHED', 200, 1, 2],
+      ['EFFECT_REFRESHED', 200, 2, 3],
+      ['EFFECT_REFRESHED', 320, 3, 2],
+      ['EFFECT_EXPIRED', 640, 2, 0],
+    ].map(([type, timeMs, stackBefore, stackAfter], runtimeSequenceIndex) => {
+      const state = stacks => stacks > 0 ? createState({ stacks, maxStacks: 3, expiresAtMs: 640 }) : null;
+      return createEvent({ eventId: 'focus-' + runtimeSequenceIndex, type, timeMs, stackBefore, stackAfter,
+        before: state(stackBefore), after: state(stackAfter), runtimeSequenceIndex,
+        instanceKey: 'actor|actor-001|focus', effectId: 'focus', targetKind: 'actor', targetId: 'actor-001' });
+    });
+    const review = projectCnTimelineReview({
+      compilation: { scenario: { time: { durationMs: 1000 }, enemy: { id: 'boss' }, actors: [], actions: [] } },
+      simulation: { effectTimeline: { events }, threeValueRuntimeProjection: { runtimeStateSnapshots: {
+        baseline: { enemy: {}, selfEnergyByActor: [] }, snapshots: [], runtimeDeltas: [],
+      } } },
+    }, {});
+    expect(review.effectIntervals.map(row => [row.startMs, row.endMs, row.finalStacks])).toEqual([
+      [100, 200, 1], [200, 320, 3], [320, 640, 2],
+    ]);
+    expect(review.details[review.effectIntervals[1].reviewId].lifecycle).toHaveLength(5);
+  });
+
   it('splits one inherited effect instance into target intervals at the exact switch frame', () => {
     const oldState = createState({
       stacks: 1,

@@ -4,11 +4,15 @@ import { parseWorkbenchRuntimeSampleCaptureFile } from './workbenchRuntimeSample
 import { validateWorkbenchAnalysisReport } from './workbenchAnalysisReport';
 import { parseWorkbenchAnalysisReportPng } from './workbenchAnalysisReportPng';
 import { isPngSource } from '../utils/pngMetadata';
+import {parseCnHeadlessReport,parseCnHeadlessInput} from './cnHeadlessReport';
 
 export const WORKBENCH_PROJECT_FILE_RESULT_KINDS = Object.freeze({
   PROJECT: 'project',
   MACHINE_AXIS: 'machine-axis',
   ANALYSIS_REPORT: 'analysis-report',
+  CN_REPORT: 'cn-report',
+  CN_INPUT: 'cn-input',
+  CN_RECOVERED_BATTLE: 'cn-recovered-battle',
   RUNTIME_CAPTURE: 'runtime-capture',
   INVALID: 'invalid',
 });
@@ -61,7 +65,19 @@ export async function receiveWorkbenchProjectFile(
   }
 
   const rawFile = await file.text();
-  const machineAxis = parseMachineAxisContractFile(rawFile);
+  const payload = readProjectJson(rawFile);
+  if (payload?.format === 'promilia-battle-recovery') {
+    const { parseCnWorkbenchBattleReport } = await import('./cnRecoveredAbyssRounds');
+    const catalog = payload.battle?.mode === 'recording'
+      ? (await import('../data/cnCurrentPlanningCatalog')).CN_CURRENT_PLANNING_CATALOG : null;
+    return { kind: WORKBENCH_PROJECT_FILE_RESULT_KINDS.CN_RECOVERED_BATTLE, sourceKind: 'json', fileName,
+      log: parseCnWorkbenchBattleReport(payload, catalog) };
+  }
+  const cnInput=parseCnHeadlessInput(payload);
+  if(cnInput) return {kind:WORKBENCH_PROJECT_FILE_RESULT_KINDS.CN_INPUT,sourceKind:'json',fileName,input:cnInput,statusText:'正在计算三测输入'};
+  const cnReport=parseCnHeadlessReport(payload);
+  if(cnReport) return {kind:WORKBENCH_PROJECT_FILE_RESULT_KINDS.CN_REPORT,sourceKind:'json',fileName,report:cnReport,statusText:'已打开三测战斗报告'};
+  const machineAxis = payload?.contractName === 'AzPrMachineAxis' ? payload : null;
   if (machineAxis) {
     return {
       kind: WORKBENCH_PROJECT_FILE_RESULT_KINDS.MACHINE_AXIS,
@@ -118,12 +134,22 @@ export async function processWorkbenchProjectFile(
     onProject = () => {},
     onMachineAxis = () => {},
     onAnalysisReport = () => {},
+    onCnReport = () => {},
+    onCnInput = () => {},
+    onCnRecoveredBattle = () => {},
     onRuntimeCapture = () => {},
     onStatus = () => {},
+    isCurrent = () => true,
   } = {}
 ) {
   try {
     const result = await receiveWorkbenchProjectFile(file, { source });
+    if(!isCurrent()) return false;
+    if(result.kind===WORKBENCH_PROJECT_FILE_RESULT_KINDS.CN_INPUT) return (await onCnInput(result.input,result.fileName))!==false;
+    if(result.kind===WORKBENCH_PROJECT_FILE_RESULT_KINDS.CN_REPORT) return (await onCnReport(result.report,result.statusText))!==false;
+    if (result.kind === WORKBENCH_PROJECT_FILE_RESULT_KINDS.CN_RECOVERED_BATTLE) {
+      return (await onCnRecoveredBattle(result.log, isCurrent)) !== false;
+    }
     if (result.kind === WORKBENCH_PROJECT_FILE_RESULT_KINDS.PROJECT) {
       const accepted = await onProject(result.draft, result.statusText);
       return accepted !== false;
@@ -149,15 +175,14 @@ export async function processWorkbenchProjectFile(
     }
     onStatus(result.statusText);
   } catch {
-    onStatus('导入失败');
+    if(isCurrent()) onStatus('导入失败');
   }
   return false;
 }
 
-function parseMachineAxisContractFile(rawFile) {
+function readProjectJson(rawFile) {
   try {
-    const parsed = JSON.parse(rawFile);
-    return parsed?.contractName === 'AzPrMachineAxis' ? parsed : null;
+    return JSON.parse(rawFile.replace(/^\uFEFF/, ''));
   } catch {
     return null;
   }

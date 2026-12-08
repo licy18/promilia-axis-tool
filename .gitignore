@@ -26,6 +26,12 @@ work/machine-axis-cli-dist/
 /work/m12-c/gates/latest-release-verify.json
 /work/m12-c/gates/scenario-*.json
 
+# 新客户端接入的可重建资源与逐次验证日志；简要状态保留在 STATE.md。
+/work/cb3-intake/probe-*/
+/work/cb3-intake/rehearsal-*/
+/work/verification/
+/work/cb3-intake/vitest-*.json
+
 # Editor directories and files
 .vscode/*
 !.vscode/extensions.json
@@ -102,3 +108,38 @@ dist
 # Temporary folders
 tmp/
 temp/
+
+# Current client extraction artifacts; retain concise handoff documents.
+/work/cb3-cn-0306/**
+!/work/cb3-cn-0306/STATE.md
+!/work/cb3-cn-0306/REBUILD.md
+!/work/cb3-cn-0306/*.py
+!/work/cb3-cn-0306/*.mjs
+
+# New source snapshot: keep rebuild scripts and concise handoff, not bulk payloads.
+/work/cb3-cn-2302423/**
+!/work/cb3-cn-2302423/STATE.md
+!/work/cb3-cn-2302423/*.py
+!/work/cb3-cn-2302423/*.mjs
+!/work/cb3-cn-2302423/*.md
+
+# Keep current-client payloads and generated indexes local; retain tooling.
+/work/cb3-cn-2451868/**
+!/work/cb3-cn-2451868/STATE.md
+!/work/cb3-cn-2451868/*.py
+!/work/cb3-cn-2451868/*.mjs
+!/work/cb3-cn-2451868/*.md
+
+# CN open beta 3217420 build outputs, release packages, and local extraction/audit payloads.
+/dist-cn-*/
+/releases/
+/.readonly-ruby-probe.mjs
+/work/cn-open-beta-3217420/**
+!/work/cn-open-beta-3217420/STATE.md
+!/work/cn-open-beta-3217420/*.py
+!/work/cn-open-beta-3217420/*.mjs
+!/work/cn-open-beta-3217420/*.md
+!/work/cn-open-beta-3217420/abyss-replay/
+!/work/cn-open-beta-3217420/abyss-replay/*.mjs
+!/work/cn-open-beta-3217420/abyss-replay/*.py
+!/work/cn-open-beta-3217420/abyss-replay/*.md

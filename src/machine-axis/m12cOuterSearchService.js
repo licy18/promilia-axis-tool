@@ -1224,13 +1224,7 @@ function assertTemplateBoundary(contract, mechanicsPackage) {
   ) {
     issues.push('m12c-outer-search-mechanics-package-id-mismatch');
   }
-  if (
-    contract?.dataIdentity?.verifiedMechanicsPackageHash != null &&
-    contract.dataIdentity.verifiedMechanicsPackageHash !==
-      mechanicsPackage.packageHash
-  ) {
-    issues.push('m12c-outer-search-mechanics-package-mismatch');
-  }
+  // 摘要漂移不要求重签模板；下面的编译路径会绑定当前安装数据。
   if (issues.length > 0) {
     throw new M12cOuterSearchError(
       'M12-C outer search template is invalid',

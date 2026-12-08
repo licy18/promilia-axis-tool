@@ -1,0 +1,39 @@
+{
+  "skillId": 10101005,
+  "source": {
+    "localId": "0",
+    "assetPathId": 491060,
+    "pointer": 54868266,
+    "typeId": 560043,
+    "declaredTypeId": 497142,
+    "type": "ConfigSkillControlConfig",
+    "assetPath": "Assets/ResourcesAssets/Config/Battle/SkillList/skill_control_10101005.asset"
+  },
+  "fps": 60,
+  "players": [
+    {
+      "sourcePointer": 54869012,
+      "sourceType": "ConfigSkillPlayerData",
+      "frameCountDict": [
+        {
+          "sourcePointer": 54869040,
+          "sourceType": "ConfigFrameCountData",
+          "key": 0,
+          "frameCount": 240
+        }
+      ]
+    },
+    {
+      "sourcePointer": 54869580,
+      "sourceType": "ConfigSkillPlayerData",
+      "frameCountDict": [
+        {
+          "sourcePointer": 54869608,
+          "sourceType": "ConfigFrameCountData",
+          "key": 0,
+          "frameCount": 190
+        }
+      ]
+    }
+  ]
+}

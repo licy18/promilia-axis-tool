@@ -1,4 +1,5 @@
 import { createSkillDamageModel } from './skillDamageSegments';
+import {normalizeCnNormalInputMode} from './actionInputSemantics';
 import { createSkillLogicModel } from './skillLogicModel';
 import { normalizeInitialRuntimeState } from './initialRuntimeState';
 import {
@@ -215,21 +216,24 @@ export function createEnemyFromData(enemy, options = {}) {
     throw new Error('createEnemyFromData requires an enemy');
   }
 
-  return applyResolvedEnemyProfileToInstance({
-    id: options.enemyInstanceId ?? `enemy-${enemy.id}`,
-    enemyId: enemy.id,
-    name: enemy.name,
-    icon: enemy.icon ?? null,
-    level: options.level ?? 80,
-    elementIds: enemy.elementIds ?? [],
-    propertyId: enemy.property?.id ?? null,
-    baseAttributes: enemy.property?.baseAttributes ?? [],
-    hpMultiplier: options.hpMultiplier ?? 1,
-    defenseMultiplier: options.defenseMultiplier ?? 1,
-    toughnessMultiplier: options.toughnessMultiplier ?? 1,
-    initialToughnessRatio: options.initialToughnessRatio ?? 1,
-    elementDefenseOverrides: options.elementDefenseOverrides ?? {},
-  }, options.profile);
+  return applyResolvedEnemyProfileToInstance(
+    {
+      id: options.enemyInstanceId ?? `enemy-${enemy.id}`,
+      enemyId: enemy.id,
+      name: enemy.name,
+      icon: enemy.icon ?? null,
+      level: options.level ?? 80,
+      elementIds: enemy.elementIds ?? [],
+      propertyId: enemy.property?.id ?? null,
+      baseAttributes: enemy.property?.baseAttributes ?? [],
+      hpMultiplier: options.hpMultiplier ?? 1,
+      defenseMultiplier: options.defenseMultiplier ?? 1,
+      toughnessMultiplier: options.toughnessMultiplier ?? 1,
+      initialToughnessRatio: options.initialToughnessRatio ?? 1,
+      elementDefenseOverrides: options.elementDefenseOverrides ?? {},
+    },
+    options.profile
+  );
 }
 
 export function applyResolvedEnemyProfileToInstance(enemy, profile) {
@@ -283,11 +287,13 @@ export function createLoadout({
   soulessenceCultivation = null,
   equipmentLevels = {},
   equipmentCultivation = {},
+  nativeEquipment = null,
   kiboConfig = {},
 } = {}) {
   return {
     actorId,
     characterId,
+    ...(nativeEquipment == null ? {} : {nativeEquipment:structuredClone(nativeEquipment)}),
     kiboId,
     equipment: {
       weapon: equipment.weapon ?? null,
@@ -350,6 +356,8 @@ export function createSkillAction({
   timingSourceIdentity = null,
   needsTimingData = null,
   controlSubSkillIndex = null,
+  chargeDurationMs = null,
+  normalInputMode = null,
   variantInputSelection = null,
   actionScheduling = null,
   sourceEvidenceStatus = null,
@@ -365,6 +373,7 @@ export function createSkillAction({
   if (!skill) {
     throw new Error('createSkillAction requires a skill');
   }
+  const normalizedNormalInputMode=normalizeCnNormalInputMode(normalInputMode,generationBatch);
   const damageModel = createSkillDamageModel(skill, level);
   const selectedActionVariant =
     damageModel.variants?.find(
@@ -429,6 +438,8 @@ export function createSkillAction({
       Number(actionVariantIndex ?? damageSegmentIndex) || 0
     ),
     controlSubSkillIndex: nonNegativeIntegerOrNull(controlSubSkillIndex),
+    ...(chargeDurationMs==null?{}:{chargeDurationMs:normalizeActionChargeDurationMs(chargeDurationMs)}),
+    ...(normalizedNormalInputMode==null?{}:{normalInputMode:normalizedNormalInputMode}),
     variantInputSelection: normalizeActionVariantInputSelection(
       variantInputSelection
     ),
@@ -579,6 +590,7 @@ export function createEnemyEventAction({
   id,
   targetId = null,
   startMs = 0,
+  durationMs = 600,
   eventType = 'phase',
   note = '敌人阶段标记',
   insertion = null,
@@ -590,7 +602,7 @@ export function createEnemyEventAction({
     targetId,
     name: '敌人事件',
     startMs,
-    durationMs: 600,
+    durationMs,
     eventType,
     note,
     insertion,
@@ -1918,6 +1930,13 @@ function isPositiveNumber(value) {
 function positiveIntegerOrNull(value) {
   const number = Number(value);
   return Number.isInteger(number) && number > 0 ? number : null;
+}
+
+export function normalizeActionChargeDurationMs(value){
+  if(value==null||value==='')return null;
+  const number=Number(value);
+  if(!Number.isSafeInteger(number)||number<0)throw new Error('蓄力持续时长需为非负整数毫秒');
+  return number;
 }
 
 function nonNegativeIntegerOrNull(value) {

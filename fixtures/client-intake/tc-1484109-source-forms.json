@@ -1,0 +1,946 @@
+{
+  "sourceBuild": "1484109",
+  "source": "client:actions source declarations, not existing runtime mappings",
+  "forms": [
+    {
+      "id": "50000102:0",
+      "controlSkillId": 50000102,
+      "subSkillIndex": 0,
+      "frameRate": 60,
+      "timelineLengths": [
+        {
+          "frameCount": 85,
+          "key": 0
+        },
+        {
+          "frameCount": 85,
+          "key": 1
+        }
+      ],
+      "issues": [],
+      "playerSettings": {
+        "TrackGroupHideData": {
+          "HideConditionMask": 1,
+          "TrackGroupHideMask": 2
+        },
+        "frameCountDict": [
+          {
+            "frameCount": 85,
+            "key": 0
+          },
+          {
+            "frameCount": 85,
+            "key": 1
+          }
+        ],
+        "skillId": 50000102
+      },
+      "events": [],
+      "source": {
+        "object": "cab-2b1518c9f1156acb3aa5b61c2328708d:6660105417009556084",
+        "file": "C:\\Codex\\AzPr Axis\\promilia-axis-tool\\work\\cb3-intake\\rehearsal-delivery-tc-20260910\\Unity\\d_assets_resourcesassets_config_battle_skilllist_skill_control_50000102.json",
+        "pointer": ""
+      }
+    },
+    {
+      "id": "10100711:0",
+      "controlSkillId": 10100711,
+      "subSkillIndex": 0,
+      "frameRate": 60,
+      "timelineLengths": [
+        {
+          "frameCount": 318,
+          "key": 0
+        }
+      ],
+      "issues": [],
+      "playerSettings": {
+        "TrackGroupHideData": {
+          "HideConditionMask": 0,
+          "TrackGroupHideMask": 0
+        },
+        "frameCountDict": [
+          {
+            "frameCount": 318,
+            "key": 0
+          }
+        ],
+        "skillId": 10100711
+      },
+      "events": [
+        {
+          "id": "10100711:0:7:0:0",
+          "source": {
+            "object": "cab-5d871238b0451046d9518ae33d934c66:2580113358364885798",
+            "file": "C:\\Codex\\AzPr Axis\\promilia-axis-tool\\work\\cb3-intake\\rehearsal-delivery-tc-20260910\\Unity\\d_assets_resourcesassets_config_battle_skilllist_skill_control_10100711.json",
+            "pointer": ""
+          },
+          "trackSource": {
+            "object": "cab-5d871238b0451046d9518ae33d934c66:3553093476674781990",
+            "file": "C:\\Codex\\AzPr Axis\\promilia-axis-tool\\work\\cb3-intake\\rehearsal-delivery-tc-20260910\\Unity\\d_assets_resourcesassets_config_battle_skilllist_skill_control_10100711.json",
+            "pointer": "/behaviorlineControl/0"
+          },
+          "scriptType": {
+            "class": "EventBridgeBehaviorData",
+            "namespace": "Lens.Gameplay.Modules.BigWorld",
+            "assembly": "Assembly-CSharp",
+            "source": "cab-7a7c00c97eb77a7a0369e358f381b617:-2061467371774231447"
+          },
+          "kind": "input-window",
+          "frame": 38,
+          "endFrame": 223,
+          "eventFrames": [],
+          "behaviorFrame": 38,
+          "behaviorFrameCount": 185,
+          "sourceOrder": [
+            7,
+            0,
+            0
+          ],
+          "activation": {
+            "track": {
+              "multiplayerDisabled": 0,
+              "mute": 0,
+              "subSkillUniqueId": "17199179079990001",
+              "targetExecutionEnvironment": 3,
+              "trackGroupIndex": 0,
+              "trackIndex": 17
+            },
+            "window": {
+              "behaviorSaveType": 0,
+              "endFrame": 223,
+              "eventFrame": [],
+              "independentSkillGroup": 0,
+              "independentUse": 0,
+              "isFormationControlBehavior": 0,
+              "isMainControlBehavior": 0,
+              "lineIndex": "c54a9f18-c07f-4717-9754-fc545988301b",
+              "startFrame": 38,
+              "trackGroupIndex": 0,
+              "trackIndex": 17
+            }
+          },
+          "payload": {
+            "allowAttack": 0,
+            "allowCountermeasuresSkill": 1,
+            "allowDodge": 1,
+            "allowHomeSkill": 0,
+            "allowJointStrikeSkill": 0,
+            "allowJump": 0,
+            "allowMove": 0,
+            "allowSkill1": 1,
+            "allowSkill2": 1,
+            "allowSkill3": 1,
+            "baseOnInput": 0,
+            "behaviorGroupId": 0,
+            "behaviorIndex": -2002922977,
+            "behaviorIndexStr": "19b0e9b8-6bcf-47bd-93a6-b385c06c8e10",
+            "bridge": 3,
+            "elementList": [],
+            "emojiName": "",
+            "frameCount": 185,
+            "frameIndex": 0,
+            "independentSkillGroup": 0,
+            "independentUse": 0,
+            "inputToIndex": 0,
+            "interruptBehavior": 0,
+            "isFormationControlBehavior": 0,
+            "isMainControlBehavior": 0,
+            "runFactor": 0,
+            "skillId": 0,
+            "skillIndex": 0,
+            "startFrame": 38,
+            "targetExecutionEnvironment": 3,
+            "timelineGroupIndex": 0,
+            "type": 0
+          },
+          "runtimeReady": false,
+          "timingStatus": "source-declared-frame"
+        },
+        {
+          "id": "10100711:0:5:0:0",
+          "source": {
+            "object": "cab-5d871238b0451046d9518ae33d934c66:-1661252985519324378",
+            "file": "C:\\Codex\\AzPr Axis\\promilia-axis-tool\\work\\cb3-intake\\rehearsal-delivery-tc-20260910\\Unity\\d_assets_resourcesassets_config_battle_skilllist_skill_control_10100711.json",
+            "pointer": ""
+          },
+          "trackSource": {
+            "object": "cab-5d871238b0451046d9518ae33d934c66:-3372371570871549146",
+            "file": "C:\\Codex\\AzPr Axis\\promilia-axis-tool\\work\\cb3-intake\\rehearsal-delivery-tc-20260910\\Unity\\d_assets_resourcesassets_config_battle_skilllist_skill_control_10100711.json",
+            "pointer": "/behaviorlineControl/0"
+          },
+          "scriptType": {
+            "class": "EventBridgeBehaviorData",
+            "namespace": "Lens.Gameplay.Modules.BigWorld",
+            "assembly": "Assembly-CSharp",
+            "source": "cab-7a7c00c97eb77a7a0369e358f381b617:-2061467371774231447"
+          },
+          "kind": "input-window",
+          "frame": 53,
+          "endFrame": 300,
+          "eventFrames": [],
+          "behaviorFrame": 53,
+          "behaviorFrameCount": 247,
+          "sourceOrder": [
+            5,
+            0,
+            0
+          ],
+          "activation": {
+            "track": {
+              "multiplayerDisabled": 0,
+              "mute": 0,
+              "subSkillUniqueId": "17199179079990001",
+              "targetExecutionEnvironment": 3,
+              "trackGroupIndex": 0,
+              "trackIndex": 8
+            },
+            "window": {
+              "behaviorSaveType": 0,
+              "endFrame": 300,
+              "eventFrame": [],
+              "independentSkillGroup": 0,
+              "independentUse": 0,
+              "isFormationControlBehavior": 0,
+              "isMainControlBehavior": 0,
+              "lineIndex": "c54a9f18-c07f-4717-9754-fc545988301b",
+              "startFrame": 53,
+              "trackGroupIndex": 0,
+              "trackIndex": 8
+            }
+          },
+          "payload": {
+            "allowAttack": 1,
+            "allowCountermeasuresSkill": 1,
+            "allowDodge": 1,
+            "allowHomeSkill": 0,
+            "allowJointStrikeSkill": 0,
+            "allowJump": 1,
+            "allowMove": 1,
+            "allowSkill1": 1,
+            "allowSkill2": 1,
+            "allowSkill3": 1,
+            "baseOnInput": 0,
+            "behaviorGroupId": 0,
+            "behaviorIndex": 1350258252,
+            "behaviorIndexStr": "c1b12d53-e6d7-437a-bed1-8dfca9480537",
+            "bridge": 3,
+            "elementList": [],
+            "emojiName": "",
+            "frameCount": 247,
+            "frameIndex": 0,
+            "independentSkillGroup": 0,
+            "independentUse": 0,
+            "inputToIndex": 0,
+            "interruptBehavior": 0,
+            "isFormationControlBehavior": 0,
+            "isMainControlBehavior": 0,
+            "runFactor": 0,
+            "skillId": 0,
+            "skillIndex": 0,
+            "startFrame": 53,
+            "targetExecutionEnvironment": 3,
+            "timelineGroupIndex": 0,
+            "type": 0
+          },
+          "runtimeReady": false,
+          "timingStatus": "source-declared-frame"
+        }
+      ],
+      "source": {
+        "object": "cab-5d871238b0451046d9518ae33d934c66:799313899235481847",
+        "file": "C:\\Codex\\AzPr Axis\\promilia-axis-tool\\work\\cb3-intake\\rehearsal-delivery-tc-20260910\\Unity\\d_assets_resourcesassets_config_battle_skilllist_skill_control_10100711.json",
+        "pointer": ""
+      }
+    },
+    {
+      "id": "10100301:0",
+      "controlSkillId": 10100301,
+      "subSkillIndex": 0,
+      "frameRate": 60,
+      "timelineLengths": [
+        {
+          "frameCount": 159,
+          "key": 0
+        }
+      ],
+      "issues": [],
+      "playerSettings": {
+        "TrackGroupHideData": {
+          "HideConditionMask": 0,
+          "TrackGroupHideMask": 0
+        },
+        "frameCountDict": [
+          {
+            "frameCount": 159,
+            "key": 0
+          }
+        ],
+        "skillId": 0
+      },
+      "events": [
+        {
+          "id": "10100301:0:6:0:0",
+          "source": {
+            "object": "cab-3ef4e61df0c66161e8b52654d5870942:4386047408647082979",
+            "file": "C:\\Codex\\AzPr Axis\\promilia-axis-tool\\work\\cb3-intake\\rehearsal-delivery-tc-20260910\\Unity\\d_assets_resourcesassets_config_battle_skilllist_skill_control_10100301.json",
+            "pointer": ""
+          },
+          "trackSource": {
+            "object": "cab-3ef4e61df0c66161e8b52654d5870942:-1126751650670210077",
+            "file": "C:\\Codex\\AzPr Axis\\promilia-axis-tool\\work\\cb3-intake\\rehearsal-delivery-tc-20260910\\Unity\\d_assets_resourcesassets_config_battle_skilllist_skill_control_10100301.json",
+            "pointer": "/behaviorlineControl/0"
+          },
+          "scriptType": {
+            "class": "EventBridgeBehaviorData",
+            "namespace": "Lens.Gameplay.Modules.BigWorld",
+            "assembly": "Assembly-CSharp",
+            "source": "cab-7a7c00c97eb77a7a0369e358f381b617:-2061467371774231447"
+          },
+          "kind": "input-window",
+          "frame": 0,
+          "endFrame": 50,
+          "eventFrames": [],
+          "behaviorFrame": 0,
+          "behaviorFrameCount": 50,
+          "sourceOrder": [
+            6,
+            0,
+            0
+          ],
+          "activation": {
+            "track": {
+              "multiplayerDisabled": 0,
+              "mute": 0,
+              "subSkillUniqueId": "17199120214690000",
+              "targetExecutionEnvironment": 3,
+              "trackGroupIndex": 0,
+              "trackIndex": 9
+            },
+            "window": {
+              "behaviorSaveType": 0,
+              "endFrame": 50,
+              "eventFrame": [],
+              "independentSkillGroup": 0,
+              "independentUse": 0,
+              "isFormationControlBehavior": 0,
+              "isMainControlBehavior": 0,
+              "lineIndex": "c352326b-e5f2-4e4d-a84d-bc6064756748",
+              "startFrame": 0,
+              "trackGroupIndex": 0,
+              "trackIndex": 9
+            }
+          },
+          "payload": {
+            "allowAttack": 0,
+            "allowCountermeasuresSkill": 1,
+            "allowDodge": 1,
+            "allowHomeSkill": 0,
+            "allowJointStrikeSkill": 0,
+            "allowJump": 1,
+            "allowMove": 0,
+            "allowSkill1": 1,
+            "allowSkill2": 1,
+            "allowSkill3": 1,
+            "baseOnInput": 0,
+            "behaviorGroupId": 0,
+            "behaviorIndex": 763722034,
+            "behaviorIndexStr": "3c25c22e-4870-4c36-8341-37b71c2f2816",
+            "bridge": 3,
+            "elementList": [],
+            "emojiName": "",
+            "frameCount": 50,
+            "frameIndex": 0,
+            "independentSkillGroup": 0,
+            "independentUse": 0,
+            "inputToIndex": 0,
+            "interruptBehavior": 0,
+            "isFormationControlBehavior": 0,
+            "isMainControlBehavior": 0,
+            "runFactor": 0,
+            "skillId": 0,
+            "skillIndex": 0,
+            "startFrame": 0,
+            "targetExecutionEnvironment": 3,
+            "timelineGroupIndex": 0,
+            "type": 0
+          },
+          "runtimeReady": false,
+          "timingStatus": "source-declared-frame"
+        },
+        {
+          "id": "10100301:0:7:0:0",
+          "source": {
+            "object": "cab-3ef4e61df0c66161e8b52654d5870942:-5538885314074078237",
+            "file": "C:\\Codex\\AzPr Axis\\promilia-axis-tool\\work\\cb3-intake\\rehearsal-delivery-tc-20260910\\Unity\\d_assets_resourcesassets_config_battle_skilllist_skill_control_10100301.json",
+            "pointer": ""
+          },
+          "trackSource": {
+            "object": "cab-3ef4e61df0c66161e8b52654d5870942:-4295862534287682589",
+            "file": "C:\\Codex\\AzPr Axis\\promilia-axis-tool\\work\\cb3-intake\\rehearsal-delivery-tc-20260910\\Unity\\d_assets_resourcesassets_config_battle_skilllist_skill_control_10100301.json",
+            "pointer": "/behaviorlineControl/0"
+          },
+          "scriptType": {
+            "class": "EventBridgeBehaviorData",
+            "namespace": "Lens.Gameplay.Modules.BigWorld",
+            "assembly": "Assembly-CSharp",
+            "source": "cab-7a7c00c97eb77a7a0369e358f381b617:-2061467371774231447"
+          },
+          "kind": "input-window",
+          "frame": 18,
+          "endFrame": 50,
+          "eventFrames": [],
+          "behaviorFrame": 18,
+          "behaviorFrameCount": 32,
+          "sourceOrder": [
+            7,
+            0,
+            0
+          ],
+          "activation": {
+            "track": {
+              "multiplayerDisabled": 0,
+              "mute": 0,
+              "subSkillUniqueId": "17199120214690000",
+              "targetExecutionEnvironment": 3,
+              "trackGroupIndex": 0,
+              "trackIndex": 33
+            },
+            "window": {
+              "behaviorSaveType": 0,
+              "endFrame": 50,
+              "eventFrame": [],
+              "independentSkillGroup": 0,
+              "independentUse": 0,
+              "isFormationControlBehavior": 0,
+              "isMainControlBehavior": 0,
+              "lineIndex": "c352326b-e5f2-4e4d-a84d-bc6064756748",
+              "startFrame": 18,
+              "trackGroupIndex": 0,
+              "trackIndex": 33
+            }
+          },
+          "payload": {
+            "allowAttack": 1,
+            "allowCountermeasuresSkill": 1,
+            "allowDodge": 1,
+            "allowHomeSkill": 0,
+            "allowJointStrikeSkill": 0,
+            "allowJump": 1,
+            "allowMove": 1,
+            "allowSkill1": 1,
+            "allowSkill2": 1,
+            "allowSkill3": 1,
+            "baseOnInput": 0,
+            "behaviorGroupId": 0,
+            "behaviorIndex": -270461023,
+            "behaviorIndexStr": "14978c17-bc0d-49d0-a8a9-969e68950cae",
+            "bridge": 0,
+            "elementList": [],
+            "emojiName": "",
+            "frameCount": 32,
+            "frameIndex": 0,
+            "independentSkillGroup": 0,
+            "independentUse": 0,
+            "inputToIndex": 0,
+            "interruptBehavior": 0,
+            "isFormationControlBehavior": 0,
+            "isMainControlBehavior": 0,
+            "runFactor": 0,
+            "skillId": 10100302,
+            "skillIndex": 0,
+            "startFrame": 18,
+            "targetExecutionEnvironment": 3,
+            "timelineGroupIndex": 0,
+            "type": 1
+          },
+          "runtimeReady": false,
+          "timingStatus": "source-declared-frame"
+        },
+        {
+          "id": "10100301:0:8:0:0",
+          "source": {
+            "object": "cab-3ef4e61df0c66161e8b52654d5870942:3831082747140543459",
+            "file": "C:\\Codex\\AzPr Axis\\promilia-axis-tool\\work\\cb3-intake\\rehearsal-delivery-tc-20260910\\Unity\\d_assets_resourcesassets_config_battle_skilllist_skill_control_10100301.json",
+            "pointer": ""
+          },
+          "trackSource": {
+            "object": "cab-3ef4e61df0c66161e8b52654d5870942:6786095191977858019",
+            "file": "C:\\Codex\\AzPr Axis\\promilia-axis-tool\\work\\cb3-intake\\rehearsal-delivery-tc-20260910\\Unity\\d_assets_resourcesassets_config_battle_skilllist_skill_control_10100301.json",
+            "pointer": "/behaviorlineControl/0"
+          },
+          "scriptType": {
+            "class": "EventBridgeBehaviorData",
+            "namespace": "Lens.Gameplay.Modules.BigWorld",
+            "assembly": "Assembly-CSharp",
+            "source": "cab-7a7c00c97eb77a7a0369e358f381b617:-2061467371774231447"
+          },
+          "kind": "input-window",
+          "frame": 50,
+          "endFrame": 159,
+          "eventFrames": [],
+          "behaviorFrame": 50,
+          "behaviorFrameCount": 109,
+          "sourceOrder": [
+            8,
+            0,
+            0
+          ],
+          "activation": {
+            "track": {
+              "multiplayerDisabled": 0,
+              "mute": 0,
+              "subSkillUniqueId": "17199120214690000",
+              "targetExecutionEnvironment": 3,
+              "trackGroupIndex": 0,
+              "trackIndex": 7
+            },
+            "window": {
+              "behaviorSaveType": 0,
+              "endFrame": 159,
+              "eventFrame": [],
+              "independentSkillGroup": 0,
+              "independentUse": 0,
+              "isFormationControlBehavior": 0,
+              "isMainControlBehavior": 0,
+              "lineIndex": "c352326b-e5f2-4e4d-a84d-bc6064756748",
+              "startFrame": 50,
+              "trackGroupIndex": 0,
+              "trackIndex": 7
+            }
+          },
+          "payload": {
+            "allowAttack": 1,
+            "allowCountermeasuresSkill": 1,
+            "allowDodge": 1,
+            "allowHomeSkill": 0,
+            "allowJointStrikeSkill": 0,
+            "allowJump": 1,
+            "allowMove": 1,
+            "allowSkill1": 1,
+            "allowSkill2": 1,
+            "allowSkill3": 1,
+            "baseOnInput": 0,
+            "behaviorGroupId": 0,
+            "behaviorIndex": -1893635460,
+            "behaviorIndexStr": "71717cc7-f2ee-41db-94f1-ded0fad3bb60",
+            "bridge": 3,
+            "elementList": [],
+            "emojiName": "",
+            "frameCount": 109,
+            "frameIndex": 0,
+            "independentSkillGroup": 0,
+            "independentUse": 0,
+            "inputToIndex": 0,
+            "interruptBehavior": 0,
+            "isFormationControlBehavior": 0,
+            "isMainControlBehavior": 0,
+            "runFactor": 0,
+            "skillId": 0,
+            "skillIndex": 0,
+            "startFrame": 50,
+            "targetExecutionEnvironment": 3,
+            "timelineGroupIndex": 0,
+            "type": 0
+          },
+          "runtimeReady": false,
+          "timingStatus": "source-declared-frame"
+        }
+      ],
+      "source": {
+        "object": "cab-3ef4e61df0c66161e8b52654d5870942:-276954067279815344",
+        "file": "C:\\Codex\\AzPr Axis\\promilia-axis-tool\\work\\cb3-intake\\rehearsal-delivery-tc-20260910\\Unity\\d_assets_resourcesassets_config_battle_skilllist_skill_control_10100301.json",
+        "pointer": ""
+      }
+    },
+    {
+      "id": "10100302:0",
+      "controlSkillId": 10100302,
+      "subSkillIndex": 0,
+      "frameRate": 60,
+      "timelineLengths": [
+        {
+          "frameCount": 162,
+          "key": 0
+        }
+      ],
+      "issues": [],
+      "playerSettings": {
+        "TrackGroupHideData": {
+          "HideConditionMask": 0,
+          "TrackGroupHideMask": 0
+        },
+        "frameCountDict": [
+          {
+            "frameCount": 162,
+            "key": 0
+          }
+        ],
+        "skillId": 10100302
+      },
+      "events": [
+        {
+          "id": "10100302:0:10:0:0",
+          "source": {
+            "object": "cab-3a1d00d6c26a9c1780eb0d2ffe5bbf89:2710245109651673603",
+            "file": "C:\\Codex\\AzPr Axis\\promilia-axis-tool\\work\\cb3-intake\\rehearsal-delivery-tc-20260910\\Unity\\d_assets_resourcesassets_config_battle_skilllist_skill_control_10100302.json",
+            "pointer": ""
+          },
+          "trackSource": {
+            "object": "cab-3a1d00d6c26a9c1780eb0d2ffe5bbf89:-2250149692702256637",
+            "file": "C:\\Codex\\AzPr Axis\\promilia-axis-tool\\work\\cb3-intake\\rehearsal-delivery-tc-20260910\\Unity\\d_assets_resourcesassets_config_battle_skilllist_skill_control_10100302.json",
+            "pointer": "/behaviorlineControl/0"
+          },
+          "scriptType": {
+            "class": "EventBridgeBehaviorData",
+            "namespace": "Lens.Gameplay.Modules.BigWorld",
+            "assembly": "Assembly-CSharp",
+            "source": "cab-7a7c00c97eb77a7a0369e358f381b617:-2061467371774231447"
+          },
+          "kind": "input-window",
+          "frame": 0,
+          "endFrame": 55,
+          "eventFrames": [],
+          "behaviorFrame": 0,
+          "behaviorFrameCount": 55,
+          "sourceOrder": [
+            10,
+            0,
+            0
+          ],
+          "activation": {
+            "track": {
+              "multiplayerDisabled": 0,
+              "mute": 0,
+              "subSkillUniqueId": "17199120226340001",
+              "targetExecutionEnvironment": 3,
+              "trackGroupIndex": 0,
+              "trackIndex": 3
+            },
+            "window": {
+              "behaviorSaveType": 0,
+              "endFrame": 55,
+              "eventFrame": [],
+              "independentSkillGroup": 0,
+              "independentUse": 0,
+              "isFormationControlBehavior": 0,
+              "isMainControlBehavior": 0,
+              "lineIndex": "a05ee197-d939-4f0b-b95e-6cd41f1810d5",
+              "startFrame": 0,
+              "trackGroupIndex": 0,
+              "trackIndex": 3
+            }
+          },
+          "payload": {
+            "allowAttack": 0,
+            "allowCountermeasuresSkill": 1,
+            "allowDodge": 1,
+            "allowHomeSkill": 0,
+            "allowJointStrikeSkill": 0,
+            "allowJump": 1,
+            "allowMove": 0,
+            "allowSkill1": 0,
+            "allowSkill2": 1,
+            "allowSkill3": 1,
+            "baseOnInput": 0,
+            "behaviorGroupId": 0,
+            "behaviorIndex": -1760574514,
+            "behaviorIndexStr": "36fa262b-49b9-4cdb-8859-6cf3d04f887b",
+            "bridge": 3,
+            "elementList": [],
+            "emojiName": "",
+            "frameCount": 55,
+            "frameIndex": 0,
+            "independentSkillGroup": 0,
+            "independentUse": 0,
+            "inputToIndex": 0,
+            "interruptBehavior": 0,
+            "isFormationControlBehavior": 0,
+            "isMainControlBehavior": 0,
+            "runFactor": 0,
+            "skillId": 0,
+            "skillIndex": 0,
+            "startFrame": 0,
+            "targetExecutionEnvironment": 3,
+            "timelineGroupIndex": 0,
+            "type": 0
+          },
+          "runtimeReady": false,
+          "timingStatus": "source-declared-frame"
+        },
+        {
+          "id": "10100302:0:11:0:0",
+          "source": {
+            "object": "cab-3a1d00d6c26a9c1780eb0d2ffe5bbf89:5305701981963162115",
+            "file": "C:\\Codex\\AzPr Axis\\promilia-axis-tool\\work\\cb3-intake\\rehearsal-delivery-tc-20260910\\Unity\\d_assets_resourcesassets_config_battle_skilllist_skill_control_10100302.json",
+            "pointer": ""
+          },
+          "trackSource": {
+            "object": "cab-3a1d00d6c26a9c1780eb0d2ffe5bbf89:7765764241533702659",
+            "file": "C:\\Codex\\AzPr Axis\\promilia-axis-tool\\work\\cb3-intake\\rehearsal-delivery-tc-20260910\\Unity\\d_assets_resourcesassets_config_battle_skilllist_skill_control_10100302.json",
+            "pointer": "/behaviorlineControl/0"
+          },
+          "scriptType": {
+            "class": "EventBridgeBehaviorData",
+            "namespace": "Lens.Gameplay.Modules.BigWorld",
+            "assembly": "Assembly-CSharp",
+            "source": "cab-7a7c00c97eb77a7a0369e358f381b617:-2061467371774231447"
+          },
+          "kind": "input-window",
+          "frame": 38,
+          "endFrame": 55,
+          "eventFrames": [],
+          "behaviorFrame": 38,
+          "behaviorFrameCount": 17,
+          "sourceOrder": [
+            11,
+            0,
+            0
+          ],
+          "activation": {
+            "track": {
+              "multiplayerDisabled": 0,
+              "mute": 0,
+              "subSkillUniqueId": "17199120226340001",
+              "targetExecutionEnvironment": 3,
+              "trackGroupIndex": 0,
+              "trackIndex": 2
+            },
+            "window": {
+              "behaviorSaveType": 0,
+              "endFrame": 55,
+              "eventFrame": [],
+              "independentSkillGroup": 0,
+              "independentUse": 0,
+              "isFormationControlBehavior": 0,
+              "isMainControlBehavior": 0,
+              "lineIndex": "361fe41f-9bda-4d2b-8ed3-386164fa5b71",
+              "startFrame": 38,
+              "trackGroupIndex": 0,
+              "trackIndex": 2
+            }
+          },
+          "payload": {
+            "allowAttack": 0,
+            "allowCountermeasuresSkill": 1,
+            "allowDodge": 0,
+            "allowHomeSkill": 0,
+            "allowJointStrikeSkill": 0,
+            "allowJump": 0,
+            "allowMove": 0,
+            "allowSkill1": 0,
+            "allowSkill2": 0,
+            "allowSkill3": 0,
+            "baseOnInput": 0,
+            "behaviorGroupId": 0,
+            "behaviorIndex": -2115279048,
+            "behaviorIndexStr": "fe3b6ec8-4b89-44cb-a2eb-75bb778bc924",
+            "bridge": 0,
+            "elementList": [],
+            "emojiName": "",
+            "frameCount": 17,
+            "frameIndex": 0,
+            "independentSkillGroup": 0,
+            "independentUse": 0,
+            "inputToIndex": 0,
+            "interruptBehavior": 0,
+            "isFormationControlBehavior": 0,
+            "isMainControlBehavior": 0,
+            "runFactor": 0,
+            "skillId": 10100303,
+            "skillIndex": 0,
+            "startFrame": 38,
+            "targetExecutionEnvironment": 3,
+            "timelineGroupIndex": 0,
+            "type": 1
+          },
+          "runtimeReady": false,
+          "timingStatus": "source-declared-frame"
+        },
+        {
+          "id": "10100302:0:12:0:0",
+          "source": {
+            "object": "cab-3a1d00d6c26a9c1780eb0d2ffe5bbf89:-5254623506022591997",
+            "file": "C:\\Codex\\AzPr Axis\\promilia-axis-tool\\work\\cb3-intake\\rehearsal-delivery-tc-20260910\\Unity\\d_assets_resourcesassets_config_battle_skilllist_skill_control_10100302.json",
+            "pointer": ""
+          },
+          "trackSource": {
+            "object": "cab-3a1d00d6c26a9c1780eb0d2ffe5bbf89:-704846623719812605",
+            "file": "C:\\Codex\\AzPr Axis\\promilia-axis-tool\\work\\cb3-intake\\rehearsal-delivery-tc-20260910\\Unity\\d_assets_resourcesassets_config_battle_skilllist_skill_control_10100302.json",
+            "pointer": "/behaviorlineControl/0"
+          },
+          "scriptType": {
+            "class": "EventBridgeBehaviorData",
+            "namespace": "Lens.Gameplay.Modules.BigWorld",
+            "assembly": "Assembly-CSharp",
+            "source": "cab-7a7c00c97eb77a7a0369e358f381b617:-2061467371774231447"
+          },
+          "kind": "input-window",
+          "frame": 38,
+          "endFrame": 55,
+          "eventFrames": [],
+          "behaviorFrame": 38,
+          "behaviorFrameCount": 17,
+          "sourceOrder": [
+            12,
+            0,
+            0
+          ],
+          "activation": {
+            "track": {
+              "multiplayerDisabled": 0,
+              "mute": 0,
+              "subSkillUniqueId": "17199120226340001",
+              "targetExecutionEnvironment": 3,
+              "trackGroupIndex": 0,
+              "trackIndex": 44
+            },
+            "window": {
+              "behaviorSaveType": 0,
+              "endFrame": 55,
+              "eventFrame": [],
+              "independentSkillGroup": 0,
+              "independentUse": 0,
+              "isFormationControlBehavior": 0,
+              "isMainControlBehavior": 0,
+              "lineIndex": "a05ee197-d939-4f0b-b95e-6cd41f1810d5",
+              "startFrame": 38,
+              "trackGroupIndex": 0,
+              "trackIndex": 44
+            }
+          },
+          "payload": {
+            "allowAttack": 0,
+            "allowCountermeasuresSkill": 1,
+            "allowDodge": 0,
+            "allowHomeSkill": 0,
+            "allowJointStrikeSkill": 0,
+            "allowJump": 0,
+            "allowMove": 0,
+            "allowSkill1": 1,
+            "allowSkill2": 0,
+            "allowSkill3": 0,
+            "baseOnInput": 0,
+            "behaviorGroupId": 0,
+            "behaviorIndex": -1806401840,
+            "behaviorIndexStr": "b58d60a8-544f-4ff3-9717-383d509fa6f5",
+            "bridge": 3,
+            "elementList": [],
+            "emojiName": "",
+            "frameCount": 17,
+            "frameIndex": 0,
+            "independentSkillGroup": 0,
+            "independentUse": 0,
+            "inputToIndex": 0,
+            "interruptBehavior": 0,
+            "isFormationControlBehavior": 0,
+            "isMainControlBehavior": 0,
+            "runFactor": 0,
+            "skillId": 0,
+            "skillIndex": 0,
+            "startFrame": 38,
+            "targetExecutionEnvironment": 3,
+            "timelineGroupIndex": 0,
+            "type": 0
+          },
+          "runtimeReady": false,
+          "timingStatus": "source-declared-frame"
+        },
+        {
+          "id": "10100302:0:13:0:0",
+          "source": {
+            "object": "cab-3a1d00d6c26a9c1780eb0d2ffe5bbf89:-7117141069155331581",
+            "file": "C:\\Codex\\AzPr Axis\\promilia-axis-tool\\work\\cb3-intake\\rehearsal-delivery-tc-20260910\\Unity\\d_assets_resourcesassets_config_battle_skilllist_skill_control_10100302.json",
+            "pointer": ""
+          },
+          "trackSource": {
+            "object": "cab-3a1d00d6c26a9c1780eb0d2ffe5bbf89:3773975594404221443",
+            "file": "C:\\Codex\\AzPr Axis\\promilia-axis-tool\\work\\cb3-intake\\rehearsal-delivery-tc-20260910\\Unity\\d_assets_resourcesassets_config_battle_skilllist_skill_control_10100302.json",
+            "pointer": "/behaviorlineControl/0"
+          },
+          "scriptType": {
+            "class": "EventBridgeBehaviorData",
+            "namespace": "Lens.Gameplay.Modules.BigWorld",
+            "assembly": "Assembly-CSharp",
+            "source": "cab-7a7c00c97eb77a7a0369e358f381b617:-2061467371774231447"
+          },
+          "kind": "input-window",
+          "frame": 55,
+          "endFrame": 159,
+          "eventFrames": [],
+          "behaviorFrame": 55,
+          "behaviorFrameCount": 104,
+          "sourceOrder": [
+            13,
+            0,
+            0
+          ],
+          "activation": {
+            "track": {
+              "multiplayerDisabled": 0,
+              "mute": 0,
+              "subSkillUniqueId": "17199120226340001",
+              "targetExecutionEnvironment": 3,
+              "trackGroupIndex": 0,
+              "trackIndex": 11
+            },
+            "window": {
+              "behaviorSaveType": 0,
+              "endFrame": 159,
+              "eventFrame": [],
+              "independentSkillGroup": 0,
+              "independentUse": 0,
+              "isFormationControlBehavior": 0,
+              "isMainControlBehavior": 0,
+              "lineIndex": "a05ee197-d939-4f0b-b95e-6cd41f1810d5",
+              "startFrame": 55,
+              "trackGroupIndex": 0,
+              "trackIndex": 11
+            }
+          },
+          "payload": {
+            "allowAttack": 1,
+            "allowCountermeasuresSkill": 1,
+            "allowDodge": 1,
+            "allowHomeSkill": 0,
+            "allowJointStrikeSkill": 0,
+            "allowJump": 1,
+            "allowMove": 1,
+            "allowSkill1": 1,
+            "allowSkill2": 1,
+            "allowSkill3": 1,
+            "baseOnInput": 0,
+            "behaviorGroupId": 0,
+            "behaviorIndex": -1376060338,
+            "behaviorIndexStr": "0f7d1464-d7d9-44df-8233-ce2226951a2d",
+            "bridge": 3,
+            "elementList": [],
+            "emojiName": "",
+            "frameCount": 104,
+            "frameIndex": 0,
+            "independentSkillGroup": 0,
+            "independentUse": 0,
+            "inputToIndex": 0,
+            "interruptBehavior": 0,
+            "isFormationControlBehavior": 0,
+            "isMainControlBehavior": 0,
+            "runFactor": 0,
+            "skillId": 0,
+            "skillIndex": 0,
+            "startFrame": 55,
+            "targetExecutionEnvironment": 3,
+            "timelineGroupIndex": 0,
+            "type": 0
+          },
+          "runtimeReady": false,
+          "timingStatus": "source-declared-frame"
+        }
+      ],
+      "source": {
+        "object": "cab-3a1d00d6c26a9c1780eb0d2ffe5bbf89:-8127689057717090926",
+        "file": "C:\\Codex\\AzPr Axis\\promilia-axis-tool\\work\\cb3-intake\\rehearsal-delivery-tc-20260910\\Unity\\d_assets_resourcesassets_config_battle_skilllist_skill_control_10100302.json",
+        "pointer": ""
+      }
+    }
+  ]
+}

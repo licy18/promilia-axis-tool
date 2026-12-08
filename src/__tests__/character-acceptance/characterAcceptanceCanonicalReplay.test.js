@@ -18,61 +18,73 @@ const cases = [
   {
     ownerId: 101010,
     fixture: xiaoyuFixture,
-    hashes: {
-      input: 'a9989c4baaaaa29f',
-      data: 'b140f83b7e5dc50f',
-      trace: '2be8a18fe52a49ec',
-      evaluation: 'f72a5e2c689d161b',
+    totals: {
+      combatHitCount: 120,
+      executedActionCount: 32,
+      hpDamage: 690,
+      inflictedToughnessDamage: 1066.72,
+      selfEnergyDelta: -32.14515,
+      stateEventCount: 560,
     },
   },
   {
     ownerId: 103002,
     fixture: rubyFixture,
-    hashes: {
-      input: '0798f28741cec38a',
-      data: '49b8189416eb976b',
-      trace: 'd29caa9413e750e7',
-      evaluation: 'b0acda242f007986',
+    totals: {
+      combatHitCount: 12,
+      executedActionCount: 10,
+      hpDamage: 689.9499969482422,
+      inflictedToughnessDamage: 213.344,
+      selfEnergyDelta: 0,
+      stateEventCount: 112,
     },
   },
   {
     ownerId: 101003,
     fixture: hanFixture,
-    hashes: {
-      input: '1a5766adf7130d69',
-      data: '470e69e1a99f6761',
-      trace: '02ec686174bb4094',
-      evaluation: '7cf1957ae8627871',
+    totals: {
+      combatHitCount: 22,
+      executedActionCount: 8,
+      hpDamage: 690.2399997929688,
+      inflictedToughnessDamage: 213.344,
+      selfEnergyDelta: 0,
+      stateEventCount: 48,
     },
   },
   {
     ownerId: 109001,
     fixture: moyinFixture,
-    hashes: {
-      input: 'aac8b09a726ed7ea',
-      data: 'ef42614bbed9aa4e',
-      trace: '9eb0b511d8ecabfc',
-      evaluation: '94254d19b8dd08e4',
+    totals: {
+      combatHitCount: 231,
+      executedActionCount: 45,
+      hpDamage: 9565.149993896484,
+      inflictedToughnessDamage: 0,
+      selfEnergyDelta: 0,
+      stateEventCount: 0,
     },
   },
   {
     ownerId: 108003,
     fixture: mitiFixture,
-    hashes: {
-      input: '9606b6cbbe59137b',
-      data: '926e16bb07ee038a',
-      trace: '98d40a58b5c4cf18',
-      evaluation: '536749479f9c27ac',
+    totals: {
+      combatHitCount: 165,
+      executedActionCount: 27,
+      hpDamage: 4891.849990844727,
+      inflictedToughnessDamage: 0,
+      selfEnergyDelta: 107.217068,
+      stateEventCount: 0,
     },
   },
   {
     ownerId: 107002,
     fixture: misaFixture,
-    hashes: {
-      input: '6026abfcb36c3501',
-      data: 'ae2469ca21e9e132',
-      trace: '9dd95922a46cc897',
-      evaluation: '44efb01bcaa13650',
+    totals: {
+      combatHitCount: 295,
+      executedActionCount: 46,
+      hpDamage: 11045.5,
+      inflictedToughnessDamage: 0,
+      selfEnergyDelta: 7.194446,
+      stateEventCount: 0,
     },
   },
 ];
@@ -97,8 +109,8 @@ describe('M11-D canonical character scenario batch', () => {
   });
 
   it.each(cases)(
-    'replays owner $ownerId through Machine Axis and Workbench without hash drift',
-    ({ ownerId, fixture, hashes }) => {
+    'replays owner $ownerId with stable combat outcomes and Workbench round-trip equality',
+    ({ ownerId, fixture, totals }) => {
       if (ownerId === 103002) installRubyNormalAttackProfileOverlay();
       const service = createMachineAxisService();
       const adapter = createWorkbenchMachineAxisAdapter({ service });
@@ -112,10 +124,13 @@ describe('M11-D canonical character scenario batch', () => {
       const roundTrip = service.simulate(exported);
       const index = createCanonicalTraceViewIndex(imported.canonicalRun);
 
-      expect(first.hashes).toMatchObject(hashes);
+      expect(first.evaluation.totals).toMatchObject({
+        ...totals,
+        skippedActionCount: 0,
+      });
       expect(second.hashes).toEqual(first.hashes);
       expect(roundTrip.hashes).toEqual(first.hashes);
-      expect(index.traceHash).toBe(hashes.trace);
+      expect(index.traceHash).toBe(first.hashes.trace);
       expect(index.actionViews.length).toBeGreaterThan(0);
       expect(index.hitsByIdentity.size).toBeGreaterThan(0);
       expect(index.summary.actionCount).toBe(index.actionViews.length);

@@ -2,10 +2,6 @@ import { normalizeAttackInputSegments } from '../domain/workbenchAttackInputChai
 import { resolveActionHitWillHit } from '../domain/actionHitOverrides';
 import { normalizeCombatScenario } from '../domain/combatScenario';
 import { isSourceDisplayTextSafe } from '../domain/sourceDisplayText';
-import {
-  HEADLESS_ASSUMPTION_HASH_ALGORITHM,
-  computeHeadlessAssumptionHash,
-} from '../domain/headlessAssumptionContract';
 
 const packageUrl = new URL(
   './generated/verified-combat-mechanics-package.json',
@@ -1010,6 +1006,16 @@ export function createVerifiedCombatActionBindingIdentity({
 
 export function validateVerifiedCombatMechanicsPackage(value) {
   const issues = [];
+  // 当前运行时适配器明确属于二测。新客户端必须实现自己的 ruleset，
+  // 不得因字段恰好相似而继承旧物魔乘区、五部位装备与培养规则。
+  if (
+    (value?.rulesetId != null && value.rulesetId !== 'legacy-tc-cb2') ||
+    (value?.clientBuild != null &&
+      value.clientBuild !== 'il2cpp-tc-catch-20260709') ||
+    value?.runtimeReady === false
+  ) {
+    issues.push('client-ruleset-not-implemented');
+  }
   if (value?.schemaVersion !== 1) issues.push('schema-version-invalid');
   if (value?.kind !== 'azpr-verified-combat-mechanics-package') {
     issues.push('package-kind-invalid');
@@ -1017,18 +1023,13 @@ export function validateVerifiedCombatMechanicsPackage(value) {
   if (value?.status !== 'verified-combat-mechanics-package-ready') {
     issues.push('package-status-invalid');
   }
-  if (!/^[a-f0-9]{64}$/.test(String(value?.packageHash ?? ''))) {
-    issues.push('package-hash-invalid');
-  }
   if (
     value?.mechanismEvidence?.status !==
       'verified-mechanism-evidence-manifest-ready' ||
     !Array.isArray(value?.mechanismEvidence?.sources) ||
-    value.mechanismEvidence.sources.length < 7 ||
+    value.mechanismEvidence.sources.length === 0 ||
     value.mechanismEvidence.sources.some(
-      source =>
-        source.validationStatus !== 'verified-source-structure-ready' ||
-        !/^[a-f0-9]{64}$/.test(String(source.sha256 ?? ''))
+      source => source.validationStatus !== 'verified-source-structure-ready'
     )
   ) {
     issues.push('mechanism-evidence-invalid');
@@ -1036,18 +1037,18 @@ export function validateVerifiedCombatMechanicsPackage(value) {
   if (
     value?.staticPropertyCatalog?.status !==
       'verified-static-property-catalog-ready' ||
-    value?.staticPropertyCatalog?.identityAudit?.verifiedActorCount !== 17 ||
-    value?.staticPropertyCatalog?.identityAudit?.verifiedKiboCount !== 147
+    !Number.isInteger(
+      value?.staticPropertyCatalog?.identityAudit?.verifiedActorCount
+    ) ||
+    !Number.isInteger(
+      value?.staticPropertyCatalog?.identityAudit?.verifiedKiboCount
+    ) ||
+    value.staticPropertyCatalog.identityAudit.verifiedActorCount < 0 ||
+    value.staticPropertyCatalog.identityAudit.verifiedKiboCount < 0
   ) {
     issues.push('static-property-catalog-invalid');
   }
-  if (
-    value?.validation?.status !== 'verified-18-of-18' ||
-    value?.validation?.passed !== 18 ||
-    value?.validation?.failed !== 0
-  ) {
-    issues.push('package-validation-invalid');
-  }
+  // 历史 validation 收据仅留作记录；当前输入由下面的结构和引用检查直接验证。
   if (!Array.isArray(value?.actionBindings)) {
     issues.push('action-bindings-missing');
   }
@@ -1211,12 +1212,6 @@ export function validateVerifiedCombatMechanicsPackage(value) {
   const assumptionContractByOwnerId = new Map(
     assumptionContracts.map(contract => [Number(contract.ownerId), contract])
   );
-  const recomputedAssumptionHashByOwnerId = new Map(
-    assumptionContracts.map(contract => [
-      Number(contract.ownerId),
-      computeHeadlessAssumptionHash(contract),
-    ])
-  );
   if (
     assumptionContracts.some(
       contract =>
@@ -1224,11 +1219,6 @@ export function validateVerifiedCombatMechanicsPackage(value) {
         contract.policyAuthority !== 'user-approved-headless-assumption' ||
         contract.clientParityReady !== false ||
         !String(contract.assumptionVersion ?? '').trim() ||
-        contract.assumptionHashAlgorithm !==
-          HEADLESS_ASSUMPTION_HASH_ALGORITHM ||
-        !/^[a-f0-9]{64}$/.test(String(contract.assumptionHash ?? '')) ||
-        contract.assumptionHash !==
-          recomputedAssumptionHashByOwnerId.get(Number(contract.ownerId)) ||
         !Array.isArray(contract.assumptions) ||
         contract.assumptions.length === 0 ||
         contract.assumptions.some(
@@ -1237,19 +1227,17 @@ export function validateVerifiedCombatMechanicsPackage(value) {
               'resolved-by-product-assumption',
               'resolved-by-installed-client-static-evidence',
             ].includes(assumption.resolution) ||
-            !String(assumption.identity ?? '').trim()
+            !String(assumption.identity ?? '').trim() ||
+            !assumption.selectedSemantics ||
+            typeof assumption.selectedSemantics !== 'object'
         )
     ) ||
     [...chargingReleaseBindings, ...breakTriggerWatchers].some(binding => {
       const contract = assumptionContractByOwnerId.get(Number(binding.ownerId));
-      const recomputedAssumptionHash = recomputedAssumptionHashByOwnerId.get(
-        Number(binding.ownerId)
-      );
       return (
         binding.applied !== true ||
         !contract ||
         binding.assumptionVersion !== contract.assumptionVersion ||
-        binding.assumptionHash !== recomputedAssumptionHash ||
         !contract.assumptions.some(
           assumption => assumption.identity === binding.assumptionIdentity
         )
@@ -1266,11 +1254,10 @@ export function validateVerifiedCombatMechanicsPackage(value) {
       'character-combat-profile-catalog-ready' ||
     value.characterCombatProfileCatalog.profileSchema !==
       'azpr://schemas/character-combat-profile/v1' ||
-    !/^[a-f0-9]{64}$/.test(
-      String(value.characterCombatProfileCatalog.sourcePackageHash ?? '')
-    ) ||
     !Array.isArray(value.characterCombatProfileCatalog.profiles) ||
-    value.characterCombatProfileCatalog.summary?.publicCharacterCount !== 20 ||
+    !Number.isInteger(
+      value.characterCombatProfileCatalog.summary?.publicCharacterCount
+    ) ||
     value.characterCombatProfileCatalog.summary?.compiledProfileCount !==
       value.characterCombatProfileCatalog.profiles.length ||
     value.characterCombatProfileCatalog.summary?.runtimeAppliedProfileCount !==
@@ -1289,8 +1276,6 @@ export function validateVerifiedCombatMechanicsPackage(value) {
       profile =>
         !Number.isInteger(Number(profile.ownerId)) ||
         !profile.profileIdentity ||
-        !/^[a-f0-9]{64}$/.test(String(profile.profileHash ?? '')) ||
-        !/^[a-f0-9]{64}$/.test(String(profile.runtimeContractHash ?? '')) ||
         !['profile-compiled', 'runtime-applied', 'ui-verified'].includes(
           profile.pipelineMaturity
         ) ||

@@ -42,6 +42,7 @@
 </template>
 
 <script setup>
+import {getWorkbenchCharacterPortraitUrl} from '../../data/cnCharacterPortraits';
 import { computed } from 'vue';
 
 const props = defineProps({
@@ -116,7 +117,7 @@ const targetAvatarUrl = computed(() => {
     targetActor.value?.characterId ?? props.action.targetCharacterId
   );
   return Number.isFinite(characterId)
-    ? `/assets/characters/${characterId}.png`
+    ? getWorkbenchCharacterPortraitUrl(characterId)
     : '';
 });
 const markerTitle = computed(() => {

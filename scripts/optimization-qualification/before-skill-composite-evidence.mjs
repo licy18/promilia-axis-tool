@@ -376,11 +376,12 @@ export function validateBeforeSkillCompositeRuntimeEvidence(
     observations?.dumpIdentity,
     'dump-drift'
   );
-  assertIdentity(
-    value.reviewedElementFormula,
-    observations?.formulaIdentity,
-    'formula-source-drift'
-  );
+  // A byte-identical historical formula table may be archived at another path.
+  // verifiedElementFormula records that location; the reviewed content stays fixed.
+  const reviewedFormula = value.reviewedElementFormula;
+  const observedFormula = observations?.formulaIdentity;
+  if (!observedFormula?.path || Number(reviewedFormula?.bytes) !== Number(observedFormula.bytes) ||
+      reviewedFormula?.sha256 !== observedFormula.sha256) fail('formula-source-drift');
   for (const required of REQUIRED_METHODS) {
     const actual = value.dumpBindings?.methods?.find(
       row => row.identity === required.identity

@@ -8,6 +8,7 @@ import {
 } from '../../domain/workbenchActionClipboard';
 import { createWorkbenchActionDraft } from '../../domain/workbenchProjectFactory';
 import { frameToMs } from '../../domain/timebase';
+import { snapCnPlanningInputMs } from '../../domain/cnPlanningTimeline';
 
 function createActions() {
   return [
@@ -46,6 +47,21 @@ function createActions() {
 }
 
 describe('workbench action clipboard', () => {
+  it('uses projected occupancy and one source grid without saving derived durations', () => {
+    const actions=[createWorkbenchActionDraft({id:'normal',startMs:0,durationMs:500,timingSource:'cn-current-source-planning'})];
+    const clipboard=createWorkbenchActionClipboard(actions,['normal'],[],{
+      resolveActionDurationMs:()=>3600,minimumDurationMs:20,
+    });
+    expect(clipboard).toMatchObject({baseEndMs:3600,nextPasteStartMs:3620});
+    const options={existingActions:actions,timelineDurationMs:30000,createActionId:()=> 'copy',
+      pasteGapMs:20,snapTimeMs:snapCnPlanningInputMs,minimumDurationMs:20};
+    const result=pasteWorkbenchActionClipboard(clipboard,options);
+    expect(result.pastedActions[0]).toMatchObject({startMs:3620,durationMs:500});
+    expect(result.nextClipboard.nextPasteStartMs).toBe(7240);
+    const boundary=pasteWorkbenchActionClipboard(clipboard,{...options,timelineDurationMs:4007,targetStartMs:9999});
+    expect(boundary.pasteStartMs).toBe(400);
+    expect(actions[0].durationMs).toBe(500);
+  });
   it('normalizes selection and creates an inclusive range in action order', () => {
     const actions = createActions();
 

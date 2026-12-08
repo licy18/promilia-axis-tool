@@ -4,7 +4,8 @@
 //
 // 搜索 run 的每个产物（plan / checkpoint / shard result / 最终 Top-N）必须内嵌
 // 5 个输入指纹：authorityHead + databaseContentHash + mechanismHash + dataVersionHash + packageHash。
-// 启动 / resume / 聚合 / replay 时必须 fail-closed 比对：任一指纹与当前仓库不一致即拒绝。
+// resume / 聚合 / replay 比对实际输入，避免混用不同计算结果。
+// authorityHead 仅作追溯，提交或文档变更不再触发重新建权。fresh run 直接读取当前输入。
 //
 // 用法：
 //   node scripts/search-fingerprint.mjs verify <artifact.json>   # 校验产物指纹，不一致 exit 1
@@ -23,7 +24,6 @@ const SCRIPT_ROOT = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(SCRIPT_ROOT, '..');
 
 export const SEARCH_FINGERPRINT_FIELDS = Object.freeze([
-  'authorityHead',
   'databaseContentHash',
   'mechanismHash',
   'dataVersionHash',

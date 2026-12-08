@@ -28,8 +28,10 @@ import {
   THREE_VALUE_MECHANICS_PROFILE_CONTRACT_VERSION,
 } from '../mechanics/threeValueMechanicsProfile';
 import { createThreeValueMechanicsLayerInputs } from '../mechanics/threeValueMechanicsLayerInputs';
+import { compareSourceSequencePaths } from '../../domain/actionSourceSequence';
 
 const THREE_VALUE_GENERATION_TRACK_ORDER = [
+  'actorHpDamage',
   'enemyHpDamage',
   'enemyToughnessDamage',
   'selfEnergyChange',
@@ -44,6 +46,7 @@ export const ACTION_HIT_THREE_VALUE_DELTA_CONTRACT_NAME =
   'Action -> Hit -> ThreeValueDelta';
 
 export const THREE_VALUE_DELTA_FIELD_BY_TRACK_KEY = {
+  actorHpDamage: 'actorHpDelta',
   enemyHpDamage: 'hpDelta',
   enemyToughnessDamage: 'toughnessDelta',
   selfEnergyChange: 'energyDelta',
@@ -80,11 +83,15 @@ export function createThreeValueGenerationLayer({
     runtimeSampleContext,
     stateCurves: executionScope.stateCurves,
   });
-  const deltas = createThreeValueGenerationDeltas({
+  let deltas = createThreeValueGenerationDeltas({
     scenario: executionScope.scenario,
     actionsById,
     tracks: generationInput.tracks,
   });
+  if (scenario.cnScheduledPackets) {
+    const cnDeltas=createCnNativeScheduledDeltas({scenario:executionScope.scenario,actionsById,packets:scenario.cnScheduledPackets});
+    deltas=scenario.cnReplaceScheduledPackets?cnDeltas:[...deltas,...cnDeltas].sort(compareThreeValueGenerationDeltas);
+  }
   const valueSourceSlots = createThreeValueGenerationValueSourceSlots({
     generationInput,
     deltas,
@@ -261,6 +268,7 @@ export function createThreeValueGenerationLayer({
   };
 }
 
+
 function createGenerationExecutionScope({
   scenario,
   actionResultTimeline,
@@ -360,6 +368,38 @@ function createThreeValueGenerationDeltas({ scenario, actionsById, tracks }) {
   return deltas.sort(compareThreeValueGenerationDeltas);
 }
 
+export function createCnNativeScheduledDeltas({scenario,actionsById,packets}) {
+  const scheduled=packets.filter(p=>actionsById.has(p.actionId)||
+    p.actionId===null&&p.autonomousSource?.policy==='source-recorded-contact'&&p.damage&&
+    p.autonomousSource.actorId===p.actorId&&p.autonomousSource.sourceLine===p.recordedContact?.sourceLine||
+    p.actionId===null&&['source-first-passive-item','source-native-pet-item'].includes(p.autonomousSource?.policy)&&p.autonomousSource.actorId===p.actorId&&
+    p.autonomousSource.instanceId===p.sourceIdentity?.summonedItemInstanceId||
+    p.actionId===null&&p.autonomousSource?.policy==='source-native-pet-command'&&p.damage&&p.autonomousSource.actorId===p.actorId&&
+    p.autonomousSource.instanceId===p.sourceIdentity?.nativePetInstanceId&&p.autonomousSource.castId===p.sourceIdentity?.nativePetCastId||
+    p.actionId===null&&p.autonomousSource?.policy==='source-native-pet-heal'&&p.healing&&p.autonomousSource.actorId===p.actorId&&
+    p.autonomousSource.instanceId===p.sourceIdentity?.nativePetHealingInstanceId&&p.autonomousSource.castId===p.sourceIdentity?.nativePetHealingCastId||
+    p.actionId===null&&p.autonomousSource?.policy==='source-native-pet-sp'&&p.energy?.mode==='direct'&&p.autonomousSource.actorId===p.actorId&&
+    p.autonomousSource.receiptId===p.sourceIdentity?.nativePetResourceReceiptId||
+    p.actionId===null&&p.autonomousSource?.policy==='source-native-after-heal-sp'&&p.energy?.nativeOwnElement&&
+    p.autonomousSource.actorId===p.actorId&&p.autonomousSource.receiptId===p.sourceIdentity?.nativeAfterHealEventId||
+    p.actionId===null&&p.autonomousSource?.policy==='source-native-element-get-sp'&&p.energy?.nativeOwnElement&&
+    p.autonomousSource.actorId===p.actorId&&p.autonomousSource.receiptId===p.sourceIdentity?.nativeElementGetId);
+  scheduled.sort((a,b)=>a.timeMs-b.timeMs||compareSourceSequencePaths(a.sourceSequencePath,b.sourceSequencePath));
+  return scheduled.flatMap((packet,index)=>createCnNativePacketDeltas({scenario,actionsById,packet,index})).sort(compareThreeValueGenerationDeltas);
+}
+
+export function createCnNativePacketDeltas({scenario,actionsById,packet,index}) {
+  return [['incomingDamage','actorHpDamage'],['healing','actorHpDamage'],['damage','enemyHpDamage'],
+    ['weakness','enemyToughnessDamage'],['energy','selfEnergyChange']].filter(([key])=>packet[key])
+    .map(([,trackKey])=>createThreeValueGenerationDelta({
+      scenario,actionsById,track:{trackKey,label:trackKey},
+      layer:{key:'applied',label:'三测原生事件',applied:true,sourceKind:'cn-native-packet'},pointIndex:index,
+      point:{...packet,delta:0,applied:true,confidence:'verified',sourceKind:'cn-native-packet',
+        sourceStatus:'cn-runtime-calculation-required',sourceIds:[`${packet.sourceIdentity.asset}|${packet.sourceIdentity.localId}`],
+        runtimeSequenceIndex:index,frameIndex:Math.round(packet.timeMs*60/1000)},
+    }));
+}
+
 function createThreeValueGenerationDelta({
   scenario,
   actionsById,
@@ -409,6 +449,12 @@ function createThreeValueGenerationDelta({
     timeMs,
     sourceIds,
   });
+  if(trackKey==='actorHpDamage') {
+    mechanismContext.ownership.hpTargetActorId=point.targetId;
+    mechanismContext.ownership.targetEnemyId=null;
+    mechanismContext.ownership.attackerEnemyId=point.attackerEnemyId;
+    mechanismContext.action.targetId=point.targetId;
+  }
   const calculator = createThreeValueCalculatorResult({
     trackKey,
     layerKey,

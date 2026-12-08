@@ -1,0 +1,4243 @@
+{
+  "kind": "cn-native-action-programs",
+  "build": "2160028",
+  "ownerKey": "hero:101010",
+  "scenarioPolicy": "stationary-single-target-assumed-hit",
+  "frameDomain": "authored-action-frame",
+  "programs": [
+    {
+      "controlId": 10101003,
+      "formIndex": 0,
+      "instructions": [
+        {
+          "ordinal": 0,
+          "sourceKey": "Assets/Program/Battle/Character/Config/Hero/101010/SubSkill/ast_17355535550850000.asset|-3576626616572006401",
+          "behaviorType": "ConfigAnimationBehaviorData",
+          "startFrame": 0,
+          "endFrame": 307,
+          "eventFrames": [],
+          "trackOccurrence": 0,
+          "lineOrdinal": 0,
+          "behaviorOrdinal": 0,
+          "opcode": "native-behavior",
+          "fields": {
+            "behaviorIndexStrVS": {
+              "vStringId": 657077,
+              "value": "109e7a83-ba79-4ae1-8caa-4f46b78ae5ed"
+            },
+            "selectedStateNameVS": {
+              "vStringId": 495452,
+              "value": "Skill0_3"
+            },
+            "elementList": [],
+            "targetExecutionEnvironment": {
+              "enumType": "TrackTargetExecutionEnvironment",
+              "rawValue": 3
+            },
+            "timelineGroupIndex": 0,
+            "behaviorGroupId": 0,
+            "startFrame": 0,
+            "frameCount": 307,
+            "independentSkillGroup": 0,
+            "aniEndFrame": 314,
+            "aniStartFrame": 8,
+            "layerIndex": 0,
+            "behaviorIndex": -313753600,
+            "aniLength": 307,
+            "lastLayerIndex": 0,
+            "fadeTime": 250,
+            "defaultAniLength": 307,
+            "aniPlaySpeed": 1.0,
+            "isMainControlBehavior": false,
+            "isFormationControlBehavior": false,
+            "independentUse": false,
+            "loop": false,
+            "segmentedAnimation": false,
+            "useBlendTree": false,
+            "isPartsAnimation": false,
+            "ignoreBlock": false,
+            "cantBeBlock": false,
+            "kiboRootmotion": true,
+            "rootmotion": true,
+            "moveAttack": false,
+            "runOnRemote": true
+          },
+          "unresolvedFields": []
+        },
+        {
+          "ordinal": 1,
+          "sourceKey": "Assets/Program/Battle/Character/Config/Hero/101010/SubSkill/ast_17355535550850000.asset|5498254078845333678",
+          "behaviorType": "ConfigEventBridgeBehaviorData",
+          "startFrame": 0,
+          "endFrame": 101,
+          "eventFrames": [],
+          "trackOccurrence": 1,
+          "lineOrdinal": 0,
+          "behaviorOrdinal": 0,
+          "opcode": "native-behavior",
+          "fields": {
+            "behaviorIndexStrVS": {
+              "vStringId": 546357,
+              "value": "17040045-20b7-4c22-8440-ce626cb1137f"
+            },
+            "emojiNameVS": {
+              "vStringId": 433362,
+              "value": ""
+            },
+            "elementList": [],
+            "type": {
+              "enumType": "EventBridgeBehaviorData.EContinuousAttackType",
+              "rawValue": 0
+            },
+            "bridge": {
+              "enumType": "ESkillEventType",
+              "rawValue": 3
+            },
+            "interruptBehavior": {
+              "enumType": "EventBridgeBehaviorData.ESkillInterruptBehavior",
+              "rawValue": 0
+            },
+            "targetExecutionEnvironment": {
+              "enumType": "TrackTargetExecutionEnvironment",
+              "rawValue": 3
+            },
+            "timelineGroupIndex": 0,
+            "independentSkillGroup": 0,
+            "runFactor": 0,
+            "frameIndex": 8,
+            "skillIndex": 0,
+            "behaviorGroupId": 0,
+            "behaviorIndex": 585899352,
+            "startFrame": 0,
+            "frameCount": 101,
+            "skillId": 80102,
+            "isMainControlBehavior": false,
+            "isFormationControlBehavior": false,
+            "independentUse": false,
+            "allowAttack": false,
+            "baseOnInput": false,
+            "allowCountermeasuresSkill": true,
+            "allowJointStrikeSkill": false,
+            "allowHomeSkill": false,
+            "allowDodge": true,
+            "allowJump": true,
+            "allowMove": false,
+            "allowSkill3": true,
+            "allowSkill2": true,
+            "allowSkill1": true,
+            "inputToIndex": false,
+            "runOnRemote": false
+          },
+          "unresolvedFields": []
+        },
+        {
+          "ordinal": 7,
+          "sourceKey": "Assets/Program/Battle/Character/Config/Hero/101010/SubSkill/ast_17355535550850000.asset|-7245896129000680350",
+          "behaviorType": "ConfigFxBehaviorData",
+          "startFrame": 0,
+          "endFrame": 1,
+          "eventFrames": [],
+          "trackOccurrence": 7,
+          "lineOrdinal": 0,
+          "behaviorOrdinal": 0,
+          "opcode": "native-behavior",
+          "fields": {
+            "behaviorIndexStrVS": {
+              "vStringId": 519737,
+              "value": "d596b68f-1324-4a0a-a1c4-271fc06f3f74"
+            },
+            "stringParam1VS": {
+              "vStringId": 433362,
+              "value": ""
+            },
+            "elementList": [],
+            "animationCurve1": {
+              "sourcePointer": 6228515,
+              "sourceType": "ConfigMyCurve",
+              "fields": {
+                "Length": {
+                  "_serializedValue": "65536",
+                  "fractionalBits": 16
+                },
+                "keys": [
+                  {
+                    "time": {
+                      "_serializedValue": "0",
+                      "fractionalBits": 16
+                    },
+                    "value": {
+                      "_serializedValue": "0",
+                      "fractionalBits": 16
+                    },
+                    "inSlope": {
+                      "_serializedValue": "0",
+                      "fractionalBits": 16
+                    },
+                    "outSlope": {
+                      "_serializedValue": "65536",
+                      "fractionalBits": 16
+                    }
+                  },
+                  {
+                    "time": {
+                      "_serializedValue": "65536",
+                      "fractionalBits": 16
+                    },
+                    "value": {
+                      "_serializedValue": "65536",
+                      "fractionalBits": 16
+                    },
+                    "inSlope": {
+                      "_serializedValue": "65536",
+                      "fractionalBits": 16
+                    },
+                    "outSlope": {
+                      "_serializedValue": "0",
+                      "fractionalBits": 16
+                    }
+                  }
+                ],
+                "warpMode": {
+                  "enumType": "MyCurve.WrapMode",
+                  "rawValue": 2
+                }
+              },
+              "issues": []
+            },
+            "animationCurve2": {
+              "sourcePointer": 6228591,
+              "sourceType": "ConfigMyCurve",
+              "fields": {
+                "Length": {
+                  "_serializedValue": "65536",
+                  "fractionalBits": 16
+                },
+                "keys": [
+                  {
+                    "time": {
+                      "_serializedValue": "0",
+                      "fractionalBits": 16
+                    },
+                    "value": {
+                      "_serializedValue": "0",
+                      "fractionalBits": 16
+                    },
+                    "inSlope": {
+                      "_serializedValue": "0",
+                      "fractionalBits": 16
+                    },
+                    "outSlope": {
+                      "_serializedValue": "65536",
+                      "fractionalBits": 16
+                    }
+                  },
+                  {
+                    "time": {
+                      "_serializedValue": "65536",
+                      "fractionalBits": 16
+                    },
+                    "value": {
+                      "_serializedValue": "65536",
+                      "fractionalBits": 16
+                    },
+                    "inSlope": {
+                      "_serializedValue": "65536",
+                      "fractionalBits": 16
+                    },
+                    "outSlope": {
+                      "_serializedValue": "0",
+                      "fractionalBits": 16
+                    }
+                  }
+                ],
+                "warpMode": {
+                  "enumType": "MyCurve.WrapMode",
+                  "rawValue": 2
+                }
+              },
+              "issues": []
+            },
+            "fxBehaviorType": {
+              "enumType": "EFxBehaviorType",
+              "rawValue": 1
+            },
+            "targetExecutionEnvironment": {
+              "enumType": "TrackTargetExecutionEnvironment",
+              "rawValue": 3
+            },
+            "frameCount": 1,
+            "startFrame": 0,
+            "behaviorIndex": 2113650848,
+            "timelineGroupIndex": 0,
+            "behaviorGroupId": 0,
+            "intParam1": 1,
+            "chargingIndex": 0,
+            "chargingCount": 0,
+            "intParam5": 0,
+            "intParam4": 0,
+            "intParam3": 0,
+            "intParam2": 2,
+            "independentSkillGroup": 0,
+            "floatParam1": 0.0,
+            "boolParam1": false,
+            "isMainControlBehavior": false,
+            "isFormationControlBehavior": false,
+            "independentUse": false,
+            "runOnRemote": true
+          },
+          "unresolvedFields": [
+            {
+              "field": "paramVector3",
+              "type": "MyVector3",
+              "code": "getter-offset-unresolved"
+            }
+          ]
+        },
+        {
+          "ordinal": 12,
+          "sourceKey": "Assets/Program/Battle/Character/Config/Hero/101010/SubSkill/ast_17355535550850000.asset|-7564210517722842149",
+          "behaviorType": "ConfigSpecialStateBehaviorData",
+          "startFrame": 0,
+          "endFrame": 999,
+          "eventFrames": [],
+          "trackOccurrence": 12,
+          "lineOrdinal": 0,
+          "behaviorOrdinal": 0,
+          "opcode": "native-behavior",
+          "fields": {
+            "eulerAngle": {
+              "x": 0.0,
+              "y": 0.0,
+              "z": 0.0
+            },
+            "position": {
+              "x": 0.0,
+              "y": 0.0,
+              "z": 0.0
+            },
+            "behaviorIndexStrVS": {
+              "vStringId": 606792,
+              "value": "f25e06b3-0e82-4b4a-b94c-0abc9aab6aac"
+            },
+            "stringParamVS": {
+              "vStringId": 433362,
+              "value": ""
+            },
+            "bindBoneNameVS": {
+              "vStringId": 433362,
+              "value": ""
+            },
+            "elementList": [],
+            "lookatIKAngle": [],
+            "gravityCurve": {
+              "sourcePointer": 73740398,
+              "sourceType": "ConfigMyCurve",
+              "fields": {
+                "Length": {
+                  "_serializedValue": "65536",
+                  "fractionalBits": 16
+                },
+                "keys": [
+                  {
+                    "time": {
+                      "_serializedValue": "0",
+                      "fractionalBits": 16
+                    },
+                    "value": {
+                      "_serializedValue": "65536",
+                      "fractionalBits": 16
+                    },
+                    "inSlope": {
+                      "_serializedValue": "0",
+                      "fractionalBits": 16
+                    },
+                    "outSlope": {
+                      "_serializedValue": "0",
+                      "fractionalBits": 16
+                    }
+                  },
+                  {
+                    "time": {
+                      "_serializedValue": "65536",
+                      "fractionalBits": 16
+                    },
+                    "value": {
+                      "_serializedValue": "65536",
+                      "fractionalBits": 16
+                    },
+                    "inSlope": {
+                      "_serializedValue": "0",
+                      "fractionalBits": 16
+                    },
+                    "outSlope": {
+                      "_serializedValue": "0",
+                      "fractionalBits": 16
+                    }
+                  }
+                ],
+                "warpMode": {
+                  "enumType": "MyCurve.WrapMode",
+                  "rawValue": 2
+                }
+              },
+              "issues": []
+            },
+            "battlePropertyType": {
+              "enumType": "EBattlePropertyType",
+              "rawValue": 113
+            },
+            "modifyBindBoneType": {
+              "enumType": "SpecialStateBehaviorData.EModifyBindBoneType",
+              "rawValue": 0
+            },
+            "specialStateType": {
+              "enumType": "SpecialStateBehaviorData.ESpecialStateBehaviorType",
+              "rawValue": 1
+            },
+            "specialState": {
+              "enumType": "SpecialStateBehaviorData.SpecialState",
+              "rawValue": 0
+            },
+            "targetExecutionEnvironment": {
+              "enumType": "TrackTargetExecutionEnvironment",
+              "rawValue": 3
+            },
+            "timelineGroupIndex": 0,
+            "exitBlendTime": 1000,
+            "startFrame": 0,
+            "frameCount": 999,
+            "behaviorGroupId": 0,
+            "behaviorIndex": 2037034273,
+            "centerType": 0,
+            "monsterIdx": 0,
+            "worldMapId": 0,
+            "storyId": 0,
+            "guideId": 0,
+            "intParam1": 0,
+            "intParam": 29,
+            "independentSkillGroup": 0,
+            "floatParam": 0.0,
+            "useMonsterRotation": false,
+            "useOverrideLookIKAngle": false,
+            "boolParam1": false,
+            "boolParam": false,
+            "isMainControlBehavior": false,
+            "isFormationControlBehavior": false,
+            "independentUse": false,
+            "runOnRemote": true
+          },
+          "unresolvedFields": [
+            {
+              "field": "yBindBoneInfo",
+              "type": "ConfigBindBoneInfo",
+              "code": "getter-offset-unresolved"
+            },
+            {
+              "field": "zBindBoneInfo",
+              "type": "ConfigBindBoneInfo",
+              "code": "getter-offset-unresolved"
+            },
+            {
+              "field": "xBindBoneInfo",
+              "type": "ConfigBindBoneInfo",
+              "code": "getter-offset-unresolved"
+            }
+          ]
+        },
+        {
+          "ordinal": 17,
+          "sourceKey": "Assets/Program/Battle/Character/Config/Hero/101010/SubSkill/ast_17355535550850000.asset|-2178935426209459583",
+          "behaviorType": "ConfigEffectBehaviorData",
+          "startFrame": 0,
+          "endFrame": 99,
+          "eventFrames": [],
+          "trackOccurrence": 17,
+          "lineOrdinal": 0,
+          "behaviorOrdinal": 0,
+          "opcode": "native-behavior",
+          "fields": {
+            "behaviorIndexStrVS": {
+              "vStringId": 682846,
+              "value": "0fcf6202-5b04-4ce3-aa6c-383244ceed2b"
+            },
+            "elementList": [],
+            "effect": {
+              "sourcePointer": 87623804,
+              "sourceType": "ConfigElementEffect",
+              "fields": {
+                "rotateType": {
+                  "enumType": "EEffectRotateType",
+                  "rawValue": 0
+                },
+                "hideFadeType": {
+                  "enumType": "EffectHideFadeType",
+                  "rawValue": 0
+                },
+                "effectExecutionEnvironment": {
+                  "enumType": "TrackTargetExecutionEnvironment",
+                  "rawValue": 3
+                },
+                "unitId": 0,
+                "layer": 0,
+                "duration": -1,
+                "effectScaleType": 0,
+                "effectBindType": 0,
+                "playSpeedRatio": 0.0,
+                "freezeRotZ": false,
+                "freezeRotX": false,
+                "isScaleByCfg": false,
+                "isBindBones": false,
+                "ownDeadRemove": false,
+                "retrigger": true,
+                "freezeRotY": false
+              },
+              "issues": [
+                {
+                  "field": "overrideDuration",
+                  "type": "int",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "overridePathVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "boneOffsetPosition",
+                  "type": "MyVector3",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "offset",
+                  "type": "MyVector3",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "euler",
+                  "type": "MyVector3",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "scale",
+                  "type": "MyVector3",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "boneOffsetRotation",
+                  "type": "Quaternion",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "pathVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "bindPointVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "audioPackNameVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "mediaPackNameVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                }
+              ]
+            },
+            "effectBindTarget": {
+              "enumType": "EEffectBindTarget",
+              "rawValue": 0
+            },
+            "raycastLayerMask": {
+              "enumType": "ELayerBit",
+              "rawValue": -1
+            },
+            "positionType": {
+              "enumType": "EffectBehaviorData.EPositionType",
+              "rawValue": 0
+            },
+            "effectType": {
+              "enumType": "EffectType",
+              "rawValue": 0
+            },
+            "targetExecutionEnvironment": {
+              "enumType": "TrackTargetExecutionEnvironment",
+              "rawValue": 3
+            },
+            "timelineGroupIndex": 0,
+            "preloadCnt": 1,
+            "behaviorIndex": 777753431,
+            "behaviorGroupId": 0,
+            "frameCount": 99,
+            "effectStartFrame": 0,
+            "independentSkillGroup": 0,
+            "startFrame": 0,
+            "raycastMaxDistance": 0.0,
+            "raycastMinDistance": 0.0,
+            "onGroundMinHeight": 0.0,
+            "playSpeedRatio": 1.0,
+            "onGroundMaxHeight": 0.0,
+            "verticalAngleUpLimit": 0.0,
+            "verticalAngleDownLimit": 0.0,
+            "isMainControlBehavior": false,
+            "isFormationControlBehavior": false,
+            "independentUse": false,
+            "exitEffect": false,
+            "verticalFollowTarget": false,
+            "setTarget": false,
+            "useBindBone": false,
+            "onGround": false,
+            "autoUpdate": false,
+            "timelineEffect": false,
+            "useRaycast": false,
+            "runOnRemote": true
+          },
+          "unresolvedFields": [
+            {
+              "field": "raycastLaunchOffset",
+              "type": "MyVector3",
+              "code": "getter-offset-unresolved"
+            },
+            {
+              "field": "raycastLaunchEuler",
+              "type": "MyVector3",
+              "code": "getter-offset-unresolved"
+            },
+            {
+              "field": "noTargetOffset",
+              "type": "MyVector3",
+              "code": "getter-offset-unresolved"
+            },
+            {
+              "field": "effectScale",
+              "type": "MyVector3",
+              "code": "getter-offset-unresolved"
+            }
+          ]
+        },
+        {
+          "ordinal": 13,
+          "sourceKey": "Assets/Program/Battle/Character/Config/Hero/101010/SubSkill/ast_17355535550850000.asset|8048039063412964333",
+          "behaviorType": "ConfigBoardCastBehaviorData",
+          "startFrame": 3,
+          "endFrame": 4,
+          "eventFrames": [],
+          "trackOccurrence": 13,
+          "lineOrdinal": 0,
+          "behaviorOrdinal": 0,
+          "opcode": "native-behavior",
+          "fields": {
+            "stringValueVS": {
+              "vStringId": 433362,
+              "value": ""
+            },
+            "behaviorIndexStrVS": {
+              "vStringId": 524912,
+              "value": "e9fd8697-c526-4e60-a646-3a28435b5c18"
+            },
+            "elementList": [],
+            "boardCastType": {
+              "enumType": "BoardCastBehaviorData.BoardCastType",
+              "rawValue": 2
+            },
+            "eventType": {
+              "enumType": "EBoardCastEventType",
+              "rawValue": 1
+            },
+            "targetExecutionEnvironment": {
+              "enumType": "TrackTargetExecutionEnvironment",
+              "rawValue": 3
+            },
+            "frameCount": 1,
+            "startFrame": 3,
+            "behaviorIndex": 519125225,
+            "timelineGroupIndex": 0,
+            "behaviorGroupId": 0,
+            "value": 10,
+            "eventID": 0,
+            "independentSkillGroup": 0,
+            "boolValue": false,
+            "isMainControlBehavior": false,
+            "isFormationControlBehavior": false,
+            "independentUse": false,
+            "runOnRemote": false
+          },
+          "unresolvedFields": [
+            {
+              "field": "setBehaviorTreeInfo",
+              "type": "ConfigSetBehaviorTreeInfo",
+              "code": "getter-offset-unresolved"
+            }
+          ]
+        },
+        {
+          "ordinal": 22,
+          "sourceKey": "Assets/Program/Battle/Character/Config/Hero/101010/SubSkill/ast_17355535550850000_sfx.asset|-7269938788531807808",
+          "behaviorType": "ConfigAudioBehaviorData",
+          "startFrame": 3,
+          "endFrame": 61,
+          "eventFrames": [],
+          "trackOccurrence": 22,
+          "lineOrdinal": 0,
+          "behaviorOrdinal": 0,
+          "opcode": "native-behavior",
+          "fields": {
+            "audioNameVS": {
+              "vStringId": 433362,
+              "value": ""
+            },
+            "audioEventNameVS": {
+              "vStringId": 433362,
+              "value": ""
+            },
+            "audioPackageVS": {
+              "vStringId": 433362,
+              "value": ""
+            },
+            "behaviorIndexStrVS": {
+              "vStringId": 631659,
+              "value": "9cbade38-c21a-4729-af34-c7bbf7e12aac"
+            },
+            "elementList": [],
+            "AudioNameData": [
+              {
+                "sourcePointer": 77502681,
+                "sourceType": "ConfigAudioGroupData",
+                "fields": {
+                  "GroupData": [],
+                  "groupDatas": [
+                    {
+                      "sourcePointer": 77502701,
+                      "sourceType": "ConfigAudioGroupName",
+                      "fields": {
+                        "groupNameVS": {
+                          "vStringId": 630309,
+                          "value": "Play_SFX_CHAR_101010_Foley_Cloth_Cast02"
+                        },
+                        "thirdGroupNameVS": {
+                          "vStringId": 630310,
+                          "value": "Play_SFX_CHAR_101010_Foley_Cloth_Cast02_3P"
+                        }
+                      },
+                      "issues": []
+                    }
+                  ]
+                },
+                "issues": []
+              }
+            ],
+            "offsetData": [],
+            "targetExecutionEnvironment": {
+              "enumType": "TrackTargetExecutionEnvironment",
+              "rawValue": 3
+            },
+            "behaviorIndex": 1703787320,
+            "timelineGroupIndex": 0,
+            "behaviorGroupId": 0,
+            "independentSkillGroup": 0,
+            "frameCount": 58,
+            "cdAddOffsetTime": 0,
+            "cdTime": 0,
+            "fadeOutDuration": 300,
+            "cdDevOffsetTime": 0,
+            "startFrame": 3,
+            "isMainControlBehavior": false,
+            "isFormationControlBehavior": false,
+            "independentUse": false,
+            "IsRandomSelect": true,
+            "cdOpen": false,
+            "withTimeline": false,
+            "fadeOut": true,
+            "loop": false,
+            "reflectToID": false,
+            "useClipLength": true,
+            "runOnRemote": true
+          },
+          "unresolvedFields": [
+            {
+              "field": "AudioGroupID",
+              "type": "uint",
+              "code": "field-type-unresolved"
+            },
+            {
+              "field": "FollowGroupID",
+              "type": "uint",
+              "code": "field-type-unresolved"
+            }
+          ]
+        },
+        {
+          "ordinal": 15,
+          "sourceKey": "Assets/Program/Battle/Character/Config/Hero/101010/SubSkill/ast_17355535550850000.asset|4058657860494237815",
+          "behaviorType": "ConfigEffectBehaviorData",
+          "startFrame": 6,
+          "endFrame": 46,
+          "eventFrames": [],
+          "trackOccurrence": 15,
+          "lineOrdinal": 0,
+          "behaviorOrdinal": 0,
+          "opcode": "native-behavior",
+          "fields": {
+            "behaviorIndexStrVS": {
+              "vStringId": 682845,
+              "value": "5b15722c-3459-4b91-8673-89702fdd730f"
+            },
+            "elementList": [],
+            "effect": {
+              "sourcePointer": 87623429,
+              "sourceType": "ConfigElementEffect",
+              "fields": {
+                "rotateType": {
+                  "enumType": "EEffectRotateType",
+                  "rawValue": 0
+                },
+                "hideFadeType": {
+                  "enumType": "EffectHideFadeType",
+                  "rawValue": 0
+                },
+                "effectExecutionEnvironment": {
+                  "enumType": "TrackTargetExecutionEnvironment",
+                  "rawValue": 3
+                },
+                "unitId": 0,
+                "layer": 0,
+                "duration": 2000,
+                "effectScaleType": 0,
+                "effectBindType": 1,
+                "playSpeedRatio": 0.0,
+                "freezeRotZ": false,
+                "freezeRotX": false,
+                "isScaleByCfg": false,
+                "isBindBones": false,
+                "ownDeadRemove": false,
+                "retrigger": true,
+                "freezeRotY": false
+              },
+              "issues": [
+                {
+                  "field": "overrideDuration",
+                  "type": "int",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "overridePathVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "boneOffsetPosition",
+                  "type": "MyVector3",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "offset",
+                  "type": "MyVector3",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "euler",
+                  "type": "MyVector3",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "scale",
+                  "type": "MyVector3",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "boneOffsetRotation",
+                  "type": "Quaternion",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "pathVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "bindPointVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "audioPackNameVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "mediaPackNameVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                }
+              ]
+            },
+            "effectBindTarget": {
+              "enumType": "EEffectBindTarget",
+              "rawValue": 0
+            },
+            "raycastLayerMask": {
+              "enumType": "ELayerBit",
+              "rawValue": -1
+            },
+            "positionType": {
+              "enumType": "EffectBehaviorData.EPositionType",
+              "rawValue": 0
+            },
+            "effectType": {
+              "enumType": "EffectType",
+              "rawValue": 0
+            },
+            "targetExecutionEnvironment": {
+              "enumType": "TrackTargetExecutionEnvironment",
+              "rawValue": 3
+            },
+            "timelineGroupIndex": 0,
+            "preloadCnt": 1,
+            "behaviorIndex": -483853342,
+            "behaviorGroupId": 0,
+            "frameCount": 40,
+            "effectStartFrame": 0,
+            "independentSkillGroup": 0,
+            "startFrame": 6,
+            "raycastMaxDistance": 0.0,
+            "raycastMinDistance": 0.0,
+            "onGroundMinHeight": 0.0,
+            "playSpeedRatio": 1.0,
+            "onGroundMaxHeight": 0.0,
+            "verticalAngleUpLimit": 0.0,
+            "verticalAngleDownLimit": 0.0,
+            "isMainControlBehavior": false,
+            "isFormationControlBehavior": false,
+            "independentUse": false,
+            "exitEffect": true,
+            "verticalFollowTarget": false,
+            "setTarget": false,
+            "useBindBone": false,
+            "onGround": false,
+            "autoUpdate": false,
+            "timelineEffect": false,
+            "useRaycast": false,
+            "runOnRemote": true
+          },
+          "unresolvedFields": [
+            {
+              "field": "raycastLaunchOffset",
+              "type": "MyVector3",
+              "code": "getter-offset-unresolved"
+            },
+            {
+              "field": "raycastLaunchEuler",
+              "type": "MyVector3",
+              "code": "getter-offset-unresolved"
+            },
+            {
+              "field": "noTargetOffset",
+              "type": "MyVector3",
+              "code": "getter-offset-unresolved"
+            },
+            {
+              "field": "effectScale",
+              "type": "MyVector3",
+              "code": "getter-offset-unresolved"
+            }
+          ]
+        },
+        {
+          "ordinal": 19,
+          "sourceKey": "Assets/Program/Battle/Character/Config/Hero/101010/SubSkill/ast_17355535550850000_sfx.asset|7412972085137024740",
+          "behaviorType": "ConfigAudioBehaviorData",
+          "startFrame": 6,
+          "endFrame": 20,
+          "eventFrames": [],
+          "trackOccurrence": 19,
+          "lineOrdinal": 0,
+          "behaviorOrdinal": 0,
+          "opcode": "native-behavior",
+          "fields": {
+            "audioNameVS": {
+              "vStringId": 433362,
+              "value": ""
+            },
+            "audioEventNameVS": {
+              "vStringId": 433362,
+              "value": ""
+            },
+            "audioPackageVS": {
+              "vStringId": 433362,
+              "value": ""
+            },
+            "behaviorIndexStrVS": {
+              "vStringId": 631658,
+              "value": "7b99126e-43fd-486a-8e9d-7e50922d4b22"
+            },
+            "elementList": [],
+            "AudioNameData": [
+              {
+                "sourcePointer": 77502546,
+                "sourceType": "ConfigAudioGroupData",
+                "fields": {
+                  "GroupData": [],
+                  "groupDatas": [
+                    {
+                      "sourcePointer": 77502566,
+                      "sourceType": "ConfigAudioGroupName",
+                      "fields": {
+                        "groupNameVS": {
+                          "vStringId": 630301,
+                          "value": "Play_SFX_CHAR_101010_Foley_Foot"
+                        },
+                        "thirdGroupNameVS": {
+                          "vStringId": 630302,
+                          "value": "Play_SFX_CHAR_101010_Foley_Foot_3P"
+                        }
+                      },
+                      "issues": []
+                    }
+                  ]
+                },
+                "issues": []
+              }
+            ],
+            "offsetData": [],
+            "targetExecutionEnvironment": {
+              "enumType": "TrackTargetExecutionEnvironment",
+              "rawValue": 3
+            },
+            "behaviorIndex": 1424266215,
+            "timelineGroupIndex": 0,
+            "behaviorGroupId": 0,
+            "independentSkillGroup": 0,
+            "frameCount": 14,
+            "cdAddOffsetTime": 0,
+            "cdTime": 0,
+            "fadeOutDuration": 300,
+            "cdDevOffsetTime": 0,
+            "startFrame": 6,
+            "isMainControlBehavior": false,
+            "isFormationControlBehavior": false,
+            "independentUse": false,
+            "IsRandomSelect": true,
+            "cdOpen": false,
+            "withTimeline": false,
+            "fadeOut": true,
+            "loop": false,
+            "reflectToID": false,
+            "useClipLength": true,
+            "runOnRemote": true
+          },
+          "unresolvedFields": [
+            {
+              "field": "AudioGroupID",
+              "type": "uint",
+              "code": "field-type-unresolved"
+            },
+            {
+              "field": "FollowGroupID",
+              "type": "uint",
+              "code": "field-type-unresolved"
+            }
+          ]
+        },
+        {
+          "ordinal": 14,
+          "sourceKey": "Assets/Program/Battle/Character/Config/Hero/101010/SubSkill/ast_17355535550850000.asset|-645033998103439964",
+          "behaviorType": "ConfigEffectBehaviorData",
+          "startFrame": 8,
+          "endFrame": 101,
+          "eventFrames": [],
+          "trackOccurrence": 14,
+          "lineOrdinal": 0,
+          "behaviorOrdinal": 0,
+          "opcode": "native-behavior",
+          "fields": {
+            "behaviorIndexStrVS": {
+              "vStringId": 682844,
+              "value": "a2f001ec-b668-4e5f-a1ab-a8d3f75f85bc"
+            },
+            "elementList": [],
+            "effect": {
+              "sourcePointer": 87623054,
+              "sourceType": "ConfigElementEffect",
+              "fields": {
+                "rotateType": {
+                  "enumType": "EEffectRotateType",
+                  "rawValue": 0
+                },
+                "hideFadeType": {
+                  "enumType": "EffectHideFadeType",
+                  "rawValue": 0
+                },
+                "effectExecutionEnvironment": {
+                  "enumType": "TrackTargetExecutionEnvironment",
+                  "rawValue": 3
+                },
+                "unitId": 0,
+                "layer": 0,
+                "duration": 2000,
+                "effectScaleType": 0,
+                "effectBindType": 1,
+                "playSpeedRatio": 0.0,
+                "freezeRotZ": false,
+                "freezeRotX": false,
+                "isScaleByCfg": false,
+                "isBindBones": false,
+                "ownDeadRemove": false,
+                "retrigger": true,
+                "freezeRotY": false
+              },
+              "issues": [
+                {
+                  "field": "overrideDuration",
+                  "type": "int",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "overridePathVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "boneOffsetPosition",
+                  "type": "MyVector3",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "offset",
+                  "type": "MyVector3",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "euler",
+                  "type": "MyVector3",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "scale",
+                  "type": "MyVector3",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "boneOffsetRotation",
+                  "type": "Quaternion",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "pathVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "bindPointVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "audioPackNameVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "mediaPackNameVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                }
+              ]
+            },
+            "effectBindTarget": {
+              "enumType": "EEffectBindTarget",
+              "rawValue": 0
+            },
+            "raycastLayerMask": {
+              "enumType": "ELayerBit",
+              "rawValue": -1
+            },
+            "positionType": {
+              "enumType": "EffectBehaviorData.EPositionType",
+              "rawValue": 0
+            },
+            "effectType": {
+              "enumType": "EffectType",
+              "rawValue": 0
+            },
+            "targetExecutionEnvironment": {
+              "enumType": "TrackTargetExecutionEnvironment",
+              "rawValue": 3
+            },
+            "timelineGroupIndex": 0,
+            "preloadCnt": 1,
+            "behaviorIndex": 764913549,
+            "behaviorGroupId": 0,
+            "frameCount": 93,
+            "effectStartFrame": 0,
+            "independentSkillGroup": 0,
+            "startFrame": 8,
+            "raycastMaxDistance": 0.0,
+            "raycastMinDistance": 0.0,
+            "onGroundMinHeight": 0.0,
+            "playSpeedRatio": 1.0,
+            "onGroundMaxHeight": 0.0,
+            "verticalAngleUpLimit": 0.0,
+            "verticalAngleDownLimit": 0.0,
+            "isMainControlBehavior": false,
+            "isFormationControlBehavior": false,
+            "independentUse": false,
+            "exitEffect": true,
+            "verticalFollowTarget": false,
+            "setTarget": false,
+            "useBindBone": false,
+            "onGround": false,
+            "autoUpdate": false,
+            "timelineEffect": false,
+            "useRaycast": false,
+            "runOnRemote": true
+          },
+          "unresolvedFields": [
+            {
+              "field": "raycastLaunchOffset",
+              "type": "MyVector3",
+              "code": "getter-offset-unresolved"
+            },
+            {
+              "field": "raycastLaunchEuler",
+              "type": "MyVector3",
+              "code": "getter-offset-unresolved"
+            },
+            {
+              "field": "noTargetOffset",
+              "type": "MyVector3",
+              "code": "getter-offset-unresolved"
+            },
+            {
+              "field": "effectScale",
+              "type": "MyVector3",
+              "code": "getter-offset-unresolved"
+            }
+          ]
+        },
+        {
+          "ordinal": 31,
+          "sourceKey": "Assets/Program/Battle/Character/Config/Hero/101010/SubSkill/ast_17355535550850000_sfx.asset|2767209596883958682",
+          "behaviorType": "ConfigAudioBehaviorData",
+          "startFrame": 11,
+          "endFrame": 106,
+          "eventFrames": [],
+          "trackOccurrence": 31,
+          "lineOrdinal": 0,
+          "behaviorOrdinal": 0,
+          "opcode": "native-behavior",
+          "fields": {
+            "audioNameVS": {
+              "vStringId": 433362,
+              "value": ""
+            },
+            "audioEventNameVS": {
+              "vStringId": 433362,
+              "value": ""
+            },
+            "audioPackageVS": {
+              "vStringId": 433362,
+              "value": ""
+            },
+            "behaviorIndexStrVS": {
+              "vStringId": 631654,
+              "value": "7b0951d8-025c-4f90-9a94-742b75bc0a70"
+            },
+            "elementList": [],
+            "AudioNameData": [
+              {
+                "sourcePointer": 77502276,
+                "sourceType": "ConfigAudioGroupData",
+                "fields": {
+                  "GroupData": [],
+                  "groupDatas": [
+                    {
+                      "sourcePointer": 77502296,
+                      "sourceType": "ConfigAudioGroupName",
+                      "fields": {
+                        "groupNameVS": {
+                          "vStringId": 631655,
+                          "value": "Play_SFX_CHAR_101010_Skill_Whoosh_Cast03"
+                        },
+                        "thirdGroupNameVS": {
+                          "vStringId": 631656,
+                          "value": "Play_SFX_CHAR_101010_Skill_Whoosh_Cast03_3P"
+                        }
+                      },
+                      "issues": []
+                    }
+                  ]
+                },
+                "issues": []
+              }
+            ],
+            "offsetData": [],
+            "targetExecutionEnvironment": {
+              "enumType": "TrackTargetExecutionEnvironment",
+              "rawValue": 3
+            },
+            "behaviorIndex": 1313509622,
+            "timelineGroupIndex": 0,
+            "behaviorGroupId": 0,
+            "independentSkillGroup": 0,
+            "frameCount": 95,
+            "cdAddOffsetTime": 0,
+            "cdTime": 0,
+            "fadeOutDuration": 300,
+            "cdDevOffsetTime": 0,
+            "startFrame": 11,
+            "isMainControlBehavior": false,
+            "isFormationControlBehavior": false,
+            "independentUse": false,
+            "IsRandomSelect": true,
+            "cdOpen": false,
+            "withTimeline": true,
+            "fadeOut": true,
+            "loop": false,
+            "reflectToID": false,
+            "useClipLength": false,
+            "runOnRemote": true
+          },
+          "unresolvedFields": [
+            {
+              "field": "AudioGroupID",
+              "type": "uint",
+              "code": "field-type-unresolved"
+            },
+            {
+              "field": "FollowGroupID",
+              "type": "uint",
+              "code": "field-type-unresolved"
+            }
+          ]
+        },
+        {
+          "ordinal": 23,
+          "sourceKey": "Assets/Program/Battle/Character/Config/Hero/101010/SubSkill/ast_17355535550850000_sfx.asset|2979243574092782418",
+          "behaviorType": "ConfigAudioBehaviorData",
+          "startFrame": 15,
+          "endFrame": 73,
+          "eventFrames": [],
+          "trackOccurrence": 23,
+          "lineOrdinal": 0,
+          "behaviorOrdinal": 0,
+          "opcode": "native-behavior",
+          "fields": {
+            "audioNameVS": {
+              "vStringId": 433362,
+              "value": ""
+            },
+            "audioEventNameVS": {
+              "vStringId": 433362,
+              "value": ""
+            },
+            "audioPackageVS": {
+              "vStringId": 433362,
+              "value": ""
+            },
+            "behaviorIndexStrVS": {
+              "vStringId": 631644,
+              "value": "7c9874f4-4a1a-46d7-a609-355e5450f1fa"
+            },
+            "elementList": [],
+            "AudioNameData": [
+              {
+                "sourcePointer": 77501672,
+                "sourceType": "ConfigAudioGroupData",
+                "fields": {
+                  "GroupData": [],
+                  "groupDatas": [
+                    {
+                      "sourcePointer": 77501692,
+                      "sourceType": "ConfigAudioGroupName",
+                      "fields": {
+                        "groupNameVS": {
+                          "vStringId": 630309,
+                          "value": "Play_SFX_CHAR_101010_Foley_Cloth_Cast02"
+                        },
+                        "thirdGroupNameVS": {
+                          "vStringId": 630310,
+                          "value": "Play_SFX_CHAR_101010_Foley_Cloth_Cast02_3P"
+                        }
+                      },
+                      "issues": []
+                    }
+                  ]
+                },
+                "issues": []
+              }
+            ],
+            "offsetData": [],
+            "targetExecutionEnvironment": {
+              "enumType": "TrackTargetExecutionEnvironment",
+              "rawValue": 3
+            },
+            "behaviorIndex": -965439410,
+            "timelineGroupIndex": 0,
+            "behaviorGroupId": 0,
+            "independentSkillGroup": 0,
+            "frameCount": 58,
+            "cdAddOffsetTime": 0,
+            "cdTime": 0,
+            "fadeOutDuration": 300,
+            "cdDevOffsetTime": 0,
+            "startFrame": 15,
+            "isMainControlBehavior": false,
+            "isFormationControlBehavior": false,
+            "independentUse": false,
+            "IsRandomSelect": true,
+            "cdOpen": false,
+            "withTimeline": false,
+            "fadeOut": true,
+            "loop": false,
+            "reflectToID": false,
+            "useClipLength": true,
+            "runOnRemote": true
+          },
+          "unresolvedFields": [
+            {
+              "field": "AudioGroupID",
+              "type": "uint",
+              "code": "field-type-unresolved"
+            },
+            {
+              "field": "FollowGroupID",
+              "type": "uint",
+              "code": "field-type-unresolved"
+            }
+          ]
+        },
+        {
+          "ordinal": 32,
+          "sourceKey": "Assets/Program/Battle/Character/Config/Hero/101010/SubSkill/ast_17355535550850000_sfx.asset|-944883577896721534",
+          "behaviorType": "ConfigAudioBehaviorData",
+          "startFrame": 16,
+          "endFrame": 69,
+          "eventFrames": [],
+          "trackOccurrence": 32,
+          "lineOrdinal": 0,
+          "behaviorOrdinal": 0,
+          "opcode": "native-behavior",
+          "fields": {
+            "audioNameVS": {
+              "vStringId": 433362,
+              "value": ""
+            },
+            "audioEventNameVS": {
+              "vStringId": 433362,
+              "value": ""
+            },
+            "audioPackageVS": {
+              "vStringId": 433362,
+              "value": ""
+            },
+            "behaviorIndexStrVS": {
+              "vStringId": 631645,
+              "value": "6d5adadf-280e-4f17-8969-fca3f61d2383"
+            },
+            "elementList": [],
+            "AudioNameData": [
+              {
+                "sourcePointer": 77501815,
+                "sourceType": "ConfigAudioGroupData",
+                "fields": {
+                  "GroupData": [],
+                  "groupDatas": [
+                    {
+                      "sourcePointer": 77501835,
+                      "sourceType": "ConfigAudioGroupName",
+                      "fields": {
+                        "groupNameVS": {
+                          "vStringId": 631646,
+                          "value": "Play_VO_Battle_101010_NormalAttack_1_03"
+                        },
+                        "thirdGroupNameVS": {
+                          "vStringId": 631647,
+                          "value": "Play_VO_Battle_101010_NormalAttack_1_03_3P"
+                        }
+                      },
+                      "issues": []
+                    }
+                  ]
+                },
+                "issues": []
+              },
+              {
+                "sourcePointer": 77501843,
+                "sourceType": "ConfigAudioGroupData",
+                "fields": {
+                  "GroupData": [],
+                  "groupDatas": [
+                    {
+                      "sourcePointer": 77501863,
+                      "sourceType": "ConfigAudioGroupName",
+                      "fields": {
+                        "groupNameVS": {
+                          "vStringId": 631648,
+                          "value": "Play_VO_Battle_101010_NormalAttack_2_03"
+                        },
+                        "thirdGroupNameVS": {
+                          "vStringId": 631649,
+                          "value": "Play_VO_Battle_101010_NormalAttack_2_03_3P"
+                        }
+                      },
+                      "issues": []
+                    }
+                  ]
+                },
+                "issues": []
+              },
+              {
+                "sourcePointer": 77501871,
+                "sourceType": "ConfigAudioGroupData",
+                "fields": {
+                  "GroupData": [],
+                  "groupDatas": [
+                    {
+                      "sourcePointer": 77501891,
+                      "sourceType": "ConfigAudioGroupName",
+                      "fields": {
+                        "groupNameVS": {
+                          "vStringId": 631650,
+                          "value": "Play_VO_Battle_101010_NormalAttack_3_03"
+                        },
+                        "thirdGroupNameVS": {
+                          "vStringId": 631651,
+                          "value": "Play_VO_Battle_101010_NormalAttack_3_03_3P"
+                        }
+                      },
+                      "issues": []
+                    }
+                  ]
+                },
+                "issues": []
+              }
+            ],
+            "offsetData": [],
+            "targetExecutionEnvironment": {
+              "enumType": "TrackTargetExecutionEnvironment",
+              "rawValue": 3
+            },
+            "behaviorIndex": 1324929052,
+            "timelineGroupIndex": 0,
+            "behaviorGroupId": 0,
+            "independentSkillGroup": 0,
+            "frameCount": 53,
+            "cdAddOffsetTime": 0,
+            "cdTime": 0,
+            "fadeOutDuration": 300,
+            "cdDevOffsetTime": 0,
+            "startFrame": 16,
+            "isMainControlBehavior": false,
+            "isFormationControlBehavior": false,
+            "independentUse": false,
+            "IsRandomSelect": false,
+            "cdOpen": false,
+            "withTimeline": false,
+            "fadeOut": true,
+            "loop": false,
+            "reflectToID": false,
+            "useClipLength": true,
+            "runOnRemote": true
+          },
+          "unresolvedFields": [
+            {
+              "field": "AudioGroupID",
+              "type": "uint",
+              "code": "field-type-unresolved"
+            },
+            {
+              "field": "FollowGroupID",
+              "type": "uint",
+              "code": "field-type-unresolved"
+            }
+          ]
+        },
+        {
+          "ordinal": 16,
+          "sourceKey": "Assets/Program/Battle/Character/Config/Hero/101010/SubSkill/ast_17355535550850000.asset|5381031043936227112",
+          "behaviorType": "ConfigEffectBehaviorData",
+          "startFrame": 17,
+          "endFrame": 57,
+          "eventFrames": [],
+          "trackOccurrence": 16,
+          "lineOrdinal": 0,
+          "behaviorOrdinal": 0,
+          "opcode": "native-behavior",
+          "fields": {
+            "behaviorIndexStrVS": {
+              "vStringId": 682843,
+              "value": "ed0103a5-c6bf-450e-86d8-86a9ac50f20f"
+            },
+            "elementList": [],
+            "effect": {
+              "sourcePointer": 87622679,
+              "sourceType": "ConfigElementEffect",
+              "fields": {
+                "rotateType": {
+                  "enumType": "EEffectRotateType",
+                  "rawValue": 0
+                },
+                "hideFadeType": {
+                  "enumType": "EffectHideFadeType",
+                  "rawValue": 0
+                },
+                "effectExecutionEnvironment": {
+                  "enumType": "TrackTargetExecutionEnvironment",
+                  "rawValue": 3
+                },
+                "unitId": 0,
+                "layer": 0,
+                "duration": 2000,
+                "effectScaleType": 0,
+                "effectBindType": 1,
+                "playSpeedRatio": 0.0,
+                "freezeRotZ": false,
+                "freezeRotX": false,
+                "isScaleByCfg": false,
+                "isBindBones": false,
+                "ownDeadRemove": false,
+                "retrigger": true,
+                "freezeRotY": false
+              },
+              "issues": [
+                {
+                  "field": "overrideDuration",
+                  "type": "int",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "overridePathVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "boneOffsetPosition",
+                  "type": "MyVector3",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "offset",
+                  "type": "MyVector3",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "euler",
+                  "type": "MyVector3",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "scale",
+                  "type": "MyVector3",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "boneOffsetRotation",
+                  "type": "Quaternion",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "pathVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "bindPointVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "audioPackNameVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "mediaPackNameVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                }
+              ]
+            },
+            "effectBindTarget": {
+              "enumType": "EEffectBindTarget",
+              "rawValue": 0
+            },
+            "raycastLayerMask": {
+              "enumType": "ELayerBit",
+              "rawValue": -1
+            },
+            "positionType": {
+              "enumType": "EffectBehaviorData.EPositionType",
+              "rawValue": 0
+            },
+            "effectType": {
+              "enumType": "EffectType",
+              "rawValue": 0
+            },
+            "targetExecutionEnvironment": {
+              "enumType": "TrackTargetExecutionEnvironment",
+              "rawValue": 3
+            },
+            "timelineGroupIndex": 0,
+            "preloadCnt": 1,
+            "behaviorIndex": -1822745281,
+            "behaviorGroupId": 0,
+            "frameCount": 40,
+            "effectStartFrame": 0,
+            "independentSkillGroup": 0,
+            "startFrame": 17,
+            "raycastMaxDistance": 0.0,
+            "raycastMinDistance": 0.0,
+            "onGroundMinHeight": 0.0,
+            "playSpeedRatio": 1.0,
+            "onGroundMaxHeight": 0.0,
+            "verticalAngleUpLimit": 0.0,
+            "verticalAngleDownLimit": 0.0,
+            "isMainControlBehavior": false,
+            "isFormationControlBehavior": false,
+            "independentUse": false,
+            "exitEffect": true,
+            "verticalFollowTarget": false,
+            "setTarget": false,
+            "useBindBone": false,
+            "onGround": false,
+            "autoUpdate": false,
+            "timelineEffect": false,
+            "useRaycast": false,
+            "runOnRemote": true
+          },
+          "unresolvedFields": [
+            {
+              "field": "raycastLaunchOffset",
+              "type": "MyVector3",
+              "code": "getter-offset-unresolved"
+            },
+            {
+              "field": "raycastLaunchEuler",
+              "type": "MyVector3",
+              "code": "getter-offset-unresolved"
+            },
+            {
+              "field": "noTargetOffset",
+              "type": "MyVector3",
+              "code": "getter-offset-unresolved"
+            },
+            {
+              "field": "effectScale",
+              "type": "MyVector3",
+              "code": "getter-offset-unresolved"
+            }
+          ]
+        },
+        {
+          "ordinal": 4,
+          "sourceKey": "Assets/Program/Battle/Character/Config/Hero/101010/SubSkill/ast_17355535550850000.asset|-1604389897957792132",
+          "behaviorType": "ConfigCreateBulletBehaviorData",
+          "startFrame": 18,
+          "endFrame": 19,
+          "eventFrames": [],
+          "trackOccurrence": 4,
+          "lineOrdinal": 0,
+          "behaviorOrdinal": 0,
+          "opcode": "spawn-bullets",
+          "fields": {
+            "behaviorIndexStrVS": {
+              "vStringId": 594944,
+              "value": "8f83d74a-ff8d-42a5-995d-531a9d6be93c"
+            },
+            "shootNames": [
+              {
+                "vStringId": 591711,
+                "value": "直线发射器"
+              }
+            ],
+            "shootTemplateIds": [
+              0
+            ],
+            "bulletShootDataConfigs": [
+              {
+                "sourcePointer": 70381499,
+                "sourceType": "ConfigBulletShootDataConfig",
+                "fields": {
+                  "shootOffset": {
+                    "x": 0.0,
+                    "y": 1.5,
+                    "z": 3.0
+                  },
+                  "boneNameVS": {
+                    "vStringId": 498257,
+                    "value": "LeftHandWeapon"
+                  },
+                  "bullets": [
+                    {
+                      "sourcePointer": 70381616,
+                      "sourceType": "ConfigBulletBornConfig",
+                      "fields": {
+                        "shootSlotId": 0,
+                        "delayTime": 0,
+                        "bulletId": 101010003
+                      },
+                      "issues": []
+                    }
+                  ],
+                  "ringShootDataConfig": {
+                    "sourcePointer": 70381628,
+                    "sourceType": "ConfigRingShootDataConfig",
+                    "fields": {
+                      "shotMode": {
+                        "enumType": "RingShootDataConfig.ShotMode",
+                        "rawValue": 0
+                      },
+                      "shotTimeInterval": 0,
+                      "pointLifeTime": 0,
+                      "shotOnceBulletCount": 0,
+                      "shotTotalTime": 0,
+                      "shotRoundCount": 0,
+                      "bulletId": 0,
+                      "angleOfCenter": 0.0,
+                      "outerRadius": 0.0,
+                      "innerRadius": 0.0,
+                      "startAngle": 0.0,
+                      "endAngle": 0.0,
+                      "pointMinDistance": 0.0
+                    },
+                    "issues": []
+                  },
+                  "lookAtType": {
+                    "enumType": "EBulletShootLookAtType",
+                    "rawValue": 0
+                  },
+                  "positionType": {
+                    "enumType": "EPositionType",
+                    "rawValue": 0
+                  },
+                  "shotLayoutType": {
+                    "enumType": "EShotLayoutType",
+                    "rawValue": 2
+                  },
+                  "bulletCount": 1,
+                  "linkBulletId": 0,
+                  "bulletCircleAngle": 20.0,
+                  "angle": 0.0,
+                  "radius": 0.0,
+                  "horDistance": 0.10000000149011612,
+                  "bindBone": false,
+                  "buildLink": false,
+                  "ignoreScale": false,
+                  "isLocalRotation": false,
+                  "followBindRot": false,
+                  "horizontalY": false,
+                  "followBinePos": true,
+                  "worldCenter": false,
+                  "isBakeBones": false,
+                  "shootDir": {
+                    "x": 0.0,
+                    "y": 0.0,
+                    "z": 0.0
+                  },
+                  "boneOffsetPosition": {
+                    "x": 0.0,
+                    "y": 0.0,
+                    "z": 0.0
+                  }
+                },
+                "issues": [
+                  {
+                    "field": "boneOffsetRotation",
+                    "type": "Quaternion",
+                    "code": "getter-offset-unresolved"
+                  }
+                ]
+              }
+            ],
+            "elementList": [],
+            "targetExecutionEnvironment": {
+              "enumType": "TrackTargetExecutionEnvironment",
+              "rawValue": 3
+            },
+            "behaviorGroupId": 0,
+            "timelineGroupIndex": 0,
+            "behaviorIndex": -2102459533,
+            "startFrame": 18,
+            "frameCount": 1,
+            "independentSkillGroup": 0,
+            "isMainControlBehavior": false,
+            "isFormationControlBehavior": false,
+            "independentUse": false,
+            "runOnRemote": false
+          },
+          "unresolvedFields": [],
+          "projectileSources": [
+            {
+              "bulletId": 101010003,
+              "source": {
+                "localId": "0",
+                "assetPathId": 462191,
+                "pointer": 36648479,
+                "typeId": 550388,
+                "declaredTypeId": 497142,
+                "type": "ConfigBulletConfig",
+                "assetPath": "Assets/ResourcesAssets/Config/Battle/BulletList/ast_bullet_101010003.asset"
+              },
+              "branches": [
+                {
+                  "index": 0,
+                  "conditionMode": 0,
+                  "conditions": [
+                    {
+                      "eulerOffset": {
+                        "x": 0.0,
+                        "y": 0.0,
+                        "z": 0.0
+                      },
+                      "offset": {
+                        "x": 0.0,
+                        "y": 1.5,
+                        "z": 50.0
+                      },
+                      "customVariables": [],
+                      "rotationInfos": [],
+                      "conditionType": {
+                        "enumType": "EBulletConditionType",
+                        "rawValue": 12
+                      },
+                      "targetDirType": {
+                        "enumType": "BulletConditionObject.ETargetDirType",
+                        "rawValue": 0
+                      },
+                      "campType": {
+                        "enumType": "ETargetType",
+                        "rawValue": 1
+                      },
+                      "moveValueType": {
+                        "enumType": "BulletConditionObject.EValueConditionType",
+                        "rawValue": 0
+                      },
+                      "heightDistanceType": {
+                        "enumType": "BulletConditionObject.EValueConditionType",
+                        "rawValue": 0
+                      },
+                      "targePosDistanceType": {
+                        "enumType": "BulletConditionObject.EValueConditionType",
+                        "rawValue": 0
+                      },
+                      "loopType": {
+                        "enumType": "BulletConditionObject.LoopType",
+                        "rawValue": 0
+                      },
+                      "loopCount": 0,
+                      "totalTime": 0,
+                      "loopInterval": 0,
+                      "delayTime": 0,
+                      "skillBoardType": 0,
+                      "eCollisionLayer": 0,
+                      "injectCount": 0,
+                      "elementId": 0,
+                      "collisionLayerCount": 0,
+                      "lifeTime": 0,
+                      "targetPosDistance": 2.0,
+                      "radius": 0.0,
+                      "intervalTime": 0.0,
+                      "heightDistance": 2.0,
+                      "rayCastDistance": 0.0,
+                      "moveDistance": 0.0,
+                      "collisionEntityType": 15,
+                      "collisionEntityTypeCount": 0,
+                      "sumInjectCount": false,
+                      "useHeightCheck": false,
+                      "realTarget": false
+                    }
+                  ],
+                  "actions": [
+                    {
+                      "ordinal": 0,
+                      "actionType": 0,
+                      "delay": 0,
+                      "maxCount": -1,
+                      "elements": [
+                        {
+                          "elementId": 101010091,
+                          "status": "unique",
+                          "sources": [
+                            {
+                              "localId": "0",
+                              "assetPathId": 470429,
+                              "pointer": 62345725,
+                              "typeId": 585134,
+                              "declaredTypeId": 497142,
+                              "type": "ConfigTDamageElementParams",
+                              "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_101010091.asset"
+                            }
+                          ]
+                        },
+                        {
+                          "elementId": 101010132,
+                          "status": "unique",
+                          "sources": [
+                            {
+                              "localId": "0",
+                              "assetPathId": 470470,
+                              "pointer": 1834966,
+                              "typeId": 500261,
+                              "declaredTypeId": 497142,
+                              "type": "ConfigTDisplacementElementParams",
+                              "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_101010132.asset"
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "index": 1,
+                  "conditionMode": 0,
+                  "conditions": [
+                    {
+                      "eulerOffset": {
+                        "x": 0.0,
+                        "y": 0.0,
+                        "z": 0.0
+                      },
+                      "offset": {
+                        "x": 0.0,
+                        "y": 1.5,
+                        "z": 50.0
+                      },
+                      "customVariables": [],
+                      "rotationInfos": [],
+                      "conditionType": {
+                        "enumType": "EBulletConditionType",
+                        "rawValue": 3
+                      },
+                      "targetDirType": {
+                        "enumType": "BulletConditionObject.ETargetDirType",
+                        "rawValue": 0
+                      },
+                      "campType": {
+                        "enumType": "ETargetType",
+                        "rawValue": 1
+                      },
+                      "moveValueType": {
+                        "enumType": "BulletConditionObject.EValueConditionType",
+                        "rawValue": 0
+                      },
+                      "heightDistanceType": {
+                        "enumType": "BulletConditionObject.EValueConditionType",
+                        "rawValue": 0
+                      },
+                      "targePosDistanceType": {
+                        "enumType": "BulletConditionObject.EValueConditionType",
+                        "rawValue": 0
+                      },
+                      "loopType": {
+                        "enumType": "BulletConditionObject.LoopType",
+                        "rawValue": 0
+                      },
+                      "loopCount": 0,
+                      "totalTime": 0,
+                      "loopInterval": 0,
+                      "delayTime": 0,
+                      "skillBoardType": 0,
+                      "eCollisionLayer": 0,
+                      "injectCount": 0,
+                      "elementId": 0,
+                      "collisionLayerCount": 0,
+                      "lifeTime": 356,
+                      "targetPosDistance": 2.0,
+                      "radius": 0.0,
+                      "intervalTime": 0.0,
+                      "heightDistance": 2.0,
+                      "rayCastDistance": 0.0,
+                      "moveDistance": 0.0,
+                      "collisionEntityType": 0,
+                      "collisionEntityTypeCount": 0,
+                      "sumInjectCount": false,
+                      "useHeightCheck": false,
+                      "realTarget": false
+                    }
+                  ],
+                  "actions": [
+                    {
+                      "ordinal": 0,
+                      "actionType": 4,
+                      "delay": 0,
+                      "maxCount": 1,
+                      "elements": []
+                    }
+                  ]
+                },
+                {
+                  "index": 2,
+                  "conditionMode": 1,
+                  "conditions": [
+                    {
+                      "eulerOffset": {
+                        "x": 0.0,
+                        "y": 0.0,
+                        "z": 0.0
+                      },
+                      "offset": {
+                        "x": 0.0,
+                        "y": 1.5,
+                        "z": 50.0
+                      },
+                      "customVariables": [],
+                      "rotationInfos": [],
+                      "conditionType": {
+                        "enumType": "EBulletConditionType",
+                        "rawValue": 3
+                      },
+                      "targetDirType": {
+                        "enumType": "BulletConditionObject.ETargetDirType",
+                        "rawValue": 0
+                      },
+                      "campType": {
+                        "enumType": "ETargetType",
+                        "rawValue": 1
+                      },
+                      "moveValueType": {
+                        "enumType": "BulletConditionObject.EValueConditionType",
+                        "rawValue": 0
+                      },
+                      "heightDistanceType": {
+                        "enumType": "BulletConditionObject.EValueConditionType",
+                        "rawValue": 0
+                      },
+                      "targePosDistanceType": {
+                        "enumType": "BulletConditionObject.EValueConditionType",
+                        "rawValue": 0
+                      },
+                      "loopType": {
+                        "enumType": "BulletConditionObject.LoopType",
+                        "rawValue": 0
+                      },
+                      "loopCount": 0,
+                      "totalTime": 0,
+                      "loopInterval": 0,
+                      "delayTime": 0,
+                      "skillBoardType": 0,
+                      "eCollisionLayer": 0,
+                      "injectCount": 0,
+                      "elementId": 0,
+                      "collisionLayerCount": 0,
+                      "lifeTime": 2000,
+                      "targetPosDistance": 2.0,
+                      "radius": 0.0,
+                      "intervalTime": 0.0,
+                      "heightDistance": 2.0,
+                      "rayCastDistance": 0.0,
+                      "moveDistance": 0.0,
+                      "collisionEntityType": 0,
+                      "collisionEntityTypeCount": 0,
+                      "sumInjectCount": false,
+                      "useHeightCheck": false,
+                      "realTarget": false
+                    },
+                    {
+                      "eulerOffset": {
+                        "x": 0.0,
+                        "y": 0.0,
+                        "z": 0.0
+                      },
+                      "offset": {
+                        "x": 0.0,
+                        "y": 1.5,
+                        "z": 50.0
+                      },
+                      "customVariables": [],
+                      "rotationInfos": [],
+                      "conditionType": {
+                        "enumType": "EBulletConditionType",
+                        "rawValue": 18
+                      },
+                      "targetDirType": {
+                        "enumType": "BulletConditionObject.ETargetDirType",
+                        "rawValue": 0
+                      },
+                      "campType": {
+                        "enumType": "ETargetType",
+                        "rawValue": 4
+                      },
+                      "moveValueType": {
+                        "enumType": "BulletConditionObject.EValueConditionType",
+                        "rawValue": 0
+                      },
+                      "heightDistanceType": {
+                        "enumType": "BulletConditionObject.EValueConditionType",
+                        "rawValue": 0
+                      },
+                      "targePosDistanceType": {
+                        "enumType": "BulletConditionObject.EValueConditionType",
+                        "rawValue": 0
+                      },
+                      "loopType": {
+                        "enumType": "BulletConditionObject.LoopType",
+                        "rawValue": 0
+                      },
+                      "loopCount": 0,
+                      "totalTime": 0,
+                      "loopInterval": 0,
+                      "delayTime": 0,
+                      "skillBoardType": 0,
+                      "eCollisionLayer": 0,
+                      "injectCount": 0,
+                      "elementId": 0,
+                      "collisionLayerCount": 0,
+                      "lifeTime": 0,
+                      "targetPosDistance": 2.0,
+                      "radius": 0.0,
+                      "intervalTime": 0.0,
+                      "heightDistance": 2.0,
+                      "rayCastDistance": 1.5,
+                      "moveDistance": 0.0,
+                      "collisionEntityType": 1,
+                      "collisionEntityTypeCount": 0,
+                      "sumInjectCount": false,
+                      "useHeightCheck": false,
+                      "realTarget": false
+                    }
+                  ],
+                  "actions": [
+                    {
+                      "ordinal": 0,
+                      "actionType": 2,
+                      "delay": 0,
+                      "maxCount": 1,
+                      "elements": []
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "ordinal": 6,
+          "sourceKey": "Assets/Program/Battle/Character/Config/Hero/101010/SubSkill/ast_17355535550850000.asset|8494752360914072625",
+          "behaviorType": "ConfigEffectBehaviorData",
+          "startFrame": 18,
+          "endFrame": 28,
+          "eventFrames": [],
+          "trackOccurrence": 6,
+          "lineOrdinal": 0,
+          "behaviorOrdinal": 0,
+          "opcode": "native-behavior",
+          "fields": {
+            "behaviorIndexStrVS": {
+              "vStringId": 682848,
+              "value": "8ae5f03a-c483-446f-b7d2-f6b19936853f"
+            },
+            "elementList": [],
+            "effect": {
+              "sourcePointer": 87624554,
+              "sourceType": "ConfigElementEffect",
+              "fields": {
+                "rotateType": {
+                  "enumType": "EEffectRotateType",
+                  "rawValue": 0
+                },
+                "hideFadeType": {
+                  "enumType": "EffectHideFadeType",
+                  "rawValue": 0
+                },
+                "effectExecutionEnvironment": {
+                  "enumType": "TrackTargetExecutionEnvironment",
+                  "rawValue": 3
+                },
+                "unitId": 0,
+                "layer": 0,
+                "duration": -1,
+                "effectScaleType": 0,
+                "effectBindType": 1,
+                "playSpeedRatio": 0.0,
+                "freezeRotZ": false,
+                "freezeRotX": false,
+                "isScaleByCfg": false,
+                "isBindBones": false,
+                "ownDeadRemove": false,
+                "retrigger": true,
+                "freezeRotY": false
+              },
+              "issues": [
+                {
+                  "field": "overrideDuration",
+                  "type": "int",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "overridePathVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "boneOffsetPosition",
+                  "type": "MyVector3",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "offset",
+                  "type": "MyVector3",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "euler",
+                  "type": "MyVector3",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "scale",
+                  "type": "MyVector3",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "boneOffsetRotation",
+                  "type": "Quaternion",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "pathVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "bindPointVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "audioPackNameVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "mediaPackNameVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                }
+              ]
+            },
+            "effectBindTarget": {
+              "enumType": "EEffectBindTarget",
+              "rawValue": 0
+            },
+            "raycastLayerMask": {
+              "enumType": "ELayerBit",
+              "rawValue": -1
+            },
+            "positionType": {
+              "enumType": "EffectBehaviorData.EPositionType",
+              "rawValue": 0
+            },
+            "effectType": {
+              "enumType": "EffectType",
+              "rawValue": 0
+            },
+            "targetExecutionEnvironment": {
+              "enumType": "TrackTargetExecutionEnvironment",
+              "rawValue": 3
+            },
+            "timelineGroupIndex": 0,
+            "preloadCnt": 1,
+            "behaviorIndex": 461850316,
+            "behaviorGroupId": 0,
+            "frameCount": 10,
+            "effectStartFrame": 0,
+            "independentSkillGroup": 0,
+            "startFrame": 18,
+            "raycastMaxDistance": 0.0,
+            "raycastMinDistance": 0.0,
+            "onGroundMinHeight": 0.0,
+            "playSpeedRatio": 1.0,
+            "onGroundMaxHeight": 0.0,
+            "verticalAngleUpLimit": 0.0,
+            "verticalAngleDownLimit": 0.0,
+            "isMainControlBehavior": false,
+            "isFormationControlBehavior": false,
+            "independentUse": false,
+            "exitEffect": false,
+            "verticalFollowTarget": false,
+            "setTarget": false,
+            "useBindBone": false,
+            "onGround": false,
+            "autoUpdate": false,
+            "timelineEffect": false,
+            "useRaycast": false,
+            "runOnRemote": true
+          },
+          "unresolvedFields": [
+            {
+              "field": "raycastLaunchOffset",
+              "type": "MyVector3",
+              "code": "getter-offset-unresolved"
+            },
+            {
+              "field": "raycastLaunchEuler",
+              "type": "MyVector3",
+              "code": "getter-offset-unresolved"
+            },
+            {
+              "field": "noTargetOffset",
+              "type": "MyVector3",
+              "code": "getter-offset-unresolved"
+            },
+            {
+              "field": "effectScale",
+              "type": "MyVector3",
+              "code": "getter-offset-unresolved"
+            }
+          ]
+        },
+        {
+          "ordinal": 8,
+          "sourceKey": "Assets/Program/Battle/Character/Config/Hero/101010/SubSkill/ast_17355535550850000.asset|-1345261654777351821",
+          "behaviorType": "ConfigFxBehaviorData",
+          "startFrame": 18,
+          "endFrame": 19,
+          "eventFrames": [],
+          "trackOccurrence": 8,
+          "lineOrdinal": 0,
+          "behaviorOrdinal": 0,
+          "opcode": "native-behavior",
+          "fields": {
+            "behaviorIndexStrVS": {
+              "vStringId": 519736,
+              "value": "011b4efc-a33d-4e26-8fbb-22d460559223"
+            },
+            "stringParam1VS": {
+              "vStringId": 433362,
+              "value": ""
+            },
+            "elementList": [],
+            "animationCurve1": {
+              "sourcePointer": 6228246,
+              "sourceType": "ConfigMyCurve",
+              "fields": {
+                "Length": {
+                  "_serializedValue": "65536",
+                  "fractionalBits": 16
+                },
+                "keys": [
+                  {
+                    "time": {
+                      "_serializedValue": "0",
+                      "fractionalBits": 16
+                    },
+                    "value": {
+                      "_serializedValue": "0",
+                      "fractionalBits": 16
+                    },
+                    "inSlope": {
+                      "_serializedValue": "0",
+                      "fractionalBits": 16
+                    },
+                    "outSlope": {
+                      "_serializedValue": "65536",
+                      "fractionalBits": 16
+                    }
+                  },
+                  {
+                    "time": {
+                      "_serializedValue": "65536",
+                      "fractionalBits": 16
+                    },
+                    "value": {
+                      "_serializedValue": "65536",
+                      "fractionalBits": 16
+                    },
+                    "inSlope": {
+                      "_serializedValue": "65536",
+                      "fractionalBits": 16
+                    },
+                    "outSlope": {
+                      "_serializedValue": "0",
+                      "fractionalBits": 16
+                    }
+                  }
+                ],
+                "warpMode": {
+                  "enumType": "MyCurve.WrapMode",
+                  "rawValue": 2
+                }
+              },
+              "issues": []
+            },
+            "animationCurve2": {
+              "sourcePointer": 6228322,
+              "sourceType": "ConfigMyCurve",
+              "fields": {
+                "Length": {
+                  "_serializedValue": "65536",
+                  "fractionalBits": 16
+                },
+                "keys": [
+                  {
+                    "time": {
+                      "_serializedValue": "0",
+                      "fractionalBits": 16
+                    },
+                    "value": {
+                      "_serializedValue": "0",
+                      "fractionalBits": 16
+                    },
+                    "inSlope": {
+                      "_serializedValue": "0",
+                      "fractionalBits": 16
+                    },
+                    "outSlope": {
+                      "_serializedValue": "65536",
+                      "fractionalBits": 16
+                    }
+                  },
+                  {
+                    "time": {
+                      "_serializedValue": "65536",
+                      "fractionalBits": 16
+                    },
+                    "value": {
+                      "_serializedValue": "65536",
+                      "fractionalBits": 16
+                    },
+                    "inSlope": {
+                      "_serializedValue": "65536",
+                      "fractionalBits": 16
+                    },
+                    "outSlope": {
+                      "_serializedValue": "0",
+                      "fractionalBits": 16
+                    }
+                  }
+                ],
+                "warpMode": {
+                  "enumType": "MyCurve.WrapMode",
+                  "rawValue": 2
+                }
+              },
+              "issues": []
+            },
+            "fxBehaviorType": {
+              "enumType": "EFxBehaviorType",
+              "rawValue": 1
+            },
+            "targetExecutionEnvironment": {
+              "enumType": "TrackTargetExecutionEnvironment",
+              "rawValue": 3
+            },
+            "frameCount": 1,
+            "startFrame": 18,
+            "behaviorIndex": -558159638,
+            "timelineGroupIndex": 0,
+            "behaviorGroupId": 0,
+            "intParam1": 1,
+            "chargingIndex": 0,
+            "chargingCount": 0,
+            "intParam5": 0,
+            "intParam4": 0,
+            "intParam3": 0,
+            "intParam2": 1,
+            "independentSkillGroup": 0,
+            "floatParam1": 0.0,
+            "boolParam1": false,
+            "isMainControlBehavior": false,
+            "isFormationControlBehavior": false,
+            "independentUse": false,
+            "runOnRemote": true
+          },
+          "unresolvedFields": [
+            {
+              "field": "paramVector3",
+              "type": "MyVector3",
+              "code": "getter-offset-unresolved"
+            }
+          ]
+        },
+        {
+          "ordinal": 18,
+          "sourceKey": "Assets/Program/Battle/Character/Config/Hero/101010/SubSkill/ast_17355535550850000.asset|8966146800612319414",
+          "behaviorType": "ConfigInjectToOwnElementBehaviorData",
+          "startFrame": 18,
+          "endFrame": 19,
+          "eventFrames": [],
+          "trackOccurrence": 18,
+          "lineOrdinal": 0,
+          "behaviorOrdinal": 0,
+          "opcode": "inject-own",
+          "fields": {
+            "behaviorIndexStrVS": {
+              "vStringId": 579237,
+              "value": "1dbf0d7e-15d8-4b72-ba94-0e1120916cac"
+            },
+            "customStrings": [],
+            "customInts": [],
+            "elementDataList": [
+              {
+                "localId": "0",
+                "assetPathId": 464762,
+                "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_510003.asset",
+                "null": false
+              }
+            ],
+            "elementList": [],
+            "directInjectTargetType": {
+              "enumType": "EDirectInjectTargetType",
+              "rawValue": 0
+            },
+            "elementalType": {
+              "enumType": "EEntityElementalType",
+              "rawValue": 1023
+            },
+            "injectCardIndex": {
+              "enumType": "InjectToOwnElementBehaviorData.EInjectCardIndex",
+              "rawValue": 0
+            },
+            "injectCardType": {
+              "enumType": "InjectToOwnElementBehaviorData.EInjectCardType",
+              "rawValue": 0
+            },
+            "targetExecutionEnvironment": {
+              "enumType": "TrackTargetExecutionEnvironment",
+              "rawValue": 3
+            },
+            "frameCount": 1,
+            "startFrame": 18,
+            "behaviorGroupId": 0,
+            "timelineGroupIndex": 0,
+            "independentSkillGroup": 0,
+            "behaviorIndex": -464381544,
+            "isMainControlBehavior": false,
+            "useSelfSource": false,
+            "isFormationControlBehavior": false,
+            "removeElementOnEnd": false,
+            "independentUse": false,
+            "runOnRemote": false
+          },
+          "unresolvedFields": [
+            {
+              "field": "customFloats",
+              "type": "ConfigArray<MyFloat>",
+              "code": "array-element-type-unresolved"
+            },
+            {
+              "field": "customVector3s",
+              "type": "ConfigArray<MyVector3>",
+              "code": "array-element-type-unresolved"
+            },
+            {
+              "field": "customVector3Ints",
+              "type": "ConfigArray<Vector3Int>",
+              "code": "array-element-type-unresolved"
+            }
+          ],
+          "targetElements": [],
+          "ownElements": [
+            {
+              "sourceKey": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_510003.asset|0",
+              "resolved": true,
+              "elementId": 510003,
+              "type": "ConfigTBuffElementParams"
+            }
+          ],
+          "numericReferences": {}
+        },
+        {
+          "ordinal": 30,
+          "sourceKey": "Assets/Program/Battle/Character/Config/Hero/101010/SubSkill/ast_17355535550850000_sfx.asset|4119656086195436158",
+          "behaviorType": "ConfigAudioBehaviorData",
+          "startFrame": 18,
+          "endFrame": 137,
+          "eventFrames": [],
+          "trackOccurrence": 30,
+          "lineOrdinal": 0,
+          "behaviorOrdinal": 0,
+          "opcode": "native-behavior",
+          "fields": {
+            "audioNameVS": {
+              "vStringId": 433362,
+              "value": ""
+            },
+            "audioEventNameVS": {
+              "vStringId": 433362,
+              "value": ""
+            },
+            "audioPackageVS": {
+              "vStringId": 433362,
+              "value": ""
+            },
+            "behaviorIndexStrVS": {
+              "vStringId": 631653,
+              "value": "38f4cd9e-675f-4614-aaea-13e8f9e2a113"
+            },
+            "elementList": [],
+            "AudioNameData": [
+              {
+                "sourcePointer": 77502141,
+                "sourceType": "ConfigAudioGroupData",
+                "fields": {
+                  "GroupData": [],
+                  "groupDatas": [
+                    {
+                      "sourcePointer": 77502161,
+                      "sourceType": "ConfigAudioGroupName",
+                      "fields": {
+                        "groupNameVS": {
+                          "vStringId": 631478,
+                          "value": "Play_SFX_CHAR_101010_Skill_Fan_Cast02"
+                        },
+                        "thirdGroupNameVS": {
+                          "vStringId": 631479,
+                          "value": "Play_SFX_CHAR_101010_Skill_Fan_Cast02_3P"
+                        }
+                      },
+                      "issues": []
+                    }
+                  ]
+                },
+                "issues": []
+              }
+            ],
+            "offsetData": [],
+            "targetExecutionEnvironment": {
+              "enumType": "TrackTargetExecutionEnvironment",
+              "rawValue": 3
+            },
+            "behaviorIndex": 1118933700,
+            "timelineGroupIndex": 0,
+            "behaviorGroupId": 0,
+            "independentSkillGroup": 0,
+            "frameCount": 119,
+            "cdAddOffsetTime": 0,
+            "cdTime": 0,
+            "fadeOutDuration": 300,
+            "cdDevOffsetTime": 0,
+            "startFrame": 18,
+            "isMainControlBehavior": false,
+            "isFormationControlBehavior": false,
+            "independentUse": false,
+            "IsRandomSelect": true,
+            "cdOpen": false,
+            "withTimeline": false,
+            "fadeOut": true,
+            "loop": false,
+            "reflectToID": false,
+            "useClipLength": true,
+            "runOnRemote": true
+          },
+          "unresolvedFields": [
+            {
+              "field": "AudioGroupID",
+              "type": "uint",
+              "code": "field-type-unresolved"
+            },
+            {
+              "field": "FollowGroupID",
+              "type": "uint",
+              "code": "field-type-unresolved"
+            }
+          ]
+        },
+        {
+          "ordinal": 5,
+          "sourceKey": "Assets/Program/Battle/Character/Config/Hero/101010/SubSkill/ast_17355535550850000.asset|-4453373285977969607",
+          "behaviorType": "ConfigInjectToOwnElementBehaviorData",
+          "startFrame": 19,
+          "endFrame": 20,
+          "eventFrames": [],
+          "trackOccurrence": 5,
+          "lineOrdinal": 0,
+          "behaviorOrdinal": 0,
+          "opcode": "inject-own",
+          "fields": {
+            "behaviorIndexStrVS": {
+              "vStringId": 579238,
+              "value": "bd842b22-0689-4854-bdfb-5d5608ef91b5"
+            },
+            "customStrings": [],
+            "customInts": [],
+            "elementDataList": [
+              {
+                "localId": "0",
+                "assetPathId": 470505,
+                "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_101010167.asset",
+                "null": false
+              }
+            ],
+            "elementList": [],
+            "directInjectTargetType": {
+              "enumType": "EDirectInjectTargetType",
+              "rawValue": 0
+            },
+            "elementalType": {
+              "enumType": "EEntityElementalType",
+              "rawValue": 1023
+            },
+            "injectCardIndex": {
+              "enumType": "InjectToOwnElementBehaviorData.EInjectCardIndex",
+              "rawValue": 0
+            },
+            "injectCardType": {
+              "enumType": "InjectToOwnElementBehaviorData.EInjectCardType",
+              "rawValue": 0
+            },
+            "targetExecutionEnvironment": {
+              "enumType": "TrackTargetExecutionEnvironment",
+              "rawValue": 3
+            },
+            "frameCount": 1,
+            "startFrame": 19,
+            "behaviorGroupId": 0,
+            "timelineGroupIndex": 0,
+            "independentSkillGroup": 0,
+            "behaviorIndex": 1748352474,
+            "isMainControlBehavior": false,
+            "useSelfSource": false,
+            "isFormationControlBehavior": false,
+            "removeElementOnEnd": false,
+            "independentUse": false,
+            "runOnRemote": false
+          },
+          "unresolvedFields": [
+            {
+              "field": "customFloats",
+              "type": "ConfigArray<MyFloat>",
+              "code": "array-element-type-unresolved"
+            },
+            {
+              "field": "customVector3s",
+              "type": "ConfigArray<MyVector3>",
+              "code": "array-element-type-unresolved"
+            },
+            {
+              "field": "customVector3Ints",
+              "type": "ConfigArray<Vector3Int>",
+              "code": "array-element-type-unresolved"
+            }
+          ],
+          "targetElements": [],
+          "ownElements": [
+            {
+              "sourceKey": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_101010167.asset|0",
+              "resolved": true,
+              "elementId": 101010167,
+              "type": "ConfigTFxElementParams"
+            }
+          ],
+          "numericReferences": {}
+        },
+        {
+          "ordinal": 2,
+          "sourceKey": "Assets/Program/Battle/Character/Config/Hero/101010/SubSkill/ast_17355535550850000.asset|-7796502023597057887",
+          "behaviorType": "ConfigEventBridgeBehaviorData",
+          "startFrame": 47,
+          "endFrame": 101,
+          "eventFrames": [],
+          "trackOccurrence": 2,
+          "lineOrdinal": 0,
+          "behaviorOrdinal": 0,
+          "opcode": "native-behavior",
+          "fields": {
+            "behaviorIndexStrVS": {
+              "vStringId": 546358,
+              "value": "bae4d6ca-4915-457a-aa38-04d8447f8612"
+            },
+            "emojiNameVS": {
+              "vStringId": 433362,
+              "value": ""
+            },
+            "elementList": [],
+            "type": {
+              "enumType": "EventBridgeBehaviorData.EContinuousAttackType",
+              "rawValue": 1
+            },
+            "bridge": {
+              "enumType": "ESkillEventType",
+              "rawValue": 0
+            },
+            "interruptBehavior": {
+              "enumType": "EventBridgeBehaviorData.ESkillInterruptBehavior",
+              "rawValue": 0
+            },
+            "targetExecutionEnvironment": {
+              "enumType": "TrackTargetExecutionEnvironment",
+              "rawValue": 3
+            },
+            "timelineGroupIndex": 0,
+            "independentSkillGroup": 0,
+            "runFactor": 0,
+            "frameIndex": 0,
+            "skillIndex": 0,
+            "behaviorGroupId": 0,
+            "behaviorIndex": -766365917,
+            "startFrame": 47,
+            "frameCount": 54,
+            "skillId": 10101004,
+            "isMainControlBehavior": false,
+            "isFormationControlBehavior": false,
+            "independentUse": false,
+            "allowAttack": false,
+            "baseOnInput": false,
+            "allowCountermeasuresSkill": true,
+            "allowJointStrikeSkill": false,
+            "allowHomeSkill": false,
+            "allowDodge": false,
+            "allowJump": false,
+            "allowMove": false,
+            "allowSkill3": false,
+            "allowSkill2": false,
+            "allowSkill1": false,
+            "inputToIndex": false,
+            "runOnRemote": false
+          },
+          "unresolvedFields": []
+        },
+        {
+          "ordinal": 9,
+          "sourceKey": "Assets/Program/Battle/Character/Config/Hero/101010/SubSkill/ast_17355535550850000.asset|-8043448528965965219",
+          "behaviorType": "ConfigFxBehaviorData",
+          "startFrame": 48,
+          "endFrame": 49,
+          "eventFrames": [],
+          "trackOccurrence": 9,
+          "lineOrdinal": 0,
+          "behaviorOrdinal": 0,
+          "opcode": "native-behavior",
+          "fields": {
+            "behaviorIndexStrVS": {
+              "vStringId": 519734,
+              "value": "faf4d922-ee4c-4ecb-a3d0-e18e1b62e7c6"
+            },
+            "stringParam1VS": {
+              "vStringId": 433362,
+              "value": ""
+            },
+            "elementList": [],
+            "animationCurve1": {
+              "sourcePointer": 6227708,
+              "sourceType": "ConfigMyCurve",
+              "fields": {
+                "Length": {
+                  "_serializedValue": "65536",
+                  "fractionalBits": 16
+                },
+                "keys": [
+                  {
+                    "time": {
+                      "_serializedValue": "0",
+                      "fractionalBits": 16
+                    },
+                    "value": {
+                      "_serializedValue": "0",
+                      "fractionalBits": 16
+                    },
+                    "inSlope": {
+                      "_serializedValue": "0",
+                      "fractionalBits": 16
+                    },
+                    "outSlope": {
+                      "_serializedValue": "65536",
+                      "fractionalBits": 16
+                    }
+                  },
+                  {
+                    "time": {
+                      "_serializedValue": "65536",
+                      "fractionalBits": 16
+                    },
+                    "value": {
+                      "_serializedValue": "65536",
+                      "fractionalBits": 16
+                    },
+                    "inSlope": {
+                      "_serializedValue": "65536",
+                      "fractionalBits": 16
+                    },
+                    "outSlope": {
+                      "_serializedValue": "0",
+                      "fractionalBits": 16
+                    }
+                  }
+                ],
+                "warpMode": {
+                  "enumType": "MyCurve.WrapMode",
+                  "rawValue": 2
+                }
+              },
+              "issues": []
+            },
+            "animationCurve2": {
+              "sourcePointer": 6227784,
+              "sourceType": "ConfigMyCurve",
+              "fields": {
+                "Length": {
+                  "_serializedValue": "65536",
+                  "fractionalBits": 16
+                },
+                "keys": [
+                  {
+                    "time": {
+                      "_serializedValue": "0",
+                      "fractionalBits": 16
+                    },
+                    "value": {
+                      "_serializedValue": "0",
+                      "fractionalBits": 16
+                    },
+                    "inSlope": {
+                      "_serializedValue": "0",
+                      "fractionalBits": 16
+                    },
+                    "outSlope": {
+                      "_serializedValue": "65536",
+                      "fractionalBits": 16
+                    }
+                  },
+                  {
+                    "time": {
+                      "_serializedValue": "65536",
+                      "fractionalBits": 16
+                    },
+                    "value": {
+                      "_serializedValue": "65536",
+                      "fractionalBits": 16
+                    },
+                    "inSlope": {
+                      "_serializedValue": "65536",
+                      "fractionalBits": 16
+                    },
+                    "outSlope": {
+                      "_serializedValue": "0",
+                      "fractionalBits": 16
+                    }
+                  }
+                ],
+                "warpMode": {
+                  "enumType": "MyCurve.WrapMode",
+                  "rawValue": 2
+                }
+              },
+              "issues": []
+            },
+            "fxBehaviorType": {
+              "enumType": "EFxBehaviorType",
+              "rawValue": 2
+            },
+            "targetExecutionEnvironment": {
+              "enumType": "TrackTargetExecutionEnvironment",
+              "rawValue": 3
+            },
+            "frameCount": 1,
+            "startFrame": 48,
+            "behaviorIndex": 2109047454,
+            "timelineGroupIndex": 0,
+            "behaviorGroupId": 0,
+            "intParam1": 1,
+            "chargingIndex": 0,
+            "chargingCount": 0,
+            "intParam5": 0,
+            "intParam4": 0,
+            "intParam3": 0,
+            "intParam2": 1,
+            "independentSkillGroup": 0,
+            "floatParam1": 0.0,
+            "boolParam1": false,
+            "isMainControlBehavior": false,
+            "isFormationControlBehavior": false,
+            "independentUse": false,
+            "runOnRemote": true
+          },
+          "unresolvedFields": [
+            {
+              "field": "paramVector3",
+              "type": "MyVector3",
+              "code": "getter-offset-unresolved"
+            }
+          ]
+        },
+        {
+          "ordinal": 10,
+          "sourceKey": "Assets/Program/Battle/Character/Config/Hero/101010/SubSkill/ast_17355535550850000.asset|-5336789939539365802",
+          "behaviorType": "ConfigEffectBehaviorData",
+          "startFrame": 48,
+          "endFrame": 58,
+          "eventFrames": [],
+          "trackOccurrence": 10,
+          "lineOrdinal": 0,
+          "behaviorOrdinal": 0,
+          "opcode": "native-behavior",
+          "fields": {
+            "behaviorIndexStrVS": {
+              "vStringId": 682847,
+              "value": "25a20c74-62a7-4414-b75f-bdb1bb8c563f"
+            },
+            "elementList": [],
+            "effect": {
+              "sourcePointer": 87624179,
+              "sourceType": "ConfigElementEffect",
+              "fields": {
+                "rotateType": {
+                  "enumType": "EEffectRotateType",
+                  "rawValue": 0
+                },
+                "hideFadeType": {
+                  "enumType": "EffectHideFadeType",
+                  "rawValue": 0
+                },
+                "effectExecutionEnvironment": {
+                  "enumType": "TrackTargetExecutionEnvironment",
+                  "rawValue": 3
+                },
+                "unitId": 0,
+                "layer": 0,
+                "duration": -1,
+                "effectScaleType": 0,
+                "effectBindType": 1,
+                "playSpeedRatio": 0.0,
+                "freezeRotZ": false,
+                "freezeRotX": false,
+                "isScaleByCfg": false,
+                "isBindBones": false,
+                "ownDeadRemove": false,
+                "retrigger": true,
+                "freezeRotY": false
+              },
+              "issues": [
+                {
+                  "field": "overrideDuration",
+                  "type": "int",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "overridePathVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "boneOffsetPosition",
+                  "type": "MyVector3",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "offset",
+                  "type": "MyVector3",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "euler",
+                  "type": "MyVector3",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "scale",
+                  "type": "MyVector3",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "boneOffsetRotation",
+                  "type": "Quaternion",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "pathVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "bindPointVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "audioPackNameVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                },
+                {
+                  "field": "mediaPackNameVS",
+                  "type": "VString",
+                  "code": "getter-offset-unresolved"
+                }
+              ]
+            },
+            "effectBindTarget": {
+              "enumType": "EEffectBindTarget",
+              "rawValue": 0
+            },
+            "raycastLayerMask": {
+              "enumType": "ELayerBit",
+              "rawValue": -1
+            },
+            "positionType": {
+              "enumType": "EffectBehaviorData.EPositionType",
+              "rawValue": 0
+            },
+            "effectType": {
+              "enumType": "EffectType",
+              "rawValue": 0
+            },
+            "targetExecutionEnvironment": {
+              "enumType": "TrackTargetExecutionEnvironment",
+              "rawValue": 3
+            },
+            "timelineGroupIndex": 0,
+            "preloadCnt": 1,
+            "behaviorIndex": 906914993,
+            "behaviorGroupId": 0,
+            "frameCount": 10,
+            "effectStartFrame": 0,
+            "independentSkillGroup": 0,
+            "startFrame": 48,
+            "raycastMaxDistance": 0.0,
+            "raycastMinDistance": 0.0,
+            "onGroundMinHeight": 0.0,
+            "playSpeedRatio": 1.0,
+            "onGroundMaxHeight": 0.0,
+            "verticalAngleUpLimit": 0.0,
+            "verticalAngleDownLimit": 0.0,
+            "isMainControlBehavior": false,
+            "isFormationControlBehavior": false,
+            "independentUse": false,
+            "exitEffect": false,
+            "verticalFollowTarget": false,
+            "setTarget": false,
+            "useBindBone": false,
+            "onGround": false,
+            "autoUpdate": false,
+            "timelineEffect": false,
+            "useRaycast": false,
+            "runOnRemote": true
+          },
+          "unresolvedFields": [
+            {
+              "field": "raycastLaunchOffset",
+              "type": "MyVector3",
+              "code": "getter-offset-unresolved"
+            },
+            {
+              "field": "raycastLaunchEuler",
+              "type": "MyVector3",
+              "code": "getter-offset-unresolved"
+            },
+            {
+              "field": "noTargetOffset",
+              "type": "MyVector3",
+              "code": "getter-offset-unresolved"
+            },
+            {
+              "field": "effectScale",
+              "type": "MyVector3",
+              "code": "getter-offset-unresolved"
+            }
+          ]
+        },
+        {
+          "ordinal": 24,
+          "sourceKey": "Assets/Program/Battle/Character/Config/Hero/101010/SubSkill/ast_17355535550850000_sfx.asset|5002499273199152859",
+          "behaviorType": "ConfigAudioBehaviorData",
+          "startFrame": 51,
+          "endFrame": 109,
+          "eventFrames": [],
+          "trackOccurrence": 24,
+          "lineOrdinal": 0,
+          "behaviorOrdinal": 0,
+          "opcode": "native-behavior",
+          "fields": {
+            "audioNameVS": {
+              "vStringId": 433362,
+              "value": ""
+            },
+            "audioEventNameVS": {
+              "vStringId": 433362,
+              "value": ""
+            },
+            "audioPackageVS": {
+              "vStringId": 433362,
+              "value": ""
+            },
+            "behaviorIndexStrVS": {
+              "vStringId": 631664,
+              "value": "74976e42-28f1-4439-9229-b52b9e1d8095"
+            },
+            "elementList": [],
+            "AudioNameData": [
+              {
+                "sourcePointer": 77503356,
+                "sourceType": "ConfigAudioGroupData",
+                "fields": {
+                  "GroupData": [],
+                  "groupDatas": [
+                    {
+                      "sourcePointer": 77503376,
+                      "sourceType": "ConfigAudioGroupName",
+                      "fields": {
+                        "groupNameVS": {
+                          "vStringId": 630309,
+                          "value": "Play_SFX_CHAR_101010_Foley_Cloth_Cast02"
+                        },
+                        "thirdGroupNameVS": {
+                          "vStringId": 630310,
+                          "value": "Play_SFX_CHAR_101010_Foley_Cloth_Cast02_3P"
+                        }
+                      },
+                      "issues": []
+                    }
+                  ]
+                },
+                "issues": []
+              }
+            ],
+            "offsetData": [],
+            "targetExecutionEnvironment": {
+              "enumType": "TrackTargetExecutionEnvironment",
+              "rawValue": 3
+            },
+            "behaviorIndex": -1891771995,
+            "timelineGroupIndex": 0,
+            "behaviorGroupId": 0,
+            "independentSkillGroup": 0,
+            "frameCount": 58,
+            "cdAddOffsetTime": 0,
+            "cdTime": 0,
+            "fadeOutDuration": 300,
+            "cdDevOffsetTime": 0,
+            "startFrame": 51,
+            "isMainControlBehavior": false,
+            "isFormationControlBehavior": false,
+            "independentUse": false,
+            "IsRandomSelect": true,
+            "cdOpen": false,
+            "withTimeline": false,
+            "fadeOut": true,
+            "loop": false,
+            "reflectToID": false,
+            "useClipLength": true,
+            "runOnRemote": true
+          },
+          "unresolvedFields": [
+            {
+              "field": "AudioGroupID",
+              "type": "uint",
+              "code": "field-type-unresolved"
+            },
+            {
+              "field": "FollowGroupID",
+              "type": "uint",
+              "code": "field-type-unresolved"
+            }
+          ]
+        },
+        {
+          "ordinal": 20,
+          "sourceKey": "Assets/Program/Battle/Character/Config/Hero/101010/SubSkill/ast_17355535550850000_sfx.asset|-7278886682713050155",
+          "behaviorType": "ConfigAudioBehaviorData",
+          "startFrame": 64,
+          "endFrame": 78,
+          "eventFrames": [],
+          "trackOccurrence": 20,
+          "lineOrdinal": 0,
+          "behaviorOrdinal": 0,
+          "opcode": "native-behavior",
+          "fields": {
+            "audioNameVS": {
+              "vStringId": 433362,
+              "value": ""
+            },
+            "audioEventNameVS": {
+              "vStringId": 433362,
+              "value": ""
+            },
+            "audioPackageVS": {
+              "vStringId": 433362,
+              "value": ""
+            },
+            "behaviorIndexStrVS": {
+              "vStringId": 631660,
+              "value": "75f8004c-60e9-4f3e-9d53-bcb1c1820a4f"
+            },
+            "elementList": [],
+            "AudioNameData": [
+              {
+                "sourcePointer": 77502816,
+                "sourceType": "ConfigAudioGroupData",
+                "fields": {
+                  "GroupData": [],
+                  "groupDatas": [
+                    {
+                      "sourcePointer": 77502836,
+                      "sourceType": "ConfigAudioGroupName",
+                      "fields": {
+                        "groupNameVS": {
+                          "vStringId": 630301,
+                          "value": "Play_SFX_CHAR_101010_Foley_Foot"
+                        },
+                        "thirdGroupNameVS": {
+                          "vStringId": 630302,
+                          "value": "Play_SFX_CHAR_101010_Foley_Foot_3P"
+                        }
+                      },
+                      "issues": []
+                    }
+                  ]
+                },
+                "issues": []
+              }
+            ],
+            "offsetData": [],
+            "targetExecutionEnvironment": {
+              "enumType": "TrackTargetExecutionEnvironment",
+              "rawValue": 3
+            },
+            "behaviorIndex": -1855133749,
+            "timelineGroupIndex": 0,
+            "behaviorGroupId": 0,
+            "independentSkillGroup": 0,
+            "frameCount": 14,
+            "cdAddOffsetTime": 0,
+            "cdTime": 0,
+            "fadeOutDuration": 300,
+            "cdDevOffsetTime": 0,
+            "startFrame": 64,
+            "isMainControlBehavior": false,
+            "isFormationControlBehavior": false,
+            "independentUse": false,
+            "IsRandomSelect": true,
+            "cdOpen": false,
+            "withTimeline": false,
+            "fadeOut": true,
+            "loop": false,
+            "reflectToID": false,
+            "useClipLength": true,
+            "runOnRemote": true
+          },
+          "unresolvedFields": [
+            {
+              "field": "AudioGroupID",
+              "type": "uint",
+              "code": "field-type-unresolved"
+            },
+            {
+              "field": "FollowGroupID",
+              "type": "uint",
+              "code": "field-type-unresolved"
+            }
+          ]
+        },
+        {
+          "ordinal": 25,
+          "sourceKey": "Assets/Program/Battle/Character/Config/Hero/101010/SubSkill/ast_17355535550850000_sfx.asset|-6227295084818458013",
+          "behaviorType": "ConfigAudioBehaviorData",
+          "startFrame": 77,
+          "endFrame": 135,
+          "eventFrames": [],
+          "trackOccurrence": 25,
+          "lineOrdinal": 0,
+          "behaviorOrdinal": 0,
+          "opcode": "native-behavior",
+          "fields": {
+            "audioNameVS": {
+              "vStringId": 433362,
+              "value": ""
+            },
+            "audioEventNameVS": {
+              "vStringId": 433362,
+              "value": ""
+            },
+            "audioPackageVS": {
+              "vStringId": 433362,
+              "value": ""
+            },
+            "behaviorIndexStrVS": {
+              "vStringId": 631663,
+              "value": "91bbee45-fe67-4dd3-8d04-2d3924ebb859"
+            },
+            "elementList": [],
+            "AudioNameData": [
+              {
+                "sourcePointer": 77503221,
+                "sourceType": "ConfigAudioGroupData",
+                "fields": {
+                  "GroupData": [],
+                  "groupDatas": [
+                    {
+                      "sourcePointer": 77503241,
+                      "sourceType": "ConfigAudioGroupName",
+                      "fields": {
+                        "groupNameVS": {
+                          "vStringId": 630309,
+                          "value": "Play_SFX_CHAR_101010_Foley_Cloth_Cast02"
+                        },
+                        "thirdGroupNameVS": {
+                          "vStringId": 630310,
+                          "value": "Play_SFX_CHAR_101010_Foley_Cloth_Cast02_3P"
+                        }
+                      },
+                      "issues": []
+                    }
+                  ]
+                },
+                "issues": []
+              }
+            ],
+            "offsetData": [],
+            "targetExecutionEnvironment": {
+              "enumType": "TrackTargetExecutionEnvironment",
+              "rawValue": 3
+            },
+            "behaviorIndex": 656966731,
+            "timelineGroupIndex": 0,
+            "behaviorGroupId": 0,
+            "independentSkillGroup": 0,
+            "frameCount": 58,
+            "cdAddOffsetTime": 0,
+            "cdTime": 0,
+            "fadeOutDuration": 300,
+            "cdDevOffsetTime": 0,
+            "startFrame": 77,
+            "isMainControlBehavior": false,
+            "isFormationControlBehavior": false,
+            "independentUse": false,
+            "IsRandomSelect": true,
+            "cdOpen": false,
+            "withTimeline": false,
+            "fadeOut": true,
+            "loop": false,
+            "reflectToID": false,
+            "useClipLength": true,
+            "runOnRemote": true
+          },
+          "unresolvedFields": [
+            {
+              "field": "AudioGroupID",
+              "type": "uint",
+              "code": "field-type-unresolved"
+            },
+            {
+              "field": "FollowGroupID",
+              "type": "uint",
+              "code": "field-type-unresolved"
+            }
+          ]
+        },
+        {
+          "ordinal": 21,
+          "sourceKey": "Assets/Program/Battle/Character/Config/Hero/101010/SubSkill/ast_17355535550850000_sfx.asset|2278911556166790990",
+          "behaviorType": "ConfigAudioBehaviorData",
+          "startFrame": 92,
+          "endFrame": 106,
+          "eventFrames": [],
+          "trackOccurrence": 21,
+          "lineOrdinal": 0,
+          "behaviorOrdinal": 0,
+          "opcode": "native-behavior",
+          "fields": {
+            "audioNameVS": {
+              "vStringId": 433362,
+              "value": ""
+            },
+            "audioEventNameVS": {
+              "vStringId": 433362,
+              "value": ""
+            },
+            "audioPackageVS": {
+              "vStringId": 433362,
+              "value": ""
+            },
+            "behaviorIndexStrVS": {
+              "vStringId": 631643,
+              "value": "50866859-75a3-4a0d-9082-7c660adfd8cf"
+            },
+            "elementList": [],
+            "AudioNameData": [
+              {
+                "sourcePointer": 77501537,
+                "sourceType": "ConfigAudioGroupData",
+                "fields": {
+                  "GroupData": [],
+                  "groupDatas": [
+                    {
+                      "sourcePointer": 77501557,
+                      "sourceType": "ConfigAudioGroupName",
+                      "fields": {
+                        "groupNameVS": {
+                          "vStringId": 630301,
+                          "value": "Play_SFX_CHAR_101010_Foley_Foot"
+                        },
+                        "thirdGroupNameVS": {
+                          "vStringId": 630302,
+                          "value": "Play_SFX_CHAR_101010_Foley_Foot_3P"
+                        }
+                      },
+                      "issues": []
+                    }
+                  ]
+                },
+                "issues": []
+              }
+            ],
+            "offsetData": [],
+            "targetExecutionEnvironment": {
+              "enumType": "TrackTargetExecutionEnvironment",
+              "rawValue": 3
+            },
+            "behaviorIndex": 565133477,
+            "timelineGroupIndex": 0,
+            "behaviorGroupId": 0,
+            "independentSkillGroup": 0,
+            "frameCount": 14,
+            "cdAddOffsetTime": 0,
+            "cdTime": 0,
+            "fadeOutDuration": 300,
+            "cdDevOffsetTime": 0,
+            "startFrame": 92,
+            "isMainControlBehavior": false,
+            "isFormationControlBehavior": false,
+            "independentUse": false,
+            "IsRandomSelect": true,
+            "cdOpen": false,
+            "withTimeline": false,
+            "fadeOut": true,
+            "loop": false,
+            "reflectToID": false,
+            "useClipLength": true,
+            "runOnRemote": true
+          },
+          "unresolvedFields": [
+            {
+              "field": "AudioGroupID",
+              "type": "uint",
+              "code": "field-type-unresolved"
+            },
+            {
+              "field": "FollowGroupID",
+              "type": "uint",
+              "code": "field-type-unresolved"
+            }
+          ]
+        },
+        {
+          "ordinal": 3,
+          "sourceKey": "Assets/Program/Battle/Character/Config/Hero/101010/SubSkill/ast_17355535550850000.asset|-1036036311945933169",
+          "behaviorType": "ConfigEventBridgeBehaviorData",
+          "startFrame": 100,
+          "endFrame": 347,
+          "eventFrames": [],
+          "trackOccurrence": 3,
+          "lineOrdinal": 0,
+          "behaviorOrdinal": 0,
+          "opcode": "native-behavior",
+          "fields": {
+            "behaviorIndexStrVS": {
+              "vStringId": 546359,
+              "value": "3da9e758-1761-4716-a319-4383d6ec408a"
+            },
+            "emojiNameVS": {
+              "vStringId": 433362,
+              "value": ""
+            },
+            "elementList": [],
+            "type": {
+              "enumType": "EventBridgeBehaviorData.EContinuousAttackType",
+              "rawValue": 0
+            },
+            "bridge": {
+              "enumType": "ESkillEventType",
+              "rawValue": 3
+            },
+            "interruptBehavior": {
+              "enumType": "EventBridgeBehaviorData.ESkillInterruptBehavior",
+              "rawValue": 0
+            },
+            "targetExecutionEnvironment": {
+              "enumType": "TrackTargetExecutionEnvironment",
+              "rawValue": 3
+            },
+            "timelineGroupIndex": 0,
+            "independentSkillGroup": 0,
+            "runFactor": 0,
+            "frameIndex": 8,
+            "skillIndex": 0,
+            "behaviorGroupId": 0,
+            "behaviorIndex": -2087104920,
+            "startFrame": 100,
+            "frameCount": 247,
+            "skillId": 80102,
+            "isMainControlBehavior": false,
+            "isFormationControlBehavior": false,
+            "independentUse": false,
+            "allowAttack": true,
+            "baseOnInput": false,
+            "allowCountermeasuresSkill": true,
+            "allowJointStrikeSkill": false,
+            "allowHomeSkill": false,
+            "allowDodge": true,
+            "allowJump": true,
+            "allowMove": true,
+            "allowSkill3": true,
+            "allowSkill2": true,
+            "allowSkill1": true,
+            "inputToIndex": false,
+            "runOnRemote": false
+          },
+          "unresolvedFields": []
+        },
+        {
+          "ordinal": 26,
+          "sourceKey": "Assets/Program/Battle/Character/Config/Hero/101010/SubSkill/ast_17355535550850000_sfx.asset|-8611016202505476305",
+          "behaviorType": "ConfigAudioBehaviorData",
+          "startFrame": 161,
+          "endFrame": 217,
+          "eventFrames": [],
+          "trackOccurrence": 26,
+          "lineOrdinal": 0,
+          "behaviorOrdinal": 0,
+          "opcode": "native-behavior",
+          "fields": {
+            "audioNameVS": {
+              "vStringId": 433362,
+              "value": ""
+            },
+            "audioEventNameVS": {
+              "vStringId": 433362,
+              "value": ""
+            },
+            "audioPackageVS": {
+              "vStringId": 433362,
+              "value": ""
+            },
+            "behaviorIndexStrVS": {
+              "vStringId": 631657,
+              "value": "238ce020-283e-4c73-9968-0e2ac9eeb66b"
+            },
+            "elementList": [],
+            "AudioNameData": [
+              {
+                "sourcePointer": 77502411,
+                "sourceType": "ConfigAudioGroupData",
+                "fields": {
+                  "GroupData": [],
+                  "groupDatas": [
+                    {
+                      "sourcePointer": 77502431,
+                      "sourceType": "ConfigAudioGroupName",
+                      "fields": {
+                        "groupNameVS": {
+                          "vStringId": 631472,
+                          "value": "Play_SFX_CHAR_101010_Foley_Fan_Cast02"
+                        },
+                        "thirdGroupNameVS": {
+                          "vStringId": 631473,
+                          "value": "Play_SFX_CHAR_101010_Foley_Fan_Cast02_3P"
+                        }
+                      },
+                      "issues": []
+                    }
+                  ]
+                },
+                "issues": []
+              }
+            ],
+            "offsetData": [],
+            "targetExecutionEnvironment": {
+              "enumType": "TrackTargetExecutionEnvironment",
+              "rawValue": 3
+            },
+            "behaviorIndex": 941812218,
+            "timelineGroupIndex": 0,
+            "behaviorGroupId": 0,
+            "independentSkillGroup": 0,
+            "frameCount": 56,
+            "cdAddOffsetTime": 0,
+            "cdTime": 0,
+            "fadeOutDuration": 300,
+            "cdDevOffsetTime": 0,
+            "startFrame": 161,
+            "isMainControlBehavior": false,
+            "isFormationControlBehavior": false,
+            "independentUse": false,
+            "IsRandomSelect": true,
+            "cdOpen": false,
+            "withTimeline": false,
+            "fadeOut": true,
+            "loop": false,
+            "reflectToID": false,
+            "useClipLength": true,
+            "runOnRemote": true
+          },
+          "unresolvedFields": [
+            {
+              "field": "AudioGroupID",
+              "type": "uint",
+              "code": "field-type-unresolved"
+            },
+            {
+              "field": "FollowGroupID",
+              "type": "uint",
+              "code": "field-type-unresolved"
+            }
+          ]
+        },
+        {
+          "ordinal": 27,
+          "sourceKey": "Assets/Program/Battle/Character/Config/Hero/101010/SubSkill/ast_17355535550850000_sfx.asset|-8739104984563114534",
+          "behaviorType": "ConfigAudioBehaviorData",
+          "startFrame": 166,
+          "endFrame": 236,
+          "eventFrames": [],
+          "trackOccurrence": 27,
+          "lineOrdinal": 0,
+          "behaviorOrdinal": 0,
+          "opcode": "native-behavior",
+          "fields": {
+            "audioNameVS": {
+              "vStringId": 433362,
+              "value": ""
+            },
+            "audioEventNameVS": {
+              "vStringId": 433362,
+              "value": ""
+            },
+            "audioPackageVS": {
+              "vStringId": 433362,
+              "value": ""
+            },
+            "behaviorIndexStrVS": {
+              "vStringId": 631661,
+              "value": "bae05b33-65bd-4dfe-a93f-9db81be96d12"
+            },
+            "elementList": [],
+            "AudioNameData": [
+              {
+                "sourcePointer": 77502951,
+                "sourceType": "ConfigAudioGroupData",
+                "fields": {
+                  "GroupData": [],
+                  "groupDatas": [
+                    {
+                      "sourcePointer": 77502971,
+                      "sourceType": "ConfigAudioGroupName",
+                      "fields": {
+                        "groupNameVS": {
+                          "vStringId": 630313,
+                          "value": "Play_SFX_CHAR_101010_Foley_Cloth_Cast01"
+                        },
+                        "thirdGroupNameVS": {
+                          "vStringId": 630314,
+                          "value": "Play_SFX_CHAR_101010_Foley_Cloth_Cast01_3P"
+                        }
+                      },
+                      "issues": []
+                    }
+                  ]
+                },
+                "issues": []
+              }
+            ],
+            "offsetData": [],
+            "targetExecutionEnvironment": {
+              "enumType": "TrackTargetExecutionEnvironment",
+              "rawValue": 3
+            },
+            "behaviorIndex": -1559424849,
+            "timelineGroupIndex": 0,
+            "behaviorGroupId": 0,
+            "independentSkillGroup": 0,
+            "frameCount": 70,
+            "cdAddOffsetTime": 0,
+            "cdTime": 0,
+            "fadeOutDuration": 300,
+            "cdDevOffsetTime": 0,
+            "startFrame": 166,
+            "isMainControlBehavior": false,
+            "isFormationControlBehavior": false,
+            "independentUse": false,
+            "IsRandomSelect": true,
+            "cdOpen": false,
+            "withTimeline": true,
+            "fadeOut": true,
+            "loop": false,
+            "reflectToID": false,
+            "useClipLength": true,
+            "runOnRemote": true
+          },
+          "unresolvedFields": [
+            {
+              "field": "AudioGroupID",
+              "type": "uint",
+              "code": "field-type-unresolved"
+            },
+            {
+              "field": "FollowGroupID",
+              "type": "uint",
+              "code": "field-type-unresolved"
+            }
+          ]
+        },
+        {
+          "ordinal": 11,
+          "sourceKey": "Assets/Program/Battle/Character/Config/Hero/101010/SubSkill/ast_17355535550850000.asset|3962199328926786085",
+          "behaviorType": "ConfigFxBehaviorData",
+          "startFrame": 167,
+          "endFrame": 168,
+          "eventFrames": [],
+          "trackOccurrence": 11,
+          "lineOrdinal": 0,
+          "behaviorOrdinal": 0,
+          "opcode": "native-behavior",
+          "fields": {
+            "behaviorIndexStrVS": {
+              "vStringId": 519735,
+              "value": "e5251232-8de1-464c-a3f2-5c8c36fd434f"
+            },
+            "stringParam1VS": {
+              "vStringId": 433362,
+              "value": ""
+            },
+            "elementList": [],
+            "animationCurve1": {
+              "sourcePointer": 6227977,
+              "sourceType": "ConfigMyCurve",
+              "fields": {
+                "Length": {
+                  "_serializedValue": "65536",
+                  "fractionalBits": 16
+                },
+                "keys": [
+                  {
+                    "time": {
+                      "_serializedValue": "0",
+                      "fractionalBits": 16
+                    },
+                    "value": {
+                      "_serializedValue": "0",
+                      "fractionalBits": 16
+                    },
+                    "inSlope": {
+                      "_serializedValue": "0",
+                      "fractionalBits": 16
+                    },
+                    "outSlope": {
+                      "_serializedValue": "65536",
+                      "fractionalBits": 16
+                    }
+                  },
+                  {
+                    "time": {
+                      "_serializedValue": "65536",
+                      "fractionalBits": 16
+                    },
+                    "value": {
+                      "_serializedValue": "65536",
+                      "fractionalBits": 16
+                    },
+                    "inSlope": {
+                      "_serializedValue": "65536",
+                      "fractionalBits": 16
+                    },
+                    "outSlope": {
+                      "_serializedValue": "0",
+                      "fractionalBits": 16
+                    }
+                  }
+                ],
+                "warpMode": {
+                  "enumType": "MyCurve.WrapMode",
+                  "rawValue": 2
+                }
+              },
+              "issues": []
+            },
+            "animationCurve2": {
+              "sourcePointer": 6228053,
+              "sourceType": "ConfigMyCurve",
+              "fields": {
+                "Length": {
+                  "_serializedValue": "65536",
+                  "fractionalBits": 16
+                },
+                "keys": [
+                  {
+                    "time": {
+                      "_serializedValue": "0",
+                      "fractionalBits": 16
+                    },
+                    "value": {
+                      "_serializedValue": "0",
+                      "fractionalBits": 16
+                    },
+                    "inSlope": {
+                      "_serializedValue": "0",
+                      "fractionalBits": 16
+                    },
+                    "outSlope": {
+                      "_serializedValue": "65536",
+                      "fractionalBits": 16
+                    }
+                  },
+                  {
+                    "time": {
+                      "_serializedValue": "65536",
+                      "fractionalBits": 16
+                    },
+                    "value": {
+                      "_serializedValue": "65536",
+                      "fractionalBits": 16
+                    },
+                    "inSlope": {
+                      "_serializedValue": "65536",
+                      "fractionalBits": 16
+                    },
+                    "outSlope": {
+                      "_serializedValue": "0",
+                      "fractionalBits": 16
+                    }
+                  }
+                ],
+                "warpMode": {
+                  "enumType": "MyCurve.WrapMode",
+                  "rawValue": 2
+                }
+              },
+              "issues": []
+            },
+            "fxBehaviorType": {
+              "enumType": "EFxBehaviorType",
+              "rawValue": 1
+            },
+            "targetExecutionEnvironment": {
+              "enumType": "TrackTargetExecutionEnvironment",
+              "rawValue": 3
+            },
+            "frameCount": 1,
+            "startFrame": 167,
+            "behaviorIndex": -203616771,
+            "timelineGroupIndex": 0,
+            "behaviorGroupId": 0,
+            "intParam1": 0,
+            "chargingIndex": 0,
+            "chargingCount": 0,
+            "intParam5": 0,
+            "intParam4": 0,
+            "intParam3": 0,
+            "intParam2": 0,
+            "independentSkillGroup": 0,
+            "floatParam1": 0.0,
+            "boolParam1": false,
+            "isMainControlBehavior": false,
+            "isFormationControlBehavior": false,
+            "independentUse": false,
+            "runOnRemote": true
+          },
+          "unresolvedFields": [
+            {
+              "field": "paramVector3",
+              "type": "MyVector3",
+              "code": "getter-offset-unresolved"
+            }
+          ]
+        },
+        {
+          "ordinal": 29,
+          "sourceKey": "Assets/Program/Battle/Character/Config/Hero/101010/SubSkill/ast_17355535550850000_sfx.asset|-8962522690596283566",
+          "behaviorType": "ConfigAudioBehaviorData",
+          "startFrame": 175,
+          "endFrame": 276,
+          "eventFrames": [],
+          "trackOccurrence": 29,
+          "lineOrdinal": 0,
+          "behaviorOrdinal": 0,
+          "opcode": "native-behavior",
+          "fields": {
+            "audioNameVS": {
+              "vStringId": 433362,
+              "value": ""
+            },
+            "audioEventNameVS": {
+              "vStringId": 433362,
+              "value": ""
+            },
+            "audioPackageVS": {
+              "vStringId": 433362,
+              "value": ""
+            },
+            "behaviorIndexStrVS": {
+              "vStringId": 631652,
+              "value": "435ed197-5513-4825-9459-c90a46ab0b3a"
+            },
+            "elementList": [],
+            "AudioNameData": [
+              {
+                "sourcePointer": 77502006,
+                "sourceType": "ConfigAudioGroupData",
+                "fields": {
+                  "GroupData": [],
+                  "groupDatas": [
+                    {
+                      "sourcePointer": 77502026,
+                      "sourceType": "ConfigAudioGroupName",
+                      "fields": {
+                        "groupNameVS": {
+                          "vStringId": 631395,
+                          "value": "Play_SFX_CHAR_101010_Foley_WeaponDisappear"
+                        },
+                        "thirdGroupNameVS": {
+                          "vStringId": 631396,
+                          "value": "Play_SFX_CHAR_101010_Foley_WeaponDisappear_3P"
+                        }
+                      },
+                      "issues": []
+                    }
+                  ]
+                },
+                "issues": []
+              }
+            ],
+            "offsetData": [],
+            "targetExecutionEnvironment": {
+              "enumType": "TrackTargetExecutionEnvironment",
+              "rawValue": 3
+            },
+            "behaviorIndex": 1965579532,
+            "timelineGroupIndex": 0,
+            "behaviorGroupId": 0,
+            "independentSkillGroup": 0,
+            "frameCount": 101,
+            "cdAddOffsetTime": 0,
+            "cdTime": 0,
+            "fadeOutDuration": 300,
+            "cdDevOffsetTime": 0,
+            "startFrame": 175,
+            "isMainControlBehavior": false,
+            "isFormationControlBehavior": false,
+            "independentUse": false,
+            "IsRandomSelect": true,
+            "cdOpen": false,
+            "withTimeline": false,
+            "fadeOut": true,
+            "loop": false,
+            "reflectToID": false,
+            "useClipLength": true,
+            "runOnRemote": true
+          },
+          "unresolvedFields": [
+            {
+              "field": "AudioGroupID",
+              "type": "uint",
+              "code": "field-type-unresolved"
+            },
+            {
+              "field": "FollowGroupID",
+              "type": "uint",
+              "code": "field-type-unresolved"
+            }
+          ]
+        },
+        {
+          "ordinal": 28,
+          "sourceKey": "Assets/Program/Battle/Character/Config/Hero/101010/SubSkill/ast_17355535550850000_sfx.asset|-2429007297301875848",
+          "behaviorType": "ConfigAudioBehaviorData",
+          "startFrame": 225,
+          "endFrame": 295,
+          "eventFrames": [],
+          "trackOccurrence": 28,
+          "lineOrdinal": 0,
+          "behaviorOrdinal": 0,
+          "opcode": "native-behavior",
+          "fields": {
+            "audioNameVS": {
+              "vStringId": 433362,
+              "value": ""
+            },
+            "audioEventNameVS": {
+              "vStringId": 433362,
+              "value": ""
+            },
+            "audioPackageVS": {
+              "vStringId": 433362,
+              "value": ""
+            },
+            "behaviorIndexStrVS": {
+              "vStringId": 631662,
+              "value": "e9124fc4-5228-47b9-af48-b7fb19bb70b6"
+            },
+            "elementList": [],
+            "AudioNameData": [
+              {
+                "sourcePointer": 77503086,
+                "sourceType": "ConfigAudioGroupData",
+                "fields": {
+                  "GroupData": [],
+                  "groupDatas": [
+                    {
+                      "sourcePointer": 77503106,
+                      "sourceType": "ConfigAudioGroupName",
+                      "fields": {
+                        "groupNameVS": {
+                          "vStringId": 630313,
+                          "value": "Play_SFX_CHAR_101010_Foley_Cloth_Cast01"
+                        },
+                        "thirdGroupNameVS": {
+                          "vStringId": 630314,
+                          "value": "Play_SFX_CHAR_101010_Foley_Cloth_Cast01_3P"
+                        }
+                      },
+                      "issues": []
+                    }
+                  ]
+                },
+                "issues": []
+              }
+            ],
+            "offsetData": [],
+            "targetExecutionEnvironment": {
+              "enumType": "TrackTargetExecutionEnvironment",
+              "rawValue": 3
+            },
+            "behaviorIndex": -1391218322,
+            "timelineGroupIndex": 0,
+            "behaviorGroupId": 0,
+            "independentSkillGroup": 0,
+            "frameCount": 70,
+            "cdAddOffsetTime": 0,
+            "cdTime": 0,
+            "fadeOutDuration": 300,
+            "cdDevOffsetTime": 0,
+            "startFrame": 225,
+            "isMainControlBehavior": false,
+            "isFormationControlBehavior": false,
+            "independentUse": false,
+            "IsRandomSelect": true,
+            "cdOpen": false,
+            "withTimeline": true,
+            "fadeOut": true,
+            "loop": false,
+            "reflectToID": false,
+            "useClipLength": true,
+            "runOnRemote": true
+          },
+          "unresolvedFields": [
+            {
+              "field": "AudioGroupID",
+              "type": "uint",
+              "code": "field-type-unresolved"
+            },
+            {
+              "field": "FollowGroupID",
+              "type": "uint",
+              "code": "field-type-unresolved"
+            }
+          ]
+        }
+      ],
+      "runtimeReady": false
+    }
+  ],
+  "runtimeReady": false,
+  "pending": [
+    "native-opcode-execution",
+    "resource-and-condition-evaluation",
+    "hit-repeat-and-projectile-scheduling",
+    "action-clock-and-input-transitions"
+  ]
+}

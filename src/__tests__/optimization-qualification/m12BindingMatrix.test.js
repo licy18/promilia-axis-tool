@@ -4,6 +4,31 @@ import { fileURLToPath } from 'node:url';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { createM12B3BindingMatrix } from '../../../scripts/generate-m12-b3-binding-matrix.mjs';
 import { getVerifiedNormalAttackInputAuthorityDescriptor } from '../../domain/verifiedNormalAttackInputAuthority';
+import * as packageModule from '../../data/verifiedCombatMechanicsPackage';
+import * as serviceModule from '../../machine-axis/machineAxisService';
+import * as adapterModule from '../../machine-axis/workbenchMachineAxisAdapter';
+import * as objectiveModule from '../../machine-axis/machineAxisObjectiveContract';
+import * as initialStatePolicyModule from '../../machine-axis/m12cInitialStatePolicy';
+import * as policyModule from '../../optimization-scenario/optimizationScenarioPolicy';
+import * as protocolModule from '../../optimization-qualification/optimizationQualificationProtocol';
+import * as stageGateModule from '../../optimization-qualification/optimizationQualificationStageGate';
+import * as canonicalModule from '../../simulation/headless/canonicalSerialization';
+import * as normalAttackAuthorityModule from '../../domain/verifiedNormalAttackInputAuthority';
+
+// Vitest has already loaded the real production modules. Starting another Vite
+// transport inside its worker caused fetchModule timeouts during the full suite.
+const sharedModules = {
+  packageModule,
+  serviceModule,
+  adapterModule,
+  objectiveModule,
+  initialStatePolicyModule,
+  policyModule,
+  protocolModule,
+  stageGateModule,
+  canonicalModule,
+  normalAttackAuthorityModule,
+};
 
 const projectRoot = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
@@ -13,7 +38,10 @@ describe('M12-B3-E22 binding matrix and formal admission', () => {
   let generatedReport;
 
   beforeAll(async () => {
-    const { report } = await createM12B3BindingMatrix({ projectRoot });
+    const { report } = await createM12B3BindingMatrix({
+      projectRoot,
+      sharedModules,
+    });
     generatedReport = report;
   }, 120_000);
 
@@ -21,7 +49,7 @@ describe('M12-B3-E22 binding matrix and formal admission', () => {
     const report = structuredClone(generatedReport);
     delete report.generatedAt;
     const regenerated = structuredClone(
-      (await createM12B3BindingMatrix({ projectRoot })).report
+      (await createM12B3BindingMatrix({ projectRoot, sharedModules })).report
     );
     delete regenerated.generatedAt;
 

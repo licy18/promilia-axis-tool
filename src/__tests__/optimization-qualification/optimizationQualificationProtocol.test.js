@@ -25,12 +25,20 @@ import {
 import { deriveOptimizationQualificationStageGate } from '../../optimization-qualification/optimizationQualificationStageGate';
 import { hashCanonicalValue } from '../../simulation/headless/canonicalSerialization';
 import { createOptimizationQualificationArtifacts } from '../../../scripts/optimization-qualification/optimization-qualification-generation.mjs';
+import { readPeriodicPersistentPropertyRuntimeEvidenceSource, validatePeriodicPersistentPropertyRuntimeEvidence } from '../../../scripts/optimization-qualification/periodic-persistent-property-evidence.mjs';
 
 const projectRoot = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
   '../../..'
 );
 const TEST_CHARACTER_IDS = Object.freeze([101010, 103002, 102001]);
+// This suite replays the frozen CB2 roster; current CN3 tables are independent.
+const historicalAssetsRoot = 'C:/PC2/Codex/AzPr/Assets_PRE_2160028_20260915';
+const historicalSources = {
+  newTableRoot: `${historicalAssetsRoot}/ResourcesAssets/Config/NewTable`,
+  equipmentInstanceTermsPath: `${historicalAssetsRoot}/ResourcesLang/chs/Table/lang_words.json`,
+  skillLocalizationPath: `${historicalAssetsRoot}/ResourcesLang/chs/Table/lang_skill.json`,
+};
 
 function createCultivationProfile({
   bondLevel = 1,
@@ -187,10 +195,43 @@ function createAxis({
 }
 
 describe('M12-B3 optimization qualification generation', () => {
-  it('recomputes the frozen 9/43/62/137/12 roster and honest blockers', async () => {
-    const artifacts = await createOptimizationQualificationArtifacts({
+  it('accepts an archived formula location while rejecting any content drift', async () => {
+    const source = await readPeriodicPersistentPropertyRuntimeEvidenceSource({
+      sourcePath: path.join(projectRoot, 'scripts/optimization-qualification/evidence/periodic-persistent-property-runtime-evidence.json'),
+      gameAssemblyPath: 'C:/AP/AzurPromilia_TC/AzurPromilia_game/GameAssembly.dll',
+      il2CppDumpPath: 'C:/PC2/Codex/AzPr/outputs/il2cpp-tc-catch-20260709/dump.cs',
+      battleElementAssetsPath: 'C:/PC2/Codex/AzPr/work/combat-formulas/battle-element-assets.jsonl',
+      elementFormulaPath: `${historicalSources.newTableRoot}/element_formula.json`,
       projectRoot,
     });
+    expect(source.value.verifiedElementFormula.path).toContain('Assets_PRE_2160028_20260915');
+    expect(validatePeriodicPersistentPropertyRuntimeEvidence(source.value, source.observations)).toBe(true);
+    const drift = structuredClone(source.observations);
+    drift.formulaIdentity.sha256 = '0'.repeat(64);
+    expect(() => validatePeriodicPersistentPropertyRuntimeEvidence(source.value, drift)).toThrow('element-formula-drift');
+    const semanticDrift = structuredClone(source.observations);
+    semanticDrift.formulaRows.find(row => Number(row.id) === 1007).functionOutput = '0';
+    expect(() => validatePeriodicPersistentPropertyRuntimeEvidence(source.value, semanticDrift)).toThrow('formula-contract-drift');
+  });
+
+  it('recomputes the frozen 9/43/62/137/12 roster and honest blockers', async (context) => {
+    let artifacts;
+    try {
+      artifacts = await createOptimizationQualificationArtifacts({
+        projectRoot,
+        ...historicalSources,
+      });
+    } catch (error) {
+      // This is an archived CB2 regeneration integration check. The optional
+      // external Unity export was retired; never substitute current CN3 data
+      // or weaken the generator's source validation to recreate this roster.
+      const archiveRoot = path.resolve('C:/Codex/AzPr Extractor/ExtractedAssets/Unity/default_package');
+      if (error?.code === 'ENOENT' && typeof error.path === 'string' &&
+          path.resolve(error.path).toLowerCase().startsWith(archiveRoot.toLowerCase() + path.sep)) {
+        context.skip(`Optional historical CB2 Unity source archive is unavailable: ${error.path}`);
+      }
+      throw error;
+    }
 
     expect(artifacts.summary.denominators).toEqual({
       characterOptimizationObjects: 9,
@@ -641,6 +682,7 @@ describe('M12-B3 optimization qualification generation', () => {
       await expect(
         createOptimizationQualificationArtifacts({
           projectRoot,
+          ...historicalSources,
           heroRankRuntimeEvidencePath: missingCallPath,
         })
       ).rejects.toThrow(
@@ -658,6 +700,7 @@ describe('M12-B3 optimization qualification generation', () => {
       await expect(
         createOptimizationQualificationArtifacts({
           projectRoot,
+          ...historicalSources,
           heroRankRuntimeEvidencePath: missingCapturePath,
         })
       ).rejects.toThrow(

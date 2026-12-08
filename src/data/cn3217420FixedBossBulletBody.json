@@ -1,0 +1,52 @@
+{
+  "kind": "cn-fixed-boss-registered-bullet-body-reference",
+  "sourceSnapshotId": "cn-pc-3217420-planning",
+  "dataBuild": "3217420",
+  "enemyId": 311004,
+  "name": "角斗蜥",
+  "modelScale": 0.8,
+  "capsules": [
+    {
+      "localId": "-4883073158960601886",
+      "callbackLocalId": "8860331480140784866",
+      "center": {
+        "x": 0.0,
+        "y": 1.7000000476837158,
+        "z": 0.699999988079071
+      },
+      "radius": 1.399999976158142,
+      "height": 3.4000000953674316,
+      "axis": 1
+    },
+    {
+      "localId": "3767762124477080802",
+      "callbackLocalId": "-5358231623936072478",
+      "center": {
+        "x": 0.0,
+        "y": 1.8200000524520874,
+        "z": 1.0
+      },
+      "radius": 2.0,
+      "height": 6.5,
+      "axis": 0
+    }
+  ],
+  "prefab": {
+    "assetPath": "Assets/ResourcesAssets/Character/Prefab/pre_2_81_500042.prefab",
+    "file": "C:\\AP\\AzurPromilia\\AzurPromilia_Game\\AzurPromilia_Data\\.res\\default_package\\BundleFiles\\nloo9tgb1jfnlkadegeteq.r",
+    "manifest": "C:\\AP\\AzurPromilia\\AzurPromilia_Game\\AzurPromilia_Data\\.res\\default_package\\ManifestFiles\\00_default_package_3217420.bytes",
+    "offset": 3437163,
+    "size": 24649,
+    "crc32": 721255894
+  },
+  "hitPoint": {
+    "name": "HitPoint",
+    "localId": "139522392073938146",
+    "modelRootId": "1990886026853590242",
+    "localPosition": {
+      "x": -3.4733130038766546e-08,
+      "y": 1.8731025204966318,
+      "z": 0.3435434915931528
+    }
+  }
+}

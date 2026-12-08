@@ -1,0 +1,50 @@
+{
+  "id": "client-intake-baseline-coverage",
+  "name": "客户端动作诊断：1 级、初始 SP 100、零距离、无限 HP、关闭韧性",
+  "fps": 60,
+  "durationFrames": 7200,
+  "team": [
+    {
+      "slotId": "slot-1",
+      "characterId": 101007,
+      "level": 1,
+      "initialSp": 100,
+      "loadout": { "kiboId": 500001 },
+      "cultivation": {}
+    },
+    {
+      "slotId": "slot-2",
+      "characterId": 101010,
+      "level": 1,
+      "initialSp": 100,
+      "loadout": { "kiboId": 500002 },
+      "cultivation": {}
+    },
+    {
+      "slotId": "slot-3",
+      "characterId": 103002,
+      "level": 1,
+      "initialSp": 100,
+      "loadout": { "kiboId": 500003 },
+      "cultivation": {}
+    }
+  ],
+  "initialRuntimeState": {},
+  "enemy": {
+    "enemyId": 300032,
+    "level": 1,
+    "hpMultiplier": 1,
+    "defenseMultiplier": 1,
+    "toughnessMultiplier": 1,
+    "initialToughnessRatio": 1,
+    "elementDefenseOverrides": {}
+  },
+  "critical": { "policy": "sampled", "seed": "client-source-coverage-v1" },
+  "projectile": { "targetDistance": 0, "defaultWillHit": true },
+  "target": {
+    "hpMode": "infinite",
+    "toughnessMode": "disabled",
+    "breakMode": "disabled",
+    "deathTruncation": "disabled"
+  }
+}

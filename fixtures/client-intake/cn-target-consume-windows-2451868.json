@@ -1,0 +1,811 @@
+{
+  "sourceSnapshotId": "cn-pc-2451868-planning",
+  "sourceProjection": "src/data/generated/cn-character-sources/cnCharacterSource_107003.json",
+  "scope": "当前客户端已解码共享100ms目标窗口定义；非预置持有状态",
+  "objects": [
+    {
+      "key": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_599.asset|0",
+      "references": [
+        "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_594.asset|0",
+        "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_596.asset|0"
+      ],
+      "source": {
+        "localId": "0",
+        "assetPathId": 464576,
+        "pointer": 6759065,
+        "typeId": 521490,
+        "declaredTypeId": 497142,
+        "type": "ConfigTBuffElementParams",
+        "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_599.asset"
+      },
+      "data": {
+        "sourcePointer": 6759065,
+        "sourceType": "ConfigTBuffElementParams",
+        "fields": {
+          "affectedEntityTypeData": "-1",
+          "elementIndexVS": {
+            "vStringId": 433362,
+            "value": ""
+          },
+          "groupGuidVS": {
+            "vStringId": 497152,
+            "value": "82d81e320ca407e44b0213912cc67967"
+          },
+          "elementNameVS": {
+            "vStringId": 521513,
+            "value": "木属性overdrive"
+          },
+          "describeVS": {
+            "vStringId": 433362,
+            "value": ""
+          },
+          "notDelElementDataList": [
+            {
+              "localId": "0",
+              "assetPathId": 464573,
+              "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_596.asset",
+              "null": false
+            },
+            {
+              "localId": "0",
+              "assetPathId": 464571,
+              "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_594.asset",
+              "null": false
+            }
+          ],
+          "elementEffectsList": [],
+          "conditionElements": [],
+          "injectElementList": [],
+          "notDelElementList": [],
+          "baseEffectParams": [],
+          "cancelWithTags": [],
+          "types": [],
+          "baseIntParams": [
+            1,
+            0
+          ],
+          "injectElementDataList": [],
+          "functionParams": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            10000,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "formulaParams": {
+            "sourcePointer": 6759399,
+            "sourceType": "ConfigFormulaParams",
+            "fields": {
+              "formulaParamValues": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                10000,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "function_2": 0,
+              "function_1": 1
+            },
+            "issues": []
+          },
+          "combineType": {
+            "enumType": "ECombineType",
+            "rawValue": 1
+          },
+          "clearType": {
+            "enumType": "EElementClearType",
+            "rawValue": 0
+          },
+          "frequencyType": {
+            "enumType": "EElementCountChangedEvent",
+            "rawValue": 0
+          },
+          "inheritType": {
+            "enumType": "EElementInheritType",
+            "rawValue": 0
+          },
+          "elementType": {
+            "enumType": "EElementType",
+            "rawValue": 8
+          },
+          "executeTargetType": {
+            "enumType": "EExecuteTargetType",
+            "rawValue": 0
+          },
+          "kiBoApplyType": {
+            "enumType": "TElementParams.EKiBoApplyType",
+            "rawValue": 1
+          },
+          "maxCount": 0,
+          "areaType": -1,
+          "mutuallyExclusiveId": 0,
+          "stateType": 0,
+          "combineNumber": 0,
+          "elementConfigId": 599,
+          "frequency": 0,
+          "time": 100,
+          "autoGenerateTags": false,
+          "isLasting": false,
+          "pauseWhenExecutorLeave": false,
+          "snapshot": false,
+          "exitBattleClear": false,
+          "inherit": false,
+          "affectedEntityType": {
+            "enumType": "EEntityTypeFilter",
+            "rawValue": "0"
+          }
+        },
+        "issues": [
+          {
+            "field": "customVector3s",
+            "type": "ConfigArray<MyVector3>",
+            "code": "array-element-type-unresolved"
+          }
+        ]
+      }
+    },
+    {
+      "key": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_899.asset|0",
+      "references": [
+        "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_897.asset|0",
+        "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_898.asset|0"
+      ],
+      "source": {
+        "localId": "0",
+        "assetPathId": 464653,
+        "pointer": 6761741,
+        "typeId": 521490,
+        "declaredTypeId": 497142,
+        "type": "ConfigTBuffElementParams",
+        "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_899.asset"
+      },
+      "data": {
+        "sourcePointer": 6761741,
+        "sourceType": "ConfigTBuffElementParams",
+        "fields": {
+          "affectedEntityTypeData": "-1",
+          "elementIndexVS": {
+            "vStringId": 433362,
+            "value": ""
+          },
+          "groupGuidVS": {
+            "vStringId": 497152,
+            "value": "82d81e320ca407e44b0213912cc67967"
+          },
+          "elementNameVS": {
+            "vStringId": 521520,
+            "value": "水属性overdrive"
+          },
+          "describeVS": {
+            "vStringId": 433362,
+            "value": ""
+          },
+          "notDelElementDataList": [
+            {
+              "localId": "0",
+              "assetPathId": 464651,
+              "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_897.asset",
+              "null": false
+            },
+            {
+              "localId": "0",
+              "assetPathId": 464652,
+              "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_898.asset",
+              "null": false
+            }
+          ],
+          "elementEffectsList": [],
+          "conditionElements": [],
+          "injectElementList": [],
+          "notDelElementList": [],
+          "baseEffectParams": [],
+          "cancelWithTags": [],
+          "types": [],
+          "baseIntParams": [
+            1,
+            0
+          ],
+          "injectElementDataList": [],
+          "functionParams": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            10000,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "formulaParams": {
+            "sourcePointer": 6762075,
+            "sourceType": "ConfigFormulaParams",
+            "fields": {
+              "formulaParamValues": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                10000,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "function_2": 0,
+              "function_1": 1
+            },
+            "issues": []
+          },
+          "combineType": {
+            "enumType": "ECombineType",
+            "rawValue": 1
+          },
+          "clearType": {
+            "enumType": "EElementClearType",
+            "rawValue": 0
+          },
+          "frequencyType": {
+            "enumType": "EElementCountChangedEvent",
+            "rawValue": 0
+          },
+          "inheritType": {
+            "enumType": "EElementInheritType",
+            "rawValue": 0
+          },
+          "elementType": {
+            "enumType": "EElementType",
+            "rawValue": 8
+          },
+          "executeTargetType": {
+            "enumType": "EExecuteTargetType",
+            "rawValue": 0
+          },
+          "kiBoApplyType": {
+            "enumType": "TElementParams.EKiBoApplyType",
+            "rawValue": 1
+          },
+          "maxCount": 0,
+          "areaType": 2,
+          "mutuallyExclusiveId": 0,
+          "stateType": 0,
+          "combineNumber": 0,
+          "elementConfigId": 899,
+          "frequency": 0,
+          "time": 100,
+          "autoGenerateTags": false,
+          "isLasting": false,
+          "pauseWhenExecutorLeave": false,
+          "snapshot": false,
+          "exitBattleClear": false,
+          "inherit": false,
+          "affectedEntityType": {
+            "enumType": "EEntityTypeFilter",
+            "rawValue": "0"
+          }
+        },
+        "issues": [
+          {
+            "field": "customVector3s",
+            "type": "ConfigArray<MyVector3>",
+            "code": "array-element-type-unresolved"
+          }
+        ]
+      }
+    },
+    {
+      "key": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_299.asset|0",
+      "references": [
+        "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_294.asset|0",
+        "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_296.asset|0"
+      ],
+      "source": {
+        "localId": "0",
+        "assetPathId": 464489,
+        "pointer": 6755951,
+        "typeId": 521490,
+        "declaredTypeId": 497142,
+        "type": "ConfigTBuffElementParams",
+        "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_299.asset"
+      },
+      "data": {
+        "sourcePointer": 6755951,
+        "sourceType": "ConfigTBuffElementParams",
+        "fields": {
+          "affectedEntityTypeData": "-1",
+          "elementIndexVS": {
+            "vStringId": 433362,
+            "value": ""
+          },
+          "groupGuidVS": {
+            "vStringId": 497152,
+            "value": "82d81e320ca407e44b0213912cc67967"
+          },
+          "elementNameVS": {
+            "vStringId": 521505,
+            "value": "雷属性overdrive"
+          },
+          "describeVS": {
+            "vStringId": 433362,
+            "value": ""
+          },
+          "notDelElementDataList": [
+            {
+              "localId": "0",
+              "assetPathId": 464486,
+              "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_296.asset",
+              "null": false
+            },
+            {
+              "localId": "0",
+              "assetPathId": 464484,
+              "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_294.asset",
+              "null": false
+            }
+          ],
+          "elementEffectsList": [],
+          "conditionElements": [],
+          "injectElementList": [],
+          "notDelElementList": [],
+          "baseEffectParams": [],
+          "cancelWithTags": [],
+          "types": [],
+          "baseIntParams": [
+            1,
+            0
+          ],
+          "injectElementDataList": [],
+          "functionParams": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            10000,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "formulaParams": {
+            "sourcePointer": 6756285,
+            "sourceType": "ConfigFormulaParams",
+            "fields": {
+              "formulaParamValues": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                10000,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "function_2": 0,
+              "function_1": 1
+            },
+            "issues": []
+          },
+          "combineType": {
+            "enumType": "ECombineType",
+            "rawValue": 1
+          },
+          "clearType": {
+            "enumType": "EElementClearType",
+            "rawValue": 0
+          },
+          "frequencyType": {
+            "enumType": "EElementCountChangedEvent",
+            "rawValue": 0
+          },
+          "inheritType": {
+            "enumType": "EElementInheritType",
+            "rawValue": 0
+          },
+          "elementType": {
+            "enumType": "EElementType",
+            "rawValue": 8
+          },
+          "executeTargetType": {
+            "enumType": "EExecuteTargetType",
+            "rawValue": 0
+          },
+          "kiBoApplyType": {
+            "enumType": "TElementParams.EKiBoApplyType",
+            "rawValue": 1
+          },
+          "maxCount": 0,
+          "areaType": -1,
+          "mutuallyExclusiveId": 0,
+          "stateType": 0,
+          "combineNumber": 0,
+          "elementConfigId": 299,
+          "frequency": 0,
+          "time": 100,
+          "autoGenerateTags": false,
+          "isLasting": false,
+          "pauseWhenExecutorLeave": false,
+          "snapshot": false,
+          "exitBattleClear": false,
+          "inherit": false,
+          "affectedEntityType": {
+            "enumType": "EEntityTypeFilter",
+            "rawValue": "0"
+          }
+        },
+        "issues": [
+          {
+            "field": "customVector3s",
+            "type": "ConfigArray<MyVector3>",
+            "code": "array-element-type-unresolved"
+          }
+        ]
+      }
+    },
+    {
+      "key": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_499.asset|0",
+      "references": [
+        "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_421.asset|0",
+        "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_422.asset|0",
+        "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_423.asset|0",
+        "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_424.asset|0",
+        "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_425.asset|0",
+        "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_426.asset|0",
+        "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_427.asset|0",
+        "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_428.asset|0",
+        "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_429.asset|0",
+        "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_430.asset|0",
+        "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_498.asset|0"
+      ],
+      "source": {
+        "localId": "0",
+        "assetPathId": 464547,
+        "pointer": 6758503,
+        "typeId": 521490,
+        "declaredTypeId": 497142,
+        "type": "ConfigTBuffElementParams",
+        "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_499.asset"
+      },
+      "data": {
+        "sourcePointer": 6758503,
+        "sourceType": "ConfigTBuffElementParams",
+        "fields": {
+          "affectedEntityTypeData": "-1",
+          "elementIndexVS": {
+            "vStringId": 433362,
+            "value": ""
+          },
+          "groupGuidVS": {
+            "vStringId": 497152,
+            "value": "82d81e320ca407e44b0213912cc67967"
+          },
+          "elementNameVS": {
+            "vStringId": 521512,
+            "value": "暗属性overdrive"
+          },
+          "describeVS": {
+            "vStringId": 433362,
+            "value": ""
+          },
+          "notDelElementDataList": [
+            {
+              "localId": "0",
+              "assetPathId": 464546,
+              "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_498.asset",
+              "null": false
+            },
+            {
+              "localId": "0",
+              "assetPathId": 464533,
+              "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_421.asset",
+              "null": false
+            },
+            {
+              "localId": "0",
+              "assetPathId": 464534,
+              "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_422.asset",
+              "null": false
+            },
+            {
+              "localId": "0",
+              "assetPathId": 464535,
+              "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_423.asset",
+              "null": false
+            },
+            {
+              "localId": "0",
+              "assetPathId": 464536,
+              "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_424.asset",
+              "null": false
+            },
+            {
+              "localId": "0",
+              "assetPathId": 464537,
+              "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_425.asset",
+              "null": false
+            },
+            {
+              "localId": "0",
+              "assetPathId": 464538,
+              "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_426.asset",
+              "null": false
+            },
+            {
+              "localId": "0",
+              "assetPathId": 464539,
+              "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_427.asset",
+              "null": false
+            },
+            {
+              "localId": "0",
+              "assetPathId": 464540,
+              "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_428.asset",
+              "null": false
+            },
+            {
+              "localId": "0",
+              "assetPathId": 464541,
+              "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_429.asset",
+              "null": false
+            },
+            {
+              "localId": "0",
+              "assetPathId": 464542,
+              "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_430.asset",
+              "null": false
+            }
+          ],
+          "elementEffectsList": [],
+          "conditionElements": [],
+          "injectElementList": [],
+          "notDelElementList": [],
+          "baseEffectParams": [],
+          "cancelWithTags": [],
+          "types": [],
+          "baseIntParams": [
+            1,
+            0
+          ],
+          "injectElementDataList": [],
+          "functionParams": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            10000,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "formulaParams": {
+            "sourcePointer": 6758945,
+            "sourceType": "ConfigFormulaParams",
+            "fields": {
+              "formulaParamValues": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                10000,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "function_2": 0,
+              "function_1": 1
+            },
+            "issues": []
+          },
+          "combineType": {
+            "enumType": "ECombineType",
+            "rawValue": 1
+          },
+          "clearType": {
+            "enumType": "EElementClearType",
+            "rawValue": 0
+          },
+          "frequencyType": {
+            "enumType": "EElementCountChangedEvent",
+            "rawValue": 0
+          },
+          "inheritType": {
+            "enumType": "EElementInheritType",
+            "rawValue": 0
+          },
+          "elementType": {
+            "enumType": "EElementType",
+            "rawValue": 8
+          },
+          "executeTargetType": {
+            "enumType": "EExecuteTargetType",
+            "rawValue": 0
+          },
+          "kiBoApplyType": {
+            "enumType": "TElementParams.EKiBoApplyType",
+            "rawValue": 1
+          },
+          "maxCount": 0,
+          "areaType": 2,
+          "mutuallyExclusiveId": 0,
+          "stateType": 0,
+          "combineNumber": 0,
+          "elementConfigId": 499,
+          "frequency": 0,
+          "time": 100,
+          "autoGenerateTags": false,
+          "isLasting": false,
+          "pauseWhenExecutorLeave": false,
+          "snapshot": false,
+          "exitBattleClear": false,
+          "inherit": false,
+          "affectedEntityType": {
+            "enumType": "EEntityTypeFilter",
+            "rawValue": "0"
+          }
+        },
+        "issues": [
+          {
+            "field": "customVector3s",
+            "type": "ConfigArray<MyVector3>",
+            "code": "array-element-type-unresolved"
+          }
+        ]
+      }
+    }
+  ],
+  "additionalSourceProjections": [
+    {
+      "path": "src/data/generated/cn-character-sources/cnCharacterSource_112001.json",
+      "elementIds": [
+        299,
+        499
+      ]
+    }
+  ]
+}

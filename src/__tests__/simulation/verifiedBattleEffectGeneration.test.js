@@ -987,6 +987,12 @@ describe('verified Battle effect generation', () => {
         command => command.sourceIdentity.effectIdentity
       )
     ).toEqual(['fixture-watcher-b']);
+    const hashlessPackage = { ...packageA, packageHash: null };
+    expect(
+      generate(hashlessPackage).effectCommands.map(
+        command => command.sourceIdentity.effectIdentity
+      )
+    ).toEqual(['fixture-watcher-b']);
     expect(
       generate(packageB).effectCommands.map(
         command => command.sourceIdentity.effectIdentity

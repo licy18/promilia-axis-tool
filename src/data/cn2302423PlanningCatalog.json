@@ -1,0 +1,646 @@
+{
+  "sourceSnapshotId": "cn-pc-2302423-planning",
+  "fixturePath": "work/cb3-cn-2302423/tables/report.json",
+  "fixtureScope": "semantic editing catalog; not executable character completeness",
+  "sourceScope": "2302423 tables; byte-identical MMap controls; Unity media parity not established",
+  "rulesetId": "cn-pc-0.3.0.6",
+  "dataBuild": "2302423",
+  "mechanicsBuild": "2160028",
+  "packageBuilds": {
+    "raw_base_package": "2302423",
+    "raw_streaming_package": "2302423",
+    "raw_nostreaming_package": "2302423",
+    "default_package": "2302423"
+  },
+  "characters": [
+    {
+      "ownerKey": "hero:101010",
+      "characterId": 101010,
+      "name": "涂山小玉",
+      "actions": [
+        {
+          "skillId": 10101012,
+          "controlId": 10101012,
+          "name": "落花影",
+          "origin": {
+            "kind": "hero-entry",
+            "field": "skillList",
+            "tokenIndex": 1,
+            "scope": "input-candidate"
+          },
+          "evidence": "hero[101010]/skillList;skill[10101012];skill_level[534];lang_skill[43383516196505088]",
+          "planningDurationFrames": 30,
+          "actionKind": "star-skill",
+          "standardName": "星鸣技"
+        },
+        {
+          "skillId": 10101001,
+          "controlId": 10101001,
+          "name": "画扇春",
+          "origin": {
+            "kind": "hero-entry",
+            "field": "attackSkill",
+            "scope": "input-candidate"
+          },
+          "evidence": "hero[101010]/attackSkill;skill[10101001];skill_level[516];lang_skill[43383468951864832]",
+          "planningDurationFrames": 30,
+          "actionKind": "normal-attack",
+          "standardName": "普攻"
+        },
+        {
+          "skillId": 10101010,
+          "controlId": 10101010,
+          "name": "Skill2 - 重击",
+          "origin": {
+            "kind": "hero-entry",
+            "field": "skillList",
+            "tokenIndex": 0,
+            "scope": "input-candidate"
+          },
+          "evidence": "hero[101010]/skillList;skill[10101010];skill_level[532];lang_skill[43383507606570496]",
+          "planningDurationFrames": 30,
+          "actionKind": "charged-attack",
+          "standardName": "重击"
+        },
+        {
+          "skillId": 10101013,
+          "controlId": 10101013,
+          "name": "世间缘",
+          "origin": {
+            "kind": "hero-entry",
+            "field": "skillList",
+            "tokenIndex": 2,
+            "scope": "input-candidate"
+          },
+          "evidence": "hero[101010]/skillList;skill[10101013];skill_level[546];lang_skill[43383520491472384]",
+          "planningDurationFrames": 30,
+          "actionKind": "ultimate",
+          "standardName": "星决技"
+        },
+        {
+          "skillId": 10101021,
+          "controlId": 10101021,
+          "name": "驭仙风（入场）",
+          "origin": {
+            "kind": "hero-entry",
+            "field": "skillList",
+            "tokenIndex": 5,
+            "scope": "conditional-entry-candidate",
+            "slot": 203,
+            "activationPolicy": "explicit-entry-reference"
+          },
+          "evidence": "hero[101010]/skillList;skill[10101021];skill_level[562];lang_skill[43383554851210752]",
+          "planningDurationFrames": 30,
+          "actionKind": "entry-skill",
+          "standardName": "入场技"
+        },
+        {
+          "skillId": 10101014,
+          "controlId": 10101014,
+          "name": "前闪（有方向）",
+          "origin": {
+            "kind": "hero-entry",
+            "field": "skillList",
+            "tokenIndex": 3,
+            "slot": 101,
+            "scope": "input-candidate",
+            "activationPolicy": "explicit-ground-dodge-reference"
+          },
+          "evidence": "hero[101010]/skillList;skill[10101014];skill_level[558];lang_skill[43383524786439680]",
+          "planningDurationFrames": 30,
+          "actionKind": "dodge",
+          "standardName": "前闪"
+        },
+        {
+          "skillId": 10101024,
+          "controlId": 10101024,
+          "name": "后闪（无方向）",
+          "origin": {
+            "kind": "hero-entry",
+            "field": "skillList",
+            "tokenIndex": 4,
+            "slot": 102,
+            "scope": "input-candidate",
+            "activationPolicy": "explicit-ground-dodge-reference"
+          },
+          "evidence": "hero[101010]/skillList;skill[10101024];skill_level[586];lang_skill[43383567736112640]",
+          "planningDurationFrames": 30,
+          "actionKind": "dodge",
+          "standardName": "后闪"
+        }
+      ]
+    },
+    {
+      "ownerKey": "hero:101003",
+      "characterId": 101003,
+      "name": "寒悠悠",
+      "actions": [
+        {
+          "skillId": 10100312,
+          "controlId": 10100312,
+          "name": "花照夜",
+          "origin": {
+            "kind": "hero-entry",
+            "field": "skillList",
+            "tokenIndex": 1,
+            "scope": "input-candidate"
+          },
+          "evidence": "hero[101003]/skillList;skill[10100312];skill_level[64];lang_skill[43380509719397888]",
+          "planningDurationFrames": 30,
+          "actionKind": "star-skill",
+          "standardName": "星鸣技"
+        },
+        {
+          "skillId": 10100301,
+          "controlId": 10100301,
+          "name": "鸢回影",
+          "origin": {
+            "kind": "hero-entry",
+            "field": "attackSkill",
+            "scope": "input-candidate"
+          },
+          "evidence": "hero[101003]/attackSkill;skill[10100301];skill_level[46];lang_skill[43380462474757632]",
+          "planningDurationFrames": 30,
+          "actionKind": "normal-attack",
+          "standardName": "普攻"
+        },
+        {
+          "skillId": 10100310,
+          "controlId": 10100310,
+          "name": "Skill2 - 重击",
+          "origin": {
+            "kind": "hero-entry",
+            "field": "skillList",
+            "tokenIndex": 0,
+            "scope": "input-candidate"
+          },
+          "evidence": "hero[101003]/skillList;skill[10100310];skill_level[62];lang_skill[43380501129463296]",
+          "planningDurationFrames": 30,
+          "actionKind": "charged-attack",
+          "standardName": "重击"
+        },
+        {
+          "skillId": 10100313,
+          "controlId": 10100313,
+          "name": "沐星雨",
+          "origin": {
+            "kind": "hero-entry",
+            "field": "skillList",
+            "tokenIndex": 2,
+            "scope": "input-candidate"
+          },
+          "evidence": "hero[101003]/skillList;skill[10100313];skill_level[76];lang_skill[43380514014365184]",
+          "planningDurationFrames": 30,
+          "actionKind": "ultimate",
+          "standardName": "星决技"
+        }
+      ]
+    },
+    {
+      "ownerKey": "hero:103002",
+      "characterId": 103002,
+      "name": "红宝石",
+      "actions": [
+        {
+          "skillId": 10300212,
+          "controlId": 10300212,
+          "name": "艺术的舞曲",
+          "origin": {
+            "kind": "hero-entry",
+            "field": "skillList",
+            "tokenIndex": 1,
+            "scope": "input-candidate"
+          },
+          "evidence": "hero[103002]/skillList;skill[10300212];skill_level[1169];lang_skill[44239073681868288]",
+          "planningDurationFrames": 30,
+          "actionKind": "star-skill",
+          "standardName": "星鸣技"
+        },
+        {
+          "skillId": 10300201,
+          "controlId": 10300201,
+          "name": "灵感的火花",
+          "origin": {
+            "kind": "hero-entry",
+            "field": "attackSkill",
+            "scope": "input-candidate"
+          },
+          "evidence": "hero[103002]/attackSkill;skill[10300201];skill_level[1151];lang_skill[44239026437228032]",
+          "planningDurationFrames": 30,
+          "actionKind": "normal-attack",
+          "standardName": "普攻"
+        },
+        {
+          "skillId": 10300210,
+          "controlId": 10300210,
+          "name": "Skill2 - 重击",
+          "origin": {
+            "kind": "hero-entry",
+            "field": "skillList",
+            "tokenIndex": 0,
+            "scope": "input-candidate"
+          },
+          "evidence": "hero[103002]/skillList;skill[10300210];skill_level[1167];lang_skill[44239065091933696]",
+          "planningDurationFrames": 30,
+          "actionKind": "charged-attack",
+          "standardName": "重击"
+        },
+        {
+          "skillId": 10300213,
+          "controlId": 10300213,
+          "name": "封印，解除！",
+          "origin": {
+            "kind": "hero-entry",
+            "field": "skillList",
+            "tokenIndex": 2,
+            "scope": "input-candidate"
+          },
+          "evidence": "hero[103002]/skillList;skill[10300213];skill_level[1181];lang_skill[44239077976835584]",
+          "planningDurationFrames": 30,
+          "actionKind": "ultimate",
+          "standardName": "星决技"
+        }
+      ]
+    }
+  ],
+  "calculationSupport": {
+    "characterId": 101010,
+    "skillId": 10101012,
+    "cooldownMs": 16000,
+    "referenceExecutionWindowMs": 4800,
+    "normalChain": {
+      "entrySkillId": 10101001,
+      "maxInputs": 5,
+      "referenceExecutionWindowMs": 3600
+    },
+    "skillProfiles": {
+      "10101012": {
+        "cooldownMs": 16000,
+        "referenceExecutionWindowMs": 4800,
+        "spCost": 0
+      },
+      "10101013": {
+        "cooldownMs": 0,
+        "referenceExecutionWindowMs": 9000,
+        "spCost": 100
+      }
+    },
+    "skillLevels": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12
+    ],
+    "evidence": "skill_level rows for 10101012; explicit level50/rank0 reference",
+    "entryReference": {
+      "skillId": 10101021,
+      "sourceSlot": 203,
+      "referenceExecutionWindowMs": 4000,
+      "activationPolicy": "explicit-entry-reference",
+      "prerequisitesAssumedSatisfied": true
+    },
+    "skillLevelSlots": [
+      {
+        "skillId": 10101001,
+        "systemIndex": 0,
+        "label": "普攻",
+        "name": "画扇春",
+        "levels": [
+          {
+            "level": 1,
+            "sourceRowId": 516,
+            "heroLevel": 0,
+            "heroRank": 0
+          },
+          {
+            "level": 2,
+            "sourceRowId": 517,
+            "heroLevel": 0,
+            "heroRank": 0
+          },
+          {
+            "level": 3,
+            "sourceRowId": 518,
+            "heroLevel": 0,
+            "heroRank": 0
+          },
+          {
+            "level": 4,
+            "sourceRowId": 519,
+            "heroLevel": 0,
+            "heroRank": 0
+          },
+          {
+            "level": 5,
+            "sourceRowId": 520,
+            "heroLevel": 0,
+            "heroRank": 0
+          },
+          {
+            "level": 6,
+            "sourceRowId": 521,
+            "heroLevel": 0,
+            "heroRank": 0
+          },
+          {
+            "level": 7,
+            "sourceRowId": 522,
+            "heroLevel": 0,
+            "heroRank": 0
+          },
+          {
+            "level": 8,
+            "sourceRowId": 523,
+            "heroLevel": 0,
+            "heroRank": 0
+          },
+          {
+            "level": 9,
+            "sourceRowId": 524,
+            "heroLevel": 0,
+            "heroRank": 0
+          },
+          {
+            "level": 10,
+            "sourceRowId": 525,
+            "heroLevel": 0,
+            "heroRank": 0
+          },
+          {
+            "level": 11,
+            "sourceRowId": 526,
+            "heroLevel": 0,
+            "heroRank": 0
+          },
+          {
+            "level": 12,
+            "sourceRowId": 527,
+            "heroLevel": 0,
+            "heroRank": 0
+          }
+        ],
+        "source": "hero[101010].skillSystem[0];skill_level[skillId=10101001]"
+      },
+      {
+        "skillId": 10101012,
+        "systemIndex": 1,
+        "label": "战技",
+        "name": "落花影",
+        "levels": [
+          {
+            "level": 1,
+            "sourceRowId": 534,
+            "heroLevel": 0,
+            "heroRank": 0
+          },
+          {
+            "level": 2,
+            "sourceRowId": 535,
+            "heroLevel": 0,
+            "heroRank": 0
+          },
+          {
+            "level": 3,
+            "sourceRowId": 536,
+            "heroLevel": 0,
+            "heroRank": 0
+          },
+          {
+            "level": 4,
+            "sourceRowId": 537,
+            "heroLevel": 0,
+            "heroRank": 0
+          },
+          {
+            "level": 5,
+            "sourceRowId": 538,
+            "heroLevel": 0,
+            "heroRank": 0
+          },
+          {
+            "level": 6,
+            "sourceRowId": 539,
+            "heroLevel": 0,
+            "heroRank": 0
+          },
+          {
+            "level": 7,
+            "sourceRowId": 540,
+            "heroLevel": 0,
+            "heroRank": 0
+          },
+          {
+            "level": 8,
+            "sourceRowId": 541,
+            "heroLevel": 0,
+            "heroRank": 0
+          },
+          {
+            "level": 9,
+            "sourceRowId": 542,
+            "heroLevel": 0,
+            "heroRank": 0
+          },
+          {
+            "level": 10,
+            "sourceRowId": 543,
+            "heroLevel": 0,
+            "heroRank": 0
+          },
+          {
+            "level": 11,
+            "sourceRowId": 544,
+            "heroLevel": 0,
+            "heroRank": 0
+          },
+          {
+            "level": 12,
+            "sourceRowId": 545,
+            "heroLevel": 0,
+            "heroRank": 0
+          }
+        ],
+        "source": "hero[101010].skillSystem[1];skill_level[skillId=10101012]"
+      },
+      {
+        "skillId": 10101013,
+        "systemIndex": 2,
+        "label": "星决技",
+        "name": "世间缘",
+        "levels": [
+          {
+            "level": 1,
+            "sourceRowId": 546,
+            "heroLevel": 0,
+            "heroRank": 0
+          },
+          {
+            "level": 2,
+            "sourceRowId": 547,
+            "heroLevel": 0,
+            "heroRank": 0
+          },
+          {
+            "level": 3,
+            "sourceRowId": 548,
+            "heroLevel": 0,
+            "heroRank": 0
+          },
+          {
+            "level": 4,
+            "sourceRowId": 549,
+            "heroLevel": 0,
+            "heroRank": 0
+          },
+          {
+            "level": 5,
+            "sourceRowId": 550,
+            "heroLevel": 0,
+            "heroRank": 0
+          },
+          {
+            "level": 6,
+            "sourceRowId": 551,
+            "heroLevel": 0,
+            "heroRank": 0
+          },
+          {
+            "level": 7,
+            "sourceRowId": 552,
+            "heroLevel": 0,
+            "heroRank": 0
+          },
+          {
+            "level": 8,
+            "sourceRowId": 553,
+            "heroLevel": 0,
+            "heroRank": 0
+          },
+          {
+            "level": 9,
+            "sourceRowId": 554,
+            "heroLevel": 0,
+            "heroRank": 0
+          },
+          {
+            "level": 10,
+            "sourceRowId": 555,
+            "heroLevel": 0,
+            "heroRank": 0
+          },
+          {
+            "level": 11,
+            "sourceRowId": 556,
+            "heroLevel": 0,
+            "heroRank": 0
+          },
+          {
+            "level": 12,
+            "sourceRowId": 557,
+            "heroLevel": 0,
+            "heroRank": 0
+          }
+        ],
+        "source": "hero[101010].skillSystem[2];skill_level[skillId=10101013]"
+      },
+      {
+        "skillId": 10101021,
+        "systemIndex": 3,
+        "label": "入场技",
+        "name": "驭仙风",
+        "levels": [
+          {
+            "level": 1,
+            "sourceRowId": 562,
+            "heroLevel": 0,
+            "heroRank": 0
+          },
+          {
+            "level": 2,
+            "sourceRowId": 563,
+            "heroLevel": 0,
+            "heroRank": 0
+          },
+          {
+            "level": 3,
+            "sourceRowId": 564,
+            "heroLevel": 0,
+            "heroRank": 0
+          },
+          {
+            "level": 4,
+            "sourceRowId": 565,
+            "heroLevel": 0,
+            "heroRank": 0
+          },
+          {
+            "level": 5,
+            "sourceRowId": 566,
+            "heroLevel": 0,
+            "heroRank": 0
+          },
+          {
+            "level": 6,
+            "sourceRowId": 567,
+            "heroLevel": 0,
+            "heroRank": 0
+          },
+          {
+            "level": 7,
+            "sourceRowId": 568,
+            "heroLevel": 0,
+            "heroRank": 0
+          },
+          {
+            "level": 8,
+            "sourceRowId": 569,
+            "heroLevel": 0,
+            "heroRank": 0
+          },
+          {
+            "level": 9,
+            "sourceRowId": 570,
+            "heroLevel": 0,
+            "heroRank": 0
+          },
+          {
+            "level": 10,
+            "sourceRowId": 571,
+            "heroLevel": 0,
+            "heroRank": 0
+          },
+          {
+            "level": 11,
+            "sourceRowId": 572,
+            "heroLevel": 0,
+            "heroRank": 0
+          },
+          {
+            "level": 12,
+            "sourceRowId": 573,
+            "heroLevel": 0,
+            "heroRank": 0
+          }
+        ],
+        "source": "hero[101010].skillSystem[3];skill_level[skillId=10101021]"
+      }
+    ],
+    "groundDodge": {
+      "sourceSlots": [
+        101,
+        102
+      ],
+      "attackSlot": 204,
+      "policy": "source-ground-tap-dodge-reference",
+      "directionPolicy": "explicit-resolved-skill-direction-reference"
+    }
+  }
+}

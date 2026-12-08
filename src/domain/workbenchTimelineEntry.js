@@ -70,6 +70,7 @@ export function createWorkbenchTimelineEntry(source = {}) {
     hitOverrides: source.hitOverrides ?? null,
     rawValue: source.rawValue ?? null,
     note: textOrNull(source.note),
+    ...(['chain','single'].includes(source.normalAttackMode)?{normalAttackMode:source.normalAttackMode}:{}),
     attackInputSegments: normalizeAttackInputSegments(
       source.attackInputSegments
     ),
@@ -110,6 +111,12 @@ export function isWorkbenchTimelineEntryAllowedInLane(
     Boolean(laneKind) &&
     resolveWorkbenchTimelineLaneKind(entryOrAction) === laneKind
   );
+}
+
+export function canDropCnPlanningEntry(entry, lane, sourceActorId) {
+  if (!lane?.actorId || lane.editable === false || !isWorkbenchTimelineEntryAllowedInLane(entry, lane)) return false;
+  if (entry.type === ACTION_TYPES.SWITCH) return true;
+  return [ACTION_TYPES.SKILL, ACTION_TYPES.KIBO_EVENT].includes(entry.type) && lane.actorId === sourceActorId;
 }
 
 export function createWorkbenchTimelineBatchLaneMovePlan({

@@ -31,11 +31,16 @@ describe('search run fingerprint contract', () => {
     expect(missing.mismatches).toContain('missing:databaseContentHash');
 
     const stale = verifyArtifactFingerprint({
-      inputFingerprint: { ...fp, authorityHead: '0'.repeat(40) },
+      inputFingerprint: { ...fp, mechanismHash: '0'.repeat(64) },
     });
     expect(stale.valid).toBe(false);
-    expect(stale.mismatches[0]).toContain('authorityHead');
-  });
+    expect(stale.mismatches[0]).toContain('mechanismHash');
+    expect(
+      verifyArtifactFingerprint({
+        inputFingerprint: { ...fp, authorityHead: '0'.repeat(40) },
+      }).valid
+    ).toBe(true);
+  },30000);
 
   it('extracts fingerprints from nested or top-level shapes', () => {
     const fp = createSearchFingerprint();

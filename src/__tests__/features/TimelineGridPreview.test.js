@@ -1,6 +1,7 @@
 import { flushPromises, mount } from '@vue/test-utils';
 import { nextTick } from 'vue';
 import TimelineGridPreview from '../../features/workbench/TimelineGridPreview.vue';
+import TimelineOperationAxis from '../../features/workbench/TimelineOperationAxis.vue';
 import { serializeWorkbenchTimelineEntry } from '../../domain/workbenchTimelineEntry';
 import { projectVerifiedTuningMarkCurves } from '../../simulation/projection/projectVerifiedTuningMarkCurves';
 
@@ -11,6 +12,101 @@ function readStyleNumber(style, property) {
 }
 
 describe('TimelineGridPreview', () => {
+  it('consumes native horizontal wheels at the axis boundary without stealing ordinary vertical scrolling',()=>{
+    const wrapper=mount(TimelineGridPreview,{props:createTimelineProps({planningMode:true})});
+    const viewport=wrapper.get('[data-testid="workbench-timeline-viewport"]').element,scale=wrapper.get('[data-testid="workbench-timeline-scale-viewport"]').element;
+    for(const deltaX of [-320,180]){
+      const event=new WheelEvent('wheel',{bubbles:true,cancelable:true,deltaX,deltaY:0});viewport.dispatchEvent(event);
+      expect(event.defaultPrevented).toBe(true);expect(scale.scrollLeft).toBe(viewport.scrollLeft);
+    }
+    const before=viewport.scrollLeft,vertical=new WheelEvent('wheel',{bubbles:true,cancelable:true,deltaY:120});viewport.dispatchEvent(vertical);
+    expect(vertical.defaultPrevented).toBe(false);expect(viewport.scrollLeft).toBe(before);expect(wrapper.emitted('move-selected-actions')).toBeUndefined();wrapper.unmount();
+  });
+  it('cancels a held gesture when changing scenarios even if both use identical action ids and positions',async()=>{
+    const wrapper=mount(TimelineGridPreview,{attachTo:document.body,props:createTimelineProps({planningMode:true,planningContextKey:'one'})});
+    wrapper.get('[data-testid="workbench-timeline-lane"]').element.getBoundingClientRect=()=>createRect(0,0,600,240);
+    const action=wrapper.get('[data-testid="workbench-timeline-action"][data-action-id="action-a"]');
+    action.element.dispatchEvent(new MouseEvent('pointerdown',{bubbles:true,button:0,clientX:20}));
+    window.dispatchEvent(new MouseEvent('pointermove',{clientX:60}));await wrapper.setProps({planningContextKey:'two'});
+    window.dispatchEvent(new MouseEvent('pointerup',{clientX:100}));await nextTick();
+    expect(wrapper.emitted('move-selected-actions')).toBeUndefined();expect(wrapper.emitted('clear-action-placement-preview')).toHaveLength(1);wrapper.unmount();
+  });
+  it('renders live whole-lane durations without applying pointer displacement twice and cancels on blur',async()=>{
+    const props=createTimelineProps({planningMode:true,snapMs:20});
+    const wrapper=mount(TimelineGridPreview,{attachTo:document.body,props});
+    wrapper.get('[data-testid="workbench-timeline-lane"]').element.getBoundingClientRect=()=>createRect(0,0,600,240);
+    const action=wrapper.get('[data-testid="workbench-timeline-action"][data-action-id="action-a"]');
+    action.element.dispatchEvent(new MouseEvent('pointerdown',{bubbles:true,button:0,clientX:20}));
+    window.dispatchEvent(new MouseEvent('pointermove',{clientX:60}));await nextTick();
+    const starts=Number(action.attributes('data-start-ms'));
+    await wrapper.setProps({planningPreview:{active:true,status:'ready',kind:'move',actionIds:['action-a'],actions:props.actions.map(a=>({...a,
+      startMs:a.startMs+200,durationMs:a.id==='action-a'?200:900,timing:{status:'computed'}}))}});
+    expect(Number(action.attributes('data-start-ms'))).toBe(starts);
+    expect(action.attributes('data-duration-ms')).toBe('200');
+    expect(wrapper.get('[data-action-id="action-b"][data-testid="workbench-timeline-action"]').attributes('data-duration-ms')).toBe('900');
+    await wrapper.setProps({planningPreview:{...wrapper.props('planningPreview'),status:'blocked',error:'窗口尚未开放'}});
+    expect(wrapper.get('[data-testid="cn-drag-feedback"]').text()).toContain('窗口尚未开放');
+    expect(action.attributes('data-preview-conflict')).toBe('true');
+    window.dispatchEvent(new Event('blur'));await nextTick();
+    expect(wrapper.emitted('move-selected-actions')).toBeUndefined();expect(wrapper.emitted('clear-action-placement-preview')).toHaveLength(1);
+    wrapper.unmount();
+  });
+  it('does not mount the legacy key mapping loader for a current-source planning lane',async()=>{
+    const planning=mount(TimelineGridPreview,{props:createTimelineProps({planningMode:true})});
+    expect(planning.findComponent(TimelineOperationAxis).exists()).toBe(false);planning.unmount();
+    const legacy=mount(TimelineGridPreview,{props:createTimelineProps()});
+    await flushPromises();await nextTick();
+    expect(legacy.findComponent(TimelineOperationAxis).exists()).toBe(true);legacy.unmount();
+  });
+  it('moves keyboard focus to the newly clicked action without scrolling the lane',async()=>{
+    const wrapper=mount(TimelineGridPreview,{attachTo:document.body,props:createTimelineProps()});
+    wrapper.get('[data-testid="workbench-timeline-lane"]').element.getBoundingClientRect=()=>createRect(0,0,600,240);
+    const first=wrapper.get('[data-testid="workbench-timeline-action"][data-action-id="action-a"]');
+    const second=wrapper.get('[data-testid="workbench-timeline-action"][data-action-id="action-b"]');
+    first.element.focus();expect(document.activeElement).toBe(first.element);
+    second.element.dispatchEvent(new MouseEvent('pointerdown',{bubbles:true,button:0,clientX:220}));
+    window.dispatchEvent(new MouseEvent('pointerup',{clientX:220}));await nextTick();
+    expect(document.activeElement).toBe(second.element);await second.trigger('keydown',{key:'Delete'});
+    expect(wrapper.emitted('delete-selected-actions')?.at(-1)?.[0]).toEqual({actionIds:['action-b']});wrapper.unmount();
+  });
+  it('hands numeric-input focus to a planning action when committing a Shift range selection',async()=>{
+    const input=document.createElement('input');input.type='number';input.value='100';document.body.append(input);
+    const wrapper=mount(TimelineGridPreview,{attachTo:document.body,props:createTimelineProps({planningMode:true,selectedActionIds:['action-a']})});
+    const action=wrapper.get('[data-testid="workbench-timeline-action"][data-action-id="action-b"]');
+    try{
+      input.focus();expect(document.activeElement).toBe(input);
+      action.element.dispatchEvent(new MouseEvent('pointerdown',{bubbles:true,button:0,shiftKey:true}));
+      action.element.dispatchEvent(new MouseEvent('click',{bubbles:true,shiftKey:true}));await nextTick();
+      expect(wrapper.emitted('select-action')?.at(-1)?.[0]).toEqual({actionId:'action-b',mode:'range'});
+      expect(document.activeElement).toBe(action.element);expect(input.value).toBe('100');
+    }finally{wrapper.unmount();input.remove();}
+  });
+  it('tracks content coordinates when the viewport scrolls during a captured pointer drag', async()=>{
+    const wrapper=mount(TimelineGridPreview,{attachTo:document.body,props:createTimelineProps({planningMode:true,snapMs:20})});
+    let left=100;
+    wrapper.get('[data-testid="workbench-timeline-lane"]').element.getBoundingClientRect=()=>createRect(left,0,600,240);
+    const action=wrapper.get('[data-testid="workbench-timeline-action"][data-action-id="action-a"]');
+    action.element.dispatchEvent(new MouseEvent('pointerdown',{bubbles:true,button:0,clientX:120}));
+    window.dispatchEvent(new MouseEvent('pointermove',{clientX:160}));
+    left=0;
+    // A wheel scroll need not dispatch another pointermove before release.
+    window.dispatchEvent(new MouseEvent('pointerup',{clientX:160}));await nextTick();
+    expect(wrapper.emitted('move-selected-actions')?.at(-1)?.[0]).toMatchObject({offsetMs:700});wrapper.unmount();
+  });
+  it('preserves selection when a canceled drag dispatches a delayed release click',async()=>{
+    const wrapper=mount(TimelineGridPreview,{attachTo:document.body,props:createTimelineProps({selectedActionIds:['action-a','action-b']})});
+    wrapper.get('[data-testid="workbench-timeline-lane"]').element.getBoundingClientRect=()=>createRect(0,0,600,240);
+    const action=wrapper.get('[data-testid="workbench-timeline-action"][data-action-id="action-a"]');
+    action.element.dispatchEvent(new MouseEvent('pointerdown',{bubbles:true,button:0,clientX:20}));
+    window.dispatchEvent(new MouseEvent('pointermove',{clientX:60}));
+    window.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape'}));
+    await new Promise(resolve=>setTimeout(resolve,10));
+    window.dispatchEvent(new MouseEvent('pointerup',{clientX:60}));await action.trigger('click');
+    expect(wrapper.emitted('move-selected-actions')).toBeUndefined();expect(wrapper.emitted('select-action')).toBeUndefined();
+    action.element.dispatchEvent(new MouseEvent('pointerdown',{bubbles:true,button:0,clientX:20}));
+    window.dispatchEvent(new MouseEvent('pointerup',{clientX:20}));await action.trigger('click');
+    expect(wrapper.emitted('select-action')?.at(-1)?.[0]).toMatchObject({actionId:'action-a',mode:'replace'});wrapper.unmount();
+  });
   it('uses duration-aware track width, readable ticks, and emits duration changes', async () => {
     const wrapper = mount(TimelineGridPreview, {
       props: createTimelineProps({ durationMs: 120_000 }),

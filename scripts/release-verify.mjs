@@ -1042,7 +1042,10 @@ function isMainModule() {
 
 if (isMainModule()) {
   try {
-    const result = await runReleaseVerification();
+    const { runVerification } = await import('./verify-project.mjs');
+    const result = await runVerification({
+      args: ['--scope', 'release', ...process.argv.slice(2)],
+    });
     process.exitCode = result.exitCode;
   } catch (error) {
     process.stderr.write(

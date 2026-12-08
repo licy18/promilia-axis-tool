@@ -1,0 +1,1056 @@
+{
+  "build": "2160028",
+  "ownerKey": "hero:101010",
+  "componentOnly": true,
+  "runtimeReady": false,
+  "occurrence": {
+    "control": "00146-10101001.json",
+    "controlId": 10101001,
+    "trackOccurrence": 7,
+    "lineOrdinal": 0,
+    "behaviorOrdinal": 0,
+    "trackPointer": 106332821,
+    "linePointer": 106332859,
+    "startFrame": 12,
+    "endFrame": 16,
+    "eventFrame": [],
+    "objectKey": [
+      "-8074454528845052580",
+      447251
+    ],
+    "pointer": 16409252,
+    "type": "ConfigInjectToTargetKeyFrameBehaviorData",
+    "sourceKey": "Assets/Program/Battle/Character/Config/Hero/101010/SubSkill/ast_17351305434450000.asset|-8074454528845052580",
+    "formIndices": [
+      0
+    ],
+    "trackGroupIndex": 0,
+    "trackLabel": "A1攻击框1 - hit 1 +1",
+    "trackMuted": false,
+    "runtimeReady": false
+  },
+  "formulaProgram": {
+    "id": 2,
+    "formula": [
+      {
+        "elementType": 1,
+        "targetType": 1,
+        "typeInt": 1,
+        "prefix": 1,
+        "customMyFloat": {
+          "_serializedValue": 0
+        },
+        "customInt": 0,
+        "isFilter": 0
+      },
+      {
+        "elementType": 3,
+        "targetType": 1,
+        "typeInt": 0,
+        "prefix": 1,
+        "customMyFloat": {
+          "_serializedValue": 0
+        },
+        "customInt": 0,
+        "isFilter": 0
+      },
+      {
+        "elementType": 4,
+        "targetType": 0,
+        "typeInt": 0,
+        "prefix": 0,
+        "customMyFloat": {
+          "_serializedValue": 655360000
+        },
+        "customInt": 0,
+        "isFilter": 0
+      },
+      {
+        "elementType": 1,
+        "targetType": 3,
+        "typeInt": -19,
+        "prefix": 1,
+        "customMyFloat": {
+          "_serializedValue": 0
+        },
+        "customInt": 0,
+        "isFilter": 0
+      },
+      {
+        "elementType": 4,
+        "targetType": 0,
+        "typeInt": 0,
+        "prefix": 0,
+        "customMyFloat": {
+          "_serializedValue": 65536
+        },
+        "customInt": 0,
+        "isFilter": 0
+      },
+      {
+        "elementType": 2,
+        "targetType": 0,
+        "typeInt": 3,
+        "prefix": 0,
+        "customMyFloat": {
+          "_serializedValue": 0
+        },
+        "customInt": 0,
+        "isFilter": 0
+      },
+      {
+        "elementType": 3,
+        "targetType": 1,
+        "typeInt": 16,
+        "prefix": 1,
+        "customMyFloat": {
+          "_serializedValue": 0
+        },
+        "customInt": 0,
+        "isFilter": 0
+      },
+      {
+        "elementType": 4,
+        "targetType": 0,
+        "typeInt": 0,
+        "prefix": 0,
+        "customMyFloat": {
+          "_serializedValue": 0
+        },
+        "customInt": 0,
+        "isFilter": 0
+      },
+      {
+        "elementType": 0,
+        "targetType": 0,
+        "typeInt": 0,
+        "prefix": 0,
+        "customMyFloat": {
+          "_serializedValue": 0
+        },
+        "customInt": 0,
+        "isFilter": 0
+      },
+      {
+        "elementType": 2,
+        "targetType": 0,
+        "typeInt": 6,
+        "prefix": 0,
+        "customMyFloat": {
+          "_serializedValue": 0
+        },
+        "customInt": 0,
+        "isFilter": 0
+      },
+      {
+        "elementType": 1,
+        "targetType": 3,
+        "typeInt": -19,
+        "prefix": 1,
+        "customMyFloat": {
+          "_serializedValue": 0
+        },
+        "customInt": 0,
+        "isFilter": 0
+      },
+      {
+        "elementType": 4,
+        "targetType": 0,
+        "typeInt": 0,
+        "prefix": 0,
+        "customMyFloat": {
+          "_serializedValue": 131072
+        },
+        "customInt": 0,
+        "isFilter": 0
+      },
+      {
+        "elementType": 2,
+        "targetType": 0,
+        "typeInt": 3,
+        "prefix": 0,
+        "customMyFloat": {
+          "_serializedValue": 0
+        },
+        "customInt": 0,
+        "isFilter": 0
+      },
+      {
+        "elementType": 3,
+        "targetType": 1,
+        "typeInt": 17,
+        "prefix": 1,
+        "customMyFloat": {
+          "_serializedValue": 0
+        },
+        "customInt": 0,
+        "isFilter": 0
+      },
+      {
+        "elementType": 4,
+        "targetType": 0,
+        "typeInt": 0,
+        "prefix": 0,
+        "customMyFloat": {
+          "_serializedValue": 0
+        },
+        "customInt": 0,
+        "isFilter": 0
+      },
+      {
+        "elementType": 0,
+        "targetType": 0,
+        "typeInt": 0,
+        "prefix": 0,
+        "customMyFloat": {
+          "_serializedValue": 0
+        },
+        "customInt": 0,
+        "isFilter": 0
+      },
+      {
+        "elementType": 2,
+        "targetType": 0,
+        "typeInt": 6,
+        "prefix": 0,
+        "customMyFloat": {
+          "_serializedValue": 0
+        },
+        "customInt": 0,
+        "isFilter": 0
+      },
+      {
+        "elementType": 1,
+        "targetType": 3,
+        "typeInt": -19,
+        "prefix": 1,
+        "customMyFloat": {
+          "_serializedValue": 0
+        },
+        "customInt": 0,
+        "isFilter": 0
+      },
+      {
+        "elementType": 4,
+        "targetType": 0,
+        "typeInt": 0,
+        "prefix": 0,
+        "customMyFloat": {
+          "_serializedValue": 262144
+        },
+        "customInt": 0,
+        "isFilter": 0
+      },
+      {
+        "elementType": 2,
+        "targetType": 0,
+        "typeInt": 3,
+        "prefix": 0,
+        "customMyFloat": {
+          "_serializedValue": 0
+        },
+        "customInt": 0,
+        "isFilter": 0
+      },
+      {
+        "elementType": 3,
+        "targetType": 1,
+        "typeInt": 18,
+        "prefix": 1,
+        "customMyFloat": {
+          "_serializedValue": 0
+        },
+        "customInt": 0,
+        "isFilter": 0
+      },
+      {
+        "elementType": 4,
+        "targetType": 0,
+        "typeInt": 0,
+        "prefix": 0,
+        "customMyFloat": {
+          "_serializedValue": 0
+        },
+        "customInt": 0,
+        "isFilter": 0
+      },
+      {
+        "elementType": 0,
+        "targetType": 0,
+        "typeInt": 0,
+        "prefix": 0,
+        "customMyFloat": {
+          "_serializedValue": 0
+        },
+        "customInt": 0,
+        "isFilter": 0
+      },
+      {
+        "elementType": 2,
+        "targetType": 0,
+        "typeInt": 6,
+        "prefix": 0,
+        "customMyFloat": {
+          "_serializedValue": 0
+        },
+        "customInt": 0,
+        "isFilter": 0
+      },
+      {
+        "elementType": 1,
+        "targetType": 3,
+        "typeInt": -19,
+        "prefix": 1,
+        "customMyFloat": {
+          "_serializedValue": 0
+        },
+        "customInt": 0,
+        "isFilter": 0
+      },
+      {
+        "elementType": 4,
+        "targetType": 0,
+        "typeInt": 0,
+        "prefix": 0,
+        "customMyFloat": {
+          "_serializedValue": 393216
+        },
+        "customInt": 0,
+        "isFilter": 0
+      },
+      {
+        "elementType": 2,
+        "targetType": 0,
+        "typeInt": 3,
+        "prefix": 0,
+        "customMyFloat": {
+          "_serializedValue": 0
+        },
+        "customInt": 0,
+        "isFilter": 0
+      },
+      {
+        "elementType": 3,
+        "targetType": 1,
+        "typeInt": 20,
+        "prefix": 1,
+        "customMyFloat": {
+          "_serializedValue": 0
+        },
+        "customInt": 0,
+        "isFilter": 0
+      },
+      {
+        "elementType": 4,
+        "targetType": 0,
+        "typeInt": 0,
+        "prefix": 0,
+        "customMyFloat": {
+          "_serializedValue": 0
+        },
+        "customInt": 0,
+        "isFilter": 0
+      },
+      {
+        "elementType": 0,
+        "targetType": 0,
+        "typeInt": 0,
+        "prefix": 0,
+        "customMyFloat": {
+          "_serializedValue": 0
+        },
+        "customInt": 0,
+        "isFilter": 0
+      },
+      {
+        "elementType": 2,
+        "targetType": 0,
+        "typeInt": 6,
+        "prefix": 0,
+        "customMyFloat": {
+          "_serializedValue": 0
+        },
+        "customInt": 0,
+        "isFilter": 0
+      },
+      {
+        "elementType": 2,
+        "targetType": 0,
+        "typeInt": 8,
+        "prefix": 0,
+        "customMyFloat": {
+          "_serializedValue": 0
+        },
+        "customInt": 0,
+        "isFilter": 0
+      },
+      {
+        "elementType": 4,
+        "targetType": 0,
+        "typeInt": 0,
+        "prefix": 0,
+        "customMyFloat": {
+          "_serializedValue": 655360000
+        },
+        "customInt": 0,
+        "isFilter": 0
+      },
+      {
+        "elementType": 2,
+        "targetType": 0,
+        "typeInt": 9,
+        "prefix": 0,
+        "customMyFloat": {
+          "_serializedValue": 0
+        },
+        "customInt": 0,
+        "isFilter": 0
+      },
+      {
+        "elementType": 2,
+        "targetType": 0,
+        "typeInt": 8,
+        "prefix": 0,
+        "customMyFloat": {
+          "_serializedValue": 0
+        },
+        "customInt": 0,
+        "isFilter": 0
+      },
+      {
+        "elementType": 4,
+        "targetType": 0,
+        "typeInt": 0,
+        "prefix": 0,
+        "customMyFloat": {
+          "_serializedValue": 655360000
+        },
+        "customInt": 0,
+        "isFilter": 0
+      },
+      {
+        "elementType": 2,
+        "targetType": 0,
+        "typeInt": 9,
+        "prefix": 0,
+        "customMyFloat": {
+          "_serializedValue": 0
+        },
+        "customInt": 0,
+        "isFilter": 0
+      }
+    ],
+    "usedEntityProperty": [
+      1
+    ],
+    "build": "2160028"
+  },
+  "levels": [
+    {
+      "sourceKey": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_101010000.asset|0",
+      "elementId": 101010000,
+      "skillId": 10101001,
+      "level": 1,
+      "formulaIds": [
+        1,
+        2,
+        201
+      ],
+      "formulaParameters": [
+        2000,
+        800,
+        0,
+        0,
+        0,
+        0,
+        10000,
+        10000,
+        1,
+        0,
+        0,
+        0,
+        108001156,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "overrideRows": [
+        {
+          "id": 8629,
+          "elementId": 101010000,
+          "skillId": 10101001,
+          "level": 1,
+          "valueParam": "1#2000|7#10000",
+          "overrideDuration": 0
+        }
+      ],
+      "runtimeReady": false
+    },
+    {
+      "sourceKey": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_101010000.asset|0",
+      "elementId": 101010000,
+      "skillId": 10101001,
+      "level": 2,
+      "formulaIds": [
+        1,
+        2,
+        201
+      ],
+      "formulaParameters": [
+        2200,
+        800,
+        0,
+        0,
+        0,
+        0,
+        10000,
+        10000,
+        1,
+        0,
+        0,
+        0,
+        108001156,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "overrideRows": [
+        {
+          "id": 8630,
+          "elementId": 101010000,
+          "skillId": 10101001,
+          "level": 2,
+          "valueParam": "1#2200|7#10000",
+          "overrideDuration": 0
+        }
+      ],
+      "runtimeReady": false
+    },
+    {
+      "sourceKey": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_101010000.asset|0",
+      "elementId": 101010000,
+      "skillId": 10101001,
+      "level": 3,
+      "formulaIds": [
+        1,
+        2,
+        201
+      ],
+      "formulaParameters": [
+        2400,
+        800,
+        0,
+        0,
+        0,
+        0,
+        10000,
+        10000,
+        1,
+        0,
+        0,
+        0,
+        108001156,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "overrideRows": [
+        {
+          "id": 8631,
+          "elementId": 101010000,
+          "skillId": 10101001,
+          "level": 3,
+          "valueParam": "1#2400|7#10000",
+          "overrideDuration": 0
+        }
+      ],
+      "runtimeReady": false
+    },
+    {
+      "sourceKey": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_101010000.asset|0",
+      "elementId": 101010000,
+      "skillId": 10101001,
+      "level": 4,
+      "formulaIds": [
+        1,
+        2,
+        201
+      ],
+      "formulaParameters": [
+        2600,
+        800,
+        0,
+        0,
+        0,
+        0,
+        10000,
+        10000,
+        1,
+        0,
+        0,
+        0,
+        108001156,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "overrideRows": [
+        {
+          "id": 8632,
+          "elementId": 101010000,
+          "skillId": 10101001,
+          "level": 4,
+          "valueParam": "1#2600|7#10000",
+          "overrideDuration": 0
+        }
+      ],
+      "runtimeReady": false
+    },
+    {
+      "sourceKey": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_101010000.asset|0",
+      "elementId": 101010000,
+      "skillId": 10101001,
+      "level": 5,
+      "formulaIds": [
+        1,
+        2,
+        201
+      ],
+      "formulaParameters": [
+        2800,
+        800,
+        0,
+        0,
+        0,
+        0,
+        10000,
+        10000,
+        1,
+        0,
+        0,
+        0,
+        108001156,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "overrideRows": [
+        {
+          "id": 8633,
+          "elementId": 101010000,
+          "skillId": 10101001,
+          "level": 5,
+          "valueParam": "1#2800|7#10000",
+          "overrideDuration": 0
+        }
+      ],
+      "runtimeReady": false
+    },
+    {
+      "sourceKey": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_101010000.asset|0",
+      "elementId": 101010000,
+      "skillId": 10101001,
+      "level": 6,
+      "formulaIds": [
+        1,
+        2,
+        201
+      ],
+      "formulaParameters": [
+        3000,
+        800,
+        0,
+        0,
+        0,
+        0,
+        10000,
+        10000,
+        1,
+        0,
+        0,
+        0,
+        108001156,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "overrideRows": [
+        {
+          "id": 8634,
+          "elementId": 101010000,
+          "skillId": 10101001,
+          "level": 6,
+          "valueParam": "1#3000|7#10000",
+          "overrideDuration": 0
+        }
+      ],
+      "runtimeReady": false
+    },
+    {
+      "sourceKey": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_101010000.asset|0",
+      "elementId": 101010000,
+      "skillId": 10101001,
+      "level": 7,
+      "formulaIds": [
+        1,
+        2,
+        201
+      ],
+      "formulaParameters": [
+        3200,
+        800,
+        0,
+        0,
+        0,
+        0,
+        10000,
+        10000,
+        1,
+        0,
+        0,
+        0,
+        108001156,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "overrideRows": [
+        {
+          "id": 8635,
+          "elementId": 101010000,
+          "skillId": 10101001,
+          "level": 7,
+          "valueParam": "1#3200|7#10000",
+          "overrideDuration": 0
+        }
+      ],
+      "runtimeReady": false
+    },
+    {
+      "sourceKey": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_101010000.asset|0",
+      "elementId": 101010000,
+      "skillId": 10101001,
+      "level": 8,
+      "formulaIds": [
+        1,
+        2,
+        201
+      ],
+      "formulaParameters": [
+        3400,
+        800,
+        0,
+        0,
+        0,
+        0,
+        10000,
+        10000,
+        1,
+        0,
+        0,
+        0,
+        108001156,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "overrideRows": [
+        {
+          "id": 8636,
+          "elementId": 101010000,
+          "skillId": 10101001,
+          "level": 8,
+          "valueParam": "1#3400|7#10000",
+          "overrideDuration": 0
+        }
+      ],
+      "runtimeReady": false
+    },
+    {
+      "sourceKey": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_101010000.asset|0",
+      "elementId": 101010000,
+      "skillId": 10101001,
+      "level": 9,
+      "formulaIds": [
+        1,
+        2,
+        201
+      ],
+      "formulaParameters": [
+        3600,
+        800,
+        0,
+        0,
+        0,
+        0,
+        10000,
+        10000,
+        1,
+        0,
+        0,
+        0,
+        108001156,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "overrideRows": [
+        {
+          "id": 8637,
+          "elementId": 101010000,
+          "skillId": 10101001,
+          "level": 9,
+          "valueParam": "1#3600|7#10000",
+          "overrideDuration": 0
+        }
+      ],
+      "runtimeReady": false
+    },
+    {
+      "sourceKey": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_101010000.asset|0",
+      "elementId": 101010000,
+      "skillId": 10101001,
+      "level": 10,
+      "formulaIds": [
+        1,
+        2,
+        201
+      ],
+      "formulaParameters": [
+        3800,
+        800,
+        0,
+        0,
+        0,
+        0,
+        10000,
+        10000,
+        1,
+        0,
+        0,
+        0,
+        108001156,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "overrideRows": [
+        {
+          "id": 8638,
+          "elementId": 101010000,
+          "skillId": 10101001,
+          "level": 10,
+          "valueParam": "1#3800|7#10000",
+          "overrideDuration": 0
+        }
+      ],
+      "runtimeReady": false
+    },
+    {
+      "sourceKey": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_101010000.asset|0",
+      "elementId": 101010000,
+      "skillId": 10101001,
+      "level": 11,
+      "formulaIds": [
+        1,
+        2,
+        201
+      ],
+      "formulaParameters": [
+        4000,
+        800,
+        0,
+        0,
+        0,
+        0,
+        10000,
+        10000,
+        1,
+        0,
+        0,
+        0,
+        108001156,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "overrideRows": [
+        {
+          "id": 8639,
+          "elementId": 101010000,
+          "skillId": 10101001,
+          "level": 11,
+          "valueParam": "1#4000|7#10000",
+          "overrideDuration": 0
+        }
+      ],
+      "runtimeReady": false
+    },
+    {
+      "sourceKey": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_101010000.asset|0",
+      "elementId": 101010000,
+      "skillId": 10101001,
+      "level": 12,
+      "formulaIds": [
+        1,
+        2,
+        201
+      ],
+      "formulaParameters": [
+        4200,
+        800,
+        0,
+        0,
+        0,
+        0,
+        10000,
+        10000,
+        1,
+        0,
+        0,
+        0,
+        108001156,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "overrideRows": [
+        {
+          "id": 8640,
+          "elementId": 101010000,
+          "skillId": 10101001,
+          "level": 12,
+          "valueParam": "1#4200|7#10000",
+          "overrideDuration": 0
+        }
+      ],
+      "runtimeReady": false
+    }
+  ],
+  "hitResourceFields": {
+    "recoverSP": 6700,
+    "recoverInterval": 9999,
+    "petRecoverSP": 25999,
+    "weakBreakDamageRate": 656
+  }
+}

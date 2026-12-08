@@ -1,0 +1,441 @@
+{
+  "sourceSnapshotId": "cn-pc-2451868-planning",
+  "ownerKey": "hero:108002",
+  "hero": {
+    "id": 108002,
+    "name": "463865057902848",
+    "englishName": "LURUKA",
+    "isCollect": 1,
+    "favor": 1,
+    "rarity": 4,
+    "groups": 10,
+    "cost": 50,
+    "position": 5,
+    "battleTag": "1001|1004|1005",
+    "element": 6,
+    "subElement": 5,
+    "kiboId": "500071",
+    "unitId": 103004,
+    "voice": "108002",
+    "uiCharging": "",
+    "uiChargingParam": 2,
+    "attackSkill": 10800201,
+    "levelUpType": 1,
+    "skillList": "2#10800210|3#10800212|4#10800213|101#10800214|102#10800224|201#10800222|204#10800215|207#10800225|5#10800216|115#10800217|208#10800226|209#10800227",
+    "aerialSkillList": "301#10800211",
+    "passiveSkillList": "10800261|10800262|19996298|19996798|19999995|19999996|19999997",
+    "homeSkillList": "",
+    "backupSkillList": "10800202|10800203|10800204|10800205|10800241|10800242|10800243|10800244|10800245|10800246|10800247|10800248|10800249",
+    "skillBytesPath": "Config/Battle/Skill/Hero/108002.asset,Config/Battle/SkillPreload/Hero/108002.asset|Config/Battle/Skill/Hero/199999.asset,Config/Battle/SkillPreload/Hero/199999.asset",
+    "lifeskillDesc": "463865057913600",
+    "weaponType": 11,
+    "weaponDefault": 124001,
+    "skillSystem": "10800201|10800212|10800213|10800222|10800261|10800262",
+    "dec": "463865057914624",
+    "propertyId": 108002,
+    "leaveBehaviorId": 199001,
+    "isUsable": 1,
+    "mainElementld": "",
+    "collisionType": 2,
+    "swimParam": "3|5.5|90|45",
+    "nestCoopTeam": "0.14#-0.11#-0.15|2#-3#2.5|1#1#1",
+    "nestCoopTeamAction": "FormationIdle",
+    "partyMain": "-21.52#0.37#6.6|0#-81.33#0|1#1#1",
+    "partyMainAction": "FormationIdle",
+    "kiboDuelAvatar": "",
+    "kiboDuelInfo": "-0.05#1.426#-0.1|0#0.35#0|1#1#1",
+    "kiboDuelEnemyInfo": "0.05#25#0|0#0#0|0.85#0.85#0.85",
+    "kiboDuelFormation": "0#1.426#0|0#25#0|1#1#1",
+    "GiftLookat": "",
+    "GiftInfo": "-3.5#1.4465#-1.32|0.799#70.24#0|1#1#1",
+    "GiftAction": "FormationIdle",
+    "fishAction": 2,
+    "cutStoneParam": "60|33|92|0.5|-0.8|24",
+    "cutTreeParam": "85|30|123|0|0|48",
+    "playercard_dress": "26#10114#1|26#20322#1",
+    "enterSkillOffset": 0,
+    "heroPixelIdle": "UI/Icon/HeroPixelIcon/tex_icon_hero_108002_Idle_4.png",
+    "heroPixelWalk": "UI/Icon/HeroPixelIcon/tex_icon_hero_108002_Walk_6.png",
+    "nestcoopSuccessAction": "story_happy_01_start",
+    "gradeUpItem": "1100018#1|1100018#1|1100018#1|1100018#1|1100018#1|1100018#1",
+    "gradeTemplate": 3,
+    "recommend_soulessence1": "10032|10107",
+    "recommend_soulessence2": "10240|10196|10223|10052|10067",
+    "handbookheroScale": 10000,
+    "handbookheroPositionOffset": "0#0#0",
+    "handbookheroRotation": "0#45#0",
+    "skillMaintainDistance": 0.4000000059604645,
+    "exitSkillInterruptFrame": 0,
+    "setTroopPicParam": "",
+    "formationPetsell": "1#500364|2#500752|3#500187|4#500004",
+    "englishNamewithBreak": "LURUKA"
+  },
+  "element": {
+    "key": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_108002284.asset|0",
+    "references": [],
+    "source": {
+      "localId": "0",
+      "assetPathId": 473962,
+      "pointer": 1477573,
+      "typeId": 499820,
+      "declaredTypeId": 497142,
+      "type": "ConfigTSwitchSkillIndexElementParams",
+      "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_108002284.asset"
+    },
+    "data": {
+      "sourcePointer": 1477573,
+      "sourceType": "ConfigTSwitchSkillIndexElementParams",
+      "fields": {
+        "affectedEntityTypeData": "-1",
+        "elementIndexVS": {
+          "vStringId": 433362,
+          "value": ""
+        },
+        "groupGuidVS": {
+          "vStringId": 497550,
+          "value": "c862272fabae2954c86b1cfadedbfac1"
+        },
+        "elementNameVS": {
+          "vStringId": 499926,
+          "value": "璐璐卡 定弦4 释放大招后有一段时间进入重击"
+        },
+        "describeVS": {
+          "vStringId": 497493,
+          "value": "6s"
+        },
+        "baseIntParams": [
+          107214,
+          0
+        ],
+        "cancelWithTags": [],
+        "baseEffectParams": [],
+        "types": [],
+        "functionParams": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          10000,
+          0,
+          0,
+          108002283,
+          0,
+          4,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "formulaParams": {
+          "sourcePointer": 1477849,
+          "sourceType": "ConfigFormulaParams",
+          "fields": {
+            "formulaParamValues": [
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              10000,
+              0,
+              0,
+              108002283,
+              0,
+              4,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            "function_2": 0,
+            "function_1": 107214
+          },
+          "issues": []
+        },
+        "combineType": {
+          "enumType": "ECombineType",
+          "rawValue": 3
+        },
+        "clearType": {
+          "enumType": "EElementClearType",
+          "rawValue": 0
+        },
+        "inheritType": {
+          "enumType": "EElementInheritType",
+          "rawValue": 0
+        },
+        "elementType": {
+          "enumType": "EElementType",
+          "rawValue": 18
+        },
+        "executeTargetType": {
+          "enumType": "EExecuteTargetType",
+          "rawValue": 0
+        },
+        "kiBoApplyType": {
+          "enumType": "TElementParams.EKiBoApplyType",
+          "rawValue": 1
+        },
+        "skillSlot": {
+          "enumType": "ESkillSlotType",
+          "rawValue": 1
+        },
+        "areaType": 2,
+        "mutuallyExclusiveId": 0,
+        "elementConfigId": 108002284,
+        "customSkillCDOnFree": 0,
+        "maxCount": 0,
+        "customSkillCDOnExecute": 0,
+        "duration": 4000,
+        "subSkillIndex": 0,
+        "skillID": 10800242,
+        "stateType": 0,
+        "combineNumber": 0,
+        "snapshot": false,
+        "autoGenerateTags": false,
+        "isLasting": false,
+        "useCustomSkillCDOnFree": false,
+        "setSkillCDOnFree": false,
+        "overrideSkillCDOnExecute": false,
+        "exitBattleClear": false,
+        "switchOriginalSkill": true
+      },
+      "issues": [
+        {
+          "field": "affectedEntityType",
+          "type": "EEntityTypeFilter",
+          "code": "enum-reader-mismatch"
+        },
+        {
+          "field": "customVector3s",
+          "type": "ConfigArray<MyVector3>",
+          "code": "array-element-type-unresolved"
+        }
+      ]
+    }
+  },
+  "catalog": {
+    "kind": "cn-native-action-programs",
+    "build": "2160028",
+    "ownerKey": "hero:108002",
+    "programs": [
+      {
+        "controlId": 10800213,
+        "formIndex": 0,
+        "instructions": [
+          {
+            "ordinal": 19,
+            "sourceKey": "Assets/Program/Battle/Character/Config/Hero/108002/SubSkill/ast_17200861490840001.asset|-4015253954505028743",
+            "behaviorType": "ConfigInjectToOwnElementBehaviorData",
+            "startFrame": 221,
+            "endFrame": 222,
+            "eventFrames": [],
+            "trackOccurrence": 19,
+            "lineOrdinal": 0,
+            "behaviorOrdinal": 0,
+            "opcode": "inject-own",
+            "fields": {
+              "behaviorIndexStrVS": {
+                "vStringId": 580058,
+                "value": "785ec0db-4064-41a0-93b1-51f7f50ceb3f"
+              },
+              "customStrings": [],
+              "customInts": [],
+              "elementDataList": [
+                {
+                  "localId": "0",
+                  "assetPathId": 473962,
+                  "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_108002284.asset",
+                  "null": false
+                }
+              ],
+              "elementList": [],
+              "directInjectTargetType": {
+                "enumType": "EDirectInjectTargetType",
+                "rawValue": 0
+              },
+              "elementalType": {
+                "enumType": "EEntityElementalType",
+                "rawValue": 1023
+              },
+              "injectCardIndex": {
+                "enumType": "InjectToOwnElementBehaviorData.EInjectCardIndex",
+                "rawValue": 0
+              },
+              "injectCardType": {
+                "enumType": "InjectToOwnElementBehaviorData.EInjectCardType",
+                "rawValue": 0
+              },
+              "targetExecutionEnvironment": {
+                "enumType": "TrackTargetExecutionEnvironment",
+                "rawValue": 3
+              },
+              "frameCount": 1,
+              "startFrame": 221,
+              "behaviorGroupId": 0,
+              "timelineGroupIndex": 0,
+              "independentSkillGroup": 0,
+              "behaviorIndex": 1114845790,
+              "isMainControlBehavior": false,
+              "useSelfSource": false,
+              "isFormationControlBehavior": false,
+              "removeElementOnEnd": false,
+              "independentUse": false,
+              "runOnRemote": false,
+              "customVector3Ints": []
+            },
+            "unresolvedFields": [
+              {
+                "field": "customFloats",
+                "type": "ConfigArray<MyFloat>",
+                "code": "array-element-type-unresolved"
+              },
+              {
+                "field": "customVector3s",
+                "type": "ConfigArray<MyVector3>",
+                "code": "array-element-type-unresolved"
+              }
+            ],
+            "targetElements": [],
+            "ownElements": [
+              {
+                "sourceKey": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_108002284.asset|0",
+                "resolved": true,
+                "elementId": 108002284,
+                "type": "ConfigTSwitchSkillIndexElementParams"
+              }
+            ],
+            "numericReferences": {}
+          }
+        ],
+        "runtimeReady": false
+      }
+    ]
+  },
+  "formulas": [
+    {
+      "id": 107214,
+      "formula": [
+        {
+          "elementType": 1,
+          "targetType": 3,
+          "typeInt": -19,
+          "prefix": 1,
+          "customMyFloat": {
+            "_serializedValue": 0
+          },
+          "customInt": 0,
+          "isFilter": 0
+        },
+        {
+          "elementType": 3,
+          "targetType": 1,
+          "typeInt": 11,
+          "prefix": 1,
+          "customMyFloat": {
+            "_serializedValue": 0
+          },
+          "customInt": 0,
+          "isFilter": 0
+        },
+        {
+          "elementType": 2,
+          "targetType": 0,
+          "typeInt": 3,
+          "prefix": 0,
+          "customMyFloat": {
+            "_serializedValue": 0
+          },
+          "customInt": 0,
+          "isFilter": 0
+        },
+        {
+          "elementType": 4,
+          "targetType": 0,
+          "typeInt": 0,
+          "prefix": 0,
+          "customMyFloat": {
+            "_serializedValue": 65536
+          },
+          "customInt": 0,
+          "isFilter": 0
+        },
+        {
+          "elementType": 4,
+          "targetType": 0,
+          "typeInt": 0,
+          "prefix": 0,
+          "customMyFloat": {
+            "_serializedValue": 0
+          },
+          "customInt": 0,
+          "isFilter": 0
+        },
+        {
+          "elementType": 0,
+          "targetType": 0,
+          "typeInt": 0,
+          "prefix": 0,
+          "customMyFloat": {
+            "_serializedValue": 0
+          },
+          "customInt": 0,
+          "isFilter": 0
+        }
+      ],
+      "usedEntityProperty": [],
+      "build": "2160028"
+    }
+  ],
+  "nativeEvidence": {
+    "beforeExecute": "GameAssembly.dll RVA 161bd70..161be32: native formula; sample > probability * 10000 rejection",
+    "currentClient": "C:/AP/AzurPromilia/AzurPromilia_Game",
+    "contentReuse": {
+      "baselineSnapshotId": "cn-pc-2302423-planning",
+      "baselineDataBuild": "2302423",
+      "policy": "decoded-containers-byte-identical",
+      "containers": [
+        {
+          "logicalName": "rd_assets_resourcesassets_config_vstring_azurconfig_azurconfig_bytes",
+          "decodedBytes": 133180113
+        },
+        {
+          "logicalName": "rd_assets_resourcesassets_config_vstring_sobytes_sodata_bytes",
+          "decodedBytes": 34970301
+        },
+        {
+          "logicalName": "rd_assets_resourcesassets_config_vstring_vstring_bytes",
+          "decodedBytes": 113686286
+        },
+        {
+          "logicalName": "rs_assets_resourcesassets_config_newtablemmap_table_data_bytes",
+          "decodedBytes": 33612224
+        }
+      ],
+      "scope": "四个核心容器内容一致；业务脚本和其他Unity资源不在此复用声明内"
+    }
+  }
+}

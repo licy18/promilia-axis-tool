@@ -1,4 +1,5 @@
 import { createRawDamageProjection } from '../mechanics/damage';
+import {IS_CN_BOSS_RELEASE} from '../../domain/buildProfile';
 import { projectSimulationResult } from '../projection/projectSimulationResult';
 import { ACTION_TYPES } from '../../domain/projectSchema';
 import { createEffectRuntimeTimeline } from '../runtime/effectRuntimeTimeline';
@@ -36,6 +37,7 @@ import {
 } from '../../domain/actionSourceSequence';
 import { msToFrame } from '../../domain/timebase';
 import { getInstalledVerifiedCombatMechanicsPackage } from '../../data/verifiedCombatMechanicsPackage';
+import { createCnCombatTimelineAdapter } from '../mechanics/cnCombatTimelineAdapter';
 
 export function simulateScenario(
   inputScenario,
@@ -43,13 +45,16 @@ export function simulateScenario(
     threeValueMechanicsAdapterRegistry = null,
     actionCooldownEvaluationAdapter = null,
     criticalRandomSource = null,
+    cnCombatContract = null,
+    cnPreplanConstantBeforeDamage = false,
+    captureCnTimelineReview = false,
   } = {}
 ) {
   const criticalRuntime = createCriticalRuntime({
     scenario: inputScenario,
     criticalRandomSource,
   });
-  const actionVariantPreflight = isVerifiedCombatMechanicsScenario(
+  const actionVariantPreflight = !IS_CN_BOSS_RELEASE && isVerifiedCombatMechanicsScenario(
     inputScenario
   )
     ? createVerifiedActionVariantRuntime({
@@ -62,7 +67,7 @@ export function simulateScenario(
     actionResolutionById: actionVariantPreflight?.actionResolutionById,
     actionSelectionById: actionVariantPreflight?.selectionByActionId,
   });
-  const scenario = effectiveActionTimeline.scenario;
+  let scenario = effectiveActionTimeline.scenario;
   const eventLog = [
     {
       type: 'SCENARIO_START',
@@ -86,6 +91,19 @@ export function simulateScenario(
     controlledActorTimeline,
     verifiedExecutionBlocks,
   } = admission;
+  let cnTimelineBinding = null;
+  if (cnCombatContract) {
+    if (isVerifiedCombatMechanicsScenario(scenario) || threeValueMechanicsAdapterRegistry)
+      throw new Error('CN contract cannot mix with legacy verified runtime or another adapter');
+    const cn = createCnCombatTimelineAdapter({scenario,contract:cnCombatContract,actionExecutionPlan,
+      preplanConstantBeforeDamage:cnPreplanConstantBeforeDamage,captureCnTimelineReview});
+    cnTimelineBinding = cn;
+    threeValueMechanicsAdapterRegistry = cn.registry;
+    scenario = {...scenario,cnGeneratedMarkCommands:cn.commands,
+      cnActorHpBaselines:cn.actorHpBaselines,
+      cnScheduledPackets:cnCombatContract.scheduling==='native-packets'?cn.packets:cn.generatedPackets,
+      cnReplaceScheduledPackets:cnCombatContract.scheduling==='native-packets'};
+  }
   let runtimeBundle = createVerifiedRuntimeBundle({
     scenario,
     actionExecutionPlan,
@@ -227,13 +245,14 @@ export function simulateScenario(
     eventLog.push(...verifiedCombatRuntime.eventLog);
   }
 
-  const effectTimeline = runtimeBundle.effectTimeline;
+  const effectTimeline = cnTimelineBinding?.effectTimeline??runtimeBundle.effectTimeline;
+  const initialEffectEvents=new Set(effectTimeline.events);
   const actionEffectRelationGraph = createActionEffectRelationGraph({
     scenario,
     effectTimeline,
     actionExecutionPlan,
   });
-  eventLog.push(...effectTimeline.events);
+  for(const event of effectTimeline.events) eventLog.push(event);
 
   eventLog.push({
     type: 'SCENARIO_END',
@@ -248,7 +267,7 @@ export function simulateScenario(
       a.timeMs - b.timeMs || eventPriority(a.type, a) - eventPriority(b.type, b)
   );
 
-  return projectSimulationResult({
+  const projectedResult = projectSimulationResult({
     scenario,
     eventLog,
     damageEvents,
@@ -257,7 +276,7 @@ export function simulateScenario(
     actionRuleDiagnostics,
     actionExecutionPlan,
     controlledActorTimeline,
-    actionEffectRelationGraph,
+    actionEffectRelationGraph:cnTimelineBinding?undefined:actionEffectRelationGraph,
     verifiedCombatRuntime,
     verifiedBattleEffectGeneration: runtimeBundle.effectGeneration,
     verifiedKiboPassiveGeneration: runtimeBundle.kiboPassiveGeneration,
@@ -272,6 +291,93 @@ export function simulateScenario(
     kiboResourceEvents: verifiedCombatRuntime.kiboResourceEvents,
     threeValueMechanicsAdapterRegistry,
   });
+  cnTimelineBinding?.assertComplete();
+  if(cnTimelineBinding&&cnPreplanConstantBeforeDamage)projectedResult.cnConstantBeforeDamagePlanStatistics=cnTimelineBinding.constantBeforeDamagePlanStatistics;
+  if(cnTimelineBinding) {
+    // Post-HP reactions extend the same timeline during projection. Replace
+    // the earlier event snapshot rather than retaining stale expirations.
+    const combined=eventLog.filter(event=>!initialEffectEvents.has(event));
+    combined.push(...effectTimeline.events);
+    combined.sort((a,b)=>a.timeMs-b.timeMs||eventPriority(a.type,a)-eventPriority(b.type,b));
+    eventLog.length=0;
+    for(const event of combined) eventLog.push(event);
+  }
+  if (cnTimelineBinding && scenario.cnBridgeDerivations) projectedResult.cnBridgeDerivations=scenario.cnBridgeDerivations;
+  if (cnTimelineBinding) projectedResult.cnShieldSettlement={
+    history:cnTimelineBinding.shieldSettlement.history,finalState:cnTimelineBinding.shieldSettlement.snapshot()};
+  if(cnTimelineBinding?.actorShieldSettlements.size) projectedResult.cnActorShieldSettlement=Object.fromEntries(
+    [...cnTimelineBinding.actorShieldSettlements].map(([id,s])=>[id,{history:s.history,finalState:s.snapshot()}]));
+  if (cnTimelineBinding?.equipmentPanels.size) projectedResult.cnEquipmentPanels=Object.fromEntries(cnTimelineBinding.equipmentPanels);
+  if (cnTimelineBinding) projectedResult.cnEquipmentEvents=cnTimelineBinding.equipmentGeneration.journal;
+  if (cnTimelineBinding) projectedResult.cnCollisionAdmission=cnTimelineBinding.collisionGeneration.journal;
+  if (cnTimelineBinding) projectedResult.cnFreezeRequests=cnTimelineBinding.collisionGeneration.freezeRequests??[];
+  if (cnTimelineBinding) projectedResult.cnActionBridges=cnTimelineBinding.actionBridges;
+  if (cnTimelineBinding) projectedResult.cnLayerInjections=cnTimelineBinding.layerInjections.journal;
+  if (cnTimelineBinding) projectedResult.cnPassiveStartup=cnTimelineBinding.passiveStartup.journal;
+  if (cnTimelineBinding) projectedResult.cnPassiveStartupUnhandled=cnTimelineBinding.passiveStartup.unhandled;
+  if (cnTimelineBinding) projectedResult.cnEntryGradeConditions=cnTimelineBinding.layerInjections.entryGradeConditions;
+  if (cnTimelineBinding) projectedResult.cnSourceBuffLifecycles=cnTimelineBinding.layerInjections.sourceBuffCommands;
+  if (cnTimelineBinding) projectedResult.cnSourceBuffAcquisitions=cnTimelineBinding.layerInjections.sourceBuffAcquisitions;
+  if (cnTimelineBinding) projectedResult.cnSkippedSourceInputs=cnTimelineBinding.programRuns.skippedSourceInputs;
+  if (cnTimelineBinding) projectedResult.cnWindMarkGains=cnTimelineBinding.windGains;
+  if (cnTimelineBinding) projectedResult.cnCommonMarkAcquisitions=cnTimelineBinding.simpleCommonMarks.journal;
+  if (cnTimelineBinding) projectedResult.cnNativeCounters=cnTimelineBinding.nativeCounters;
+  if (cnTimelineBinding) projectedResult.cnLightConsumptions=cnTimelineBinding.lightConsumes;
+  if (cnTimelineBinding) projectedResult.cnActorPropertyEffects=cnTimelineBinding.actorPropertyEffects.journal;
+  if (cnTimelineBinding) projectedResult.cnHeroGradeElements=[...(cnTimelineBinding.nativeGradeStartup?.journal??[]),...cnTimelineBinding.gradeElementRuntime.journal];
+  if (cnTimelineBinding) projectedResult.cnUnhandledHeroGradeElements=cnTimelineBinding.gradeElementRuntime.unhandled;
+  if (cnTimelineBinding) projectedResult.cnIndependentAttributeSnapshots=cnTimelineBinding.independentAttributeSnapshots.journal;
+  if (cnTimelineBinding) projectedResult.cnBuffSkillIndices=cnTimelineBinding.buffSkillIndices;
+  if (cnTimelineBinding) projectedResult.cnCounterTriggers=cnTimelineBinding.counterTriggers;
+  if (cnTimelineBinding) projectedResult.cnTriggeredSkillCasts=cnTimelineBinding.triggeredSkillCasts;
+  if (cnTimelineBinding) projectedResult.cnCounterDispels={journal:cnTimelineBinding.counterDispels.journal,unhandled:cnTimelineBinding.counterDispels.unhandled};
+  if (cnTimelineBinding) projectedResult.cnSkillIndices=cnTimelineBinding.skillIndices.journal;
+  if (cnTimelineBinding) projectedResult.cnNormalPressContinuations=cnTimelineBinding.normalPressContinuations;
+  if (cnTimelineBinding) projectedResult.cnElementFilters=cnTimelineBinding.layerInjections.elementFilterJournal;
+  if (cnTimelineBinding) projectedResult.cnSourceConsumePacks=cnTimelineBinding.layerInjections.consumePacks;
+  if (cnTimelineBinding) projectedResult.cnSourceLight=cnTimelineBinding.layerInjections.sourceLight;
+  if (cnTimelineBinding) projectedResult.cnSourcePlayer=cnTimelineBinding.layerInjections.sourcePlayer;
+  if (cnTimelineBinding) projectedResult.cnCooldownModifications=cnTimelineBinding.layerInjections.cooldownModifications;
+  if (cnTimelineBinding) projectedResult.cnCooldownReadiness=cnTimelineBinding.projectCooldownReadiness();
+  if (captureCnTimelineReview&&cnTimelineBinding) projectedResult.timelineCooldownReview=cnTimelineBinding.projectCooldownWindows();
+  if (cnTimelineBinding) projectedResult.cnSupersededDamageHits=cnTimelineBinding.supersededDamageHits;
+  if (cnTimelineBinding) projectedResult.cnCommonMarkPackets=cnTimelineBinding.packets.filter(packet=>packet.generatedMarkEvent).map(packet=>({
+    hitKey:packet.hitKey,actorId:packet.actorId,actionId:packet.actionId,timeMs:packet.timeMs,sourceSequencePath:packet.sourceSequencePath,
+    kind:packet.generatedMarkKind,element:packet.generatedMarkElement,sourceIdentity:packet.sourceIdentity}));
+  if (cnTimelineBinding) projectedResult.cnSourceDamageEvents=cnTimelineBinding.sourceDamageEvents;
+  if (cnTimelineBinding) projectedResult.cnBulletRuns={journal:cnTimelineBinding.bulletRuns.journal,unhandled:cnTimelineBinding.bulletRuns.unhandled,stops:cnTimelineBinding.bulletRuns.stops,contacts:cnTimelineBinding.bulletRuns.contacts,movementChanges:cnTimelineBinding.bulletRuns.movementChanges,movementSamples:cnTimelineBinding.bulletRuns.movementSamples,lifetimeSamples:cnTimelineBinding.bulletRuns.lifetimeSamples,logicSamples:cnTimelineBinding.bulletRuns.logicSamples,fixedClockPlans:cnTimelineBinding.bulletRuns.fixedClockPlans,geometrySamples:cnTimelineBinding.bulletRuns.geometrySamples,spawns:cnTimelineBinding.bulletRuns.spawns,ownEvents:cnTimelineBinding.bulletRuns.ownEvents,colliderChanges:cnTimelineBinding.bulletRuns.colliderChanges};
+  if (cnTimelineBinding) projectedResult.cnUnhandledActionEffects=cnTimelineBinding.layerInjections.unhandledActionEffects;
+  if (cnTimelineBinding) projectedResult.cnPendingDamageActions=cnTimelineBinding.pendingDamageActions;
+  if (cnTimelineBinding) projectedResult.cnBulletRuns.spatialProjections=cnTimelineBinding.bulletRuns.spatialProjections;
+  if (cnTimelineBinding?.bulletRuns.friendlyEvents?.length)
+    projectedResult.cnBulletRuns.friendlyEvents=cnTimelineBinding.bulletRuns.friendlyEvents;
+  if (cnTimelineBinding) projectedResult.cnUnhandledTargetEffects=cnTimelineBinding.targetInjections.unhandled;
+  if (cnTimelineBinding) projectedResult.cnTargetElementJournal=cnTimelineBinding.targetInjections.journal??[];
+  if (cnTimelineBinding) projectedResult.cnRejectedTargetDamageHits=cnTimelineBinding.targetInjections.rejectedDamageHits??[];
+  if (cnTimelineBinding) projectedResult.cnSummonTriggers=cnTimelineBinding.summonTriggerJournal;
+  if (cnTimelineBinding) projectedResult.cnOwnSpRecovery=cnTimelineBinding.ownSpRecoveryJournal;
+  if (cnTimelineBinding) projectedResult.cnActorHealing=cnTimelineBinding.healingJournal;
+  if (cnTimelineBinding) projectedResult.cnRecoveryBallItems=cnTimelineBinding.recoveryBalls.requests;
+  if (cnTimelineBinding) projectedResult.cnRecoveryBallPickups=cnTimelineBinding.recoveryBalls.pickups;
+  if (cnTimelineBinding) projectedResult.cnBulletRuns.conditionSamples=cnTimelineBinding.bulletRuns.conditionSamples;
+  if (cnTimelineBinding) projectedResult.cnActionProgramRuns={journal:cnTimelineBinding.programRuns.journal,receipts:cnTimelineBinding.programRuns.receipts,unhandled:cnTimelineBinding.programRuns.unhandled,clocks:cnTimelineBinding.programRuns.clocks,freezeRequests:cnTimelineBinding.programRuns.freezeRequests,spawns:cnTimelineBinding.programRuns.spawns,formSelections:cnTimelineBinding.programRuns.formSelections,interruptWindows:cnTimelineBinding.programRuns.interruptWindows};
+  if(cnTimelineBinding?.programRuns.inputControls)projectedResult.cnActionProgramRuns.inputControls=cnTimelineBinding.programRuns.inputControls;
+  if(cnTimelineBinding?.programRuns.groundDodge)projectedResult.cnActionProgramRuns.groundDodge=cnTimelineBinding.programRuns.groundDodge;
+  if(cnTimelineBinding?.programRuns.playerSwitchState)projectedResult.cnActionProgramRuns.playerSwitchState=cnTimelineBinding.programRuns.playerSwitchState;
+  if(cnTimelineBinding?.programRuns.playerSwitchExits)projectedResult.cnActionProgramRuns.playerSwitchExits=cnTimelineBinding.programRuns.playerSwitchExits;
+  if(cnTimelineBinding?.programRuns.worldClock)projectedResult.cnActionProgramRuns.worldClock=cnTimelineBinding.programRuns.worldClock;
+  if(cnTimelineBinding?.programRuns.worldTimeScale)projectedResult.cnActionProgramRuns.worldTimeScale=cnTimelineBinding.programRuns.worldTimeScale;
+  if(cnTimelineBinding?.programRuns.bulletShooters)projectedResult.cnActionProgramRuns.bulletShooters=cnTimelineBinding.programRuns.bulletShooters;
+  if(cnTimelineBinding?.programRuns.mainSkillLifecycles?.length)projectedResult.cnActionProgramRuns.mainSkillLifecycles=cnTimelineBinding.programRuns.mainSkillLifecycles;
+  if(cnTimelineBinding?.programRuns.nativePetCommands)projectedResult.cnActionProgramRuns.nativePetCommands={
+    ...cnTimelineBinding.programRuns.nativePetCommands.report,
+    hitSources:cnTimelineBinding.packets.filter(packet=>packet.sourceIdentity?.nativePetInstanceId||
+      packet.sourceIdentity?.summonedItemInstanceId&&packet.sourceIdentity.nativePetCastId)
+      .map(packet=>({hitKey:packet.hitKey,sourceIdentity:packet.sourceIdentity})),
+    directRecoverySources:cnTimelineBinding.packets.filter(packet=>packet.sourceIdentity?.nativePetResourceReceiptId)
+      .map(packet=>({hitKey:packet.hitKey,sourceIdentity:packet.sourceIdentity}))};
+  if(cnTimelineBinding?.weakBreak)projectedResult.cnActionProgramRuns.targetWeakBreak=cnTimelineBinding.weakBreak.snapshot();
+  return projectedResult;
 }
 
 function createStableVerifiedAdmission({
@@ -308,7 +414,7 @@ function createStableVerifiedAdmission({
       scenario,
       actionRuleDiagnostics,
     });
-    const controlledActorTimeline = createControlledActorTimeline({
+    const controlledActorTimeline = scenario.cnTeamSwitchState?.controlTimeline??createControlledActorTimeline({
       scenario,
       actionExecutionPlan,
     });
@@ -404,14 +510,14 @@ function createVerifiedRuntimeBundle({
   criticalRandomSource,
   soulEventCriticalRandomSource = null,
 }) {
-  const actionVariantRuntime = isVerifiedCombatMechanicsScenario(scenario)
+  const actionVariantRuntime = !IS_CN_BOSS_RELEASE && isVerifiedCombatMechanicsScenario(scenario)
     ? createVerifiedActionVariantRuntime({
         scenario,
         actionExecutionPlan,
         controlledActorTimeline,
       })
     : null;
-  const effectGeneration = isVerifiedCombatMechanicsScenario(scenario)
+  const effectGeneration = !IS_CN_BOSS_RELEASE && isVerifiedCombatMechanicsScenario(scenario)
     ? createVerifiedBattleEffectGeneration({
         scenario,
         actionExecutionPlan,
@@ -424,7 +530,7 @@ function createVerifiedRuntimeBundle({
             ?.runtimeManagedDirectSpEffects ?? [],
       })
     : null;
-  const pickupGeneration = isVerifiedCombatMechanicsScenario(scenario)
+  const pickupGeneration = !IS_CN_BOSS_RELEASE && isVerifiedCombatMechanicsScenario(scenario)
     ? createVerifiedPickupEntityGeneration({
         scenario,
         actionExecutionPlan,
@@ -432,7 +538,7 @@ function createVerifiedRuntimeBundle({
         controlledActorTimeline,
       })
     : null;
-  const tuningGeneration = isVerifiedCombatMechanicsScenario(scenario)
+  const tuningGeneration = !IS_CN_BOSS_RELEASE&&isVerifiedCombatMechanicsScenario(scenario)
     ? createVerifiedTuningMarkGeneration({
         scenario,
         actionExecutionPlan,
@@ -440,7 +546,7 @@ function createVerifiedRuntimeBundle({
         actionVariantRuntime,
       })
     : null;
-  const kiboPassiveGeneration = isVerifiedCombatMechanicsScenario(scenario)
+  const kiboPassiveGeneration = !IS_CN_BOSS_RELEASE&&isVerifiedCombatMechanicsScenario(scenario)
     ? createVerifiedKiboPassiveGeneration({
         scenario,
         actionExecutionPlan,
@@ -448,7 +554,7 @@ function createVerifiedRuntimeBundle({
         acceptedSkillStartTransitions,
       })
     : null;
-  const damageEventGeneration = isVerifiedCombatMechanicsScenario(scenario)
+  const damageEventGeneration = !IS_CN_BOSS_RELEASE&&isVerifiedCombatMechanicsScenario(scenario)
     ? createVerifiedDamageEventGeneration({
         scenario,
         actionExecutionPlan,
@@ -456,7 +562,7 @@ function createVerifiedRuntimeBundle({
         tuningGeneration,
       })
     : null;
-  const baselineSoulEssenceEffectGeneration = isVerifiedCombatMechanicsScenario(
+  const baselineSoulEssenceEffectGeneration = !IS_CN_BOSS_RELEASE&&isVerifiedCombatMechanicsScenario(
     scenario
   )
     ? createVerifiedSoulEssenceEffectGeneration({
@@ -473,6 +579,7 @@ function createVerifiedRuntimeBundle({
     actionExecutionPlan,
     controlledActorTimeline,
     generatedCommands: [
+      ...(scenario.cnGeneratedMarkCommands ?? []),
       ...(actionVariantRuntime?.effectCommands ?? []),
       ...(effectGeneration?.effectCommands ?? []),
       ...(pickupGeneration?.effectCommands ?? []),
@@ -481,7 +588,7 @@ function createVerifiedRuntimeBundle({
       ...(baselineSoulEssenceEffectGeneration?.effectCommands ?? []),
     ],
   });
-  const preliminaryCombatRuntime = isVerifiedCombatMechanicsScenario(scenario)
+  const preliminaryCombatRuntime = !IS_CN_BOSS_RELEASE&&isVerifiedCombatMechanicsScenario(scenario)
     ? createVerifiedCombatRuntime({
         scenario,
         actionExecutionPlan,
@@ -501,7 +608,7 @@ function createVerifiedRuntimeBundle({
         runtimeMode: 'non-damage-event-projection',
       })
     : null;
-  const nonDamageEventGeneration = isVerifiedCombatMechanicsScenario(scenario)
+  const nonDamageEventGeneration = !IS_CN_BOSS_RELEASE&&isVerifiedCombatMechanicsScenario(scenario)
     ? createVerifiedNonDamageEventGeneration({
         scenario,
         actionExecutionPlan,
@@ -510,7 +617,7 @@ function createVerifiedRuntimeBundle({
         verifiedCombatRuntime: preliminaryCombatRuntime,
       })
     : null;
-  const soulEventCombatRuntime = isVerifiedCombatMechanicsScenario(scenario)
+  const soulEventCombatRuntime = !IS_CN_BOSS_RELEASE&&isVerifiedCombatMechanicsScenario(scenario)
     ? createVerifiedCombatRuntime({
         scenario,
         actionExecutionPlan,
@@ -535,7 +642,7 @@ function createVerifiedRuntimeBundle({
   const kiboReceiveDamageEvents = soulEventCombatRuntime
     ? deriveKiboReceiveDamageEventsFromCombatRuntime(soulEventCombatRuntime)
     : [];
-  const finalKiboPassiveGeneration = isVerifiedCombatMechanicsScenario(scenario)
+  const finalKiboPassiveGeneration = !IS_CN_BOSS_RELEASE&&isVerifiedCombatMechanicsScenario(scenario)
     ? createVerifiedKiboPassiveGeneration({
         scenario,
         actionExecutionPlan,
@@ -544,7 +651,7 @@ function createVerifiedRuntimeBundle({
         kiboReceiveDamageEvents,
       })
     : null;
-  const soulEssenceEffectGeneration = isVerifiedCombatMechanicsScenario(
+  const soulEssenceEffectGeneration = !IS_CN_BOSS_RELEASE&&isVerifiedCombatMechanicsScenario(
     scenario
   )
     ? createVerifiedSoulEssenceEffectGeneration({

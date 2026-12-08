@@ -1,0 +1,5505 @@
+{
+  "sourceBuild": "2451868",
+  "sourceSnapshotId": "cn-pc-2451868-planning",
+  "source": "work/cn-team-switch/next-soul-current-source.json",
+  "scope": "当前245三个实际元素及五档表达；不作为实机或页面验收",
+  "records": [
+    {
+      "source": {
+        "localId": "0",
+        "assetPathId": 466519,
+        "pointer": 10500570,
+        "typeId": 526988,
+        "declaredTypeId": 497142,
+        "type": "ConfigTTriggerElementParams",
+        "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_19006501.asset"
+      },
+      "data": {
+        "sourcePointer": 10500570,
+        "sourceType": "ConfigTTriggerElementParams",
+        "fields": {
+          "affectedEntityType": {
+            "enumType": "EEntityTypeFilter",
+            "rawValue": "0"
+          },
+          "affectedEntityTypeData": "-1",
+          "groupGuidVS": {
+            "vStringId": 497436,
+            "value": "2b57d3a95e2d82b46a3ddedb42fa6471"
+          },
+          "describeVS": {
+            "vStringId": 527511,
+            "value": "拥有共2枚光调谐时，重击增加光属性伤害"
+          },
+          "elementIndexVS": {
+            "vStringId": 433362,
+            "value": ""
+          },
+          "elementNameVS": {
+            "vStringId": 527512,
+            "value": "灵子技能 触发器 夏儿"
+          },
+          "triggerEffectList": [
+            {
+              "sourcePointer": 10500804,
+              "sourceType": "ConfigTriggerElementEffect",
+              "fields": {
+                "targetElementUID": {
+                  "localId": "0",
+                  "assetPathId": 466520,
+                  "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_19006502.asset",
+                  "null": false
+                },
+                "strParam1VS": {
+                  "vStringId": 0,
+                  "value": null
+                },
+                "canInterruptSkillSlotTypes": [],
+                "targetType": {
+                  "enumType": "ETriggerEffectTargetType",
+                  "rawValue": 0
+                },
+                "effectType": {
+                  "enumType": "TTriggerElementParams.ETriggerEffectType",
+                  "rawValue": 0
+                },
+                "param1": 0,
+                "param2": 0,
+                "param3": 0,
+                "param4": 0,
+                "param5": 0,
+                "fParam1": 0,
+                "bParam1": false,
+                "bParam2": false,
+                "bParam3": false,
+                "considerInterrupt": false
+              },
+              "issues": [
+                {
+                  "field": "targetElement",
+                  "type": "ConfigObject",
+                  "code": "getter-offset-unresolved"
+                }
+              ]
+            }
+          ],
+          "finishTriggerConditionList": [],
+          "zeroTriggerConditionList": [],
+          "triggerConditionList": [
+            {
+              "sourcePointer": 10500884,
+              "sourceType": "ConfigTriggerElementCondition",
+              "fields": {
+                "conditionParamList": [],
+                "conditionParam1": 11,
+                "conditionParam2": 2,
+                "conditionParam3": 0,
+                "conditionParam4": 0
+              },
+              "issues": []
+            },
+            {
+              "sourcePointer": 10500908,
+              "sourceType": "ConfigTriggerElementCondition",
+              "fields": {
+                "conditionParamList": [],
+                "conditionParam1": 10000,
+                "conditionParam2": 1007,
+                "conditionParam3": 0,
+                "conditionParam4": 0
+              },
+              "issues": []
+            }
+          ],
+          "types": [
+            0
+          ],
+          "cancelWithTags": [],
+          "zeroEffectList": [],
+          "customVector3s": [],
+          "baseIntParams": [
+            1,
+            0
+          ],
+          "functionParams": [
+            0,
+            0,
+            0,
+            0,
+            111001,
+            0,
+            10000,
+            0,
+            0,
+            950,
+            1,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            1000
+          ],
+          "baseEffectParams": [],
+          "finishEffectList": [],
+          "formulaParams": {
+            "sourcePointer": 10501080,
+            "sourceType": "ConfigFormulaParams",
+            "fields": {
+              "formulaParamValues": [
+                0,
+                0,
+                0,
+                0,
+                111001,
+                0,
+                10000,
+                0,
+                0,
+                950,
+                1,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                1000
+              ],
+              "function_2": 0,
+              "function_1": 1
+            },
+            "issues": []
+          },
+          "combineType": {
+            "enumType": "ECombineType",
+            "rawValue": 3
+          },
+          "clearType": {
+            "enumType": "EElementClearType",
+            "rawValue": 0
+          },
+          "inheritType": {
+            "enumType": "EElementInheritType",
+            "rawValue": 0
+          },
+          "triggerConditionType": {
+            "enumType": "EElementTriggerConditionType",
+            "rawValue": 0
+          },
+          "zeroTriggerConditionType": {
+            "enumType": "EElementTriggerConditionType",
+            "rawValue": 0
+          },
+          "finishTriggerConditionType": {
+            "enumType": "EElementTriggerConditionType",
+            "rawValue": 0
+          },
+          "triggerTargetType": {
+            "enumType": "EElementTriggerTargetType",
+            "rawValue": 0
+          },
+          "zeroTriggerTargetType": {
+            "enumType": "EElementTriggerTargetType",
+            "rawValue": 0
+          },
+          "finishTriggerTargetType": {
+            "enumType": "EElementTriggerTargetType",
+            "rawValue": 0
+          },
+          "triggerType": {
+            "enumType": "EElementTriggerType",
+            "rawValue": 1
+          },
+          "elementType": {
+            "enumType": "EElementType",
+            "rawValue": 5
+          },
+          "executeTargetType": {
+            "enumType": "EExecuteTargetType",
+            "rawValue": 0
+          },
+          "kiBoApplyType": {
+            "enumType": "TElementParams.EKiBoApplyType",
+            "rawValue": 1
+          },
+          "stackTriggerType": {
+            "enumType": "EStackElementTriggerType",
+            "rawValue": 0
+          },
+          "elementConfigId": 19006501,
+          "maxCount": 0,
+          "areaType": 2,
+          "triggerFrequency": 999,
+          "triggerParam1": 1,
+          "triggerParam2": 0,
+          "triggerTargetParam1": 0,
+          "triggerTargetParam2": 0,
+          "zeroTriggerTargetParam1": 0,
+          "triggerIntervalTimes": 0,
+          "zeroTriggerTargetParam2": 0,
+          "finishTriggerTargetParam2": 0,
+          "mutuallyExclusiveId": 0,
+          "stateType": 0,
+          "combineNumber": -1,
+          "triggerInv": 0,
+          "triggerCounter": -1,
+          "sustainElement": 49,
+          "finishTriggerTargetParam1": 0,
+          "duration": -1,
+          "exitBattleClear": false,
+          "timeExeFirstFrame": false,
+          "autoGenerateTags": false,
+          "isLasting": false,
+          "deleteChildElement": false,
+          "snapshot": false
+        },
+        "issues": []
+      },
+      "priorProjectedValuesPreserved": true
+    },
+    {
+      "source": {
+        "localId": "0",
+        "assetPathId": 466520,
+        "pointer": 18510131,
+        "typeId": 541407,
+        "declaredTypeId": 497142,
+        "type": "ConfigTChangePropertyElementParams",
+        "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_19006502.asset"
+      },
+      "data": {
+        "sourcePointer": 18510131,
+        "sourceType": "ConfigTChangePropertyElementParams",
+        "fields": {
+          "affectedEntityType": {
+            "enumType": "EEntityTypeFilter",
+            "rawValue": "0"
+          },
+          "affectedEntityTypeData": "-201326593",
+          "elementIndexVS": {
+            "vStringId": 433362,
+            "value": ""
+          },
+          "groupGuidVS": {
+            "vStringId": 497436,
+            "value": "2b57d3a95e2d82b46a3ddedb42fa6471"
+          },
+          "describeVS": {
+            "vStringId": 511495,
+            "value": "光属性伤害"
+          },
+          "elementNameVS": {
+            "vStringId": 542385,
+            "value": "灵子技能 提升A光属性伤害"
+          },
+          "cancelWithTags": [],
+          "types": [
+            11
+          ],
+          "changePeopertyConditionArrayDatas": [],
+          "defaultPropertyTags": [],
+          "defaultConditions": [],
+          "customVector3s": [],
+          "baseIntParams": [
+            1,
+            5
+          ],
+          "functionParams": [
+            610,
+            0,
+            0,
+            0,
+            0,
+            0,
+            10000,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "baseEffectParams": [],
+          "formulaParams": {
+            "sourcePointer": 18510444,
+            "sourceType": "ConfigFormulaParams",
+            "fields": {
+              "formulaParamValues": [
+                610,
+                0,
+                0,
+                0,
+                0,
+                0,
+                10000,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "function_2": 5,
+              "function_1": 1
+            },
+            "issues": []
+          },
+          "attributeID": {
+            "enumType": "EBattlePropertyType",
+            "rawValue": 59
+          },
+          "changeType": {
+            "enumType": "TChangePropertyElementParams.EChangeType",
+            "rawValue": 0
+          },
+          "checkType": {
+            "enumType": "ChangePropertyConditionData.ECheckType",
+            "rawValue": 0
+          },
+          "combineType": {
+            "enumType": "ECombineType",
+            "rawValue": 4
+          },
+          "clearType": {
+            "enumType": "EElementClearType",
+            "rawValue": 0
+          },
+          "frequencyType": {
+            "enumType": "EElementCountChangedEvent",
+            "rawValue": 0
+          },
+          "inheritType": {
+            "enumType": "EElementInheritType",
+            "rawValue": 0
+          },
+          "elementType": {
+            "enumType": "EElementType",
+            "rawValue": 2
+          },
+          "executeTargetType": {
+            "enumType": "EExecuteTargetType",
+            "rawValue": 0
+          },
+          "kiBoApplyType": {
+            "enumType": "TElementParams.EKiBoApplyType",
+            "rawValue": 1
+          },
+          "playerProperty": {
+            "enumType": "TChangePropertyElementParams.EPlayerProperty",
+            "rawValue": 0
+          },
+          "calculateType": {
+            "enumType": "EPropertyCalculateType",
+            "rawValue": 1
+          },
+          "specialPropertyType": {
+            "enumType": "ESpecialPropertyType",
+            "rawValue": 0
+          },
+          "mutuallyExclusiveId": 0,
+          "stateType": 0,
+          "combineNumber": 1,
+          "elementConfigId": 19006502,
+          "time": 50,
+          "frequency": 9999,
+          "areaType": 2,
+          "maxCount": 0,
+          "snapshot": false,
+          "autoGenerateTags": false,
+          "activeInBigWorld": true,
+          "exitBattleClear": false,
+          "isLasting": false
+        },
+        "issues": []
+      },
+      "priorProjectedValuesPreserved": true
+    },
+    {
+      "source": {
+        "localId": "0",
+        "assetPathId": 466523,
+        "pointer": 10501798,
+        "typeId": 526988,
+        "declaredTypeId": 497142,
+        "type": "ConfigTTriggerElementParams",
+        "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_19006505.asset"
+      },
+      "data": {
+        "sourcePointer": 10501798,
+        "sourceType": "ConfigTTriggerElementParams",
+        "fields": {
+          "affectedEntityType": {
+            "enumType": "EEntityTypeFilter",
+            "rawValue": "0"
+          },
+          "affectedEntityTypeData": "-1",
+          "groupGuidVS": {
+            "vStringId": 497436,
+            "value": "2b57d3a95e2d82b46a3ddedb42fa6471"
+          },
+          "describeVS": {
+            "vStringId": 527514,
+            "value": "拥有共2枚水调谐时，重击增加光属性伤害"
+          },
+          "elementIndexVS": {
+            "vStringId": 433362,
+            "value": ""
+          },
+          "elementNameVS": {
+            "vStringId": 527512,
+            "value": "灵子技能 触发器 夏儿"
+          },
+          "triggerEffectList": [
+            {
+              "sourcePointer": 10502032,
+              "sourceType": "ConfigTriggerElementEffect",
+              "fields": {
+                "targetElementUID": {
+                  "localId": "0",
+                  "assetPathId": 466520,
+                  "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_19006502.asset",
+                  "null": false
+                },
+                "strParam1VS": {
+                  "vStringId": 0,
+                  "value": null
+                },
+                "canInterruptSkillSlotTypes": [],
+                "targetType": {
+                  "enumType": "ETriggerEffectTargetType",
+                  "rawValue": 0
+                },
+                "effectType": {
+                  "enumType": "TTriggerElementParams.ETriggerEffectType",
+                  "rawValue": 0
+                },
+                "param1": 0,
+                "param2": 0,
+                "param3": 0,
+                "param4": 0,
+                "param5": 0,
+                "fParam1": 0,
+                "bParam1": false,
+                "bParam2": false,
+                "bParam3": false,
+                "considerInterrupt": false
+              },
+              "issues": [
+                {
+                  "field": "targetElement",
+                  "type": "ConfigObject",
+                  "code": "getter-offset-unresolved"
+                }
+              ]
+            }
+          ],
+          "finishTriggerConditionList": [],
+          "zeroTriggerConditionList": [],
+          "triggerConditionList": [
+            {
+              "sourcePointer": 10502112,
+              "sourceType": "ConfigTriggerElementCondition",
+              "fields": {
+                "conditionParamList": [],
+                "conditionParam1": 11,
+                "conditionParam2": 2,
+                "conditionParam3": 0,
+                "conditionParam4": 0
+              },
+              "issues": []
+            },
+            {
+              "sourcePointer": 10502136,
+              "sourceType": "ConfigTriggerElementCondition",
+              "fields": {
+                "conditionParamList": [],
+                "conditionParam1": 10000,
+                "conditionParam2": 1007,
+                "conditionParam3": 0,
+                "conditionParam4": 0
+              },
+              "issues": []
+            }
+          ],
+          "types": [
+            0
+          ],
+          "cancelWithTags": [],
+          "zeroEffectList": [],
+          "customVector3s": [],
+          "baseIntParams": [
+            1,
+            0
+          ],
+          "functionParams": [
+            0,
+            0,
+            0,
+            0,
+            111001,
+            0,
+            10000,
+            0,
+            0,
+            850,
+            1,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            1000
+          ],
+          "baseEffectParams": [],
+          "finishEffectList": [],
+          "formulaParams": {
+            "sourcePointer": 10502308,
+            "sourceType": "ConfigFormulaParams",
+            "fields": {
+              "formulaParamValues": [
+                0,
+                0,
+                0,
+                0,
+                111001,
+                0,
+                10000,
+                0,
+                0,
+                850,
+                1,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                1000
+              ],
+              "function_2": 0,
+              "function_1": 1
+            },
+            "issues": []
+          },
+          "combineType": {
+            "enumType": "ECombineType",
+            "rawValue": 3
+          },
+          "clearType": {
+            "enumType": "EElementClearType",
+            "rawValue": 0
+          },
+          "inheritType": {
+            "enumType": "EElementInheritType",
+            "rawValue": 0
+          },
+          "triggerConditionType": {
+            "enumType": "EElementTriggerConditionType",
+            "rawValue": 0
+          },
+          "zeroTriggerConditionType": {
+            "enumType": "EElementTriggerConditionType",
+            "rawValue": 0
+          },
+          "finishTriggerConditionType": {
+            "enumType": "EElementTriggerConditionType",
+            "rawValue": 0
+          },
+          "triggerTargetType": {
+            "enumType": "EElementTriggerTargetType",
+            "rawValue": 0
+          },
+          "zeroTriggerTargetType": {
+            "enumType": "EElementTriggerTargetType",
+            "rawValue": 0
+          },
+          "finishTriggerTargetType": {
+            "enumType": "EElementTriggerTargetType",
+            "rawValue": 0
+          },
+          "triggerType": {
+            "enumType": "EElementTriggerType",
+            "rawValue": 1
+          },
+          "elementType": {
+            "enumType": "EElementType",
+            "rawValue": 5
+          },
+          "executeTargetType": {
+            "enumType": "EExecuteTargetType",
+            "rawValue": 0
+          },
+          "kiBoApplyType": {
+            "enumType": "TElementParams.EKiBoApplyType",
+            "rawValue": 1
+          },
+          "stackTriggerType": {
+            "enumType": "EStackElementTriggerType",
+            "rawValue": 0
+          },
+          "elementConfigId": 19006505,
+          "maxCount": 0,
+          "areaType": 2,
+          "triggerFrequency": 999,
+          "triggerParam1": 1,
+          "triggerParam2": 0,
+          "triggerTargetParam1": 0,
+          "triggerTargetParam2": 0,
+          "zeroTriggerTargetParam1": 0,
+          "triggerIntervalTimes": 0,
+          "zeroTriggerTargetParam2": 0,
+          "finishTriggerTargetParam2": 0,
+          "mutuallyExclusiveId": 0,
+          "stateType": 0,
+          "combineNumber": -1,
+          "triggerInv": 0,
+          "triggerCounter": -1,
+          "sustainElement": 49,
+          "finishTriggerTargetParam1": 0,
+          "duration": -1,
+          "exitBattleClear": false,
+          "timeExeFirstFrame": false,
+          "autoGenerateTags": false,
+          "isLasting": false,
+          "deleteChildElement": false,
+          "snapshot": false
+        },
+        "issues": []
+      },
+      "priorProjectedValuesPreserved": true
+    }
+  ],
+  "profiles": [
+    {
+      "setId": null,
+      "skillId": 1900650,
+      "rules": [
+        {
+          "source": {
+            "localId": "0",
+            "assetPathId": 466519,
+            "pointer": 10500570,
+            "typeId": 526988,
+            "declaredTypeId": 497142,
+            "type": "ConfigTTriggerElementParams",
+            "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_19006501.asset"
+          },
+          "eventType": 1,
+          "conditionMode": 0,
+          "conditions": [
+            {
+              "conditionParamList": [],
+              "conditionParam1": 11,
+              "conditionParam2": 2,
+              "conditionParam3": 0,
+              "conditionParam4": 0
+            },
+            {
+              "conditionParamList": [],
+              "conditionParam1": 10000,
+              "conditionParam2": 1007,
+              "conditionParam3": 0,
+              "conditionParam4": 0,
+              "nativeFormula": {
+                "id": 1007,
+                "formula": [
+                  {
+                    "elementType": 1,
+                    "targetType": 1,
+                    "typeInt": -1,
+                    "prefix": 1,
+                    "customMyFloat": {
+                      "_serializedValue": 0
+                    },
+                    "customInt": -9,
+                    "isFilter": 0
+                  },
+                  {
+                    "elementType": 3,
+                    "targetType": 1,
+                    "typeInt": 10,
+                    "prefix": 1,
+                    "customMyFloat": {
+                      "_serializedValue": 0
+                    },
+                    "customInt": 0,
+                    "isFilter": 0
+                  },
+                  {
+                    "elementType": 2,
+                    "targetType": 0,
+                    "typeInt": 0,
+                    "prefix": 0,
+                    "customMyFloat": {
+                      "_serializedValue": 0
+                    },
+                    "customInt": 0,
+                    "isFilter": 0
+                  },
+                  {
+                    "elementType": 3,
+                    "targetType": 1,
+                    "typeInt": 6,
+                    "prefix": 1,
+                    "customMyFloat": {
+                      "_serializedValue": 0
+                    },
+                    "customInt": 0,
+                    "isFilter": 0
+                  },
+                  {
+                    "elementType": 4,
+                    "targetType": 0,
+                    "typeInt": 0,
+                    "prefix": 0,
+                    "customMyFloat": {
+                      "_serializedValue": 0
+                    },
+                    "customInt": 0,
+                    "isFilter": 0
+                  },
+                  {
+                    "elementType": 0,
+                    "targetType": 0,
+                    "typeInt": 0,
+                    "prefix": 0,
+                    "customMyFloat": {
+                      "_serializedValue": 0
+                    },
+                    "customInt": 0,
+                    "isFilter": 0
+                  }
+                ],
+                "usedEntityProperty": [],
+                "build": "2160028"
+              },
+              "formulaParameters": [
+                0,
+                0,
+                0,
+                0,
+                111001,
+                0,
+                10000,
+                0,
+                0,
+                950,
+                1,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                1000
+              ],
+              "layerQueries": {},
+              "nativeOwnerQueries": {
+                "9": {
+                  "policy": "source-native-self-common-layer-reference",
+                  "elementId": 950,
+                  "source": {
+                    "localId": "0",
+                    "assetPathId": 464669,
+                    "pointer": 933859,
+                    "typeId": 498542,
+                    "declaredTypeId": 497142,
+                    "type": "ConfigTStackElementParams",
+                    "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_950.asset"
+                  }
+                }
+              }
+            }
+          ],
+          "effects": [
+            {
+              "source": {
+                "localId": "0",
+                "assetPathId": 466520,
+                "pointer": 18510131,
+                "typeId": 541407,
+                "declaredTypeId": 497142,
+                "type": "ConfigTChangePropertyElementParams",
+                "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_19006502.asset"
+              },
+              "elementId": 19006502,
+              "targetType": 0,
+              "durationMs": 50,
+              "clearType": 0,
+              "stackMode": "stack",
+              "maxStacks": 1,
+              "clearOnOwnerDeath": false,
+              "modifiers": [
+                {
+                  "kind": "battle-property",
+                  "attributeId": 59,
+                  "bucket": "dynamicExtra",
+                  "valueRaw": 2400,
+                  "propertyTags": [],
+                  "scaleWithStacks": true
+                }
+              ]
+            }
+          ],
+          "cooldownMs": 0,
+          "initialLastTriggerSeconds": -1111,
+          "registrationTargetType": 0,
+          "counterLimit": -1,
+          "sourceFrequency": 999,
+          "deleteChildrenOnReset": false,
+          "clearOnExitBattle": false,
+          "triggerKind": "event"
+        },
+        {
+          "source": {
+            "localId": "0",
+            "assetPathId": 466523,
+            "pointer": 10501798,
+            "typeId": 526988,
+            "declaredTypeId": 497142,
+            "type": "ConfigTTriggerElementParams",
+            "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_19006505.asset"
+          },
+          "eventType": 1,
+          "conditionMode": 0,
+          "conditions": [
+            {
+              "conditionParamList": [],
+              "conditionParam1": 11,
+              "conditionParam2": 2,
+              "conditionParam3": 0,
+              "conditionParam4": 0
+            },
+            {
+              "conditionParamList": [],
+              "conditionParam1": 10000,
+              "conditionParam2": 1007,
+              "conditionParam3": 0,
+              "conditionParam4": 0,
+              "nativeFormula": {
+                "id": 1007,
+                "formula": [
+                  {
+                    "elementType": 1,
+                    "targetType": 1,
+                    "typeInt": -1,
+                    "prefix": 1,
+                    "customMyFloat": {
+                      "_serializedValue": 0
+                    },
+                    "customInt": -9,
+                    "isFilter": 0
+                  },
+                  {
+                    "elementType": 3,
+                    "targetType": 1,
+                    "typeInt": 10,
+                    "prefix": 1,
+                    "customMyFloat": {
+                      "_serializedValue": 0
+                    },
+                    "customInt": 0,
+                    "isFilter": 0
+                  },
+                  {
+                    "elementType": 2,
+                    "targetType": 0,
+                    "typeInt": 0,
+                    "prefix": 0,
+                    "customMyFloat": {
+                      "_serializedValue": 0
+                    },
+                    "customInt": 0,
+                    "isFilter": 0
+                  },
+                  {
+                    "elementType": 3,
+                    "targetType": 1,
+                    "typeInt": 6,
+                    "prefix": 1,
+                    "customMyFloat": {
+                      "_serializedValue": 0
+                    },
+                    "customInt": 0,
+                    "isFilter": 0
+                  },
+                  {
+                    "elementType": 4,
+                    "targetType": 0,
+                    "typeInt": 0,
+                    "prefix": 0,
+                    "customMyFloat": {
+                      "_serializedValue": 0
+                    },
+                    "customInt": 0,
+                    "isFilter": 0
+                  },
+                  {
+                    "elementType": 0,
+                    "targetType": 0,
+                    "typeInt": 0,
+                    "prefix": 0,
+                    "customMyFloat": {
+                      "_serializedValue": 0
+                    },
+                    "customInt": 0,
+                    "isFilter": 0
+                  }
+                ],
+                "usedEntityProperty": [],
+                "build": "2160028"
+              },
+              "formulaParameters": [
+                0,
+                0,
+                0,
+                0,
+                111001,
+                0,
+                10000,
+                0,
+                0,
+                850,
+                1,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                1000
+              ],
+              "layerQueries": {},
+              "nativeOwnerQueries": {
+                "9": {
+                  "policy": "source-native-self-common-layer-reference",
+                  "elementId": 850,
+                  "source": {
+                    "localId": "0",
+                    "assetPathId": 464646,
+                    "pointer": 931307,
+                    "typeId": 498542,
+                    "declaredTypeId": 497142,
+                    "type": "ConfigTStackElementParams",
+                    "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_850.asset"
+                  }
+                }
+              }
+            }
+          ],
+          "effects": [
+            {
+              "source": {
+                "localId": "0",
+                "assetPathId": 466520,
+                "pointer": 18510131,
+                "typeId": 541407,
+                "declaredTypeId": 497142,
+                "type": "ConfigTChangePropertyElementParams",
+                "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_19006502.asset"
+              },
+              "elementId": 19006502,
+              "targetType": 0,
+              "durationMs": 50,
+              "clearType": 0,
+              "stackMode": "stack",
+              "maxStacks": 1,
+              "clearOnOwnerDeath": false,
+              "modifiers": [
+                {
+                  "kind": "battle-property",
+                  "attributeId": 59,
+                  "bucket": "dynamicExtra",
+                  "valueRaw": 2400,
+                  "propertyTags": [],
+                  "scaleWithStacks": true
+                }
+              ]
+            }
+          ],
+          "cooldownMs": 0,
+          "initialLastTriggerSeconds": -1111,
+          "registrationTargetType": 0,
+          "counterLimit": -1,
+          "sourceFrequency": 999,
+          "deleteChildrenOnReset": false,
+          "clearOnExitBattle": false,
+          "triggerKind": "event"
+        }
+      ],
+      "issues": [],
+      "supported": true,
+      "nativeOwnerQuerySources": [
+        {
+          "localId": "0",
+          "assetPathId": 464669,
+          "pointer": 933859,
+          "typeId": 498542,
+          "declaredTypeId": 497142,
+          "type": "ConfigTStackElementParams",
+          "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_950.asset"
+        },
+        {
+          "localId": "0",
+          "assetPathId": 464646,
+          "pointer": 931307,
+          "typeId": 498542,
+          "declaredTypeId": 497142,
+          "type": "ConfigTStackElementParams",
+          "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_850.asset"
+        }
+      ],
+      "nativeOwnerEffectSources": [
+        {
+          "localId": "0",
+          "assetPathId": 466520,
+          "pointer": 18510131,
+          "typeId": 541407,
+          "declaredTypeId": 497142,
+          "type": "ConfigTChangePropertyElementParams",
+          "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_19006502.asset"
+        }
+      ],
+      "nativeBeforeDamageProperty": {
+        "policy": "source-before-damage-self-property-reference",
+        "elementSources": [
+          {
+            "localId": "0",
+            "assetPathId": 466520,
+            "pointer": 18510131,
+            "typeId": 541407,
+            "declaredTypeId": 497142,
+            "type": "ConfigTChangePropertyElementParams",
+            "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_19006502.asset"
+          }
+        ],
+        "skillDefinition": {
+          "id": 1900650,
+          "skillType": 1,
+          "skillDisplayType": 0,
+          "name": "8163229591143936",
+          "icon": "",
+          "battleSkillIcon": "",
+          "skillElement": "",
+          "parentSkill": 0,
+          "skillShowResponse": 0,
+          "skillModuleTag": 2
+        }
+      },
+      "skillEntryId": 1900650,
+      "entryRowId": 546,
+      "skillType": 2,
+      "level": 1,
+      "subSkillId": 1900650,
+      "overrides": [
+        {
+          "id": 200096,
+          "elementId": 19006502,
+          "skillId": 1900650,
+          "level": 1,
+          "valueParam": "1#2400|7#10000",
+          "overrideDuration": 0
+        }
+      ],
+      "initialElementSources": [
+        {
+          "localId": "0",
+          "assetPathId": 466519,
+          "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_19006501.asset",
+          "null": false
+        },
+        {
+          "localId": "0",
+          "assetPathId": 466523,
+          "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_19006505.asset",
+          "null": false
+        }
+      ],
+      "controlSource": {
+        "localId": "0",
+        "assetPathId": 490555,
+        "pointer": 54472588,
+        "typeId": 560043,
+        "declaredTypeId": 497142,
+        "type": "ConfigSkillControlConfig",
+        "assetPath": "Assets/ResourcesAssets/Config/Battle/SkillList/skill_control_1900650.asset"
+      },
+      "sourceWarnings": [],
+      "sourceBranches": [
+        {
+          "source": {
+            "localId": "0",
+            "assetPathId": 466519,
+            "pointer": 10500570,
+            "typeId": 526988,
+            "declaredTypeId": 497142,
+            "type": "ConfigTTriggerElementParams",
+            "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_19006501.asset"
+          },
+          "elementId": 19006501,
+          "injectedByControl": true,
+          "parentTriggerEdges": [],
+          "registrationTargetType": 0,
+          "triggerParam1": 1,
+          "triggerParam2": 0,
+          "combineType": 3,
+          "clearType": 0,
+          "exitBattleClear": false,
+          "deleteChildrenOnReset": false,
+          "triggerKind": "event",
+          "eventType": 1,
+          "intervalMs": 0,
+          "eventCounter": -1,
+          "timerFrequency": 999,
+          "timerIntervalMs": null,
+          "intervalTimes": 0,
+          "durationMs": -1,
+          "firstFrame": false,
+          "conditionMode": 0,
+          "conditions": [
+            {
+              "conditionParamList": [],
+              "conditionParam1": 11,
+              "conditionParam2": 2,
+              "conditionParam3": 0,
+              "conditionParam4": 0
+            },
+            {
+              "conditionParamList": [],
+              "conditionParam1": 10000,
+              "conditionParam2": 1007,
+              "conditionParam3": 0,
+              "conditionParam4": 0,
+              "nativeFormula": {
+                "id": 1007,
+                "formula": [
+                  {
+                    "elementType": 1,
+                    "targetType": 1,
+                    "typeInt": -1,
+                    "prefix": 1,
+                    "customMyFloat": {
+                      "_serializedValue": 0
+                    },
+                    "customInt": -9,
+                    "isFilter": 0
+                  },
+                  {
+                    "elementType": 3,
+                    "targetType": 1,
+                    "typeInt": 10,
+                    "prefix": 1,
+                    "customMyFloat": {
+                      "_serializedValue": 0
+                    },
+                    "customInt": 0,
+                    "isFilter": 0
+                  },
+                  {
+                    "elementType": 2,
+                    "targetType": 0,
+                    "typeInt": 0,
+                    "prefix": 0,
+                    "customMyFloat": {
+                      "_serializedValue": 0
+                    },
+                    "customInt": 0,
+                    "isFilter": 0
+                  },
+                  {
+                    "elementType": 3,
+                    "targetType": 1,
+                    "typeInt": 6,
+                    "prefix": 1,
+                    "customMyFloat": {
+                      "_serializedValue": 0
+                    },
+                    "customInt": 0,
+                    "isFilter": 0
+                  },
+                  {
+                    "elementType": 4,
+                    "targetType": 0,
+                    "typeInt": 0,
+                    "prefix": 0,
+                    "customMyFloat": {
+                      "_serializedValue": 0
+                    },
+                    "customInt": 0,
+                    "isFilter": 0
+                  },
+                  {
+                    "elementType": 0,
+                    "targetType": 0,
+                    "typeInt": 0,
+                    "prefix": 0,
+                    "customMyFloat": {
+                      "_serializedValue": 0
+                    },
+                    "customInt": 0,
+                    "isFilter": 0
+                  }
+                ],
+                "usedEntityProperty": [],
+                "build": "2160028"
+              },
+              "formulaParameters": [
+                0,
+                0,
+                0,
+                0,
+                111001,
+                0,
+                10000,
+                0,
+                0,
+                950,
+                1,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                1000
+              ],
+              "layerQueries": {},
+              "nativeOwnerQueries": {
+                "9": {
+                  "policy": "source-native-self-common-layer-reference",
+                  "elementId": 950,
+                  "source": {
+                    "localId": "0",
+                    "assetPathId": 464669,
+                    "pointer": 933859,
+                    "typeId": 498542,
+                    "declaredTypeId": 497142,
+                    "type": "ConfigTStackElementParams",
+                    "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_950.asset"
+                  }
+                }
+              },
+              "entityOperands": [
+                {
+                  "elementType": 1,
+                  "targetType": 1,
+                  "typeInt": -1,
+                  "prefix": 1,
+                  "customMyFloat": {
+                    "_serializedValue": 0
+                  },
+                  "customInt": -9,
+                  "isFilter": 0,
+                  "parameterIndex": 9,
+                  "resolvedCustomInt": 950,
+                  "localElementSources": [],
+                  "requiresExternalElementState": true
+                }
+              ]
+            }
+          ],
+          "effects": [
+            {
+              "reference": {
+                "localId": "0",
+                "assetPathId": 466520,
+                "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_19006502.asset",
+                "null": false
+              },
+              "targetType": 0,
+              "effectType": 0,
+              "source": {
+                "localId": "0",
+                "assetPathId": 466520,
+                "pointer": 18510131,
+                "typeId": 541407,
+                "declaredTypeId": 497142,
+                "type": "ConfigTChangePropertyElementParams",
+                "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_19006502.asset"
+              },
+              "elementId": 19006502,
+              "combineType": 4,
+              "durationMs": 50,
+              "formula": {
+                "formulaParamValues": [
+                  2400,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  10000,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0
+                ],
+                "function_2": 5,
+                "function_1": 1
+              }
+            }
+          ],
+          "pendingCapabilities": [
+            "native-formula-condition-entity-binding"
+          ]
+        },
+        {
+          "source": {
+            "localId": "0",
+            "assetPathId": 466523,
+            "pointer": 10501798,
+            "typeId": 526988,
+            "declaredTypeId": 497142,
+            "type": "ConfigTTriggerElementParams",
+            "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_19006505.asset"
+          },
+          "elementId": 19006505,
+          "injectedByControl": true,
+          "parentTriggerEdges": [],
+          "registrationTargetType": 0,
+          "triggerParam1": 1,
+          "triggerParam2": 0,
+          "combineType": 3,
+          "clearType": 0,
+          "exitBattleClear": false,
+          "deleteChildrenOnReset": false,
+          "triggerKind": "event",
+          "eventType": 1,
+          "intervalMs": 0,
+          "eventCounter": -1,
+          "timerFrequency": 999,
+          "timerIntervalMs": null,
+          "intervalTimes": 0,
+          "durationMs": -1,
+          "firstFrame": false,
+          "conditionMode": 0,
+          "conditions": [
+            {
+              "conditionParamList": [],
+              "conditionParam1": 11,
+              "conditionParam2": 2,
+              "conditionParam3": 0,
+              "conditionParam4": 0
+            },
+            {
+              "conditionParamList": [],
+              "conditionParam1": 10000,
+              "conditionParam2": 1007,
+              "conditionParam3": 0,
+              "conditionParam4": 0,
+              "nativeFormula": {
+                "id": 1007,
+                "formula": [
+                  {
+                    "elementType": 1,
+                    "targetType": 1,
+                    "typeInt": -1,
+                    "prefix": 1,
+                    "customMyFloat": {
+                      "_serializedValue": 0
+                    },
+                    "customInt": -9,
+                    "isFilter": 0
+                  },
+                  {
+                    "elementType": 3,
+                    "targetType": 1,
+                    "typeInt": 10,
+                    "prefix": 1,
+                    "customMyFloat": {
+                      "_serializedValue": 0
+                    },
+                    "customInt": 0,
+                    "isFilter": 0
+                  },
+                  {
+                    "elementType": 2,
+                    "targetType": 0,
+                    "typeInt": 0,
+                    "prefix": 0,
+                    "customMyFloat": {
+                      "_serializedValue": 0
+                    },
+                    "customInt": 0,
+                    "isFilter": 0
+                  },
+                  {
+                    "elementType": 3,
+                    "targetType": 1,
+                    "typeInt": 6,
+                    "prefix": 1,
+                    "customMyFloat": {
+                      "_serializedValue": 0
+                    },
+                    "customInt": 0,
+                    "isFilter": 0
+                  },
+                  {
+                    "elementType": 4,
+                    "targetType": 0,
+                    "typeInt": 0,
+                    "prefix": 0,
+                    "customMyFloat": {
+                      "_serializedValue": 0
+                    },
+                    "customInt": 0,
+                    "isFilter": 0
+                  },
+                  {
+                    "elementType": 0,
+                    "targetType": 0,
+                    "typeInt": 0,
+                    "prefix": 0,
+                    "customMyFloat": {
+                      "_serializedValue": 0
+                    },
+                    "customInt": 0,
+                    "isFilter": 0
+                  }
+                ],
+                "usedEntityProperty": [],
+                "build": "2160028"
+              },
+              "formulaParameters": [
+                0,
+                0,
+                0,
+                0,
+                111001,
+                0,
+                10000,
+                0,
+                0,
+                850,
+                1,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                1000
+              ],
+              "layerQueries": {},
+              "nativeOwnerQueries": {
+                "9": {
+                  "policy": "source-native-self-common-layer-reference",
+                  "elementId": 850,
+                  "source": {
+                    "localId": "0",
+                    "assetPathId": 464646,
+                    "pointer": 931307,
+                    "typeId": 498542,
+                    "declaredTypeId": 497142,
+                    "type": "ConfigTStackElementParams",
+                    "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_850.asset"
+                  }
+                }
+              },
+              "entityOperands": [
+                {
+                  "elementType": 1,
+                  "targetType": 1,
+                  "typeInt": -1,
+                  "prefix": 1,
+                  "customMyFloat": {
+                    "_serializedValue": 0
+                  },
+                  "customInt": -9,
+                  "isFilter": 0,
+                  "parameterIndex": 9,
+                  "resolvedCustomInt": 850,
+                  "localElementSources": [],
+                  "requiresExternalElementState": true
+                }
+              ]
+            }
+          ],
+          "effects": [
+            {
+              "reference": {
+                "localId": "0",
+                "assetPathId": 466520,
+                "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_19006502.asset",
+                "null": false
+              },
+              "targetType": 0,
+              "effectType": 0,
+              "source": {
+                "localId": "0",
+                "assetPathId": 466520,
+                "pointer": 18510131,
+                "typeId": 541407,
+                "declaredTypeId": 497142,
+                "type": "ConfigTChangePropertyElementParams",
+                "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_19006502.asset"
+              },
+              "elementId": 19006502,
+              "combineType": 4,
+              "durationMs": 50,
+              "formula": {
+                "formulaParamValues": [
+                  2400,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  10000,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0
+                ],
+                "function_2": 5,
+                "function_1": 1
+              }
+            }
+          ],
+          "pendingCapabilities": [
+            "native-formula-condition-entity-binding"
+          ]
+        }
+      ]
+    },
+    {
+      "setId": null,
+      "skillId": 1900650,
+      "rules": [
+        {
+          "source": {
+            "localId": "0",
+            "assetPathId": 466519,
+            "pointer": 10500570,
+            "typeId": 526988,
+            "declaredTypeId": 497142,
+            "type": "ConfigTTriggerElementParams",
+            "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_19006501.asset"
+          },
+          "eventType": 1,
+          "conditionMode": 0,
+          "conditions": [
+            {
+              "conditionParamList": [],
+              "conditionParam1": 11,
+              "conditionParam2": 2,
+              "conditionParam3": 0,
+              "conditionParam4": 0
+            },
+            {
+              "conditionParamList": [],
+              "conditionParam1": 10000,
+              "conditionParam2": 1007,
+              "conditionParam3": 0,
+              "conditionParam4": 0,
+              "nativeFormula": {
+                "id": 1007,
+                "formula": [
+                  {
+                    "elementType": 1,
+                    "targetType": 1,
+                    "typeInt": -1,
+                    "prefix": 1,
+                    "customMyFloat": {
+                      "_serializedValue": 0
+                    },
+                    "customInt": -9,
+                    "isFilter": 0
+                  },
+                  {
+                    "elementType": 3,
+                    "targetType": 1,
+                    "typeInt": 10,
+                    "prefix": 1,
+                    "customMyFloat": {
+                      "_serializedValue": 0
+                    },
+                    "customInt": 0,
+                    "isFilter": 0
+                  },
+                  {
+                    "elementType": 2,
+                    "targetType": 0,
+                    "typeInt": 0,
+                    "prefix": 0,
+                    "customMyFloat": {
+                      "_serializedValue": 0
+                    },
+                    "customInt": 0,
+                    "isFilter": 0
+                  },
+                  {
+                    "elementType": 3,
+                    "targetType": 1,
+                    "typeInt": 6,
+                    "prefix": 1,
+                    "customMyFloat": {
+                      "_serializedValue": 0
+                    },
+                    "customInt": 0,
+                    "isFilter": 0
+                  },
+                  {
+                    "elementType": 4,
+                    "targetType": 0,
+                    "typeInt": 0,
+                    "prefix": 0,
+                    "customMyFloat": {
+                      "_serializedValue": 0
+                    },
+                    "customInt": 0,
+                    "isFilter": 0
+                  },
+                  {
+                    "elementType": 0,
+                    "targetType": 0,
+                    "typeInt": 0,
+                    "prefix": 0,
+                    "customMyFloat": {
+                      "_serializedValue": 0
+                    },
+                    "customInt": 0,
+                    "isFilter": 0
+                  }
+                ],
+                "usedEntityProperty": [],
+                "build": "2160028"
+              },
+              "formulaParameters": [
+                0,
+                0,
+                0,
+                0,
+                111001,
+                0,
+                10000,
+                0,
+                0,
+                950,
+                1,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                1000
+              ],
+              "layerQueries": {},
+              "nativeOwnerQueries": {
+                "9": {
+                  "policy": "source-native-self-common-layer-reference",
+                  "elementId": 950,
+                  "source": {
+                    "localId": "0",
+                    "assetPathId": 464669,
+                    "pointer": 933859,
+                    "typeId": 498542,
+                    "declaredTypeId": 497142,
+                    "type": "ConfigTStackElementParams",
+                    "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_950.asset"
+                  }
+                }
+              }
+            }
+          ],
+          "effects": [
+            {
+              "source": {
+                "localId": "0",
+                "assetPathId": 466520,
+                "pointer": 18510131,
+                "typeId": 541407,
+                "declaredTypeId": 497142,
+                "type": "ConfigTChangePropertyElementParams",
+                "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_19006502.asset"
+              },
+              "elementId": 19006502,
+              "targetType": 0,
+              "durationMs": 50,
+              "clearType": 0,
+              "stackMode": "stack",
+              "maxStacks": 1,
+              "clearOnOwnerDeath": false,
+              "modifiers": [
+                {
+                  "kind": "battle-property",
+                  "attributeId": 59,
+                  "bucket": "dynamicExtra",
+                  "valueRaw": 3000,
+                  "propertyTags": [],
+                  "scaleWithStacks": true
+                }
+              ]
+            }
+          ],
+          "cooldownMs": 0,
+          "initialLastTriggerSeconds": -1111,
+          "registrationTargetType": 0,
+          "counterLimit": -1,
+          "sourceFrequency": 999,
+          "deleteChildrenOnReset": false,
+          "clearOnExitBattle": false,
+          "triggerKind": "event"
+        },
+        {
+          "source": {
+            "localId": "0",
+            "assetPathId": 466523,
+            "pointer": 10501798,
+            "typeId": 526988,
+            "declaredTypeId": 497142,
+            "type": "ConfigTTriggerElementParams",
+            "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_19006505.asset"
+          },
+          "eventType": 1,
+          "conditionMode": 0,
+          "conditions": [
+            {
+              "conditionParamList": [],
+              "conditionParam1": 11,
+              "conditionParam2": 2,
+              "conditionParam3": 0,
+              "conditionParam4": 0
+            },
+            {
+              "conditionParamList": [],
+              "conditionParam1": 10000,
+              "conditionParam2": 1007,
+              "conditionParam3": 0,
+              "conditionParam4": 0,
+              "nativeFormula": {
+                "id": 1007,
+                "formula": [
+                  {
+                    "elementType": 1,
+                    "targetType": 1,
+                    "typeInt": -1,
+                    "prefix": 1,
+                    "customMyFloat": {
+                      "_serializedValue": 0
+                    },
+                    "customInt": -9,
+                    "isFilter": 0
+                  },
+                  {
+                    "elementType": 3,
+                    "targetType": 1,
+                    "typeInt": 10,
+                    "prefix": 1,
+                    "customMyFloat": {
+                      "_serializedValue": 0
+                    },
+                    "customInt": 0,
+                    "isFilter": 0
+                  },
+                  {
+                    "elementType": 2,
+                    "targetType": 0,
+                    "typeInt": 0,
+                    "prefix": 0,
+                    "customMyFloat": {
+                      "_serializedValue": 0
+                    },
+                    "customInt": 0,
+                    "isFilter": 0
+                  },
+                  {
+                    "elementType": 3,
+                    "targetType": 1,
+                    "typeInt": 6,
+                    "prefix": 1,
+                    "customMyFloat": {
+                      "_serializedValue": 0
+                    },
+                    "customInt": 0,
+                    "isFilter": 0
+                  },
+                  {
+                    "elementType": 4,
+                    "targetType": 0,
+                    "typeInt": 0,
+                    "prefix": 0,
+                    "customMyFloat": {
+                      "_serializedValue": 0
+                    },
+                    "customInt": 0,
+                    "isFilter": 0
+                  },
+                  {
+                    "elementType": 0,
+                    "targetType": 0,
+                    "typeInt": 0,
+                    "prefix": 0,
+                    "customMyFloat": {
+                      "_serializedValue": 0
+                    },
+                    "customInt": 0,
+                    "isFilter": 0
+                  }
+                ],
+                "usedEntityProperty": [],
+                "build": "2160028"
+              },
+              "formulaParameters": [
+                0,
+                0,
+                0,
+                0,
+                111001,
+                0,
+                10000,
+                0,
+                0,
+                850,
+                1,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                1000
+              ],
+              "layerQueries": {},
+              "nativeOwnerQueries": {
+                "9": {
+                  "policy": "source-native-self-common-layer-reference",
+                  "elementId": 850,
+                  "source": {
+                    "localId": "0",
+                    "assetPathId": 464646,
+                    "pointer": 931307,
+                    "typeId": 498542,
+                    "declaredTypeId": 497142,
+                    "type": "ConfigTStackElementParams",
+                    "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_850.asset"
+                  }
+                }
+              }
+            }
+          ],
+          "effects": [
+            {
+              "source": {
+                "localId": "0",
+                "assetPathId": 466520,
+                "pointer": 18510131,
+                "typeId": 541407,
+                "declaredTypeId": 497142,
+                "type": "ConfigTChangePropertyElementParams",
+                "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_19006502.asset"
+              },
+              "elementId": 19006502,
+              "targetType": 0,
+              "durationMs": 50,
+              "clearType": 0,
+              "stackMode": "stack",
+              "maxStacks": 1,
+              "clearOnOwnerDeath": false,
+              "modifiers": [
+                {
+                  "kind": "battle-property",
+                  "attributeId": 59,
+                  "bucket": "dynamicExtra",
+                  "valueRaw": 3000,
+                  "propertyTags": [],
+                  "scaleWithStacks": true
+                }
+              ]
+            }
+          ],
+          "cooldownMs": 0,
+          "initialLastTriggerSeconds": -1111,
+          "registrationTargetType": 0,
+          "counterLimit": -1,
+          "sourceFrequency": 999,
+          "deleteChildrenOnReset": false,
+          "clearOnExitBattle": false,
+          "triggerKind": "event"
+        }
+      ],
+      "issues": [],
+      "supported": true,
+      "nativeOwnerQuerySources": [
+        {
+          "localId": "0",
+          "assetPathId": 464669,
+          "pointer": 933859,
+          "typeId": 498542,
+          "declaredTypeId": 497142,
+          "type": "ConfigTStackElementParams",
+          "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_950.asset"
+        },
+        {
+          "localId": "0",
+          "assetPathId": 464646,
+          "pointer": 931307,
+          "typeId": 498542,
+          "declaredTypeId": 497142,
+          "type": "ConfigTStackElementParams",
+          "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_850.asset"
+        }
+      ],
+      "nativeOwnerEffectSources": [
+        {
+          "localId": "0",
+          "assetPathId": 466520,
+          "pointer": 18510131,
+          "typeId": 541407,
+          "declaredTypeId": 497142,
+          "type": "ConfigTChangePropertyElementParams",
+          "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_19006502.asset"
+        }
+      ],
+      "nativeBeforeDamageProperty": {
+        "policy": "source-before-damage-self-property-reference",
+        "elementSources": [
+          {
+            "localId": "0",
+            "assetPathId": 466520,
+            "pointer": 18510131,
+            "typeId": 541407,
+            "declaredTypeId": 497142,
+            "type": "ConfigTChangePropertyElementParams",
+            "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_19006502.asset"
+          }
+        ],
+        "skillDefinition": {
+          "id": 1900650,
+          "skillType": 1,
+          "skillDisplayType": 0,
+          "name": "8163229591143936",
+          "icon": "",
+          "battleSkillIcon": "",
+          "skillElement": "",
+          "parentSkill": 0,
+          "skillShowResponse": 0,
+          "skillModuleTag": 2
+        }
+      },
+      "skillEntryId": 1900650,
+      "entryRowId": 547,
+      "skillType": 2,
+      "level": 2,
+      "subSkillId": 1900650,
+      "overrides": [
+        {
+          "id": 200097,
+          "elementId": 19006502,
+          "skillId": 1900650,
+          "level": 2,
+          "valueParam": "1#3000|7#10000",
+          "overrideDuration": 0
+        }
+      ],
+      "initialElementSources": [
+        {
+          "localId": "0",
+          "assetPathId": 466519,
+          "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_19006501.asset",
+          "null": false
+        },
+        {
+          "localId": "0",
+          "assetPathId": 466523,
+          "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_19006505.asset",
+          "null": false
+        }
+      ],
+      "controlSource": {
+        "localId": "0",
+        "assetPathId": 490555,
+        "pointer": 54472588,
+        "typeId": 560043,
+        "declaredTypeId": 497142,
+        "type": "ConfigSkillControlConfig",
+        "assetPath": "Assets/ResourcesAssets/Config/Battle/SkillList/skill_control_1900650.asset"
+      },
+      "sourceWarnings": [],
+      "sourceBranches": [
+        {
+          "source": {
+            "localId": "0",
+            "assetPathId": 466519,
+            "pointer": 10500570,
+            "typeId": 526988,
+            "declaredTypeId": 497142,
+            "type": "ConfigTTriggerElementParams",
+            "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_19006501.asset"
+          },
+          "elementId": 19006501,
+          "injectedByControl": true,
+          "parentTriggerEdges": [],
+          "registrationTargetType": 0,
+          "triggerParam1": 1,
+          "triggerParam2": 0,
+          "combineType": 3,
+          "clearType": 0,
+          "exitBattleClear": false,
+          "deleteChildrenOnReset": false,
+          "triggerKind": "event",
+          "eventType": 1,
+          "intervalMs": 0,
+          "eventCounter": -1,
+          "timerFrequency": 999,
+          "timerIntervalMs": null,
+          "intervalTimes": 0,
+          "durationMs": -1,
+          "firstFrame": false,
+          "conditionMode": 0,
+          "conditions": [
+            {
+              "conditionParamList": [],
+              "conditionParam1": 11,
+              "conditionParam2": 2,
+              "conditionParam3": 0,
+              "conditionParam4": 0
+            },
+            {
+              "conditionParamList": [],
+              "conditionParam1": 10000,
+              "conditionParam2": 1007,
+              "conditionParam3": 0,
+              "conditionParam4": 0,
+              "nativeFormula": {
+                "id": 1007,
+                "formula": [
+                  {
+                    "elementType": 1,
+                    "targetType": 1,
+                    "typeInt": -1,
+                    "prefix": 1,
+                    "customMyFloat": {
+                      "_serializedValue": 0
+                    },
+                    "customInt": -9,
+                    "isFilter": 0
+                  },
+                  {
+                    "elementType": 3,
+                    "targetType": 1,
+                    "typeInt": 10,
+                    "prefix": 1,
+                    "customMyFloat": {
+                      "_serializedValue": 0
+                    },
+                    "customInt": 0,
+                    "isFilter": 0
+                  },
+                  {
+                    "elementType": 2,
+                    "targetType": 0,
+                    "typeInt": 0,
+                    "prefix": 0,
+                    "customMyFloat": {
+                      "_serializedValue": 0
+                    },
+                    "customInt": 0,
+                    "isFilter": 0
+                  },
+                  {
+                    "elementType": 3,
+                    "targetType": 1,
+                    "typeInt": 6,
+                    "prefix": 1,
+                    "customMyFloat": {
+                      "_serializedValue": 0
+                    },
+                    "customInt": 0,
+                    "isFilter": 0
+                  },
+                  {
+                    "elementType": 4,
+                    "targetType": 0,
+                    "typeInt": 0,
+                    "prefix": 0,
+                    "customMyFloat": {
+                      "_serializedValue": 0
+                    },
+                    "customInt": 0,
+                    "isFilter": 0
+                  },
+                  {
+                    "elementType": 0,
+                    "targetType": 0,
+                    "typeInt": 0,
+                    "prefix": 0,
+                    "customMyFloat": {
+                      "_serializedValue": 0
+                    },
+                    "customInt": 0,
+                    "isFilter": 0
+                  }
+                ],
+                "usedEntityProperty": [],
+                "build": "2160028"
+              },
+              "formulaParameters": [
+                0,
+                0,
+                0,
+                0,
+                111001,
+                0,
+                10000,
+                0,
+                0,
+                950,
+                1,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                1000
+              ],
+              "layerQueries": {},
+              "nativeOwnerQueries": {
+                "9": {
+                  "policy": "source-native-self-common-layer-reference",
+                  "elementId": 950,
+                  "source": {
+                    "localId": "0",
+                    "assetPathId": 464669,
+                    "pointer": 933859,
+                    "typeId": 498542,
+                    "declaredTypeId": 497142,
+                    "type": "ConfigTStackElementParams",
+                    "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_950.asset"
+                  }
+                }
+              },
+              "entityOperands": [
+                {
+                  "elementType": 1,
+                  "targetType": 1,
+                  "typeInt": -1,
+                  "prefix": 1,
+                  "customMyFloat": {
+                    "_serializedValue": 0
+                  },
+                  "customInt": -9,
+                  "isFilter": 0,
+                  "parameterIndex": 9,
+                  "resolvedCustomInt": 950,
+                  "localElementSources": [],
+                  "requiresExternalElementState": true
+                }
+              ]
+            }
+          ],
+          "effects": [
+            {
+              "reference": {
+                "localId": "0",
+                "assetPathId": 466520,
+                "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_19006502.asset",
+                "null": false
+              },
+              "targetType": 0,
+              "effectType": 0,
+              "source": {
+                "localId": "0",
+                "assetPathId": 466520,
+                "pointer": 18510131,
+                "typeId": 541407,
+                "declaredTypeId": 497142,
+                "type": "ConfigTChangePropertyElementParams",
+                "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_19006502.asset"
+              },
+              "elementId": 19006502,
+              "combineType": 4,
+              "durationMs": 50,
+              "formula": {
+                "formulaParamValues": [
+                  3000,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  10000,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0
+                ],
+                "function_2": 5,
+                "function_1": 1
+              }
+            }
+          ],
+          "pendingCapabilities": [
+            "native-formula-condition-entity-binding"
+          ]
+        },
+        {
+          "source": {
+            "localId": "0",
+            "assetPathId": 466523,
+            "pointer": 10501798,
+            "typeId": 526988,
+            "declaredTypeId": 497142,
+            "type": "ConfigTTriggerElementParams",
+            "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_19006505.asset"
+          },
+          "elementId": 19006505,
+          "injectedByControl": true,
+          "parentTriggerEdges": [],
+          "registrationTargetType": 0,
+          "triggerParam1": 1,
+          "triggerParam2": 0,
+          "combineType": 3,
+          "clearType": 0,
+          "exitBattleClear": false,
+          "deleteChildrenOnReset": false,
+          "triggerKind": "event",
+          "eventType": 1,
+          "intervalMs": 0,
+          "eventCounter": -1,
+          "timerFrequency": 999,
+          "timerIntervalMs": null,
+          "intervalTimes": 0,
+          "durationMs": -1,
+          "firstFrame": false,
+          "conditionMode": 0,
+          "conditions": [
+            {
+              "conditionParamList": [],
+              "conditionParam1": 11,
+              "conditionParam2": 2,
+              "conditionParam3": 0,
+              "conditionParam4": 0
+            },
+            {
+              "conditionParamList": [],
+              "conditionParam1": 10000,
+              "conditionParam2": 1007,
+              "conditionParam3": 0,
+              "conditionParam4": 0,
+              "nativeFormula": {
+                "id": 1007,
+                "formula": [
+                  {
+                    "elementType": 1,
+                    "targetType": 1,
+                    "typeInt": -1,
+                    "prefix": 1,
+                    "customMyFloat": {
+                      "_serializedValue": 0
+                    },
+                    "customInt": -9,
+                    "isFilter": 0
+                  },
+                  {
+                    "elementType": 3,
+                    "targetType": 1,
+                    "typeInt": 10,
+                    "prefix": 1,
+                    "customMyFloat": {
+                      "_serializedValue": 0
+                    },
+                    "customInt": 0,
+                    "isFilter": 0
+                  },
+                  {
+                    "elementType": 2,
+                    "targetType": 0,
+                    "typeInt": 0,
+                    "prefix": 0,
+                    "customMyFloat": {
+                      "_serializedValue": 0
+                    },
+                    "customInt": 0,
+                    "isFilter": 0
+                  },
+                  {
+                    "elementType": 3,
+                    "targetType": 1,
+                    "typeInt": 6,
+                    "prefix": 1,
+                    "customMyFloat": {
+                      "_serializedValue": 0
+                    },
+                    "customInt": 0,
+                    "isFilter": 0
+                  },
+                  {
+                    "elementType": 4,
+                    "targetType": 0,
+                    "typeInt": 0,
+                    "prefix": 0,
+                    "customMyFloat": {
+                      "_serializedValue": 0
+                    },
+                    "customInt": 0,
+                    "isFilter": 0
+                  },
+                  {
+                    "elementType": 0,
+                    "targetType": 0,
+                    "typeInt": 0,
+                    "prefix": 0,
+                    "customMyFloat": {
+                      "_serializedValue": 0
+                    },
+                    "customInt": 0,
+                    "isFilter": 0
+                  }
+                ],
+                "usedEntityProperty": [],
+                "build": "2160028"
+              },
+              "formulaParameters": [
+                0,
+                0,
+                0,
+                0,
+                111001,
+                0,
+                10000,
+                0,
+                0,
+                850,
+                1,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                1000
+              ],
+              "layerQueries": {},
+              "nativeOwnerQueries": {
+                "9": {
+                  "policy": "source-native-self-common-layer-reference",
+                  "elementId": 850,
+                  "source": {
+                    "localId": "0",
+                    "assetPathId": 464646,
+                    "pointer": 931307,
+                    "typeId": 498542,
+                    "declaredTypeId": 497142,
+                    "type": "ConfigTStackElementParams",
+                    "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_850.asset"
+                  }
+                }
+              },
+              "entityOperands": [
+                {
+                  "elementType": 1,
+                  "targetType": 1,
+                  "typeInt": -1,
+                  "prefix": 1,
+                  "customMyFloat": {
+                    "_serializedValue": 0
+                  },
+                  "customInt": -9,
+                  "isFilter": 0,
+                  "parameterIndex": 9,
+                  "resolvedCustomInt": 850,
+                  "localElementSources": [],
+                  "requiresExternalElementState": true
+                }
+              ]
+            }
+          ],
+          "effects": [
+            {
+              "reference": {
+                "localId": "0",
+                "assetPathId": 466520,
+                "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_19006502.asset",
+                "null": false
+              },
+              "targetType": 0,
+              "effectType": 0,
+              "source": {
+                "localId": "0",
+                "assetPathId": 466520,
+                "pointer": 18510131,
+                "typeId": 541407,
+                "declaredTypeId": 497142,
+                "type": "ConfigTChangePropertyElementParams",
+                "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_19006502.asset"
+              },
+              "elementId": 19006502,
+              "combineType": 4,
+              "durationMs": 50,
+              "formula": {
+                "formulaParamValues": [
+                  3000,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  10000,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0
+                ],
+                "function_2": 5,
+                "function_1": 1
+              }
+            }
+          ],
+          "pendingCapabilities": [
+            "native-formula-condition-entity-binding"
+          ]
+        }
+      ]
+    },
+    {
+      "setId": null,
+      "skillId": 1900650,
+      "rules": [
+        {
+          "source": {
+            "localId": "0",
+            "assetPathId": 466519,
+            "pointer": 10500570,
+            "typeId": 526988,
+            "declaredTypeId": 497142,
+            "type": "ConfigTTriggerElementParams",
+            "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_19006501.asset"
+          },
+          "eventType": 1,
+          "conditionMode": 0,
+          "conditions": [
+            {
+              "conditionParamList": [],
+              "conditionParam1": 11,
+              "conditionParam2": 2,
+              "conditionParam3": 0,
+              "conditionParam4": 0
+            },
+            {
+              "conditionParamList": [],
+              "conditionParam1": 10000,
+              "conditionParam2": 1007,
+              "conditionParam3": 0,
+              "conditionParam4": 0,
+              "nativeFormula": {
+                "id": 1007,
+                "formula": [
+                  {
+                    "elementType": 1,
+                    "targetType": 1,
+                    "typeInt": -1,
+                    "prefix": 1,
+                    "customMyFloat": {
+                      "_serializedValue": 0
+                    },
+                    "customInt": -9,
+                    "isFilter": 0
+                  },
+                  {
+                    "elementType": 3,
+                    "targetType": 1,
+                    "typeInt": 10,
+                    "prefix": 1,
+                    "customMyFloat": {
+                      "_serializedValue": 0
+                    },
+                    "customInt": 0,
+                    "isFilter": 0
+                  },
+                  {
+                    "elementType": 2,
+                    "targetType": 0,
+                    "typeInt": 0,
+                    "prefix": 0,
+                    "customMyFloat": {
+                      "_serializedValue": 0
+                    },
+                    "customInt": 0,
+                    "isFilter": 0
+                  },
+                  {
+                    "elementType": 3,
+                    "targetType": 1,
+                    "typeInt": 6,
+                    "prefix": 1,
+                    "customMyFloat": {
+                      "_serializedValue": 0
+                    },
+                    "customInt": 0,
+                    "isFilter": 0
+                  },
+                  {
+                    "elementType": 4,
+                    "targetType": 0,
+                    "typeInt": 0,
+                    "prefix": 0,
+                    "customMyFloat": {
+                      "_serializedValue": 0
+                    },
+                    "customInt": 0,
+                    "isFilter": 0
+                  },
+                  {
+                    "elementType": 0,
+                    "targetType": 0,
+                    "typeInt": 0,
+                    "prefix": 0,
+                    "customMyFloat": {
+                      "_serializedValue": 0
+                    },
+                    "customInt": 0,
+                    "isFilter": 0
+                  }
+                ],
+                "usedEntityProperty": [],
+                "build": "2160028"
+              },
+              "formulaParameters": [
+                0,
+                0,
+                0,
+                0,
+                111001,
+                0,
+                10000,
+                0,
+                0,
+                950,
+                1,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                1000
+              ],
+              "layerQueries": {},
+              "nativeOwnerQueries": {
+                "9": {
+                  "policy": "source-native-self-common-layer-reference",
+                  "elementId": 950,
+                  "source": {
+                    "localId": "0",
+                    "assetPathId": 464669,
+                    "pointer": 933859,
+                    "typeId": 498542,
+                    "declaredTypeId": 497142,
+                    "type": "ConfigTStackElementParams",
+                    "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_950.asset"
+                  }
+                }
+              }
+            }
+          ],
+          "effects": [
+            {
+              "source": {
+                "localId": "0",
+                "assetPathId": 466520,
+                "pointer": 18510131,
+                "typeId": 541407,
+                "declaredTypeId": 497142,
+                "type": "ConfigTChangePropertyElementParams",
+                "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_19006502.asset"
+              },
+              "elementId": 19006502,
+              "targetType": 0,
+              "durationMs": 50,
+              "clearType": 0,
+              "stackMode": "stack",
+              "maxStacks": 1,
+              "clearOnOwnerDeath": false,
+              "modifiers": [
+                {
+                  "kind": "battle-property",
+                  "attributeId": 59,
+                  "bucket": "dynamicExtra",
+                  "valueRaw": 3600,
+                  "propertyTags": [],
+                  "scaleWithStacks": true
+                }
+              ]
+            }
+          ],
+          "cooldownMs": 0,
+          "initialLastTriggerSeconds": -1111,
+          "registrationTargetType": 0,
+          "counterLimit": -1,
+          "sourceFrequency": 999,
+          "deleteChildrenOnReset": false,
+          "clearOnExitBattle": false,
+          "triggerKind": "event"
+        },
+        {
+          "source": {
+            "localId": "0",
+            "assetPathId": 466523,
+            "pointer": 10501798,
+            "typeId": 526988,
+            "declaredTypeId": 497142,
+            "type": "ConfigTTriggerElementParams",
+            "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_19006505.asset"
+          },
+          "eventType": 1,
+          "conditionMode": 0,
+          "conditions": [
+            {
+              "conditionParamList": [],
+              "conditionParam1": 11,
+              "conditionParam2": 2,
+              "conditionParam3": 0,
+              "conditionParam4": 0
+            },
+            {
+              "conditionParamList": [],
+              "conditionParam1": 10000,
+              "conditionParam2": 1007,
+              "conditionParam3": 0,
+              "conditionParam4": 0,
+              "nativeFormula": {
+                "id": 1007,
+                "formula": [
+                  {
+                    "elementType": 1,
+                    "targetType": 1,
+                    "typeInt": -1,
+                    "prefix": 1,
+                    "customMyFloat": {
+                      "_serializedValue": 0
+                    },
+                    "customInt": -9,
+                    "isFilter": 0
+                  },
+                  {
+                    "elementType": 3,
+                    "targetType": 1,
+                    "typeInt": 10,
+                    "prefix": 1,
+                    "customMyFloat": {
+                      "_serializedValue": 0
+                    },
+                    "customInt": 0,
+                    "isFilter": 0
+                  },
+                  {
+                    "elementType": 2,
+                    "targetType": 0,
+                    "typeInt": 0,
+                    "prefix": 0,
+                    "customMyFloat": {
+                      "_serializedValue": 0
+                    },
+                    "customInt": 0,
+                    "isFilter": 0
+                  },
+                  {
+                    "elementType": 3,
+                    "targetType": 1,
+                    "typeInt": 6,
+                    "prefix": 1,
+                    "customMyFloat": {
+                      "_serializedValue": 0
+                    },
+                    "customInt": 0,
+                    "isFilter": 0
+                  },
+                  {
+                    "elementType": 4,
+                    "targetType": 0,
+                    "typeInt": 0,
+                    "prefix": 0,
+                    "customMyFloat": {
+                      "_serializedValue": 0
+                    },
+                    "customInt": 0,
+                    "isFilter": 0
+                  },
+                  {
+                    "elementType": 0,
+                    "targetType": 0,
+                    "typeInt": 0,
+                    "prefix": 0,
+                    "customMyFloat": {
+                      "_serializedValue": 0
+                    },
+                    "customInt": 0,
+                    "isFilter": 0
+                  }
+                ],
+                "usedEntityProperty": [],
+                "build": "2160028"
+              },
+              "formulaParameters": [
+                0,
+                0,
+                0,
+                0,
+                111001,
+                0,
+                10000,
+                0,
+                0,
+                850,
+                1,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                1000
+              ],
+              "layerQueries": {},
+              "nativeOwnerQueries": {
+                "9": {
+                  "policy": "source-native-self-common-layer-reference",
+                  "elementId": 850,
+                  "source": {
+                    "localId": "0",
+                    "assetPathId": 464646,
+                    "pointer": 931307,
+                    "typeId": 498542,
+                    "declaredTypeId": 497142,
+                    "type": "ConfigTStackElementParams",
+                    "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_850.asset"
+                  }
+                }
+              }
+            }
+          ],
+          "effects": [
+            {
+              "source": {
+                "localId": "0",
+                "assetPathId": 466520,
+                "pointer": 18510131,
+                "typeId": 541407,
+                "declaredTypeId": 497142,
+                "type": "ConfigTChangePropertyElementParams",
+                "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_19006502.asset"
+              },
+              "elementId": 19006502,
+              "targetType": 0,
+              "durationMs": 50,
+              "clearType": 0,
+              "stackMode": "stack",
+              "maxStacks": 1,
+              "clearOnOwnerDeath": false,
+              "modifiers": [
+                {
+                  "kind": "battle-property",
+                  "attributeId": 59,
+                  "bucket": "dynamicExtra",
+                  "valueRaw": 3600,
+                  "propertyTags": [],
+                  "scaleWithStacks": true
+                }
+              ]
+            }
+          ],
+          "cooldownMs": 0,
+          "initialLastTriggerSeconds": -1111,
+          "registrationTargetType": 0,
+          "counterLimit": -1,
+          "sourceFrequency": 999,
+          "deleteChildrenOnReset": false,
+          "clearOnExitBattle": false,
+          "triggerKind": "event"
+        }
+      ],
+      "issues": [],
+      "supported": true,
+      "nativeOwnerQuerySources": [
+        {
+          "localId": "0",
+          "assetPathId": 464669,
+          "pointer": 933859,
+          "typeId": 498542,
+          "declaredTypeId": 497142,
+          "type": "ConfigTStackElementParams",
+          "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_950.asset"
+        },
+        {
+          "localId": "0",
+          "assetPathId": 464646,
+          "pointer": 931307,
+          "typeId": 498542,
+          "declaredTypeId": 497142,
+          "type": "ConfigTStackElementParams",
+          "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_850.asset"
+        }
+      ],
+      "nativeOwnerEffectSources": [
+        {
+          "localId": "0",
+          "assetPathId": 466520,
+          "pointer": 18510131,
+          "typeId": 541407,
+          "declaredTypeId": 497142,
+          "type": "ConfigTChangePropertyElementParams",
+          "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_19006502.asset"
+        }
+      ],
+      "nativeBeforeDamageProperty": {
+        "policy": "source-before-damage-self-property-reference",
+        "elementSources": [
+          {
+            "localId": "0",
+            "assetPathId": 466520,
+            "pointer": 18510131,
+            "typeId": 541407,
+            "declaredTypeId": 497142,
+            "type": "ConfigTChangePropertyElementParams",
+            "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_19006502.asset"
+          }
+        ],
+        "skillDefinition": {
+          "id": 1900650,
+          "skillType": 1,
+          "skillDisplayType": 0,
+          "name": "8163229591143936",
+          "icon": "",
+          "battleSkillIcon": "",
+          "skillElement": "",
+          "parentSkill": 0,
+          "skillShowResponse": 0,
+          "skillModuleTag": 2
+        }
+      },
+      "skillEntryId": 1900650,
+      "entryRowId": 548,
+      "skillType": 2,
+      "level": 3,
+      "subSkillId": 1900650,
+      "overrides": [
+        {
+          "id": 200098,
+          "elementId": 19006502,
+          "skillId": 1900650,
+          "level": 3,
+          "valueParam": "1#3600|7#10000",
+          "overrideDuration": 0
+        }
+      ],
+      "initialElementSources": [
+        {
+          "localId": "0",
+          "assetPathId": 466519,
+          "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_19006501.asset",
+          "null": false
+        },
+        {
+          "localId": "0",
+          "assetPathId": 466523,
+          "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_19006505.asset",
+          "null": false
+        }
+      ],
+      "controlSource": {
+        "localId": "0",
+        "assetPathId": 490555,
+        "pointer": 54472588,
+        "typeId": 560043,
+        "declaredTypeId": 497142,
+        "type": "ConfigSkillControlConfig",
+        "assetPath": "Assets/ResourcesAssets/Config/Battle/SkillList/skill_control_1900650.asset"
+      },
+      "sourceWarnings": [],
+      "sourceBranches": [
+        {
+          "source": {
+            "localId": "0",
+            "assetPathId": 466519,
+            "pointer": 10500570,
+            "typeId": 526988,
+            "declaredTypeId": 497142,
+            "type": "ConfigTTriggerElementParams",
+            "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_19006501.asset"
+          },
+          "elementId": 19006501,
+          "injectedByControl": true,
+          "parentTriggerEdges": [],
+          "registrationTargetType": 0,
+          "triggerParam1": 1,
+          "triggerParam2": 0,
+          "combineType": 3,
+          "clearType": 0,
+          "exitBattleClear": false,
+          "deleteChildrenOnReset": false,
+          "triggerKind": "event",
+          "eventType": 1,
+          "intervalMs": 0,
+          "eventCounter": -1,
+          "timerFrequency": 999,
+          "timerIntervalMs": null,
+          "intervalTimes": 0,
+          "durationMs": -1,
+          "firstFrame": false,
+          "conditionMode": 0,
+          "conditions": [
+            {
+              "conditionParamList": [],
+              "conditionParam1": 11,
+              "conditionParam2": 2,
+              "conditionParam3": 0,
+              "conditionParam4": 0
+            },
+            {
+              "conditionParamList": [],
+              "conditionParam1": 10000,
+              "conditionParam2": 1007,
+              "conditionParam3": 0,
+              "conditionParam4": 0,
+              "nativeFormula": {
+                "id": 1007,
+                "formula": [
+                  {
+                    "elementType": 1,
+                    "targetType": 1,
+                    "typeInt": -1,
+                    "prefix": 1,
+                    "customMyFloat": {
+                      "_serializedValue": 0
+                    },
+                    "customInt": -9,
+                    "isFilter": 0
+                  },
+                  {
+                    "elementType": 3,
+                    "targetType": 1,
+                    "typeInt": 10,
+                    "prefix": 1,
+                    "customMyFloat": {
+                      "_serializedValue": 0
+                    },
+                    "customInt": 0,
+                    "isFilter": 0
+                  },
+                  {
+                    "elementType": 2,
+                    "targetType": 0,
+                    "typeInt": 0,
+                    "prefix": 0,
+                    "customMyFloat": {
+                      "_serializedValue": 0
+                    },
+                    "customInt": 0,
+                    "isFilter": 0
+                  },
+                  {
+                    "elementType": 3,
+                    "targetType": 1,
+                    "typeInt": 6,
+                    "prefix": 1,
+                    "customMyFloat": {
+                      "_serializedValue": 0
+                    },
+                    "customInt": 0,
+                    "isFilter": 0
+                  },
+                  {
+                    "elementType": 4,
+                    "targetType": 0,
+                    "typeInt": 0,
+                    "prefix": 0,
+                    "customMyFloat": {
+                      "_serializedValue": 0
+                    },
+                    "customInt": 0,
+                    "isFilter": 0
+                  },
+                  {
+                    "elementType": 0,
+                    "targetType": 0,
+                    "typeInt": 0,
+                    "prefix": 0,
+                    "customMyFloat": {
+                      "_serializedValue": 0
+                    },
+                    "customInt": 0,
+                    "isFilter": 0
+                  }
+                ],
+                "usedEntityProperty": [],
+                "build": "2160028"
+              },
+              "formulaParameters": [
+                0,
+                0,
+                0,
+                0,
+                111001,
+                0,
+                10000,
+                0,
+                0,
+                950,
+                1,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                1000
+              ],
+              "layerQueries": {},
+              "nativeOwnerQueries": {
+                "9": {
+                  "policy": "source-native-self-common-layer-reference",
+                  "elementId": 950,
+                  "source": {
+                    "localId": "0",
+                    "assetPathId": 464669,
+                    "pointer": 933859,
+                    "typeId": 498542,
+                    "declaredTypeId": 497142,
+                    "type": "ConfigTStackElementParams",
+                    "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_950.asset"
+                  }
+                }
+              },
+              "entityOperands": [
+                {
+                  "elementType": 1,
+                  "targetType": 1,
+                  "typeInt": -1,
+                  "prefix": 1,
+                  "customMyFloat": {
+                    "_serializedValue": 0
+                  },
+                  "customInt": -9,
+                  "isFilter": 0,
+                  "parameterIndex": 9,
+                  "resolvedCustomInt": 950,
+                  "localElementSources": [],
+                  "requiresExternalElementState": true
+                }
+              ]
+            }
+          ],
+          "effects": [
+            {
+              "reference": {
+                "localId": "0",
+                "assetPathId": 466520,
+                "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_19006502.asset",
+                "null": false
+              },
+              "targetType": 0,
+              "effectType": 0,
+              "source": {
+                "localId": "0",
+                "assetPathId": 466520,
+                "pointer": 18510131,
+                "typeId": 541407,
+                "declaredTypeId": 497142,
+                "type": "ConfigTChangePropertyElementParams",
+                "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_19006502.asset"
+              },
+              "elementId": 19006502,
+              "combineType": 4,
+              "durationMs": 50,
+              "formula": {
+                "formulaParamValues": [
+                  3600,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  10000,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0
+                ],
+                "function_2": 5,
+                "function_1": 1
+              }
+            }
+          ],
+          "pendingCapabilities": [
+            "native-formula-condition-entity-binding"
+          ]
+        },
+        {
+          "source": {
+            "localId": "0",
+            "assetPathId": 466523,
+            "pointer": 10501798,
+            "typeId": 526988,
+            "declaredTypeId": 497142,
+            "type": "ConfigTTriggerElementParams",
+            "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_19006505.asset"
+          },
+          "elementId": 19006505,
+          "injectedByControl": true,
+          "parentTriggerEdges": [],
+          "registrationTargetType": 0,
+          "triggerParam1": 1,
+          "triggerParam2": 0,
+          "combineType": 3,
+          "clearType": 0,
+          "exitBattleClear": false,
+          "deleteChildrenOnReset": false,
+          "triggerKind": "event",
+          "eventType": 1,
+          "intervalMs": 0,
+          "eventCounter": -1,
+          "timerFrequency": 999,
+          "timerIntervalMs": null,
+          "intervalTimes": 0,
+          "durationMs": -1,
+          "firstFrame": false,
+          "conditionMode": 0,
+          "conditions": [
+            {
+              "conditionParamList": [],
+              "conditionParam1": 11,
+              "conditionParam2": 2,
+              "conditionParam3": 0,
+              "conditionParam4": 0
+            },
+            {
+              "conditionParamList": [],
+              "conditionParam1": 10000,
+              "conditionParam2": 1007,
+              "conditionParam3": 0,
+              "conditionParam4": 0,
+              "nativeFormula": {
+                "id": 1007,
+                "formula": [
+                  {
+                    "elementType": 1,
+                    "targetType": 1,
+                    "typeInt": -1,
+                    "prefix": 1,
+                    "customMyFloat": {
+                      "_serializedValue": 0
+                    },
+                    "customInt": -9,
+                    "isFilter": 0
+                  },
+                  {
+                    "elementType": 3,
+                    "targetType": 1,
+                    "typeInt": 10,
+                    "prefix": 1,
+                    "customMyFloat": {
+                      "_serializedValue": 0
+                    },
+                    "customInt": 0,
+                    "isFilter": 0
+                  },
+                  {
+                    "elementType": 2,
+                    "targetType": 0,
+                    "typeInt": 0,
+                    "prefix": 0,
+                    "customMyFloat": {
+                      "_serializedValue": 0
+                    },
+                    "customInt": 0,
+                    "isFilter": 0
+                  },
+                  {
+                    "elementType": 3,
+                    "targetType": 1,
+                    "typeInt": 6,
+                    "prefix": 1,
+                    "customMyFloat": {
+                      "_serializedValue": 0
+                    },
+                    "customInt": 0,
+                    "isFilter": 0
+                  },
+                  {
+                    "elementType": 4,
+                    "targetType": 0,
+                    "typeInt": 0,
+                    "prefix": 0,
+                    "customMyFloat": {
+                      "_serializedValue": 0
+                    },
+                    "customInt": 0,
+                    "isFilter": 0
+                  },
+                  {
+                    "elementType": 0,
+                    "targetType": 0,
+                    "typeInt": 0,
+                    "prefix": 0,
+                    "customMyFloat": {
+                      "_serializedValue": 0
+                    },
+                    "customInt": 0,
+                    "isFilter": 0
+                  }
+                ],
+                "usedEntityProperty": [],
+                "build": "2160028"
+              },
+              "formulaParameters": [
+                0,
+                0,
+                0,
+                0,
+                111001,
+                0,
+                10000,
+                0,
+                0,
+                850,
+                1,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                1000
+              ],
+              "layerQueries": {},
+              "nativeOwnerQueries": {
+                "9": {
+                  "policy": "source-native-self-common-layer-reference",
+                  "elementId": 850,
+                  "source": {
+                    "localId": "0",
+                    "assetPathId": 464646,
+                    "pointer": 931307,
+                    "typeId": 498542,
+                    "declaredTypeId": 497142,
+                    "type": "ConfigTStackElementParams",
+                    "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_850.asset"
+                  }
+                }
+              },
+              "entityOperands": [
+                {
+                  "elementType": 1,
+                  "targetType": 1,
+                  "typeInt": -1,
+                  "prefix": 1,
+                  "customMyFloat": {
+                    "_serializedValue": 0
+                  },
+                  "customInt": -9,
+                  "isFilter": 0,
+                  "parameterIndex": 9,
+                  "resolvedCustomInt": 850,
+                  "localElementSources": [],
+                  "requiresExternalElementState": true
+                }
+              ]
+            }
+          ],
+          "effects": [
+            {
+              "reference": {
+                "localId": "0",
+                "assetPathId": 466520,
+                "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_19006502.asset",
+                "null": false
+              },
+              "targetType": 0,
+              "effectType": 0,
+              "source": {
+                "localId": "0",
+                "assetPathId": 466520,
+                "pointer": 18510131,
+                "typeId": 541407,
+                "declaredTypeId": 497142,
+                "type": "ConfigTChangePropertyElementParams",
+                "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_19006502.asset"
+              },
+              "elementId": 19006502,
+              "combineType": 4,
+              "durationMs": 50,
+              "formula": {
+                "formulaParamValues": [
+                  3600,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  10000,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0
+                ],
+                "function_2": 5,
+                "function_1": 1
+              }
+            }
+          ],
+          "pendingCapabilities": [
+            "native-formula-condition-entity-binding"
+          ]
+        }
+      ]
+    },
+    {
+      "setId": null,
+      "skillId": 1900650,
+      "rules": [
+        {
+          "source": {
+            "localId": "0",
+            "assetPathId": 466519,
+            "pointer": 10500570,
+            "typeId": 526988,
+            "declaredTypeId": 497142,
+            "type": "ConfigTTriggerElementParams",
+            "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_19006501.asset"
+          },
+          "eventType": 1,
+          "conditionMode": 0,
+          "conditions": [
+            {
+              "conditionParamList": [],
+              "conditionParam1": 11,
+              "conditionParam2": 2,
+              "conditionParam3": 0,
+              "conditionParam4": 0
+            },
+            {
+              "conditionParamList": [],
+              "conditionParam1": 10000,
+              "conditionParam2": 1007,
+              "conditionParam3": 0,
+              "conditionParam4": 0,
+              "nativeFormula": {
+                "id": 1007,
+                "formula": [
+                  {
+                    "elementType": 1,
+                    "targetType": 1,
+                    "typeInt": -1,
+                    "prefix": 1,
+                    "customMyFloat": {
+                      "_serializedValue": 0
+                    },
+                    "customInt": -9,
+                    "isFilter": 0
+                  },
+                  {
+                    "elementType": 3,
+                    "targetType": 1,
+                    "typeInt": 10,
+                    "prefix": 1,
+                    "customMyFloat": {
+                      "_serializedValue": 0
+                    },
+                    "customInt": 0,
+                    "isFilter": 0
+                  },
+                  {
+                    "elementType": 2,
+                    "targetType": 0,
+                    "typeInt": 0,
+                    "prefix": 0,
+                    "customMyFloat": {
+                      "_serializedValue": 0
+                    },
+                    "customInt": 0,
+                    "isFilter": 0
+                  },
+                  {
+                    "elementType": 3,
+                    "targetType": 1,
+                    "typeInt": 6,
+                    "prefix": 1,
+                    "customMyFloat": {
+                      "_serializedValue": 0
+                    },
+                    "customInt": 0,
+                    "isFilter": 0
+                  },
+                  {
+                    "elementType": 4,
+                    "targetType": 0,
+                    "typeInt": 0,
+                    "prefix": 0,
+                    "customMyFloat": {
+                      "_serializedValue": 0
+                    },
+                    "customInt": 0,
+                    "isFilter": 0
+                  },
+                  {
+                    "elementType": 0,
+                    "targetType": 0,
+                    "typeInt": 0,
+                    "prefix": 0,
+                    "customMyFloat": {
+                      "_serializedValue": 0
+                    },
+                    "customInt": 0,
+                    "isFilter": 0
+                  }
+                ],
+                "usedEntityProperty": [],
+                "build": "2160028"
+              },
+              "formulaParameters": [
+                0,
+                0,
+                0,
+                0,
+                111001,
+                0,
+                10000,
+                0,
+                0,
+                950,
+                1,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                1000
+              ],
+              "layerQueries": {},
+              "nativeOwnerQueries": {
+                "9": {
+                  "policy": "source-native-self-common-layer-reference",
+                  "elementId": 950,
+                  "source": {
+                    "localId": "0",
+                    "assetPathId": 464669,
+                    "pointer": 933859,
+                    "typeId": 498542,
+                    "declaredTypeId": 497142,
+                    "type": "ConfigTStackElementParams",
+                    "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_950.asset"
+                  }
+                }
+              }
+            }
+          ],
+          "effects": [
+            {
+              "source": {
+                "localId": "0",
+                "assetPathId": 466520,
+                "pointer": 18510131,
+                "typeId": 541407,
+                "declaredTypeId": 497142,
+                "type": "ConfigTChangePropertyElementParams",
+                "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_19006502.asset"
+              },
+              "elementId": 19006502,
+              "targetType": 0,
+              "durationMs": 50,
+              "clearType": 0,
+              "stackMode": "stack",
+              "maxStacks": 1,
+              "clearOnOwnerDeath": false,
+              "modifiers": [
+                {
+                  "kind": "battle-property",
+                  "attributeId": 59,
+                  "bucket": "dynamicExtra",
+                  "valueRaw": 4200,
+                  "propertyTags": [],
+                  "scaleWithStacks": true
+                }
+              ]
+            }
+          ],
+          "cooldownMs": 0,
+          "initialLastTriggerSeconds": -1111,
+          "registrationTargetType": 0,
+          "counterLimit": -1,
+          "sourceFrequency": 999,
+          "deleteChildrenOnReset": false,
+          "clearOnExitBattle": false,
+          "triggerKind": "event"
+        },
+        {
+          "source": {
+            "localId": "0",
+            "assetPathId": 466523,
+            "pointer": 10501798,
+            "typeId": 526988,
+            "declaredTypeId": 497142,
+            "type": "ConfigTTriggerElementParams",
+            "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_19006505.asset"
+          },
+          "eventType": 1,
+          "conditionMode": 0,
+          "conditions": [
+            {
+              "conditionParamList": [],
+              "conditionParam1": 11,
+              "conditionParam2": 2,
+              "conditionParam3": 0,
+              "conditionParam4": 0
+            },
+            {
+              "conditionParamList": [],
+              "conditionParam1": 10000,
+              "conditionParam2": 1007,
+              "conditionParam3": 0,
+              "conditionParam4": 0,
+              "nativeFormula": {
+                "id": 1007,
+                "formula": [
+                  {
+                    "elementType": 1,
+                    "targetType": 1,
+                    "typeInt": -1,
+                    "prefix": 1,
+                    "customMyFloat": {
+                      "_serializedValue": 0
+                    },
+                    "customInt": -9,
+                    "isFilter": 0
+                  },
+                  {
+                    "elementType": 3,
+                    "targetType": 1,
+                    "typeInt": 10,
+                    "prefix": 1,
+                    "customMyFloat": {
+                      "_serializedValue": 0
+                    },
+                    "customInt": 0,
+                    "isFilter": 0
+                  },
+                  {
+                    "elementType": 2,
+                    "targetType": 0,
+                    "typeInt": 0,
+                    "prefix": 0,
+                    "customMyFloat": {
+                      "_serializedValue": 0
+                    },
+                    "customInt": 0,
+                    "isFilter": 0
+                  },
+                  {
+                    "elementType": 3,
+                    "targetType": 1,
+                    "typeInt": 6,
+                    "prefix": 1,
+                    "customMyFloat": {
+                      "_serializedValue": 0
+                    },
+                    "customInt": 0,
+                    "isFilter": 0
+                  },
+                  {
+                    "elementType": 4,
+                    "targetType": 0,
+                    "typeInt": 0,
+                    "prefix": 0,
+                    "customMyFloat": {
+                      "_serializedValue": 0
+                    },
+                    "customInt": 0,
+                    "isFilter": 0
+                  },
+                  {
+                    "elementType": 0,
+                    "targetType": 0,
+                    "typeInt": 0,
+                    "prefix": 0,
+                    "customMyFloat": {
+                      "_serializedValue": 0
+                    },
+                    "customInt": 0,
+                    "isFilter": 0
+                  }
+                ],
+                "usedEntityProperty": [],
+                "build": "2160028"
+              },
+              "formulaParameters": [
+                0,
+                0,
+                0,
+                0,
+                111001,
+                0,
+                10000,
+                0,
+                0,
+                850,
+                1,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                1000
+              ],
+              "layerQueries": {},
+              "nativeOwnerQueries": {
+                "9": {
+                  "policy": "source-native-self-common-layer-reference",
+                  "elementId": 850,
+                  "source": {
+                    "localId": "0",
+                    "assetPathId": 464646,
+                    "pointer": 931307,
+                    "typeId": 498542,
+                    "declaredTypeId": 497142,
+                    "type": "ConfigTStackElementParams",
+                    "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_850.asset"
+                  }
+                }
+              }
+            }
+          ],
+          "effects": [
+            {
+              "source": {
+                "localId": "0",
+                "assetPathId": 466520,
+                "pointer": 18510131,
+                "typeId": 541407,
+                "declaredTypeId": 497142,
+                "type": "ConfigTChangePropertyElementParams",
+                "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_19006502.asset"
+              },
+              "elementId": 19006502,
+              "targetType": 0,
+              "durationMs": 50,
+              "clearType": 0,
+              "stackMode": "stack",
+              "maxStacks": 1,
+              "clearOnOwnerDeath": false,
+              "modifiers": [
+                {
+                  "kind": "battle-property",
+                  "attributeId": 59,
+                  "bucket": "dynamicExtra",
+                  "valueRaw": 4200,
+                  "propertyTags": [],
+                  "scaleWithStacks": true
+                }
+              ]
+            }
+          ],
+          "cooldownMs": 0,
+          "initialLastTriggerSeconds": -1111,
+          "registrationTargetType": 0,
+          "counterLimit": -1,
+          "sourceFrequency": 999,
+          "deleteChildrenOnReset": false,
+          "clearOnExitBattle": false,
+          "triggerKind": "event"
+        }
+      ],
+      "issues": [],
+      "supported": true,
+      "nativeOwnerQuerySources": [
+        {
+          "localId": "0",
+          "assetPathId": 464669,
+          "pointer": 933859,
+          "typeId": 498542,
+          "declaredTypeId": 497142,
+          "type": "ConfigTStackElementParams",
+          "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_950.asset"
+        },
+        {
+          "localId": "0",
+          "assetPathId": 464646,
+          "pointer": 931307,
+          "typeId": 498542,
+          "declaredTypeId": 497142,
+          "type": "ConfigTStackElementParams",
+          "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_850.asset"
+        }
+      ],
+      "nativeOwnerEffectSources": [
+        {
+          "localId": "0",
+          "assetPathId": 466520,
+          "pointer": 18510131,
+          "typeId": 541407,
+          "declaredTypeId": 497142,
+          "type": "ConfigTChangePropertyElementParams",
+          "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_19006502.asset"
+        }
+      ],
+      "nativeBeforeDamageProperty": {
+        "policy": "source-before-damage-self-property-reference",
+        "elementSources": [
+          {
+            "localId": "0",
+            "assetPathId": 466520,
+            "pointer": 18510131,
+            "typeId": 541407,
+            "declaredTypeId": 497142,
+            "type": "ConfigTChangePropertyElementParams",
+            "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_19006502.asset"
+          }
+        ],
+        "skillDefinition": {
+          "id": 1900650,
+          "skillType": 1,
+          "skillDisplayType": 0,
+          "name": "8163229591143936",
+          "icon": "",
+          "battleSkillIcon": "",
+          "skillElement": "",
+          "parentSkill": 0,
+          "skillShowResponse": 0,
+          "skillModuleTag": 2
+        }
+      },
+      "skillEntryId": 1900650,
+      "entryRowId": 549,
+      "skillType": 2,
+      "level": 4,
+      "subSkillId": 1900650,
+      "overrides": [
+        {
+          "id": 200099,
+          "elementId": 19006502,
+          "skillId": 1900650,
+          "level": 4,
+          "valueParam": "1#4200|7#10000",
+          "overrideDuration": 0
+        }
+      ],
+      "initialElementSources": [
+        {
+          "localId": "0",
+          "assetPathId": 466519,
+          "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_19006501.asset",
+          "null": false
+        },
+        {
+          "localId": "0",
+          "assetPathId": 466523,
+          "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_19006505.asset",
+          "null": false
+        }
+      ],
+      "controlSource": {
+        "localId": "0",
+        "assetPathId": 490555,
+        "pointer": 54472588,
+        "typeId": 560043,
+        "declaredTypeId": 497142,
+        "type": "ConfigSkillControlConfig",
+        "assetPath": "Assets/ResourcesAssets/Config/Battle/SkillList/skill_control_1900650.asset"
+      },
+      "sourceWarnings": [],
+      "sourceBranches": [
+        {
+          "source": {
+            "localId": "0",
+            "assetPathId": 466519,
+            "pointer": 10500570,
+            "typeId": 526988,
+            "declaredTypeId": 497142,
+            "type": "ConfigTTriggerElementParams",
+            "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_19006501.asset"
+          },
+          "elementId": 19006501,
+          "injectedByControl": true,
+          "parentTriggerEdges": [],
+          "registrationTargetType": 0,
+          "triggerParam1": 1,
+          "triggerParam2": 0,
+          "combineType": 3,
+          "clearType": 0,
+          "exitBattleClear": false,
+          "deleteChildrenOnReset": false,
+          "triggerKind": "event",
+          "eventType": 1,
+          "intervalMs": 0,
+          "eventCounter": -1,
+          "timerFrequency": 999,
+          "timerIntervalMs": null,
+          "intervalTimes": 0,
+          "durationMs": -1,
+          "firstFrame": false,
+          "conditionMode": 0,
+          "conditions": [
+            {
+              "conditionParamList": [],
+              "conditionParam1": 11,
+              "conditionParam2": 2,
+              "conditionParam3": 0,
+              "conditionParam4": 0
+            },
+            {
+              "conditionParamList": [],
+              "conditionParam1": 10000,
+              "conditionParam2": 1007,
+              "conditionParam3": 0,
+              "conditionParam4": 0,
+              "nativeFormula": {
+                "id": 1007,
+                "formula": [
+                  {
+                    "elementType": 1,
+                    "targetType": 1,
+                    "typeInt": -1,
+                    "prefix": 1,
+                    "customMyFloat": {
+                      "_serializedValue": 0
+                    },
+                    "customInt": -9,
+                    "isFilter": 0
+                  },
+                  {
+                    "elementType": 3,
+                    "targetType": 1,
+                    "typeInt": 10,
+                    "prefix": 1,
+                    "customMyFloat": {
+                      "_serializedValue": 0
+                    },
+                    "customInt": 0,
+                    "isFilter": 0
+                  },
+                  {
+                    "elementType": 2,
+                    "targetType": 0,
+                    "typeInt": 0,
+                    "prefix": 0,
+                    "customMyFloat": {
+                      "_serializedValue": 0
+                    },
+                    "customInt": 0,
+                    "isFilter": 0
+                  },
+                  {
+                    "elementType": 3,
+                    "targetType": 1,
+                    "typeInt": 6,
+                    "prefix": 1,
+                    "customMyFloat": {
+                      "_serializedValue": 0
+                    },
+                    "customInt": 0,
+                    "isFilter": 0
+                  },
+                  {
+                    "elementType": 4,
+                    "targetType": 0,
+                    "typeInt": 0,
+                    "prefix": 0,
+                    "customMyFloat": {
+                      "_serializedValue": 0
+                    },
+                    "customInt": 0,
+                    "isFilter": 0
+                  },
+                  {
+                    "elementType": 0,
+                    "targetType": 0,
+                    "typeInt": 0,
+                    "prefix": 0,
+                    "customMyFloat": {
+                      "_serializedValue": 0
+                    },
+                    "customInt": 0,
+                    "isFilter": 0
+                  }
+                ],
+                "usedEntityProperty": [],
+                "build": "2160028"
+              },
+              "formulaParameters": [
+                0,
+                0,
+                0,
+                0,
+                111001,
+                0,
+                10000,
+                0,
+                0,
+                950,
+                1,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                1000
+              ],
+              "layerQueries": {},
+              "nativeOwnerQueries": {
+                "9": {
+                  "policy": "source-native-self-common-layer-reference",
+                  "elementId": 950,
+                  "source": {
+                    "localId": "0",
+                    "assetPathId": 464669,
+                    "pointer": 933859,
+                    "typeId": 498542,
+                    "declaredTypeId": 497142,
+                    "type": "ConfigTStackElementParams",
+                    "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_950.asset"
+                  }
+                }
+              },
+              "entityOperands": [
+                {
+                  "elementType": 1,
+                  "targetType": 1,
+                  "typeInt": -1,
+                  "prefix": 1,
+                  "customMyFloat": {
+                    "_serializedValue": 0
+                  },
+                  "customInt": -9,
+                  "isFilter": 0,
+                  "parameterIndex": 9,
+                  "resolvedCustomInt": 950,
+                  "localElementSources": [],
+                  "requiresExternalElementState": true
+                }
+              ]
+            }
+          ],
+          "effects": [
+            {
+              "reference": {
+                "localId": "0",
+                "assetPathId": 466520,
+                "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_19006502.asset",
+                "null": false
+              },
+              "targetType": 0,
+              "effectType": 0,
+              "source": {
+                "localId": "0",
+                "assetPathId": 466520,
+                "pointer": 18510131,
+                "typeId": 541407,
+                "declaredTypeId": 497142,
+                "type": "ConfigTChangePropertyElementParams",
+                "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_19006502.asset"
+              },
+              "elementId": 19006502,
+              "combineType": 4,
+              "durationMs": 50,
+              "formula": {
+                "formulaParamValues": [
+                  4200,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  10000,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0
+                ],
+                "function_2": 5,
+                "function_1": 1
+              }
+            }
+          ],
+          "pendingCapabilities": [
+            "native-formula-condition-entity-binding"
+          ]
+        },
+        {
+          "source": {
+            "localId": "0",
+            "assetPathId": 466523,
+            "pointer": 10501798,
+            "typeId": 526988,
+            "declaredTypeId": 497142,
+            "type": "ConfigTTriggerElementParams",
+            "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_19006505.asset"
+          },
+          "elementId": 19006505,
+          "injectedByControl": true,
+          "parentTriggerEdges": [],
+          "registrationTargetType": 0,
+          "triggerParam1": 1,
+          "triggerParam2": 0,
+          "combineType": 3,
+          "clearType": 0,
+          "exitBattleClear": false,
+          "deleteChildrenOnReset": false,
+          "triggerKind": "event",
+          "eventType": 1,
+          "intervalMs": 0,
+          "eventCounter": -1,
+          "timerFrequency": 999,
+          "timerIntervalMs": null,
+          "intervalTimes": 0,
+          "durationMs": -1,
+          "firstFrame": false,
+          "conditionMode": 0,
+          "conditions": [
+            {
+              "conditionParamList": [],
+              "conditionParam1": 11,
+              "conditionParam2": 2,
+              "conditionParam3": 0,
+              "conditionParam4": 0
+            },
+            {
+              "conditionParamList": [],
+              "conditionParam1": 10000,
+              "conditionParam2": 1007,
+              "conditionParam3": 0,
+              "conditionParam4": 0,
+              "nativeFormula": {
+                "id": 1007,
+                "formula": [
+                  {
+                    "elementType": 1,
+                    "targetType": 1,
+                    "typeInt": -1,
+                    "prefix": 1,
+                    "customMyFloat": {
+                      "_serializedValue": 0
+                    },
+                    "customInt": -9,
+                    "isFilter": 0
+                  },
+                  {
+                    "elementType": 3,
+                    "targetType": 1,
+                    "typeInt": 10,
+                    "prefix": 1,
+                    "customMyFloat": {
+                      "_serializedValue": 0
+                    },
+                    "customInt": 0,
+                    "isFilter": 0
+                  },
+                  {
+                    "elementType": 2,
+                    "targetType": 0,
+                    "typeInt": 0,
+                    "prefix": 0,
+                    "customMyFloat": {
+                      "_serializedValue": 0
+                    },
+                    "customInt": 0,
+                    "isFilter": 0
+                  },
+                  {
+                    "elementType": 3,
+                    "targetType": 1,
+                    "typeInt": 6,
+                    "prefix": 1,
+                    "customMyFloat": {
+                      "_serializedValue": 0
+                    },
+                    "customInt": 0,
+                    "isFilter": 0
+                  },
+                  {
+                    "elementType": 4,
+                    "targetType": 0,
+                    "typeInt": 0,
+                    "prefix": 0,
+                    "customMyFloat": {
+                      "_serializedValue": 0
+                    },
+                    "customInt": 0,
+                    "isFilter": 0
+                  },
+                  {
+                    "elementType": 0,
+                    "targetType": 0,
+                    "typeInt": 0,
+                    "prefix": 0,
+                    "customMyFloat": {
+                      "_serializedValue": 0
+                    },
+                    "customInt": 0,
+                    "isFilter": 0
+                  }
+                ],
+                "usedEntityProperty": [],
+                "build": "2160028"
+              },
+              "formulaParameters": [
+                0,
+                0,
+                0,
+                0,
+                111001,
+                0,
+                10000,
+                0,
+                0,
+                850,
+                1,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                1000
+              ],
+              "layerQueries": {},
+              "nativeOwnerQueries": {
+                "9": {
+                  "policy": "source-native-self-common-layer-reference",
+                  "elementId": 850,
+                  "source": {
+                    "localId": "0",
+                    "assetPathId": 464646,
+                    "pointer": 931307,
+                    "typeId": 498542,
+                    "declaredTypeId": 497142,
+                    "type": "ConfigTStackElementParams",
+                    "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_850.asset"
+                  }
+                }
+              },
+              "entityOperands": [
+                {
+                  "elementType": 1,
+                  "targetType": 1,
+                  "typeInt": -1,
+                  "prefix": 1,
+                  "customMyFloat": {
+                    "_serializedValue": 0
+                  },
+                  "customInt": -9,
+                  "isFilter": 0,
+                  "parameterIndex": 9,
+                  "resolvedCustomInt": 850,
+                  "localElementSources": [],
+                  "requiresExternalElementState": true
+                }
+              ]
+            }
+          ],
+          "effects": [
+            {
+              "reference": {
+                "localId": "0",
+                "assetPathId": 466520,
+                "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_19006502.asset",
+                "null": false
+              },
+              "targetType": 0,
+              "effectType": 0,
+              "source": {
+                "localId": "0",
+                "assetPathId": 466520,
+                "pointer": 18510131,
+                "typeId": 541407,
+                "declaredTypeId": 497142,
+                "type": "ConfigTChangePropertyElementParams",
+                "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_19006502.asset"
+              },
+              "elementId": 19006502,
+              "combineType": 4,
+              "durationMs": 50,
+              "formula": {
+                "formulaParamValues": [
+                  4200,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  10000,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0
+                ],
+                "function_2": 5,
+                "function_1": 1
+              }
+            }
+          ],
+          "pendingCapabilities": [
+            "native-formula-condition-entity-binding"
+          ]
+        }
+      ]
+    },
+    {
+      "setId": null,
+      "skillId": 1900650,
+      "rules": [
+        {
+          "source": {
+            "localId": "0",
+            "assetPathId": 466519,
+            "pointer": 10500570,
+            "typeId": 526988,
+            "declaredTypeId": 497142,
+            "type": "ConfigTTriggerElementParams",
+            "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_19006501.asset"
+          },
+          "eventType": 1,
+          "conditionMode": 0,
+          "conditions": [
+            {
+              "conditionParamList": [],
+              "conditionParam1": 11,
+              "conditionParam2": 2,
+              "conditionParam3": 0,
+              "conditionParam4": 0
+            },
+            {
+              "conditionParamList": [],
+              "conditionParam1": 10000,
+              "conditionParam2": 1007,
+              "conditionParam3": 0,
+              "conditionParam4": 0,
+              "nativeFormula": {
+                "id": 1007,
+                "formula": [
+                  {
+                    "elementType": 1,
+                    "targetType": 1,
+                    "typeInt": -1,
+                    "prefix": 1,
+                    "customMyFloat": {
+                      "_serializedValue": 0
+                    },
+                    "customInt": -9,
+                    "isFilter": 0
+                  },
+                  {
+                    "elementType": 3,
+                    "targetType": 1,
+                    "typeInt": 10,
+                    "prefix": 1,
+                    "customMyFloat": {
+                      "_serializedValue": 0
+                    },
+                    "customInt": 0,
+                    "isFilter": 0
+                  },
+                  {
+                    "elementType": 2,
+                    "targetType": 0,
+                    "typeInt": 0,
+                    "prefix": 0,
+                    "customMyFloat": {
+                      "_serializedValue": 0
+                    },
+                    "customInt": 0,
+                    "isFilter": 0
+                  },
+                  {
+                    "elementType": 3,
+                    "targetType": 1,
+                    "typeInt": 6,
+                    "prefix": 1,
+                    "customMyFloat": {
+                      "_serializedValue": 0
+                    },
+                    "customInt": 0,
+                    "isFilter": 0
+                  },
+                  {
+                    "elementType": 4,
+                    "targetType": 0,
+                    "typeInt": 0,
+                    "prefix": 0,
+                    "customMyFloat": {
+                      "_serializedValue": 0
+                    },
+                    "customInt": 0,
+                    "isFilter": 0
+                  },
+                  {
+                    "elementType": 0,
+                    "targetType": 0,
+                    "typeInt": 0,
+                    "prefix": 0,
+                    "customMyFloat": {
+                      "_serializedValue": 0
+                    },
+                    "customInt": 0,
+                    "isFilter": 0
+                  }
+                ],
+                "usedEntityProperty": [],
+                "build": "2160028"
+              },
+              "formulaParameters": [
+                0,
+                0,
+                0,
+                0,
+                111001,
+                0,
+                10000,
+                0,
+                0,
+                950,
+                1,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                1000
+              ],
+              "layerQueries": {},
+              "nativeOwnerQueries": {
+                "9": {
+                  "policy": "source-native-self-common-layer-reference",
+                  "elementId": 950,
+                  "source": {
+                    "localId": "0",
+                    "assetPathId": 464669,
+                    "pointer": 933859,
+                    "typeId": 498542,
+                    "declaredTypeId": 497142,
+                    "type": "ConfigTStackElementParams",
+                    "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_950.asset"
+                  }
+                }
+              }
+            }
+          ],
+          "effects": [
+            {
+              "source": {
+                "localId": "0",
+                "assetPathId": 466520,
+                "pointer": 18510131,
+                "typeId": 541407,
+                "declaredTypeId": 497142,
+                "type": "ConfigTChangePropertyElementParams",
+                "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_19006502.asset"
+              },
+              "elementId": 19006502,
+              "targetType": 0,
+              "durationMs": 50,
+              "clearType": 0,
+              "stackMode": "stack",
+              "maxStacks": 1,
+              "clearOnOwnerDeath": false,
+              "modifiers": [
+                {
+                  "kind": "battle-property",
+                  "attributeId": 59,
+                  "bucket": "dynamicExtra",
+                  "valueRaw": 4800,
+                  "propertyTags": [],
+                  "scaleWithStacks": true
+                }
+              ]
+            }
+          ],
+          "cooldownMs": 0,
+          "initialLastTriggerSeconds": -1111,
+          "registrationTargetType": 0,
+          "counterLimit": -1,
+          "sourceFrequency": 999,
+          "deleteChildrenOnReset": false,
+          "clearOnExitBattle": false,
+          "triggerKind": "event"
+        },
+        {
+          "source": {
+            "localId": "0",
+            "assetPathId": 466523,
+            "pointer": 10501798,
+            "typeId": 526988,
+            "declaredTypeId": 497142,
+            "type": "ConfigTTriggerElementParams",
+            "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_19006505.asset"
+          },
+          "eventType": 1,
+          "conditionMode": 0,
+          "conditions": [
+            {
+              "conditionParamList": [],
+              "conditionParam1": 11,
+              "conditionParam2": 2,
+              "conditionParam3": 0,
+              "conditionParam4": 0
+            },
+            {
+              "conditionParamList": [],
+              "conditionParam1": 10000,
+              "conditionParam2": 1007,
+              "conditionParam3": 0,
+              "conditionParam4": 0,
+              "nativeFormula": {
+                "id": 1007,
+                "formula": [
+                  {
+                    "elementType": 1,
+                    "targetType": 1,
+                    "typeInt": -1,
+                    "prefix": 1,
+                    "customMyFloat": {
+                      "_serializedValue": 0
+                    },
+                    "customInt": -9,
+                    "isFilter": 0
+                  },
+                  {
+                    "elementType": 3,
+                    "targetType": 1,
+                    "typeInt": 10,
+                    "prefix": 1,
+                    "customMyFloat": {
+                      "_serializedValue": 0
+                    },
+                    "customInt": 0,
+                    "isFilter": 0
+                  },
+                  {
+                    "elementType": 2,
+                    "targetType": 0,
+                    "typeInt": 0,
+                    "prefix": 0,
+                    "customMyFloat": {
+                      "_serializedValue": 0
+                    },
+                    "customInt": 0,
+                    "isFilter": 0
+                  },
+                  {
+                    "elementType": 3,
+                    "targetType": 1,
+                    "typeInt": 6,
+                    "prefix": 1,
+                    "customMyFloat": {
+                      "_serializedValue": 0
+                    },
+                    "customInt": 0,
+                    "isFilter": 0
+                  },
+                  {
+                    "elementType": 4,
+                    "targetType": 0,
+                    "typeInt": 0,
+                    "prefix": 0,
+                    "customMyFloat": {
+                      "_serializedValue": 0
+                    },
+                    "customInt": 0,
+                    "isFilter": 0
+                  },
+                  {
+                    "elementType": 0,
+                    "targetType": 0,
+                    "typeInt": 0,
+                    "prefix": 0,
+                    "customMyFloat": {
+                      "_serializedValue": 0
+                    },
+                    "customInt": 0,
+                    "isFilter": 0
+                  }
+                ],
+                "usedEntityProperty": [],
+                "build": "2160028"
+              },
+              "formulaParameters": [
+                0,
+                0,
+                0,
+                0,
+                111001,
+                0,
+                10000,
+                0,
+                0,
+                850,
+                1,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                1000
+              ],
+              "layerQueries": {},
+              "nativeOwnerQueries": {
+                "9": {
+                  "policy": "source-native-self-common-layer-reference",
+                  "elementId": 850,
+                  "source": {
+                    "localId": "0",
+                    "assetPathId": 464646,
+                    "pointer": 931307,
+                    "typeId": 498542,
+                    "declaredTypeId": 497142,
+                    "type": "ConfigTStackElementParams",
+                    "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_850.asset"
+                  }
+                }
+              }
+            }
+          ],
+          "effects": [
+            {
+              "source": {
+                "localId": "0",
+                "assetPathId": 466520,
+                "pointer": 18510131,
+                "typeId": 541407,
+                "declaredTypeId": 497142,
+                "type": "ConfigTChangePropertyElementParams",
+                "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_19006502.asset"
+              },
+              "elementId": 19006502,
+              "targetType": 0,
+              "durationMs": 50,
+              "clearType": 0,
+              "stackMode": "stack",
+              "maxStacks": 1,
+              "clearOnOwnerDeath": false,
+              "modifiers": [
+                {
+                  "kind": "battle-property",
+                  "attributeId": 59,
+                  "bucket": "dynamicExtra",
+                  "valueRaw": 4800,
+                  "propertyTags": [],
+                  "scaleWithStacks": true
+                }
+              ]
+            }
+          ],
+          "cooldownMs": 0,
+          "initialLastTriggerSeconds": -1111,
+          "registrationTargetType": 0,
+          "counterLimit": -1,
+          "sourceFrequency": 999,
+          "deleteChildrenOnReset": false,
+          "clearOnExitBattle": false,
+          "triggerKind": "event"
+        }
+      ],
+      "issues": [],
+      "supported": true,
+      "nativeOwnerQuerySources": [
+        {
+          "localId": "0",
+          "assetPathId": 464669,
+          "pointer": 933859,
+          "typeId": 498542,
+          "declaredTypeId": 497142,
+          "type": "ConfigTStackElementParams",
+          "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_950.asset"
+        },
+        {
+          "localId": "0",
+          "assetPathId": 464646,
+          "pointer": 931307,
+          "typeId": 498542,
+          "declaredTypeId": 497142,
+          "type": "ConfigTStackElementParams",
+          "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_850.asset"
+        }
+      ],
+      "nativeOwnerEffectSources": [
+        {
+          "localId": "0",
+          "assetPathId": 466520,
+          "pointer": 18510131,
+          "typeId": 541407,
+          "declaredTypeId": 497142,
+          "type": "ConfigTChangePropertyElementParams",
+          "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_19006502.asset"
+        }
+      ],
+      "nativeBeforeDamageProperty": {
+        "policy": "source-before-damage-self-property-reference",
+        "elementSources": [
+          {
+            "localId": "0",
+            "assetPathId": 466520,
+            "pointer": 18510131,
+            "typeId": 541407,
+            "declaredTypeId": 497142,
+            "type": "ConfigTChangePropertyElementParams",
+            "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_19006502.asset"
+          }
+        ],
+        "skillDefinition": {
+          "id": 1900650,
+          "skillType": 1,
+          "skillDisplayType": 0,
+          "name": "8163229591143936",
+          "icon": "",
+          "battleSkillIcon": "",
+          "skillElement": "",
+          "parentSkill": 0,
+          "skillShowResponse": 0,
+          "skillModuleTag": 2
+        }
+      },
+      "skillEntryId": 1900650,
+      "entryRowId": 550,
+      "skillType": 2,
+      "level": 5,
+      "subSkillId": 1900650,
+      "overrides": [
+        {
+          "id": 200100,
+          "elementId": 19006502,
+          "skillId": 1900650,
+          "level": 5,
+          "valueParam": "1#4800|7#10000",
+          "overrideDuration": 0
+        }
+      ],
+      "initialElementSources": [
+        {
+          "localId": "0",
+          "assetPathId": 466519,
+          "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_19006501.asset",
+          "null": false
+        },
+        {
+          "localId": "0",
+          "assetPathId": 466523,
+          "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_19006505.asset",
+          "null": false
+        }
+      ],
+      "controlSource": {
+        "localId": "0",
+        "assetPathId": 490555,
+        "pointer": 54472588,
+        "typeId": 560043,
+        "declaredTypeId": 497142,
+        "type": "ConfigSkillControlConfig",
+        "assetPath": "Assets/ResourcesAssets/Config/Battle/SkillList/skill_control_1900650.asset"
+      },
+      "sourceWarnings": [],
+      "sourceBranches": [
+        {
+          "source": {
+            "localId": "0",
+            "assetPathId": 466519,
+            "pointer": 10500570,
+            "typeId": 526988,
+            "declaredTypeId": 497142,
+            "type": "ConfigTTriggerElementParams",
+            "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_19006501.asset"
+          },
+          "elementId": 19006501,
+          "injectedByControl": true,
+          "parentTriggerEdges": [],
+          "registrationTargetType": 0,
+          "triggerParam1": 1,
+          "triggerParam2": 0,
+          "combineType": 3,
+          "clearType": 0,
+          "exitBattleClear": false,
+          "deleteChildrenOnReset": false,
+          "triggerKind": "event",
+          "eventType": 1,
+          "intervalMs": 0,
+          "eventCounter": -1,
+          "timerFrequency": 999,
+          "timerIntervalMs": null,
+          "intervalTimes": 0,
+          "durationMs": -1,
+          "firstFrame": false,
+          "conditionMode": 0,
+          "conditions": [
+            {
+              "conditionParamList": [],
+              "conditionParam1": 11,
+              "conditionParam2": 2,
+              "conditionParam3": 0,
+              "conditionParam4": 0
+            },
+            {
+              "conditionParamList": [],
+              "conditionParam1": 10000,
+              "conditionParam2": 1007,
+              "conditionParam3": 0,
+              "conditionParam4": 0,
+              "nativeFormula": {
+                "id": 1007,
+                "formula": [
+                  {
+                    "elementType": 1,
+                    "targetType": 1,
+                    "typeInt": -1,
+                    "prefix": 1,
+                    "customMyFloat": {
+                      "_serializedValue": 0
+                    },
+                    "customInt": -9,
+                    "isFilter": 0
+                  },
+                  {
+                    "elementType": 3,
+                    "targetType": 1,
+                    "typeInt": 10,
+                    "prefix": 1,
+                    "customMyFloat": {
+                      "_serializedValue": 0
+                    },
+                    "customInt": 0,
+                    "isFilter": 0
+                  },
+                  {
+                    "elementType": 2,
+                    "targetType": 0,
+                    "typeInt": 0,
+                    "prefix": 0,
+                    "customMyFloat": {
+                      "_serializedValue": 0
+                    },
+                    "customInt": 0,
+                    "isFilter": 0
+                  },
+                  {
+                    "elementType": 3,
+                    "targetType": 1,
+                    "typeInt": 6,
+                    "prefix": 1,
+                    "customMyFloat": {
+                      "_serializedValue": 0
+                    },
+                    "customInt": 0,
+                    "isFilter": 0
+                  },
+                  {
+                    "elementType": 4,
+                    "targetType": 0,
+                    "typeInt": 0,
+                    "prefix": 0,
+                    "customMyFloat": {
+                      "_serializedValue": 0
+                    },
+                    "customInt": 0,
+                    "isFilter": 0
+                  },
+                  {
+                    "elementType": 0,
+                    "targetType": 0,
+                    "typeInt": 0,
+                    "prefix": 0,
+                    "customMyFloat": {
+                      "_serializedValue": 0
+                    },
+                    "customInt": 0,
+                    "isFilter": 0
+                  }
+                ],
+                "usedEntityProperty": [],
+                "build": "2160028"
+              },
+              "formulaParameters": [
+                0,
+                0,
+                0,
+                0,
+                111001,
+                0,
+                10000,
+                0,
+                0,
+                950,
+                1,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                1000
+              ],
+              "layerQueries": {},
+              "nativeOwnerQueries": {
+                "9": {
+                  "policy": "source-native-self-common-layer-reference",
+                  "elementId": 950,
+                  "source": {
+                    "localId": "0",
+                    "assetPathId": 464669,
+                    "pointer": 933859,
+                    "typeId": 498542,
+                    "declaredTypeId": 497142,
+                    "type": "ConfigTStackElementParams",
+                    "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_950.asset"
+                  }
+                }
+              },
+              "entityOperands": [
+                {
+                  "elementType": 1,
+                  "targetType": 1,
+                  "typeInt": -1,
+                  "prefix": 1,
+                  "customMyFloat": {
+                    "_serializedValue": 0
+                  },
+                  "customInt": -9,
+                  "isFilter": 0,
+                  "parameterIndex": 9,
+                  "resolvedCustomInt": 950,
+                  "localElementSources": [],
+                  "requiresExternalElementState": true
+                }
+              ]
+            }
+          ],
+          "effects": [
+            {
+              "reference": {
+                "localId": "0",
+                "assetPathId": 466520,
+                "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_19006502.asset",
+                "null": false
+              },
+              "targetType": 0,
+              "effectType": 0,
+              "source": {
+                "localId": "0",
+                "assetPathId": 466520,
+                "pointer": 18510131,
+                "typeId": 541407,
+                "declaredTypeId": 497142,
+                "type": "ConfigTChangePropertyElementParams",
+                "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_19006502.asset"
+              },
+              "elementId": 19006502,
+              "combineType": 4,
+              "durationMs": 50,
+              "formula": {
+                "formulaParamValues": [
+                  4800,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  10000,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0
+                ],
+                "function_2": 5,
+                "function_1": 1
+              }
+            }
+          ],
+          "pendingCapabilities": [
+            "native-formula-condition-entity-binding"
+          ]
+        },
+        {
+          "source": {
+            "localId": "0",
+            "assetPathId": 466523,
+            "pointer": 10501798,
+            "typeId": 526988,
+            "declaredTypeId": 497142,
+            "type": "ConfigTTriggerElementParams",
+            "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_19006505.asset"
+          },
+          "elementId": 19006505,
+          "injectedByControl": true,
+          "parentTriggerEdges": [],
+          "registrationTargetType": 0,
+          "triggerParam1": 1,
+          "triggerParam2": 0,
+          "combineType": 3,
+          "clearType": 0,
+          "exitBattleClear": false,
+          "deleteChildrenOnReset": false,
+          "triggerKind": "event",
+          "eventType": 1,
+          "intervalMs": 0,
+          "eventCounter": -1,
+          "timerFrequency": 999,
+          "timerIntervalMs": null,
+          "intervalTimes": 0,
+          "durationMs": -1,
+          "firstFrame": false,
+          "conditionMode": 0,
+          "conditions": [
+            {
+              "conditionParamList": [],
+              "conditionParam1": 11,
+              "conditionParam2": 2,
+              "conditionParam3": 0,
+              "conditionParam4": 0
+            },
+            {
+              "conditionParamList": [],
+              "conditionParam1": 10000,
+              "conditionParam2": 1007,
+              "conditionParam3": 0,
+              "conditionParam4": 0,
+              "nativeFormula": {
+                "id": 1007,
+                "formula": [
+                  {
+                    "elementType": 1,
+                    "targetType": 1,
+                    "typeInt": -1,
+                    "prefix": 1,
+                    "customMyFloat": {
+                      "_serializedValue": 0
+                    },
+                    "customInt": -9,
+                    "isFilter": 0
+                  },
+                  {
+                    "elementType": 3,
+                    "targetType": 1,
+                    "typeInt": 10,
+                    "prefix": 1,
+                    "customMyFloat": {
+                      "_serializedValue": 0
+                    },
+                    "customInt": 0,
+                    "isFilter": 0
+                  },
+                  {
+                    "elementType": 2,
+                    "targetType": 0,
+                    "typeInt": 0,
+                    "prefix": 0,
+                    "customMyFloat": {
+                      "_serializedValue": 0
+                    },
+                    "customInt": 0,
+                    "isFilter": 0
+                  },
+                  {
+                    "elementType": 3,
+                    "targetType": 1,
+                    "typeInt": 6,
+                    "prefix": 1,
+                    "customMyFloat": {
+                      "_serializedValue": 0
+                    },
+                    "customInt": 0,
+                    "isFilter": 0
+                  },
+                  {
+                    "elementType": 4,
+                    "targetType": 0,
+                    "typeInt": 0,
+                    "prefix": 0,
+                    "customMyFloat": {
+                      "_serializedValue": 0
+                    },
+                    "customInt": 0,
+                    "isFilter": 0
+                  },
+                  {
+                    "elementType": 0,
+                    "targetType": 0,
+                    "typeInt": 0,
+                    "prefix": 0,
+                    "customMyFloat": {
+                      "_serializedValue": 0
+                    },
+                    "customInt": 0,
+                    "isFilter": 0
+                  }
+                ],
+                "usedEntityProperty": [],
+                "build": "2160028"
+              },
+              "formulaParameters": [
+                0,
+                0,
+                0,
+                0,
+                111001,
+                0,
+                10000,
+                0,
+                0,
+                850,
+                1,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                1000
+              ],
+              "layerQueries": {},
+              "nativeOwnerQueries": {
+                "9": {
+                  "policy": "source-native-self-common-layer-reference",
+                  "elementId": 850,
+                  "source": {
+                    "localId": "0",
+                    "assetPathId": 464646,
+                    "pointer": 931307,
+                    "typeId": 498542,
+                    "declaredTypeId": 497142,
+                    "type": "ConfigTStackElementParams",
+                    "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_850.asset"
+                  }
+                }
+              },
+              "entityOperands": [
+                {
+                  "elementType": 1,
+                  "targetType": 1,
+                  "typeInt": -1,
+                  "prefix": 1,
+                  "customMyFloat": {
+                    "_serializedValue": 0
+                  },
+                  "customInt": -9,
+                  "isFilter": 0,
+                  "parameterIndex": 9,
+                  "resolvedCustomInt": 850,
+                  "localElementSources": [],
+                  "requiresExternalElementState": true
+                }
+              ]
+            }
+          ],
+          "effects": [
+            {
+              "reference": {
+                "localId": "0",
+                "assetPathId": 466520,
+                "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_19006502.asset",
+                "null": false
+              },
+              "targetType": 0,
+              "effectType": 0,
+              "source": {
+                "localId": "0",
+                "assetPathId": 466520,
+                "pointer": 18510131,
+                "typeId": 541407,
+                "declaredTypeId": 497142,
+                "type": "ConfigTChangePropertyElementParams",
+                "assetPath": "Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_19006502.asset"
+              },
+              "elementId": 19006502,
+              "combineType": 4,
+              "durationMs": 50,
+              "formula": {
+                "formulaParamValues": [
+                  4800,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  10000,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0
+                ],
+                "function_2": 5,
+                "function_1": 1
+              }
+            }
+          ],
+          "pendingCapabilities": [
+            "native-formula-condition-entity-binding"
+          ]
+        }
+      ]
+    }
+  ]
+}

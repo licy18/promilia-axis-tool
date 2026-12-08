@@ -1,4 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import fs from 'node:fs';
+import path from 'node:path';
+import { tmpdir } from 'node:os';
 import {
   computeContentHash,
   createRunIdentity,
@@ -6,6 +9,33 @@ import {
 } from '../../../scripts/database-tool.mjs';
 
 describe('azpr editable game database tool', () => {
+  it('accepts edited values without rehashing while still rejecting broken references', () => {
+    const databaseDir = fs.mkdtempSync(path.join(tmpdir(), 'azpr-db-edit-'));
+    try {
+      for (const file of fs
+        .readdirSync('src/data/database')
+        .filter(name => name.endsWith('.json'))) {
+        fs.copyFileSync(
+          path.join('src/data/database', file),
+          path.join(databaseDir, file)
+        );
+      }
+      const skillPath = path.join(databaseDir, 'skills.json');
+      const skills = JSON.parse(fs.readFileSync(skillPath, 'utf8'));
+      skills.items[0].newClientValue = 123;
+      fs.writeFileSync(skillPath, JSON.stringify(skills));
+      expect(validate({ databaseDir })).toMatchObject({
+        valid: true,
+        issues: [],
+        warnings: [expect.any(String)],
+      });
+      skills.items[0].characterId = 'missing-character';
+      fs.writeFileSync(skillPath, JSON.stringify(skills));
+      expect(validate({ databaseDir }).valid).toBe(false);
+    } finally {
+      fs.rmSync(databaseDir, { recursive: true, force: true });
+    }
+  });
   it('validates the exported database schema and references', () => {
     const result = validate();
     expect(result).toMatchObject({

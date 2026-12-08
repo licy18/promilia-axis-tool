@@ -1,0 +1,93 @@
+{
+  "schemaVersion": 1,
+  "currentSnapshotId": "cn-pc-2451868-planning",
+  "profiles": [
+    {
+      "id": "cn-pc-2302423-planning",
+      "rulesetId": "cn-pc-0.3.0.6",
+      "dataBuild": "2302423",
+      "mechanicsBuild": "2160028",
+      "packageBuilds": {
+        "raw_base_package": "2302423",
+        "raw_streaming_package": "2302423",
+        "raw_nostreaming_package": "2302423",
+        "default_package": "2302423"
+      },
+      "templateSourceSnapshotId": "cn-pc-2302423-planning",
+      "fixturePath": "work/cb3-cn-2302423/tables/report.json",
+      "evidence": [
+        "work/cb3-cn-2302423/decoded/report.json",
+        "work/cb3-cn-2302423/table-row-diff.json"
+      ]
+    },
+    {
+      "id": "cn-pc-2451868-planning",
+      "rulesetId": "cn-pc-0.3.0.6",
+      "dataBuild": "2451868",
+      "mechanicsBuild": "2160028",
+      "packageBuilds": {
+        "raw_base_package": "2451868",
+        "raw_streaming_package": "2451868",
+        "raw_nostreaming_package": "2451868",
+        "default_package": "2302423"
+      },
+      "templateSourceSnapshotId": "cn-pc-2302423-planning",
+      "fixturePath": "work/cb3-cn-2451868/decoded/report.json",
+      "evidence": [
+        "work/cb3-cn-2451868/probe/probe.json",
+        "work/cb3-cn-2451868/decoded/report.json"
+      ],
+      "observedPackageBuilds": {
+        "default_package": "2302423",
+        "raw_base_package": "2451868",
+        "raw_nostreaming_package": "2451868",
+        "raw_streaming_package": "2451868",
+        "static_package": "2451868"
+      },
+      "contentReuse": {
+        "baselineSnapshotId": "cn-pc-2302423-planning",
+        "baselineDataBuild": "2302423",
+        "policy": "decoded-containers-byte-identical",
+        "containers": [
+          {
+            "logicalName": "rd_assets_resourcesassets_config_vstring_azurconfig_azurconfig_bytes",
+            "decodedBytes": 133180113
+          },
+          {
+            "logicalName": "rd_assets_resourcesassets_config_vstring_sobytes_sodata_bytes",
+            "decodedBytes": 34970301
+          },
+          {
+            "logicalName": "rd_assets_resourcesassets_config_vstring_vstring_bytes",
+            "decodedBytes": 113686286
+          },
+          {
+            "logicalName": "rs_assets_resourcesassets_config_newtablemmap_table_data_bytes",
+            "decodedBytes": 33612224
+          }
+        ],
+        "scope": "四个核心容器内容一致；业务脚本和其他Unity资源不在此复用声明内"
+      }
+    },
+    {
+      "id": "cn-pc-3217420-planning",
+      "rulesetId": "cn-pc-1.0.0.30",
+      "dataBuild": "3217420",
+      "mechanicsBuild": "3217420",
+      "packageBuilds": {
+        "raw_base_package": "3217420",
+        "raw_streaming_package": "3217420",
+        "raw_nostreaming_package": "3217420",
+        "default_package": "3217420",
+        "static_package": "2868078"
+      },
+      "templateSourceSnapshotId": "cn-pc-3217420-planning",
+      "fixturePath": "work/cn-open-beta-3217420/owner-sources-r2/report.json",
+      "evidence": [
+        "work/cn-open-beta-3217420/combat-containers/report.json",
+        "work/cn-open-beta-3217420/native-tables/report.json",
+        "work/cn-open-beta-3217420/native-formula-source.json"
+      ]
+    }
+  ]
+}

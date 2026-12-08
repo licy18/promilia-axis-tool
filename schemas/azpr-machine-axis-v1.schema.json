@@ -18,14 +18,10 @@
     "dataIdentity": {
       "type": "object",
       "additionalProperties": false,
-      "required": [
-        "verifiedMechanicsPackageId",
-        "verifiedMechanicsPackageHash",
-        "mechanicsProfileId"
-      ],
+      "required": ["verifiedMechanicsPackageId", "mechanicsProfileId"],
       "properties": {
         "verifiedMechanicsPackageId": { "type": "string", "minLength": 1 },
-        "verifiedMechanicsPackageHash": { "type": "string", "minLength": 1 },
+        "verifiedMechanicsPackageHash": { "type": ["string", "null"] },
         "mechanicsProfileId": { "type": "string", "minLength": 1 },
         "mechanicsProfileVersion": {
           "type": ["string", "number", "null"]
@@ -510,7 +506,8 @@
       "additionalProperties": false,
       "required": ["kind"],
       "properties": {
-        "kind": { "enum": ["public-action", "switch", "wait"] },
+        "kind": { "enum": ["public-action", "switch", "wait", "scenario-event"] },
+        "eventType": { "type": "string", "enum": ["successful-parry"] },
         "publicActionId": { "type": ["integer", "null"], "minimum": 1 },
         "actionKind": { "type": ["string", "null"] },
         "targetSlotId": { "type": ["string", "null"] },

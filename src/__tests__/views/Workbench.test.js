@@ -14,6 +14,7 @@ import {
 import machineAxisFixture from '../../../fixtures/machine-axis/m11-b-three-actor-authority.json';
 import workbenchSkillDiagnostics from '../../data/generated/workbench-skill-diagnostics.json';
 import workbenchSeed from '../../data/generated/workbench-seed.json';
+import publicPlanningCatalog from '../../data/cn3217420PlanningCatalog.json';
 import verifiedCombatMechanicsPackage from '../../data/generated/verified-combat-mechanics-package.json';
 import {
   clearInstalledVerifiedCombatMechanicsPackage,
@@ -309,6 +310,150 @@ describe('Workbench view', () => {
     workbenchMechanicsProfileMockState.durationMs = null;
   });
 
+  it('keeps public draft lane controls when opened in the standard workbench', async () => {
+    const draft = createWorkbenchDraftSnapshot({
+      cnPlanning: { mode: 'cn-current-source-planning', source: publicPlanningCatalog },
+      teamSlots: [{ characterId: null }, { characterId: null }, { characterId: 101010 }],
+      actionDrafts: [],
+    });
+    window.localStorage.setItem(WORKBENCH_DRAFT_STORAGE_KEY, JSON.stringify(draft));
+    const wrapper = mount(Workbench, { attachTo: document.body, global: { stubs: { RouterLink: true } } });
+    await settleWorkbenchAsyncPanels();
+    expect(wrapper.findAll('[data-testid="workbench-timeline-row"]')).toHaveLength(6);
+    expect(wrapper.get('[data-testid="workbench-cn-character-2"]').element.value).toBe('hero:101010');
+    await wrapper.get('[data-testid="cn-action-library-toggle"]').trigger('click');
+    expect(wrapper.get('[data-testid="cn-action-library-toggle"]').attributes('aria-expanded')).toBe('false');
+    await wrapper.get('[data-testid="cn-workbench-target"]').trigger('click');
+    expect(wrapper.get('[data-testid="cn-workbench-inspector"]').text()).toContain('敌人配置');
+    expect(wrapper.find('[data-testid="cn-boss-release"]').exists()).toBe(false);
+  });
+
+  it('preserves the committed source worker when a drag preview is canceled', async () => {
+    const workers=[];
+    vi.stubGlobal('Worker',class {
+      constructor(){this.postMessage=vi.fn();this.terminate=vi.fn();workers.push(this);}
+    });
+    let wrapper;
+    try{
+      wrapper=mount(Workbench,{attachTo:document.body,global:{stubs:{RouterLink:{template:'<a><slot /></a>'}}}});
+      await settleWorkbenchAsyncPanels();
+      await wrapper.get('[data-testid="workbench-scenario-add"]').trigger('click');
+      await wrapper.get('[data-testid="workbench-enter-cn-planning"]').trigger('click');
+      await settleWorkbenchAsyncPanels();
+      await wrapper.get('[data-testid="workbench-cn-character"]').setValue('hero:101010');
+      await settleWorkbenchAsyncPanels();
+      await wrapper.get('[data-testid="workbench-skill-entry"][data-skill-id="10101012"]').trigger('click');
+      await vi.waitFor(()=>expect(workers[0]?.postMessage).toHaveBeenCalled());
+      const main=workers[0],request=main.postMessage.mock.calls[0][0],action=request.options.actions[0];
+      main.onmessage({data:{id:request.id,ok:true,report:{kind:'cn-headless-timeline-preview',actions:[],
+        mainSkillLifecycles:[],displayFacts:[],actionCompletions:[],controlBindings:[],cooldownReadiness:[]}}});
+      await flushPromises();await nextTick();
+      const timeline=wrapper.findComponent(TimelineGridPreview);
+      timeline.vm.$emit('preview-action-placement',{kind:'move',actionIds:[action.id],offsetMs:400});
+      await vi.waitFor(()=>expect(workers.some(worker=>worker.postMessage.mock.calls.some(([r])=>
+        r.fileName==='拖动中占轴预览'&&r.options.actions[0].startMs===400))).toBe(true));
+      timeline.vm.$emit('clear-action-placement-preview');await flushPromises();
+      expect(main.terminate).not.toHaveBeenCalled();
+      timeline.vm.$emit('move-selected-actions',{actionIds:[action.id],offsetMs:400});
+      await vi.waitFor(()=>expect(main.postMessage.mock.calls.some(([r])=>
+        r.fileName==='工作台占轴预览'&&r.options.actions[0].startMs===400)).toBe(true));
+      wrapper.unmount();await flushPromises();expect(main.terminate).toHaveBeenCalledOnce();
+    }finally{wrapper?.unmount();vi.unstubAllGlobals();}
+  },30000);
+
+  it('edits one current-source semantic action in the existing planning timeline without calculated curves', async () => {
+    const wrapper = mount(Workbench, {
+      attachTo:document.body,
+      global: { stubs: { RouterLink: { template: '<a><slot /></a>' } } },
+    });
+    await settleWorkbenchAsyncPanels();
+    expect(wrapper.get('[data-testid="workbench-enter-cn-planning"]').attributes('disabled')).toBeDefined();
+    await wrapper.get('[data-testid="workbench-scenario-add"]').trigger('click');
+    await wrapper.get('[data-testid="workbench-enter-cn-planning"]').trigger('click');
+    await settleWorkbenchAsyncPanels();
+    expect(wrapper.get('[data-testid="cn-timeline-status"]').attributes('data-status')).toBe('idle');
+    expect(wrapper.find('[data-testid="workbench-review-workspace"]').exists()).toBe(false);
+    resetWorkbenchPerformanceCounters();
+    await wrapper.get('[data-testid="workbench-cn-character"]').setValue('hero:101010');
+    await settleWorkbenchAsyncPanels();
+    const entry = wrapper.get('[data-testid="workbench-skill-entry"][data-skill-id="10101012"]');
+    expect(entry.text()).toContain('落花影');
+    await entry.trigger('click');
+    await nextTick();
+    const action = wrapper.get('[data-testid="workbench-timeline-action"]');
+    expect(action.attributes('title')).toContain('等待计算占轴');
+    expect(action.attributes('data-readiness-executable')).toBe('false');
+    expect(wrapper.find('[data-lane-kind="enemy-hp-curve"]').exists()).toBe(false);
+    const id = action.attributes('data-action-id');
+    const timeline = wrapper.findComponent(TimelineGridPreview);
+    timeline.vm.$emit('move-selected-actions', { actionIds: [id], offsetMs: frameToMs(30) });
+    await nextTick();
+    expect(wrapper.get('[data-testid="workbench-timeline-action"]').attributes('data-start-ms')).toBe(String(frameToMs(30)));
+    timeline.vm.$emit('move-selected-actions', { actionIds: [id], offsetMs: 0 });
+    await nextTick();
+    expect(wrapper.get('[data-testid="workbench-timeline-action"]').attributes('data-start-ms')).toBe(String(frameToMs(30)));
+    dispatchWorkbenchKeyboardShortcut('ArrowRight',{shiftKey:true});await nextTick();
+    expect(wrapper.get('[data-testid="workbench-timeline-action"]').attributes('data-start-ms')).toBe('580');
+    await wrapper.get('[data-testid="workbench-undo-edit"]').trigger('click');
+    expect(wrapper.get('[data-testid="workbench-timeline-action"]').attributes('data-start-ms')).toBe('500');
+    await wrapper.get('[data-testid="workbench-save-draft"]').trigger('click');
+    const saved = JSON.parse(window.localStorage.getItem(WORKBENCH_DRAFT_STORAGE_KEY));
+    expect(saved.cnPlanning.source).toMatchObject({ sourceSnapshotId: 'cn-pc-2451868-planning', dataBuild: '2451868' });
+    expect(saved.actionDrafts[0]).toMatchObject({ id, skillId: 10101012, actorCharacterId: 101010, startMs: frameToMs(30) });
+    expect(getWorkbenchPerformanceCounters()).toMatchObject({ authoritativeCompile: 0, authoritativeSimulation: 0 });
+    wrapper.unmount();
+    const restored = mount(Workbench, {
+      global: { stubs: { RouterLink: { template: '<a><slot /></a>' } } },
+    });
+    await settleWorkbenchAsyncPanels();
+    expect(restored.get('[data-testid="workbench-cn-planning-workspace"]').text()).toContain('2302423');
+    expect(restored.get('[data-testid="workbench-timeline-action"]').attributes('data-start-ms')).toBe(String(frameToMs(30)));
+    expect(getWorkbenchPerformanceCounters()).toMatchObject({ authoritativeCompile: 0, authoritativeSimulation: 0 });
+  });
+
+  it('edits two source owners with copy, move, undo, redo and preserved skills without legacy calculations', async () => {
+    const wrapper = mount(Workbench, {
+      attachTo: document.body,
+      global: { stubs: { RouterLink: { template: '<a><slot /></a>' } } },
+    });
+    await settleWorkbenchAsyncPanels();
+    await wrapper.get('[data-testid="workbench-scenario-add"]').trigger('click');
+    await wrapper.get('[data-testid="workbench-enter-cn-planning"]').trigger('click');
+    await wrapper.get('[data-testid="workbench-cn-character"]').setValue('hero:101010');
+    await wrapper.get('[data-testid="workbench-skill-entry"][data-skill-id="10101012"]').trigger('click');
+    await wrapper.get('[data-testid="workbench-skill-entry"][data-skill-id="10101013"]').trigger('click');
+    await wrapper.get('[data-testid="workbench-cn-character-1"]').setValue('hero:101003');
+    await wrapper.get('[data-testid="workbench-skill-entry"][data-skill-id="10100312"]').trigger('click');
+    await nextTick();
+    resetWorkbenchPerformanceCounters();
+    expect(wrapper.findAll('[data-testid="workbench-timeline-action"]')).toHaveLength(3);
+    const library = wrapper.findComponent(ActionLibraryPanel);
+    const actions = library.props('actions');
+    expect(actions.map(action => [action.actorId, action.skillId, action.startMs])).toEqual([
+      ['actor-101010', 10101012, 0], ['actor-101010', 10101013, 20], ['actor-101003', 10100312, 40],
+    ]);
+    library.vm.$emit('copy-action', actions[2].id);
+    await nextTick();
+    expect(wrapper.findAll('[data-testid="workbench-timeline-action"]')).toHaveLength(4);
+    await wrapper.get('[data-testid="workbench-undo-edit"]').trigger('click');
+    expect(wrapper.findAll('[data-testid="workbench-timeline-action"]')).toHaveLength(3);
+    await wrapper.get('[data-testid="workbench-redo-edit"]').trigger('click');
+    expect(wrapper.findAll('[data-testid="workbench-timeline-action"]')).toHaveLength(4);
+    const timeline = wrapper.findComponent(TimelineGridPreview);
+    timeline.vm.$emit('move-selected-actions', { actionIds: [actions[0].id], offsetMs: 500, targetLaneId: 'actor-101003' });
+    await nextTick();
+    expect(wrapper.findAll('[data-testid="workbench-timeline-action"]')[0].attributes('data-start-ms')).toBe('0');
+    await wrapper.get('[data-testid="workbench-save-draft"]').trigger('click');
+    const saved = JSON.parse(window.localStorage.getItem(WORKBENCH_DRAFT_STORAGE_KEY));
+    expect(saved.actionDrafts.map(action => [action.actorCharacterId, action.skillId])).toEqual([
+      [101010, 10101012], [101010, 10101013], [101003, 10100312], [101003, 10100312],
+    ]);
+    expect(new Set(saved.actionDrafts.map(action => action.id)).size).toBe(4);
+    expect(saved.teamSlots.map(slot => slot.characterId)).toEqual([101010, 101003, null]);
+    expect(getWorkbenchPerformanceCounters()).toMatchObject({ authoritativeCompile: 0, authoritativeSimulation: 0 });
+    wrapper.unmount();
+  });
+
   it('renders the first real-data simulation slice', async () => {
     const wrapper = mount(Workbench, {
       global: {
@@ -484,6 +629,10 @@ describe('Workbench view', () => {
     expect(runtimeReviewStack.findComponent(EventLogPanel).exists()).toBe(
       false
     );
+    // Diagnostics are lazy: the first event-tab load may legitimately advance
+    // the simulation revision. Capture the shared projection after that load.
+    await selectRuntimeReviewTab(wrapper, 'event');
+    await selectRuntimeReviewTab(wrapper, 'resource');
     const runtimeOutputs =
       runtimeReviewStack
         .findComponent(ResourceMonitorPanel)
@@ -1719,6 +1868,8 @@ describe('Workbench view', () => {
   });
 
   it('does not compile or simulate while navigating runtime review surfaces', async () => {
+    // Measure interaction after source data is ready, independently of fetch timing.
+    installVerifiedCombatMechanicsPackage(verifiedCombatMechanicsPackage);
     const wrapper = mount(Workbench, {
       attachTo: document.body,
       global: {
@@ -1778,6 +1929,7 @@ describe('Workbench view', () => {
   });
 
   it('coalesces repeated library pointer previews and simulates once on commit', async () => {
+    installVerifiedCombatMechanicsPackage(verifiedCombatMechanicsPackage);
     const wrapper = mount(Workbench, {
       attachTo: document.body,
       global: {
@@ -10563,7 +10715,7 @@ describe('Workbench view', () => {
     const savedDraft = JSON.parse(
       window.localStorage.getItem(WORKBENCH_DRAFT_STORAGE_KEY)
     );
-    expect(savedDraft).toMatchObject({ schemaVersion: 17 });
+    expect(savedDraft).toMatchObject({ schemaVersion: WORKBENCH_DRAFT_SCHEMA_VERSION });
     expect(
       savedDraft.actionDrafts.find(action => action.id === 'action-0002')
     ).toMatchObject({

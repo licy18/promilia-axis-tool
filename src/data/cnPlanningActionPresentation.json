@@ -1,0 +1,244 @@
+{
+  "cacheSourceSnapshotId": "cn-pc-2302423-planning",
+  "evidence": "work/cb3-cn-2302423/tables/Assets/ResourcesAssets/Config/NewTable/skill.json",
+  "actions": {
+    "10101001": {
+      "name": "画扇春",
+      "sourceName": "画扇春",
+      "icon": "tex_icon_skill_101010_00.png",
+      "sourceIcon": "tex_icon_skill_101010_00.png",
+      "sourceSkillId": 10101001, "actionKind": "normal-attack", "standardName": "普攻"
+    },
+    "10101002": {
+      "name": "画扇春",
+      "sourceName": "画扇春",
+      "icon": "tex_icon_skill_101010_00.png",
+      "sourceIcon": "tex_icon_skill_101010_00.png",
+      "sourceSkillId": 10101002, "actionKind": "normal-attack", "standardName": "普攻"
+    },
+    "10101003": {
+      "name": "画扇春",
+      "sourceName": "画扇春",
+      "icon": "tex_icon_skill_101010_00.png",
+      "sourceIcon": "tex_icon_skill_101010_00.png",
+      "sourceSkillId": 10101003, "actionKind": "normal-attack", "standardName": "普攻"
+    },
+    "10101004": {
+      "name": "画扇春",
+      "sourceName": "画扇春",
+      "icon": "tex_icon_skill_101010_00.png",
+      "sourceIcon": "tex_icon_skill_101010_00.png",
+      "sourceSkillId": 10101004, "actionKind": "normal-attack", "standardName": "普攻"
+    },
+    "10101005": {
+      "name": "画扇春",
+      "sourceName": "画扇春",
+      "icon": "tex_icon_skill_101010_00.png",
+      "sourceIcon": "tex_icon_skill_101010_00.png",
+      "sourceSkillId": 10101005, "actionKind": "normal-attack", "standardName": "普攻"
+    },
+    "10101010": {
+      "name": "重击",
+      "sourceName": "Skill2 - 重击",
+      "icon": "tex_icon_skill_101010_00.png",
+      "sourceIcon": "tex_icon_skill_101010_00.png",
+      "sourceSkillId": 10101010, "actionKind": "charged-attack", "standardName": "重击"
+    },
+    "10101011": {
+      "name": "下落攻击",
+      "sourceName": "下落攻击",
+      "icon": "tex_icon_skill_101010_00.png",
+      "sourceIcon": "tex_icon_skill_101010_00.png",
+      "sourceSkillId": 10101011, "actionKind": "plunging-attack", "standardName": "下落攻击"
+    },
+    "10101012": {
+      "name": "落花影",
+      "sourceName": "落花影",
+      "icon": "tex_icon_skill_101010_03.png",
+      "sourceIcon": "tex_icon_skill_101010_03.png",
+      "sourceSkillId": 10101012, "actionKind": "star-skill", "standardName": "星鸣技"
+    },
+    "10101013": {
+      "name": "世间缘",
+      "sourceName": "世间缘",
+      "icon": "tex_icon_skill_101010_01.png",
+      "sourceIcon": "tex_icon_skill_101010_01.png",
+      "sourceSkillId": 10101013, "actionKind": "ultimate", "standardName": "星决技"
+    },
+    "10101014": {
+      "name": "前闪",
+      "sourceName": "前闪",
+      "icon": null,
+      "sourceIcon": "tex_icon_skill_dash.png",
+      "sourceSkillId": 10101014, "actionKind": "dodge", "standardName": "前闪"
+    },
+    "10101015": {
+      "name": "闪A",
+      "sourceName": "闪A",
+      "icon": "tex_icon_skill_101010_00.png",
+      "sourceIcon": "tex_icon_skill_101010_00.png",
+      "sourceSkillId": 10101015, "actionKind": "dodge-attack", "standardName": "闪避攻击"
+    },
+    "10101016": {
+      "name": "【指挥宠物】",
+      "sourceName": "Skill5 -【指挥宠物】",
+      "icon": "tex_icon_skill_101010_00.png",
+      "sourceIcon": "tex_icon_skill_101010_00.png",
+      "sourceSkillId": 10101016
+    },
+    "10101021": {
+      "name": "驭仙风",
+      "sourceName": "驭仙风",
+      "icon": "tex_icon_skill_101010_04.png",
+      "sourceIcon": "tex_icon_skill_101010_04.png",
+      "sourceSkillId": 10101021, "actionKind": "entry-skill", "standardName": "入场技"
+    },
+    "10101024": {
+      "name": "后闪",
+      "sourceName": "后闪",
+      "icon": null,
+      "sourceIcon": "tex_icon_skill_dash.png",
+      "sourceSkillId": 10101024, "actionKind": "dodge", "standardName": "后闪"
+    },
+    "10101025": {
+      "name": "极限反击",
+      "sourceName": "极限反击",
+      "icon": "tex_icon_skill_101010_00.png",
+      "sourceIcon": "tex_icon_skill_101010_00.png",
+      "sourceSkillId": 10101025
+    },
+    "10101026": {
+      "name": "合击技能",
+      "sourceName": "合击技能",
+      "icon": "tex_icon_skill_109001_00.png",
+      "sourceIcon": "tex_icon_skill_109001_00.png",
+      "sourceSkillId": 10101026
+    },
+    "10101027": {
+      "name": "反制技能",
+      "sourceName": "反制技能",
+      "icon": null,
+      "sourceIcon": "tex_icon_skill_perfectparry.png",
+      "sourceSkillId": 10101027
+    },
+    "10101031": {
+      "name": "定弦1",
+      "sourceName": "定弦1",
+      "icon": null,
+      "sourceIcon": "tex_hero_skill_common_fire_2.png",
+      "sourceSkillId": 10101031
+    },
+    "10101032": {
+      "name": "定弦2",
+      "sourceName": "定弦2",
+      "icon": null,
+      "sourceIcon": "tex_hero_skill_common_fire_2.png",
+      "sourceSkillId": 10101032
+    },
+    "10101033": {
+      "name": "定弦3",
+      "sourceName": "定弦3",
+      "icon": null,
+      "sourceIcon": "tex_hero_skill_common_fire_2.png",
+      "sourceSkillId": 10101033
+    },
+    "10101034": {
+      "name": "定弦4",
+      "sourceName": "定弦4",
+      "icon": null,
+      "sourceIcon": "tex_hero_skill_common_fire_2.png",
+      "sourceSkillId": 10101034
+    },
+    "10101035": {
+      "name": "定弦5",
+      "sourceName": "定弦5",
+      "icon": null,
+      "sourceIcon": "tex_hero_skill_common_fire_2.png",
+      "sourceSkillId": 10101035
+    },
+    "10101036": {
+      "name": "定弦6",
+      "sourceName": "定弦6",
+      "icon": null,
+      "sourceIcon": "tex_hero_skill_common_fire_2.png",
+      "sourceSkillId": 10101036
+    },
+    "10101041": {
+      "name": "被动",
+      "sourceName": "被动",
+      "icon": null,
+      "sourceIcon": "tex_hero_skill_common_fire_2.png",
+      "sourceSkillId": 10101041
+    },
+    "10101042": {
+      "name": "被动",
+      "sourceName": "被动",
+      "icon": null,
+      "sourceIcon": "tex_hero_skill_common_wind_0.png",
+      "sourceSkillId": 10101042
+    },
+    "10101043": {
+      "name": "被动",
+      "sourceName": "被动",
+      "icon": null,
+      "sourceIcon": "tex_hero_skill_common_fire_2.png",
+      "sourceSkillId": 10101043
+    },
+    "10101044": {
+      "name": "被动",
+      "sourceName": "被动",
+      "icon": null,
+      "sourceIcon": "tex_hero_skill_common_wind_0.png",
+      "sourceSkillId": 10101044
+    },
+    "10101045": {
+      "name": "被动",
+      "sourceName": "被动",
+      "icon": null,
+      "sourceIcon": "tex_hero_skill_common_wind_0.png",
+      "sourceSkillId": 10101045
+    },
+    "10101046": {
+      "name": "被动",
+      "sourceName": "被动",
+      "icon": null,
+      "sourceIcon": "tex_hero_skill_common_wind_0.png",
+      "sourceSkillId": 10101046
+    },
+    "10101047": {
+      "name": "被动",
+      "sourceName": "被动",
+      "icon": null,
+      "sourceIcon": "tex_hero_skill_common_wind_0.png",
+      "sourceSkillId": 10101047
+    },
+    "10101048": {
+      "name": "被动",
+      "sourceName": "被动",
+      "icon": null,
+      "sourceIcon": "tex_hero_skill_common_wind_0.png",
+      "sourceSkillId": 10101048
+    },
+    "10101049": {
+      "name": "反制技能_成功",
+      "sourceName": "反制技能_成功",
+      "icon": null,
+      "sourceIcon": "tex_hero_skill_common_wind_0.png",
+      "sourceSkillId": 10101049
+    },
+    "10101061": {
+      "name": "玉未央",
+      "sourceName": "玉未央",
+      "icon": "tex_icon_skill_101010_05.png",
+      "sourceIcon": "tex_icon_skill_101010_05.png",
+      "sourceSkillId": 10101061
+    },
+    "10101062": {
+      "name": "被动技能2",
+      "sourceName": "被动技能2",
+      "icon": null,
+      "sourceIcon": "tex_icon_skill_101010_06.png",
+      "sourceSkillId": 10101062
+    }
+  }
+}

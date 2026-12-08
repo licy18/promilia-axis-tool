@@ -10,12 +10,18 @@ export function stableStringify(value) {
 
 export function hashCanonicalValue(value) {
   const bytes = new TextEncoder().encode(stableStringify(value));
-  let hash = 0xcbf29ce484222325n;
+  // FNV-1a 64-bit, represented as unsigned halves. Every product is below
+  // Number's exact integer limit; this preserves the existing byte contract
+  // without allocating two BigInts for every byte of a source document.
+  let high = 0xcbf29ce4;
+  let low = 0x84222325;
   for (const byte of bytes) {
-    hash ^= BigInt(byte);
-    hash = BigInt.asUintN(64, hash * 0x100000001b3n);
+    low = (low ^ byte) >>> 0;
+    const product = low * 0x1b3;
+    high = (Math.imul(high, 0x1b3) + Math.floor(product / 0x100000000) + (low << 8)) >>> 0;
+    low = product >>> 0;
   }
-  return hash.toString(16).padStart(16, '0');
+  return high.toString(16).padStart(8, '0') + low.toString(16).padStart(8, '0');
 }
 
 function canonicalize(value, ancestors) {

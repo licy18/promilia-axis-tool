@@ -10,10 +10,22 @@ import {
 import { createEffectSourceDisplayLabel } from '../../domain/sourceDisplayText';
 import { isControlledActorEffectTargetKind } from '../../domain/effectTargetSemantics';
 import { compareSourceSequencePaths } from '../../domain/actionSourceSequence';
+import { snapshotRuntimeDefinition } from '../../domain/immutableRuntimeData';
+
+const queryCommandSourceSnapshots=new WeakMap();
+
+// Native queries own an append-only command stream. Snapshot each command's
+// JSON provenance once; numeric normalization and event replay still run.
+export function snapshotEffectRuntimeQueryCommand(command){
+  const snapshot={...command};
+  queryCommandSourceSnapshots.set(snapshot,snapshotRuntimeDefinition(cloneSourceIdentity(command?.sourceIdentity)));
+  return snapshot;
+}
 
 export const ACTION_EFFECT_COMMAND_CONTRACT_NAME = 'AzPrActionEffectCommand';
 export const EFFECT_RUNTIME_TIMELINE_CONTRACT_NAME =
   'AzPrEffectRuntimeTimeline';
+export const NATIVE_OVERLYING_PAYLOAD_POLICY = 'source-native-overlying-existing-payload';
 
 export const EFFECT_RUNTIME_EVENT_TYPES = Object.freeze({
   INHERITED: 'EFFECT_INHERITED',
@@ -25,10 +37,18 @@ export const EFFECT_RUNTIME_EVENT_TYPES = Object.freeze({
   EXPIRED: 'EFFECT_EXPIRED',
 });
 
+export function observedEffectSourceKey(source,targetKind,targetId) {
+  const asset=source?.targetAsset??source?.asset??source?.assetPath;
+  const local=source?.targetLocalId??source?.localId;
+  return asset&&local!=null?`${targetKind}|${targetId}|${asset}|${local}`:null;
+}
+
 export function createActionEffectRuntimeInput({
   scenario = {},
   actionExecutionPlan = null,
   generatedCommands = [],
+  useQuerySourceSnapshots = false,
+  captureSummary = true,
 } = {}) {
   const validationIssues = [];
   const executionPlanByActionId = new Map(
@@ -51,7 +71,13 @@ export function createActionEffectRuntimeInput({
   const actionById = new Map(
     (scenario.actions ?? []).map(action => [action.id, action])
   );
-  const verifiedCommands = (generatedCommands ?? []).map(
+  const observed = scenario.cnObservedPropertyEffects;
+  const replacementKeys = observed ? new Set(observed.replaced) : null;
+  const generated = replacementKeys ? [
+    ...generatedCommands.filter(command => !replacementKeys.has(observedEffectSourceKey(command.sourceIdentity,command.targetKind,command.targetId))),
+    ...observed.commands,
+  ] : generatedCommands;
+  const verifiedCommands = (generated ?? []).map(
     (command, commandIndex) => {
       const action = actionById.get(command.sourceActionId) ?? null;
       return {
@@ -73,16 +99,11 @@ export function createActionEffectRuntimeInput({
     inputCommands.length - executableInputCommands.length;
   const normalizedCommands = executableInputCommands
     .map(entry =>
-      normalizeEffectRuntimeCommand(entry, validationIssues, scenario)
+      normalizeEffectRuntimeCommand(entry, validationIssues, scenario,useQuerySourceSnapshots)
     )
     .filter(Boolean)
     .sort(compareEffectRuntimeCommands);
   const scenarioHorizonFrame = resolveScenarioHorizonFrame(scenario);
-  const afterHorizonCommandCount = normalizedCommands.filter(
-    command =>
-      scenarioHorizonFrame != null &&
-      Number(command.frameIndex) > scenarioHorizonFrame
-  ).length;
   const commands = normalizedCommands
     .filter(
       command =>
@@ -93,6 +114,15 @@ export function createActionEffectRuntimeInput({
       ...command,
       runtimeSequenceIndex,
     }));
+
+  // Internal queries expose events only. Keep normalization, ordering and
+  // horizon filtering, and omit the unused report-count projections.
+  if(!captureSummary)return {commands,validation:{valid:validationIssues.length===0,issueCount:validationIssues.length,issues:validationIssues}};
+  const afterHorizonCommandCount = normalizedCommands.filter(
+    command =>
+      scenarioHorizonFrame != null &&
+      Number(command.frameIndex) > scenarioHorizonFrame
+  ).length;
 
   return {
     schemaVersion: 1,
@@ -148,6 +178,7 @@ export function createEffectRuntimeTimeline({
   actionExecutionPlan = null,
   generatedCommands = [],
   controlledActorTimeline = null,
+  captureEventEvidence = true,
 } = {}) {
   const input =
     effectInput ??
@@ -155,12 +186,17 @@ export function createEffectRuntimeTimeline({
       scenario,
       actionExecutionPlan,
       generatedCommands,
+      useQuerySourceSnapshots: captureEventEvidence===false,
+      captureSummary: captureEventEvidence,
     });
   const activeByInstanceKey = new Map();
   const events = [];
   let peakActiveEffectCount = 0;
+  const createEvent=captureEventEvidence?createEffectRuntimeEvent:createEffectRuntimeQueryEvent;
+  const cloneStateIdentity=captureEventEvidence?cloneSourceIdentity:identity=>identity;
 
   const emitEvent = event => {
+    if(!captureEventEvidence){events.push(event);return;}
     const activeEffects = sortEffectStates([...activeByInstanceKey.values()]);
     events.push({
       ...event,
@@ -182,7 +218,7 @@ export function createEffectRuntimeTimeline({
     const effect = createInheritedRuntimeEffectState(inheritedEffect);
     activeByInstanceKey.set(effect.instanceKey, effect);
     emitEvent(
-      createEffectRuntimeEvent({
+      createEvent({
         type: EFFECT_RUNTIME_EVENT_TYPES.INHERITED,
         command: null,
         before: null,
@@ -205,6 +241,7 @@ export function createEffectRuntimeTimeline({
       timeMs: descriptor.timeMs,
       scenario,
       emitEvent,
+      createEvent,
     });
     if (descriptor.kind === 'controlled-actor-transition') {
       clearBattlefieldExitEffects({
@@ -212,12 +249,14 @@ export function createEffectRuntimeTimeline({
         activeByInstanceKey,
         scenario,
         emitEvent,
+        createEvent,
       });
       transferControlledActorEffects({
         transition: descriptor.transition,
         activeByInstanceKey,
         scenario,
         emitEvent,
+        createEvent,
       });
       continue;
     }
@@ -226,6 +265,8 @@ export function createEffectRuntimeTimeline({
       activeByInstanceKey,
       scenario,
       emitEvent,
+      createEvent,
+      cloneStateIdentity,
     });
   }
 
@@ -234,7 +275,10 @@ export function createEffectRuntimeTimeline({
     timeMs: strictNumberOrNull(scenario.time?.durationMs) ?? Infinity,
     scenario,
     emitEvent,
+    createEvent,
   });
+
+  if(!captureEventEvidence)return {schemaVersion:1,sourceKind:'azpr-effect-runtime-query-timeline',events};
 
   const activeEffects = sortEffectStates([...activeByInstanceKey.values()]);
   const eventTypeCounts = countByKey(events, event => event.type);
@@ -332,7 +376,7 @@ export function resolveActiveEffectsAt(
       activeByInstanceKey.delete(event.instanceKey);
     }
   }
-  return sortEffectStates([...activeByInstanceKey.values()]).filter(effect => {
+  return sortEffectStates([...activeByInstanceKey.values()].filter(effect => {
     if (targetKind && effect.targetKind !== targetKind) return false;
     if (targetId != null && String(effect.targetId) !== String(targetId)) {
       return false;
@@ -346,7 +390,7 @@ export function resolveActiveEffectsAt(
       return false;
     }
     return !calculatorOnly || effect.appliedToCalculators === true;
-  });
+  }));
 }
 
 function isEffectEventVisibleToSettlement(
@@ -360,6 +404,14 @@ function isEffectEventVisibleToSettlement(
   ) {
     return true;
   }
+  // CN generated commands carry the instruction path directly. Apply the
+  // ordering to explicit removal as well, so a later same-frame consume or
+  // clear cannot erase a Buff from a hit that precedes it.
+  const strictIdentity=event?.sourceIdentity;
+  const strictPath=strictIdentity?.triggerSequencePath??strictIdentity?.sourceSequencePath;
+  if(strictIdentity?.sameFrameVisibility==='strict-source-sequence' && Array.isArray(strictPath) &&
+      [EFFECT_RUNTIME_EVENT_TYPES.APPLIED,EFFECT_RUNTIME_EVENT_TYPES.REFRESHED,EFFECT_RUNTIME_EVENT_TYPES.REMOVED].includes(event.type))
+    return compareSourceSequencePaths(strictPath,settlingSourceSequencePath)<0;
   if (
     ![
       EFFECT_RUNTIME_EVENT_TYPES.APPLIED,
@@ -519,7 +571,7 @@ function isVerifiedCalculatorEffectState(effect) {
   );
 }
 
-function normalizeEffectRuntimeCommand(entry, validationIssues, scenario) {
+function normalizeEffectRuntimeCommand(entry, validationIssues, scenario,useQuerySourceSnapshots=false) {
   const {
     action,
     actionIndex,
@@ -664,7 +716,8 @@ function normalizeEffectRuntimeCommand(entry, validationIssues, scenario) {
       command.sameFrameVisibility ??
       command.sourceIdentity?.sameFrameVisibility ??
       null,
-    sourceIdentity: cloneSourceIdentity(command.sourceIdentity),
+    sourceIdentity: useQuerySourceSnapshots&&queryCommandSourceSnapshots.has(command)
+      ? queryCommandSourceSnapshots.get(command):cloneSourceIdentity(command.sourceIdentity),
     semanticTargetKind:
       command.semanticTargetKind ??
       command.targetSemantics?.kind ??
@@ -717,6 +770,8 @@ function applyRuntimeEffectCommand({
   activeByInstanceKey,
   scenario,
   emitEvent,
+  createEvent = createEffectRuntimeEvent,
+  cloneStateIdentity = cloneSourceIdentity,
 }) {
   const existing = activeByInstanceKey.get(command.instanceKey) ?? null;
   if (command.operation === EFFECT_OPERATIONS.REMOVE) {
@@ -724,7 +779,7 @@ function applyRuntimeEffectCommand({
       activeByInstanceKey.delete(command.instanceKey);
     }
     emitEvent(
-      createEffectRuntimeEvent({
+      createEvent({
         type: EFFECT_RUNTIME_EVENT_TYPES.REMOVED,
         command,
         before: existing,
@@ -739,10 +794,10 @@ function applyRuntimeEffectCommand({
   }
 
   if (!existing) {
-    const after = createRuntimeEffectState(command);
+    const after = createRuntimeEffectState(command,cloneStateIdentity);
     activeByInstanceKey.set(command.instanceKey, after);
     emitEvent(
-      createEffectRuntimeEvent({
+      createEvent({
         type: EFFECT_RUNTIME_EVENT_TYPES.APPLIED,
         command,
         before: null,
@@ -759,7 +814,7 @@ function applyRuntimeEffectCommand({
 
   if (command.stackMode === EFFECT_STACK_MODES.BLOCK) {
     emitEvent(
-      createEffectRuntimeEvent({
+      createEvent({
         type: EFFECT_RUNTIME_EVENT_TYPES.BLOCKED,
         command,
         before: existing,
@@ -778,7 +833,7 @@ function applyRuntimeEffectCommand({
     existing.stacks >= Math.max(existing.maxStacks, command.maxStacks)
   ) {
     emitEvent(
-      createEffectRuntimeEvent({
+      createEvent({
         type: EFFECT_RUNTIME_EVENT_TYPES.BLOCKED,
         command,
         before: existing,
@@ -790,10 +845,10 @@ function applyRuntimeEffectCommand({
     return;
   }
 
-  const after = refreshRuntimeEffectState(existing, command);
+  const after = refreshRuntimeEffectState(existing, command,cloneStateIdentity);
   activeByInstanceKey.set(command.instanceKey, after);
   emitEvent(
-    createEffectRuntimeEvent({
+    createEvent({
       type: EFFECT_RUNTIME_EVENT_TYPES.REFRESHED,
       command,
       before: existing,
@@ -864,6 +919,7 @@ function transferControlledActorEffects({
   activeByInstanceKey,
   scenario,
   emitEvent,
+  createEvent = createEffectRuntimeEvent,
 }) {
   const beforeTargetId = String(transition?.beforeActor?.actorId ?? '').trim();
   const afterTargetId = String(transition?.afterActor?.actorId ?? '').trim();
@@ -911,7 +967,7 @@ function transferControlledActorEffects({
     };
     activeByInstanceKey.set(afterInstanceKey, after);
     emitEvent(
-      createEffectRuntimeEvent({
+      createEvent({
         type: EFFECT_RUNTIME_EVENT_TYPES.TRANSFERRED,
         command: null,
         before,
@@ -930,6 +986,7 @@ function clearBattlefieldExitEffects({
   activeByInstanceKey,
   scenario,
   emitEvent,
+  createEvent = createEffectRuntimeEvent,
 }) {
   const exitingActorId = String(transition?.beforeActor?.actorId ?? '').trim();
   if (!exitingActorId) return;
@@ -945,7 +1002,7 @@ function clearBattlefieldExitEffects({
     if (activeByInstanceKey.get(effect.instanceKey) !== effect) continue;
     activeByInstanceKey.delete(effect.instanceKey);
     emitEvent(
-      createEffectRuntimeEvent({
+      createEvent({
         type: EFFECT_RUNTIME_EVENT_TYPES.REMOVED,
         command: null,
         before: effect,
@@ -990,6 +1047,7 @@ function expireRuntimeEffects({
   timeMs,
   scenario,
   emitEvent,
+  createEvent = createEffectRuntimeEvent,
 }) {
   while (true) {
     const effect = sortEffectStates(
@@ -1018,7 +1076,7 @@ function expireRuntimeEffects({
       if (after) activeByInstanceKey.set(effect.instanceKey, after);
       else activeByInstanceKey.delete(effect.instanceKey);
       emitEvent(
-        createEffectRuntimeEvent({
+        createEvent({
           type: EFFECT_RUNTIME_EVENT_TYPES.EXPIRED,
           command: null,
           before: effect,
@@ -1034,7 +1092,7 @@ function expireRuntimeEffects({
     }
     activeByInstanceKey.delete(effect.instanceKey);
     emitEvent(
-      createEffectRuntimeEvent({
+      createEvent({
         type: EFFECT_RUNTIME_EVENT_TYPES.EXPIRED,
         command: null,
         before: effect,
@@ -1047,7 +1105,7 @@ function expireRuntimeEffects({
   }
 }
 
-function createRuntimeEffectState(command) {
+function createRuntimeEffectState(command,cloneIdentity=cloneSourceIdentity) {
   const stacks = Math.min(command.maxStacks, command.stackDelta);
   const layerExpiries =
     command.expiryMode === 'independent-layer'
@@ -1103,7 +1161,7 @@ function createRuntimeEffectState(command) {
       ? [...command.sourceSequencePath]
       : null,
     sameFrameVisibility: command.sameFrameVisibility ?? null,
-    sourceIdentity: cloneSourceIdentity(command.sourceIdentity),
+    sourceIdentity: cloneIdentity(command.sourceIdentity),
     semanticTargetKind: command.semanticTargetKind,
     inheritOnControlledActorSwitch:
       command.inheritOnControlledActorSwitch === true,
@@ -1125,7 +1183,25 @@ function createRuntimeEffectState(command) {
   };
 }
 
-function refreshRuntimeEffectState(existing, command) {
+function refreshRuntimeEffectState(existing, command,cloneIdentity=cloneSourceIdentity) {
+  if(command.stackMode===EFFECT_STACK_MODES.STACK&&existing.expiryMode==='shared-instance'&&command.expiryMode==='shared-instance'&&
+      existing.sourceIdentity?.stackPayloadPolicy===NATIVE_OVERLYING_PAYLOAD_POLICY&&
+      command.sourceIdentity?.stackPayloadPolicy===NATIVE_OVERLYING_PAYLOAD_POLICY){
+    // Native ChangePropertyElement.Combine updates the old element's own
+    // layers and clock. The event still records the arriving command.
+    const incomingExpiry=resolveRefreshedEffectExpiry(existing,command);
+    const incomingLifetime=command.sourceIdentity.elementLifetime;
+    const oldDeadline=existing.sourceIdentity.elementLifetime?.expiresAtMs??existing.expiresAtMs;
+    const nextDeadline=incomingLifetime?.expiresAtMs??incomingExpiry;
+    const extendsLifetime=oldDeadline!=null&&nextDeadline!=null&&nextDeadline>oldDeadline;
+    return {...existing,updatedAtMs:command.timeMs,
+      durationMs:extendsLifetime?command.durationMs??existing.durationMs:existing.durationMs,
+      expiresAtMs:existing.expiresAtMs==null?null:Math.max(existing.expiresAtMs,incomingExpiry??existing.expiresAtMs),
+      stacks:resolveRefreshedEffectStacks(existing,command,existing.maxStacks),
+      refreshCount:existing.refreshCount+1,revision:existing.revision+1,
+      sourceSequencePath:Array.isArray(command.sourceSequencePath)?[...command.sourceSequencePath]:existing.sourceSequencePath,
+      ...(extendsLifetime&&incomingLifetime?{sourceIdentity:cloneIdentity({...existing.sourceIdentity,elementLifetime:incomingLifetime})}:{})};
+  }
   const maxStacks = Math.max(existing.maxStacks, command.maxStacks);
   const stacks = resolveRefreshedEffectStacks(existing, command, maxStacks);
   const layerExpiries = resolveRefreshedLayerExpiries({
@@ -1188,8 +1264,8 @@ function refreshRuntimeEffectState(existing, command) {
     sameFrameVisibility:
       command.sameFrameVisibility ?? existing.sameFrameVisibility ?? null,
     sourceIdentity:
-      cloneSourceIdentity(command.sourceIdentity) ??
-      cloneSourceIdentity(existing.sourceIdentity),
+      cloneIdentity(command.sourceIdentity) ??
+      cloneIdentity(existing.sourceIdentity),
     semanticTargetKind:
       command.semanticTargetKind ?? existing.semanticTargetKind ?? null,
     inheritOnControlledActorSwitch:
@@ -1301,6 +1377,16 @@ function createIndependentLayerExpiries({
       expiresAtMs: roundEffectValue(Number(timeMs) + Number(durationMs)),
     })
   );
+}
+
+// State transitions replace records. Private layer queries can retain these
+// records without constructing the detached ownership/display snapshots used
+// by the published timeline. Command identities have already been normalized.
+function createEffectRuntimeQueryEvent({type,command,before,after,timeMs=command?.timeMs}){
+  const state=after??before;
+  return {type,timeMs:roundEffectValue(timeMs),instanceKey:state?.instanceKey??command?.instanceKey??'',
+    previousInstanceKey:type===EFFECT_RUNTIME_EVENT_TYPES.TRANSFERRED?before?.instanceKey??null:null,
+    before,after,sourceIdentity:command?.sourceIdentity??state?.sourceIdentity??null};
 }
 
 function createEffectRuntimeEvent({
@@ -1508,8 +1594,12 @@ function resolveInitialEffectAdderActorId({
 }
 
 function compareEffectRuntimeCommands(left, right) {
+  const leftOrdered=Array.isArray(left.sourceSequencePath),rightOrdered=Array.isArray(right.sourceSequencePath);
   return (
     left.frameIndex - right.frameIndex ||
+    left.timeMs - right.timeMs ||
+    Number(leftOrdered)-Number(rightOrdered) ||
+    (leftOrdered&&rightOrdered?compareSourceSequencePaths(left.sourceSequencePath,right.sourceSequencePath):0) ||
     left.sourceActionIndex - right.sourceActionIndex ||
     left.sourceCommandIndex - right.sourceCommandIndex ||
     0

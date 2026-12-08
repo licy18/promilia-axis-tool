@@ -12,11 +12,61 @@ import { runSimulation } from '../../simulation';
 import {
   createActionEffectRuntimeInput,
   createEffectRuntimeTimeline,
+  NATIVE_OVERLYING_PAYLOAD_POLICY,
   resolveActiveEffectsAt,
+  snapshotEffectRuntimeQueryCommand,
 } from '../../simulation/runtime/effectRuntimeTimeline';
 import { createThreeValueRuntimeOutputConsumerView } from '../../simulation/runtime/threeValueRuntimeOutputConsumer';
 
+function expectQueryReadsEqual(timeline,scenario,controlledActorTimeline=null){
+  const query=createEffectRuntimeTimeline({scenario,controlledActorTimeline,effectInput:timeline.input,captureEventEvidence:false});
+  const times=new Set([0,...timeline.events.flatMap(event=>[Math.max(0,event.timeMs-.001),event.timeMs,event.timeMs+.001])]);
+  for(const timeMs of times){
+    expect(resolveActiveEffectsAt(query,timeMs)).toEqual(resolveActiveEffectsAt(timeline,timeMs));
+    expect(resolveActiveEffectsAt(query,timeMs,{calculatorOnly:true})).toEqual(resolveActiveEffectsAt(timeline,timeMs,{calculatorOnly:true}));
+  }
+  for(const event of timeline.events){
+    const path=event.sourceIdentity?.triggerSequencePath??event.sourceIdentity?.sourceSequencePath;
+    if(!Array.isArray(path))continue;
+    for(const settlingSourceSequencePath of [path,[...path,1]]){
+      const options={settlingSourceSequencePath};
+      expect(resolveActiveEffectsAt(query,event.timeMs,options)).toEqual(resolveActiveEffectsAt(timeline,event.timeMs,options));
+    }
+  }
+}
+
 describe('effect runtime timeline', () => {
+  it('reuses a private JSON provenance snapshot only for query timelines while replaying current numeric commands',()=>{
+    const scenario={time:{durationMs:1000,fps:60},actors:[{id:'actor-source'}],actions:[],initialRuntimeState:{activeEffects:[]}};
+    const command=createVerifiedGeneratedEffectCommand({id:'query-source',effectId:'query-source',targetId:'actor-source',timeMs:0,durationMs:500});
+    command.sourceIdentity={asset:'native.asset',nested:{path:[1,2]},optional:undefined,nonFinite:NaN,date:new Date('2026-10-31T00:00:00Z')};
+    const full=createEffectRuntimeTimeline({scenario,generatedCommands:[command]});
+    const snapshot=snapshotEffectRuntimeQueryCommand(command);
+    command.sourceIdentity.nested.path.push(3);
+    const query=createEffectRuntimeTimeline({scenario,generatedCommands:[snapshot],captureEventEvidence:false});
+    const again=createEffectRuntimeTimeline({scenario,generatedCommands:[snapshot],captureEventEvidence:false});
+    const effect=resolveActiveEffectsAt(query,100)[0],againEffect=resolveActiveEffectsAt(again,100)[0];
+    expect(effect.sourceIdentity).toEqual({asset:'native.asset',nested:{path:[1,2]},nonFinite:null,date:'2026-10-31T00:00:00.000Z'});
+    expect(effect.sourceIdentity).toBe(againEffect.sourceIdentity);
+    expect(Object.isFrozen(effect.sourceIdentity.nested.path)).toBe(true);
+    expect(resolveActiveEffectsAt(query,100)).toEqual(resolveActiveEffectsAt(full,100));
+    snapshot.stackDelta=2;snapshot.maxStacks=3;
+    const changed=createEffectRuntimeTimeline({scenario,generatedCommands:[snapshot],captureEventEvidence:false});
+    expect(resolveActiveEffectsAt(changed,100)[0]).toMatchObject({stacks:2,maxStacks:3});
+    const complete=createEffectRuntimeTimeline({scenario,generatedCommands:[snapshot]});
+    expect(complete.input.commands[0].sourceIdentity).toEqual(JSON.parse(JSON.stringify(command.sourceIdentity)));
+    expect(complete.input.commands[0].sourceIdentity).not.toBe(command.sourceIdentity);
+  });
+  it('keeps unmarked query input detached even when its source metadata is shallow frozen',()=>{
+    const scenario={time:{durationMs:1000,fps:60},actors:[{id:'actor-source'}],actions:[],initialRuntimeState:{activeEffects:[]}};
+    const command=createVerifiedGeneratedEffectCommand({id:'unmarked-source',effectId:'unmarked-source',targetId:'actor-source',timeMs:0,durationMs:500});
+    command.sourceIdentity=Object.freeze({asset:'native.asset',nested:{path:[1,2]}});
+    const query=createEffectRuntimeTimeline({scenario,generatedCommands:[command],captureEventEvidence:false});
+    command.sourceIdentity.nested.path.push(3);
+    const effect=resolveActiveEffectsAt(query,100)[0];
+    expect(effect.sourceIdentity).toEqual({asset:'native.asset',nested:{path:[1,2]}});
+    expect(effect.sourceIdentity).not.toBe(command.sourceIdentity);
+  });
   it('transfers inheritable controlled-actor effects without refreshing their lifetime', () => {
     const scenario = {
       time: { durationMs: 1200, fps: 60 },
@@ -89,6 +139,7 @@ describe('effect runtime timeline', () => {
       ],
     });
 
+    expectQueryReadsEqual(timeline,scenario,controlledActorTimeline);
     expect(timeline.summary).toMatchObject({
       transferredEventCount: 4,
       expiredEventCount: 3,
@@ -403,6 +454,8 @@ describe('effect runtime timeline', () => {
       scenario,
       effectInput: input,
     });
+
+    expectQueryReadsEqual(timeline,scenario);
 
     expect(input).toMatchObject({
       sourceKind: 'azpr-action-effect-runtime-input',
@@ -819,6 +872,24 @@ describe('effect runtime timeline', () => {
     expect(timeline.summary.blockedRefreshEventCount).toBe(1);
   });
 
+  it('keeps the native overlying source, cap, and longer deadline until that instance expires',()=>{
+    const scenario={time:{durationMs:3000,fps:60},actors:[{id:'actor-source'},{id:'actor-new'}],actions:[]};
+    const apply=(id,sourceActorId,timeMs,durationMs,maxStacks,valueRaw)=>({
+      ...createVerifiedGeneratedEffectCommand({id,effectId:'native-overlying',targetId:'actor-source',timeMs,durationMs}),
+      sourceActorId,stackMode:EFFECT_STACK_MODES.STACK,stackDelta:1,maxStacks,
+      sourceIdentity:{stackPayloadPolicy:NATIVE_OVERLYING_PAYLOAD_POLICY,elementLifetime:{expiresAtMs:timeMs+durationMs}},
+      modifiers:[{kind:'battle-property',attributeId:58,bucket:'dynamicExtra',valueRaw,propertyTags:[],scaleWithStacks:true}],
+    });
+    const timeline=createEffectRuntimeTimeline({scenario,generatedCommands:[apply('first','actor-source',0,1600,2,50),
+      apply('second','actor-new',500,400,4,100),apply('third','actor-new',1600,400,4,100)]});
+    expect(resolveActiveEffectsAt(timeline,1200)[0]).toMatchObject({sourceActorId:'actor-source',maxStacks:2,stacks:2,expiresAtMs:1600,
+      modifiers:[{valueRaw:50}]});
+    expect(timeline.events.filter(row=>row.timeMs===1600).map(row=>row.type)).toEqual(['EFFECT_EXPIRED','EFFECT_APPLIED']);
+    expect(resolveActiveEffectsAt(timeline,1600)[0]).toMatchObject({sourceActorId:'actor-new',maxStacks:4,stacks:1,expiresAtMs:2000,
+      modifiers:[{valueRaw:100}]});
+    expectQueryReadsEqual(timeline,scenario);
+  });
+
   it('expires overlying layers independently and ignores a full-stack pickup without refreshing', () => {
     const scenario = {
       time: { durationMs: 25000, fps: 60 },
@@ -852,6 +923,9 @@ describe('effect runtime timeline', () => {
       ],
     });
 
+    expectQueryReadsEqual(timeline,scenario);
+
+    expectQueryReadsEqual(timeline,scenario);
     expect(
       timeline.events.map(event => [
         event.type,
@@ -918,6 +992,7 @@ describe('effect runtime timeline', () => {
         settlingSourceSequencePath: [0, 20],
       })
     ).toEqual([]);
+    expectQueryReadsEqual(timeline,{time:{durationMs:2000,fps:60},actors:[{id:'actor-source'}],actions:[]});
     expect(
       resolveActiveEffectsAt(timeline, 100, {
         settlingSourceSequencePath: [0, 21],
