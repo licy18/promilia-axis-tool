@@ -6366,3 +6366,14 @@ AFTER_COMMON_CORE_PROGRESS.md／after-common-core-review.json记录本批24参�
   - 关键帧接触准入前置到主角目标元素注入前并支持随帧变化箱体采样（`cnCollisionGeometry.js` / `cnKeyFrameInjection.js` / `cnActionProgramLifecycle.js`），命中、伤害、施放者冻结与后续许可共享同一获准事件。
   - 清洗 `cnRecoveredBattleAxis.js`/`cnRecoveredBattleEvents.js` 归属（区分手工输入与自动追击/派生/闪避/奇波/召唤物），升级 `audit-manual-axis.mjs` 分段与 4 类拒绝归因。
   - 全线验收通过：审查 `ready with nits`；静树测试 14 文件 **171/171** 通过、生产引用审计通过、`dist-cn-development` 构建通过；桌面 `1440px` 与窄屏 `390px` 真实工作台排轴、轴上复盘、保存冷刷新、实验室 `34870` 逐击复算（`72/72` 一致）与一键还轴全流程通过（0 `pageerror` / 0 外部请求）。详 [测试报告](work/cn-open-beta-3217420/abyss-replay/stage2-tester-report.md) 与 [实排验收](work/cn-open-beta-3217420/abyss-replay/stage2-inspector-report.md)。
+
+## 2026-12-09：深渊全 14 层/21 房目录补齐、源码回退与 `12082129` 盲测验收
+
+- **深渊目录与锁队/开局面板收口**：
+  - `extract-rules.py` 与 `src/data/cn3217420AbyssRooms.json` 扩展至公测全 **14 层 / 21 间**深渊房间（`10001..10007` 塑流圜影Ⅰ–Ⅶ、`20001..20007` 恒溯圜影Ⅰ–Ⅶ，含层 `20004` 房间 `34890`/`34900` · 星馈），并与本机最新客户端 `3403586` 交叉核对 30 张深渊/敌人/刷怪表 100% 一致；`cnCombatTimelineAdapter.js` 同步支持多词条环境静态增益。
+  - `cnRecoveredAbyssRounds.js` 与 `cnRecoveredAbyssCalculation.js` 严格按 `SCAbyssHeroInfoSync` 隔离锁队 3 英雄与绑宠（修复 `34900` 退房切回 `SceneMode=3` 混入野外 `199001` 导致 4 英雄无法还轴），并基于 `3217420` 原生 `HeroAttrModuleType`（英雄 9 模块 `[0,1,2,3,8,9,10,11,12]`、奇波 3 模块 `[4,5,6]`）建立统一的开局分包完整性校验、开战前无冲突分包拼装与永久残缺显式拒收。
+- **全英雄与 216 奇波按需源码回退**：
+  - `cnObservedBattleProperties.js` 克制查询未命中时通用回退到 `cn3217420EnemyCatalog.json`（全量 390 敌）；`cnObservedAbyssDamage.js` 与 `cnPlanningWorkerRuntime.js` 按需将已加载的英雄与 216 奇波源码包纳入 `buildSourceElementCatalog` 回退查询，不增加静态包体体积。
+- **全线验收通过**：
+  - `Downloads/12082129` 两场盲测逐击复算达成 **34890 精确 `862/862`**（`1,359,696 = 1,359,696`）、**34900 精确 `1,768/1,768`**（`1,343,178 = 1,343,178`），0 误差且活体正扣 100% 闭口；历史 `12071927` 两场零回归（`34870` `648/648`、`34880` `2,476/2,483`）。
+  - 审查 `ready`、定向 Vitest 6 文件 **56/56** 通过、生产引用门禁 `0/0`、`dist-cn-development` 全新构建通过，桌面 `1440px` 与窄屏 `390px` 浏览器实排复验 `34890`/`34900` 实验室复算与 `34900` 一键还轴（3 锁队英雄、515 动作、拖动/撤销/冷刷新）全部通过。

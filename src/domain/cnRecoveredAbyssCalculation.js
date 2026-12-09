@@ -6,6 +6,7 @@ import { compileCnProtocolAttributes } from '../simulation/mechanics/cnProtocolA
 import { CN_PUBLIC_BETA_SOURCE_ID } from '../simulation/compiler/cnSourceSnapshot';
 import { compileCnObservedBattleProperties, getCnObservedTargetRestraint } from './cnObservedBattleProperties';
 import { selectCnObservedAbyssContacts } from './cnObservedAbyssDamage';
+import { inspectCnOpeningAttributeModules } from './cnRecoveredAbyssRounds';
 
 function readRecordedSpTransition(log, cast, hero) {
   const prior = log.events.findLast(row => row.sequence < cast.sequence &&
@@ -74,7 +75,9 @@ export function prepareCnRecoveredAbyssOptions({ round, catalog, cultivation, sk
   for (const hero of [...round.combatants, ...(round.companions ?? [])]) {
     const { configurationId: id } = hero;
     const definition = catalog.characters.find(row => row.characterId === id);
-    const modules = hero.sourceAttributes.map(module => ({
+    const isPet = !definition || hero.kind === 'pet';
+    const panelStatus = inspectCnOpeningAttributeModules(hero.sourceAttributes, isPet ? 'pet' : 'hero');
+    const modules = panelStatus.complete ? hero.sourceAttributes.map(module => ({
       moduleType: module.module_type,
       subModules: (module.sub_modules ?? []).map(sub => ({
         id: sub.sub_module_id,
@@ -82,19 +85,32 @@ export function prepareCnRecoveredAbyssOptions({ round, catalog, cultivation, sk
         skills: (sub.skills?.skills ?? []).filter(row => knownEntries.has(`${row.skill_id}:${row.skill_lv}`))
           .map(row => ({ skillId: row.skill_id, skillLv: row.skill_lv })),
       })),
-    }));
+    })) : [];
     const protocolAttributes = { kind: 'cn-fight-attribute-modules', source: {
       kind: 'captured-opening-snapshot', sourceSnapshotId: catalog.sourceSnapshotId, line: hero.configurationSourceLine,
     }, modules };
     const compile = () => applyPublicBetaFloat32Panel(compileCnProtocolAttributes({
       binding: protocolAttributes, battleInfo: cultivation.tables.battle_info, skillEntries,
     }), catalog.sourceSnapshotId, propertyBounds);
-    if (!definition || hero.kind === 'pet') {
+    if (isPet) {
       let panel = null;
-      try { panel = compile(); } catch { /* No inferred companion panel. */ }
-      const owner = round.combatants.find(actor => hero.slot != null && actor.slot === hero.slot);
+      if (panelStatus.complete) {
+        try { panel = compile(); } catch { /* No inferred companion panel. */ }
+      }
+      const owner = round.combatants.find(actor =>
+        (hero.ownerUnitId ? actor.unitId === hero.ownerUnitId : hero.slot != null && actor.slot === hero.slot));
       units[hero.unitId] = { actorId: companionsByUnit.get(hero.unitId), panel, skills: capturedSkillLevels(hero.effectSkills), grade: owner?.grade };
       continue;
+    }
+    if (!panelStatus.complete) {
+      const detail = !panelStatus.presentTypes.length
+        ? '缺少开局属性面板模块'
+        : panelStatus.duplicateTypes.length
+          ? `开局属性面板存在重复模块 ${panelStatus.duplicateTypes.join('/')}`
+          : panelStatus.missingTypes.length
+            ? `开局属性面板模块不完整（缺少模块 ${panelStatus.missingTypes.join('/')}）`
+            : `开局属性面板缺少关键基础属性（${panelStatus.missingBasicAttrIds.join('/')}）`;
+      throw new Error(`实战角色 ${hero.name} ${detail}，无法复算`);
     }
     const panel = compile();
     const value = attributeId => panel.attributes.find(row => row.id === attributeId)?.effectiveValue;
@@ -123,10 +139,11 @@ export function prepareCnRecoveredAbyssOptions({ round, catalog, cultivation, sk
   }) : null;
   const companions = (round.companions ?? []).map(pet => {
     const observed = units[pet.unitId];
-    const characterId = round.combatants.find(hero => pet.slot != null && hero.slot === pet.slot)?.configurationId;
+    const characterId = round.combatants.find(hero =>
+      (pet.ownerUnitId ? hero.unitId === pet.ownerUnitId : pet.slot != null && hero.slot === pet.slot))?.configurationId;
     const level = pet.petSnapshot?.lv;
     return observed?.panel && Number.isSafeInteger(characterId) && Number.isSafeInteger(level) && level > 0 ? {
-      ownerCharacterId: characterId, entityId: observed.actorId, level, skills: observed.skills,
+      ownerCharacterId: characterId, petId: pet.configurationId, entityId: observed.actorId, level, skills: observed.skills,
       panel: { kind: 'captured-opening-panel', source: observed.panel.source,
         ...(observed.panel.propertyPrecision ? { propertyPrecision: observed.panel.propertyPrecision, propertyBounds: observed.panel.propertyBounds } : {}),
         attributes: observed.panel.attributes, elementPropertyIds },

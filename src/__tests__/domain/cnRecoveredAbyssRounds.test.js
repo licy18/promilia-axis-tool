@@ -1,7 +1,9 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { alignCnRecoveredCalculationActions } from '../../domain/cnRecoveredBattleAxis';
-import { parseCnWorkbenchBattleReport } from '../../domain/cnRecoveredAbyssRounds';
-import { compileCnObservedBattleProperties } from '../../domain/cnObservedBattleProperties';
+import { alignCnRecoveredCalculationActions, createCnRecoveredBattleAxis } from '../../domain/cnRecoveredBattleAxis';
+import { createCnRecoveredAbyssRounds, parseCnWorkbenchBattleReport } from '../../domain/cnRecoveredAbyssRounds';
+import { prepareCnRecoveredAbyssOptions } from '../../domain/cnRecoveredAbyssCalculation';
+import { compileCnObservedBattleProperties, getCnObservedTargetRestraint } from '../../domain/cnObservedBattleProperties';
+import { resolveCnEnemyPreset } from '../../data/cnEnemyPresets';
 import { selectCnObservedAbyssContacts } from '../../domain/cnObservedAbyssDamage';
 import { createEffectRuntimeTimeline, resolveActiveEffectsAt } from '../../simulation/runtime/effectRuntimeTimeline';
 import publicPlanningCatalog from '../../data/cn3217420PlanningCatalog.json';
@@ -131,7 +133,7 @@ function makeContactEvent({ sequence, sourceLine, entryIndex = 0, targetId, atta
   };
 }
 
-async function runObservedAudit({ characterId = 101010, heroPanel, extraActors = {}, companions = [], observedProperties, contacts }) {
+async function runObservedAudit({ characterId = 101010, heroPanel, actorSkills = {}, extraActors = {}, companions = [], observedProperties, contacts }) {
   vi.stubEnv('MODE', 'cn-boss-public-beta');
   vi.resetModules();
   try {
@@ -159,7 +161,7 @@ async function runObservedAudit({ characterId = 101010, heroPanel, extraActors =
         mastery: Math.max(0, val(229)), breakValue: Math.max(1, val(230) || 100), skillBaseLevels: {}, skillLevel: 1,
         referenceCharacterLevel: 80, initialEnergy: 0, nativePanel: 0, nativeLoadout: 0, firstPassiveStartup: 0,
       };
-      actors[id] = { skills: {}, effectSkills: {}, grade: 0, panel, referenceCharacterLevel: 80, levelSource: 'recorded' };
+      actors[id] = { skills: id === characterId ? actorSkills : {}, effectSkills: {}, grade: 0, panel, referenceCharacterLevel: 80, levelSource: 'recorded' };
     }
     const options = {
       planning: normalizeCnPlanning({ mode: 'cn-current-source-planning', source: publicPlanningCatalog }),
@@ -821,4 +823,728 @@ it('evaluates public-beta 3217420 captured opening panels in native float32 with
   // Unclamped RefreshBaseProperty (-12000) + 6000 = -6000 -> -0.6 -> 1 + (-0.6) = 0.4
   // (If baseValue had been clamped to -10000 before dynamicExtra, 1 + (-0.4) = 0.6 instead!)
   expect(deepGen / deepElem).toBeCloseTo(0.4, 4);
+});
+
+it('recognizes Floor 20004 rooms 34890 and 34900 with multi-wave same-enemy HP disambiguation and strictly isolates the 3 locked Abyss heroes from post-exit SceneMode=3 open-world entities', () => {
+  const timeline = [];
+  const append = (kind, data, expanded) => timeline.push({
+    kind, data, expanded, source: { line: timeline.length + 1, direction: expanded ? 'c2s' : 's2c' },
+    captureOffsetMs: 40 * timeline.length,
+  });
+  // Room 34900: 3 locked heroes (109002, 101008, 112002) + 2 waves with duplicate enemy 310027 (different HP per spawnObjectId)
+  // followed by exit to open-world SceneMode=3 with a 4th hero 199001 and open-world pet.
+  append('SceneModeChange', { mode: 16 });
+  append('SCAbyssDungeonInfoSync', { dungeon_id: 34900, abyss_level: 20004 });
+  append('SCAbyssHeroInfoSync', {
+    heros: [
+      { guid: '201', conf_id: 109002, hero_lv: 80, hero_grade: 0, pet_id: '301' },
+      { guid: '202', conf_id: 101008, hero_lv: 80, hero_grade: 1 },
+      { guid: '203', conf_id: 112002, hero_lv: 52, hero_grade: 3 },
+    ],
+  });
+  append('SCHeroAttrInfoSync', {
+    heros: [
+      { hero_guid: '201', hero_conf_id: 109002, type: 30 },
+      { hero_guid: '202', hero_conf_id: 101008, type: 30 },
+      { hero_guid: '203', hero_conf_id: 112002, type: 30 },
+      // Even if a non-locked 4th hero leaked into SCHeroAttrInfoSync, SCAbyssHeroInfoSync lock must exclude it.
+      { hero_guid: '299', hero_conf_id: 199001, type: 30 },
+      { hero_guid: '301', hero_conf_id: 500933, type: 31 },
+    ],
+  });
+  const wave1 = [
+    ...Array.from({ length: 3 }, (_, i) => [1500009, 20000091, 101402, 5857, String(101 + i)]),
+    ...Array.from({ length: 3 }, (_, i) => [1500009, 20000067, 110455, 5857, String(104 + i)]),
+  ];
+  const wave2 = [
+    [1500011, 20001006, 401731, 10143, '107'],
+    ...Array.from({ length: 2 }, (_, i) => [1500011, 20000067, 152938, 5857, String(108 + i)]),
+  ];
+  append('SCBatchObjAppear', {
+    obj: [...wave1, ...wave2].map(([obj_id, enemy_pack, max_hp, max_val, uuid], index) => ({
+      lv: 70, obj: { obj_id, obj_data: [{ obj_index: index, cli_battle_data: {
+        mon_base_data: { enemy_pack, break_info: { max_val }, info: { uuid, max_hp, phase: 0 } },
+      } }] },
+    })),
+  });
+  append('element_info', null, { op: 1, tar_id: '201', buff: { cfg_id: 17001107 } });
+  append('CSSkillStart', { unit_id: '201', skill: { skill_id: 10900201 } });
+  append('CSSkillStop', { unit_id: '201', skill: { skill_id: 10900201 } });
+  // Post-exit open-world SceneMode=3 with 4th hero 199001
+  append('SceneModeChange', { mode: 3 });
+  append('SCHeroAttrInfoSync', { heros: [{ hero_guid: '999', hero_conf_id: 199001, type: 1 }] });
+
+  const report = {
+    schemaVersion: 1,
+    recording: { id: 'test-34900', startOffset: 1, endOffset: timeline.length },
+    battle: { mode: 'recording' },
+    configurationSnapshot: {
+      participants: [
+        { kind: 'hero', unitId: '201', configurationId: 109002, slot: 1, name: '夏儿' },
+        { kind: 'hero', unitId: '202', configurationId: 101008, slot: 2, name: '佩佩' },
+        { kind: 'hero', unitId: '203', configurationId: 112002, slot: 3, name: '艾妮丝' },
+        { kind: 'pet', unitId: '301', configurationId: 500933, slot: 1, name: '黄羽阿尔比' },
+        { kind: 'hero', unitId: '999', configurationId: 199001, slot: null, name: '星临者' },
+        { kind: 'pet', unitId: '998', configurationId: 500356, slot: null, name: '乌尔·狼神降临' },
+      ],
+    },
+    timeline,
+  };
+  const parsed = parseCnWorkbenchBattleReport(report, publicPlanningCatalog);
+  expect(parsed.abyssRounds).toHaveLength(1);
+  expect(parsed.recoveredAbyss.room).toMatchObject({ floorId: 20004, roomId: 34900, waveCount: 2 });
+  expect(parsed.recoveredAbyss.room.environment).toMatchObject({ id: 1020004, actorBuffId: 17001107, name: '星馈' });
+  const wave1Pig = parsed.recoveredAbyss.enemies.filter(e => e.enemyId === 310027 && e.spawnObjectId === 1500009);
+  const wave2Pig = parsed.recoveredAbyss.enemies.filter(e => e.enemyId === 310027 && e.spawnObjectId === 1500011);
+  expect(wave1Pig.map(e => e.maxHp)).toEqual([110455, 110455, 110455]);
+  expect(wave2Pig.map(e => e.maxHp)).toEqual([152938, 152938]);
+  // Strictly 3 locked heroes in round.log.roster (no 4th open-world hero 199001), so creating a workbench axis succeeds.
+  expect(parsed.roster.filter(r => r.kind === 'hero').map(r => r.configurationId)).toEqual([109002, 101008, 112002]);
+  const axis = createCnRecoveredBattleAxis(parsed, publicPlanningCatalog);
+  expect(axis.heroIds).toEqual([109002, 101008, 112002]);
+  // Target restraint lookup falls back to full 3217420 enemy catalog for Floor 20004 enemies.
+  const preset310027 = resolveCnEnemyPreset(publicPlanningCatalog.sourceSnapshotId, {
+    enemyId: 310027, packId: 20000067, level: 70, abyssRoomId: 34900, spawnObjectId: 1500009,
+  });
+  expect(getCnObservedTargetRestraint(310027)).toEqual(preset310027.restraintByElement);
+  expect(getCnObservedTargetRestraint(310001)).toBeTruthy();
+});
+
+it('resolves playable hero damage elements from loaded cnCharacterSource bundles when absent from cn3217420ObservedElements', async () => {
+  const heroPanel = makeFloat32Panel({
+    1: 1000, 3: 100, 5: 10000, 7: 0, 8: 15000, 21: 0, 29: 0, 53: 0, 59: 0, 107: 0, 229: 0, 230: 100,
+  });
+  // 101010124 (101010 normal attack leaf) is NOT in cn3217420ObservedElements.json, only in cnCharacterSource_101010.json.
+  const contact = {
+    id: 'hero-source-fallback:1', sourceLine: 10, entryIndex: 0, timeMs: 100, sequence: 5, hitOriginLine: 9,
+    actorCharacterId: 101010, companionIndex: undefined, sourceKind: 'hero',
+    sourceActorCharacterId: 101010, sourceCompanionIndex: undefined, sourceEntityKind: 'hero',
+    skillId: 10101001, elementId: 101010124, criticalRollRaw: 9999, hpBefore: 50000, hpAfterReceipt: 49000,
+    hpLocked: false, breakState: 'none', nativeInBreak: false, hpDamage: 100, realDamage: 100,
+  };
+  const audit = await runObservedAudit({ heroPanel, actorSkills: { 10101001: 1 }, observedProperties: null, contacts: [contact] });
+  expect(audit.pending).toEqual([]);
+  expect(audit.rows).toHaveLength(1);
+  expect(audit.rows[0].calculatedDamage).toBeGreaterThan(0);
+});
+
+it('resolves companion damage elements from loaded pet-source bundles via createCnPlanningWorkerRuntime and skips missing pet sources gracefully', async () => {
+  vi.stubEnv('MODE', 'cn-boss-public-beta');
+  vi.resetModules();
+  try {
+    const [
+      { normalizeCnPlanning },
+      { createCnPlanningWorkerRuntime },
+    ] = await Promise.all([
+      import('../../domain/cnPlanningDraft'),
+      import('../../features/workbench/cnPlanningWorkerRuntime'),
+    ]);
+    const panel = makeFloat32Panel({
+      1: 1000, 3: 100, 5: 10000, 7: 0, 8: 15000, 21: 0, 29: 0, 53: 0, 58: 0, 59: 0, 107: 0, 229: 0, 230: 100,
+    });
+    const options = {
+      planning: normalizeCnPlanning({ mode: 'cn-current-source-planning', source: publicPlanningCatalog }),
+      teamSlots: [{ characterId: 101010, slotId: 'slot-1' }],
+      baselinesByCharacter: {
+        101010: {
+          attack: 1000, actorDefense: 100, actorMaxHp: 10000, mastery: 0, breakValue: 100,
+          skillBaseLevels: {}, skillLevel: 1, referenceCharacterLevel: 80, initialEnergy: 0,
+          nativePanel: 0, nativeLoadout: 0, firstPassiveStartup: 0,
+        },
+      },
+      baseline: { targetEnemyPreset: { enemyId: 310052, packId: 310052, level: 68 } },
+      observationMs: 2000,
+      observedDamageContacts: [
+        // 500933002 (500933 joint-strike damage leaf) is NOT in cn3217420ObservedElements.json, only in pet-source-500933.json.
+        {
+          id: 'pet-source-fallback:1', sourceLine: 20, entryIndex: 0, timeMs: 100, sequence: 6, hitOriginLine: 19,
+          actorCharacterId: null, companionIndex: 0, sourceKind: 'companion',
+          sourceActorCharacterId: null, sourceCompanionIndex: 0, sourceEntityKind: 'companion',
+          skillId: 50093304, elementId: 500933002, criticalRollRaw: 9999, hpBefore: 50000, hpAfterReceipt: 49000,
+          hpLocked: false, breakState: 'none', nativeInBreak: false, hpDamage: 100, realDamage: 100,
+        },
+      ],
+      recoveredAbyssCasts: {
+        actors: { 101010: { skills: {}, effectSkills: {}, grade: 0, panel, referenceCharacterLevel: 80, levelSource: 'recorded' } },
+        companions: [
+          { ownerCharacterId: 101010, petId: 500933, entityId: 'recorded-companion:0', level: 80, skills: { 50093304: 1 }, panel },
+          // Unlisted petId must degrade gracefully without breaking the audit for known pets.
+          { ownerCharacterId: 101010, petId: 99999999, entityId: 'recorded-companion:1', level: 80, skills: {}, panel },
+        ],
+        observedProperties: null,
+        targetRestraint: { 0: 0, 1: 0, 2: 0, 3: 0, 4: 0, 5: 0, 6: 0, 7: 0, 8: 0, 9: 0 },
+      },
+    };
+    const runtime = createCnPlanningWorkerRuntime();
+    const res = await runtime({ id: 1, kind: 'cn-planning', options, bossScope: true });
+    expect(res.ok).toBe(true);
+    expect(res.report.recordedDamageAudit.pending).toEqual([]);
+    expect(res.report.recordedDamageAudit.rows).toHaveLength(1);
+    expect(res.report.recordedDamageAudit.rows[0].calculatedDamage).toBeGreaterThan(0);
+  } finally {
+    vi.unstubAllEnvs();
+    vi.resetModules();
+  }
+});
+
+it('enforces locked-squad completeness and pet_id binding across preceding partial syncs, foreign pets, split packets, no-pet/1-2 hero squads, and missing lock members', () => {
+  const makeRoomReport = ({ lockedHeros, syncPackets, participants = [] }) => {
+    const timeline = [];
+    const append = (kind, data, expanded) => timeline.push({
+      kind, data, expanded, source: { line: timeline.length + 1, direction: expanded ? 'c2s' : 's2c' },
+      captureOffsetMs: 40 * timeline.length,
+    });
+    append('SceneModeChange', { mode: 16 });
+    append('SCAbyssDungeonInfoSync', { dungeon_id: 34900, abyss_level: 20004 });
+    if (lockedHeros !== undefined) append('SCAbyssHeroInfoSync', { heros: lockedHeros });
+    for (const heros of syncPackets) append('SCHeroAttrInfoSync', { heros });
+    const wave1 = [
+      ...Array.from({ length: 3 }, (_, i) => [1500009, 20000091, 101402, 5857, String(101 + i)]),
+      ...Array.from({ length: 3 }, (_, i) => [1500009, 20000067, 110455, 5857, String(104 + i)]),
+    ];
+    const wave2 = [
+      [1500011, 20001006, 401731, 10143, '107'],
+      ...Array.from({ length: 2 }, (_, i) => [1500011, 20000067, 152938, 5857, String(108 + i)]),
+    ];
+    append('SCBatchObjAppear', {
+      obj: [...wave1, ...wave2].map(([obj_id, enemy_pack, max_hp, max_val, uuid], index) => ({
+        lv: 70, obj: { obj_id, obj_data: [{ obj_index: index, cli_battle_data: {
+          mon_base_data: { enemy_pack, break_info: { max_val }, info: { uuid, max_hp, phase: 0 } },
+        } }] },
+      })),
+    });
+    append('element_info', null, { op: 1, tar_id: '201', buff: { cfg_id: 17001107 } });
+    return {
+      schemaVersion: 1, recording: { id: 'lock-test', startOffset: 1, endOffset: timeline.length },
+      battle: { mode: 'recording' }, configurationSnapshot: { participants }, timeline,
+    };
+  };
+
+  const fullLocked = [
+    { guid: '203', conf_id: 112002, hero_lv: 52, hero_grade: 3, pet_id: '303' },
+    { guid: '202', conf_id: 101008, hero_lv: 80, hero_grade: 1, pet_id: '302' },
+    { guid: '201', conf_id: 109002, hero_lv: 80, hero_grade: 0, pet_id: '301' },
+  ];
+  const fullSync = [
+    { hero_guid: '203', hero_conf_id: 112002, type: 30 },
+    { hero_guid: '202', hero_conf_id: 101008, type: 30 },
+    { hero_guid: '201', hero_conf_id: 109002, type: 30 },
+    { hero_guid: '303', hero_conf_id: 500399, type: 31 },
+    { hero_guid: '302', hero_conf_id: 500537, type: 31 },
+    { hero_guid: '301', hero_conf_id: 500933, type: 31 },
+  ];
+  const baseParticipants = [
+    { kind: 'hero', unitId: '201', configurationId: 109002, slot: 1, name: '夏儿' },
+    { kind: 'hero', unitId: '202', configurationId: 101008, slot: 2, name: '佩佩' },
+    { kind: 'hero', unitId: '203', configurationId: 112002, slot: 3, name: '艾妮丝' },
+    { kind: 'pet', unitId: '301', configurationId: 500933, slot: 1, name: '黄羽阿尔比' },
+    { kind: 'pet', unitId: '302', configurationId: 500537, slot: 2, name: '柯瑞夏' },
+    { kind: 'pet', unitId: '303', configurationId: 500399, slot: 3, name: '浮云' },
+    // Foreign non-locked pet claiming slot 1 in historical participants
+    { kind: 'pet', unitId: '998', configurationId: 500356, slot: 1, name: '乌尔·狼神降临' },
+  ];
+
+  // 1) Preceding single-hero partial type=30 packet BEFORE the full opening SCHeroAttrInfoSync -> skips partial, recovers full 3 heroes + 3 pets.
+  const [withPartial] = createCnRecoveredAbyssRounds(makeRoomReport({
+    lockedHeros: fullLocked,
+    syncPackets: [[{ hero_guid: '203', hero_conf_id: 112002, type: 30 }], fullSync],
+    participants: baseParticipants,
+  }), publicPlanningCatalog);
+  expect(withPartial.combatants.map(h => h.configurationId)).toEqual([112002, 101008, 109002]);
+  expect(withPartial.companions.map(p => [p.configurationId, p.ownerUnitId, p.slot])).toEqual([
+    [500399, '203', 3], [500537, '202', 2], [500933, '201', 1],
+  ]);
+
+  // 2) Foreign type=31 pet (500356, unitId=998, slot=1) prepended to full sync -> strictly rejected from companions and roster.
+  const [withForeignPet] = createCnRecoveredAbyssRounds(makeRoomReport({
+    lockedHeros: fullLocked,
+    syncPackets: [[{ hero_guid: '998', hero_conf_id: 500356, type: 31 }, ...fullSync]],
+    participants: baseParticipants,
+  }), publicPlanningCatalog);
+  expect(withForeignPet.companions.map(p => p.configurationId)).toEqual([500399, 500537, 500933]);
+  expect(withForeignPet.log.roster.filter(r => r.kind === 'pet').map(p => p.configurationId)).toEqual([500399, 500537, 500933]);
+
+  // 3) Split-packet opening sync (heroes & pets across separate SCHeroAttrInfoSync packets) -> assembled completely.
+  const [splitRound] = createCnRecoveredAbyssRounds(makeRoomReport({
+    lockedHeros: fullLocked,
+    syncPackets: [
+      [{ hero_guid: '203', hero_conf_id: 112002, type: 30 }, { hero_guid: '303', hero_conf_id: 500399, type: 31 }],
+      [{ hero_guid: '202', hero_conf_id: 101008, type: 30 }, { hero_guid: '302', hero_conf_id: 500537, type: 31 }],
+      [{ hero_guid: '201', hero_conf_id: 109002, type: 30 }, { hero_guid: '301', hero_conf_id: 500933, type: 31 }],
+    ],
+    participants: baseParticipants,
+  }), publicPlanningCatalog);
+  expect(splitRound.combatants.map(h => h.configurationId)).toEqual([112002, 101008, 109002]);
+  expect(splitRound.companions.map(p => p.configurationId)).toEqual([500399, 500537, 500933]);
+
+  // 4) Explicit no-pet 1-hero & 2-hero locked squads succeed with zero stolen pets.
+  const [soloNoPet] = createCnRecoveredAbyssRounds(makeRoomReport({
+    lockedHeros: [{ guid: '201', conf_id: 109002, hero_lv: 80, hero_grade: 0 }],
+    syncPackets: [[{ hero_guid: '201', hero_conf_id: 109002, type: 30 }, { hero_guid: '998', hero_conf_id: 500356, type: 31 }]],
+    participants: baseParticipants,
+  }), publicPlanningCatalog);
+  expect(soloNoPet.combatants.map(h => h.configurationId)).toEqual([109002]);
+  expect(soloNoPet.companions).toEqual([]);
+
+  const [duoOnePet] = createCnRecoveredAbyssRounds(makeRoomReport({
+    lockedHeros: [
+      { guid: '201', conf_id: 109002, hero_lv: 80, hero_grade: 0, pet_id: '301' },
+      { guid: '202', conf_id: 101008, hero_lv: 80, hero_grade: 1 },
+    ],
+    syncPackets: [[
+      { hero_guid: '201', hero_conf_id: 109002, type: 30 },
+      { hero_guid: '202', hero_conf_id: 101008, type: 30 },
+      { hero_guid: '301', hero_conf_id: 500933, type: 31 },
+    ]],
+    participants: baseParticipants,
+  }), publicPlanningCatalog);
+  expect(duoOnePet.combatants.map(h => h.configurationId)).toEqual([109002, 101008]);
+  expect(duoOnePet.companions.map(p => p.configurationId)).toEqual([500933]);
+
+  // 5) Incomplete locked squad (missing a locked hero OR missing a locked hero's pet_id) -> rejected as missing evidence (not fake partial).
+  expect(createCnRecoveredAbyssRounds(makeRoomReport({
+    lockedHeros: fullLocked,
+    syncPackets: [[{ hero_guid: '203', hero_conf_id: 112002, type: 30 }]],
+    participants: baseParticipants,
+  }), publicPlanningCatalog)).toEqual([]);
+  expect(createCnRecoveredAbyssRounds(makeRoomReport({
+    lockedHeros: fullLocked,
+    syncPackets: [[
+      { hero_guid: '203', hero_conf_id: 112002, type: 30 },
+      { hero_guid: '202', hero_conf_id: 101008, type: 30 },
+      { hero_guid: '201', hero_conf_id: 109002, type: 30 },
+      { hero_guid: '303', hero_conf_id: 500399, type: 31 },
+      { hero_guid: '302', hero_conf_id: 500537, type: 31 },
+      // Missing pet 301 even though foreign pet 998 is present!
+      { hero_guid: '998', hero_conf_id: 500356, type: 31 },
+    ]],
+    participants: baseParticipants,
+  }), publicPlanningCatalog)).toEqual([]);
+});
+
+it('captures observed element layers and 407 consume counts uniformly for source-fallback formula 119/107205 leaves (199002 leaf 152 & 103002 leaf 296) through select + Worker', async () => {
+  vi.stubEnv('MODE', 'cn-boss-public-beta');
+  vi.resetModules();
+  try {
+    const [
+      { normalizeCnPlanning },
+      { createCnPlanningWorkerRuntime },
+    ] = await Promise.all([
+      import('../../domain/cnPlanningDraft'),
+      import('../../features/workbench/cnPlanningWorkerRuntime'),
+    ]);
+    const panel = makeFloat32Panel({
+      1: 1000, 3: 100, 5: 10000, 7: 0, 8: 15000, 21: 0, 29: 0, 51: 0, 52: 0, 53: 0, 54: 0, 55: 0, 56: 0, 57: 0, 58: 0, 59: 0, 60: 0, 107: 0, 229: 0, 230: 100, 231: 0,
+    });
+    const buff = (sequence, sourceLine, targetId, instanceId, buffId, op, layer, extra = {}) => {
+      const { attackerId = '1001', fromType, fromParams, skillIndex, verifySourceId } = extra;
+      return {
+        type: 'buff', targetId, attackerId, instanceId, buffId, axisMs: sequence * 20, sequence, sourceLine,
+        skillId: fromType === 1 ? fromParams : null,
+        payload: {
+          op,
+          buff: {
+            source_id: attackerId, attacker_id: attackerId, layer,
+            ...(fromType != null ? { from_type: fromType } : {}),
+            ...(fromParams != null ? { from_params: fromParams } : {}),
+            ...(skillIndex != null ? { skill_index: skillIndex } : {}),
+          },
+          ...(verifySourceId != null ? { verify_info: { source_id: verifySourceId, source_type: 2 } } : {}),
+        },
+      };
+    };
+    const prov = { attackerId: '1002', fromType: 1, fromParams: 10300210, skillIndex: 0 };
+    const round = {
+      combatants: [{ unitId: '1001', configurationId: 199002 }, { unitId: '1002', configurationId: 103002 }],
+      companions: [],
+      enemies: [{ unitId: '2001', maxHp: 50000 }],
+      log: {
+        events: [
+          // 1) 199002 leaf 152 (formula 119, reads element 150 layers, NOT in cn3217420ObservedElements.json): 150 at 3 layers -> calculates!
+          buff(1, 10, '1001', 'm150', 150, 1, 3),
+          buff(2, 11, '2001', 'd152_ok', 152, 1, 1),
+          makeContactEvent({ sequence: 3, sourceLine: 12, originLine: 11, targetId: '2001', attackerId: '1001', instanceId: 'd152_ok', elementId: 152, hpDamage: 50 }),
+          // 2) After 150 removed -> missing layer context -> MUST reject!
+          buff(4, 13, '1001', 'm150', null, 2, 0),
+          buff(5, 14, '2001', 'd152_missing', 152, 1, 1),
+          makeContactEvent({ sequence: 6, sourceLine: 15, originLine: 14, targetId: '2001', attackerId: '1001', instanceId: 'd152_missing', elementId: 152, hpDamage: 50 }),
+          // 3) 103002 leaf 296 (formula 107205, reads 407 consume count of element 250, NOT in cn3217420ObservedElements.json):
+          buff(7, 20, '1002', 'm250', 250, 1, 2, { attackerId: '1002' }),
+          buff(8, 21, '1002', 'c407', 407, 1, 1, { ...prov, verifySourceId: 103002100 }),
+          buff(9, 21, '1002', 'm250', null, 2, 0, { attackerId: '1002' }),
+          buff(10, 21, '2001', 'd296_ok', 296, 1, 1, { ...prov, verifySourceId: 103002100 }),
+          makeContactEvent({ sequence: 11, sourceLine: 22, originLine: 21, targetId: '2001', attackerId: '1002', instanceId: 'd296_ok', elementId: 296, hpDamage: 50 }),
+          // 4) Leaf 296 with missing verify_info provenance -> MUST reject!
+          buff(12, 23, '2001', 'd296_noprov', 296, 1, 1, { ...prov }),
+          makeContactEvent({ sequence: 13, sourceLine: 24, originLine: 23, targetId: '2001', attackerId: '1002', instanceId: 'd296_noprov', elementId: 296, hpDamage: 50 }),
+        ],
+      },
+    };
+    const contacts = selectCnObservedAbyssContacts(round, { unitId: '2001', maxHp: 50000, native: { break_info: { weak_state: 0 } } });
+    expect(contacts[0].sourceElementLayers).toEqual({ 150: 3 });
+    expect(contacts[2].sourceConsumePackCounts).toEqual({ 250: 2 });
+    expect(contacts[3].sourceConsumePackCounts).toEqual({});
+
+    const baselineFor = {
+      attack: 1000, actorDefense: 100, actorMaxHp: 10000, mastery: 0, breakValue: 100,
+      skillBaseLevels: {}, skillLevel: 1, referenceCharacterLevel: 80, initialEnergy: 0,
+      nativePanel: 0, nativeLoadout: 0, firstPassiveStartup: 0,
+    };
+    const runtime = createCnPlanningWorkerRuntime();
+    const res = await runtime({
+      id: 2, kind: 'cn-planning', bossScope: true,
+      options: {
+        planning: normalizeCnPlanning({ mode: 'cn-current-source-planning', source: publicPlanningCatalog }),
+        teamSlots: [{ characterId: 199002, slotId: 'slot-1' }, { characterId: 103002, slotId: 'slot-2' }],
+        baselinesByCharacter: { 199002: baselineFor, 103002: baselineFor },
+        baseline: { targetEnemyPreset: { enemyId: 310052, packId: 310052, level: 68 } },
+        observationMs: 2000,
+        observedDamageContacts: contacts,
+        recoveredAbyssCasts: {
+          actors: {
+            199002: { skills: {}, effectSkills: {}, grade: 0, panel, referenceCharacterLevel: 80, levelSource: 'recorded' },
+            103002: { skills: {}, effectSkills: {}, grade: 0, panel, referenceCharacterLevel: 80, levelSource: 'recorded' },
+          },
+          companions: [],
+          observedProperties: null,
+          targetRestraint: { 0: 0, 1: 0, 2: 0, 3: 0, 4: 0, 5: 0, 6: 0, 7: 0, 8: 0, 9: 0 },
+        },
+      },
+    });
+    expect(res.ok).toBe(true);
+    const audit = res.report.recordedDamageAudit;
+    expect(audit.rows.map(r => r.sourceLine)).toEqual([12, 22]);
+    expect(audit.rows[0].calculatedDamage).toBeGreaterThan(0);
+    expect(audit.rows[1].calculatedDamage).toBeGreaterThan(0);
+    expect(audit.pending.map(p => [p.sourceLine, p.reason])).toEqual([
+      [15, '伤害公式缺少唯一的元素层数上下文'],
+      [24, '伤害公式缺少唯一的消耗包层数上下文'],
+    ]);
+  } finally {
+    vi.unstubAllEnvs();
+    vi.resetModules();
+  }
+});
+
+it('upgrades split-packet identity shells and partial modules to earliest complete native opening modules, rejects permanently incomplete panels, isolates legacy reports without SCAbyssHeroInfoSync, and preserves native ownerUnitId petDeployments when participant slots are null', () => {
+  const makeHeroModules = (skillIds, { baseAtkRaw = 10000000, weaponAtkRaw = 5000000, omitBasicAttrIds = [] } = {}) => {
+    const omit = new Set(omitBasicAttrIds);
+    const basicAttrs = [
+      { attr_id: 1, attr_val: baseAtkRaw },
+      { attr_id: 3, attr_val: 2000000 },
+      { attr_id: 5, attr_val: 100000000 },
+      { attr_id: 7, attr_val: 0 },
+      { attr_id: 8, attr_val: 15000 },
+      { attr_id: 229, attr_val: 0 },
+      { attr_id: 230, attr_val: 1000000 },
+    ].filter(a => !omit.has(a.attr_id));
+    return [
+      {
+        module_type: 0,
+        sub_modules: [{
+          sub_module_id: 0,
+          attrs: { attrs: basicAttrs },
+          skills: { skills: skillIds.map((skill_id, idx) => ({ skill_id, skill_lv: 1, skill_slot: idx + 1 })) },
+        }],
+      },
+      { module_type: 1, sub_modules: [{ sub_module_id: 0, attrs: { attrs: [{ attr_id: 1, attr_val: weaponAtkRaw }] }, skills: { skills: [] } }] },
+      { module_type: 2, sub_modules: [{ sub_module_id: 0, attrs: { attrs: [] }, skills: { skills: [] } }] },
+      { module_type: 3 },
+      { module_type: 8, sub_modules: [{ sub_module_id: 0, attrs: { attrs: [] }, skills: { skills: [] } }] },
+      { module_type: 9 },
+      { module_type: 10, sub_modules: [{ sub_module_id: 0, attrs: { attrs: [] }, skills: { skills: [] } }] },
+      { module_type: 11, sub_modules: [{ sub_module_id: 0, attrs: { attrs: [] }, skills: { skills: [] } }] },
+      { module_type: 12, sub_modules: [{ sub_module_id: 0, attrs: { attrs: [] }, skills: { skills: [] } }] },
+    ];
+  };
+  const makePetModules = ({ omitBasicAttrIds = [] } = {}) => {
+    const omit = new Set(omitBasicAttrIds);
+    const basicAttrs = [
+      { attr_id: 1, attr_val: 10000000 },
+      { attr_id: 3, attr_val: 2000000 },
+      { attr_id: 5, attr_val: 100000000 },
+      { attr_id: 7, attr_val: 0 },
+      { attr_id: 8, attr_val: 15000 },
+      { attr_id: 229, attr_val: 0 },
+      { attr_id: 230, attr_val: 1000000 },
+    ].filter(a => !omit.has(a.attr_id));
+    return [
+      {
+        module_type: 4,
+        sub_modules: [{
+          sub_module_id: 0,
+          attrs: { attrs: basicAttrs },
+          skills: { skills: [] },
+        }],
+      },
+      { module_type: 5, sub_modules: [{ sub_module_id: 0, attrs: { attrs: [{ attr_id: 1, attr_val: 2000000 }] }, skills: { skills: [] } }] },
+      { module_type: 6, sub_modules: [{ sub_module_id: 0, attrs: { attrs: [] }, skills: { skills: [] } }] },
+    ];
+  };
+  const skillsFor = charId => publicPlanningCatalog.characters.find(c => c.characterId === charId).skillLevelSlots.map(s => s.skillId);
+  const fullModulesById = {
+    112002: makeHeroModules(skillsFor(112002)),
+    101008: makeHeroModules(skillsFor(101008)),
+    109002: makeHeroModules(skillsFor(109002)),
+    500399: makePetModules(),
+    500537: makePetModules(),
+    500933: makePetModules(),
+  };
+  const makeReport = ({ lockedHeros, syncPackets, postCombatSyncPackets = [], preSyncEvents = [], participants }) => {
+    const timeline = [];
+    const append = (kind, data, expanded, extra = {}) => timeline.push({
+      kind, data, expanded, source: { line: timeline.length + 1, direction: expanded ? 'c2s' : 's2c', ...extra.source },
+      captureOffsetMs: 40 * timeline.length,
+    });
+    append('SceneModeChange', { mode: 16 });
+    append('SCAbyssDungeonInfoSync', { dungeon_id: 34900, abyss_level: 20004 });
+    if (lockedHeros !== undefined) append('SCAbyssHeroInfoSync', { heros: lockedHeros });
+    for (const ev of preSyncEvents) append(ev.kind, ev.data, ev.expanded, ev);
+    for (const heros of syncPackets) append('SCHeroAttrInfoSync', { heros });
+    const wave1 = [
+      ...Array.from({ length: 3 }, (_, i) => [1500009, 20000091, 101402, 5857, String(101 + i)]),
+      ...Array.from({ length: 3 }, (_, i) => [1500009, 20000067, 110455, 5857, String(104 + i)]),
+    ];
+    const wave2 = [
+      [1500011, 20001006, 401731, 10143, '107'],
+      ...Array.from({ length: 2 }, (_, i) => [1500011, 20000067, 152938, 5857, String(108 + i)]),
+    ];
+    append('SCBatchObjAppear', {
+      obj: [...wave1, ...wave2].map(([obj_id, enemy_pack, max_hp, max_val, uuid], index) => ({
+        lv: 70, obj: { obj_id, obj_data: [{ obj_index: index, cli_battle_data: {
+          mon_base_data: { enemy_pack, break_info: { max_val }, info: { uuid, max_hp, phase: 0 } },
+        } }] },
+      })),
+    });
+    append('element_info', null, { op: 1, tar_id: '201', buff: { cfg_id: 17001107 } });
+    append('CSSkillStart', { unit_id: '201', skill: { skill_id: 10900201 } });
+    append('hurt_info', null, { tar_id: '101', from_id: '201', skill_id: 10900201, hp_change: -500, cur_hp: 100902 }, { source: { direction: 's2c', entryIndex: 0 } });
+    for (const heros of postCombatSyncPackets) append('SCHeroAttrInfoSync', { heros });
+    append('CSSkillStop', { unit_id: '201', skill: { skill_id: 10900201 } });
+    return {
+      schemaVersion: 1, recording: { id: 'r2-test', startOffset: 1, endOffset: timeline.length },
+      battle: { mode: 'recording' }, configurationSnapshot: { participants }, timeline,
+    };
+  };
+
+  const fullLocked = [
+    { guid: '203', conf_id: 112002, hero_lv: 52, hero_grade: 3, pet_id: '303' },
+    { guid: '202', conf_id: 101008, hero_lv: 80, hero_grade: 1, pet_id: '302' },
+    { guid: '201', conf_id: 109002, hero_lv: 80, hero_grade: 0, pet_id: '301' },
+  ];
+  const fullSyncRows = [
+    { hero_guid: '203', hero_conf_id: 112002, type: 30, modules: fullModulesById[112002] },
+    { hero_guid: '202', hero_conf_id: 101008, type: 30, modules: fullModulesById[101008] },
+    { hero_guid: '201', hero_conf_id: 109002, type: 30, modules: fullModulesById[109002] },
+    { hero_guid: '303', hero_conf_id: 500399, type: 31, modules: fullModulesById[500399] },
+    { hero_guid: '302', hero_conf_id: 500537, type: 31, modules: fullModulesById[500537] },
+    { hero_guid: '301', hero_conf_id: 500933, type: 31, modules: fullModulesById[500933] },
+  ];
+  const slotlessParticipants = [
+    { kind: 'hero', unitId: '201', configurationId: 109002, slot: null, name: '夏儿', characterSnapshot: { level: 80 } },
+    { kind: 'hero', unitId: '202', configurationId: 101008, slot: null, name: '佩佩', characterSnapshot: { level: 80 } },
+    { kind: 'hero', unitId: '203', configurationId: 112002, slot: null, name: '艾妮丝', characterSnapshot: { level: 52 } },
+    { kind: 'pet', unitId: '301', configurationId: 500933, slot: null, name: '黄羽阿尔比', petSnapshot: { lv: 60 } },
+    { kind: 'pet', unitId: '302', configurationId: 500537, slot: null, name: '柯瑞夏', petSnapshot: { lv: 55 } },
+    { kind: 'pet', unitId: '303', configurationId: 500399, slot: null, name: '浮云', petSnapshot: { lv: 50 } },
+  ];
+
+  // 1) Split packets: 112002 identity-only shell first, then 112002 full 9 modules, then remaining 2 heroes + 3 pets.
+  //    Also verify slot-less participants preserve native pet_id -> ownerUnitId through log.roster -> createCnRecoveredBattleAxis.petDeployments!
+  const [splitUpgraded] = createCnRecoveredAbyssRounds(makeReport({
+    lockedHeros: fullLocked,
+    syncPackets: [
+      [{ hero_guid: '203', hero_conf_id: 112002, type: 30 }],
+      [{ hero_guid: '203', hero_conf_id: 112002, type: 30, modules: fullModulesById[112002] }],
+      fullSyncRows.slice(1),
+    ],
+    participants: slotlessParticipants,
+  }), publicPlanningCatalog);
+  expect(splitUpgraded.combatants.find(h => h.configurationId === 112002).sourceAttributes).toEqual(fullModulesById[112002]);
+  const splitOpts = prepareCnRecoveredAbyssOptions({
+    round: splitUpgraded, catalog: publicPlanningCatalog, cultivation: publicCultivationCatalog, skillEntries: [],
+  });
+  expect(splitOpts.baselinesByCharacter[112002].attack).toBe(1500);
+  expect(splitOpts.recoveredAbyssCasts.companions.map(c => [c.ownerCharacterId, c.petId])).toEqual([
+    [112002, 500399], [101008, 500537], [109002, 500933],
+  ]);
+  expect(splitUpgraded.log.roster.filter(r => r.kind === 'pet').map(p => [p.configurationId, p.ownerUnitId])).toEqual([
+    [500399, '203'], [500537, '202'], [500933, '201'],
+  ]);
+  const slotlessAxis = createCnRecoveredBattleAxis(splitUpgraded.log, publicPlanningCatalog);
+  expect(slotlessAxis.petDeployments).toEqual({
+    112002: { petId: 500399, petLevel: 50, initialSp: null },
+    101008: { petId: 500537, petLevel: 55, initialSp: null },
+    109002: { petId: 500933, petLevel: 60, initialSp: null },
+  });
+
+  // 1b) Reviewer #d1cf4449 counterexample: 3-packet split where packet 1 gives 112002 ONLY module_type=0 (base ATK=1000),
+  //     packet 2 gives 112002 full 9 modules (base+weapon ATK=1500), packet 3 gives remaining heroes & pets ->
+  //     MUST select packet 2's full 9-module panel (NOT lock onto packet 1's single module_type=0)!
+  const [partialThenComplete] = createCnRecoveredAbyssRounds(makeReport({
+    lockedHeros: fullLocked,
+    syncPackets: [
+      [{ hero_guid: '203', hero_conf_id: 112002, type: 30, modules: [fullModulesById[112002][0]] }],
+      [{ hero_guid: '203', hero_conf_id: 112002, type: 30, modules: fullModulesById[112002] }],
+      fullSyncRows.slice(1),
+    ],
+    participants: slotlessParticipants,
+  }), publicPlanningCatalog);
+  const ptcOpts = prepareCnRecoveredAbyssOptions({
+    round: partialThenComplete, catalog: publicPlanningCatalog, cultivation: publicCultivationCatalog, skillEntries: [],
+  });
+  expect(ptcOpts.baselinesByCharacter[112002].attack).toBe(1500);
+
+  // 1c) Pre-combat disjoint module_type split ([0,1,2] + [3,8,9,10,11,12]) -> merges cleanly into complete 9-module panel.
+  const [disjointMerged] = createCnRecoveredAbyssRounds(makeReport({
+    lockedHeros: fullLocked,
+    syncPackets: [
+      [{ hero_guid: '203', hero_conf_id: 112002, type: 30, modules: fullModulesById[112002].slice(0, 3) }],
+      [{ hero_guid: '203', hero_conf_id: 112002, type: 30, modules: fullModulesById[112002].slice(3) }],
+      fullSyncRows.slice(1),
+    ],
+    participants: slotlessParticipants,
+  }), publicPlanningCatalog);
+  expect(prepareCnRecoveredAbyssOptions({
+    round: disjointMerged, catalog: publicPlanningCatalog, cultivation: publicCultivationCatalog, skillEntries: [],
+  }).baselinesByCharacter[112002].attack).toBe(1500);
+
+  // 1d) Single packet of identity-only shells before a full packet WITH complete 9/3 modules -> picks the full packet;
+  //     permanently missing OR permanently partial hero modules (only module_type=0) still allow axis recovery
+  //     while prepareCnRecoveredAbyssOptions explicitly throws instead of silently miscalculating.
+  const [shellThenFull] = createCnRecoveredAbyssRounds(makeReport({
+    lockedHeros: fullLocked,
+    syncPackets: [
+      fullSyncRows.map(({ modules: _m, ...shell }) => shell),
+      fullSyncRows,
+    ],
+    participants: slotlessParticipants,
+  }), publicPlanningCatalog);
+  expect(shellThenFull.combatants.every(h => Array.isArray(h.sourceAttributes) && h.sourceAttributes.length === 9)).toBe(true);
+
+  const [missingModulesRound] = createCnRecoveredAbyssRounds(makeReport({
+    lockedHeros: fullLocked,
+    syncPackets: [fullSyncRows.map(row => row.hero_conf_id === 112002 ? { hero_guid: '203', hero_conf_id: 112002, type: 30 } : row)],
+    participants: slotlessParticipants,
+  }), publicPlanningCatalog);
+  expect(createCnRecoveredBattleAxis(missingModulesRound.log, publicPlanningCatalog).heroIds).toEqual([112002, 101008, 109002]);
+  expect(() => prepareCnRecoveredAbyssOptions({
+    round: missingModulesRound, catalog: publicPlanningCatalog, cultivation: publicCultivationCatalog, skillEntries: [],
+  })).toThrow('缺少开局属性面板模块');
+
+  const [permanentlyPartialHero] = createCnRecoveredAbyssRounds(makeReport({
+    lockedHeros: fullLocked,
+    syncPackets: [fullSyncRows.map(row => row.hero_conf_id === 112002
+      ? { hero_guid: '203', hero_conf_id: 112002, type: 30, modules: [fullModulesById[112002][0]] } : row)],
+    participants: slotlessParticipants,
+  }), publicPlanningCatalog);
+  expect(createCnRecoveredBattleAxis(permanentlyPartialHero.log, publicPlanningCatalog).heroIds).toEqual([112002, 101008, 109002]);
+  expect(() => prepareCnRecoveredAbyssOptions({
+    round: permanentlyPartialHero, catalog: publicPlanningCatalog, cultivation: publicCultivationCatalog, skillEntries: [],
+  })).toThrow('开局属性面板模块不完整（缺少模块 1/2/3/8/9/10/11/12）');
+
+  // Permanently partial pet (only module_type=4, missing 5 & 6) -> companion panel stays null instead of silently compiling partial stats.
+  const [permanentlyPartialPet] = createCnRecoveredAbyssRounds(makeReport({
+    lockedHeros: fullLocked,
+    syncPackets: [fullSyncRows.map(row => row.hero_conf_id === 500933
+      ? { hero_guid: '301', hero_conf_id: 500933, type: 31, modules: [fullModulesById[500933][0]] } : row)],
+    participants: slotlessParticipants,
+  }), publicPlanningCatalog);
+  const partialPetOpts = prepareCnRecoveredAbyssOptions({
+    round: permanentlyPartialPet, catalog: publicPlanningCatalog, cultivation: publicCultivationCatalog, skillEntries: [],
+  });
+  expect(partialPetOpts.recoveredAbyssCasts.companions.map(c => c?.petId ?? null)).toEqual([500399, 500537, null]);
+
+  // 2) Legacy report WITHOUT SCAbyssHeroInfoSync: preceding partial module_type=0 packet + opening 3-hero/6-entity sync
+  //    followed by a later foreign 199001 type=30 update -> skips partial, stays strictly 3 opening heroes (never union to 4)!
+  const slottedParticipants = slotlessParticipants.map((p, i) => ({ ...p, slot: (i % 3) + 1 }));
+  const [legacyRound] = createCnRecoveredAbyssRounds(makeReport({
+    lockedHeros: undefined,
+    syncPackets: [
+      [{ hero_guid: '203', hero_conf_id: 112002, type: 30, modules: [fullModulesById[112002][0]] }],
+      fullSyncRows,
+      [{ hero_guid: '999', hero_conf_id: 199001, type: 30, modules: makeHeroModules(skillsFor(199001)) }],
+    ],
+    participants: slottedParticipants,
+  }), publicPlanningCatalog);
+  expect(legacyRound.combatants.map(h => h.configurationId)).toEqual([112002, 101008, 109002]);
+  expect(createCnRecoveredBattleAxis(legacyRound.log, publicPlanningCatalog).heroIds).toEqual([109002, 101008, 112002]);
+  expect(prepareCnRecoveredAbyssOptions({
+    round: legacyRound, catalog: publicPlanningCatalog, cultivation: publicCultivationCatalog, skillEntries: [],
+  }).teamSlots.map(s => s.characterId)).toEqual([109002, 101008, 112002]);
+
+  // 3) Reviewer #86347f36 P1 #1: all 9 hero modules present, but attr_id=1 deleted from type=0/sub=0 ->
+  //    MUST skip the attribute-incomplete packet and pick the subsequent complete opening packet;
+  //    permanently missing attr_id=1 on hero throws explicitly, and on pet leaves companion panel null.
+  const noAtk112 = makeHeroModules(skillsFor(112002), { omitBasicAttrIds: [1] });
+  const [missingAttrThenComplete] = createCnRecoveredAbyssRounds(makeReport({
+    lockedHeros: fullLocked,
+    syncPackets: [
+      [{ hero_guid: '203', hero_conf_id: 112002, type: 30, modules: noAtk112 }],
+      [{ hero_guid: '203', hero_conf_id: 112002, type: 30, modules: fullModulesById[112002] }],
+      fullSyncRows.slice(1),
+    ],
+    participants: slotlessParticipants,
+  }), publicPlanningCatalog);
+  expect(prepareCnRecoveredAbyssOptions({
+    round: missingAttrThenComplete, catalog: publicPlanningCatalog, cultivation: publicCultivationCatalog, skillEntries: [],
+  }).baselinesByCharacter[112002].attack).toBe(1500);
+
+  const [permanentlyMissingAtkHero] = createCnRecoveredAbyssRounds(makeReport({
+    lockedHeros: fullLocked,
+    syncPackets: [fullSyncRows.map(row => row.hero_conf_id === 112002 ? { ...row, modules: noAtk112 } : row)],
+    participants: slotlessParticipants,
+  }), publicPlanningCatalog);
+  expect(createCnRecoveredBattleAxis(permanentlyMissingAtkHero.log, publicPlanningCatalog).heroIds).toEqual([112002, 101008, 109002]);
+  expect(() => prepareCnRecoveredAbyssOptions({
+    round: permanentlyMissingAtkHero, catalog: publicPlanningCatalog, cultivation: publicCultivationCatalog, skillEntries: [],
+  })).toThrow('开局属性面板缺少关键基础属性（1）');
+
+  const noAtkPet = makePetModules({ omitBasicAttrIds: [1] });
+  const [permanentlyMissingAtkPet] = createCnRecoveredAbyssRounds(makeReport({
+    lockedHeros: fullLocked,
+    syncPackets: [fullSyncRows.map(row => row.hero_conf_id === 500933 ? { ...row, modules: noAtkPet } : row)],
+    participants: slotlessParticipants,
+  }), publicPlanningCatalog);
+  expect(prepareCnRecoveredAbyssOptions({
+    round: permanentlyMissingAtkPet, catalog: publicPlanningCatalog, cultivation: publicCultivationCatalog, skillEntries: [],
+  }).recoveredAbyssCasts.companions.map(c => c?.petId ?? null)).toEqual([500399, 500537, null]);
+
+  // 4) Reviewer #86347f36 P1 #2: post-combat (after hurt_info) complete 9-module packet MUST NEVER backfill
+  //    an opening-boundary partial hero (neither locked single-entity, locked whole-squad, nor legacy)!
+  const inflated112 = makeHeroModules(skillsFor(112002), { baseAtkRaw: 20000000 });
+  const partialOpeningRows = fullSyncRows.map(row => row.hero_conf_id === 112002
+    ? { hero_guid: '203', hero_conf_id: 112002, type: 30, modules: [fullModulesById[112002][0]] } : row);
+  const inflatedFullRows = fullSyncRows.map(row => row.hero_conf_id === 112002
+    ? { ...row, modules: inflated112 } : row);
+  for (const [lockedHeros, postPackets, participants] of [
+    [fullLocked, [[{ hero_guid: '203', hero_conf_id: 112002, type: 30, modules: inflated112 }]], slotlessParticipants],
+    [fullLocked, [inflatedFullRows], slotlessParticipants],
+    [undefined, [inflatedFullRows], slottedParticipants],
+  ]) {
+    const [postCombatRound] = createCnRecoveredAbyssRounds(makeReport({
+      lockedHeros,
+      syncPackets: [partialOpeningRows],
+      postCombatSyncPackets: postPackets,
+      participants,
+    }), publicPlanningCatalog);
+    expect(createCnRecoveredBattleAxis(postCombatRound.log, publicPlanningCatalog).heroIds).toHaveLength(3);
+    expect(() => prepareCnRecoveredAbyssOptions({
+      round: postCombatRound, catalog: publicPlanningCatalog, cultivation: publicCultivationCatalog, skillEntries: [],
+    })).toThrow('开局属性面板模块不完整');
+  }
+
+  // 5) Unrelated entity SyncSSkillStart arriving BEFORE the real opening SCHeroAttrInfoSync must NOT
+  //    falsely block the verifiable opening panel (both locked and legacy).
+  for (const [lockedHeros, participants] of [[fullLocked, slotlessParticipants], [undefined, slottedParticipants]]) {
+    const [unrelatedPreSync] = createCnRecoveredAbyssRounds(makeReport({
+      lockedHeros,
+      preSyncEvents: [{ kind: 'SyncSSkillStart', data: { unit_id: '888888', skill: { skill_id: 999999 } } }],
+      syncPackets: [fullSyncRows],
+      participants,
+    }), publicPlanningCatalog);
+    expect(prepareCnRecoveredAbyssOptions({
+      round: unrelatedPreSync, catalog: publicPlanningCatalog, cultivation: publicCultivationCatalog, skillEntries: [],
+    }).baselinesByCharacter[112002].attack).toBe(1500);
+  }
 });

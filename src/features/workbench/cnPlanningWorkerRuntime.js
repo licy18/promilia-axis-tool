@@ -65,7 +65,10 @@ export function createCnPlanningWorkerRuntime({loadTemplate=defaultTemplate,load
             throw new Error('实战逐击复算需要公测战报和完整结果模式');
           const {createCnObservedAbyssDamageInput,projectCnObservedAbyssDamageAudit}=await import('../../domain/cnObservedAbyssDamage');
           const sources=await Promise.all(data.options.teamSlots.map(slot=>loadCharacterSource(slot.characterId,sourceSnapshotId)));
-          const input=createCnObservedAbyssDamageInput(data.options,sources);
+          const petIds=[...new Set((data.options.recoveredAbyssCasts?.companions??[])
+            .map(pet=>pet?.petId).filter(id=>Number.isSafeInteger(id)&&id>0))];
+          const petSources=(await Promise.all(petIds.map(id=>Promise.resolve().then(()=>loadPetSource(id,sourceSnapshotId)).catch(()=>null)))).filter(Boolean);
+          const input=createCnObservedAbyssDamageInput(data.options,sources,petSources);
           const core=createCanonicalHeadlessCombatCore({gameData:input.gameData});
           const result=core.simulateForCnReport({project:input.project,cnCombatContract:input.cnCombatContract});
           return {id:data.id,ok:true,performance:{...result.performance,totalMs:performance.now()-started},

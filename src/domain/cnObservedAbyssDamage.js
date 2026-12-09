@@ -114,21 +114,6 @@ function matchesConsumeProvenance(win, row, activeWrappers, activeConsumeWindows
     wrapper.sourceLine < row.sourceLine);
 }
 
-function formulaNeedsObservedStates(elementId) {
-  const native = getCnObservedElement(elementId);
-  if (native?.source.type !== 'ConfigTDamageElementParams') return null;
-  const program = getCnObservedFormula(native.data?.fields?.formulaParams?.fields?.function_2);
-  if (!program) return null;
-  let needsElementLayers = false, needsConsumePackCounts = false;
-  for (const item of program.formula) {
-    if (item.elementType !== 1 || item.targetType !== 3 || item.prefix !== 1 || item.isFilter !== 0 ||
-        !Number.isSafeInteger(item.customInt) || item.customInt >= 0) continue;
-    if (item.typeInt === -1) needsElementLayers = true;
-    if (item.typeInt === -15) needsConsumePackCounts = true;
-  }
-  return needsElementLayers || needsConsumePackCounts ? { needsElementLayers, needsConsumePackCounts } : null;
-}
-
 function readContactOrigins(log, targetId, { heroUnitIds = new Set(), companionUnitIds = new Set(), enemyUnitIds = new Set() } = {}) {
   const occurrences = new Map();
   const instances = new Map();
@@ -223,6 +208,9 @@ function readContactOrigins(log, targetId, { heroUnitIds = new Set(), companionU
       const attackerUnitId = unitId(buff?.attacker_id) ?? unitId(buff?.source_id);
       const openWin = attackerUnitId ? activeWindowByConsumer.get(attackerUnitId) : null;
       const derivedFromOpenWin = Boolean(openWin && matchesDirectConsumeChild(openWin, row, prov));
+      if (derivedFromOpenWin && enemyUnitIds.has(row.targetId)) {
+        openWin.hasInjectedDamage = true;
+      }
       activeWrappers.set(row.instanceId, {
         instanceId: row.instanceId,
         targetId: row.targetId,
@@ -237,15 +225,18 @@ function readContactOrigins(log, targetId, { heroUnitIds = new Set(), companionU
       if (occurrences.has(key)) occurrences.set(key, null);
       else {
         const sourceUnitId = unitId(buff?.source_id);
-        const needs = formulaNeedsObservedStates(row.buffId);
-        if (needs?.needsConsumePackCounts && sourceUnitId) {
+        if (sourceUnitId) {
           const openWin = activeWindowByConsumer.get(sourceUnitId);
-          if (openWin && matchesConsumeProvenance(openWin, row, activeWrappers, activeConsumeWindows)) openWin.hasInjectedDamage = true;
+          if (openWin && matchesConsumeProvenance(openWin, row, activeWrappers, activeConsumeWindows)) {
+            openWin.hasInjectedDamage = true;
+          }
         }
         occurrences.set(key, {
           event: row, sourceUnitId,
-          ...(needs?.needsElementLayers ? { sourceElementLayers: snapshotLayers(sourceUnitId) } : {}),
-          ...(needs?.needsConsumePackCounts ? { sourceConsumePackCounts: snapshotConsumes(sourceUnitId, row) } : {}),
+          ...(sourceUnitId ? {
+            sourceElementLayers: snapshotLayers(sourceUnitId),
+            sourceConsumePackCounts: snapshotConsumes(sourceUnitId, row),
+          } : {}),
         });
       }
     }
@@ -423,13 +414,43 @@ export function selectCnObservedAbyssContacts(round, target) {
   return contacts;
 }
 
-function prepareRecordedDamagePacket(contact, actor, sourceActor, target) {
+function buildSourceElementCatalog(sources) {
+  const elements = new Map();
+  const formulas = new Map();
+  const overrides = new Map();
+  const skillParents = new Map();
+  for (const source of sources ?? []) {
+    for (const object of source?.objects ?? []) {
+      const id = object?.data?.fields?.elementConfigId;
+      if (String(object?.source?.localId) === '0' && Number.isSafeInteger(id) && !elements.has(id)) {
+        elements.set(id, object);
+      }
+    }
+    for (const formula of source?.formulas ?? []) {
+      if (Number.isSafeInteger(formula?.id) && !formulas.has(formula.id)) formulas.set(formula.id, formula);
+    }
+    for (const row of source?.sourceTables?.skillsub_ele_value ?? []) {
+      const key = `${row.elementId}:${row.skillId}`;
+      let list = overrides.get(key);
+      if (!list) { list = []; overrides.set(key, list); }
+      if (!list.some(item => item.id === row.id)) list.push(row);
+    }
+    for (const skill of source?.sourceTables?.skill ?? []) {
+      if (Number.isSafeInteger(skill?.id) && Number.isSafeInteger(skill.parentSkill) && !skillParents.has(skill.id)) {
+        skillParents.set(skill.id, skill.parentSkill);
+      }
+    }
+  }
+  return { elements, formulas, overrides, skillParents };
+}
+
+function prepareRecordedDamagePacket(contact, actor, sourceActor, target, sourceCatalog = null) {
   if (!actor) return { reason: contact.sourceKind === 'companion' ? '奇波来源需同版奇波面板' : '攻击者尚未映射到实战角色' };
   if (contact.hpLocked) return { reason: '生命锁定缺少精确结算条件' };
   if (contact.hitOriginLine == null) return { reason: '缺少唯一的伤害元素实例来源' };
   if ((contact.nativeInBreak == null && !contact.breakState) || contact.hpBefore <= 0)
     return { reason: '扣血前的生命或破韧状态未闭合' };
-  const native = getCnObservedElement(contact.elementId);
+  const native = getCnObservedElement(contact.elementId) ?? sourceCatalog?.elements.get(contact.elementId);
   const field = native?.data.fields;
   const damageSourceType = field?.damageSourceType?.rawValue;
   if (native?.source.type !== 'ConfigTDamageElementParams' || ![0, 2].includes(damageSourceType))
@@ -439,7 +460,8 @@ function prepareRecordedDamagePacket(contact, actor, sourceActor, target) {
   if (!mode || field.snapshot || field.minimunHpValue !== 0) return { reason: '伤害类型、快照或最低生命规则未闭合' };
   if (mode !== 'real' && (!Number.isSafeInteger(contact.criticalRollRaw) ||
     contact.criticalRollRaw < 0 || contact.criticalRollRaw >= 10000)) return { reason: '缺少命中暴击随机回执' };
-  const program = getCnObservedFormula(field.formulaParams.fields.function_2);
+  const program = getCnObservedFormula(field.formulaParams.fields.function_2) ??
+    sourceCatalog?.formulas.get(field.formulaParams.fields.function_2);
   const needsSourceEntity = damageSourceType === 2 || program?.formula.some(item => item.elementType === 1 && item.targetType === 3);
   if (needsSourceEntity && !sourceActor) return { reason: '伤害来源实体尚未映射到已记录面板' };
   const resolvedSource = sourceActor ?? actor;
@@ -456,7 +478,7 @@ function prepareRecordedDamagePacket(contact, actor, sourceActor, target) {
   ));
   if (!program || unsupported) return { reason: '伤害公式依赖尚未复原的属性或元素状态' };
   let bound;
-  try { bound = bindCnObservedElementLevel(native, contact.skillId, actor.recordedSkillLevels); }
+  try { bound = bindCnObservedElementLevel(native, contact.skillId, actor.recordedSkillLevels, sourceCatalog); }
   catch (error) { return { reason: error.message }; }
   const formulaParameters = bound.element.data.fields.formulaParams.fields.formulaParamValues;
   let recordedElementLayers = null, recordedConsumePackCounts = null;
@@ -517,7 +539,7 @@ function prepareRecordedDamagePacket(contact, actor, sourceActor, target) {
 
 // Retain the same source panels, target and native packet calculator. This
 // run uses actual contacts and prior HP/weakness observations from the log.
-export function createCnObservedAbyssDamageInput(options, sources) {
+export function createCnObservedAbyssDamageInput(options, sources, petSources = []) {
   const reference = options.recoveredAbyssCasts;
   const {catalog}=resolveCnPlanningSource(options.planning);
   const pieces = options.teamSlots.map((slot, index) => {
@@ -545,6 +567,7 @@ export function createCnObservedAbyssDamageInput(options, sources) {
     recordedHeroGrade: actorMap.get(entry.ownerCharacterId)?.recordedHeroGrade,
     recordedSkillLevels: entry.skills, recordedCompanion: true,
   }) : null);
+  const sourceCatalog = buildSourceElementCatalog([...(sources ?? []), ...(petSources ?? [])]);
   const packets = [], pending = [];
   const target = project.metadata.targetEnemyPreset;
   for (const contact of options.observedDamageContacts) {
@@ -552,7 +575,7 @@ export function createCnObservedAbyssDamageInput(options, sources) {
     const sourceActor = contact.sourceEntityKind == null ? actor
       : contact.sourceEntityKind === 'companion' ? companionActors[contact.sourceCompanionIndex]
       : contact.sourceEntityKind === 'hero' ? actorMap.get(contact.sourceActorCharacterId) : null;
-    const { packet, reason } = prepareRecordedDamagePacket(contact, actor, sourceActor, target);
+    const { packet, reason } = prepareRecordedDamagePacket(contact, actor, sourceActor, target, sourceCatalog);
     if (packet) packets.push(packet);
     else pending.push({ ...contact, reason });
   }

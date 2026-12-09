@@ -1,4 +1,5 @@
 import elements from '../data/cn3217420ObservedElements.json';
+import enemyCatalog from '../data/cn3217420EnemyCatalog.json';
 import loadoutEffects from '../data/cn3217420LoadoutEffects.json';
 import { compileCnObservedNativePropertyModifiers } from '../simulation/mechanics/cnActorPropertyEffects';
 import { evaluateCnNativeFormula } from '../simulation/mechanics/cnNativeFormula';
@@ -14,19 +15,22 @@ for (const row of elements.overrides) {
   overrides.get(key).push(row);
 }
 const programs = new Map(elements.formulas.map(row => [row.id, row]));
+const catalogEnemyElementTypes = new Map(enemyCatalog.enemies.map(enemy => [enemy.id, enemy.elementTypes]));
 export const getCnObservedElement = id => elements.elements[id];
 export const getCnObservedFormula = id => programs.get(id);
 export function getCnObservedTargetRestraint(enemyId) {
-  const types = elements.enemyElements?.[enemyId];
-  return types ? Object.fromEntries(Object.entries(elements.restraint).map(([attack, values]) =>
+  const types = elements.enemyElements?.[enemyId] ?? catalogEnemyElementTypes.get(enemyId);
+  const table = elements.restraint ?? enemyCatalog.restraint;
+  return types ? Object.fromEntries(Object.entries(table).map(([attack, values]) =>
     [attack, types.reduce((sum, defense) => sum + (values[defense] ?? 0), 0) / 10000])) : null;
 }
 
-export function bindCnObservedElementLevel(element, skillId, levels) {
+export function bindCnObservedElementLevel(element, skillId, levels, fallback = null) {
   const id = element.data.fields.elementConfigId;
-  const rows = overrides.get(`${id}:${skillId}`) ?? [];
+  const primaryRows = overrides.get(`${id}:${skillId}`);
+  const rows = primaryRows?.length ? primaryRows : (fallback?.overrides?.get(`${id}:${skillId}`) ?? []);
   if (!skillId) return { element, level: null, overrideRowIds: [] };
-  const parentSkillId = elements.skillParents[skillId] ?? 0;
+  const parentSkillId = elements.skillParents[skillId] ?? fallback?.skillParents?.get(skillId) ?? 0;
   const owned = { complete: true, levels: levels ?? {} };
   const { level, levelSourceSkillId } = resolveCnOwnedSkillLevel({ skillId, parentSkillId, owned });
   if (rows.length && levelSourceSkillId == null) throw new Error('未记录元素来源技能等级');

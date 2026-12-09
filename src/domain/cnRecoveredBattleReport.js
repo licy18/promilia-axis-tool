@@ -42,8 +42,10 @@ export function parseCnRecoveredBattleReport(report) {
         level: positive(row.capturedLevel) ? row.capturedLevel : null });
     } else if (positive(row.configurationId)) {
       const starCarry = starCarryByHero.get(row.configurationId);
+      const ownerUnitId = row.kind === 'pet' ? unitId(row.ownerUnitId) : null;
       roster.push({ unitId: id, kind: row.kind, name, configurationId: row.configurationId,
         slot: positive(row.slot) ? row.slot : null,
+        ...(ownerUnitId ? { ownerUnitId } : {}),
         level: row.kind === 'hero' ? row.characterSnapshot?.level ?? null : row.petSnapshot?.lv ?? null,
         entrySkillId: Object.hasOwn(row, 'entrySkillId') ? row.entrySkillId : starCarry?.[203] ?? null,
         exitSkillId: Object.hasOwn(row, 'exitSkillId') ? row.exitSkillId : starCarry?.[201] ?? null });

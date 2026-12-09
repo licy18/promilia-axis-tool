@@ -471,15 +471,19 @@ function createCnCombatTimelineBinding({scenario,contract,actionExecutionPlan=nu
   const preset=scenario.sourceProject?.metadata?.targetEnemyPreset;
   const environment=preset?.sourceSnapshotId===CN_PUBLIC_BETA_SOURCE_ID&&scenario.sourceSnapshot?.id===CN_PUBLIC_BETA_SOURCE_ID?
     preset.abyss?.environment:null;
-  const roomEffects=environment?.actorModifier?scenario.actors.map((actor,index)=>({
-    id:`abyss-entry:${environment.id}:${actor.id}`,effectId:`abyss:${environment.actorPropertyElementId}`,
+  const roomModifierEntries=environment?.actorModifiers?.length
+    ?environment.actorModifiers
+    :environment?.actorModifier?[{elementId:environment.actorPropertyElementId,...environment.actorModifier}]:[];
+  const roomEffects=roomModifierEntries.flatMap((entry,entryIndex)=>scenario.actors.map((actor,index)=>({
+    id:roomModifierEntries.length===1?`abyss-entry:${environment.id}:${actor.id}`:`abyss-entry:${environment.id}:${entry.elementId}:${actor.id}`,
+    effectId:`abyss:${entry.elementId}`,
     effectName:environment.name,operation:'apply',targetKind:'actor',targetId:actor.id,timeMs:0,durationMs:null,
     stackMode:'replace',stackDelta:1,maxStacks:1,clearType:64,
-    sourceSequencePath:[0,0,0,index],sourceStatus:'verified-battle-effect-generated',generatedVerified:true,appliedToCalculators:true,
-    sourceIdentity:{asset:`Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_${environment.actorPropertyElementId}.asset`,
-      localId:'0',elementConfigId:environment.actorPropertyElementId,parentElementId:environment.actorBuffId,roomId:preset.abyss.roomId},
-    modifiers:[{kind:'battle-property',...environment.actorModifier,propertyTags:[],scaleWithStacks:true}],
-  })):[];
+    sourceSequencePath:[0,0,entryIndex,index],sourceStatus:'verified-battle-effect-generated',generatedVerified:true,appliedToCalculators:true,
+    sourceIdentity:{asset:`Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_${entry.elementId}.asset`,
+      localId:'0',elementConfigId:entry.elementId,parentElementId:environment.actorBuffId,roomId:preset.abyss.roomId},
+    modifiers:[{kind:'battle-property',attributeId:entry.attributeId,bucket:entry.bucket,valueRaw:entry.valueRaw,propertyTags:[],scaleWithStacks:true}],
+  })));
   const initialNativeCommands=[...roomEffects,...(actionLayerBindings.buffLifecycleCommands??[]),...buffSkillIndices.commands,...counterDispels.commands];
   const nativeLayers=ownBinding?.nativeLayerState?compileCnNativeLayerState({scenario,binding:ownBinding,loadoutElements:contract.automaticLoadoutElements,actorHpBaselines,
     bound:{...actionLayerBindings,commonMarkGains:boundNativeCommonGains,events:[...(contract.layerInjections??[]),...actionLayerBindings.events]},actionExecutionPlan,

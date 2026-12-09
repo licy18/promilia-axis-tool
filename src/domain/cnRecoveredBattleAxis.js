@@ -92,7 +92,12 @@ export function alignCnRecoveredCalculationActions(actions, replay) {
 }
 
 function findCapturedPet(hero, pets) {
-  return hero.slot != null ? pets.find(pet => pet.slot === hero.slot) : null;
+  const explicit = pets.filter(pet => pet.ownerUnitId === hero.unitId);
+  if (explicit.length === 1) return explicit[0];
+  if (explicit.length > 1) return null;
+  if (hero.slot == null) return null;
+  const bySlot = pets.filter(pet => !pet.ownerUnitId && pet.slot === hero.slot);
+  return bySlot.length === 1 ? bySlot[0] : null;
 }
 
 function indexLaneOwners(heroes, pets) {

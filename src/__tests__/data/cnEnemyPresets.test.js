@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { getCnEnemyPresets, getCnEnemyPresetLevels, resolveCnEnemyPreset } from '../../data/cnEnemyPresets';
+import { getCnAbyssRooms, getCnEnemyPresets, getCnEnemyPresetLevels, resolveCnEnemyPreset } from '../../data/cnEnemyPresets';
 
 const source = 'cn-pc-3217420-planning';
 
@@ -72,4 +72,49 @@ it('rejects a mismatched enemy pack, a missing level, and a stale source', () =>
   expect(() => resolveCnEnemyPreset(source, { ...good, level: 111 })).toThrow('配置包或等级行');
   expect(() => resolveCnEnemyPreset('cn-pc-2451868-planning', good)).toThrow('公测 3217420');
   expect(resolveCnEnemyPreset('cn-pc-2451868-planning', null)).toBeNull();
+});
+
+it('resolves all Mode 1 & Mode 2 Abyss rooms and disambiguates multi-wave duplicate enemies such as 34900 310027 by spawnObjectId', () => {
+  const rooms = getCnAbyssRooms(source);
+  expect(rooms).toHaveLength(21);
+  expect(new Set(rooms.map(room => room.floorId)).size).toBe(14);
+  for (const room of rooms) {
+    for (const wave of room.waves) {
+      for (const enemy of wave.enemies) {
+        const resolved = resolveCnEnemyPreset(source, {
+          enemyId: enemy.enemyId, packId: enemy.packId, level: room.level,
+          abyssRoomId: room.id, spawnObjectId: wave.spawnObjectId,
+        });
+        expect(resolved.abyss.roomId).toBe(room.id);
+        expect(resolved.abyss.spawnObjectId).toBe(wave.spawnObjectId);
+        expect(resolved.stats.maxHp).toBeGreaterThan(0);
+      }
+    }
+  }
+  const wave1 = resolveCnEnemyPreset(source, {
+    enemyId: 310027, packId: 20000067, level: 70, abyssRoomId: 34900, spawnObjectId: 1500009,
+  });
+  const wave2 = resolveCnEnemyPreset(source, {
+    enemyId: 310027, packId: 20000067, level: 70, abyssRoomId: 34900, spawnObjectId: 1500011,
+  });
+  expect(wave1.stats).toMatchObject({ maxHp: 110455, targetToughness: 5857 });
+  expect(wave2.stats).toMatchObject({ maxHp: 152938, targetToughness: 5857 });
+  expect(wave1.abyss.environment).toMatchObject({
+    id: 1020004, actorBuffId: 17001107, name: '星馈',
+    runtimeCoverage: 'trigger-event-unmodeled', triggerElementIds: [17001328],
+  });
+  expect(() => resolveCnEnemyPreset(source, {
+    enemyId: 310027, packId: 20000067, level: 70, abyssRoomId: 34900,
+  })).toThrow('刷怪组');
+  const floor10004 = rooms.find(room => room.floorId === 10004);
+  expect(floor10004.environment.actorModifiers).toEqual([
+    { elementId: 17001304, attributeId: 7, bucket: 'dynamicExtra', valueRaw: 1500 },
+    { elementId: 17001305, attributeId: 8, bucket: 'dynamicExtra', valueRaw: 3000 },
+  ]);
+  const floorsById = new Map(rooms.map(room => [room.floorId, room.environment]));
+  const staticFloors = [...floorsById.entries()].filter(([, env]) => env.runtimeCoverage === 'static-property-modeled').map(([id]) => id);
+  const triggerFloors = [...floorsById.entries()].filter(([, env]) => env.runtimeCoverage === 'trigger-event-unmodeled').map(([id]) => id);
+  expect(staticFloors).toEqual([10001, 10002, 10003, 10004, 20001, 20002, 20003]);
+  expect(triggerFloors).toEqual([10005, 10006, 10007, 20004, 20005, 20006, 20007]);
+  for (const id of triggerFloors) expect(floorsById.get(id).triggerElementIds?.length).toBeGreaterThan(0);
 });
