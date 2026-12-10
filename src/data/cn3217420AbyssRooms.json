@@ -986,9 +986,31 @@
         "id": 1020004,
         "actorBuffId": 17001107,
         "name": "星馈",
-        "runtimeCoverage": "trigger-event-unmodeled",
+        "runtimeCoverage": "trigger-event-modeled",
         "triggerElementIds": [
           17001328
+        ],
+        "actorTriggerChains": [
+          {
+            "elementId": 17001328,
+            "eventType": 5,
+            "requireForeground": true,
+            "skillTag": 22,
+            "windowElementId": 17001329,
+            "windowDurationMs": 3000,
+            "followUpEventType": 5,
+            "followUpSkillTag": 2,
+            "cooldownElementId": 17001331,
+            "cooldownDurationMs": 30000,
+            "cooldownTarget": "all-heroes",
+            "spEffect": {
+              "elementId": 17001330,
+              "amount": 10,
+              "shareType": 2,
+              "recoverTagType": 1,
+              "enhanceable": false
+            }
+          }
         ]
       },
       "rooms": [

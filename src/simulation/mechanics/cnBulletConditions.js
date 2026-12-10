@@ -570,7 +570,7 @@ export function compileCnBulletInjectionRuns(runs=[],enemyId) {
 
 // One native instance, using the same conditions, schedulers, motion and
 // injection handlers as the batch entry. No future ticks are required here.
-export function createCnBulletInjectionSession(run,enemyId,{readCreatorCollider,hasOwnerBulletBoardCast,readAreaContacts,readOwnerContacts,readCreatorEmitterFrame,canBindLinkedShooter,readChildDefinition}={}) {
+export function createCnBulletInjectionSession(run,enemyId,{readCreatorCollider,hasOwnerBulletBoardCast,readAreaContacts,readOwnerContacts,readCreatorEmitterFrame,canBindLinkedShooter,readChildDefinition,targetAvailableAtMs=0}={}) {
     const output=createCnBulletRunResult();
     const {events,ownEvents,friendlyEvents,unhandled,journal,stops,contacts,colliderChanges,movementChanges,movementSamples,
       lifetimeSamples,logicSamples,geometrySamples,spawns,conditionSamples,spatialProjections}=output;
@@ -666,6 +666,13 @@ export function createCnBulletInjectionSession(run,enemyId,{readCreatorCollider,
       createCnBulletSphereContacts({geometry:run.definition.collision?.geometry,...run.contactGeometry,
         ...(controllerSphere?{initialPose:movement.readContactPose()}:{})})):null;
     const point=run.sourcePoseReference?.targetPoint;
+    const effectiveTargetAvailableAtMs=Math.max(
+      Number.isFinite(targetAvailableAtMs)&&targetAvailableAtMs>0?targetAvailableAtMs:0,
+      Number.isFinite(point?.availableAtMs)&&point.availableAtMs>0?point.availableAtMs:0,
+      Number.isFinite(targetBinding?.targetPoint?.availableAtMs)&&targetBinding.targetPoint.availableAtMs>0?targetBinding.targetPoint.availableAtMs:0,
+    );
+    const isTargetAvailableAt=timeMs=>!(effectiveTargetAvailableAtMs>0&&timeMs<effectiveTargetAvailableAtMs);
+    const liveTargetPointAt=(targetPoint,timeMs)=>!targetPoint||isTargetAvailableAt(timeMs)?targetPoint:{...targetPoint,alive:false,selectable:false};
     const rangeBound=run.sourcePoseReference?.nativeDescendantPose===true&&point?.policy==='declared-stationary-enemy-point-reference'&&
       point.id===enemyId&&run.definition.branches.some(branch=>branch.conditions.some(condition=>condition.conditionType?.rawValue===11));
     const rangeChecks=new Map();
@@ -803,7 +810,7 @@ export function createCnBulletInjectionSession(run,enemyId,{readCreatorCollider,
             const origin=transformPose.position,terrainDistance=terrainRay&&direction.y<0?
               Math.fround(Math.fround(terrainRayHeight-origin.y)/direction.y):null;
             const passed=terrainRay?terrainDistance!=null&&terrainDistance>=0&&terrainDistance<=maxDistance:
-              intersectsCnContactRay({origin,direction,maxDistance},rayCapsules);
+              isTargetAvailableAt(tick.timeMs)&&intersectsCnContactRay({origin,direction,maxDistance},rayCapsules);
             conditionSamples.push({bulletInstanceId:run.id,timeMs:tick.timeMs,branchIndex,index,type,passed,
               policy:terrainRay?'source-fixed-terrain-ray-reference':'source-fixed-boss-registered-capsule-ray',
               origin:{...origin},direction,maxDistance,...(terrainRay?{groundHeight:terrainRayHeight,terrainDistance}:{})});
@@ -832,7 +839,8 @@ export function createCnBulletInjectionSession(run,enemyId,{readCreatorCollider,
             const receiverKey=`${key}|${point.id}`,prior=rangeChecks.get(receiverKey);
             const ageMs=Math.fround(Math.fround(tick.lifeTimeSeconds)*1000);
             const elapsedMs=prior?Math.fround(ageMs-prior.ageMs):null;
-            const admitted=point.alive&&point.selectable&&sample.inside&&
+            const livePoint=liveTargetPointAt(point,tick.timeMs);
+            const admitted=livePoint.alive&&livePoint.selectable&&sample.inside&&
               (!prior||prior.count<condition.injectCount&&elapsedMs>=condition.intervalTime);
             if(admitted){
               rangeChecks.set(receiverKey,{ageMs,count:(prior?.count??0)+1});
@@ -944,7 +952,7 @@ export function createCnBulletInjectionSession(run,enemyId,{readCreatorCollider,
           if(request.action.actionType===6) {
             parentFrameEligible=false;
             const radius=request.action.targetAcquisition?.radius;
-            const query=pointQuery?(targetBinding.targetPoint?queryCnStationaryTargetPoint({center:movement.snapshot().position,radius,target:targetBinding.targetPoint}):null):
+            const query=pointQuery?(targetBinding.targetPoint?queryCnStationaryTargetPoint({center:movement.snapshot().position,radius,target:liveTargetPointAt(targetBinding.targetPoint,tick.timeMs)}):null):
               targetBinding?.queries.find(query=>query.timeMs===tick.timeMs&&Math.fround(query.radius)===Math.fround(radius));
             if(!targetState||!query||!Number.isFinite(radius)||radius<0)
               throw new Error(`CN bullet target acquisition requires bound target state (bullet ${run.definition.bulletId}, branch ${request.branchIndex})`);

@@ -68,6 +68,19 @@ function extractVerifyInfo(info) {
   };
 }
 
+function extractSkillPosition(skill) {
+  if (!skill || typeof skill !== 'object') return null;
+  if (['posx', 'posy', 'posz'].some(key => Number.isFinite(skill[key]))) {
+    return {
+      x: Number.isFinite(skill.posx) ? skill.posx : null,
+      y: Number.isFinite(skill.posy) ? skill.posy : null,
+      z: Number.isFinite(skill.posz) ? skill.posz : null,
+    };
+  }
+  if (skill.pos && typeof skill.pos === 'object') return skill.pos;
+  return null;
+}
+
 export function createRecoveredBattleEventDetails(row) {
   const data = row.data;
   if (row.kind === 'element_info' && row.expanded?.buff) {
@@ -92,8 +105,8 @@ export function createRecoveredBattleEventDetails(row) {
         skillMeta: data.skill ? {
           index: Number.isSafeInteger(data.skill.index) ? data.skill.index : null,
           segment: Number.isSafeInteger(data.skill.segment) ? data.skill.segment : null,
-          lockTargetId: recoveredUnitId(data.skill.target_id),
-          position: data.skill.pos ?? null,
+          lockTargetId: recoveredUnitId(data.skill.lock_id) ?? recoveredUnitId(data.skill.target_id),
+          position: extractSkillPosition(data.skill),
           angle: Number.isFinite(data.skill.angle) ? data.skill.angle : null,
         } : null,
         payload: data };
@@ -103,7 +116,9 @@ export function createRecoveredBattleEventDetails(row) {
         verifyInfo: extractVerifyInfo(data.verify_info), payload: data };
     case 'SkillTimelinePosInfo':
       return { type: 'skill-position', attackerId: recoveredUnitId(data.uuid), skillId: data.skill_id,
-        position: data.pos ?? null, angle: Number.isFinite(data.angle) ? data.angle : null, payload: data };
+        position: data.pos ?? null,
+        angle: Number.isFinite(data.angle) ? data.angle : Number.isFinite(data.rotation?.y) ? data.rotation.y : null,
+        payload: data };
     case 'CSSwitchGroupControl':
       return { type: 'switch-request', targetId: recoveredUnitId(data.control),
         position: data.pos ?? null, angle: Number.isFinite(data.angle) ? data.angle : null,

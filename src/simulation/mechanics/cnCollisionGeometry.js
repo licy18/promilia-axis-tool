@@ -313,18 +313,20 @@ export function createCnBulletSphereContacts({geometry,target,initialSeconds,ini
     const t=right>0?f(Math.min(1,Math.max(0,f(f(ms-f(a.time))/f(b.time-a.time))))):0;
     const interpolate=(start,end)=>add(start,mul(f(end-start),t));
     const radius=interpolate(a.radius,b.radius),sampledTimeSeconds=time;
+    const targetReady=!(Number.isFinite(target.availableAtMs)&&target.availableAtMs>0&&Number.isFinite(target.birthTimeMs)&&
+      target.birthTimeMs+Math.round(sampledTimeSeconds*1000)<target.availableAtMs);
     time=add(time,deltaSeconds);
     if(!Number.isFinite(time))throw new Error('CN sphere contact overflow');
     if(sweep){
       const offset=Object.fromEntries(axes.map(axis=>[axis,interpolate(a.offset[axis],b.offset[axis])]));
       const volume=sweep({position,rotationEuler},{radius,offset});
-      const overlaps=intersectsCnSweptContactSphere(volume,capsules);
+      const overlaps=targetReady&&intersectsCnSweptContactSphere(volume,capsules);
       return {contacts:overlaps?[target.targetId]:[],...volume,position:{...position},offset,sampledTimeSeconds,nextTimeSeconds:time,
         method:'stationary-sphere-sweep-reference',targetBodyEnemyId:body.enemyId};
     }
     let distanceSquared=0;
     for(const axis of ['x','y','z']) {const d=add(position[axis],-target.center[axis]);distanceSquared=add(distanceSquared,mul(d,d));}
-    const limit=add(radius,target.radius),overlaps=distanceSquared<=mul(limit,limit);
+    const limit=add(radius,target.radius),overlaps=targetReady&&distanceSquared<=mul(limit,limit);
     if(!Number.isFinite(distanceSquared)) throw new Error('CN sphere contact overflow');
     return {contacts:overlaps?[target.targetId]:[],radius,position:{...position},sampledTimeSeconds,nextTimeSeconds:time,
       method:'stationary-sphere-overlap-reference',distanceSquared};
@@ -417,10 +419,12 @@ export function createCnBulletBoxContacts({geometry,target,initialSeconds,initia
     }
     const relative=position=>local(Object.fromEntries(axes.map(axis=>[axis,add(position[axis],-center[axis])])));
     const point=relative(target.center);
-    const overlaps=body?capsules.some(capsule=>
-      segmentBoxDistanceSquared(relative(capsule.start),relative(capsule.end),halfExtents)<=capsule.radius**2):
-      axes.every(axis=>Math.abs(point[axis])<=halfExtents[axis]);
     const sampledTimeSeconds=time;
+    const targetReady=!(Number.isFinite(target.availableAtMs)&&target.availableAtMs>0&&Number.isFinite(target.birthTimeMs)&&
+      target.birthTimeMs+Math.round(sampledTimeSeconds*1000)<target.availableAtMs);
+    const overlaps=targetReady&&(body?capsules.some(capsule=>
+      segmentBoxDistanceSquared(relative(capsule.start),relative(capsule.end),halfExtents)<=capsule.radius**2):
+      axes.every(axis=>Math.abs(point[axis])<=halfExtents[axis]));
     previous=current;
     time=add(time,deltaSeconds);
     return {contacts:overlaps?[target.targetId]:[],position:{...position},center,halfExtents,sampledTimeSeconds,nextTimeSeconds:time,
@@ -669,9 +673,14 @@ export function intersectsCnKeyFrameVolume(volume,target){
 // Upstream contact admission for InjectToTargetKeyFrameBehavior before target
 // element injection. Samples constant or varying Box/Sphere keyframes; marks
 // fixed-reference or pending explicitly when geometry evidence is absent.
-export function resolveCnKeyFrameContactAdmission({instruction,frameIndex,geometry,expectedTargetId=null,fallbackPolicy='source-keyframe-geometry-pending'}){
+export function resolveCnKeyFrameContactAdmission({instruction,frameIndex,geometry,expectedTargetId=null,fallbackPolicy='source-keyframe-geometry-pending',targetAvailableAtMs=0,timeMs=null}){
   const fields=instruction?.fields,startFrame=instruction?.startFrame;
   const targetMeta=expectedTargetId!=null?{expectedTargetId}:{};
+  if(Number.isFinite(targetAvailableAtMs)&&targetAvailableAtMs>0&&Number.isFinite(timeMs)&&timeMs<targetAvailableAtMs){
+    return {eligible:false,pending:false,status:'miss',policy:'target-not-yet-available',geometryObserved:false,
+      reason:'target-before-available-time',targetAvailableAtMs,timeMs,...targetMeta,
+      admittedTargetId:null,admittedTargetIds:[],checks:[]};
+  }
   if(instruction?.behaviorType!=='ConfigInjectToTargetKeyFrameBehaviorData'||!fields||!Number.isSafeInteger(startFrame)||!Number.isSafeInteger(frameIndex)){
     const assumed=fallbackPolicy==='stationary-single-target-assumed-hit';
     return {eligible:assumed,pending:!assumed,status:assumed?'assumed-hit':'pending',

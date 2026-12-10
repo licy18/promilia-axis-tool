@@ -1547,4 +1547,46 @@ it('upgrades split-packet identity shells and partial modules to earliest comple
       round: unrelatedPreSync, catalog: publicPlanningCatalog, cultivation: publicCultivationCatalog, skillEntries: [],
     }).baselinesByCharacter[112002].attack).toBe(1500);
   }
+
+  // 6) Shared interface contracts: targetAvailableAtMs (from SCBatchObjAppear relative to opening)
+  //    and pet module_type === 5 capturedModuleSkills preservation/pass-through into recovered options.
+  const petModsWithSkills = {
+    ...fullModulesById,
+    500537: fullModulesById[500537].map(m => m.module_type === 5 ? {
+      module_type: 5,
+      sub_modules: [{ sub_module_id: 0, attrs: { attrs: [{ attr_id: 1, attr_val: 2000000 }] }, skills: { skills: [
+        { skill_id: 536012, skill_lv: 1, skill_slot: 0, type: 0 },
+        { skill_id: 533073, skill_lv: 2, skill_slot: 0, type: 0 },
+      ] } }],
+    } : m),
+  };
+  const mod5Report = makeReport({
+    lockedHeros: fullLocked,
+    syncPackets: [[
+      { hero_guid: '201', hero_conf_id: 109002, type: 30, modules: petModsWithSkills[109002] },
+      { hero_guid: '202', hero_conf_id: 101008, type: 30, modules: petModsWithSkills[101008] },
+      { hero_guid: '203', hero_conf_id: 112002, type: 30, modules: petModsWithSkills[112002] },
+      { hero_guid: '301', hero_conf_id: 500933, type: 31, modules: petModsWithSkills[500933] },
+      { hero_guid: '302', hero_conf_id: 500537, type: 31, modules: petModsWithSkills[500537] },
+      { hero_guid: '303', hero_conf_id: 500399, type: 31, modules: petModsWithSkills[500399] },
+    ]],
+    participants: slotlessParticipants,
+  });
+  // Shift SceneModeChange(16) to 100ms (with SCBatchObjAppear at 160ms -> targetAvailableAtMs = 60ms).
+  mod5Report.timeline[0] = { ...mod5Report.timeline[0], captureOffsetMs: 100 };
+  const [mod5Round] = createCnRecoveredAbyssRounds(mod5Report, publicPlanningCatalog);
+  expect(mod5Round.enemies[0].targetAvailableAtMs).toBe(60);
+  const pet537 = mod5Round.companions.find(p => p.configurationId === 500537);
+  expect(pet537.capturedModuleSkills).toEqual([
+    { moduleType: 5, subModuleId: 0, skillId: 536012, skillLv: 1 },
+    { moduleType: 5, subModuleId: 0, skillId: 533073, skillLv: 2 },
+  ]);
+  const mod5Opts = prepareCnRecoveredAbyssOptions({
+    round: mod5Round, catalog: publicPlanningCatalog, cultivation: publicCultivationCatalog, skillEntries: [],
+  });
+  expect(mod5Opts.targetAvailableAtMs).toBe(60);
+  expect(mod5Opts.recoveredAbyssCasts.companions.find(c => c?.petId === 500537)?.capturedModuleSkills).toEqual([
+    { moduleType: 5, subModuleId: 0, skillId: 536012, skillLv: 1 },
+    { moduleType: 5, subModuleId: 0, skillId: 533073, skillLv: 2 },
+  ]);
 });

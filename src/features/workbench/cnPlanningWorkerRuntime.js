@@ -6,7 +6,7 @@ import {prepareCnRuntimeDefinitions as prepareDefinitions} from '../../domain/cn
 import {planCnNormalChain} from './cnPlanningNormalChain';
 import {projectCnFullReportActionCompletions} from '../../simulation/projection/cnActionCompletions';
 import {createCnCharacterSourceInput,CN_DEFAULT_SOURCE_OBSERVATION_MS} from '../../domain/cnCharacterSourceInput';
-import {createCnCharacterPlanningInput} from '../../domain/cnCharacterPlanning';
+import {createCnCharacterPlanningInput,sanitizeCnCapturedOpeningPanel} from '../../domain/cnCharacterPlanning';
 import {createCnTeamPlanningInput} from '../../domain/cnTeamPlanning';
 import {isCnPlanningPetCommand} from '../../domain/cnPetPlanning';
 import {validateCnPlanningActions} from '../../domain/cnPlanningDraft';
@@ -81,17 +81,46 @@ export function createCnPlanningWorkerRuntime({loadTemplate=defaultTemplate,load
         if(hasLoadout&&!loadoutBySource.has(sourceSnapshotId))loadoutBySource.set(sourceSnapshotId,
           Promise.resolve().then(()=>loadLoadout(sourceSnapshotId)).catch(error=>{loadoutBySource.delete(sourceSnapshotId);throw error;}));
         const loaded=hasLoadout?await loadoutBySource.get(sourceSnapshotId):null;
-        const {petDeployments,petCommands=[]}=data.options;
+        const {petDeployments,petCommands=[],targetAvailableAtMs}=data.options;
+        if(targetAvailableAtMs!=null&&(typeof targetAvailableAtMs!=='number'||!Number.isFinite(targetAvailableAtMs)||targetAvailableAtMs<0))
+          throw new Error('目标可攻击出场时刻必须为非负有限数');
         let petReference=null;
+        let normalizedPetDeployments=petDeployments;
         if(petDeployments!=null||data.options.petCommands!=null){
           if(data.bossScope!==true||!Array.isArray(petDeployments)||!petDeployments.length||!Array.isArray(petCommands))
             throw new Error('奇波指挥只接受当前固定 Boss 出战声明');
-          petReference={deployments:petDeployments,commands:petCommands,
-            sources:await Promise.all([...new Set(petDeployments.map(row=>row.petId))].map(id=>loadPetSource(id,sourceSnapshotId)))};
+          normalizedPetDeployments=petDeployments.map(row=>{
+            if(row?.capturedModuleSkills==null)return row;
+            if(!Array.isArray(row.capturedModuleSkills))throw new Error('奇波附属模块技能声明格式无效');
+            return {
+              ...row,
+              capturedModuleSkills:row.capturedModuleSkills.map(entry=>{
+                if(!entry||!Number.isSafeInteger(entry.moduleType)||!Number.isSafeInteger(entry.subModuleId??0)||
+                    !Number.isSafeInteger(entry.skillId)||entry.skillId<=0||!Number.isSafeInteger(entry.skillLv)||entry.skillLv<=0)
+                  throw new Error('奇波附属模块技能声明缺少有效的静态配置字段');
+                return {moduleType:entry.moduleType,subModuleId:entry.subModuleId??0,skillId:entry.skillId,skillLv:entry.skillLv};
+              }),
+            };
+          });
+          petReference={deployments:normalizedPetDeployments,commands:petCommands,
+            sources:await Promise.all([...new Set(normalizedPetDeployments.map(row=>row.petId))].map(id=>loadPetSource(id,sourceSnapshotId)))};
         }
         const loadoutCatalog=data.bossScope===true?withCnBossLoadoutReference(loaded,petReference?.deployments.length??0):loaded;
         const petCatalogue=petReference?.sources.filter(source=>source.sourceSnapshotId===sourceSnapshotId).map(source=>source.pet);
         const createPlanningInput=(options,buildInput)=>{
+          if(normalizedPetDeployments)options={...options,petDeployments:normalizedPetDeployments};
+          if(targetAvailableAtMs!=null)options={...options,targetAvailableAtMs};
+          if(options.baseline?.capturedOpeningPanel!=null){
+            options={...options,baseline:{...options.baseline,capturedOpeningPanel:sanitizeCnCapturedOpeningPanel(options.baseline.capturedOpeningPanel)}};
+          }
+          if(options.baselinesByCharacter){
+            const sanitized={};
+            for(const [charId,row] of Object.entries(options.baselinesByCharacter)){
+              sanitized[charId]=row?.capturedOpeningPanel!=null
+                ?{...row,capturedOpeningPanel:sanitizeCnCapturedOpeningPanel(row.capturedOpeningPanel)}:row;
+            }
+            options={...options,baselinesByCharacter:sanitized};
+          }
           if(!data.bossScope)return buildInput(options);
           if(petCatalogue)options={...options,petCatalogue};
           if(!petReference||sourceSnapshotId!==CN_PUBLIC_BETA_SOURCE_ID)

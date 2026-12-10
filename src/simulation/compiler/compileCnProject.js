@@ -39,6 +39,9 @@ export function compileCnProject(project, gameData, {cnActionCostPolicy,cnInstan
       fail('actors', 'Actor requires current identity, level and explicit energy baseline/source');
     const protocol=actor.staticScope==='protocol-attributes';
     const cultivated=actor.staticScope==='native-cultivation';
+    const capturedOpening=actor.cnReferenceAttributes?.kind==='captured-opening-panel'?actor.cnReferenceAttributes:null;
+    if(capturedOpening&&!Array.isArray(capturedOpening.attributes))
+      fail('actors.cnReferenceAttributes','CN captured opening panel requires attributes');
     const gradeOnly=(actor.staticScope==null||protocol)&&actor.cultivation!=null&&Object.keys(actor.cultivation).length===1&&
       Object.hasOwn(actor.cultivation,'grade')&&integer(actor.cultivation.grade)&&actor.cultivation.grade<=6;
     if (actor.loadout != null&&!cultivated || actor.cultivation != null && actor.staticScope !== 'native-actor-base'&&!gradeOnly&&!cultivated)
@@ -50,7 +53,7 @@ export function compileCnProject(project, gameData, {cnActionCostPolicy,cnInstan
       fail('actors.loadout',`CN loadout effects not bound: ${cnCultivationAttributes.loadout.issues.map(i=>i.code).join(', ')}`);
     const cnGradeAttributes=gradeOnly&&!protocol&&gameData.nativeCultivationCatalog?.kind==='cn-planning-cultivation-catalog'?
       compileCnGradeAttributes({actor,catalog:gameData.nativeCultivationCatalog}):null;
-    if(cnGradeAttributes&&Object.keys(cnGradeAttributes.attributes).some(id=>![21,229,231].includes(Number(id))&&!(Number(id)>=51&&Number(id)<=60)))
+    if(cnGradeAttributes&&!capturedOpening&&Object.keys(cnGradeAttributes.attributes).some(id=>![21,229,231].includes(Number(id))&&!(Number(id)>=51&&Number(id)<=60)))
       fail('actors.cultivation.grade','该定弦含生命、回能等永久属性，需使用完整培养面板');
     if(protocol) {
       const catalog=gameData.nativeCultivationCatalog;
@@ -71,11 +74,24 @@ export function compileCnProject(project, gameData, {cnActionCostPolicy,cnInstan
           !finite(cnStaticProperties.knownSourcePanel?.core?.ATK?.effectiveValue))
         fail('actors.staticScope', `Native actor base attributes could not be resolved completely: ${JSON.stringify(cnStaticProperties.unresolved)}`);
     }
+    const effectiveCnCultivationAttributes=cnCultivationAttributes&&capturedOpening?{
+      ...cnCultivationAttributes,
+      kind:'captured-opening-panel',
+      staticAttributeSource:'captured-opening-panel',
+      source:structuredClone(capturedOpening.source??cnCultivationAttributes.source),
+      attributes:structuredClone(capturedOpening.attributes),
+      ...(capturedOpening.propertyPrecision?{propertyPrecision:capturedOpening.propertyPrecision}:{}),
+      ...(capturedOpening.propertyBounds?{propertyBounds:structuredClone(capturedOpening.propertyBounds)}:{}),
+      ...(capturedOpening.elementPropertyIds?{elementPropertyIds:structuredClone(capturedOpening.elementPropertyIds)}:{}),
+    }:cnCultivationAttributes;
+    const resolvedMaxHp=effectiveCnCultivationAttributes?.attributes?.find(a=>a.id===5)?.effectiveValue
+      ??capturedOpening?.attributes?.find(a=>a.id===5)?.effectiveValue;
     return { ...structuredClone(actor), name: bundle.name,
       ...(cnStaticProperties ? { cnStaticProperties } : {}),
       ...(cnProtocolAttributes?{cnProtocolAttributes}:{}),
       ...(cnGradeAttributes?{cnGradeAttributes}:{}),
-      ...(cnCultivationAttributes?{cnCultivationAttributes,stats:{...actor.stats,maxHp:cnCultivationAttributes.attributes.find(a=>a.id===5)?.effectiveValue}}:{}),
+      ...(effectiveCnCultivationAttributes?{cnCultivationAttributes:effectiveCnCultivationAttributes}:{}),
+      ...(Number.isFinite(resolvedMaxHp)&&resolvedMaxHp>0?{stats:{...actor.stats,maxHp:resolvedMaxHp}}:{}),
       source: { character: structuredClone(bundle.hero), build: bundle.build,...(sourceSnapshot?{sourceSnapshotId:sourceSnapshot.id,dataBuild:sourceSnapshot.dataBuild}:{}) },
     };
   });

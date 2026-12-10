@@ -585,12 +585,30 @@ function indexLogCastObservations(events, casts, heroByUnit, chargingPrograms) {
   };
 }
 
-export function createCnRecoveredBattleAxis(log, catalog, captureId, chargingPrograms = new Map()) {
+export function createCnRecoveredBattleAxis(log, catalog, captureId, chargingPrograms = new Map(), options = {}) {
   const heroes = log.roster.filter(unit => unit.kind === 'hero' && catalog.characters.some(hero => hero.characterId === unit.configurationId))
     .sort((a, b) => (a.slot ?? Infinity) - (b.slot ?? Infinity));
   if (!heroes.length || heroes.length > 3 || new Set(heroes.map(hero => hero.configurationId)).size !== heroes.length) {
     throw new Error('这个战报的队伍无法映射到当前工作台的三组角色轴。');
   }
+  const targetByUnitId = new Map();
+  for (const t of log.targets ?? []) {
+    if (t?.unitId) targetByUnitId.set(t.unitId, { unitId: t.unitId, enemyId: null, name: t.name ?? null, appearanceMs: null });
+  }
+  for (const enemy of log.recoveredAbyss?.enemies ?? []) {
+    if (enemy?.unitId) {
+      const prev = targetByUnitId.get(enemy.unitId) ?? {};
+      targetByUnitId.set(enemy.unitId, {
+        ...prev,
+        unitId: enemy.unitId,
+        enemyId: enemy.enemyId ?? prev.enemyId ?? null,
+        name: enemy.name ?? prev.name ?? null,
+        appearanceMs: Number.isFinite(enemy.appearanceMs) ? enemy.appearanceMs : prev.appearanceMs ?? null,
+      });
+    }
+  }
+  const selectedTargetUnitId = options?.selectedTargetUnitId ?? log.recoveredAbyss?.enemies?.[0]?.unitId ?? log.targets?.[0]?.unitId ?? null;
+  const selectedTarget = selectedTargetUnitId ? (targetByUnitId.get(selectedTargetUnitId) ?? { unitId: selectedTargetUnitId, enemyId: null, name: log.participants?.get(selectedTargetUnitId) ?? null, appearanceMs: null }) : null;
   const heroByUnit = new Map(heroes.map(unit => [unit.unitId, unit]));
   const pets = log.roster.filter(unit => unit.kind === 'pet');
   const petByUnit = new Map(pets.map(unit => [unit.unitId, unit]));
@@ -782,6 +800,73 @@ export function createCnRecoveredBattleAxis(log, catalog, captureId, chargingPro
     const observationEvidence = observations.forCast(start, stop);
     if (bridgeAuth?.evidenceGap) observationEvidence.evidenceGaps.push(bridgeAuth.evidenceGap);
     if (chargePhase?.evidenceGap) observationEvidence.evidenceGaps.push(chargePhase.evidenceGap);
+    const lockTargetId = start.skillMeta?.lockTargetId ?? null;
+    const rawSkill = start.payload?.skill;
+    const lockTargetSource = recoveredUnitId(rawSkill?.lock_id) ? 'skill.lock_id'
+      : recoveredUnitId(rawSkill?.target_id) ? 'skill.target_id' : null;
+    const lockedEnemy = lockTargetId ? (targetByUnitId.get(lockTargetId) ?? (log.participants?.has(lockTargetId)
+      ? { unitId: lockTargetId, enemyId: null, name: log.participants.get(lockTargetId), appearanceMs: null }
+      : { unitId: lockTargetId, enemyId: null, name: null, appearanceMs: null })) : null;
+    const hitTargetIds = observationEvidence.contactHits.targetIds;
+    const targetMatchStatus = lockTargetId && selectedTargetUnitId
+      ? (lockTargetId === selectedTargetUnitId ? 'matched' : 'target-mismatch')
+      : !lockTargetId && selectedTargetUnitId && hitTargetIds.length
+        ? (hitTargetIds.includes(selectedTargetUnitId) ? 'matched-via-contact' : 'contact-target-mismatch')
+        : 'untargeted';
+    const targetMismatch = targetMatchStatus === 'target-mismatch' || targetMatchStatus === 'contact-target-mismatch';
+    const jointStrikeDiagnosis = actionKind === 'joint-attack' ? (() => {
+      const effectiveTargetId = lockTargetId ?? (hitTargetIds.length === 1 ? hitTargetIds[0] : null);
+      const effectiveTargetInfo = effectiveTargetId ? (targetByUnitId.get(effectiveTargetId) ?? (log.participants?.has(effectiveTargetId)
+        ? { unitId: effectiveTargetId, enemyId: null, name: log.participants.get(effectiveTargetId), appearanceMs: null }
+        : { unitId: effectiveTargetId, enemyId: null, name: null, appearanceMs: null })) : null;
+      const comboBefore = log.events.findLast(ev => ev.type === 'combo-start' && ev.sequence <= start.sequence && start.axisMs - ev.axisMs <= 3000);
+      const comboTargetId = comboBefore
+        ? (recoveredUnitId(comboBefore.targetId) ??
+           recoveredUnitId(comboBefore.payload?.target_id) ??
+           recoveredUnitId(comboBefore.payload?.lock_id) ??
+           recoveredUnitId(comboBefore.payload?.unit_id))
+        : null;
+      const targetToughnessBefore = effectiveTargetId
+        ? log.events.findLast(ev => ev.type === 'toughness' && ev.targetId === effectiveTargetId && ev.sequence <= start.sequence)
+        : null;
+      const selectedToughnessBefore = selectedTargetUnitId
+        ? log.events.findLast(ev => ev.type === 'toughness' && ev.targetId === selectedTargetUnitId && ev.sequence <= start.sequence)
+        : null;
+      const hasSameTargetToughnessState = Boolean(targetToughnessBefore && typeof targetToughnessBefore.state === 'string');
+      const closedByToughnessState = Boolean(
+        hasSameTargetToughnessState &&
+        (['breaking', 'little-breaking', 'ending', 'little-ending'].includes(targetToughnessBefore.state) ||
+          (Number.isFinite(targetToughnessBefore.after) && targetToughnessBefore.after <= 0)),
+      );
+      const status = targetMismatch ? 'target-mismatch'
+        : closedByToughnessState
+          ? 'joint-strike-window-not-opened'
+          : 'joint-strike-threshold-pending';
+      const windowEvidenceSource = targetMismatch ? 'locked-target-mismatch'
+        : closedByToughnessState ? 'same-target-toughness-closed-state'
+        : hasSameTargetToughnessState ? 'same-target-toughness-none-requires-threshold-timer'
+        : 'insufficient-log-threshold-evidence';
+      return {
+        status,
+        windowEvidenceSource,
+        targetMismatch,
+        selectedTargetId: selectedTargetUnitId,
+        selectedTargetEnemyId: selectedTarget?.enemyId ?? null,
+        selectedTargetName: selectedTarget?.name ?? null,
+        lockTargetId,
+        effectiveTargetId,
+        lockTargetEnemyId: effectiveTargetInfo?.enemyId ?? null,
+        lockTargetName: effectiveTargetInfo?.name ?? null,
+        comboStartObserved: Boolean(comboBefore),
+        comboRequestHasTarget: Boolean(comboTargetId),
+        comboStartMs: comboBefore?.axisMs ?? null,
+        targetToughnessStateAtCast: targetToughnessBefore?.state ?? null,
+        targetToughnessRatioAtCast: targetToughnessBefore?.toughnessMax ? targetToughnessBefore.after / targetToughnessBefore.toughnessMax : null,
+        selectedToughnessRatioAtCast: selectedToughnessBefore?.toughnessMax ? selectedToughnessBefore.after / selectedToughnessBefore.toughnessMax : null,
+      };
+    })() : null;
+    if (jointStrikeDiagnosis?.status === 'target-mismatch') observationEvidence.evidenceGaps.push('locked-target-mismatch');
+    if (jointStrikeDiagnosis?.status === 'joint-strike-threshold-pending') observationEvidence.evidenceGaps.push('joint-strike-threshold-evidence-pending');
     return { id, actorId: lane?.actorId,
       type: (pet || summonOwnerPet) && lane ? 'kiboEvent' : (hero || summonOwnerHero) ? 'skill' : 'enemyEvent',
       inputSkillId: skill?.skillId ?? null, skillId: start.skillId, actionKind, icon: skill?.icon ?? null,
@@ -806,9 +891,13 @@ export function createCnRecoveredBattleAxis(log, catalog, captureId, chargingPro
         bridgeOrdinal: bridgeAuth?.ordinal ?? chargedFrom?.bridgeOrdinal ?? null,
         skillIndex: start.payload?.skill?.index ?? null,
         skillSegment: start.payload?.skill?.segment ?? null,
-        lockTargetId: start.skillMeta?.lockTargetId ?? null,
+        lockTargetId,
+        ...(lockTargetSource ? { lockTargetSource } : {}),
+        ...(lockedEnemy ? { lockTarget: lockedEnemy } : {}),
+        ...(selectedTargetUnitId != null || lockTargetId != null ? { targetMatchStatus } : {}),
         ownerUnitId: summonOwnerId ?? start.attackerId,
       },
+      ...(jointStrikeDiagnosis ? { jointStrikeDiagnosis } : {}),
       ...(chargePhase ? { chargePhase } : {}),
       observationEvidence,
       ...(chargedFrom ? { chargeReleaseOf: `log-cast-${chargedFrom.parentSequence}` } : {}),
@@ -835,13 +924,26 @@ export function createCnRecoveredBattleAxis(log, catalog, captureId, chargingPro
 
   const durationMs = Math.ceil(log.events.reduce((end, row) => Math.max(end, row.axisMs), log.battle.captureMs) / 30000) * 30000;
   const heroIds = heroes.map(hero => hero.configurationId);
+  const targetLockSummary = {
+    selectedTargetUnitId,
+    selectedTargetEnemyId: selectedTarget?.enemyId ?? null,
+    selectedTargetName: selectedTarget?.name ?? null,
+    lockedTargets: [...new Set(blocks.map(b => b.provenance?.lockTargetId).filter(Boolean))].map(id =>
+      targetByUnitId.get(id) ?? { unitId: id, enemyId: null, name: log.participants?.get(id) ?? null, appearanceMs: null }),
+    mismatchedBlockIds: blocks.filter(b => b.provenance?.targetMatchStatus === 'target-mismatch' || b.provenance?.targetMatchStatus === 'contact-target-mismatch').map(b => b.id),
+    jointStrikeDiagnoses: blocks.filter(b => b.jointStrikeDiagnosis).map(b => ({
+      blockId: b.id, startMs: b.startMs, skillId: b.skillId, ...b.jointStrikeDiagnosis,
+    })),
+  };
+
   return {
     actions: actions.sort(byStart), heroIds, petDeployments,
     initialCharacterId: heroByUnit.get(initialUnitId).configurationId, durationMs: Math.max(30000, durationMs),
     replay: { captureId, name: log.battle.name || `副本 ${log.battle.dungeonId}`, dataBuild: log.source.dataBuild,
       blocks, heroIds, pauseWindows: log.pauseWindows, pauseDurationMs: log.battle.pauseDurationMs,
       editableCastCount: editable.length, readOnlyCastCount: casts.length - editable.length, switchCount: switches.length,
-      pendingObservations: observations.pendingObservations },
+      pendingObservations: observations.pendingObservations,
+      targetLockSummary },
   };
 }
 

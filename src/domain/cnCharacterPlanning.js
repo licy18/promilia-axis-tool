@@ -13,6 +13,44 @@ import {getCnPetCommandAction,inspectCnPetPlanning} from './cnPetPlanning';
 const cultivationForSource=sourceSnapshotId=>sourceSnapshotId===publicCultivationCatalog.sourceSnapshotId
   ?publicCultivationCatalog:legacyCultivationCatalog;
 
+export function sanitizeCnCapturedOpeningPanel(panel){
+  if(panel==null)return null;
+  if(typeof panel!=='object'||Array.isArray(panel)||panel.kind!=='captured-opening-panel'||!Array.isArray(panel.attributes))
+    throw new Error('开局捕获面板声明格式无效');
+  return {
+    kind:'captured-opening-panel',
+    ...(panel.source?{source:structuredClone(panel.source)}:{}),
+    ...(panel.propertyPrecision?{propertyPrecision:panel.propertyPrecision}:{}),
+    ...(panel.propertyBounds?{propertyBounds:structuredClone(panel.propertyBounds)}:{}),
+    attributes:panel.attributes.map(row=>{
+      if(!row||!Number.isInteger(row.id)||(row.id<1000&&!Number.isFinite(row.effectiveValue)))
+        throw new Error('开局捕获面板属性条目无效');
+      return {
+        id:row.id,
+        ...(Number.isFinite(row.baseValue)?{baseValue:row.baseValue}:{}),
+        ...(Number.isFinite(row.percent)?{percent:row.percent}:{}),
+        ...(Number.isFinite(row.extraValue)?{extraValue:row.extraValue}:{}),
+        ...(Number.isFinite(row.baseRawValue)?{baseRawValue:row.baseRawValue}:{}),
+        ...(Number.isFinite(row.effectiveValue)?{effectiveValue:row.effectiveValue}:{}),
+      };
+    }),
+    ...(panel.elementPropertyIds?{elementPropertyIds:structuredClone(panel.elementPropertyIds)}:{}),
+  };
+}
+
+function resolveOpeningPanelCultivationBaseline(baseline,cultivationCatalog,characterId,hasOpeningPanel){
+  if(baseline.nativePanel||!hasOpeningPanel||!(baseline.nativeLoadout||baseline.ordinaryCritical||(baseline.grade??0)>0))
+    return baseline;
+  const minRank=cultivationCatalog.tables.talent_rank.find(row=>row.heroId===characterId)?.rank??1;
+  return {
+    ...baseline,
+    nativePanel:1,
+    characterLevel:baseline.referenceCharacterLevel??baseline.characterLevel??50,
+    talentRank:minRank,
+    talentRunes:[],
+  };
+}
+
 export function inspectCnTeamPlanning(options){
   const current=resolveCnPlanningSource(options.planning),selected=options.teamSlots.filter(slot=>slot.characterId!=null),issues=[];
   const actionIssues = [];
@@ -57,7 +95,7 @@ export function inspectCnTeamPlanning(options){
     scope:'队伍按各角色前台窗口释放普通动作，切人自动派生可用星携；仍为2米静止默认命中与20ms时钟参考，完整队伍机制验收中'};
 }
 
-export function inspectCnCharacterPlanning({planning,actions=[],teamSlots=[],baseline={},contactAdmission=null,playerSwitches,loadoutCatalog,petDeployments,petCommands=[],petCatalogue}={},
+export function inspectCnCharacterPlanning({planning,actions=[],teamSlots=[],baseline={},contactAdmission=null,targetAvailableAtMs,playerSwitches,loadoutCatalog,petDeployments,petCommands=[],petCatalogue}={},
   {playerSwitchPolicy=null}={}){
   const source=resolveCnPlanningSource(planning),issues=validateCnPlanningActions(planning,actions,teamSlots);
   const cultivationCatalog=cultivationForSource(source.catalog?.sourceSnapshotId);
@@ -74,11 +112,17 @@ export function inspectCnCharacterPlanning({planning,actions=[],teamSlots=[],bas
   if(source.historical)issues.push('该角色通用接口只接受当前客户端来源');
   if(!actions.length&&!petCommands.length)issues.push('请先添加来源动作');
   if(actions.some(action=>action.actorCharacterId!==hero?.characterId))issues.push('动作与当前观察角色不一致');
-  if(baseline.nativeLoadout&&!baseline.nativePanel)issues.push('灵子和装备需要使用等级与星赋面板');
-  if(baseline.ordinaryCritical&&!baseline.nativePanel)issues.push('普通暴击采样需要等级与星赋来源面板');
+  let capturedOpeningPanel=null;
+  if(baseline.capturedOpeningPanel!=null){
+    try{capturedOpeningPanel=sanitizeCnCapturedOpeningPanel(baseline.capturedOpeningPanel);}
+    catch(error){issues.push(error.message);}
+  }
+  const hasOpeningPanel=capturedOpeningPanel!==null;
+  if(baseline.nativeLoadout&&!baseline.nativePanel&&!hasOpeningPanel)issues.push('灵子和装备需要使用等级与星赋面板');
+  if(baseline.ordinaryCritical&&!baseline.nativePanel&&!hasOpeningPanel)issues.push('普通暴击采样需要等级与星赋来源面板');
   if(baseline.nativeLoadout&&!loadoutCatalog)issues.push('正在加载当前客户端装配数据');
   if(!Number.isSafeInteger(baseline.grade??0)||(baseline.grade??0)<0||(baseline.grade??0)>6)issues.push('定弦需在当前来源的零至六弦之间');
-  if((baseline.grade??0)>0&&!baseline.nativePanel)issues.push('非零定弦需要使用等级与星赋面板');
+  if((baseline.grade??0)>0&&!baseline.nativePanel&&!hasOpeningPanel)issues.push('非零定弦需要使用等级与星赋面板');
   if(playerSwitches)issues.push('该角色实际切人状态仍在接入');
   if(![0,1].includes(baseline.firstPassiveStartup??0))issues.push('第一被动开场选项无效');
   if(![0,1].includes(baseline.npcCombatFrame??1))issues.push('召唤物目标参考选项无效');
@@ -102,6 +146,9 @@ export function inspectCnCharacterPlanning({planning,actions=[],teamSlots=[],bas
     else if(resolvedContact.scenePolicy!=null&&!['stationary-single-target-assumed-hit','source-keyframe-contact-admission'].includes(resolvedContact.scenePolicy))
       issues.push('接触准入场景策略无效');
   }
+  const resolvedTargetAvailableAtMs=targetAvailableAtMs??baseline.targetAvailableAtMs??0;
+  if(typeof resolvedTargetAvailableAtMs!=='number'||!Number.isFinite(resolvedTargetAvailableAtMs)||resolvedTargetAvailableAtMs<0)
+    issues.push('目标可攻击出场时刻需为非负有限数');
   let skillPlan,cultivation;
   if(hero?.skillLevelSlots)try{
     // A declared opening star-carry is a separate reference, not an already-fielded input.
@@ -109,7 +156,8 @@ export function inspectCnCharacterPlanning({planning,actions=[],teamSlots=[],bas
       selected.length===1&&!playerSwitches&&actions.every(action=>action.type==='skill'&&
         (hero.actions.some(row=>row.skillId===action.skillId&&![201,203].includes(row.inputType))||
           getCnPetCommandAction(hero.characterId,source.catalog.sourceSnapshotId)?.skillId===action.skillId));
-    if(baseline.nativePanel&&(!baseline.nativeLoadout||loadoutCatalog))cultivation=inspectCnPlanningCultivation(baseline,loadoutCatalog,source.catalog.sourceSnapshotId,
+    const cultivationBaseline=resolveOpeningPanelCultivationBaseline(baseline,cultivationCatalog,hero.characterId,hasOpeningPanel);
+    if(cultivationBaseline.nativePanel&&(!baseline.nativeLoadout||loadoutCatalog))cultivation=inspectCnPlanningCultivation(cultivationBaseline,loadoutCatalog,source.catalog.sourceSnapshotId,
       playerSwitchPolicy??(alreadyInField?CN_ALREADY_IN_FIELD_LOADOUT_POLICY:null),
       {characterId:hero.characterId,sourceCatalog:cultivationCatalog,skillSlots:hero.skillLevelSlots});
     skillPlan=cultivation?.skillPlan??resolveCnPlanningSkillLevels(baseline,{},hero.skillLevelSlots);issues.push(...skillPlan.issues);
@@ -169,6 +217,7 @@ export function createCnCharacterPlanningInput(options,source,loadoutCatalog=opt
       dispelSourceKeys:[...new Set(counters.map(counter=>counter.dispelSourceKey))]};
   }
   input.project.enemy.stats.maxHp=baseline.maxHp;
+  input.cnCombatContract.targetAvailableAtMs=options.targetAvailableAtMs??options.baseline?.targetAvailableAtMs??0;
   if(target){
     const parameterSource=target.abyss?'cn-public-abyss-room':'cn-public-enemy-template';
     Object.assign(input.project.enemy,{name:target.name,level:target.level,baselineSource:parameterSource});
@@ -190,6 +239,37 @@ export function createCnCharacterPlanningInput(options,source,loadoutCatalog=opt
   if(input.cnCombatContract.actionLayerBindings?.nativeLayerState)
     input.cnCombatContract.actionLayerBindings.nativeLayerState.healingPropertyDefaults=Object.fromEntries(
       sourceCatalog.tables.battle_info.filter(row=>[23,24].includes(row.attrVal)&&row.attrDefault!==-10000).map(row=>[row.attrVal,row.attrDefault]));
-  return applyCnPlanningCultivation(input,baseline,loadoutCatalog,{characterId:support.characterId,sourceCatalog,
+  const capturedOpeningPanel=sanitizeCnCapturedOpeningPanel(baseline.capturedOpeningPanel??null);
+  const cultivationBaseline=resolveOpeningPanelCultivationBaseline(baseline,cultivationCatalog,support.characterId,capturedOpeningPanel!==null);
+  const result=applyCnPlanningCultivation(input,cultivationBaseline,loadoutCatalog,{characterId:support.characterId,sourceCatalog,
     skillSlots:support.skillPlan.slots,playerSwitchPolicy:support.cultivation?.actor.playerSwitchPolicy});
+  if(capturedOpeningPanel){
+    const actor=result.project.actors[0];
+    actor.cnReferenceAttributes=structuredClone(capturedOpeningPanel);
+    actor.baselineSource='captured-opening-panel';
+    const openingValue=id=>capturedOpeningPanel.attributes.find(a=>a.id===id)?.effectiveValue;
+    const openingMaxHp=openingValue(5);
+    if(Number.isFinite(openingMaxHp)&&openingMaxHp>0){
+      actor.stats={...actor.stats,maxHp:openingMaxHp};
+      const hpBaseline=result.cnCombatContract.actorHpBaselines?.[actor.id];
+      if(hpBaseline){
+        const hpPercent=hpBaseline.initialHpPercent??baseline.actorInitialHpPercent??100;
+        result.cnCombatContract.actorHpBaselines[actor.id]={
+          ...hpBaseline,
+          maxHp:openingMaxHp,
+          initialHp:hpPercent===100?openingMaxHp:Math.max(1,Math.floor(openingMaxHp*hpPercent/100)),
+        };
+      }
+    }
+    if(result.project.metadata?.planningAdapter?.cultivation){
+      result.project.metadata.planningAdapter.cultivation={
+        ...result.project.metadata.planningAdapter.cultivation,
+        staticAttributeSource:'captured-opening-panel',
+        ...(Number.isFinite(openingValue(1))?{attack:openingValue(1)}:{}),
+        ...(Number.isFinite(openingValue(229))?{mastery:openingValue(229)}:{}),
+        ...(Number.isFinite(openingValue(230))?{breakValue:openingValue(230)}:{}),
+      };
+    }
+  }
+  return result;
 }

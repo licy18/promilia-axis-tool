@@ -14,6 +14,21 @@ export const CN_PET_OPENING_ATTR_MODULE_TYPES = Object.freeze([4, 5, 6]);
 // Genuine zero values (attr_val === 0) are accepted; missing entries are rejected.
 export const CN_REQUIRED_OPENING_BASIC_ATTR_IDS = Object.freeze([1, 3, 5, 7, 8, 229, 230]);
 
+export function extractCnCapturedModuleSkills(modules, moduleTypes = null) {
+  const allowed = moduleTypes ? new Set(moduleTypes) : null;
+  return (modules ?? [])
+    .filter(module => allowed == null || allowed.has(module?.module_type))
+    .flatMap(module => (module.sub_modules ?? []).flatMap(sub =>
+      (sub.skills?.skills ?? [])
+        .filter(skill => Number.isSafeInteger(skill?.skill_id) && skill.skill_id > 0 && Number.isSafeInteger(skill?.skill_lv))
+        .map(skill => ({
+          moduleType: module.module_type,
+          subModuleId: Number.isSafeInteger(sub.sub_module_id) ? sub.sub_module_id : 0,
+          skillId: skill.skill_id,
+          skillLv: skill.skill_lv,
+        }))));
+}
+
 export function inspectCnOpeningAttributeModules(modules, kind) {
   const required = kind === 'pet' ? CN_PET_OPENING_ATTR_MODULE_TYPES : CN_HERO_OPENING_ATTR_MODULE_TYPES;
   const basicType = kind === 'pet' ? 4 : 0;
@@ -300,6 +315,8 @@ function readCombatants(timeline, report, catalog, enemyUnitIds = new Set()) {
       } : {
         ...(ownerUnitId ? { ownerUnitId } : {}),
         petSnapshot: original?.petSnapshot, sourceAttributes: row.modules, effectSkills,
+        capturedModuleSkills: extractCnCapturedModuleSkills(row.modules, [5]),
+        moduleSkills: extractCnCapturedModuleSkills(row.modules),
       }) }];
   });
 }
@@ -408,7 +425,14 @@ export function createCnRecoveredAbyssRounds(report, catalog) {
     });
     const reference = { room: match.abyss, combatants: combatants.filter(row => row.kind === 'hero'),
       companions: combatants.filter(row => row.kind === 'pet'),
-      enemies: match.targets.map(target => ({ ...target, appearanceMs: Math.round(target.captureOffsetMs - openedMs) })),
+      enemies: match.targets.map(target => {
+        const appearanceMs = Number.isFinite(target.captureOffsetMs) ? Math.round(target.captureOffsetMs - openedMs) : null;
+        return {
+          ...target,
+          appearanceMs,
+          targetAvailableAtMs: appearanceMs != null ? Math.max(0, appearanceMs) : null,
+        };
+      }),
       startLine: first.source.line, startMs: openedMs, endMs: closedMs };
     log.recoveredAbyss = reference;
     rounds.push({ log, ...reference });

@@ -6,7 +6,7 @@ import { compileCnProtocolAttributes } from '../simulation/mechanics/cnProtocolA
 import { CN_PUBLIC_BETA_SOURCE_ID } from '../simulation/compiler/cnSourceSnapshot';
 import { compileCnObservedBattleProperties, getCnObservedTargetRestraint } from './cnObservedBattleProperties';
 import { selectCnObservedAbyssContacts } from './cnObservedAbyssDamage';
-import { inspectCnOpeningAttributeModules } from './cnRecoveredAbyssRounds';
+import { inspectCnOpeningAttributeModules, extractCnCapturedModuleSkills } from './cnRecoveredAbyssRounds';
 
 function readRecordedSpTransition(log, cast, hero) {
   const prior = log.events.findLast(row => row.sequence < cast.sequence &&
@@ -121,14 +121,15 @@ export function prepareCnRecoveredAbyssOptions({ round, catalog, cultivation, sk
     const startEnergy = round.log.events.find(row => row.type === 'hp-state' && row.targetId === hero.unitId &&
       row.spAfter != null && row.sequence < (firstCast?.sequence ?? Infinity))?.spAfter;
     const referenceCharacterLevel = hero.characterSnapshot?.level ?? 50;
+    const openingPanel = { kind: 'captured-opening-panel', source: panel.source,
+      ...(panel.propertyPrecision ? { propertyPrecision: panel.propertyPrecision, propertyBounds: panel.propertyBounds } : {}),
+      attributes: panel.attributes, elementPropertyIds };
     baselinesByCharacter[id] = { attack: value(1), actorDefense: value(3), actorMaxHp: value(5),
       mastery: value(229), breakValue: value(230), skillBaseLevels, skillLevel: 1, referenceCharacterLevel,
       initialEnergy: startEnergy ?? 0, nativePanel: 0, nativeLoadout: 0, firstPassiveStartup: 1,
-    };
+      capturedOpeningPanel: openingPanel };
     actors[id] = { skills, effectSkills: capturedSkillLevels(hero.effectSkills), grade: hero.grade,
-      panel: { kind: 'captured-opening-panel', source: panel.source,
-      ...(panel.propertyPrecision ? { propertyPrecision: panel.propertyPrecision, propertyBounds: panel.propertyBounds } : {}),
-      attributes: panel.attributes, elementPropertyIds }, referenceCharacterLevel, levelSource: hero.levelSource ?? 'reference-level',
+      panel: openingPanel, referenceCharacterLevel, levelSource: hero.levelSource ?? 'reference-level',
       initialEnergySource: startEnergy == null ? 'reference-zero' : 'recorded-opening-state' };
     units[hero.unitId] = { actorId: `actor-${id}`, grade: hero.grade, panel,
       skills: { ...skills, ...capturedSkillLevels(hero.effectSkills) } };
@@ -144,6 +145,9 @@ export function prepareCnRecoveredAbyssOptions({ round, catalog, cultivation, sk
     const level = pet.petSnapshot?.lv;
     return observed?.panel && Number.isSafeInteger(characterId) && Number.isSafeInteger(level) && level > 0 ? {
       ownerCharacterId: characterId, petId: pet.configurationId, entityId: observed.actorId, level, skills: observed.skills,
+      capturedModuleSkills: Array.isArray(pet.capturedModuleSkills)
+        ? pet.capturedModuleSkills.map(({ moduleType, subModuleId, skillId, skillLv }) => ({ moduleType, subModuleId, skillId, skillLv }))
+        : extractCnCapturedModuleSkills(pet.sourceAttributes, [5]),
       panel: { kind: 'captured-opening-panel', source: observed.panel.source,
         ...(observed.panel.propertyPrecision ? { propertyPrecision: observed.panel.propertyPrecision, propertyBounds: observed.panel.propertyBounds } : {}),
         attributes: observed.panel.attributes, elementPropertyIds },
@@ -179,11 +183,18 @@ export function prepareCnRecoveredAbyssOptions({ round, catalog, cultivation, sk
   const observationMs = CN_PLANNING_INPUT_STEP_MS * Math.ceil(
     Math.max(round.log.battle.captureMs, schedule.at(-1).startMs + CN_PLANNING_INPUT_STEP_MS) / CN_PLANNING_INPUT_STEP_MS
   );
+  const rawTargetAvailableAtMs = Number.isFinite(target?.targetAvailableAtMs)
+    ? target.targetAvailableAtMs
+    : Number.isFinite(target?.appearanceMs)
+      ? Math.max(0, target.appearanceMs)
+      : null;
   return {
     planning: normalizeCnPlanning({ mode: 'cn-current-source-planning', source: catalog }),
     actions, teamSlots: axis.heroIds.map((characterId, index) => ({ characterId, slotId: `slot-${index + 1}` })),
     activeCharacterId: axis.initialCharacterId, initialActorId: `actor-${axis.initialCharacterId}`,
     baselinesByCharacter, observationMs,
+    targetAvailableAtMs: rawTargetAvailableAtMs ?? 0,
+    ...(rawTargetAvailableAtMs == null ? { targetAvailableAtMsPending: true } : {}),
     baseline: { ...baselinesByCharacter[axis.initialCharacterId], targetEnemyPreset: {
       enemyId: target.enemyId, packId: target.packId, level: target.level, abyssRoomId: round.room.roomId, spawnObjectId: target.spawnObjectId,
     } },

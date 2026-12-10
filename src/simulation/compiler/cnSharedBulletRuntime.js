@@ -14,6 +14,8 @@ export const CN_BULLET_WORLD_TIME_FLAGS=Object.freeze({ignoreEntityGlobalScale:f
 // native agents/sessions advance inside the caller's current freeze phase.
 export function createCnSharedBulletRuntime({scenario,binding,freezeWorld,freezeConfig,readOwnerState,readFreezeReference,projectOutput,isEmitterAdmitted,readCreatorCollider,readOwnerCastStopped,readOwnerBulletBoardCast,readPetLaunchPose,readPetContactScene,readPetFixedAreaAnchor,readPetCreatorFrame,applyFriendlyBulletResources}){
   const clock=binding?.shooterClock,limits=binding?.descendants;
+  const targetAvailableAtMs=Number.isFinite(binding?.fixedOwnerFrame?.targetPoint?.availableAtMs)&&
+    binding.fixedOwnerFrame.targetPoint.availableAtMs>0?binding.fixedOwnerFrame.targetPoint.availableAtMs:0;
   if(binding?.policy!=='preloaded-stationary-reference'||clock&&(clock.policy!=='native-shooter-global-grid-reference'||
       clock.phaseOrder!=='next-world-update-after-creation'||clock.globalTimePolicy!=='float32-world-seconds-reference'||
       clock.ownerPolicy!=='valid-alive-reference'||clock.campEntityGlobalScale!==1||clock.ignoreGlobalTimeScale!==false||
@@ -87,6 +89,9 @@ export function createCnSharedBulletRuntime({scenario,binding,freezeWorld,freeze
     }:undefined;
     const births=bindCnBulletBirths({scenario,spawns:[request],binding:compileCnBulletBirthInputs({scenario,spawns:[request],binding,incremental:true})});
     const run=births.runs[0];if(!run)throw new Error('CN shared bullet birth did not bind its current source');
+    if(targetAvailableAtMs>0){
+      if(run.contactGeometry?.target)run.contactGeometry.target={...run.contactGeometry.target,availableAtMs:targetAvailableAtMs,birthTimeMs:request.requestTimeMs};
+    }
     const state=ownerAt(context.ownerEntityId,currentTime);
     const boundContext={...context,rootBornRequest:context.rootBornRequest??births.spawns[0],currentBornRequest:births.spawns[0]};
     let contactReference,readAreaContacts;
@@ -141,6 +146,7 @@ export function createCnSharedBulletRuntime({scenario,binding,freezeWorld,freeze
     const entry={run,request,context:boundContext,birth:request.requestTimeMs,lastTime:request.requestTimeMs,updateCount:0,
       rank:bullets.length,closed:false,link,budget:createCnBulletFixedClockSession(run),
       session:createCnBulletInjectionSession(run,scenario.enemy.id,{readCreatorCollider:creatorCollider,hasOwnerBulletBoardCast,canBindLinkedShooter:linkedDefinition,
+        targetAvailableAtMs,
         readChildDefinition:bulletId=>binding.catalog.bullets.find(definition=>definition.bulletId===bulletId),
         ...(ownerContacts?{readOwnerContacts:(volume,timeMs)=>ownerContacts(volume,timeMs,[Math.floor(timeMs/binding.stepMs),5,entry.rank])}:{}),
         ...(followsCreator?{readCreatorEmitterFrame:()=>readPetCreatorFrame?.(context.ownerEntityId)}:{}),
@@ -287,6 +293,7 @@ export function createCnSharedBulletRuntime({scenario,binding,freezeWorld,freeze
           close(entry);continue;
         }
         const linkedTarget=!link||link.nodes.slice(1).some(node=>!node.closed||link.definition.linkBulletInfo.forkedTargetDeadProcess.rawValue===0);
+        const targetAvailable=currentTime>=targetAvailableAtMs;
         const owner=ownerAt(entry.context.ownerEntityId,currentTime);
         const update=entry.budget.advance({timeMs:currentTime,battleTimeSeconds:tick.battleTimeSeconds,
           deltaSeconds:(currentTime-entry.lastTime)/1000,
@@ -296,7 +303,7 @@ export function createCnSharedBulletRuntime({scenario,binding,freezeWorld,freeze
           conditions:entry.run.scenarioPolicy.constantConditions,
           ...(entry.request.nativePetCastId&&readOwnerCastStopped?{ownerCastStopped:readOwnerCastStopped(entry.request.nativePetCastId,currentTime)}:{}),
           ...(!entry.run.petAreaContact&&entry.run.scenarioPolicy.contactBasis==='assumed-overlap-with-native-repeat-admission'?
-            {contacts:linkedTarget?[scenario.enemy.id]:[]}: {})});
+            {contacts:linkedTarget&&targetAvailable?[scenario.enemy.id]:[]}: {})});
         entry.lastTime=currentTime;
         for(const step of update.ticks){
           if(step.lifetimeSteps===1&&(!owner.exists||!owner.valid||!owner.active)){

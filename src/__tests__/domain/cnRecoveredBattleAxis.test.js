@@ -57,6 +57,7 @@ describe('cnRecoveredBattleAxis provenance cleanup and evidence fidelity', () =>
     actions: [
       { skillId: 10900201, controlId: 10900201, inputType: 1, actionKind: 'normal-attack', standardName: '普攻', planningDurationFrames: 30 },
       { skillId: 10900212, controlId: 10900212, inputType: 3, actionKind: 'star-skill', standardName: '星鸣技', planningDurationFrames: 30 },
+      { skillId: 10900226, controlId: 10900226, inputType: 11, actionKind: 'joint-attack', standardName: '星结合击', planningDurationFrames: 45 },
     ],
   };
 
@@ -568,5 +569,180 @@ describe('cnRecoveredBattleAxis provenance cleanup and evidence fidelity', () =>
       [5, '501', 'cyclic-element-parent-chain'],
       [8, '502', 'cyclic-element-parent-chain'],
     ]);
+  });
+
+  it('parses public-beta lock_id and posx/posy/posz with legacy fallback and distinguishes joint-strike target-mismatch vs window-not-opened', () => {
+    const heroUnit = '2161728214018022031';
+    const rolladilloUnit = '216172790705218409';
+    const moltenUnit = '216172782115283819';
+
+    // 1) Public-beta lock_id + posx/posy/posz take priority when both new and legacy fields coexist, keeping target_id/pos fallback
+    const pbDetails = createRecoveredBattleEventDetails({
+      kind: 'CSSkillStart',
+      data: {
+        unit_id: heroUnit,
+        skill: {
+          skill_id: 10900201, index: 0, segment: 0,
+          lock_id: moltenUnit, target_id: rolladilloUnit,
+          posx: 12292, posy: 23047, posz: 17998, pos: { x: 1, y: 2, z: 3 },
+          angle: -6400,
+        },
+        verify_info: { battle_index: '101', related_index: '0', source_type: 0 },
+      },
+    });
+    expect(pbDetails.skillMeta).toEqual({
+      index: 0, segment: 0, lockTargetId: moltenUnit,
+      position: { x: 12292, y: 23047, z: 17998 }, angle: -6400,
+    });
+
+    const zeroLockFallback = createRecoveredBattleEventDetails({
+      kind: 'SyncSSkillStart',
+      data: {
+        unit_id: heroUnit,
+        skill: { skill_id: 10900201, index: 0, segment: 0, lock_id: 0, target_id: rolladilloUnit, pos: { x: 1, y: 2, z: 3 } },
+      },
+    });
+    expect(zeroLockFallback.skillMeta).toEqual({
+      index: 0, segment: 0, lockTargetId: rolladilloUnit, position: { x: 1, y: 2, z: 3 }, angle: null,
+    });
+
+    // 2) Joint-strike cast locking moltenUnit while selected target is rolladilloUnit -> explicit target-mismatch
+    const baseLog = {
+      roster: [{ kind: 'hero', configurationId: 109002, unitId: heroUnit, slot: 1 }],
+      skillNames: new Map([[10900226, '星结合击']]),
+      battle: { captureMs: 12000 },
+      pauseWindows: [],
+      targets: [
+        { unitId: rolladilloUnit, name: '滚地犰' },
+        { unitId: moltenUnit, name: '熔岩犰' },
+      ],
+      recoveredAbyss: {
+        enemies: [
+          { unitId: rolladilloUnit, enemyId: 310055, name: '滚地犰', appearanceMs: 7489, targetAvailableAtMs: 7489 },
+          { unitId: moltenUnit, enemyId: 310057, name: '熔岩犰', appearanceMs: 103387, targetAvailableAtMs: 103387 },
+        ],
+      },
+      source: { dataBuild: catalog.dataBuild },
+      events: [
+        {
+          sequence: 1, axisMs: 1000, timeMs: 1000, sourceLine: 1, type: 'cast-start', timeSource: 'skill-clock',
+          attackerId: heroUnit, skillId: 10900226,
+          skillMeta: { index: 0, segment: 0, lockTargetId: moltenUnit, position: { x: 10, y: 20, z: 30 }, angle: 0 },
+          verifyInfo: { battleIndex: '201', relatedIndex: null, sourceType: 0, sourceId: 1 },
+          payload: { skill: { index: 0, segment: 0, lock_id: moltenUnit }, verify_info: { battle_index: '201', source_type: 0 } },
+        },
+        {
+          sequence: 2, axisMs: 2500, timeMs: 2500, sourceLine: 2, type: 'cast-stop', timeSource: 'skill-clock',
+          attackerId: heroUnit, skillId: 10900226,
+          verifyInfo: { battleIndex: null, relatedIndex: '201', sourceType: null, sourceId: null },
+          payload: { verify_info: { related_index: '201' } },
+        },
+      ],
+    };
+
+    const mismatchAxis = createCnRecoveredBattleAxis(baseLog, catalog, 'lock-mismatch');
+    const mismatchBlock = mismatchAxis.replay.blocks.find(b => b.id === 'log-cast-1');
+    expect(mismatchBlock.provenance).toMatchObject({
+      lockTargetId: moltenUnit,
+      lockTargetSource: 'skill.lock_id',
+      targetMatchStatus: 'target-mismatch',
+      lockTarget: { unitId: moltenUnit, enemyId: 310057, name: '熔岩犰', appearanceMs: 103387 },
+    });
+    expect(mismatchBlock.jointStrikeDiagnosis).toMatchObject({
+      status: 'target-mismatch',
+      targetMismatch: true,
+      selectedTargetId: rolladilloUnit,
+      selectedTargetEnemyId: 310055,
+      lockTargetId: moltenUnit,
+      lockTargetEnemyId: 310057,
+    });
+    expect(mismatchAxis.replay.targetLockSummary.mismatchedBlockIds).toEqual(['log-cast-1']);
+
+    // 3) Same selected target (moltenUnit) with NO toughness record and NO CSComboStart -> threshold pending
+    const pendingNoComboAxis = createCnRecoveredBattleAxis(baseLog, catalog, 'lock-matched-pending-no-combo', new Map(), {
+      selectedTargetUnitId: moltenUnit,
+    });
+    const pendingNoComboBlock = pendingNoComboAxis.replay.blocks.find(b => b.id === 'log-cast-1');
+    expect(pendingNoComboBlock.provenance.targetMatchStatus).toBe('matched');
+    expect(pendingNoComboBlock.jointStrikeDiagnosis).toMatchObject({
+      status: 'joint-strike-threshold-pending',
+      windowEvidenceSource: 'insufficient-log-threshold-evidence',
+      targetMismatch: false,
+      selectedTargetId: moltenUnit,
+      lockTargetId: moltenUnit,
+      comboStartObserved: false,
+      comboRequestHasTarget: false,
+    });
+    expect(pendingNoComboBlock.observationEvidence.evidenceGaps).toContain('joint-strike-threshold-evidence-pending');
+    expect(pendingNoComboAxis.replay.targetLockSummary.mismatchedBlockIds).toEqual([]);
+
+    // 4) Same selected target WITH recent targetless CSComboStart { payload: {} } and NO toughness record:
+    // MUST NOT falsely claim window opened; only records combo request observed and keeps status pending.
+    const emptyComboAxis = createCnRecoveredBattleAxis({
+      ...baseLog,
+      events: [
+        { sequence: 0, axisMs: 900, timeMs: 900, sourceLine: 0, type: 'combo-start', payload: {} },
+        ...baseLog.events,
+      ],
+    }, catalog, 'lock-matched-empty-combo', new Map(), { selectedTargetUnitId: moltenUnit });
+    const emptyComboBlock = emptyComboAxis.replay.blocks.find(b => b.id === 'log-cast-1');
+    expect(emptyComboBlock.jointStrikeDiagnosis).toMatchObject({
+      status: 'joint-strike-threshold-pending',
+      windowEvidenceSource: 'insufficient-log-threshold-evidence',
+      targetMismatch: false,
+      comboStartObserved: true,
+      comboRequestHasTarget: false,
+      comboStartMs: 900,
+    });
+    expect(emptyComboBlock.observationEvidence.evidenceGaps).toContain('joint-strike-threshold-evidence-pending');
+
+    // 5) Same-target toughness state='none' & point>0 WITH recent empty CSComboStart {} -> STILL threshold-pending
+    // (cnWeakBreakRuntime only opens under state==='none' && point>0 when a threshold/timer is active,
+    // which the log cannot prove from raw state='none' + targetless CSComboStart {} alone).
+    const sameTargetNonePendingAxis = createCnRecoveredBattleAxis({
+      ...baseLog,
+      events: [
+        { sequence: 0, axisMs: 850, timeMs: 850, sourceLine: 0, type: 'toughness', targetId: moltenUnit, after: 611, toughnessMax: 1000, state: 'none' },
+        { sequence: 0, axisMs: 900, timeMs: 900, sourceLine: 0, type: 'combo-start', payload: {} },
+        ...baseLog.events,
+      ],
+    }, catalog, 'lock-matched-same-target-none', new Map(), { selectedTargetUnitId: moltenUnit });
+    const nonePendingBlock = sameTargetNonePendingAxis.replay.blocks.find(b => b.id === 'log-cast-1');
+    expect(nonePendingBlock.jointStrikeDiagnosis).toMatchObject({
+      status: 'joint-strike-threshold-pending',
+      windowEvidenceSource: 'same-target-toughness-none-requires-threshold-timer',
+      targetToughnessStateAtCast: 'none',
+      targetToughnessRatioAtCast: 0.611,
+      comboStartObserved: true,
+      comboRequestHasTarget: false,
+    });
+    expect(nonePendingBlock.observationEvidence.evidenceGaps).toContain('joint-strike-threshold-evidence-pending');
+
+    // 6) Same-target toughness state='little-breaking' / 'breaking' -> cnWeakBreakRuntime closes joint-strike window -> NOT opened
+    const sameTargetLittleBreakingAxis = createCnRecoveredBattleAxis({
+      ...baseLog,
+      events: [
+        { sequence: 0, axisMs: 900, timeMs: 900, sourceLine: 0, type: 'toughness', targetId: moltenUnit, after: 200, toughnessMax: 1000, state: 'little-breaking' },
+        ...baseLog.events,
+      ],
+    }, catalog, 'lock-matched-same-target-little-breaking', new Map(), { selectedTargetUnitId: moltenUnit });
+    expect(sameTargetLittleBreakingAxis.replay.blocks.find(b => b.id === 'log-cast-1').jointStrikeDiagnosis).toMatchObject({
+      status: 'joint-strike-window-not-opened',
+      windowEvidenceSource: 'same-target-toughness-closed-state',
+      targetToughnessStateAtCast: 'little-breaking',
+    });
+
+    const sameTargetBreakingAxis = createCnRecoveredBattleAxis({
+      ...baseLog,
+      events: [
+        { sequence: 0, axisMs: 900, timeMs: 900, sourceLine: 0, type: 'toughness', targetId: moltenUnit, after: 0, toughnessMax: 1000, state: 'breaking' },
+        ...baseLog.events,
+      ],
+    }, catalog, 'lock-matched-same-target-breaking', new Map(), { selectedTargetUnitId: moltenUnit });
+    expect(sameTargetBreakingAxis.replay.blocks.find(b => b.id === 'log-cast-1').jointStrikeDiagnosis).toMatchObject({
+      status: 'joint-strike-window-not-opened',
+      windowEvidenceSource: 'same-target-toughness-closed-state',
+      targetToughnessStateAtCast: 'breaking',
+    });
   });
 });

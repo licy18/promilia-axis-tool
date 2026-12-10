@@ -85,22 +85,39 @@ export function createCnFreezeElementConsumer({run,config,freezeWorld,freeze,liv
       if(!config.entityFlags?.bullet)throw new Error('CN bullet self freeze requires explicit bullet clock flags');
       freezeWorld?.assertClockPolicy(config.entityFlags);
     }
-    for(const [kind,id,enabled,ignoreGlobalScale,interpolateFrameCount]of [['actor',attackerId,f.freezeSource,f.freezeSourceIgnoreGlobalScale,f.interpolateFrameCount],
-        [own?'actor':'enemy',executorId,f.freezeTarget,f.freezeSourceIgnoreGlobalScale,-1],
-        ...(bullet?[['bullet',identity.creatorEntityId,f.freezeBullet,false,-1]]:[])]){
+    const sameEntitySourceAndTarget=own&&executorId===attackerId&&f.freezeSource===true&&f.freezeTarget===true;
+    // Native FreezeFrameElement.EnterFreezeFrame invokes FreezeManager.Start for freezeSource
+    // (configured interpolateFrameCount) then freezeTarget (-1). When both target the same entity
+    // (own / bullet-own with executorId === attackerId), FreezeObject.Start (>=) overwrites the
+    // same FreezeObject in place without accumulating frames, leaving final iFrame === -1.
+    const freezeTargets=[
+      ['actor',attackerId,f.freezeSource,f.freezeSourceIgnoreGlobalScale,f.interpolateFrameCount,'source'],
+      [own?'actor':'enemy',executorId,f.freezeTarget,f.freezeSourceIgnoreGlobalScale,-1,'target'],
+    ];
+    if(bullet)freezeTargets.push(['bullet',identity.creatorEntityId,f.freezeBullet,false,-1,'bullet']);
+    const emitted=[];
+    for(const [kind,id,enabled,ignoreGlobalScale,interpolateFrameCount,freezeRole]of freezeTargets){
       if(typeof enabled!=='boolean')throw new Error('CN feedback freeze target flags missing');
       if(!enabled)continue;
       // Current Parse copies freezeSourceIgnoreGlobalScale into BOTH fields.
       const admission=(freezeWorld??freeze).start({kind,id,frameCount:f.freezeFrameCount,curve:f.timeScaleCurve?.fields,
-        ignoreGlobalScale});
+        ignoreGlobalScale,interpolateFrameCount});
       if(!freezeWorld)live.set(`${kind}|${id}`,{kind,id});
-      output.freezeRequests.push({eventId:event.id,timeMs:sample.timeMs,sourceSequencePath:event.sourceSequencePath,
+      const record={eventId:event.id,timeMs:sample.timeMs,sourceSequencePath:event.sourceSequencePath,
         actorId:run.actorId,actionId:run.actionId,elementId:ref.elementId,sourceKey:ref.sourceKey,kind,id,
-        attackerEntityId:attackerId,executorEntityId:executorId,ignoreGlobalScale,
+        freezeRole,attackerEntityId:attackerId,executorEntityId:executorId,ignoreGlobalScale,
         configuredInterpolateFrameCount:f.interpolateFrameCount,interpolateFrameCount,
+        ...(sameEntitySourceAndTarget&&freezeRole!=='bullet'?{sameEntityDualFlag:true}:{}),
         ...(identity?.controlSourceSequencePath?{controlSourceSequencePath:identity.controlSourceSequencePath}:{}),
         injectionKind:bulletOwn?'bullet-own':bullet?'bullet-target':own?'own':'target',
-        ...(bullet?{sourceEntityId:identity.sourceEntityId,creatorEntityId:identity.creatorEntityId}:{}),...admission});
+        ...(bullet?{sourceEntityId:identity.sourceEntityId,creatorEntityId:identity.creatorEntityId}:{}),...admission};
+      emitted.push(record);
+      output.freezeRequests.push(record);
+    }
+    if(sameEntitySourceAndTarget){
+      const sourceRecord=emitted.find(r=>r.freezeRole==='source');
+      const targetRecord=emitted.find(r=>r.freezeRole==='target');
+      if(sourceRecord?.accepted&&targetRecord?.accepted)sourceRecord.supersededBySameEntityTarget=true;
     }
     return true;
   };
@@ -197,7 +214,7 @@ export function createCnFeedbackProgramSession(run,sharedState={freeze:createCnF
         executionAllowed:tick.executionAllowed,fixedDeltaSeconds:tick.fixedDeltaSeconds,sourceSequencePath:[...tick.sourceSequencePath,index]};
       const control=accept(sample);frame=control?.frameIndex??sample.frameIndex;
     }
-    output.clockJournal.push({timeMs:tick.timeMs,frameIndex:frame,sourceSequencePath:[...tick.sourceSequencePath],entityScale,freezeTicks,...step});
+    output.clockJournal.push({timeMs:tick.timeMs,frameIndex:frame,executionAllowed:tick.executionAllowed,sourceSequencePath:[...tick.sourceSequencePath],entityScale,freezeTicks,...step});
     return drain();
   };
   return {advance,drain,
@@ -383,9 +400,10 @@ export function createCnActionProgramLifecycle({program,selectedOrdinals,initial
 
 export function createCnV2ProgramRunner({program,selectedOrdinals,actorId,actionId,skillId,nativeSkillId=skillId,enemyId=null,
   initialOwnClockByOrdinal,recoveryIdsBySource,scenePolicy,clock,trackGroupSelection,executionInstanceId,executionEntityId,initialTrackGroups,
-  sourcePlayerReceiver,freezeEntityReference,entityMotion,loopPolicy,resolveFriendlyTargets,resolveEnemyContact,enemyContactGeometry,resolveDirectOwnReceiver,assumedTransformOverlap=false}) {
+  sourcePlayerReceiver,freezeEntityReference,entityMotion,loopPolicy,resolveFriendlyTargets,resolveEnemyContact,enemyContactGeometry,targetAvailableAtMs=0,resolveDirectOwnReceiver,assumedTransformOverlap=false}) {
   if(!['stationary-single-target-assumed-hit','source-keyframe-contact-admission'].includes(scenePolicy))
     throw new Error('CN V2 runner requires explicit standard-hit or keyframe contact admission policy');
+  const resolvedTargetAvailableAtMs=Number.isFinite(targetAvailableAtMs)&&targetAvailableAtMs>0?targetAvailableAtMs:0;
   const expectedEnemyId=enemyId??clock?.freezeFeedback?.enemyId??null;
   const resolveGeometrySample=(source,ctx)=>{
     if(typeof source==='function')return source(ctx);
@@ -575,7 +593,12 @@ export function createCnV2ProgramRunner({program,selectedOrdinals,actorId,action
         const isKeyFrameBehavior=op.instruction.behaviorType==='ConfigInjectToTargetKeyFrameBehaviorData';
         let enemyContactAdmission=null;
         if(!friendly){
-          if(!isKeyFrameBehavior){
+          if(resolvedTargetAvailableAtMs>0&&sample.timeMs<resolvedTargetAvailableAtMs){
+            enemyContactAdmission={eligible:false,pending:false,status:'miss',
+              policy:'target-not-yet-available',geometryObserved:false,
+              reason:'target-before-available-time',targetAvailableAtMs:resolvedTargetAvailableAtMs,timeMs:sample.timeMs,
+              ...(expectedEnemyId!=null?{expectedTargetId:expectedEnemyId,admittedTargetId:null}:{})};
+          }else if(!isKeyFrameBehavior){
             // KeyFrame-scoped contact admission must never intercept V2 enemy injections;
             // keep V2 on fixed-reference compatibility and explicitly document the policy gap.
             if(scenePolicy==='source-keyframe-contact-admission'||enemyContactGeometry!=null||typeof resolveEnemyContact==='function'){

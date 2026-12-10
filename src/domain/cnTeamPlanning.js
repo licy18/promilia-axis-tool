@@ -25,7 +25,8 @@ export function createCnTeamPlanningInput(options,sources,loadoutCatalog=options
     if(!source||source.sourceSnapshotId!==current.catalog.sourceSnapshotId)throw new Error('队伍成员缺少当前客户端来源');
     const baseline={...(options.baselinesByCharacter?.[slot.characterId]??options.baseline),
       targetToughness:options.baseline.targetToughness??10000,targetShieldValue:options.baseline.targetShieldValue??0,
-      targetJointStrikeEnemyId:options.baseline.targetJointStrikeEnemyId,targetEnemyPreset:options.baseline.targetEnemyPreset};
+      targetJointStrikeEnemyId:options.baseline.targetJointStrikeEnemyId,targetEnemyPreset:options.baseline.targetEnemyPreset,
+      ...(options.baseline.targetAvailableAtMs!==undefined?{targetAvailableAtMs:options.baseline.targetAvailableAtMs}:{})};
     const hero=current.heroes.find(hero=>hero.characterId===Number(slot.characterId));
     // Source preparation also supports an idle member; this seed is discarded
     // and never becomes an executed action or a resource/damage event.
@@ -109,8 +110,12 @@ export function createCnTeamPlanningInput(options,sources,loadoutCatalog=options
   const actors=pieces.flatMap(piece=>piece.project.actors),byCharacter=new Map(actors.map(actor=>[actor.characterId,actor]));
   for(const actor of actors){
     const baseline=options.baselinesByCharacter?.[actor.characterId]??options.baseline;
-    if(!baseline.nativePanel&&Number.isFinite(baseline.actorMaxHp)&&baseline.actorMaxHp>0)
-      (contract.actorHpBaselines??={})[actor.id]??={initialHp:baseline.actorMaxHp,maxHp:baseline.actorMaxHp,source:'declared-manual-actor-hp-reference'};
+    const openingMaxHp=actor.cnReferenceAttributes?.kind==='captured-opening-panel'
+      ?actor.cnReferenceAttributes.attributes.find(a=>a.id===5)?.effectiveValue:null;
+    const maxHp=Number.isFinite(openingMaxHp)&&openingMaxHp>0?openingMaxHp:baseline.actorMaxHp;
+    if(!baseline.nativePanel&&Number.isFinite(maxHp)&&maxHp>0)
+      (contract.actorHpBaselines??={})[actor.id]??={initialHp:maxHp,maxHp,
+        source:Number.isFinite(openingMaxHp)&&openingMaxHp>0?'captured-opening-panel':'declared-manual-actor-hp-reference'};
   }
   const roster=actors.map((actor,slot)=>({slot,actorId:actor.id,entityId:`hero-${actor.characterId}`,characterId:actor.characterId,
     displayName:current.heroes.find(hero=>hero.characterId===actor.characterId)?.name}));

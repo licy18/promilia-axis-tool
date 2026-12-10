@@ -345,6 +345,96 @@ const one=(rows,predicate,name)=>{
   return found[0];
 };
 
+// Compact 3217420 native element compiler for captured module-5 pet passive
+// skills (SCHeroAttrInfoSync module_type=5). Unrecognized skill IDs or levels
+// return null and are reported explicitly as pending diagnostics.
+const buildModule5PropertyElement=({elementId,name,attributeId,calculateType,valueRaw,functionId,time,clearType,combineType=3,combineNumber=0,maxCount=0,types=[]})=>{
+  const assetPath=`Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_${elementId}.asset`;
+  const params=[valueRaw,0,0,0,0,0,10000,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0];
+  return {
+    key:`${assetPath}|0`,
+    source:{assetPath,localId:'0',type:'ConfigTChangePropertyElementParams',pointer:`cn-mod5:${elementId}`},
+    data:{fields:{elementConfigId:elementId,elementNameVS:{value:name},attributeID:{rawValue:attributeId},
+      calculateType:{rawValue:calculateType},changeType:{rawValue:0},checkType:{rawValue:0},
+      specialPropertyType:{rawValue:0},frequency:0,frequencyType:{rawValue:0},
+      combineType:{rawValue:combineType},combineNumber,clearType:{rawValue:clearType},
+      inheritType:{rawValue:0},executeTargetType:{rawValue:0},mutuallyExclusiveId:0,stateType:0,
+      time,maxCount,types,defaultPropertyTags:[],defaultConditions:[],changePeopertyConditionArrayDatas:[],
+      cancelWithTags:[],snapshot:false,autoGenerateTags:false,isLasting:false,
+      baseIntParams:[1,functionId],functionParams:params,
+      formulaParams:{fields:{function_1:1,function_2:functionId,formulaParamValues:params}}}},
+  };
+};
+const buildModule5TriggerElement=({elementId,name,triggerParam1,triggerFrequency=0,triggerCounter=-1,clearType=0,conditions=[],effects=[]})=>{
+  const assetPath=`Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_${elementId}.asset`;
+  const params=[0,0,0,0,0,0,10000,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0];
+  return {
+    key:`${assetPath}|0`,
+    source:{assetPath,localId:'0',type:'ConfigTTriggerElementParams',pointer:`cn-mod5:${elementId}`},
+    data:{fields:{elementConfigId:elementId,elementNameVS:{value:name},triggerType:{rawValue:1},
+      triggerParam1,triggerParam2:0,triggerTargetType:{rawValue:0},triggerConditionType:{rawValue:0},
+      zeroTriggerTargetType:{rawValue:0},zeroTriggerConditionType:{rawValue:0},
+      finishTriggerTargetType:{rawValue:0},finishTriggerConditionType:{rawValue:0},
+      triggerFrequency,triggerCounter,triggerIntervalTimes:1,triggerInv:0,duration:-1,
+      combineType:{rawValue:3},combineNumber:0,clearType:{rawValue:clearType},inheritType:{rawValue:0},
+      executeTargetType:{rawValue:0},mutuallyExclusiveId:0,stateType:0,maxCount:-1,types:[],
+      cancelWithTags:[],zeroEffectList:[],finishEffectList:[],zeroTriggerConditionList:[],finishTriggerConditionList:[],
+      snapshot:false,autoGenerateTags:false,isLasting:false,deleteChildElement:false,timeExeFirstFrame:false,
+      triggerConditionList:conditions.map(([p1,p2])=>({fields:{conditionParam1:p1,conditionParam2:p2,conditionParam3:0,conditionParam4:0,conditionParamList:[]}})),
+      triggerEffectList:effects.map(({targetType,childElementId})=>({fields:{
+        targetType:{rawValue:targetType},effectType:{rawValue:0},
+        targetElementUID:{localId:'0',assetPath:`Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_${childElementId}.asset`,null:false},
+        param1:0,param2:0,param3:0,param4:0,param5:0,fParam1:0,bParam1:false,bParam2:false,bParam3:false,considerInterrupt:false}})),
+      baseIntParams:[1,0],functionParams:params,
+      formulaParams:{fields:{function_1:1,function_2:0,formulaParamValues:params}}}},
+  };
+};
+function compileCnCapturedModuleSkill({skillId,skillLv,subModuleId=0}){
+  if(skillLv!==1)return null;
+  let root=null,objects=[];
+  if(skillId===536012){
+    root=buildModule5PropertyElement({elementId:536012001,name:'神佑丰泽',attributeId:24,calculateType:1,valueRaw:2000,functionId:5,time:-1,clearType:2,combineType:3,maxCount:-1,types:[1000]});
+    objects=[root];
+  }else if(skillId===532092){
+    root=buildModule5PropertyElement({elementId:532092006,name:'愈-回生Ⅰ',attributeId:24,calculateType:1,valueRaw:160,functionId:5,time:-1,clearType:0,combineType:1,maxCount:0,types:[60,1000]});
+    objects=[root];
+  }else if(skillId===533041){
+    root=buildModule5PropertyElement({elementId:533041001,name:'奇波冷却',attributeId:115,calculateType:2,valueRaw:-1260,functionId:3,time:-1,clearType:0,combineType:3,maxCount:0,types:[]});
+    objects=[root];
+  }else if(skillId===532058){
+    const atk=buildModule5PropertyElement({elementId:532058003,name:'攻防入战-攻击',attributeId:1,calculateType:2,valueRaw:1000,functionId:3,time:15000,clearType:66,combineType:3,maxCount:-1,types:[60]});
+    const def=buildModule5PropertyElement({elementId:532058004,name:'攻防入战-防御',attributeId:3,calculateType:2,valueRaw:1000,functionId:3,time:15000,clearType:66,combineType:3,maxCount:-1,types:[60]});
+    root=buildModule5TriggerElement({elementId:532058001,name:'攻防入战15s',triggerParam1:47,triggerFrequency:1,clearType:2,
+      effects:[{targetType:0,childElementId:532058003},{targetType:0,childElementId:532058004}]});
+    objects=[root,atk,def];
+  }else if(skillId===532074){
+    const eff=buildModule5PropertyElement({elementId:532074002,name:'辅-增限Ⅰ',attributeId:229,calculateType:2,valueRaw:200,functionId:3,time:30000,clearType:64,combineType:4,combineNumber:3,maxCount:0,types:[]});
+    root=buildModule5TriggerElement({elementId:532074001,name:'辅-增限Ⅰ',triggerParam1:6,triggerFrequency:1,clearType:2,
+      conditions:[[11,14]],effects:[{targetType:0,childElementId:532074002},{targetType:15,childElementId:532074002}]});
+    objects=[root,eff];
+  }else if(skillId===536005){
+    const eff=buildModule5PropertyElement({elementId:536005002,name:'甜心暴击',attributeId:7,calculateType:1,valueRaw:380,functionId:5,time:30000,clearType:64,combineType:4,combineNumber:5,maxCount:0,types:[]});
+    root=buildModule5TriggerElement({elementId:536005001,name:'甜心暴击',triggerParam1:6,triggerFrequency:0,clearType:0,
+      conditions:[[11,14]],effects:[{targetType:0,childElementId:536005002}]});
+    objects=[root,eff];
+  }else return null;
+  const rootId=root.data.fields.elementConfigId,rootPath=root.source.assetPath,rootKey=root.key;
+  const control={controlId:skillId,playerSkillId:skillId,playerCount:1,frameCount:1,fps:60,
+    source:{assetPath:`Assets/ResourcesAssets/Config/Battle/SkillList/skill_control_${skillId}.asset`,localId:'0',fps:60},
+    program:{controlId:skillId,formIndex:0,instructions:[{ordinal:0,sourceKey:`cn-mod5:${skillId}:0`,
+      behaviorType:'ConfigInjectToOwnElementBehaviorData',startFrame:0,endFrame:1,eventFrames:[],
+      trackOccurrence:0,lineOrdinal:0,behaviorOrdinal:0,opcode:'inject-own',
+      fields:{elementDataList:[{localId:'0',assetPath:rootPath,null:false}],elementList:[],
+        directInjectTargetType:{rawValue:0},removeElementOnEnd:false,startFrame:0,frameCount:1},
+      unresolvedFields:[],targetElements:[],
+      ownElements:[{sourceKey:rootKey,resolved:true,elementId:rootId,type:root.source.type}],numericReferences:{}}],runtimeReady:false},
+    noIncomingTracks:[]};
+  const row={level:skillLv,controlId:skillId,bindings:[]};
+  const profile={skillId,slot:500+(Number.isSafeInteger(subModuleId)?subModuleId:0),definition:{id:skillId,parentSkill:0},levels:[row],initialPassive:true};
+  const logic={skillId,skillLogicType:6,skillValidityCondition:'3',skillTag:'0',spCost:0,coolDown:0,coolDownCount:0,coolDownDefault:0,selfCDGroup:0,selfCD:0,publicCDGroup:0,publicCD:0,GCD:0};
+  return {slot:profile.slot,profile,row,control,logic,ownedLevel:skillLv,initialPassive:true,moduleSkill:true,rootElementId:rootId,objects};
+}
+
 // DataPropertyUtility.InitPetData's local default template branch.
 // Real server attributes replace this panel; the owner's Hero stats do not.
 export function compileCnPetTemplatePanel(source){
@@ -381,7 +471,11 @@ export function prepareCnPetCommands({scenario,binding,stepMs}){
     throw new Error('奇波指挥需要当前固定 Boss 与真实搭档来源');
   const byId=new Map(),byOwner=new Map(),objects=new Map();
   for(const deployment of binding.deployments){
-    const {ownerActorId,petId,petLevel,initialSp,signatureLevel,combatAttributes}=deployment;
+    const {ownerActorId,petId,petLevel,initialSp,signatureLevel,combatAttributes,capturedModuleSkills=[]}=deployment;
+    if(!Array.isArray(capturedModuleSkills)||capturedModuleSkills.some(entry=>!entry||!Number.isSafeInteger(entry.moduleType)||
+        !Number.isSafeInteger(entry.subModuleId??0)||!Number.isSafeInteger(entry.skillId)||entry.skillId<=0||
+        !Number.isSafeInteger(entry.skillLv)||entry.skillLv<=0))
+      throw new Error('奇波附属模块技能声明格式无效');
     const owner=scenario.actors.find(a=>a.id===ownerActorId&&a.initialHp!==0);
     const source=one(binding.sources,s=>s.pet.id===petId,'实体');
     if(!owner||byOwner.has(ownerActorId)||!Number.isSafeInteger(petLevel)||petLevel<1||petLevel>(source.pet.maxLevel??100))
@@ -442,6 +536,24 @@ export function prepareCnPetCommands({scenario,binding,stepMs}){
         throw new Error('奇波附属技能缺少当前拥有等级、槽位或原生控制');
       linkedSkills.set(skillId,{slot,profile,row,control,logic,ownedLevel,initialPassive});
     }
+    const capturedModuleSkillRecords=[],pendingCapturedModuleSkills=[],moduleObjects=[];
+    for(const rawEntry of capturedModuleSkills){
+      const entry={moduleType:rawEntry.moduleType,subModuleId:rawEntry.subModuleId??0,skillId:rawEntry.skillId,skillLv:rawEntry.skillLv};
+      if(linkedSkills.has(entry.skillId)){
+        capturedModuleSkillRecords.push({...entry,status:'already-in-source'});continue;
+      }
+      const compiled=source.sourceSnapshotId===CN_PUBLIC_BETA_SOURCE_ID&&entry.moduleType===5?
+        compileCnCapturedModuleSkill(entry):null;
+      if(compiled){
+        linkedSkills.set(entry.skillId,compiled);
+        moduleObjects.push(...compiled.objects);
+        capturedModuleSkillRecords.push({...entry,status:'modeled',rootElementId:compiled.rootElementId});
+      }else{
+        const pending={...entry,status:'pending',reason:'captured-module-skill-unmodeled'};
+        capturedModuleSkillRecords.push(pending);
+        pendingCapturedModuleSkills.push(pending);
+      }
+    }
     const panel=compileCnPetTemplatePanel(source);
     const declaredPanel=Object.entries(combatAttributes??{});
     for(const [key,value] of declaredPanel){
@@ -457,6 +569,7 @@ export function prepareCnPetCommands({scenario,binding,stepMs}){
     const sp=settleCnHitSp({currentValue:0,maxValue:maxSp,generated:initialSp}).after;
     const bulletGraph=batch?source.bulletGraph:ready?source.ordinaryBulletGraph:null;
     const instance={id,ownerActorId,petId,petLevel,source,panel,panelSource,maxSp,initialSp:sp,sp,slots,batch,bulletGraph,linkedSkills,passives:[],
+      capturedModuleSkills:capturedModuleSkillRecords,pendingCapturedModuleSkills,
       ...(owner.loadoutCriticalPolicy==='native-random-sample'&&Number.isSafeInteger(owner.ordinaryCriticalSeed)?
         {ownerLoadoutCriticalPolicy:owner.loadoutCriticalPolicy,ownerOrdinaryCriticalSeed:owner.ordinaryCriticalSeed}:{}),
       ordinarySlots:[...slots.values()].filter(row=>isOrdinarySlot(row.slot)).sort((a,b)=>a.slot-b.slot),
@@ -490,10 +603,11 @@ export function prepareCnPetCommands({scenario,binding,stepMs}){
         position,rotationEuler:{x:0,y:yaw,z:0},geometryObserved:false};
     }
     byId.set(id,instance);byOwner.set(ownerActorId,instance);
-    for(const object of source.objects){
+    for(const object of [...source.objects,...moduleObjects]){
       const previous=objects.get(object.key);
-      if(previous&&previous.source.pointer!==object.source.pointer)throw new Error('奇波元素引用不唯一');
-      objects.set(object.key,object);
+      if(previous&&previous.source.pointer!==object.source.pointer&&!String(object.source.pointer).startsWith('cn-mod5:'))
+        throw new Error('奇波元素引用不唯一');
+      if(!previous)objects.set(object.key,object);
     }
   }
   const commands=new Map(),ids=new Set();
@@ -624,6 +738,8 @@ export function createCnPetCommandRuntime({prepared,scenario,contract,world,free
     return true;
   };
   const {byId,byOwner,objects,commands,ordinaryCast,ordinaryProjectiles,fieldSource,fixedOwnerFrame}=prepared;
+  const targetAvailableAtMs=Number.isFinite(contract.targetAvailableAtMs)&&contract.targetAvailableAtMs>0?contract.targetAvailableAtMs:
+    (Number.isFinite(fixedOwnerFrame?.targetPoint?.availableAtMs)&&fixedOwnerFrame.targetPoint.availableAtMs>0?fixedOwnerFrame.targetPoint.availableAtMs:0);
   const cooldownWindows=[];
   const observedCooldowns=captureCnTimelineReview?new Map():null;
   const setLocalCooldown=(instance,slot,skillId,timeMs,endMs,{kind,actionId,sourceKey})=>{
@@ -954,6 +1070,7 @@ export function createCnPetCommandRuntime({prepared,scenario,contract,world,free
     const run={actorId:instance.ownerActorId,actionId:null,executionEntityId:instance.id,executionInstanceId:id,
       skillId:profile.skillId,nativeSkillId:control.controlId,program,selectedOrdinals:selected.map(i=>i.ordinal),
       ...(instance.batch||selection?{resolveDirectOwnReceiver:(instruction,sample)=>ownReceiverFor(instance,instruction,sample),assumedTransformOverlap:true}:{}),
+      ...(targetAvailableAtMs>0?{targetAvailableAtMs}:{}),
       scenePolicy:'stationary-single-target-assumed-hit',interruptAtEnd:true,
       initialOwnClockByOrdinal:Object.fromEntries(selected.filter(i=>i.opcode==='inject-window').map(i=>[i.ordinal,-1])),
       recoveryIdsBySource:{},clock:{...(passive?{initialFramePolicy:'passive-source-frame',stopAfterFrame:passiveFrameCount,
@@ -1014,6 +1131,7 @@ export function createCnPetCommandRuntime({prepared,scenario,contract,world,free
     start(instance,{id:`joint-strike:${request.actionId}`,heroActionId:request.actionId},CN_PET_JOINT_STRIKE_SLOT,request.castAtMs,path);
   };
   const advanceAi=(instance,timeMs,path)=>{
+    if(timeMs<targetAvailableAtMs)return;
     if(!instance.aiRandom||instance.active||instance.jointStrike||instance.gcdUntil>timeMs||
         !instance.field.visible||!instance.field.stay||controlledAt(timeMs,path)!==instance.ownerActorId)return;
     const ai=instance.source.aiSource;
@@ -1049,6 +1167,12 @@ export function createCnPetCommandRuntime({prepared,scenario,contract,world,free
         let order=0;
         for(const row of instance.linkedSkills.values())if(row.initialPassive)
           start(instance,{id:`pet-initial-passive:${row.profile.skillId}`},row.slot,timeMs,[index,5,0,rank,order++],row);
+        for(const [pendingIdx,pending] of (instance.pendingCapturedModuleSkills??[]).entries())
+          output.unhandled.push({kind:'native-pet-captured-module-skill-pending',
+            id:`${instance.id}:mod5-pending:${pending.skillId}:${pendingIdx}`,
+            actorId:instance.ownerActorId,nativePetInstanceId:instance.id,petId:instance.petId,
+            moduleType:pending.moduleType,subModuleId:pending.subModuleId,skillId:pending.skillId,skillLv:pending.skillLv,
+            timeMs:0,sourceSequencePath:[index,5,0,rank,order++],reason:pending.reason});
       }else{
         for(const [order,entry] of instance.passives.entries()){
           if(entry.cast.stopAtMs!==null)continue;
@@ -1282,7 +1406,8 @@ export function createCnPetCommandRuntime({prepared,scenario,contract,world,free
     const report={policy:CN_PET_COMMAND_REFERENCE,instances:[...byId.values()].map(pet=>({
       instanceId:pet.id,petId:pet.petId,name:pet.source.pet.name,ownerActorId:pet.ownerActorId,
        petLevel:pet.petLevel,attack:pet.panel.get(1),maxSp:pet.maxSp,initialSp:pet.initialSp,remainingSp:pet.sp,
-        panelSource:pet.panelSource,heroPanelInherited:false,visible:pet.field.visible,isStay:pet.field.stay})),
+        panelSource:pet.panelSource,heroPanelInherited:false,visible:pet.field.visible,isStay:pet.field.stay,
+        ...(pet.capturedModuleSkills?.length?{capturedModuleSkills:pet.capturedModuleSkills}:{})})),
        receipts:receipts.filter(row=>['native-pet-command-receipt','native-pet-skill-start','native-hero-command-keyframe','native-pet-ordinary-response',
          'native-pet-triggered-cast-receipt','native-pet-passive-start'].includes(row.kind)),stops,fieldEvents,
        ...(banishEvents.length?{banishEvents}:{}),

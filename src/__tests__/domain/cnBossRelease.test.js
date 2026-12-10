@@ -1,7 +1,7 @@
-import { it, expect } from 'vitest';
+import { it, expect, vi } from 'vitest';
 import template from '../../data/cnPlanningSupportedFreeInput.json';
-import { createDefaultWorkbenchDemoDraftState, parseWorkbenchProjectFile, serializeWorkbenchProjectFile } from '../../domain/workbenchDraftStorage';
-import { createCnBossReleaseDraft, inspectCnBossReleaseActions, applyCnBossReleaseScope } from '../../domain/cnBossRelease';
+import { createDefaultWorkbenchDemoDraftState, createWorkbenchScenarioDraftSnapshot, parseWorkbenchProjectFile, serializeWorkbenchProjectFile } from '../../domain/workbenchDraftStorage';
+import { CN_BOSS_RELEASE_SCOPE, createCnBossReleaseDraft, inspectCnBossReleaseActions, applyCnBossReleaseScope } from '../../domain/cnBossRelease';
 import { CN_PLANNING_REFERENCE_BASELINE, createCnPlanningCalculationInput,inspectCnPlanningCalculation } from '../../domain/cnPlanningCalculation';
 import { inspectCnPlanningSwitchPlan, normalizeCnPlanningSwitchPlan } from '../../domain/cnPlanningPlayerSwitches';
 import { createCanonicalHeadlessCombatCore } from '../../simulation/headless/canonicalHeadlessCombatCore';
@@ -78,4 +78,55 @@ it('rejects out-of-scope restored input before executing the core',()=>{
   expect(()=>applyCnBossReleaseScope(input)).toThrow('位移攻击暂缓');
   draft.actionDrafts[0].skillId=10101014;
   expect(inspectCnBossReleaseActions({planning:draft.cnPlanning,actions:draft.actionDrafts,teamSlots:draft.teamSlots}).join()).toContain('暂缓');
+});
+
+it('initializes blank-team and regular fixed-boss drafts with preserved schema and 0ms default targetAvailableAtMs (including public-beta mode)',async()=>{
+  const base=createWorkbenchScenarioDraftSnapshot();
+  const blank=createCnBossReleaseDraft(base,'blank-team');
+  expect(blank.durationMs).toBe(30000);
+  expect(blank.teamSlots.every(slot=>slot.characterId===null)).toBe(true);
+  expect(blank.selection).toMatchObject({characterId:null,skillId:null});
+  expect(blank.actionDrafts).toEqual([]);
+  expect(blank.projectTransport.cnBossScenario).toEqual({
+    scopeId:CN_BOSS_RELEASE_SCOPE.id,enemyMoves:false,enemyAttacks:false,defaultHit:true,initialDistanceMeters:2,
+  });
+  expect(blank.projectTransport.cnPlanningReferenceBaseline.targetAvailableAtMs).toBeUndefined();
+
+  const eq=createCnBossReleaseDraft(base,'eq');
+  expect(eq.teamSlots[0].characterId).toBe(101010);
+  expect(eq.actionDrafts.length).toBeGreaterThan(0);
+  expect(eq.projectTransport.cnBossScenario).toEqual({
+    scopeId:CN_BOSS_RELEASE_SCOPE.id,enemyMoves:false,enemyAttacks:false,defaultHit:true,initialDistanceMeters:2,
+  });
+  const scopedEq=applyCnBossReleaseScope(inputFor(eq));
+  expect(scopedEq.cnCombatContract.targetAvailableAtMs).toBe(0);
+  expect(scopedEq.project.metadata.cnBossScenario).toEqual({
+    scopeId:CN_BOSS_RELEASE_SCOPE.id,enemyMoves:false,enemyAttacks:false,defaultHit:true,initialDistanceMeters:2,targetAvailableAtMs:0,
+  });
+
+  vi.stubEnv('MODE','cn-boss-public-beta');
+  vi.resetModules();
+  try{
+    const [{CN_BOSS_RELEASE_SCOPE:pbScope,createCnBossReleaseDraft:createPbDraft},{createWorkbenchScenarioDraftSnapshot:createPbSnapshot}]=await Promise.all([
+      import('../../domain/cnBossRelease'),
+      import('../../domain/workbenchDraftStorage'),
+    ]);
+    const pbBase=createPbSnapshot();
+    const pbBlank=createPbDraft(pbBase,'blank-team');
+    expect(pbBlank.teamSlots.every(slot=>slot.characterId===null)).toBe(true);
+    expect(pbBlank.actionDrafts).toEqual([]);
+    expect(pbBlank.projectTransport.cnBossScenario).toEqual({
+      scopeId:pbScope.id,enemyMoves:false,enemyAttacks:false,defaultHit:true,initialDistanceMeters:2,
+    });
+    const pbEq=createPbDraft(pbBase,'eq');
+    expect(pbEq.teamSlots[0].characterId).toBe(101010);
+    expect(pbEq.actionDrafts).toHaveLength(1);
+    expect(pbEq.actionDrafts[0]).toMatchObject({actorCharacterId:101010,skillId:10101012,startMs:0});
+    expect(pbEq.projectTransport.cnBossScenario).toEqual({
+      scopeId:pbScope.id,enemyMoves:false,enemyAttacks:false,defaultHit:true,initialDistanceMeters:2,
+    });
+  }finally{
+    vi.unstubAllEnvs();
+    vi.resetModules();
+  }
 });

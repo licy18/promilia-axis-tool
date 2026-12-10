@@ -47,6 +47,7 @@ export function createCnSharedFreezeWorld({entityFlags,initialTimeMs=0,timeScale
     },
     entityGlobalScale,
     entityScale:args=>clock.entityScale({...args,...(timeScaleClock?{globalScale:entityGlobalScale(args)}:{})}),
+    stateOf:args=>clock.stateOf(args),
     snapshot:()=>({timeMs:currentTime,active:live.size,phaseCount:journal.length}),
     journal:()=>journal.map(p=>({...p,freezeTicks:p.freezeTicks.map(t=>({...t}))})),
   };
@@ -56,16 +57,20 @@ export function createCnFreezeClock() {
   const states=new Map();
   const key=(kind,id)=>`${kind}|${id}`;
   return {
-    start({kind,id,frameCount,curve,ignoreGlobalScale}) {
-      if(!['actor','enemy','bullet'].includes(kind)||!id||!Number.isInteger(frameCount)||frameCount<=0||frameCount>2147483647||typeof ignoreGlobalScale!=='boolean')
+    start({kind,id,frameCount,curve,ignoreGlobalScale,interpolateFrameCount=-1}) {
+      if(!['actor','enemy','bullet'].includes(kind)||!id||!Number.isInteger(frameCount)||frameCount<=0||frameCount>2147483647||typeof ignoreGlobalScale!=='boolean'||
+          !Number.isSafeInteger(interpolateFrameCount))
         throw new Error('CN freeze start requires explicit entity and source flags');
       const old=states.get(key(kind,id));
       if(old?.complete) throw new Error('CN completed freeze object requires native release before recreation');
-      if(old&&frameCount<old.remaining) return {accepted:false,reason:'shorter-than-remaining',remaining:old.remaining};
+      if(old&&frameCount<old.remaining) return {accepted:false,reason:'shorter-than-remaining',remaining:old.remaining,activeInterpolateFrameCount:old.interpolateFrameCount};
       const scale=sampleCnFreezeCurve(curve,frameCount,frameCount).value;
-      states.set(key(kind,id),{remaining:frameCount,total:frameCount,curve,ignoreGlobalScale,
+      // Native FreezeObject.Start (>=) overwrites iFrame/flags/frameCount/currentFreezeFrameCount
+      // in place without advancing or consuming a frame in UpdateFreezeFrame().
+      states.set(key(kind,id),{remaining:frameCount,total:frameCount,curve,ignoreGlobalScale,interpolateFrameCount,
         remainderSeconds:old?.remainderSeconds??0,scale,complete:false});
-      return {accepted:true,remaining:frameCount,scale};
+      return {accepted:true,remaining:frameCount,scale,interpolateFrameCount,
+        ...(old?{replacedExisting:true,previousRemaining:old.remaining,previousInterpolateFrameCount:old.interpolateFrameCount}:{})};
     },
     tick({kind,id,globalDeltaSeconds,localDeltaSeconds,ignoreEntityGlobalScale,fixedDeltaSeconds,maxFixedUpdateFrame}) {
       const state=states.get(key(kind,id));
@@ -85,6 +90,12 @@ export function createCnFreezeClock() {
     release({kind,id}) {
       if(!states.get(key(kind,id))?.complete) throw new Error('CN freeze release must follow native completion');
       states.delete(key(kind,id));
+    },
+    stateOf({kind,id}) {
+      const state=states.get(key(kind,id));
+      if(!state)return null;
+      return {remaining:state.remaining,total:state.total,ignoreGlobalScale:state.ignoreGlobalScale,
+        interpolateFrameCount:state.interpolateFrameCount,scale:state.scale,complete:state.complete};
     },
     entityScale({kind,id,globalScale,ignoreEntityGlobalScale,ignoreSelfTimeScale}) {
       if(!Number.isFinite(globalScale)||globalScale<0||typeof ignoreEntityGlobalScale!=='boolean'||typeof ignoreSelfTimeScale!=='boolean')

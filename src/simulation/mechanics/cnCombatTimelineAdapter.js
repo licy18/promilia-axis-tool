@@ -111,6 +111,27 @@ export function createCnCombatTimelinePreview(options) {
   return createCnCombatTimelineAdapter({...options,contract,allowPendingPlayerEntries:true,allowPendingSkillCasts:true});
 }
 
+export function validateCnElementGetSpRequest({request,scenarioActors=[]}){
+  const receipt=request?.nativeElementGet;
+  if(!receipt)return;
+  const actorId=request.resourceReceiverActorId??request.actorId;
+  // SpElement.Execute (SpElement-3217420.cs:62-70) + SPSystem.OnTransmit (:255-293):
+  // when shareType=2 (ShareAll), p_executor (the element-get holder) shares RecoverSP to every
+  // alive hero in the team, so resourceReceiverActorId may be a teammate while executorEntityId
+  // remains strictly bound to receipt.holderEntityId.
+  const sharedAllHeroes=request.teamSharingReference===true&&request.element?.data?.fields?.shareType?.rawValue===2;
+  const executorId=request.executorEntityId??request.targetEntityId;
+  const receiverValid=sharedAllHeroes
+    ?(executorId===receipt.holderEntityId&&
+      scenarioActors.some(actor=>actor.id===executorId&&actor.initialHp!==0)&&
+      scenarioActors.some(actor=>actor.id===actorId&&actor.initialHp!==0))
+    :receipt.holderEntityId===actorId;
+  if(receipt.holderKind!=='hero'||!receiverValid||receipt.sourceActorId!==request.actorId||
+      receipt.actionId!==request.actionId||receipt.timeMs!==request.timeMs||
+      !scenarioActors.some(actor=>actor.id===request.actorId))
+    throw new Error('获取元素回能必须绑定实际接收者、来源和时刻');
+}
+
 export function createCnCombatTimelineAdapter(options) {
   if(!options.contract?.nativePetCommands)return createCnCombatTimelineBinding(options);
   const {scenario,contract,actionExecutionPlan}=options;
@@ -291,7 +312,29 @@ function createCnCombatTimelineBinding({scenario,contract,actionExecutionPlan=nu
       }),localScaleChanges:worldClock.worldTimeScale.snapshots.filter((sample,index,rows)=>index===0||sample.localScale!==rows[index-1].localScale)
         .map(({timeMs,localScale})=>({timeMs,localScale}))};
   }
-  programRuns.interruptWindows=projectCnInterruptWindows(programRuns.unhandled);
+  // EventBridgeBehavior.Start (EventBridgeBehavior-3217420.cs:142-189) sets SetInterruptSkill(true)
+  // and SetForceReceiveInput(..., true) until End() (:308-366). AliveSkillSystem.OnTransmit(SkillEvent)
+  // (:1567-1586) dispatches InterruptSkill synchronously even on freeze-stalled ticks (steps === 0)
+  // where SubSkillPlayer skips UpdateOneFrame (:113-124), so an already-open window remains active.
+  programRuns.interruptWindows=projectCnInterruptWindows(programRuns.unhandled).map(window=>{
+    if(window.startMs==null||!window.observedUpdateTimes.length)return window;
+    let instanceId=null;
+    try{instanceId=JSON.parse(window.id)[3]??null;}catch{}
+    const clock=programRuns.clocks?.find(c=>c.actionId===window.actionId&&(c.independentInstanceId??null)===instanceId);
+    if(!Array.isArray(clock?.journal))return window;
+    const lifecycle=instanceId==null?programRuns.mainSkillLifecycles?.find(l=>l.actionId===window.actionId):null;
+    const stopMs=window.endMs!=null&&lifecycle?.stoppedAtMs!=null?Math.min(window.endMs,lifecycle.stoppedAtMs):
+      window.endMs??lifecycle?.stoppedAtMs??null;
+    const seen=new Set(window.observedUpdateTimes),held=[];
+    for(const sample of clock.journal){
+      if(sample.steps!==0||sample.executionAllowed!==true)continue;
+      if(sample.timeMs<=window.startMs||stopMs!=null&&sample.timeMs>=stopMs)continue;
+      if(sample.frameIndex<window.startFrame||sample.frameIndex>=window.endFrame)continue;
+      if(!seen.has(sample.timeMs)){seen.add(sample.timeMs);held.push(sample.timeMs);}
+    }
+    if(!held.length)return window;
+    return {...window,observedUpdateTimes:[...window.observedUpdateTimes,...held].sort((a,b)=>a-b),freezeHeldActiveTimes:held};
+  });
   programRuns.inputControls=projectCnInputControls({scenario,contract,operations:programRuns.unhandled});
   programRuns.groundDodge=compileCnGroundDodge({scenario,contract,actionExecutionPlan});
   if(contract.playerSwitches) {
@@ -487,7 +530,7 @@ function createCnCombatTimelineBinding({scenario,contract,actionExecutionPlan=nu
   const initialNativeCommands=[...roomEffects,...(actionLayerBindings.buffLifecycleCommands??[]),...buffSkillIndices.commands,...counterDispels.commands];
   const nativeLayers=ownBinding?.nativeLayerState?compileCnNativeLayerState({scenario,binding:ownBinding,loadoutElements:contract.automaticLoadoutElements,actorHpBaselines,
     bound:{...actionLayerBindings,commonMarkGains:boundNativeCommonGains,events:[...(contract.layerInjections??[]),...actionLayerBindings.events]},actionExecutionPlan,
-    baseCommands:initialNativeCommands,
+    baseCommands:initialNativeCommands,abyssEnvironment:environment,
     immunityWindows:buffSkillIndices.immunityWindows}):null;
   let replayOwnedJournalRows=new Set(nativeLayers?.journal??[]);
   const syncEntityHealing=()=>{for(let index=healingJournal.length-1;index>=0;index--)if(healingJournal[index].hpPolicy==='source-created-full-hp-no-incoming-reference')healingJournal.splice(index,1);
@@ -776,7 +819,7 @@ function createCnCombatTimelineBinding({scenario,contract,actionExecutionPlan=nu
   }
   const ownSpRecoveryJournal=[];
   const prepareHealingReceiver=actorId=>{
-    const actor=scenario.actors.find(actor=>actor.id===actorId),panel=actor?.cnCultivationAttributes??actor?.cnProtocolAttributes;
+    const actor=scenario.actors.find(actor=>actor.id===actorId),panel=actor?.cnCultivationAttributes??actor?.cnProtocolAttributes??actor?.cnReferenceAttributes;
     if(!actor)throw new Error('治疗缺少实际接收角色');
     if(!actorHpBaselines[actor.id]){
       const maxHp=panel?.attributes.find(attribute=>attribute.id===5)?.effectiveValue;
@@ -791,7 +834,7 @@ function createCnCombatTimelineBinding({scenario,contract,actionExecutionPlan=nu
   const defeatHealingOrigins=new Map(),petHealingOrigins=new Map();
   const createOwnHealingPacket=request=>{
     const actor=prepareHealingReceiver(request.targetEntityId??request.actorId);
-    const sourceActor=scenario.actors.find(actor=>actor.id===request.actorId),sourcePanel=sourceActor.cnCultivationAttributes??sourceActor.cnProtocolAttributes;
+    const sourceActor=scenario.actors.find(actor=>actor.id===request.actorId),sourcePanel=sourceActor.cnCultivationAttributes??sourceActor.cnProtocolAttributes??sourceActor.cnReferenceAttributes;
     const fields=request.element.data.fields,params=fields.formulaParams.fields;
     const defeat=request.nativeDefeat,activation=request.loadoutActivation;
     const petCast=petCommands?.casts.get(request.nativePetCastId);
@@ -829,9 +872,7 @@ function createCnCombatTimelineBinding({scenario,contract,actionExecutionPlan=nu
   const autonomousResourceIdentities=new Map();
   const createOwnSpPacket=request=>{
     const receipt=request.nativeElementGet,heal=request.nativeAfterHeal,actorId=request.resourceReceiverActorId??request.actorId;
-    if(receipt&&(receipt.holderKind!=='hero'||receipt.holderEntityId!==actorId||receipt.sourceActorId!==request.actorId||
-        receipt.actionId!==request.actionId||receipt.timeMs!==request.timeMs||
-        !scenario.actors.some(actor=>actor.id===request.actorId)))throw new Error('获取元素回能必须绑定实际接收者、来源和时刻');
+    if(receipt)validateCnElementGetSpRequest({request,scenarioActors:scenario.actors});
     if(heal&&(!heal.hitKey||heal.actorId!==request.actorId||heal.actionId!==request.actionId||heal.timeMs!==request.timeMs||
         heal.healerEntityKind==='enemy'||compareSourceSequencePaths(request.sourceSequencePath,heal.sourceSequencePath)<=0))
       throw new Error('治疗后回能必须绑定实际施疗方和同刻回执');
@@ -1481,7 +1522,7 @@ function createCnCombatTimelineBinding({scenario,contract,actionExecutionPlan=nu
         commonMarkGains:[...boundNativeCommonGains,...summonFireGains],
         nativeBuffApplications:[...(actionLayerBindings.nativeBuffApplications??[]),...buff],
         nativePropertyApplications:[...(actionLayerBindings.nativePropertyApplications??[]),...properties]},actionExecutionPlan,
-      baseCommands:[...initialNativeCommands,...summonEndCommands.values()],
+      baseCommands:[...initialNativeCommands,...summonEndCommands.values()],abyssEnvironment:environment,
       immunityWindows:buffSkillIndices.immunityWindows});
     if(replay.unhandled.some(event=>summonApplications.some(application=>event.id===application.id)))
       throw new Error('CN native callback contains unbound effects');
@@ -2186,7 +2227,7 @@ function createCnCombatTimelineBinding({scenario,contract,actionExecutionPlan=nu
       if(packet.healing){
         const healing=packet.healing,state=input.stateBefore?.actorHp;
         if(state?.actorId!==packet.targetId)throw new Error('CN healing receiver HP state mismatch');
-        const actor=scenario.actors.find(actor=>actor.id===packet.actorId),panel=actor.cnCultivationAttributes??actor.cnProtocolAttributes;
+        const actor=scenario.actors.find(actor=>actor.id===packet.actorId),panel=actor.cnCultivationAttributes??actor.cnProtocolAttributes??actor.cnReferenceAttributes;
         const value=id=>panel?.attributes?.find(attribute=>attribute.id===id)?.effectiveValue;
         const modifiers=new Map(),force=new Map();
         for(const effect of resolveActiveEffectsAt(effectTimeline,timeMs,{targetKind:'actor',targetId:packet.actorId,calculatorOnly:true,
@@ -2201,7 +2242,7 @@ function createCnCombatTimelineBinding({scenario,contract,actionExecutionPlan=nu
         }
         let healingSourceValue=value,healingSourceModifiers=modifiers;
         if(healing.sourceActorId&&(healing.sourceActorId!==packet.actorId||healing.sourceInstanceId)){
-          const source=scenario.actors.find(actor=>actor.id===healing.sourceActorId),sourcePanel=source?.cnCultivationAttributes??source?.cnProtocolAttributes;
+          const source=scenario.actors.find(actor=>actor.id===healing.sourceActorId),sourcePanel=source?.cnCultivationAttributes??source?.cnProtocolAttributes??source?.cnReferenceAttributes;
           const pet=packet.sourceIdentity.nativePetHealingCastId?petCommands.instances.get(healing.sourceActorId):null;
           healingSourceValue=id=>pet?.panel.get(id)??sourcePanel?.attributes?.find(attribute=>attribute.id===id)?.effectiveValue;
           healingSourceModifiers=new Map();

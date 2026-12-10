@@ -335,6 +335,9 @@ export function compileCnActionProgramInputs({ scenario, binding, contract={},ac
       ...(binding.sourcePlayerReceiver&&(scenario.actors.length===1||contract.teamSwitchState)?{sourcePlayerReceiver:binding.sourcePlayerReceiver}:{}),
       ...resolveCnNativeSkillIdentity({skillId:action.skillId,...binding.skillIdentityByActor?.[action.actorId]}),
       scenePolicy: binding.scenePolicy, initialOwnClockByOrdinal: structuredClone(template.initialOwnClockByOrdinal ?? {}),
+      ...(Number.isFinite(contract.targetAvailableAtMs ?? contract.automaticBulletBirths?.fixedOwnerFrame?.targetPoint?.availableAtMs) &&
+          (contract.targetAvailableAtMs ?? contract.automaticBulletBirths?.fixedOwnerFrame?.targetPoint?.availableAtMs) > 0
+        ? { targetAvailableAtMs: contract.targetAvailableAtMs ?? contract.automaticBulletBirths.fixedOwnerFrame.targetPoint.availableAtMs } : {}),
       ...(binding.resolveEnemyContact ?? contract.resolveEnemyContact ? { resolveEnemyContact: binding.resolveEnemyContact ?? contract.resolveEnemyContact } : {}),
       ...(binding.enemyContactGeometry ?? contract.enemyContactGeometry ? { enemyContactGeometry: binding.enemyContactGeometry ?? contract.enemyContactGeometry } : {}),
       recoveryIdsBySource: snapshotRuntimeDefinition(template.recoveryIdsBySource),

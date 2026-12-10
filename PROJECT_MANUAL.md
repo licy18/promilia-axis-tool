@@ -6377,3 +6377,16 @@ AFTER_COMMON_CORE_PROGRESS.md／after-common-core-review.json记录本批24参�
 - **全线验收通过**：
   - `Downloads/12082129` 两场盲测逐击复算达成 **34890 精确 `862/862`**（`1,359,696 = 1,359,696`）、**34900 精确 `1,768/1,768`**（`1,343,178 = 1,343,178`），0 误差且活体正扣 100% 闭口；历史 `12071927` 两场零回归（`34870` `648/648`、`34880` `2,476/2,483`）。
   - 审查 `ready`、定向 Vitest 6 文件 **56/56** 通过、生产引用门禁 `0/0`、`dist-cn-development` 全新构建通过，桌面 `1440px` 与窄屏 `390px` 浏览器实排复验 `34890`/`34900` 实验室复算与 `34900` 一键还轴（3 锁队英雄、515 动作、拖动/撤销/冷刷新）全部通过。
+
+## 2026-12-10：阶段 3 短轴自由推演 Buff、时序与伤害对齐验收
+
+- **生产推演核心对齐**：
+  - 全链路贯通可选 `options.targetAvailableAtMs`（默认 `0ms`，固定木桩向后兼容）至 `cnBossRelease`、`cnActionProgramLifecycle`、`cnCollisionGeometry`、`cnBulletConditions` 与 `cnPetCommandRuntime`，消除目标出场前的奇波 AI 偷跑与早段接触/冻结。
+  - 打通 `capturedOpeningPanel`（静态开局 `SCHeroAttrInfoSync` 面板，含好感 `mod=11` 与图鉴 `mod=12`）与 `nativeLoadout: 1`、`grade > 0` 共存（零静态属性双倍叠加），并消费奇波 5 号模块附属被动 `petDeployments[].capturedModuleSkills` 与 `attr=115`（奇波技能冷却缩减 %）。
+  - 接入深渊层 `20004`「星馈」声明式触发链（`17001328 → 17001329 → 17001330/17001331`）、奇波 `types:[1000/1001/1002]` 全队实体路由（覆盖 `510140201`/`536012001`/`532092006`）、`510140102` 在场计时与切出清除、`520184002` 不攻击惰性判定、`own` 顿帧双标志去重、`SPSystem` `shareType=2` 跨实体获取元素全队回能共享，以及 `EventBridgeBehavior` 顿帧零步进保持许可活性；角色第二被动（P2）继续保持 `uniformly-unwired`。
+- **还轴恢复、报告透出与严格比对器**：
+  - `cnRecoveredBattleEvents.js` 与 `cnRecoveredBattleAxis.js` 优先解析公测原包 `lock_id` 与 `posx/posy/posz`，精确识别合击锁目标与 `target-mismatch` / `joint-strike-window-not-opened`。
+  - `cnHeadlessResultReport.js` 向后兼容暴露逐击 `elementId`/`skillId`/`critical`/`calculationBreakdown` 与 `effects.buffLifecycles`（保留真实 `kibo` 身份与 `apply/refresh/stack/remove/expiry` 5 类操作）；`audit-manual-axis.mjs` 升级为跨包 `uniqueId` 反查、严格实体/实例生命周期与非暴/暴击分桶逐叶比对器（诚实区分实录 `op=2` 无终止原因与等层 `op=3` 无寿命重置证据边界）。
+- **全线验收通过**：
+  - 三大全历史短轴基准窗全部达成 `complete-window` 且出场前 0 偷跑：`34900 [8240,23380)` 17/17 非暴 55 叶 `17,770 → 17,786`（`1.0009`）、`34880 [8820,38820)` 22/22 非暴 35 叶 `21,926 → 23,349`（`1.0649`）、`34890 [22220,47460)` 全历史 31/31 非暴 24 叶 `13,883 → 15,695` 与冷启动 17/17。
+  - 四场观测态逐击零回归（`648/648`、`2,476/2,483`、`862/862`、`1,768/1,768`）；审查 `ready with nits`；串行 Vitest 17 文件 **159/159** 通过、引用门禁 `0/0`、`dist-cn-development` 重建通过；桌面 `1440px` 与窄屏 `390px` 浏览器端到端实排（固定木桩 0.22s 首击 + `34900` 实验室复算与 515 动作还轴冷刷新，0 `pageerror` / 0 外部请求）全部通过。详 [实排验收](work/cn-open-beta-3217420/abyss-replay/stage3-inspector-report.md)。

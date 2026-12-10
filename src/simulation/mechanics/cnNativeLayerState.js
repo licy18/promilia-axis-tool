@@ -114,16 +114,27 @@ function createCnPetExtendedPassiveProfile({element,objects,formulas,battleActiv
     }
     return out;
   };
+  const stayCondition=f.triggerConditionList?.length===1&&
+    f.triggerConditionList[0]?.fields?.conditionParam1===8&&
+    [0,1,2,3].includes(f.triggerConditionList[0]?.fields?.conditionParam2)&&
+    !f.triggerConditionList[0]?.fields?.conditionParam3&&!f.triggerConditionList[0]?.fields?.conditionParam4&&
+    !f.triggerConditionList[0]?.fields?.conditionParamList?.length?
+    f.triggerConditionList[0].fields.conditionParam2:null;
   if(f.triggerType?.rawValue===0&&[0,1].includes(f.triggerParam1)&&f.triggerTargetType?.rawValue===0&&
-      !f.triggerConditionList?.length&&!f.zeroEffectList?.length&&
+      (!f.triggerConditionList?.length||stayCondition!=null)&&!f.zeroEffectList?.length&&
       Number.isSafeInteger(f.triggerParam2)&&f.triggerParam2>=0&&Number.isSafeInteger(f.triggerFrequency)&&f.triggerFrequency>=0){
     const children=resolveChildren(f.triggerEffectList,[0,8,11,15,16]);
     if(!children)return null;
     const loop=f.triggerParam1===1;
     const clock=createCnTimeLoopClock({intervalMs:f.triggerParam2,frequency:loop?f.triggerFrequency:1,timeExeFirstFrame:loop&&f.timeExeFirstFrame===true});
     return {nativePetExtendedTimer:true,timeEvent:true,eventType:null,children,
+      ...(stayCondition!=null?{requiredSelfStayType:stayCondition}:{}),
       policy:loop?'source-pet-time-loop-extended-reference':'source-pet-time-once-extended-reference',
-      update({deltaSeconds}){const result=clock.update({deltaSeconds});return {...result,passed:result.attempted,finished:result.attempted&&clock.complete()};}};
+      update({deltaSeconds,selfStayTypeMatches=true}){
+        const result=clock.update({deltaSeconds});
+        const passed=result.attempted&&(stayCondition==null||selfStayTypeMatches);
+        return {...result,passed,finished:result.attempted&&clock.complete()};
+      }};
   }
   if(f.triggerType?.rawValue===2&&f.triggerTargetType?.rawValue===0&&f.zeroTriggerTargetType?.rawValue===0&&
       !f.zeroTriggerConditionList?.length&&!f.triggerEffectList?.length){
@@ -179,7 +190,7 @@ function createCnPetExtendedPassiveProfile({element,objects,formulas,battleActiv
 
 // Replay admitted source occurrences into the existing effect timeline. This
 // is a declared empty-initial-state reference, not an inferred client state.
-export function compileCnNativeLayerState({scenario,binding,bound,baseCommands=[],immunityWindows=[],actionExecutionPlan,loadoutElements,actorHpBaselines={},actualOwnerReceipts=[]}={}){
+export function compileCnNativeLayerState({scenario,binding,bound,baseCommands=[],immunityWindows=[],actionExecutionPlan,loadoutElements,actorHpBaselines={},actualOwnerReceipts=[],abyssEnvironment=null}={}){
   const policy=binding?.nativeLayerState;
   if(policy?.policy!=='declared-empty-source-effect-reference'||policy.sourceSnapshotId!==scenario.sourceSnapshot?.id||
       !Array.isArray(policy.actorIds)||scenario.actors.some(actor=>!policy.actorIds.includes(actor.id)))
@@ -197,6 +208,13 @@ export function compileCnNativeLayerState({scenario,binding,bound,baseCommands=[
   };
   const petsByOwner=new Map([...petInstances.values()].map(pet=>[pet.ownerActorId,pet]));
   const petElementOrder=new Map([...petInstances.keys()].map((id,index)=>[id,scenario.actors.length+index]));
+  const initialControlledActorId=binding.playerControlState?.initialActorId??scenario.actors[0]?.id??null;
+  const petFieldTimeline=new Map([...petInstances.entries()].map(([petId,pet])=>[petId,{
+    startPresent:pet.ownerActorId===initialControlledActorId,
+    events:(petRuntime?.report?.fieldEvents??[]).filter(row=>row.nativePetInstanceId===petId),
+  }]));
+  const abyssTriggerChains=Array.isArray(abyssEnvironment?.actorTriggerChains)?abyssEnvironment.actorTriggerChains:[];
+  const abyssTriggerStates=abyssTriggerChains.map(chain=>({chain,armedUntilByActor:new Map(),cooldownUntilByActor:new Map()}));
   const nativeOwnedLoadouts=scenario.actors.flatMap(actor=>(actor.cnCultivationAttributes?.loadout?.resolvedEffects??[]).flatMap(activation=>{
     const {roots,numbered}=resolveCnNativeLoadoutTriggerPlan(activation.profile,binding.targetElementState,{hasCompanion:petsByOwner.has(actor.id)});
     return roots.length?[{actorId:actor.id,activation,roots,numbered}]:[];
@@ -654,9 +672,9 @@ export function compileCnNativeLayerState({scenario,binding,bound,baseCommands=[
   // Shared-world phase 0 updates precede incoming phase 1 action starts.
   // Reserve the final phase-0 slot for the declared BeforeSkill reference,
   // so even an ordinal-zero start hit sees its acquired holding properties.
-  const beforeSkills=binding.simpleCommonAcquisition||nativeOwnedLoadouts.length?scenario.actions.filter(action=>action.type==='skill'&&!skipped.has(action.id)).map(action=>({
+  const beforeSkills=binding.simpleCommonAcquisition||nativeOwnedLoadouts.length||abyssTriggerChains.length?scenario.actions.filter(action=>action.type==='skill'&&!skipped.has(action.id)).map(action=>({
     kind:'before-skill',id:`${action.id}:native-before-skill`,actorId:action.actorId,actionId:action.id,timeMs:action.startMs,
-    sourceSequencePath:[Math.floor(action.startMs/policy.updateClock.stepMs),0,Number.MAX_SAFE_INTEGER,scenario.actions.indexOf(action),0],action})):[];
+    sourceSequencePath:[Math.floor(action.startMs/(policy.updateClock?.stepMs??20)),0,Number.MAX_SAFE_INTEGER,scenario.actions.indexOf(action),0],action})):[];
   const afterSkills=actorSourceEnabled?resolveCnActorAfterSkillEvents({scenario,lifecycles:binding.mainSkillLifecycles,objects}):[];
   const fieldExits=resolveCnHeroFieldExitEvents({scenario,playerSwitchExits:binding.playerSwitchExits,stepMs:policy.updateClock?.stepMs});
   const switchEnters=actorSourceEnabled?resolveCnHeroSwitchEnterEvents({scenario,playerControlState:binding.playerControlState,
@@ -870,16 +888,21 @@ export function compileCnNativeLayerState({scenario,binding,bound,baseCommands=[
   // CheckTeamElement / AfterTeamElement: a local Hero arrival is redirected to
   // Player, then copied in formation order. The payload decides when the
   // original is admitted and which executor kinds it can actually support.
-  const planLocalTeamElementCopies=(event,field,{allowPets=false,allowSoloHero=false,allowPlayerArrival=false}={})=>{
+  const planLocalTeamElementCopies=(event,field,{allowPets=false,allowSoloHero=false,allowPlayerArrival=false,allowPetArrival=false}={})=>{
     const receiver=event.targetEntityId??event.actorId,tags=field?.types,
-      receiverActorId=allowPlayerArrival&&event.receiverKind==='player'&&receiver===sourcePlayer?.id?event.actorId:receiver,
-      includePets=tags?.includes(1000),singleObserved=sourcePlayer?.policy==='single-observed-controlled-player-no-incoming-reference'&&
+      petOrigin=allowPetArrival?petInstances.get(receiver):null,
+      receiverActorId=petOrigin?petOrigin.ownerActorId:
+        allowPlayerArrival&&event.receiverKind==='player'&&receiver===sourcePlayer?.id?event.actorId:receiver,
+      includeHeroes=tags?.includes(1000)||tags?.includes(1001),
+      includePets=tags?.includes(1000)||allowPets&&tags?.includes(1002),
+      singleObserved=sourcePlayer?.policy==='single-observed-controlled-player-no-incoming-reference'&&
         (allowSoloHero||allowPets&&includePets&&petInstances.size>0);
     if((!teamPlayer&&!singleObserved)||!scenario.actors.some(actor=>actor.id===receiverActorId)||
-        (includePets?!allowPets:!tags?.includes(1001))||tags.some(tag=>[1002,1003,1004].includes(tag)))return null;
+        (!includeHeroes&&!includePets)||(includePets&&!allowPets)||tags?.some(tag=>[1003,1004].includes(tag)))return null;
     const player=requireSourcePlayer(receiverActorId),heroIds=resolveCnLocalHeroRecipients(scenario.actors,
       {actorIds:playerHeroIds(player),livingOnly:false});
-    const copies=heroIds.map((id,index)=>({id,kind:'hero',ordinal:index+1}));
+    const copies=[];
+    if(includeHeroes)for(const id of heroIds)copies.push({id,kind:'hero',ordinal:copies.length+1});
     if(includePets)for(const [id,pet]of petInstances)if(heroIds.includes(pet.ownerActorId))
       copies.push({id,kind:'pet',ordinal:copies.length+1});
     return {player,receiver,receiverActorId,original:{id:player.id,kind:'player',ordinal:0},copies};
@@ -888,10 +911,13 @@ export function compileCnNativeLayerState({scenario,binding,bound,baseCommands=[
   const executeLocalTeamProperty=(event,{element=event.element,randomSample=event.randomSample,sourceBaseAttack=false,layerCount=1,
     levelBinding=event.levelBinding,parentElementId=event.parentElementId,owningBuff=null,parentTeamBuff=null}={})=>{
     const f=element?.data.fields;
-    if(f?.clearType?.rawValue!==0||f.time<=0||
+    const petBattle=petBattleProperty(event);
+    const clearRaw=f?.clearType?.rawValue;
+    const allowedClear=clearRaw===0||petBattle&&[2,64,66,72].includes(clearRaw);
+    if(!allowedClear||(f.time<=0&&f.time!==-1)||
         ![1,3,4].includes(f.combineType?.rawValue)||event.nativeBehaviorWindow||event.sourceAcquisitionParent||
         event.sourceTimerParent||event.sourceBuffParent)return null;
-    const delivery=planLocalTeamElementCopies(event,f,{allowPets:true,allowSoloHero:!!parentTeamBuff,allowPlayerArrival:!!parentTeamBuff});
+    const delivery=planLocalTeamElementCopies(event,f,{allowPets:true,allowSoloHero:!!parentTeamBuff,allowPlayerArrival:!!parentTeamBuff,allowPetArrival:true});
     if(!delivery)return null;
     const {player,receiver}=delivery,rootId=`${event.id}:team-property`;
     // CopyTo registers new unique IDs on a self-owned parent. Its reset
@@ -908,7 +934,10 @@ export function compileCnNativeLayerState({scenario,binding,bound,baseCommands=[
       const scope={...localTeamReceiver(event,recipient),id:`${rootId}:${id}`,element,targetRandomSamples:{0:randomSample},
         ...(levelBinding?{levelBinding}:{})};
       const result=compileCnNativeActorPropertyInjection({scenario,event:scope,element,layerCount,index:0,
-        evaluate:(formula,parameters)=>evaluate(scope,formula,parameters,sourceBaseAttack),clock:policy.updateClock,effectTimeline:sharedPropertyState??effects()});
+        evaluate:(formula,parameters)=>evaluate(scope,formula,parameters,sourceBaseAttack),clock:policy.updateClock,effectTimeline:sharedPropertyState??effects(),
+        ...(event.receiverPolicy==='source-pet-direct-own-reference'&&scenario.sourceSnapshot?.id===publicBetaRoster.sourceSnapshotId?
+          {readElementalMask,formulas:binding.formulas}:{}),
+        ...(petBattle?{sourceExitReference:CN_PET_BATTLE_CLEAR_POLICY}:{})});
       const probability=result.journal.admission?.probability;
       if(probability!==0&&probability!==1)throw new Error('共享英雄属性需要已绑定的确定性准入');
       const teamProperty={id:rootId,playerId:player.id,receivedFromActorId:delivery.receiverActorId,copiedToHero:kind==='hero',
@@ -1274,7 +1303,7 @@ export function compileCnNativeLayerState({scenario,binding,bound,baseCommands=[
     const controlled=tgt===3?controlledAt({timeMs,sourceSequencePath:path,controlSourceSequencePath:path}):null;
     const receivers=tgt===0?[origin.targetEntityId]:
       tgt===8?[origin.actorId]:
-      tgt===11?[sourceEvent?.actorId??origin.targetEntityId]:
+      tgt===11?[sourceEvent?.nativeElementGet?.holderEntityId??sourceEvent?.actorId??origin.targetEntityId]:
       tgt===3?(controlled?[controlled]:[]):
       tgt===15?livingHeroRecipients(null):
       tgt===16?[...petInstances.keys()]:[];
@@ -1765,7 +1794,7 @@ export function compileCnNativeLayerState({scenario,binding,bound,baseCommands=[
       if(childrenFirst)randomSample=eventSample();
       const healedEntity=healTarget?(coffinAgents.get(receiver)??nativeEnemyAgents.get(receiver)):null;
       enqueue({...origin,...injection,id:injectionId,kind,actorId:elementGet?.sourceActorId??(runtime.partyDamage||marker||companionRouting?origin.actorId:event.actorId),
-        actionId:runtime.partyEnemyBreak||runtime.partyDamage&&origin.actorId!==event.actorId?origin.actionId:event.actionId,timeMs:event.timeMs,randomSample,
+        actionId:elementGet?(event.actionId??null):runtime.partyEnemyBreak||runtime.partyDamage&&origin.actorId!==event.actorId?origin.actionId:event.actionId,timeMs:event.timeMs,randomSample,
         ...(petReceiver?{id:`${origin.id}:${runtime.petDamage?'after-damage':'after-get'}:${injection.id}`,
           actorId:origin.actorId,actionId:origin.actionId,targetEntityId:receiver}:{}),
         ...(playerShield?{targetEntityId:receiver,executorEntityId:receiver,sourceEntityId:origin.actorId}:{}),
@@ -2160,7 +2189,23 @@ export function compileCnNativeLayerState({scenario,binding,bound,baseCommands=[
       const current=resolveActiveEffectsAt(effects(),event.timeMs,{targetKind:'actor',targetId:command.targetId,calculatorOnly:true,
         settlingSourceSequencePath:event.sourceSequencePath});
       if(!current.some(effect=>effect.effectId===command.effectId))continue;
+      const petStayMatch=runtime.requiredSelfStayType==null?true:(()=>{
+        const pet=petInstances.get(command.targetId);
+        if(!pet)return false;
+        const info=petFieldTimeline.get(command.targetId);
+        let visible=info?.startPresent??false,isStay=info?.startPresent??false;
+        for(const row of info?.events??[]){
+          if(row.timeMs>event.timeMs||(row.timeMs===event.timeMs&&compareSourceSequencePaths(row.sourceSequencePath,event.sourceSequencePath)>0))break;
+          if(typeof row.visible==='boolean')visible=row.visible;
+          if(typeof row.isStay==='boolean')isStay=row.isStay;
+        }
+        const present=visible&&isStay;
+        const ctrl=controlledAt({timeMs:event.timeMs,sourceSequencePath:event.sourceSequencePath,controlSourceSequencePath:event.sourceSequencePath})===pet.ownerActorId&&present;
+        return runtime.requiredSelfStayType===0?ctrl:runtime.requiredSelfStayType===1?!ctrl:
+          runtime.requiredSelfStayType===2?present:!present;
+      })();
       const result=runtime.update({deltaSeconds:cnElementUpdateDelta(policy.updateClock,event.timeMs,(event.timeMs-event.previousTimeMs)/1000),
+        selfStayTypeMatches:petStayMatch,
         ...(runtime.nativeDamageWindowTime||runtime.nativePropertyTime||runtime.nativeMarkerDispelTime?{evaluateFormula:(id,parameters)=>evaluate({...origin,timeMs:event.timeMs,
           sourceSequencePath:event.sourceSequencePath,selfEntityId:command.targetId,targetEntityId:command.targetId},id,parameters)}:{})});
       if(result.attempted){
@@ -2212,7 +2257,8 @@ export function compileCnNativeLayerState({scenario,binding,bound,baseCommands=[
       const element=nodes.get(event.sourceKey),f=element?.data.fields;
       if(element?.source.type!=='ConfigTFreezeFrameElementParams')throw new Error('逻辑被动的冻结反馈缺少当前元素');
       passiveWorld.start({kind:event.entityKind,id:event.entityId,
-        frameCount:f.freezeFrameCount,curve:f.timeScaleCurve?.fields,ignoreGlobalScale:event.ignoreGlobalScale});
+        frameCount:f.freezeFrameCount,curve:f.timeScaleCurve?.fields,ignoreGlobalScale:event.ignoreGlobalScale,
+        interpolateFrameCount:event.interpolateFrameCount??-1});
       continue;
     }
     if(event.kind==='source-passive-player-update'){
@@ -2900,6 +2946,29 @@ export function compileCnNativeLayerState({scenario,binding,bound,baseCommands=[
           sourceSequencePath:[tick,4,actorIndex,1,expiryOrdinal++],command:child,lifetime:identity.elementLifetime,
           clearTrigger:'source-hero-field-exit',clearSourceActorId:event.actorId,switchRequestId:event.requestId});
       }
+      const exitingPet=petsByOwner.get(event.actorId);
+      if(exitingPet){
+        const petActive=resolveActiveEffectsAt(effects(),event.timeMs,{targetKind:'actor',targetId:exitingPet.id,
+          calculatorOnly:true,settlingSourceSequencePath:event.sourceSequencePath});
+        for(const [petEffIndex,effect]of petActive.entries()){
+          const identity=effect.sourceIdentity??{},element=nodes.get(`${identity.targetAsset??identity.asset}|${identity.targetLocalId??identity.localId}`);
+          const clearRaw=element?.data?.fields?.clearType?.rawValue??0;
+          if(element?.source?.type!=='ConfigTChangePropertyElementParams'||!(clearRaw&8))continue;
+          const path=[...event.sourceSequencePath,1000,petEffIndex],key=`${exitingPet.id}|${effect.effectId}`;
+          const removeCmd={id:`${event.id}:pet-exit-clear:${petEffIndex}`,effectId:effect.effectId,effectName:effect.effectName,
+            operation:'remove',timeMs:event.timeMs,sourceSequencePath:path,targetKind:'actor',targetId:exitingPet.id,
+            sourceActorId:effect.sourceActorId??event.actorId,sourceActionId:effect.sourceActionId??event.actionId,
+            stackMode:'replace',stackDelta:0,modifiers:[],sourceStatus:'verified-battle-effect-generated',generatedVerified:true,
+            appliedToCalculators:true,sourceIdentity:{...identity,sourceSequencePath:path,clearType:clearRaw,
+              clearTrigger:'source-pet-exit-battle-field',switchRequestId:event.requestId,
+              clearPolicy:CN_PET_BATTLE_CLEAR_POLICY,sameFrameVisibility:'strict-source-sequence'}};
+          commands.push(removeCmd);layerCommands.push(removeCmd);timeline=null;expiryApplications.delete(key);
+          journal.push({id:removeCmd.id,actorId:event.actorId,actionId:event.actionId,timeMs:event.timeMs,sourceSequencePath:path,
+            kind:'native-pet-exit-property-clear',targetEntityId:exitingPet.id,nativePetInstanceId:exitingPet.id,
+            elementId:element.data.fields.elementConfigId,effectName:effect.effectName,clearType:clearRaw,applied:true,
+            switchRequestId:event.requestId});
+        }
+      }
       continue;
     }
     if(event.kind==='source-player-control-change'){
@@ -3179,22 +3248,32 @@ export function compileCnNativeLayerState({scenario,binding,bound,baseCommands=[
         {...event.element,data:{...event.element.data,fields:{...spSource,maxCount:0}}}:event.element;
       const recovery=binding.ownSpRecovery;
       const soleActorSharingReference=scenario.actors.length===1&&recovery?.sharingPolicy==='single-observed-hero-no-external-allies-reference';
-      const sharingActors=resolveCnOwnSpSharingActors({scenario,sourcePlayer,actorId:event.actorId,recovery}),teamSharingReference=sharingActors!=null;
+      const sharingActors=resolveCnOwnSpSharingActors({scenario,sourcePlayer,actorId:receiver.id,recovery}),teamSharingReference=sharingActors!=null;
       const enhancedExecutorReference=scenario.build===CN_PUBLIC_BETA_BUILD&&spSource.enhanceable===true&&spSource.shareType?.rawValue===0;
       if(!supportsCnOwnSpSource({element:normalizedSpElement,formulas:binding.formulas,soleActorSharingReference,teamSharingReference,enhancedExecutorReference}))
         throw new Error('友方回能缺少可执行的SP来源与实际接收者');
-      nativeSpApplications.push({...event,element:normalizedSpElement,grade:event.selfHeroGrade,sourceGrade:event.sourceHeroGrade,
-        ...(soleActorSharingReference&&spSource.shareType?.rawValue!==0?{soleActorSharingReference:true}:{}),
-        ...(teamSharingReference&&spSource.shareType?.rawValue===2?{teamSharingReference:true}:{}),
-        ...(enhancedExecutorReference?{enhancedExecutorReference:true}:{}),
-        executorGrade:binding.gradeByActor?.[receiver.id],executorBoundReference:true,resourceReceiverActorId:receiver.id,
-        recoveryPolicy:event.nativeElementGet?'source-after-element-get-sp-reference':event.nativeAfterHeal?'source-after-heal-sp-reference':
-          event.sourceTimeTrigger?'source-time-loop-target-zero-interval-reference':'source-friendly-target-zero-interval-reference',
-        // Trigger timing uses the element clock; SPSystem.OnTransmit uses the
-        // same shared battle clock as normal attack recovery.
-        recovery:{id:String(event.element.data.fields.elementConfigId),battleTimeSeconds:event.timeMs/1000,intervalMs:0,lockGetTimerSeconds:0}});
-      journal.push({id:event.id,kind:'native-target-sp-request',actorId:event.actorId,targetEntityId:receiver.id,actionId:event.actionId,
-        timeMs:event.timeMs,sourceSequencePath:event.sourceSequencePath,elementId:event.element.data.fields.elementConfigId});continue;
+      const shareAllHeroes=teamSharingReference&&spSource.shareType?.rawValue===2;
+      const recipients=shareAllHeroes?sharingActors:[receiver.id];
+      for(const [recipientIndex,targetActorId]of recipients.entries()){
+        nativeSpApplications.push({...event,
+          id:recipients.length>1?`${event.id}:receiver:${targetActorId}`:event.id,
+          sourceSequencePath:recipients.length>1?[...event.sourceSequencePath,recipientIndex]:event.sourceSequencePath,
+          element:normalizedSpElement,grade:event.selfHeroGrade,sourceGrade:event.sourceHeroGrade,
+          ...(soleActorSharingReference&&spSource.shareType?.rawValue!==0?{soleActorSharingReference:true}:{}),
+          ...(shareAllHeroes?{teamSharingReference:true}:{}),
+          ...(enhancedExecutorReference?{enhancedExecutorReference:true}:{}),
+          executorGrade:binding.gradeByActor?.[targetActorId],executorBoundReference:true,resourceReceiverActorId:targetActorId,
+          recoveryPolicy:event.nativeElementGet?'source-after-element-get-sp-reference':event.nativeAfterHeal?'source-after-heal-sp-reference':
+            event.sourceTimeTrigger?'source-time-loop-target-zero-interval-reference':'source-friendly-target-zero-interval-reference',
+          // Trigger timing uses the element clock; SPSystem.OnTransmit uses the
+          // same shared battle clock as normal attack recovery.
+          recovery:{id:String(event.element.data.fields.elementConfigId),battleTimeSeconds:event.timeMs/1000,intervalMs:0,lockGetTimerSeconds:0}});
+        journal.push({id:recipients.length>1?`${event.id}:receiver:${targetActorId}`:event.id,
+          kind:'native-target-sp-request',actorId:event.actorId,targetEntityId:targetActorId,actionId:event.actionId,
+          timeMs:event.timeMs,sourceSequencePath:recipients.length>1?[...event.sourceSequencePath,recipientIndex]:event.sourceSequencePath,
+          elementId:event.element.data.fields.elementConfigId});
+      }
+      continue;
     }
     if(event.kind==='source-player-trigger'){
       const player=requireSourcePlayer(event.actorId),fixed=scenario.sourceProject?.metadata?.cnBossScenario;
@@ -4012,7 +4091,7 @@ export function compileCnNativeLayerState({scenario,binding,bound,baseCommands=[
     if(event.kind==='own-sp'){
       const recovery=binding.ownSpRecovery;
       const soleActorSharingReference=scenario.actors.length===1&&recovery?.sharingPolicy==='single-observed-hero-no-external-allies-reference';
-      const sharingActors=resolveCnOwnSpSharingActors({scenario,sourcePlayer,actorId:event.actorId,recovery}),teamSharingReference=sharingActors!=null;
+      const sharingActors=resolveCnOwnSpSharingActors({scenario,sourcePlayer,actorId:receiver.id,recovery}),teamSharingReference=sharingActors!=null;
       if(recovery?.policy!=='source-hero-owner-reference'||recovery.ordinaryPolicy!=='source-own-zero-interval-reference'||
           event.targetEntityId!==event.actorId||!Number.isSafeInteger(event.controlId)||event.controlId<0||
           !Number.isFinite(recovery.lockGetTimerSeconds)||!supportsCnOwnSpSource({element:event.element,formulas:binding.formulas,soleActorSharingReference,teamSharingReference}))
@@ -4095,6 +4174,80 @@ export function compileCnNativeLayerState({scenario,binding,bound,baseCommands=[
       dispatchActorEvent(event);continue;
     }
     if(event.kind==='before-skill'){
+      if(abyssTriggerStates.length){
+        const controlId=event.action?.source?.controlId;
+        const logicRows=binding.skillLogicRows?.filter(row=>row.skillId===controlId)??[];
+        const skillTags=logicRows.length===1&&/^\d+(?:\|\d+)*$/.test(String(logicRows[0].skillTag))?
+          String(logicRows[0].skillTag).split('|').map(Number):[];
+        const isForeground=(binding.playerControlState?
+          resolveCnPlayerControlAt(binding.playerControlState,event.timeMs)?.actorId:
+          scenario.actors[0]?.id)===event.actorId;
+        for(const [chainIndex,state]of abyssTriggerStates.entries()){
+          const {chain,armedUntilByActor,cooldownUntilByActor}=state;
+          if(chain.eventType===5&&chain.followUpEventType===5&&skillTags.includes(chain.followUpSkillTag)){
+            const armed=armedUntilByActor.get(event.actorId);
+            const cdUntil=cooldownUntilByActor.get(event.actorId)??-Infinity;
+            if(armed&&event.timeMs>=armed.armedAtMs&&event.timeMs<armed.expiresAtMs&&event.timeMs>=cdUntil){
+              const cdLifetime=policy.updateClock?
+                resolveCnElementReferenceLifetime({scenario,timeMs:event.timeMs,totalMs:chain.cooldownDurationMs,clock:policy.updateClock}):
+                {durationMs:chain.cooldownDurationMs,reference:{expiresAtMs:event.timeMs+chain.cooldownDurationMs}};
+              const cdExpiresAtMs=cdLifetime.reference?.expiresAtMs??(event.timeMs+chain.cooldownDurationMs);
+              const cdTargets=chain.cooldownTarget==='all-heroes'?livingHeroRecipients(null):[event.actorId];
+              for(const [heroIdx,heroId]of cdTargets.entries()){
+                cooldownUntilByActor.set(heroId,cdExpiresAtMs);
+                const cdCmd={id:`abyss-trigger-cd:${chain.cooldownElementId}:${event.actionId}:${heroId}`,
+                  effectId:`abyss:${chain.cooldownElementId}`,effectName:`${abyssEnvironment.name}冷却`,
+                  operation:'apply',targetKind:'actor',targetId:heroId,sourceActorId:event.actorId,sourceActionId:event.actionId,
+                  timeMs:event.timeMs,durationMs:cdLifetime.durationMs??chain.cooldownDurationMs,
+                  stackMode:'replace',stackDelta:1,maxStacks:1,clearType:0,
+                  sourceSequencePath:[...event.sourceSequencePath,900,chainIndex,1,heroIdx],
+                  sourceStatus:'verified-battle-effect-generated',generatedVerified:true,appliedToCalculators:true,
+                  sourceIdentity:{asset:`Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_${chain.cooldownElementId}.asset`,
+                    localId:'0',elementConfigId:chain.cooldownElementId,parentElementId:chain.windowElementId},
+                  modifiers:[]};
+                commands.push(cdCmd);buffCommands.push(cdCmd);timeline=null;
+              }
+              if(chain.spEffect){
+                const params=[chain.spEffect.amount,0,0,0,0,0,10000,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0];
+                const spElement={
+                  source:{assetPath:`Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_${chain.spEffect.elementId}.asset`,
+                    localId:'0',type:'ConfigTSpElementParams'},
+                  data:{fields:{elementConfigId:chain.spEffect.elementId,elementType:{rawValue:9},recoverType:{rawValue:0},
+                    cdRecoveryType:{rawValue:0},executeTargetType:{rawValue:0},enhanceable:chain.spEffect.enhanceable===true,
+                    shareType:{rawValue:chain.spEffect.shareType},recoverTagType:{rawValue:chain.spEffect.recoverTagType??1},
+                    petShareType:{rawValue:0},mainPetShareType:{rawValue:0},switchEnergyPointType:{rawValue:0},
+                    combineType:{rawValue:3},clearType:{rawValue:0},inheritType:{rawValue:0},snapshot:false,isLasting:false,
+                    stopSharing:false,exitBattleClear:false,autoGenerateTags:false,mutuallyExclusiveId:0,stateType:0,maxCount:0,slot:0,
+                    types:[9001],cancelWithTags:[],baseIntParams:[1,5],functionParams:params,
+                    formulaParams:{fields:{function_1:1,function_2:5,formulaParamValues:params}}}},
+                };
+                enqueue({id:`abyss-trigger-sp:${chain.spEffect.elementId}:${event.actionId}:${chainIndex}`,
+                  kind:'actor-sp',actorId:event.actorId,targetEntityId:event.actorId,actionId:event.actionId,
+                  timeMs:event.timeMs,sourceSequencePath:[...event.sourceSequencePath,900,chainIndex,0],
+                  element:spElement,randomSample:0,selfEntityId:event.actorId,sourceEntityId:event.actorId,
+                  selfHeroGrade:binding.gradeByActor?.[event.actorId],sourceHeroGrade:binding.gradeByActor?.[event.actorId]});
+              }
+              journal.push({id:`abyss-trigger-fire:${chain.windowElementId}:${event.actionId}:${chainIndex}`,
+                kind:'native-abyss-trigger-fire',actorId:event.actorId,actionId:event.actionId,timeMs:event.timeMs,
+                sourceSequencePath:[...event.sourceSequencePath,900,chainIndex,2],
+                elementId:chain.windowElementId,spElementId:chain.spEffect?.elementId??null,
+                cooldownElementId:chain.cooldownElementId,spAmount:chain.spEffect?.amount??0,
+                cooldownExpiresAtMs:cdExpiresAtMs,applied:true});
+            }
+          }
+          if(chain.eventType===5&&skillTags.includes(chain.skillTag)&&(!chain.requireForeground||isForeground)){
+            const winLifetime=policy.updateClock?
+              resolveCnElementReferenceLifetime({scenario,timeMs:event.timeMs,totalMs:chain.windowDurationMs,clock:policy.updateClock}):
+              {durationMs:chain.windowDurationMs,reference:{expiresAtMs:event.timeMs+chain.windowDurationMs}};
+            const expiresAtMs=winLifetime.reference?.expiresAtMs??(event.timeMs+chain.windowDurationMs);
+            armedUntilByActor.set(event.actorId,{armedAtMs:event.timeMs,expiresAtMs,sourceActionId:event.actionId,windowElementId:chain.windowElementId});
+            journal.push({id:`abyss-trigger-arm:${chain.elementId}:${event.actionId}:${chainIndex}`,
+              kind:'native-abyss-trigger-arm',actorId:event.actorId,actionId:event.actionId,timeMs:event.timeMs,
+              sourceSequencePath:[...event.sourceSequencePath,900,chainIndex,3],
+              elementId:chain.elementId,windowElementId:chain.windowElementId,expiresAtMs,applied:true});
+          }
+        }
+      }
       dispatchActorEvent({...event,eventType:5,skillId:event.action.skillId,skillControlId:event.action.source?.controlId,
         battleTimeSeconds:event.timeMs/1000});continue;
     }
@@ -4728,10 +4881,26 @@ export function compileCnNativeLayerState({scenario,binding,bound,baseCommands=[
         enqueue({...event,id:`${event.id}:shared-shield:${listIndex}:${index}`,kind:'shield',element:child,
           sourceSequencePath:[...event.sourceSequencePath,listIndex,index]});continue;
       }
+      if(fixedScene?.enemyAttacks===false&&child?.source.type==='ConfigTLockHpElementParams'){
+        journal.push({id:`${event.id}:lock-hp-inert:${listIndex}:${index}`,kind:'native-lock-hp-inert',
+          actorId:event.actorId,targetEntityId:event.targetEntityId??event.actorId,actionId:event.actionId,
+          timeMs:event.timeMs,sourceSequencePath:[...event.sourceSequencePath,listIndex,index],
+          elementId:cf.elementConfigId,parentElementId:field.elementConfigId,hpPercent:cf.hpPercent,
+          applied:true,reason:'enemy-attacks-disabled-no-hp-loss'});continue;
+      }
       if(child?.source.type==='ConfigTTriggerElementParams'){
         if(registerActorTrigger({...event,
           id:`${event.id}:${owned?'owned':'independent'}-trigger:${listIndex}:${index}`,element:child,
           sourceSequencePath:[...event.sourceSequencePath,listIndex,index],randomSample:sample??eventSample?.()},owned?admitted:null))continue;
+        if(fixedScene?.enemyAttacks===false&&cf.triggerType?.rawValue===1&&cf.triggerParam1===10&&
+            cf.triggerConditionType?.rawValue===0&&
+            (cf.triggerConditionList??[]).some(c=>c?.fields?.conditionParam1===8&&c?.fields?.conditionParam2===22)){
+          journal.push({id:`${event.id}:receive-damage-trigger-inert:${listIndex}:${index}`,kind:'native-receive-damage-trigger-inert',
+            actorId:event.actorId,targetEntityId:event.targetEntityId??event.actorId,actionId:event.actionId,
+            timeMs:event.timeMs,sourceSequencePath:[...event.sourceSequencePath,listIndex,index],
+            elementId:cf.elementConfigId,parentElementId:field.elementConfigId,
+            applied:true,reason:'enemy-attacks-disabled-no-incoming-damage-element'});continue;
+        }
         if(event.loadoutActivation?.profile.nativeFixedSceneEffects)throw new Error('固定场景装配的可达子监听器尚未绑定');
       }
       if(!owned&&binding.commonMarkAcquisition===true&&child?.source.type==='ConfigTStackElementParams'&&cf.elementConfigId===750){

@@ -140,6 +140,143 @@ export function projectCnTeamSwitches(scenario){
     hostPhaseObserved:false};
 }
 
+const elementIdFromSourceIdentity=identity=>{
+  if(!identity)return null;
+  if(Number.isSafeInteger(identity.elementConfigId))return identity.elementConfigId;
+  if(Number.isSafeInteger(identity.elementId))return identity.elementId;
+  const match=/ast_(\d+)\.asset$/i.exec(identity.asset??identity.targetAsset??'');
+  return match?Number(match[1]):null;
+};
+
+const elementIdFromEffectEvent=(event,sourceIdentity)=>{
+  const fromIdentity=elementIdFromSourceIdentity(sourceIdentity);
+  if(fromIdentity!=null)return fromIdentity;
+  const markMatch=/^cn-mark-container:(\d+)$/.exec(String(event?.effectId??''));
+  if(markMatch)return Number(markMatch[1]);
+  const assetMatch=/ast_(\d+)\.asset/i.exec(String(event?.effectId??event?.instanceKey??''));
+  return assetMatch?Number(assetMatch[1]):null;
+};
+
+const isCalculatorProxyMarkEvent=e=>Boolean(
+  (typeof e?.effectId==='string'&&/^cn-mark:[^:]+:(?:holding|consumed(?::|$))/.test(e.effectId))||
+  ((e?.sourceStatus??e?.after?.sourceStatus)==='verified-tuning-mark-generated'&&
+    String(e?.effectId??'').startsWith('cn-mark:'))
+);
+
+function projectCnBuffLifecycles({effectTimeline,observationEndMs,petRuntime,nativeLoadoutExpiries}){
+  const events=[];
+  const openIntervalSeqByKey=new Map();
+  const petById=new Map((petRuntime?.instances??[]).map(inst=>[inst.instanceId,inst]));
+  for(const e of effectTimeline?.events??[]){
+    if(!e||e.timeMs>observationEndMs)continue;
+    if(isCalculatorProxyMarkEvent(e))continue;
+    if(!['EFFECT_APPLIED','EFFECT_INHERITED','EFFECT_REFRESHED','EFFECT_REMOVED','EFFECT_EXPIRED'].includes(e.type))continue;
+    const baseInstanceKey=e.instanceKey||`${e.targetKind??'unknown'}|${e.targetId??'unknown'}|${e.effectId??'unknown'}`;
+    let seq=openIntervalSeqByKey.get(baseInstanceKey)??0;
+    let operation=null;
+    const sourceIdentity=e.sourceIdentity??e.after?.sourceIdentity??e.before?.sourceIdentity??null;
+    if(e.type==='EFFECT_APPLIED'||e.type==='EFFECT_INHERITED'){
+      seq+=1;
+      openIntervalSeqByKey.set(baseInstanceKey,seq);
+      operation='apply';
+    }else if(e.type==='EFFECT_REFRESHED'){
+      if(seq===0){seq=1;openIntervalSeqByKey.set(baseInstanceKey,seq);}
+      operation=(e.stackAfter??0)>(e.stackBefore??0)?'stack':'refresh';
+    }else if(e.type==='EFFECT_EXPIRED'){
+      if(seq===0){seq=1;openIntervalSeqByKey.set(baseInstanceKey,seq);}
+      operation='expiry';
+    }else if(e.type==='EFFECT_REMOVED'){
+      if(seq===0){seq=1;openIntervalSeqByKey.set(baseInstanceKey,seq);}
+      const isConsumeContainerExpiry=Boolean(
+        typeof e.effectId==='string'&&
+        e.effectId.startsWith('cn-mark-container:')&&
+        e.commandId===`cn-mark:${e.effectId.slice('cn-mark-container:'.length)}:container:expire`&&
+        Number.isFinite(sourceIdentity?.elementLifetime?.expiresAtMs)&&
+        e.timeMs===sourceIdentity.elementLifetime.expiresAtMs
+      );
+      const isLifetimeExpiry=sourceIdentity?.targetRemovalReason==='source-lifetime'||
+        isConsumeContainerExpiry||
+        nativeLoadoutExpiries.has(`${e.targetId}|${e.effectId}|${e.timeMs}`)||
+        Boolean(sourceIdentity?.nativeLoadoutPolicy&&nativeLoadoutExpiries.has(`${e.targetId}|${sourceIdentity.ownedParentEffectId}|${e.timeMs}`));
+      operation=isLifetimeExpiry?'expiry':'remove';
+    }
+    const elementId=elementIdFromEffectEvent(e,sourceIdentity);
+    const rawTargetId=e.targetId??e.after?.targetId??e.before?.targetId??null;
+    const petInst=petById.get(rawTargetId)??null;
+    const targetKind=e.targetKind??e.after?.targetKind??e.before?.targetKind??(petInst?'kibo':null);
+    const exposedType=operation==='expiry'&&e.type==='EFFECT_REMOVED'?'EFFECT_EXPIRED':e.type;
+    events.push({
+      eventId:e.eventId??null,
+      timeMs:e.timeMs,
+      operation,
+      type:exposedType,
+      ...(operation==='expiry'&&e.type==='EFFECT_REMOVED'?{sourceEventType:e.type}:{}),
+      elementId,
+      effectId:e.effectId??null,
+      effectName:e.effectName??null,
+      instanceId:`${baseInstanceKey}|interval:${seq}`,
+      instanceKey:baseInstanceKey,
+      targetKind,
+      targetId:rawTargetId,
+      ...(petInst?{ownerActorId:petInst.ownerActorId,petId:petInst.petId}:{}),
+      targetName:e.targetName??petInst?.name??null,
+      sourceActorId:e.sourceActorId??e.actorId??sourceIdentity?.sourceActorId??null,
+      actorId:e.actorId??e.sourceActorId??null,
+      actionId:e.actionId??sourceIdentity?.sourceActionId??null,
+      stackBefore:e.stackBefore??null,
+      stackAfter:e.stackAfter??null,
+      appliedToCalculators:Boolean(e.appliedToCalculators),
+      ...(e.sourceSequencePath?.length?{sourceSequencePath:e.sourceSequencePath}:{}),
+      ...(sourceIdentity?{sourceIdentity:pick(sourceIdentity,['elementConfigId','skillId','asset','nativeLoadoutPolicy','nativePetCastId','nativePetInstanceId','targetRemovalReason','elementLifetime'])}:{}),
+    });
+  }
+  return events;
+}
+
+const extractHitTraceDiagnostics=({snapshot,delta,petSource,actionSkillId,petCastSkillId})=>{
+  const trace=snapshot?.runtimeCalculatorInvocation?.output?.calculationTrace??[];
+  const tagStep=trace.find(t=>t.name==='source-property-tags');
+  const formulaStep=trace.find(t=>t.name==='native-base-formula');
+  const ordinaryCrit=trace.find(t=>t.name==='source-ordinary-critical');
+  const sourceIdentity=(petSource||tagStep?.sourceIdentity||tagStep?.tags)
+    ?{...(petSource??{}),...(tagStep?.sourceIdentity??{}),...(tagStep?.tags?{tags:[...tagStep.tags]}:{})}
+    :null;
+  const elementId=elementIdFromSourceIdentity(sourceIdentity)??delta?.valueSource?.sourceIds?.elementConfigIds?.[0]??null;
+  const skillId=sourceIdentity?.skillId??petCastSkillId??actionSkillId??null;
+  const stepValue=name=>trace.find(t=>t.name===name)?.value??null;
+  const trackKey=snapshot?.trackKey??delta?.trackKey;
+  const compactTrace=trace.map(t=>t.name==='native-base-formula'
+    ?{name:t.name,formulaId:t.formulaId,value:t.value,diagnostics:structuredClone(t.diagnostics??[])}
+    :structuredClone(t));
+  const calculationBreakdown=trackKey==='enemyHpDamage'&&trace.length?{
+    nativeBaseFormula:formulaStep?{formulaId:formulaStep.formulaId,value:formulaStep.value,diagnostics:structuredClone(formulaStep.diagnostics??[])}:null,
+    baseMinimum:stepValue('base-minimum'),
+    world:stepValue('world'),
+    unifiedDefense:stepValue('unified-defense'),
+    element:stepValue('element'),
+    general:stepValue('general'),
+    mastery:stepValue('mastery'),
+    hitLocation:stepValue('hit-location'),
+    ordinaryCritical:stepValue('ordinary-critical'),
+    ordinaryCriticalDecision:ordinaryCrit?(() => { const {name,...rest}=ordinaryCrit; return structuredClone(rest); })():null,
+    hpLevelPressure:stepValue('hp-level-pressure'),
+    restraint:stepValue('restraint'),
+    break:stepValue('break'),
+    postMinimum:stepValue('post-minimum'),
+    miscellaneous:stepValue('miscellaneous'),
+    propertyTags:tagStep?{tags:[...(tagStep.tags??[])],scope:tagStep.scope}:null,
+  }:null;
+  return {
+    sourceIdentity,
+    elementId,
+    skillId,
+    targetId:snapshot?.targetEnemyId??null,
+    critical:ordinaryCrit?Boolean(ordinaryCrit.critical):trackKey==='enemyHpDamage'&&trace.some(t=>t.name==='ordinary-critical')?false:null,
+    calculationBreakdown,
+    calculationTrace:compactTrace,
+  };
+};
+
 export function createCnResultReport(result,inputPath) {
   const cn=result.trace.cnCombat,states=cn.threeValue;
   const petRuntime=cn.cnActionProgramRuns?.nativePetCommands;
@@ -156,6 +293,20 @@ export function createCnResultReport(result,inputPath) {
     friendlyContacts:cn.cnBulletRuns?.friendlyEvents??[]});
   const petPacketSources=petRuntime?new Map([...petRuntime.hitSources,...(petRuntime.directRecoverySources??[])]
     .map(packet=>[packet.hitKey,packet.sourceIdentity])):null;
+  const actionSkillById=new Map((result.compilation.scenario.actions??[]).map(a=>[a.id,a.skillId]));
+  const petCastSkillById=petRuntime?new Map((petRuntime.casts??[]).map(c=>[c.id,c.controlId??c.skillId??null])):null;
+  const snapshotByHitTrack=new Map(states.snapshots.map(s=>[`${s.hitKey}|${s.trackKey}`,s]));
+  const traceDiagnosticsByHitTrack=new Map(states.snapshots.map(s=>{
+    const key=`${s.hitKey}|${s.trackKey}`;
+    const petSource=petPacketSources?.get(s.hitKey)??null;
+    const delta=states.runtimeDeltas.find(d=>d.hitKey===s.hitKey&&d.trackKey===s.trackKey);
+    const diag=extractHitTraceDiagnostics({
+      snapshot:s,delta,petSource,
+      actionSkillId:actionSkillById.get(s.actionId)??null,
+      petCastSkillId:petSource?.nativePetCastId?petCastSkillById?.get(petSource.nativePetCastId)??null:null,
+    });
+    return [key,diag];
+  }));
   const layerJournal=cn.cnLayerInjections??[],postHpExpiries=projectPostHpPropertyExpiries(layerJournal,result.simulation.effectTimeline,result.compilation.scenario.time.durationMs);
   const targetJournal=cn.cnTargetElementJournal??[],loadoutTargetBreaks=targetJournal.filter(e=>
     e.kind==='target-source-event-trigger'&&e.nativeTargetBreakEventId);
@@ -355,9 +506,35 @@ export function createCnResultReport(result,inputPath) {
     rejectedDamageHits:structuredClone(cn.cnRejectedTargetDamageHits??[]),
     supersededDamageHits:structuredClone(cn.cnSupersededDamageHits??[]),
     totals,appliedTotals,totalsNote:'totals为运行时delta合计；appliedTotals为状态实际变化，体现上限裁剪。',
-    deltas:states.runtimeDeltas.map(d=>({...pick(d,['id','hitKey','actionId','actorId','timeMs','trackKey','delta','status','sourceKind','sourceSequencePath']),
-      ...(petPacketSources?.has(d.hitKey)?{sourceIdentity:petPacketSources.get(d.hitKey)}:{})})),
-    snapshots:states.snapshots.map(s=>({...pick(s,['id','hitKey','actionId','actorId','timeMs','trackKey']),before:values(s.before),after:values(s.after)})),
+    deltas:states.runtimeDeltas.map(d=>{
+      const diag=traceDiagnosticsByHitTrack.get(`${d.hitKey}|${d.trackKey}`);
+      const petSource=petPacketSources?.get(d.hitKey);
+      const sourceIdentity=diag?.sourceIdentity??petSource??null;
+      const snapshot=snapshotByHitTrack.get(`${d.hitKey}|${d.trackKey}`);
+      return {
+        ...pick(d,['id','hitKey','actionId','actorId','timeMs','trackKey','delta','status','sourceKind','sourceSequencePath']),
+        ...(sourceIdentity?{sourceIdentity}:{}),
+        ...(diag?.elementId!=null?{elementId:diag.elementId}:{}),
+        ...(diag?.skillId!=null?{skillId:diag.skillId}:{}),
+        ...(snapshot?.targetEnemyId!=null?{targetId:snapshot.targetEnemyId}:{}),
+        ...(d.trackKey==='enemyHpDamage'&&diag?.critical!=null?{critical:diag.critical}:{}),
+      };
+    }),
+    snapshots:states.snapshots.map(s=>{
+      const diag=traceDiagnosticsByHitTrack.get(`${s.hitKey}|${s.trackKey}`);
+      return {
+        ...pick(s,['id','hitKey','actionId','actorId','timeMs','trackKey']),
+        before:values(s.before),
+        after:values(s.after),
+        ...(s.targetEnemyId!=null?{targetId:s.targetEnemyId}:{}),
+        ...(diag?.sourceIdentity?{sourceIdentity:diag.sourceIdentity}:{}),
+        ...(diag?.elementId!=null?{elementId:diag.elementId}:{}),
+        ...(diag?.skillId!=null?{skillId:diag.skillId}:{}),
+        ...(s.trackKey==='enemyHpDamage'&&diag?.critical!=null?{critical:diag.critical}:{}),
+        ...(diag?.calculationBreakdown?{calculationBreakdown:diag.calculationBreakdown}:{}),
+        ...(diag?.calculationTrace?.length?{calculationTrace:diag.calculationTrace}:{}),
+      };
+    }),
     effects:{wind:(cn.cnWindMarkGains?.journal??[]).map(event),light:(cn.cnLightConsumptions?.journal??[]).map(event),
       cooldownModifications:structuredClone(cn.cnCooldownModifications??[]),
       targetElements:structuredClone(targetJournal),
@@ -424,6 +601,12 @@ export function createCnResultReport(result,inputPath) {
         ...(row.targetElementChecks?{targetElementChecks:structuredClone(row.targetElementChecks)}:{}),
         ...(row.ownerElementChecks?{ownerElementChecks:structuredClone(row.ownerElementChecks)}:{}),
         ...(row.damageSlotChecks?{damageSlotChecks:structuredClone(row.damageSlotChecks)}:{})})),
+      buffLifecycles:projectCnBuffLifecycles({
+        effectTimeline:result.simulation.effectTimeline,
+        observationEndMs:result.compilation.scenario.time.durationMs,
+        petRuntime,
+        nativeLoadoutExpiries,
+      }),
       loadoutLifecycle:result.simulation.effectTimeline.events.filter(e=>isLoadoutEffect(e)&&e.timeMs<=result.compilation.scenario.time.durationMs)
         .map(e=>({...pick(e,['eventId','actionId','actorId','targetId','targetKind','timeMs','type','effectId','effectName','stackBefore','stackAfter',
           'sourceSequencePath','ownership','modifiers','sourceIdentity','appliedToCalculators']),

@@ -1,5 +1,7 @@
-import {it,expect,vi} from 'vitest';
+import {afterEach,it,expect,vi} from 'vitest';
+import {readFileSync} from 'node:fs';
 import template from '../../data/cnPlanningSupportedFreeInput.json';
+import {CN_PUBLIC_BETA_SOURCE_ID} from '../../simulation/compiler/cnSourceSnapshot';
 import {createCurrentCnPlanning,createCnPlanningActionDraft} from '../../domain/cnPlanningDraft';
 import {CN_PLANNING_REFERENCE_BASELINE} from '../../domain/cnPlanningCalculation';
 import source from '../../data/generated/cn-character-sources/cnCharacterSource_101010.json';
@@ -74,6 +76,79 @@ it('distinguishes complete damage handoffs from lost source hits and retains tha
     const full=await runtime({...request,resultMode:'full'});expect(full.ok,full.error).toBe(true);
     expect(full.report.actionCompletions).toEqual(preview.report.actionCompletions);
     expect(full.report.mainSkillLifecycles[0].termination).toBe('source-input-interruption');
+  }
+},30000);
+
+it('validates targetAvailableAtMs and sanitizes petDeployments capturedModuleSkills as static config identity',async()=>{
+  const pet537=JSON.parse(readFileSync(`src/data/generated/cn-pet-sources/${CN_PUBLIC_BETA_SOURCE_ID}/pet-source-500537.json`,'utf8'));
+  const runtime=createCnPlanningWorkerRuntime({
+    loadTemplate:async()=>template,
+    loadCharacterSource:async()=>source,
+    loadPetSource:async()=>pet537,
+  });
+  const baseOpts=options();
+  expect(await runtime({id:10,kind:'cn-planning',bossScope:true,options:{...baseOpts,targetAvailableAtMs:-50}}))
+    .toMatchObject({ok:false,error:'目标可攻击出场时刻必须为非负有限数'});
+  expect(await runtime({id:11,kind:'cn-planning',bossScope:true,options:{
+    ...baseOpts,targetAvailableAtMs:500,
+    petDeployments:[{ownerActorId:'actor-101010',petId:500537,petLevel:1,initialSp:100,capturedModuleSkills:'invalid'}],
+  }})).toMatchObject({ok:false,error:'奇波附属模块技能声明格式无效'});
+  expect(await runtime({id:12,kind:'cn-planning',bossScope:true,options:{
+    ...baseOpts,targetAvailableAtMs:500,
+    petDeployments:[{ownerActorId:'actor-101010',petId:500537,petLevel:1,initialSp:100,capturedModuleSkills:[{moduleType:5,skillId:-1,skillLv:1}]}],
+  }})).toMatchObject({ok:false,error:'奇波附属模块技能声明缺少有效的静态配置字段'});
+
+  vi.stubEnv('MODE','cn-boss-public-beta');
+  vi.resetModules();
+  try{
+    const [{createCurrentCnPlanning,createCnPlanningActionDraft},{CN_PLANNING_REFERENCE_BASELINE:pbBase},{createCnPlanningWorkerRuntime:createPbWorker},{loadCnCharacterRuntimeSource},{default:cultivation}]=await Promise.all([
+      import('../../domain/cnPlanningDraft'),
+      import('../../domain/cnPlanningCalculation'),
+      import('../../features/workbench/cnPlanningWorkerRuntime'),
+      import('../../data/cnCharacterRuntimeSource'),
+      import('../../data/cn3217420CultivationCatalog.json'),
+    ]);
+    const pbRuntime=createPbWorker({
+      loadCharacterSource:(id,snapshot)=>loadCnCharacterRuntimeSource(id,snapshot),
+      loadPetSource:async()=>pet537,
+    });
+    const elementPropertyIds=Object.fromEntries(cultivation.tables.battle_info
+      .filter(row=>row.attrVal>=51&&row.attrVal<=60).map(row=>[row.elementType,row.attrVal]));
+    const openingPanel={
+      kind:'captured-opening-panel',
+      source:{kind:'captured-opening-snapshot',sourceSnapshotId:CN_PUBLIC_BETA_SOURCE_ID,line:1},
+      attributes:[
+        {id:1,effectiveValue:2000},{id:3,effectiveValue:200},{id:5,effectiveValue:5000},
+        {id:7,effectiveValue:0},{id:8,effectiveValue:1.5},{id:21,effectiveValue:0},
+        {id:29,effectiveValue:0},...[51,52,53,54,55,56,57,58,59,60].map(id=>({id,effectiveValue:id===59?1000:0})),
+        {id:105,effectiveValue:0},{id:107,effectiveValue:0},{id:222,effectiveValue:10000},
+        {id:229,effectiveValue:100},{id:230,effectiveValue:500},
+      ],
+      elementPropertyIds,
+    };
+    const invalidPanel=await pbRuntime({id:12.5,kind:'cn-planning',bossScope:true,options:{
+      planning:createCurrentCnPlanning(),teamSlots:[{characterId:109002}],
+      baseline:{...pbBase,initialEnergy:100,capturedOpeningPanel:{kind:'wrong'}},
+      actions:[createCnPlanningActionDraft({id:'act-0',characterId:109002,skillId:10900201,startMs:0})],
+    }});
+    expect(invalidPanel).toMatchObject({ok:false,error:'开局捕获面板声明格式无效'});
+
+    const res=await pbRuntime({id:13,kind:'cn-planning',bossScope:true,resultMode:'full',options:{
+      planning:createCurrentCnPlanning(),
+      teamSlots:[{characterId:109002}],
+      baseline:{...pbBase,initialEnergy:100,capturedOpeningPanel:openingPanel},
+      actions:[createCnPlanningActionDraft({id:'act-0',characterId:109002,skillId:10900201,startMs:1200})],
+      targetAvailableAtMs:1200,
+      petDeployments:[{
+        ownerActorId:'actor-109002',petId:500537,petLevel:30,initialSp:100,signatureLevel:1,
+        capturedModuleSkills:[{moduleType:5,subModuleId:0,skillId:536012,skillLv:1,rogueField:'ignored'}],
+      }],
+    }});
+    expect(res.ok,res.error).toBe(true);
+    expect(res.report.totals.enemyHpDamage).toBeGreaterThan(0);
+  }finally{
+    vi.unstubAllEnvs();
+    vi.resetModules();
   }
 },30000);
 

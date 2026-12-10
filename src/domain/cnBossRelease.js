@@ -138,10 +138,13 @@ export function applyCnBossReleaseScope(input,petReference=null) {
   const localHitPoint=body&&fixedBossBulletBody.hitPoint?.localPosition;
   const hitPoint=localHitPoint&&{x:Math.fround(-localHitPoint.x*body.modelScale),y:Math.fround(localHitPoint.y*body.modelScale),
     z:Math.fround(2-localHitPoint.z*body.modelScale)};
+  const targetAvailableAtMs=contract.targetAvailableAtMs??petReference?.targetAvailableAtMs??0;
+  if(typeof targetAvailableAtMs!=='number'||!Number.isFinite(targetAvailableAtMs)||targetAvailableAtMs<0)
+    throw new Error('目标可攻击出场时刻需为非负有限数。');
   const fixedOwnerFrame={policy:'stationary-owner-local-unit-scale-reference',sourceSnapshotId:contract.sourceSnapshotId,initialDistanceMeters:2,
     groundHeight:0,controllingHeroPosition:{x:0,y:0,z:0},
     targetPoint:{policy:'declared-stationary-enemy-point-reference',id:project.enemy.id,position:{x:0,y:0,z:2},
-      rotation:{x:0,y:1,z:0,w:0},alive:true,selectable:true,
+      rotation:{x:0,y:1,z:0,w:0},alive:true,selectable:true,...(targetAvailableAtMs>0?{availableAtMs:targetAvailableAtMs}:{}),
       ...(hitPoint?{hitPoint}:{}),
       ...(body?{body}:{})}};
   const npcCombatFrame=contract.automaticSummonedItems?.npcCombatFrameMode??1;
@@ -152,7 +155,7 @@ export function applyCnBossReleaseScope(input,petReference=null) {
       !Array.isArray(petReference.commands)||!Array.isArray(petReference.sources)))
     throw new Error('固定 Boss 奇波指挥需要搭档、指挥与当前来源');
   const localCooldownReference=localCooldownFor(contract.sourceSnapshotId);
-  return { ...input, cnCombatContract:{...contract,
+  return { ...input, cnCombatContract:{...contract,targetAvailableAtMs,
     ...(contract.sourceSkillCooldown&&localCooldownReference?
       {sourceSkillCooldown:{...contract.sourceSkillCooldown,localCooldownReference}}:{}),
     ...(petReference?{nativePetCommands:{...petReference,policy:CN_PET_COMMAND_REFERENCE,sourceSnapshotId:contract.sourceSnapshotId,
@@ -173,7 +176,7 @@ export function applyCnBossReleaseScope(input,petReference=null) {
           initialDistanceMeters:2,geometryObserved:false}}:{})}}}:{}),
     ...(contract.automaticRecoveryBalls?{automaticRecoveryBalls:{...contract.automaticRecoveryBalls,reference:fixedOwnerFrame}}:{})},
     project: { ...project, metadata: { ...project.metadata,
-    cnBossScenario: { scopeId: CN_BOSS_RELEASE_SCOPE.id, enemyMoves: false, enemyAttacks: false, defaultHit: true, initialDistanceMeters: 2 },
+    cnBossScenario: { scopeId: CN_BOSS_RELEASE_SCOPE.id, enemyMoves: false, enemyAttacks: false, defaultHit: true, initialDistanceMeters: 2, targetAvailableAtMs },
     planningAdapter: { ...project.metadata?.planningAdapter,
       scope: `固定 Boss 不攻击、2 米近身、默认命中；距离为声明参考，空间尚待实测；${project.metadata?.planningAdapter?.scope ?? '小玉常规来源输入'}` },
   } } };

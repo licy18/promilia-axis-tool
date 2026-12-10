@@ -101,7 +101,7 @@ it('resolves all Mode 1 & Mode 2 Abyss rooms and disambiguates multi-wave duplic
   expect(wave2.stats).toMatchObject({ maxHp: 152938, targetToughness: 5857 });
   expect(wave1.abyss.environment).toMatchObject({
     id: 1020004, actorBuffId: 17001107, name: '星馈',
-    runtimeCoverage: 'trigger-event-unmodeled', triggerElementIds: [17001328],
+    runtimeCoverage: 'trigger-event-modeled', triggerElementIds: [17001328],
   });
   expect(() => resolveCnEnemyPreset(source, {
     enemyId: 310027, packId: 20000067, level: 70, abyssRoomId: 34900,
@@ -113,8 +113,10 @@ it('resolves all Mode 1 & Mode 2 Abyss rooms and disambiguates multi-wave duplic
   ]);
   const floorsById = new Map(rooms.map(room => [room.floorId, room.environment]));
   const staticFloors = [...floorsById.entries()].filter(([, env]) => env.runtimeCoverage === 'static-property-modeled').map(([id]) => id);
+  const triggerModeledFloors = [...floorsById.entries()].filter(([, env]) => env.runtimeCoverage === 'trigger-event-modeled').map(([id]) => id);
   const triggerFloors = [...floorsById.entries()].filter(([, env]) => env.runtimeCoverage === 'trigger-event-unmodeled').map(([id]) => id);
   expect(staticFloors).toEqual([10001, 10002, 10003, 10004, 20001, 20002, 20003]);
-  expect(triggerFloors).toEqual([10005, 10006, 10007, 20004, 20005, 20006, 20007]);
+  expect(triggerModeledFloors).toEqual([20004]);
+  expect(triggerFloors).toEqual([10005, 10006, 10007, 20005, 20006, 20007]);
   for (const id of triggerFloors) expect(floorsById.get(id).triggerElementIds?.length).toBeGreaterThan(0);
 });
