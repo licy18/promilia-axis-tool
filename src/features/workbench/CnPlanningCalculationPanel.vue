@@ -17,44 +17,138 @@
     <template v-if="section !== 'build'">
     <fieldset class="target-settings">
       <legend>{{ section === 'all' ? '敌人配置' : '目标属性' }}</legend>
-      <div v-if="publicSource" class="fields">
-        <label>战斗场景
-          <select data-testid="cn-target-abyss-room" :value="selectedRoom?.id ?? ''" @change="selectRoom($event.target.value)">
-            <option value="">常规目标</option>
-            <option v-for="room in abyssRooms" :key="room.id" :value="room.id">{{ room.name }} · {{ room.id }} · {{ room.environment.name }}</option>
-          </select>
-        </label>
-        <label v-if="selectedRoom">深渊目标
-          <select data-testid="cn-target-abyss-enemy" :value="selectedRoomTargetIndex" @change="setRoomTarget(selectedRoom, Number($event.target.value))">
-            <option v-for="(target, index) in roomTargets(selectedRoom)" :key="index" :value="index">
-              {{ enemyNames.get(target.enemyId) }} · 第 {{ target.wave }} 波
-            </option>
-          </select>
-        </label>
+      <div v-if="publicSource" class="fields target-picker-grid">
+        <div class="picker-field span-full">
+          <div class="field-head">
+            <span>战斗场景</span>
+            <select class="cn-sr-only" data-testid="cn-target-abyss-room" :value="selectedRoom?.id ?? ''" @change="selectRoom($event.target.value)">
+              <option value="">常规目标</option>
+              <option v-for="room in abyssRooms" :key="room.id" :value="room.id">{{ room.name }} · {{ room.id }} · {{ room.environment.name }}</option>
+            </select>
+          </div>
+          <CnDrawerPicker
+            :model-value="selectedRoom?.id ?? ''"
+            :options="abyssRoomPickerOptions"
+            :categories="abyssRoomCategories"
+            placeholder="常规目标"
+            search-placeholder="搜索深渊名称、房间号或环境"
+            empty-option-label="常规目标"
+            aria-label="战斗场景选择"
+            trigger-test-id="cn-target-abyss-room-trigger"
+            clearable
+            @update:model-value="selectRoom($event)"
+          />
+        </div>
+        <div v-if="selectedRoom" class="picker-field span-full">
+          <div class="field-head">
+            <span>深渊目标</span>
+            <select class="cn-sr-only" data-testid="cn-target-abyss-enemy" :value="selectedRoomTargetIndex" @change="setRoomTarget(selectedRoom, Number($event.target.value))">
+              <option v-for="(target, index) in roomTargets(selectedRoom)" :key="index" :value="index">
+                {{ enemyNames.get(target.enemyId) }} · 第 {{ target.wave }} 波
+              </option>
+            </select>
+          </div>
+          <div v-if="roomTargets(selectedRoom).length <= 4" class="cn-seg-group" role="group" aria-label="深渊目标分段选择">
+            <button
+              v-for="(target, index) in roomTargets(selectedRoom)"
+              :key="index"
+              type="button"
+              class="cn-seg-pill"
+              :class="{ active: selectedRoomTargetIndex === index }"
+              @click="setRoomTarget(selectedRoom, index)"
+            >
+              {{ enemyNames.get(target.enemyId) }} · W{{ target.wave }}
+            </button>
+          </div>
+          <CnDrawerPicker
+            v-else
+            :model-value="selectedRoomTargetIndex"
+            :options="selectedRoomTargetOptions"
+            placeholder="选择深渊波次目标"
+            search-placeholder="搜索波次敌人"
+            aria-label="深渊目标选择"
+            @update:model-value="setRoomTarget(selectedRoom, Number($event))"
+          />
+        </div>
         <template v-else>
-        <label>查找敌人
-          <input v-model="enemyFilter" type="search" placeholder="名称或 ID" data-testid="cn-target-enemy-filter" />
-        </label>
-        <label>公测敌人
-          <select data-testid="cn-target-enemy" :value="baseline.targetEnemyPreset?.enemyId ?? ''" @change="selectEnemy($event.target.value)">
-            <option value="">手填目标</option>
-            <option v-for="enemy in filteredEnemies" :key="enemy.id" :value="enemy.id" :disabled="!enemy.configurations.length">
-              {{ enemy.name }} · {{ enemy.id }}{{ enemy.unavailable ? ' · ' + unavailableReason[enemy.unavailable] : '' }}
-            </option>
-          </select>
-        </label>
-        <label v-if="selectedEnemy?.configurations.length">配置包
-          <select data-testid="cn-target-enemy-pack" :value="baseline.targetEnemyPreset.packId" @change="selectEnemyPack($event.target.value)">
-            <option v-for="pack in selectedEnemy.configurations" :key="pack.packId" :value="pack.packId">
-              {{ pack.packId }} · 成长模板 {{ pack.templateType }}
-            </option>
-          </select>
-        </label>
-        <label v-if="enemyLevels.length">敌人等级
-          <select data-testid="cn-target-enemy-level" :value="baseline.targetEnemyPreset.level" @change="selectEnemyLevel($event.target.value)">
-            <option v-for="level in enemyLevels" :key="level" :value="level">{{ level }} 级</option>
-          </select>
-        </label>
+          <div class="picker-field span-full">
+            <div class="field-head">
+              <span>公测敌人</span>
+              <select class="cn-sr-only" data-testid="cn-target-enemy" :value="baseline.targetEnemyPreset?.enemyId ?? ''" @change="selectEnemy($event.target.value)">
+                <option value="">手填目标</option>
+                <option v-for="enemy in filteredEnemies" :key="enemy.id" :value="enemy.id" :disabled="!enemy.configurations.length">
+                  {{ enemy.name }} · {{ enemy.id }}{{ enemy.unavailable ? ' · ' + unavailableReason[enemy.unavailable] : '' }}
+                </option>
+              </select>
+            </div>
+            <CnDrawerPicker
+              :model-value="baseline.targetEnemyPreset?.enemyId ?? ''"
+              :options="enemyPickerOptions"
+              :categories="['可用敌人', '待补数据']"
+              placeholder="手填目标"
+              search-placeholder="搜索敌人名称或 ID"
+              empty-option-label="手填目标"
+              aria-label="公测敌人选择"
+              trigger-test-id="cn-target-enemy-trigger"
+              search-test-id="cn-target-enemy-filter"
+              clearable
+              @search="enemyFilter = $event"
+              @update:model-value="selectEnemy($event)"
+            />
+          </div>
+          <div v-if="selectedEnemy?.configurations.length" class="picker-field">
+            <div class="field-head">
+              <span>配置包</span>
+              <select class="cn-sr-only" data-testid="cn-target-enemy-pack" :value="baseline.targetEnemyPreset.packId" @change="selectEnemyPack($event.target.value)">
+                <option v-for="pack in selectedEnemy.configurations" :key="pack.packId" :value="pack.packId">
+                  {{ pack.packId }} · 成长模板 {{ pack.templateType }}
+                </option>
+              </select>
+            </div>
+            <div v-if="selectedEnemy.configurations.length <= 4" class="cn-seg-group" role="group" aria-label="敌人配置包">
+              <button
+                v-for="pack in selectedEnemy.configurations"
+                :key="pack.packId"
+                type="button"
+                class="cn-seg-pill"
+                :class="{ active: Number(baseline.targetEnemyPreset.packId) === Number(pack.packId) }"
+                @click="selectEnemyPack(pack.packId)"
+              >
+                #{{ pack.packId }} · T{{ pack.templateType }}
+              </button>
+            </div>
+            <CnDrawerPicker
+              v-else
+              :model-value="baseline.targetEnemyPreset.packId"
+              :options="selectedEnemy.configurations.map(pack => ({ value: pack.packId, label: `配置包 ${pack.packId}`, sublabel: `成长模板 ${pack.templateType}` }))"
+              placeholder="选择配置包"
+              aria-label="配置包选择"
+              @update:model-value="selectEnemyPack($event)"
+            />
+          </div>
+          <div v-if="enemyLevels.length" class="picker-field">
+            <div class="field-head">
+              <span>敌人等级</span>
+              <select class="cn-sr-only" data-testid="cn-target-enemy-level" :value="baseline.targetEnemyPreset.level" @change="selectEnemyLevel($event.target.value)">
+                <option v-for="level in enemyLevels" :key="level" :value="level">{{ level }} 级</option>
+              </select>
+            </div>
+            <div class="cn-stepper-inline">
+              <button type="button" class="cn-step-btn" aria-label="降低敌人等级" :disabled="Number(baseline.targetEnemyPreset.level) <= enemyLevels[0]" @click="stepEnemyLevel(-1)">−</button>
+              <span class="cn-step-val">{{ baseline.targetEnemyPreset.level }} 级</span>
+              <button type="button" class="cn-step-btn" aria-label="提高敌人等级" :disabled="Number(baseline.targetEnemyPreset.level) >= enemyLevels.at(-1)" @click="stepEnemyLevel(1)">+</button>
+              <div class="cn-step-presets">
+                <button
+                  v-for="lv in quickEnemyLevels"
+                  :key="lv"
+                  type="button"
+                  class="cn-preset-chip"
+                  :class="{ active: Number(baseline.targetEnemyPreset.level) === lv }"
+                  @click="selectEnemyLevel(lv)"
+                >{{ lv }}</button>
+              </div>
+            </div>
+          </div>
         </template>
       </div>
       <p v-if="support.targetEnemyPreset" data-testid="cn-target-enemy-preview">
@@ -64,29 +158,86 @@
       </p>
       <div class="fields">
         <label>目标生命<input type="number" min="1" data-testid="cn-reference-hp" :disabled="Boolean(baseline.targetEnemyPreset)" :value="support.targetEnemyPreset?.hpBars ? Math.trunc(support.targetEnemyPreset.totalHp) : support.targetEnemyPreset?.stats.maxHp ?? baseline.maxHp" @input="update('maxHp', $event.target.value)" /></label>
-        <label>目标防御<input type="number" min="0" data-testid="cn-reference-defense" :disabled="Boolean(baseline.targetEnemyPreset)" :value="support.targetEnemyPreset?.stats.targetDefense ?? baseline.targetDefense" @input="update('targetDefense', $event.target.value)" /></label>
+        <label>目标防御<input type="number" min="0" step="0.001" data-testid="cn-reference-defense" :disabled="Boolean(baseline.targetEnemyPreset)" :value="formatInputNumber(support.targetEnemyPreset?.stats.targetDefense ?? baseline.targetDefense, 3)" @input="update('targetDefense', $event.target.value)" /></label>
         <label>目标韧性<input type="number" min="1" data-testid="cn-reference-toughness" :disabled="Boolean(baseline.targetEnemyPreset)" :value="support.targetEnemyPreset?.stats.targetToughness ?? baseline.targetToughness ?? 10000" @input="update('targetToughness', $event.target.value)" /></label>
         <label>目标参考护盾
           <input type="number" min="0" step="1" data-testid="cn-reference-target-shield" :value="baseline.targetShieldValue ?? 0" @input="update('targetShieldValue', $event.target.value)" />
           <small>数值盾，0为无盾</small>
         </label>
-        <label v-if="publicSource && !baseline.targetEnemyPreset && jointStrikeTargets.length">合击点来源
-          <select data-testid="cn-reference-joint-strike-target" :value="baseline.targetJointStrikeEnemyId ?? ''" @change="update('targetJointStrikeEnemyId', $event.target.value)">
-            <option value="">通用目标</option>
-            <option v-for="target in jointStrikeTargets" :key="target.enemyId" :value="target.enemyId">{{ target.name }}</option>
-          </select>
-        </label>
+        <div v-if="publicSource && !baseline.targetEnemyPreset && jointStrikeTargets.length" class="picker-field span-full">
+          <div class="field-head">
+            <span>合击点来源</span>
+            <select class="cn-sr-only" data-testid="cn-reference-joint-strike-target" :value="baseline.targetJointStrikeEnemyId ?? ''" @change="update('targetJointStrikeEnemyId', $event.target.value)">
+              <option value="">通用目标</option>
+              <option v-for="target in jointStrikeTargets" :key="target.enemyId" :value="target.enemyId">{{ target.name }}</option>
+            </select>
+          </div>
+          <div v-if="jointStrikeTargets.length <= 4" class="cn-seg-group" role="group" aria-label="合击点来源">
+            <button type="button" class="cn-seg-pill" :class="{ active: !(baseline.targetJointStrikeEnemyId ?? '') }" @click="update('targetJointStrikeEnemyId', '')">通用目标</button>
+            <button
+              v-for="target in jointStrikeTargets"
+              :key="target.enemyId"
+              type="button"
+              class="cn-seg-pill"
+              :class="{ active: Number(baseline.targetJointStrikeEnemyId) === Number(target.enemyId) }"
+              @click="update('targetJointStrikeEnemyId', target.enemyId)"
+            >{{ target.name }}</button>
+          </div>
+          <CnDrawerPicker
+            v-else
+            :model-value="baseline.targetJointStrikeEnemyId ?? ''"
+            :options="jointStrikeTargets.map(t => ({ value: t.enemyId, label: t.name, sublabel: `#${t.enemyId}` }))"
+            placeholder="通用目标"
+            empty-option-label="通用目标"
+            clearable
+            aria-label="合击点来源选择"
+            @update:model-value="update('targetJointStrikeEnemyId', $event)"
+          />
+        </div>
       </div>
     </fieldset>
     <label class="check"><input type="checkbox" data-testid="cn-skill-timeline-enabled" :checked="(baseline.skillTimelineEnabled ?? 1) === 1" @change="update('skillTimelineEnabled', $event.target.checked ? 1 : 0)" />播放技能镜头（输入限制参考）</label>
-    <div class="fields"><label>召唤物目标参考<select data-testid="cn-npc-combat-frame" :value="baseline.npcCombatFrame ?? 1" @change="update('npcCombatFrame', $event.target.value)"><option :value="1">常规：到位、面向Boss</option><option :value="0">严格点几何</option></select></label></div>
+    <div class="fields">
+      <div class="picker-field span-full">
+        <div class="field-head">
+          <span>召唤物目标参考</span>
+          <select class="cn-sr-only" data-testid="cn-npc-combat-frame" :value="baseline.npcCombatFrame ?? 1" @change="update('npcCombatFrame', $event.target.value)">
+            <option :value="1">常规：到位、面向Boss</option>
+            <option :value="0">严格点几何</option>
+          </select>
+        </div>
+        <div class="cn-seg-group" role="group" aria-label="召唤物目标参考">
+          <button type="button" class="cn-seg-pill" :class="{ active: (baseline.npcCombatFrame ?? 1) === 1 }" @click="update('npcCombatFrame', 1)">常规：到位、面向Boss</button>
+          <button type="button" class="cn-seg-pill" :class="{ active: (baseline.npcCombatFrame ?? 1) === 0 }" @click="update('npcCombatFrame', 0)">严格点几何</button>
+        </div>
+      </div>
+    </div>
     </template>
     <template v-if="section !== 'target'">
     <label class="check"><input type="checkbox" data-testid="cn-use-cultivation" :checked="Boolean(baseline.nativePanel)" @change="update('nativePanel', $event.target.checked ? 1 : 0)" />使用等级与星赋面板</label>
     <label class="check"><input type="checkbox" data-testid="cn-first-passive-startup" :checked="baseline.firstPassiveStartup === 1" @change="update('firstPassiveStartup', $event.target.checked ? 1 : 0)" />开场第一被动</label>
     <div v-if="baseline.nativePanel" class="fields">
       <label>角色等级<input type="number" min="1" :max="talentRank?.levelLimit ?? 100" data-testid="cn-character-level" :value="baseline.characterLevel" @input="update('characterLevel', $event.target.value)" /></label>
-      <label>星赋阶段<select data-testid="cn-talent-rank" :value="baseline.talentRank" @change="update('talentRank', $event.target.value)"><option v-for="rank in talentRanks" :key="rank.rank" :value="rank.rank">阶段{{ rank.rank }}{{ rank.levelLimit == null ? '' : ` · 等级上限${rank.levelLimit}` }}</option></select></label>
+      <div class="picker-field span-full">
+        <div class="field-head">
+          <span>星赋阶段</span>
+          <small v-if="talentRank?.levelLimit != null">等级上限 {{ talentRank.levelLimit }}</small>
+          <select class="cn-sr-only" data-testid="cn-talent-rank" :value="baseline.talentRank" @change="update('talentRank', $event.target.value)">
+            <option v-for="rank in talentRanks" :key="rank.rank" :value="rank.rank">阶段{{ rank.rank }}{{ rank.levelLimit == null ? '' : ` · 等级上限${rank.levelLimit}` }}</option>
+          </select>
+        </div>
+        <div class="cn-seg-group" role="group" aria-label="星赋阶段选择">
+          <button
+            v-for="rank in talentRanks"
+            :key="rank.rank"
+            type="button"
+            class="cn-seg-pill"
+            :class="{ active: Number(baseline.talentRank) === Number(rank.rank) }"
+            :title="rank.levelLimit == null ? `阶段${rank.rank}` : `阶段${rank.rank} · 等级上限${rank.levelLimit}`"
+            @click="update('talentRank', rank.rank)"
+          >{{ rank.rank }}阶</button>
+        </div>
+      </div>
     </div>
     <fieldset v-if="baseline.nativePanel && support.cultivation" class="runes"><legend>当前阶段已点亮节点（此前阶段按已完成计入）</legend>
       <label v-for="rune in support.cultivation.runeOptions" :key="rune.id" class="check">
@@ -100,23 +251,61 @@
     <CnPlanningLoadoutPanel v-if="baseline.nativePanel" :character-id="support.characterId??101010" :baseline="baseline" :catalog="loadoutCatalog" :selection="support.cultivation?.panel.loadout??null" :load-error="loadoutError" @update-baseline="emit('update-baseline',$event)" @load-catalog="emit('load-catalog')" />
     <label class="check"><input type="checkbox" data-testid="cn-use-individual-skill-levels" :checked="Boolean(support.skillPlan?.independent)" @change="toggleIndependent($event.target.checked)" />分别设置各技能基础等级</label>
     <div v-if="support.skillPlan?.independent" class="fields" data-testid="cn-individual-skill-levels">
-      <label v-for="slot in skillSlots" :key="slot.skillId">{{ slot.label }}基础等级
-        <select :data-testid="`cn-skill-base-level-${slot.skillId}`" :value="baseline.skillBaseLevels?.[slot.skillId] ?? baseline.skillLevel" @change="updateSkill(slot.skillId,$event.target.value)">
-          <option v-for="level in support.skillPlan.optionsBySkill[slot.skillId]" :key="level" :value="level">{{ level }}级</option>
-        </select>
-        <span>星赋 +{{ support.skillPlan.bonusesBySkill[slot.skillId] }} · 实际 {{ support.skillPlan.levels[slot.skillId] }}级</span>
-      </label>
+      <div v-for="slot in skillSlots" :key="slot.skillId" class="picker-field">
+        <div class="field-head">
+          <span>{{ slot.label }}基础等级</span>
+          <small>星赋 +{{ support.skillPlan.bonusesBySkill[slot.skillId] }} · 实际 {{ support.skillPlan.levels[slot.skillId] }}级</small>
+          <select class="cn-sr-only" :data-testid="`cn-skill-base-level-${slot.skillId}`" :value="baseline.skillBaseLevels?.[slot.skillId] ?? baseline.skillLevel" @change="updateSkill(slot.skillId,$event.target.value)">
+            <option v-for="level in support.skillPlan.optionsBySkill[slot.skillId]" :key="level" :value="level">{{ level }}级</option>
+          </select>
+        </div>
+        <div class="cn-stepper-inline">
+          <button type="button" class="cn-step-btn" :disabled="(baseline.skillBaseLevels?.[slot.skillId] ?? baseline.skillLevel) <= (support.skillPlan.optionsBySkill[slot.skillId]?.[0] ?? 1)" @click="stepSkill(slot.skillId, -1)">−</button>
+          <span class="cn-step-val">Lv.{{ baseline.skillBaseLevels?.[slot.skillId] ?? baseline.skillLevel }}</span>
+          <button type="button" class="cn-step-btn" :disabled="(baseline.skillBaseLevels?.[slot.skillId] ?? baseline.skillLevel) >= (support.skillPlan.optionsBySkill[slot.skillId]?.at(-1) ?? 10)" @click="stepSkill(slot.skillId, 1)">+</button>
+        </div>
+      </div>
     </div>
     <div class="fields">
-      <label>定弦<select data-testid="cn-grade" :value="baseline.grade ?? 0" @change="update('grade', $event.target.value)"><option :value="0">零弦</option><option :value="1">一弦</option><option :value="2">二弦</option><option :value="3">三弦</option><option :value="4">四弦</option><option :value="5">五弦</option><option :value="6">六弦</option></select></label>
+      <div class="picker-field span-full">
+        <div class="field-head">
+          <span>定弦</span>
+          <select class="cn-sr-only" data-testid="cn-grade" :value="baseline.grade ?? 0" @change="update('grade', $event.target.value)">
+            <option :value="0">零弦</option><option :value="1">一弦</option><option :value="2">二弦</option><option :value="3">三弦</option><option :value="4">四弦</option><option :value="5">五弦</option><option :value="6">六弦</option>
+          </select>
+        </div>
+        <div class="cn-seg-group" role="group" aria-label="定弦选择">
+          <button v-for="g in 7" :key="`calc-g-${g-1}`" type="button" class="cn-seg-pill" :class="{ active: (baseline.grade ?? 0) === g - 1 }" @click="update('grade', g - 1)">{{ g - 1 }}弦</button>
+        </div>
+      </div>
       <label>参考攻击力<input type="number" min="1" data-testid="cn-reference-attack" :disabled="Boolean(baseline.nativePanel)" :value="baseline.attack" @input="update('attack', $event.target.value)" /></label>
       <label v-if="support.genericCharacter">参考防御力<input type="number" min="0" data-testid="cn-reference-actor-defense" :disabled="Boolean(baseline.nativePanel)" :value="baseline.actorDefense" @input="update('actorDefense', $event.target.value)" /></label>
       <label v-if="support.genericCharacter">参考自身生命上限<input type="number" min="1" data-testid="cn-reference-actor-hp" :disabled="Boolean(baseline.nativePanel)" :value="baseline.actorMaxHp ?? 10000" @input="update('actorMaxHp', $event.target.value)" /><small v-if="baseline.nativePanel">自身生命按当前培养计算</small></label>
       <label>初始自身生命（%）<input type="number" min="1" max="100" step="1" data-testid="cn-initial-hp-percent" :value="baseline.actorInitialHpPercent ?? 100" @input="update('actorInitialHpPercent', $event.target.value)" /><small>固定 Boss 不攻击；治疗与血量条件从此状态开始</small></label>
       <label>初始能量<input type="number" min="0" max="100" data-testid="cn-reference-energy" :value="baseline.initialEnergy ?? 0" @input="update('initialEnergy', $event.target.value)" /></label>
-      <label>普通暴击<select data-testid="cn-ordinary-critical" :value="baseline.ordinaryCritical??0" @change="update('ordinaryCritical',$event.target.value)"><option :value="0">不暴击参考</option><option :value="1">来源属性 · 种子采样</option></select></label>
-      <label v-if="baseline.ordinaryCritical===1">暴击参考种子<input type="number" min="0" max="4294967295" step="1" data-testid="cn-ordinary-critical-seed" :value="baseline.ordinaryCriticalSeed??12345" @input="update('ordinaryCriticalSeed',$event.target.value)" /><small>按种子与命中身份复现；未复原客户端随机序列</small></label>
-      <label v-if="!support.skillPlan?.independent">{{ baseline.nativePanel ? '统一基础技能等级（星赋另加）' : '统一技能等级' }}<select data-testid="cn-reference-skill-level" :value="baseline.skillLevel" @change="update('skillLevel', $event.target.value)"><option v-for="level in support.skillLevels" :key="level" :value="level">{{ level }}级</option></select></label>
+      <div class="picker-field span-full">
+        <div class="field-head"><span>普通暴击</span></div>
+        <CnCritModeControl
+          compact
+          :model-value="baseline.ordinaryCritical ?? 0"
+          :seed="baseline.ordinaryCriticalSeed ?? 12345"
+          @update:model-value="update('ordinaryCritical', $event)"
+          @update:seed="update('ordinaryCriticalSeed', $event)"
+        />
+      </div>
+      <div v-if="!support.skillPlan?.independent" class="picker-field span-full">
+        <div class="field-head">
+          <span>{{ baseline.nativePanel ? '统一基础技能等级（星赋另加）' : '统一技能等级' }}</span>
+          <select class="cn-sr-only" data-testid="cn-reference-skill-level" :value="baseline.skillLevel" @change="update('skillLevel', $event.target.value)">
+            <option v-for="level in support.skillLevels" :key="level" :value="level">{{ level }}级</option>
+          </select>
+        </div>
+        <div class="cn-stepper-inline">
+          <button type="button" class="cn-step-btn" :disabled="Number(baseline.skillLevel) <= (support.skillLevels?.[0] ?? 1)" @click="stepUnifiedSkill(-1)">−</button>
+          <span class="cn-step-val">Lv.{{ baseline.skillLevel }}</span>
+          <button type="button" class="cn-step-btn" :disabled="Number(baseline.skillLevel) >= (support.skillLevels?.at(-1) ?? 10)" @click="stepUnifiedSkill(1)">+</button>
+        </div>
+      </div>
     </div>
     </template>
     <ul v-if="support.issues.length" data-testid="cn-planning-calculation-gaps"><li v-for="issue in support.issues" :key="issue">{{ issue }}</li></ul>
@@ -130,6 +319,9 @@ import {CN_PLANNING_SKILL_LEVEL_SLOTS} from '../../domain/cnPlanningSkillLevels'
 import {getCnJointStrikeTargetSource} from '../../data/cnPlanningSourceData';
 import {getCnAbyssRooms,getCnEnemyPresets,getCnEnemyPresetLevels} from '../../data/cnEnemyPresets';
 import {CN_PUBLIC_BETA_SOURCE_ID} from '../../simulation/compiler/cnSourceSnapshot';
+import { formatInputNumber } from './cnDisplayFormat';
+import CnCritModeControl from './CnCritModeControl.vue';
+import CnDrawerPicker from './CnDrawerPicker.vue';
 import CnPlanningLoadoutPanel from './CnPlanningLoadoutPanel.vue';
 const props=defineProps({ baseline: { type: Object, required: true }, support: { type: Object, required: true }, running: Boolean, publicSource: Boolean,
   section: { type: String, default: 'all' },
@@ -203,24 +395,133 @@ const setRuneCount=(id,raw,maximum)=>{
   const count=Number(raw);if(!Number.isSafeInteger(count)||count<0||count>maximum)return;
   emit('update-baseline',{key:'talentRunes',value:[...(props.baseline.talentRunes??[]).filter(value=>value!==id),...Array(count).fill(id)]});
 };
+function abyssModeLabel(room) {
+  const name = String(room?.name ?? '');
+  if (name.includes('恒溯')) return '恒溯圜影';
+  if (name.includes('塑流')) return '塑流圜影';
+  return Number(room?.floorId) >= 20000 ? '恒溯圜影' : '塑流圜影';
+}
+const abyssRoomCategories = computed(() => {
+  const seen = [];
+  for (const room of abyssRooms) {
+    const mode = abyssModeLabel(room);
+    if (!seen.includes(mode)) seen.push(mode);
+  }
+  return seen;
+});
+const abyssRoomPickerOptions = computed(() =>
+  abyssRooms.map(room => {
+    const isSel = Number(selectedRoom.value?.id) === Number(room.id);
+    const mode = abyssModeLabel(room);
+    return {
+      value: room.id,
+      label: room.name,
+      sublabel: `#${room.id} · ${room.environment?.name ?? ''} · Lv.${room.level}`,
+      category: mode,
+      badge: `Lv.${room.level}`,
+      recommended: isSel,
+      recommendedTag: isSel ? '当前' : '',
+      recommendedTone: 'focus',
+      sortRank: isSel ? 0 : 1,
+      keywords: [String(room.id), room.environment?.name ?? '', mode],
+    };
+  })
+);
+const selectedRoomTargetOptions = computed(() => {
+  if (!selectedRoom.value) return [];
+  return roomTargets(selectedRoom.value).map((target, index) => ({
+    value: index,
+    label: `${enemyNames.get(target.enemyId) ?? target.enemyId}`,
+    sublabel: `第 ${target.wave} 波 · #${target.enemyId}`,
+  }));
+});
+const enemyPickerOptions = computed(() => {
+  const activeId = props.baseline.targetEnemyPreset?.enemyId;
+  return enemyPresets.map(enemy => {
+    const disabled = !enemy.configurations.length;
+    const isSel = Number(activeId) === Number(enemy.id);
+    return {
+      value: enemy.id,
+      label: enemy.name,
+      sublabel: `#${enemy.id}${enemy.unavailable ? ` · ${unavailableReason[enemy.unavailable] ?? enemy.unavailable}` : ''}`,
+      category: disabled ? '待补数据' : '可用敌人',
+      badge: disabled ? (unavailableReason[enemy.unavailable] ?? '待补') : `${enemy.configurations.length}包`,
+      disabled,
+      recommended: isSel,
+      recommendedTag: isSel ? '当前' : '',
+      recommendedTone: 'focus',
+      sortRank: isSel ? 0 : (disabled ? 2 : 1),
+      keywords: [String(enemy.id)],
+    };
+  });
+});
+const quickEnemyLevels = computed(() => {
+  const lvs = enemyLevels.value;
+  if (!lvs.length) return [];
+  const wanted = [lvs[0], 50, 70, 80, 90, lvs.at(-1)].filter(lv => lvs.includes(lv));
+  return [...new Set(wanted)].slice(0, 4);
+});
+function stepEnemyLevel(delta) {
+  const lvs = enemyLevels.value;
+  if (!lvs.length) return;
+  const cur = Number(props.baseline.targetEnemyPreset?.level);
+  const idx = lvs.indexOf(cur);
+  const next = idx >= 0 ? lvs[Math.max(0, Math.min(lvs.length - 1, idx + delta))] : lvs[0];
+  selectEnemyLevel(next);
+}
+function stepUnifiedSkill(delta) {
+  const list = (props.support.skillLevels ?? []).map(Number).filter(Number.isFinite);
+  if (!list.length) return;
+  const cur = Number(props.baseline.skillLevel);
+  const idx = list.indexOf(cur);
+  const next = idx >= 0 ? list[Math.max(0, Math.min(list.length - 1, idx + delta))] : list[0];
+  update('skillLevel', next);
+}
+function stepSkill(skillId, delta) {
+  const list = (props.support.skillPlan?.optionsBySkill?.[skillId] ?? []).map(Number).filter(Number.isFinite);
+  if (!list.length) return;
+  const cur = Number(props.baseline.skillBaseLevels?.[skillId] ?? props.baseline.skillLevel);
+  const idx = list.indexOf(cur);
+  const next = idx >= 0 ? list[Math.max(0, Math.min(list.length - 1, idx + delta))] : list[0];
+  updateSkill(skillId, next);
+}
 </script>
 <style scoped>
-.cn-planning-calculation { grid-column: 1 / -1; border: 1px solid #42505b; padding: 14px; border-radius: 8px; }
-h3 { margin: 0; } p, li { font-size: 13px; line-height: 1.6; color: #b6c8d6; }
-.fields { display: flex; flex-wrap: wrap; gap: 12px; } label { display: flex; flex-direction: column; gap: 6px; }
-input, select { width: 160px; padding: 7px; color: #e7f0f6; background: #172127; border: 1px solid #54717b; border-radius: 4px; }
-button { margin-top: 12px; padding: 8px 12px; background: #183d40; border: 1px solid #659792; border-radius: 4px; color: white; cursor: pointer; }
+.cn-planning-calculation { grid-column: 1 / -1; border: 1px solid var(--line-strong); padding: 14px; border-radius: var(--r-card); background: var(--surface); color: var(--ink); font-family: var(--f-sans); }
+h3 { margin: 0; font-family: var(--f-display); color: var(--ink); } p, li { font-size: 13px; line-height: 1.6; color: var(--body); }
+.fields { display: flex; flex-wrap: wrap; gap: 12px; } label { display: flex; flex-direction: column; gap: 6px; color: var(--body); font-size: 12px; }
+input, select { width: 160px; padding: 6px 8px; color: var(--ink); background: var(--surface); border: 1px solid var(--line-field); border-radius: var(--r-btn); font-family: var(--f-sans); font-variant-numeric: tabular-nums; }
+input:disabled, select:disabled { opacity: 0.65; background: var(--panel); }
+button { margin-top: 12px; padding: 8px 12px; background: var(--accent); border: 1px solid var(--accent); border-radius: var(--r-btn); color: var(--on-accent); cursor: pointer; }
 button:disabled { opacity: .55; cursor: default; }
-.check { display: flex; flex-direction: row; align-items: center; gap: 7px; font-size: 13px; margin: 10px 0; }
-.check input { width: auto; } .runes { border: 1px solid #42505b; margin: 12px 0; padding: 8px 12px; }
-.target-settings { border: 1px solid #42505b; margin: 12px 0; padding: 10px 12px; min-width: 0; }
+.check { display: flex; flex-direction: row; align-items: center; gap: 7px; font-size: 13px; margin: 10px 0; color: var(--ink); }
+.check input { width: auto; accent-color: var(--focus); } .runes { border: 1px solid var(--line); border-radius: var(--r-card); margin: 12px 0; padding: 8px 12px; background: var(--panel); }
+.target-settings { border: 1px solid var(--line); border-radius: var(--r-card); margin: 12px 0; padding: 10px 12px; min-width: 0; background: var(--panel); }
+.target-settings legend, .runes legend { font-size: 12px; font-weight: 600; color: var(--ink); padding: 0 4px; }
 .target-settings .fields + .fields { margin-top: 10px; }
 .target-settings label { min-width: 0; }
 .target-settings input, .target-settings select { max-width: 100%; }
-.in-inspector { border: 0; padding: 0; min-width: 0; }
+.in-inspector { border: 0; padding: 0; min-width: 0; background: transparent; }
 .in-inspector .fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .in-inspector .fields label { min-width: 0; font-size: 12px; }
 .in-inspector .fields input, .in-inspector .fields select { width: 100%; min-width: 0; }
 .in-inspector .target-settings { margin: 0; }
 .in-inspector > .check:first-child { margin-top: 0; }
+.cn-sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+.target-picker-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.picker-field { display: flex; flex-direction: column; gap: 5px; min-width: 0; font-size: 12px; color: var(--body); }
+.picker-field.span-full { grid-column: 1 / -1; }
+.field-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; position: relative; }
+.field-head small { font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.cn-seg-group { display: flex; flex-wrap: wrap; gap: 4px; }
+.cn-seg-pill { margin-top: 0; flex: 1 1 auto; min-width: 40px; padding: 4px 8px; border: 1px solid var(--line-strong); border-radius: var(--r-btn); background: var(--surface); color: var(--body); font-size: 11px; font-variant-numeric: tabular-nums; cursor: pointer; }
+.cn-seg-pill:hover { background: var(--wash); color: var(--ink); }
+.cn-seg-pill.active { background: var(--sel); border-color: var(--sel); color: var(--on-sel); font-weight: 700; }
+.cn-stepper-inline { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
+.cn-step-btn { margin-top: 0; width: 26px; height: 26px; padding: 0; border: 1px solid var(--line-strong); border-radius: var(--r-btn); background: var(--surface); color: var(--ink); font-size: 14px; line-height: 1; cursor: pointer; }
+.cn-step-btn:hover:not(:disabled) { background: var(--wash); border-color: var(--focus); }
+.cn-step-val { min-width: 44px; text-align: center; font-family: var(--f-mono); font-size: 12px; font-weight: 600; color: var(--ink); font-variant-numeric: tabular-nums; }
+.cn-step-presets { display: inline-flex; gap: 3px; margin-left: auto; }
+.cn-preset-chip { margin-top: 0; padding: 2px 6px; border: 1px solid var(--line); border-radius: var(--r-btn); background: var(--surface); color: var(--body); font-size: 11px; font-variant-numeric: tabular-nums; cursor: pointer; }
+.cn-preset-chip.active { background: var(--sel); border-color: var(--sel); color: var(--on-sel); font-weight: 600; }
 </style>

@@ -745,4 +745,48 @@ describe('cnRecoveredBattleAxis provenance cleanup and evidence fidelity', () =>
       targetToughnessStateAtCast: 'breaking',
     });
   });
+
+  it('produces fact-grounded structured skillLabel tags for unnamed pet and external casts (N6)', () => {
+    const heroUnit = '1001', petUnit = '2001', summonUnit = '3001';
+    const catalog = {
+      sourceSnapshotId: 'test',
+      characters: [{
+        characterId: 101008,
+        name: '佩佩',
+        actions: [{ skillId: 10100801, controlId: 1, actionKind: 'normal-attack', standardName: '普攻' }],
+      }],
+    };
+    const log = {
+      roster: [
+        { kind: 'hero', unitId: heroUnit, configurationId: 101008, slot: 1, name: '佩佩' },
+        { kind: 'pet', unitId: petUnit, configurationId: 500467, ownerUnitId: heroUnit, name: '丝绒' },
+      ],
+      initialControlId: heroUnit,
+      pauseWindows: [],
+      battle: { name: '技能标签测试', captureMs: 5000, pauseDurationMs: 0 },
+      source: { dataBuild: '3217420' },
+      skillNames: new Map(),
+      events: [
+        { sequence: 1, axisMs: 100, timeMs: 100, sourceLine: 1, type: 'cast-start', attackerId: heroUnit, skillId: 10100801, payload: { skill: {} } },
+        { sequence: 2, axisMs: 200, timeMs: 200, sourceLine: 2, type: 'cast-stop', attackerId: heroUnit, skillId: 10100801, payload: {} },
+        { sequence: 3, axisMs: 300, timeMs: 300, sourceLine: 3, type: 'cast-start', attackerId: petUnit, skillId: 510999, payload: { skill: {} } },
+        { sequence: 4, axisMs: 500, timeMs: 500, sourceLine: 4, type: 'cast-start', attackerId: heroUnit, skillId: 999777, payload: { skill: {} } },
+        { sequence: 5, axisMs: 600, timeMs: 600, sourceLine: 5, type: 'summon-create', attackerId: heroUnit, targetId: summonUnit, payload: {} },
+        { sequence: 6, axisMs: 700, timeMs: 700, sourceLine: 6, type: 'cast-start', attackerId: summonUnit, skillId: 888666, payload: { skill: {} } },
+      ],
+    };
+
+    const draft = createCnRecoveredBattleAxis(log, catalog, 'n6-skill-label');
+    const heroBlock = draft.replay.blocks.find(b => b.skillId === 10100801);
+    const petBlock = draft.replay.blocks.find(b => b.skillId === 510999);
+    const unknownHeroBlock = draft.replay.blocks.find(b => b.skillId === 999777);
+    const summonBlock = draft.replay.blocks.find(b => b.skillId === 888666);
+
+    expect(heroBlock.skillLabel).toEqual({ name: '普攻', skillId: 10100801 });
+    expect(petBlock.skillLabel).toEqual({ category: '奇波轨', skillId: 510999 });
+    expect(petBlock.skillLabel.name).toBeUndefined();
+    expect(unknownHeroBlock.skillLabel).toEqual({ category: '未命名技能', skillId: 999777 });
+    expect(unknownHeroBlock.skillLabel.name).toBeUndefined();
+    expect(summonBlock.skillLabel).toEqual({ name: '召唤物施放', category: '召唤物', skillId: 888666 });
+  });
 });

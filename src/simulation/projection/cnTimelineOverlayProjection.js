@@ -1,0 +1,896 @@
+import { compareSourceSequencePaths } from '../../domain/actionSourceSequence';
+import { describeCnNativeProperty, formatCnNativePropertyDelta } from '../../data/cnBattlePropertyDisplay';
+import { normalizeCnHeroId, parseCnPetInstanceId } from './cnDamageAttribution';
+
+const compareEventOrder = (a, b) =>
+  (a.timeMs ?? 0) - (b.timeMs ?? 0) ||
+  compareSourceSequencePaths(a.sourceSequencePath ?? [], b.sourceSequencePath ?? []);
+
+const isMarkProxy = effectId =>
+  /^cn-mark:[^:]+:(?:holding|consumed(?::|$))/.test(String(effectId ?? ''));
+
+const PRESENTATION_NOISE_RE = /(?:手柄震动|震动反馈|受击震动|屏幕震动|震动|镜头|相机|特效表现|表现特效|画面反馈|受击表现|音效)/u;
+const GENERIC_PREFIX_RE = /^【通用】\s*/u;
+const INTERNAL_PLACEHOLDER_LABEL_RE = /^(?:未命名状态|受击标记|命中标记|受击反馈|触发占位|cn-[a-z0-9_:-]+|\d+)$/iu;
+
+function cleanOverlayLabel(raw) {
+  const text = String(raw ?? '').trim();
+  if (!text) return '未命名状态';
+  const cleaned = text.replace(GENERIC_PREFIX_RE, '').trim();
+  return cleaned || text;
+}
+
+function hasNonZeroModifiers(modifiers) {
+  return Array.isArray(modifiers) && modifiers.some(m => Number.isFinite(m?.valueRaw) && m.valueRaw !== 0);
+}
+
+function isNonCombatPresentationNoise({ rawLabel, effectId, modifiers }) {
+  if (hasNonZeroModifiers(modifiers)) return false;
+  if (String(effectId ?? '').startsWith('cn-presentation:')) return true;
+  return PRESENTATION_NOISE_RE.test(String(rawLabel ?? ''));
+}
+
+function isInternalEnemyPlaceholderDebuff({ rawLabel, cleanedLabel, effectId, modifiers, durationMs, isMarkContainer }) {
+  if (hasNonZeroModifiers(modifiers)) return false;
+  if (isMarkContainer || String(effectId ?? '').startsWith('cn-mark-container:')) return false;
+  if (INTERNAL_PLACEHOLDER_LABEL_RE.test(cleanedLabel) || INTERNAL_PLACEHOLDER_LABEL_RE.test(String(rawLabel ?? '').trim())) {
+    return true;
+  }
+  return durationMs === 0;
+}
+
+function mergeAdjacentEnemyDebuffs(bars, maxGapMs = 200) {
+  if (!bars.length) return [];
+  const sorted = [...bars].sort(
+    (a, b) =>
+      String(a.targetId ?? '').localeCompare(String(b.targetId ?? '')) ||
+      String(a.effectId ?? a.label ?? '').localeCompare(String(b.effectId ?? b.label ?? '')) ||
+      String(a.label ?? '').localeCompare(String(b.label ?? '')) ||
+      a.startMs - b.startMs ||
+      a.endMs - b.endMs,
+  );
+  const merged = [];
+  for (const bar of sorted) {
+    const prev = merged.length ? merged[merged.length - 1] : null;
+    const sameIdentity = prev &&
+      (prev.targetId ?? '') === (bar.targetId ?? '') &&
+      (prev.effectId ?? prev.label) === (bar.effectId ?? bar.label) &&
+      prev.label === bar.label;
+    if (sameIdentity && bar.startMs <= prev.endMs + maxGapMs) {
+      const prevEnd = prev.endMs;
+      const nextEnd = Math.max(prevEnd, bar.endMs);
+      const refreshes = new Set([
+        ...(prev.refreshTimesMs ?? []),
+        ...(bar.refreshTimesMs ?? []),
+      ]);
+      if (bar.startMs > prev.startMs) refreshes.add(bar.startMs);
+      prev.endMs = nextEnd;
+      prev.durationMs = Math.max(0, nextEnd - prev.startMs);
+      prev.stacks = Math.max(prev.stacks ?? 1, bar.stacks ?? 1);
+      prev.maxStacks = Math.max(prev.maxStacks ?? 1, bar.maxStacks ?? 1);
+      prev.refreshTimesMs = [...refreshes].sort((x, y) => x - y);
+      if (bar.endMs >= prevEnd) prev.endReason = bar.endReason;
+      if (prev.effectSummary === prev.label && bar.effectSummary && bar.effectSummary !== bar.label) {
+        prev.effectSummary = bar.effectSummary;
+      }
+      continue;
+    }
+    merged.push({ ...bar, refreshTimesMs: [...(bar.refreshTimesMs ?? [])] });
+  }
+  return merged;
+}
+
+const STACK_ELEMENT_ID_BY_NAME = Object.freeze({
+  fire: 150,
+  thunder: 250,
+  ice: 350,
+  dark: 450,
+  wood: 550,
+  earth: 650,
+  wind: 750,
+  water: 850,
+  light: 950,
+});
+const STACK_NAME_BY_ELEMENT_ID = Object.freeze(
+  Object.fromEntries(Object.entries(STACK_ELEMENT_ID_BY_NAME).map(([name, id]) => [id, name])),
+);
+
+function formatModifiersSummary(modifiers, fallbackLabel) {
+  if (!Array.isArray(modifiers) || !modifiers.length) return fallbackLabel ?? '';
+  const parts = [];
+  for (const m of modifiers) {
+    if (!Number.isFinite(m?.attributeId) || !Number.isFinite(m?.valueRaw) || m.valueRaw === 0) continue;
+    const calcType = m.bucket === 'dynamicPercent' ? 2 : 1;
+    const name = describeCnNativeProperty({ attributeId: m.attributeId, calculateType: calcType });
+    const delta = formatCnNativePropertyDelta({ attributeId: m.attributeId, calculateType: calcType, valueRaw: m.valueRaw });
+    parts.push(`${name} ${delta}`);
+  }
+  return parts.length ? parts.join(' · ') : (fallbackLabel ?? '');
+}
+
+function resolveOverlayCategoryAndProvider({ event, loadoutMatch, targetKind, petByInstanceId, roomId }) {
+  const id = String(event.effectId ?? '');
+  const si = event.sourceIdentity ?? loadoutMatch?.sourceIdentity ?? {};
+  const petInstId = si.nativePetInstanceId ??
+    (typeof event.sourceActorId === 'string' && event.sourceActorId.startsWith('pet:') ? event.sourceActorId : null);
+  const petInfo = petInstId ? (petByInstanceId.get(petInstId) ?? parseCnPetInstanceId(petInstId)) : null;
+
+  let providerKey = null;
+  if (id.startsWith('abyss:') || si.roomId != null) {
+    providerKey = `abyss:${si.roomId ?? roomId ?? 'unknown'}`;
+  } else if (petInfo?.petId != null) {
+    providerKey = `kibo:${petInfo.petId}`;
+  } else {
+    const petMatch = /^(?:cn-pet-passive|kibo-passive):(\d+)/.exec(id);
+    if (petMatch) {
+      providerKey = `kibo:${Number(petMatch[1])}`;
+    } else {
+      const heroId = normalizeCnHeroId(event.sourceActorId ?? si.sourceActorId ?? event.actorId ?? (targetKind === 'hero' ? event.targetId : null));
+      if (heroId != null) providerKey = `hero:${heroId}`;
+    }
+  }
+
+  let category;
+  if (targetKind === 'enemy') {
+    category = 'debuff';
+  } else if (id.startsWith('abyss:') || si.roomId != null) {
+    category = 'env';
+  } else if (petInfo?.petId != null || /^(?:cn-pet-passive|kibo-passive):/.test(id)) {
+    category = 'kibo';
+  } else if (loadoutMatch || id.startsWith('cn-equipment:') || si.nativeLoadoutPolicy) {
+    category = 'loadout';
+  } else {
+    category = 'self';
+  }
+
+  return { category, providerKey };
+}
+
+function assignGreedySubRows(bars) {
+  const sorted = [...bars].sort((a, b) => a.startMs - b.startMs || a.endMs - b.endMs || a.id.localeCompare(b.id));
+  const laneEnds = [];
+  for (const bar of sorted) {
+    let assigned = -1;
+    for (let row = 0; row < laneEnds.length; row++) {
+      if (laneEnds[row] <= bar.startMs) {
+        assigned = row;
+        laneEnds[row] = bar.endMs;
+        break;
+      }
+    }
+    if (assigned === -1) {
+      assigned = laneEnds.length;
+      laneEnds.push(bar.endMs);
+    }
+    bar.subRow = assigned;
+  }
+  return sorted;
+}
+
+function projectBuffAndDebuffBars(report, observationEndMs, extra = {}) {
+  const petByInstanceId = new Map((report?.nativePets?.instances ?? []).map(inst => [inst.instanceId, inst]));
+  const roomId = report?.targetEnemyPreset?.abyss?.roomId ?? null;
+  const loadoutEvents = report?.effects?.loadoutLifecycle ?? [];
+  const loadoutByKey = new Map();
+  for (const ev of loadoutEvents) {
+    if (ev.eventId) loadoutByKey.set(`id:${ev.eventId}`, ev);
+    loadoutByKey.set(`${ev.targetId ?? ''}|${ev.effectId ?? ''}|${ev.timeMs ?? 0}`, ev);
+  }
+  const timelineModByKey = new Map();
+  for (const ev of extra?.effectTimeline?.events ?? []) {
+    if (!ev?.modifiers?.length) continue;
+    if (ev.eventId) timelineModByKey.set(`id:${ev.eventId}`, ev.modifiers);
+    timelineModByKey.set(`${ev.targetId ?? ''}|${ev.effectId ?? ''}|${ev.timeMs ?? 0}`, ev.modifiers);
+  }
+
+  const rawEvents = [];
+  const seenKeys = new Set();
+  const seenMarkContainerKeys = new Set();
+  for (const ev of report?.effects?.buffLifecycles ?? []) {
+    if (!ev || isMarkProxy(ev.effectId)) continue;
+    rawEvents.push(ev);
+    if (ev.eventId) seenKeys.add(`id:${ev.eventId}`);
+    seenKeys.add(`${ev.targetId ?? ''}|${ev.effectId ?? ''}|${ev.timeMs ?? 0}`);
+    if (String(ev.effectId ?? '').startsWith('cn-mark-container:')) {
+      seenMarkContainerKeys.add(`${ev.targetId ?? ''}|${ev.elementId ?? ''}|${ev.timeMs ?? 0}`);
+    }
+  }
+
+  // Also absorb standalone loadoutLifecycle events when buffLifecycles wasn't populated (e.g. unit fixtures).
+  const fallbackSeq = new Map();
+  for (const ev of loadoutEvents) {
+    if (!ev || isMarkProxy(ev.effectId)) continue;
+    const byId = ev.eventId && seenKeys.has(`id:${ev.eventId}`);
+    const byTuple = seenKeys.has(`${ev.targetId ?? ''}|${ev.effectId ?? ''}|${ev.timeMs ?? 0}`);
+    if (byId || byTuple) continue;
+    const baseKey = `${ev.targetKind ?? 'actor'}|${ev.targetId ?? ''}|${ev.effectId ?? ''}`;
+    let seq = fallbackSeq.get(baseKey) ?? 0;
+    let operation = 'apply';
+    if (ev.type === 'EFFECT_APPLIED' || ev.type === 'EFFECT_INHERITED') {
+      seq += 1;
+      fallbackSeq.set(baseKey, seq);
+      operation = 'apply';
+    } else if (ev.type === 'EFFECT_REFRESHED') {
+      if (seq === 0) { seq = 1; fallbackSeq.set(baseKey, seq); }
+      operation = (ev.stackAfter ?? 0) > (ev.stackBefore ?? 0) ? 'stack' : 'refresh';
+    } else if (ev.type === 'EFFECT_EXPIRED') {
+      if (seq === 0) { seq = 1; fallbackSeq.set(baseKey, seq); }
+      operation = 'expiry';
+    } else if (ev.type === 'EFFECT_REMOVED') {
+      if (seq === 0) { seq = 1; fallbackSeq.set(baseKey, seq); }
+      operation = 'remove';
+    }
+    rawEvents.push({
+      ...ev,
+      operation,
+      instanceId: `${baseKey}|interval:${seq}`,
+      instanceKey: baseKey,
+    });
+  }
+
+  // Independent enemy mark-consumption containers (cnMarkEventCompiler.js:776-800) are enemy Buff containers,
+  // NOT shared mark inventory. Project standalone container events to enemyDebuffs when not already in buffLifecycles.
+  const containerSeq = new Map();
+  const sortedContainers = [...(report?.effects?.commonMarkContainers ?? [])].sort(compareEventOrder);
+  for (const c of sortedContainers) {
+    if (!c || !Number.isFinite(c.timeMs)) continue;
+    const byId = c.eventId && seenKeys.has(`id:${c.eventId}`);
+    const byTuple = seenMarkContainerKeys.has(`${c.targetId ?? ''}|${c.elementId ?? ''}|${c.timeMs ?? 0}`);
+    if (byId || byTuple) continue;
+    const effectId = c.effectId ?? `cn-mark-container:${c.elementId ?? 'unknown'}`;
+    const targetId = c.targetId ?? 'enemy';
+    const baseKey = `enemy|${targetId}|${effectId}`;
+    let seq = containerSeq.get(baseKey) ?? 0;
+    let operation = 'apply';
+    if (c.type === 'EFFECT_APPLIED' || c.type === 'EFFECT_INHERITED') {
+      seq += 1;
+      containerSeq.set(baseKey, seq);
+      operation = 'apply';
+    } else if (c.type === 'EFFECT_REFRESHED') {
+      if (seq === 0) { seq = 1; containerSeq.set(baseKey, seq); }
+      operation = (c.stackAfter ?? 0) > (c.stackBefore ?? 0) ? 'stack' : 'refresh';
+    } else if (c.type === 'EFFECT_EXPIRED') {
+      if (seq === 0) { seq = 1; containerSeq.set(baseKey, seq); }
+      operation = 'expiry';
+    } else if (c.type === 'EFFECT_REMOVED') {
+      if (seq === 0) { seq = 1; containerSeq.set(baseKey, seq); }
+      operation = 'remove';
+    }
+    rawEvents.push({
+      eventId: c.eventId ?? null,
+      timeMs: c.timeMs,
+      sourceSequencePath: c.sourceSequencePath ?? [],
+      operation,
+      type: c.type,
+      elementId: c.elementId ?? null,
+      effectId,
+      effectName: c.effectName ?? (c.elementId != null ? `消费容器 ${c.elementId}` : '消费容器'),
+      instanceId: `${baseKey}|interval:${seq}`,
+      instanceKey: baseKey,
+      targetKind: 'enemy',
+      targetId,
+      sourceActorId: c.actorId ?? null,
+      actorId: c.actorId ?? null,
+      actionId: c.actionId ?? null,
+      stackBefore: c.stackBefore ?? null,
+      stackAfter: c.stackAfter ?? (operation === 'remove' || operation === 'expiry' ? 0 : 1),
+      isMarkContainer: true,
+    });
+  }
+
+  rawEvents.sort(compareEventOrder);
+
+  const grouped = new Map();
+  for (const ev of rawEvents) {
+    const key = ev.instanceId || `${ev.targetKind ?? 'actor'}|${ev.targetId ?? ''}|${ev.effectId ?? ''}`;
+    let entry = grouped.get(key);
+    if (!entry) {
+      entry = { instanceId: key, events: [] };
+      grouped.set(key, entry);
+    }
+    entry.events.push(ev);
+  }
+
+  const heroKiboByTarget = new Map();
+  const enemyRaw = [];
+
+  for (const { instanceId, events } of grouped.values()) {
+    const first = events[0];
+    if (!first || !Number.isFinite(first.timeMs)) continue;
+    const startMs = first.timeMs;
+    const loadoutMatch =
+      (first.eventId ? loadoutByKey.get(`id:${first.eventId}`) : null) ??
+      loadoutByKey.get(`${first.targetId ?? ''}|${first.effectId ?? ''}|${first.timeMs ?? 0}`) ??
+      null;
+
+    const rawKind = first.targetKind === 'actor' ? 'hero' : (first.targetKind ?? 'hero');
+    const petOnTarget = petByInstanceId.get(first.targetId) ?? parseCnPetInstanceId(first.targetId);
+    const targetKind = rawKind === 'enemy' ? 'enemy' : (rawKind === 'kibo' || petOnTarget ? 'kibo' : 'hero');
+
+    let endMs = Math.max(observationEndMs, startMs);
+    let endReason = 'end';
+    let stacks = Math.max(1, first.stackAfter ?? 1);
+    let maxStacks = stacks;
+    const refreshTimesMs = [];
+    let modifiers = loadoutMatch?.modifiers ??
+      first.modifiers ??
+      (first.eventId ? timelineModByKey.get(`id:${first.eventId}`) : null) ??
+      timelineModByKey.get(`${first.targetId ?? ''}|${first.effectId ?? ''}|${first.timeMs ?? 0}`) ??
+      null;
+
+    for (let i = 1; i < events.length; i++) {
+      const ev = events[i];
+      if (!modifiers && ev.modifiers?.length) modifiers = ev.modifiers;
+      if (ev.operation === 'refresh' || ev.operation === 'stack') {
+        if (Number.isFinite(ev.timeMs)) refreshTimesMs.push(ev.timeMs);
+        if (Number.isFinite(ev.stackAfter) && ev.stackAfter > 0) {
+          stacks = ev.stackAfter;
+          maxStacks = Math.max(maxStacks, ev.stackAfter);
+        }
+      } else if (ev.operation === 'expiry' || ev.operation === 'remove') {
+        endMs = Math.max(startMs, ev.timeMs);
+        endReason = ev.operation;
+      }
+    }
+
+    const { category, providerKey } = resolveOverlayCategoryAndProvider({
+      event: first,
+      loadoutMatch,
+      targetKind,
+      petByInstanceId,
+      roomId,
+    });
+
+    const rawLabel = first.effectName || loadoutMatch?.effectName || first.effectId || '未命名状态';
+    if (isNonCombatPresentationNoise({ rawLabel, effectId: first.effectId, modifiers })) {
+      continue;
+    }
+    const label = cleanOverlayLabel(rawLabel);
+    const durationMs = Math.max(0, endMs - startMs);
+    if (targetKind === 'enemy' && isInternalEnemyPlaceholderDebuff({
+      rawLabel,
+      cleanedLabel: label,
+      effectId: first.effectId,
+      modifiers,
+      durationMs,
+      isMarkContainer: Boolean(first.isMarkContainer),
+    })) {
+      continue;
+    }
+    const effectSummary = formatModifiersSummary(modifiers, label);
+    const bar = {
+      id: `buff:${instanceId}`,
+      instanceId,
+      instanceKey: first.instanceKey ?? instanceId,
+      effectId: first.effectId ?? null,
+      elementId: first.elementId ?? first.sourceIdentity?.elementConfigId ?? null,
+      targetKind,
+      targetId: first.targetId ?? null,
+      ownerActorId: first.ownerActorId ?? petOnTarget?.ownerActorId ?? null,
+      petId: first.petId ?? petOnTarget?.petId ?? null,
+      sourceActorId: first.sourceActorId ?? first.actorId ?? null,
+      actionId: first.actionId ?? null,
+      providerKey,
+      category,
+      label,
+      effectSummary,
+      startMs,
+      endMs,
+      durationMs,
+      stacks,
+      maxStacks,
+      refreshTimesMs,
+      endReason,
+      subRow: 0,
+    };
+
+    if (targetKind === 'enemy') {
+      enemyRaw.push(bar);
+    } else {
+      const groupKey = `${targetKind}|${bar.targetId ?? ''}`;
+      if (!heroKiboByTarget.has(groupKey)) heroKiboByTarget.set(groupKey, []);
+      heroKiboByTarget.get(groupKey).push(bar);
+    }
+  }
+
+  const buffBars = [];
+  for (const list of heroKiboByTarget.values()) {
+    buffBars.push(...assignGreedySubRows(list));
+  }
+  buffBars.sort((a, b) => String(a.targetId ?? '').localeCompare(String(b.targetId ?? '')) || a.startMs - b.startMs || a.subRow - b.subRow);
+
+  const mergedEnemy = mergeAdjacentEnemyDebuffs(enemyRaw, 200);
+  const enemyDebuffs = assignGreedySubRows(mergedEnemy);
+  return { buffBars, enemyDebuffs };
+}
+
+function projectCooldownBars(report, extra) {
+  const mods = report?.effects?.cooldownModifications ?? [];
+  const readinessRows = report?.cooldownReadiness ?? [];
+  const actions = report?.actions ?? [];
+  const petByInstanceId = new Map((report?.nativePets?.instances ?? []).map(inst => [inst.instanceId, inst]));
+  const reviewWindows = extra?.timelineCooldownReview?.windows ?? [];
+  const bars = [];
+
+  if (reviewWindows.length > 0) {
+    for (let idx = 0; idx < reviewWindows.length; idx++) {
+      const win = reviewWindows[idx];
+      const transitions = Array.isArray(win.transitions) ? win.transitions : [];
+      const firstCast = transitions.find(t => t.kind === 'cast') ?? transitions[0] ?? null;
+      const startMs = win.startMs ?? 0;
+      const baseDurationMs = win.baseDurationMs ?? Math.max(0, (win.endMs ?? startMs) - startMs);
+      const baseEndMs = startMs + baseDurationMs;
+
+      const winMods = [];
+      for (const tr of transitions) {
+        if (tr.kind !== 'modify') continue;
+        const beforeRem = tr.before?.remainingMs;
+        const afterRem = tr.after?.remainingMs;
+        const matchedMod = mods.find(m =>
+          m.actorId === (win.actorId ?? win.ownerId) &&
+          m.timeMs === tr.timeMs &&
+          (m.skillId == null || m.skillId === win.skillId) &&
+          (m.slot == null || m.slot < 0 || m.slot === win.slot),
+        );
+        const deltaMs = Number.isFinite(beforeRem) && Number.isFinite(afterRem)
+          ? Math.round(afterRem - beforeRem)
+          : (Number.isFinite(matchedMod?.deltaMs) ? matchedMod.deltaMs : (Number.isFinite(matchedMod?.value) ? Math.round(matchedMod.value * 1000) : 0));
+        winMods.push({
+          timeMs: tr.timeMs,
+          deltaMs,
+          reason: matchedMod?.reason ?? matchedMod?.effectName ?? tr.sourceKey ?? '冷却调整',
+        });
+      }
+
+      const modTotal = winMods.reduce((sum, m) => sum + m.deltaMs, 0);
+      const readyMs = win.closed
+        ? win.endMs
+        : Math.max(startMs, baseEndMs + modTotal);
+
+      const petInfo = win.ownerKind === 'kibo'
+        ? (petByInstanceId.get(win.ownerId) ?? parseCnPetInstanceId(win.ownerId))
+        : null;
+      const actorId = petInfo?.ownerActorId ?? win.actorId ?? win.ownerId ?? null;
+      const petId = petInfo?.petId ?? win.petId ?? null;
+
+      // Detect cast conflict if another action of same (actorId, skillId) starts before readyMs with 0 charges
+      let conflict = null;
+      const chargesAfter = firstCast?.after?.count ?? 0;
+      if (chargesAfter <= 0 && !petId) {
+        const overlapping = actions.find(a =>
+          a.id !== win.actionId &&
+          a.actorId === actorId &&
+          a.skillId === win.skillId &&
+          a.startMs > startMs &&
+          a.startMs < readyMs,
+        );
+        if (overlapping) {
+          conflict = { detected: true, remainingMs: Math.max(0, readyMs - overlapping.startMs) };
+        }
+      }
+
+      bars.push({
+        id: `cd:${actorId ?? 'unknown'}:${petId ?? 'hero'}:${win.skillId ?? idx}:${startMs}:${idx}`,
+        actorId,
+        petId,
+        actionId: win.actionId ?? firstCast?.actionId ?? null,
+        skillId: win.skillId ?? null,
+        skillSlot: win.slot ?? null,
+        startMs,
+        baseEndMs,
+        readyMs,
+        chargesBefore: firstCast?.before?.count ?? 1,
+        chargesAfter,
+        maxCharges: firstCast?.after?.maximum ?? 1,
+        modifications: winMods,
+        conflict,
+      });
+    }
+    return bars;
+  }
+
+  // Fallback: assemble from report.cooldownReadiness + report.effects.cooldownModifications
+  for (let idx = 0; idx < readinessRows.length; idx++) {
+    const row = readinessRows[idx];
+    const startMs = row.startMs ?? row.fromMs ?? 0;
+    const cooldownMs = row.cooldownMs ?? (Number.isFinite(row.baseEndMs) ? Math.max(0, row.baseEndMs - startMs) : (row.remainingMs ?? 0));
+    const baseEndMs = row.baseEndMs ?? (startMs + cooldownMs);
+
+    const matchedMods = mods.filter(m =>
+      m.actorId === row.actorId &&
+      (m.skillId == null || row.skillId == null || m.skillId === row.skillId) &&
+      (m.slot == null || m.slot < 0 || row.slot == null || m.slot === row.slot) &&
+      m.timeMs >= startMs &&
+      m.timeMs <= Math.max(baseEndMs, row.nextReadyAtMs ?? row.readyMs ?? baseEndMs),
+    ).map(m => ({
+      timeMs: m.timeMs,
+      deltaMs: Number.isFinite(m.deltaMs) ? m.deltaMs : (Number.isFinite(m.value) ? Math.round(m.value * 1000) : 0),
+      reason: m.reason ?? m.effectName ?? m.sourceKey ?? '冷却调整',
+    }));
+
+    const modDelta = matchedMods.reduce((sum, m) => sum + m.deltaMs, 0);
+    const readyMs = row.readyMs ?? row.nextReadyAtMs ?? Math.max(startMs, baseEndMs + modDelta);
+    const conflictRemaining = Number.isFinite(row.conflictMs) && row.conflictMs > 0
+      ? row.conflictMs
+      : (row.conflict?.detected ? row.conflict.remainingMs : (row.ready === false && Number.isFinite(row.remainingMs) && row.remainingMs > 0 ? row.remainingMs : 0));
+
+    bars.push({
+      id: `cd:${row.actorId ?? 'unknown'}:${row.petId ?? 'hero'}:${row.skillId ?? idx}:${startMs}:${idx}`,
+      actorId: row.actorId ?? null,
+      petId: row.petId ?? null,
+      actionId: row.actionId ?? null,
+      skillId: row.skillId ?? null,
+      skillSlot: row.skillSlot ?? row.slot ?? null,
+      startMs,
+      baseEndMs,
+      readyMs,
+      chargesBefore: row.chargesBefore ?? (Number.isFinite(row.count) ? Math.min(row.maximum ?? row.count + 1, row.count + 1) : 1),
+      chargesAfter: row.chargesAfter ?? row.count ?? 0,
+      maxCharges: row.maxCharges ?? row.maximum ?? 1,
+      modifications: matchedMods,
+      conflict: conflictRemaining > 0 ? { detected: true, remainingMs: conflictRemaining } : null,
+    });
+  }
+
+  return bars;
+}
+
+function projectMarkTracks(report, observationEndMs) {
+  const commonMarks = report?.effects?.commonMarks ?? [];
+  const windJournal = report?.effects?.wind ?? [];
+  const lightJournal = report?.effects?.light ?? [];
+
+  // Shared mark inventory comes strictly from the shared mark journals (commonMarks / wind / light).
+  // Independent enemy consume containers (effects.commonMarkContainers) must NEVER suppress or replace shared inventory,
+  // nor cross-attribute appliers across unrelated elements.
+  const journalEvents = [
+    ...commonMarks.map(e => ({ ...e, _source: 'commonMarks' })),
+    ...windJournal.map(e => ({ ...e, element: e.element ?? 'wind', _source: 'wind' })),
+    ...lightJournal.map(e => ({ ...e, element: e.element ?? 'light', _source: 'light' })),
+  ].sort(compareEventOrder);
+
+  const byElement = new Map();
+  const pushEvent = (elementKey, ev) => {
+    if (!byElement.has(elementKey)) {
+      byElement.set(elementKey, { elementId: ev.elementId, element: ev.element ?? null, events: [] });
+    }
+    const bucket = byElement.get(elementKey);
+    if (ev.element && !bucket.element) bucket.element = ev.element;
+    if (ev.elementId != null && bucket.elementId == null) bucket.elementId = ev.elementId;
+    bucket.events.push(ev);
+  };
+
+  for (const j of journalEvents) {
+    if (!j || !Number.isFinite(j.timeMs)) continue;
+    if (j.admitted === false) continue;
+    if (j.kind === 'player-control-at-consumption') continue;
+    const after = Number.isFinite(j.after) ? j.after : (Number.isFinite(j.count) ? j.count : null);
+    if (after == null) continue;
+    const explicitBefore = Number.isFinite(j.before) ? j.before : null;
+    // Skip no-op clock ticks where decay did not change stacks.
+    if ((j.kind === 'update' || j.kind === 'decay-update') && explicitBefore != null && explicitBefore === after) {
+      continue;
+    }
+
+    const explicitElementId = Number.isSafeInteger(j.elementId) ? j.elementId : null;
+    const element = j.element ?? (explicitElementId != null ? (STACK_NAME_BY_ELEMENT_ID[explicitElementId] ?? null) : null);
+    const elementId = explicitElementId ?? (element ? (STACK_ELEMENT_ID_BY_NAME[element] ?? null) : null);
+    if (elementId == null && !element) continue;
+    const key = elementId != null ? String(elementId) : String(element);
+
+    const actorId = j.actorId ?? j.sourceActorId ?? null;
+    const heroId = normalizeCnHeroId(actorId);
+    const rawKind = String(j.kind ?? '');
+    const isConsume = Boolean(
+      j.consumed > 0 ||
+      j.operation === 'consume' ||
+      rawKind === 'consume' ||
+      (rawKind === 'consume-request' && (j.count > 0 || (explicitBefore != null && after < explicitBefore))),
+    );
+    const isExpiry = Boolean(
+      !isConsume && (
+        j.operation === 'expiry' ||
+        j.type === 'EFFECT_EXPIRED' ||
+        ((rawKind === 'decay-update' || rawKind === 'update') && (explicitBefore == null || after < explicitBefore))
+      ),
+    );
+    const isRemove = Boolean(
+      !isConsume && !isExpiry && (
+        j.operation === 'remove' ||
+        j.type === 'EFFECT_REMOVED' ||
+        rawKind === 'remove' ||
+        rawKind === 'clear' ||
+        rawKind === 'dispel'
+      ),
+    );
+    const kind = isConsume ? 'consume' : isExpiry ? 'expiry' : isRemove ? 'remove' : 'change';
+    const consumedStacks = isConsume
+      ? (Number.isFinite(j.consumed) && j.consumed > 0
+        ? j.consumed
+        : (Number.isFinite(j.count) && j.count > 0
+          ? j.count
+          : (explicitBefore != null ? Math.max(0, explicitBefore - after) : 0)))
+      : 0;
+
+    pushEvent(key, {
+      timeMs: j.timeMs,
+      sourceSequencePath: j.sourceSequencePath ?? [],
+      type: j.type ?? (isExpiry ? 'EFFECT_EXPIRED' : isRemove ? 'EFFECT_REMOVED' : after > 0 ? 'EFFECT_REFRESHED' : 'EFFECT_REMOVED'),
+      elementId,
+      element,
+      stacksBeforeExplicit: explicitBefore,
+      stacksAfter: after,
+      actorId,
+      actionId: j.actionId ?? null,
+      providerKey: heroId != null ? `hero:${heroId}` : null,
+      kind,
+      consumedStacks,
+    });
+  }
+
+  const tracks = [];
+  for (const [key, bucket] of byElement.entries()) {
+    const ordered = [...bucket.events].sort(compareEventOrder);
+    const segments = [];
+    const events = [];
+    let currentStacks = 0;
+    let maxStacks = 0;
+    let activeSeg = null;
+
+    for (const ev of ordered) {
+      const before = ev.stacksBeforeExplicit != null ? ev.stacksBeforeExplicit : currentStacks;
+      const after = Math.max(0, ev.stacksAfter);
+      const delta = after - before;
+      maxStacks = Math.max(maxStacks, after);
+
+      const consumed = ev.kind === 'consume'
+        ? (ev.consumedStacks > 0 ? ev.consumedStacks : Math.max(0, before - after))
+        : 0;
+
+      events.push({
+        timeMs: ev.timeMs,
+        type: ev.type,
+        elementId: ev.elementId,
+        stacksBefore: before,
+        stacksAfter: after,
+        delta,
+        actorId: ev.actorId,
+        actionId: ev.actionId,
+        providerKey: ev.providerKey,
+        kind: ev.kind,
+        consumedStacks: consumed,
+      });
+
+      const prevApplierActorId = activeSeg?.applierActorId ?? null;
+      const prevProviderKey = activeSeg?.providerKey ?? null;
+
+      if (activeSeg) {
+        activeSeg.endMs = Math.max(activeSeg.startMs, ev.timeMs);
+        if (ev.kind === 'consume') {
+          activeSeg.endKind = 'consume';
+          activeSeg.consumedStacks = consumed > 0 ? consumed : Math.max(0, before - after);
+        } else if (ev.kind === 'expiry') {
+          activeSeg.endKind = 'expiry';
+          activeSeg.consumedStacks = 0;
+        } else if (ev.kind === 'remove') {
+          activeSeg.endKind = 'remove';
+          activeSeg.consumedStacks = 0;
+        } else {
+          activeSeg.endKind = 'change';
+          activeSeg.consumedStacks = 0;
+        }
+        segments.push(activeSeg);
+        activeSeg = null;
+      }
+
+      if (after > 0) {
+        // On partial consume/expiry/remove leaving surviving stacks, keep existing applier rather than attributing to consumer/decay.
+        const preservePrevApplier = delta < 0 && (ev.kind === 'consume' || ev.kind === 'expiry' || ev.kind === 'remove');
+        activeSeg = {
+          id: `mark:${key}:${segments.length}:${ev.timeMs}`,
+          elementId: ev.elementId,
+          element: bucket.element,
+          startMs: ev.timeMs,
+          endMs: Math.max(observationEndMs, ev.timeMs),
+          stacks: after,
+          maxStacks: 0,
+          applierActorId: preservePrevApplier ? prevApplierActorId : (ev.actorId ?? null),
+          providerKey: preservePrevApplier ? prevProviderKey : (ev.providerKey ?? null),
+          delta,
+          endKind: 'end',
+          consumedStacks: 0,
+        };
+      }
+
+      currentStacks = after;
+    }
+
+    if (activeSeg) {
+      activeSeg.endMs = Math.max(observationEndMs, activeSeg.startMs);
+      activeSeg.endKind = 'end';
+      segments.push(activeSeg);
+    }
+
+    const trackMax = Math.max(1, maxStacks);
+    for (const seg of segments) {
+      seg.maxStacks = trackMax;
+    }
+
+    if (segments.length > 0 || events.length > 0) {
+      tracks.push({
+        elementId: bucket.elementId,
+        element: bucket.element,
+        maxStacks: trackMax,
+        segments,
+        events,
+      });
+    }
+  }
+
+  return tracks;
+}
+
+export function projectCnTimelineOverlays(report, extra = {}) {
+  const observationEndMs = report?.observationEndMs ?? 0;
+  const { buffBars, enemyDebuffs } = projectBuffAndDebuffBars(report, observationEndMs, extra);
+  const cooldownBars = projectCooldownBars(report, extra);
+  const markTracks = projectMarkTracks(report, observationEndMs);
+  return {
+    buffBars,
+    cooldownBars,
+    markTracks,
+    enemyDebuffs,
+  };
+}
+
+function appendCurvePoint(points, timeMs, value) {
+  if (!Number.isFinite(timeMs) || !Number.isFinite(value)) return;
+  const last = points.at(-1);
+  if (last && last.timeMs === timeMs) {
+    last.value = value;
+    return;
+  }
+  points.push({ timeMs, value });
+}
+
+export function projectCnResourceCurves(report, extra = {}) {
+  const durationMs = report?.observationEndMs ?? 0;
+  const rawStates = extra?.runtimeStateSnapshots ?? null;
+  const snapshots = report?.snapshots ?? [];
+  const deltas = report?.deltas ?? [];
+  const deltaByHitTrack = new Map(deltas.map(d => [`${d.hitKey}|${d.trackKey}`, d]));
+
+  // --- Toughness ---
+  const firstToughSnap = snapshots.find(s => s.trackKey === 'enemyToughnessDamage' && s.before?.enemyToughness);
+  const toughMax = rawStates?.baseline?.enemy?.toughness?.maxValue ??
+    firstToughSnap?.before?.enemyToughness?.maxValue ??
+    report?.targetEnemyPreset?.stats?.targetToughness ??
+    null;
+  const toughInitial = rawStates?.baseline?.enemy?.toughness?.initialValue ??
+    firstToughSnap?.before?.enemyToughness?.initialValue ??
+    toughMax;
+
+  // Runtime executes advanceToughness(delta.timeMs) BEFORE evaluating each hit at delta.timeMs
+  // (threeValueRuntimeStateSnapshots.js:63-97). Preserve exact phase order:
+  // phase -1: initial baseline at 0ms -> phase 0: stateAdvances / gaugeUpdates -> phase 1: enemyToughnessDamage snapshots.
+  const toughRawEvents = [];
+  if (Number.isFinite(toughInitial)) {
+    toughRawEvents.push({ timeMs: 0, phase: -1, order: 0, value: toughInitial });
+  }
+  const stateAdvances = rawStates?.stateAdvances ?? [];
+  for (let i = 0; i < stateAdvances.length; i++) {
+    const adv = stateAdvances[i];
+    if (Number.isFinite(adv.timeMs) && Number.isFinite(adv.after)) {
+      toughRawEvents.push({ timeMs: adv.timeMs, phase: 0, order: i, value: adv.after });
+    }
+  }
+  if (!stateAdvances.length && report?.targetWeakBreak?.gaugeUpdates?.length) {
+    for (let i = 0; i < report.targetWeakBreak.gaugeUpdates.length; i++) {
+      const upd = report.targetWeakBreak.gaugeUpdates[i];
+      if (Number.isFinite(upd.timeMs) && Number.isFinite(upd.value)) {
+        toughRawEvents.push({ timeMs: upd.timeMs, phase: 0, order: i, value: upd.value });
+      }
+    }
+  }
+  for (let i = 0; i < snapshots.length; i++) {
+    const s = snapshots[i];
+    if (s.trackKey !== 'enemyToughnessDamage') continue;
+    const val = s.after?.enemyToughness?.currentValue;
+    if (Number.isFinite(val)) toughRawEvents.push({ timeMs: s.timeMs, phase: 1, order: i, value: val });
+  }
+  toughRawEvents.sort((a, b) => a.timeMs - b.timeMs || a.phase - b.phase || a.order - b.order);
+  const toughPoints = [];
+  for (const pt of toughRawEvents) appendCurvePoint(toughPoints, pt.timeMs, pt.value);
+
+  const breakWindows = [];
+  let openBreakStart = null;
+  for (const tr of report?.targetWeakBreak?.transitions ?? []) {
+    if (tr.to === 'breaking' && openBreakStart == null) {
+      openBreakStart = tr.timeMs;
+    } else if (tr.from === 'breaking' && openBreakStart != null) {
+      breakWindows.push({ startMs: openBreakStart, endMs: tr.timeMs });
+      openBreakStart = null;
+    }
+  }
+  if (openBreakStart != null) {
+    breakWindows.push({ startMs: openBreakStart, endMs: Math.max(durationMs, openBreakStart) });
+  }
+
+  const jointTarget = report?.targetEnemyPreset?.weakBreak?.jointStrikeTarget;
+  const thresholds = {
+    jointStrike: Number.isFinite(jointTarget?.points?.[0]) ? jointTarget.points[0] / 10000 : 0.7,
+    critical: Number.isFinite(jointTarget?.largeThreshold) ? jointTarget.largeThreshold / 10000 : 0.25,
+  };
+
+  // --- Actor SP ---
+  const ownSpByHitKey = new Map((report?.effects?.ownSpRecovery ?? []).map(r => [r.hitKey, r]));
+  const spMap = new Map();
+  let spMax = 100;
+
+  const ensureSpSeries = (actorId, initialValue, maxValue) => {
+    if (!actorId) return null;
+    if (Number.isFinite(maxValue) && maxValue > 0) spMax = maxValue;
+    if (!spMap.has(actorId)) {
+      const points = [];
+      if (Number.isFinite(initialValue)) appendCurvePoint(points, 0, initialValue);
+      spMap.set(actorId, { actorId, points, events: [] });
+    }
+    return spMap.get(actorId);
+  };
+
+  for (const row of rawStates?.baseline?.selfEnergyByActor ?? []) {
+    ensureSpSeries(row.actorId, row.finalState?.initialValue ?? 0, row.finalState?.maxValue ?? 100);
+  }
+
+  const spSnapshots = rawStates?.snapshots
+    ? rawStates.snapshots.filter(s => s.trackKey === 'selfEnergyChange')
+    : snapshots.filter(s => s.trackKey === 'selfEnergyChange');
+
+  for (const snap of spSnapshots) {
+    const actorId = snap.energyOwnerActorId ?? snap.actorId;
+    if (!actorId) continue;
+    const beforeVal = snap.before?.selfEnergy?.currentValue;
+    const afterVal = snap.after?.selfEnergy?.currentValue;
+    const series = ensureSpSeries(actorId, snap.before?.selfEnergy?.initialValue ?? beforeVal ?? 0, snap.after?.selfEnergy?.maxValue ?? 100);
+    if (!series) continue;
+    if (Number.isFinite(afterVal)) appendCurvePoint(series.points, snap.timeMs, afterVal);
+
+    const deltaObj = deltaByHitTrack.get(`${snap.hitKey}|selfEnergyChange`);
+    const delta = Number.isFinite(deltaObj?.delta)
+      ? deltaObj.delta
+      : (Number.isFinite(beforeVal) && Number.isFinite(afterVal) ? afterVal - beforeVal : 0);
+    if (delta !== 0) {
+      const ownSp = ownSpByHitKey.get(snap.hitKey);
+      let label = delta < 0 ? '能量消耗' : '命中回能';
+      if (ownSp?.effectName) label = ownSp.effectName;
+      else if (ownSp?.kind === 'native-element-get-sp') label = '元素回能';
+      else if (deltaObj?.sourceKind === 'cn-source-base-cost-policy') label = '技能耗能';
+      series.events.push({
+        timeMs: snap.timeMs,
+        delta,
+        label,
+        actionId: snap.actionId ?? null,
+      });
+    }
+  }
+
+  for (const action of report?.actions ?? []) {
+    if (action.actorId && !spMap.has(action.actorId)) {
+      ensureSpSeries(action.actorId, 0, 100);
+    }
+  }
+
+  return {
+    durationMs,
+    toughness: {
+      max: toughMax,
+      points: toughPoints,
+      breakWindows,
+      thresholds,
+    },
+    sp: {
+      max: spMax,
+      series: [...spMap.values()],
+    },
+  };
+}

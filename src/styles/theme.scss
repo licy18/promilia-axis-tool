@@ -166,3 +166,6 @@
 .theme-fade-leave-to {
   opacity: 0;
 }
+
+// 星原档案室双主题令牌与 Element Plus 2.13 桥接
+@import './cn-workbench-tokens.scss';

@@ -4091,7 +4091,7 @@ export function compileCnNativeLayerState({scenario,binding,bound,baseCommands=[
     if(event.kind==='own-sp'){
       const recovery=binding.ownSpRecovery;
       const soleActorSharingReference=scenario.actors.length===1&&recovery?.sharingPolicy==='single-observed-hero-no-external-allies-reference';
-      const sharingActors=resolveCnOwnSpSharingActors({scenario,sourcePlayer,actorId:receiver.id,recovery}),teamSharingReference=sharingActors!=null;
+      const sharingActors=resolveCnOwnSpSharingActors({scenario,sourcePlayer,actorId:event.actorId,recovery}),teamSharingReference=sharingActors!=null;
       if(recovery?.policy!=='source-hero-owner-reference'||recovery.ordinaryPolicy!=='source-own-zero-interval-reference'||
           event.targetEntityId!==event.actorId||!Number.isSafeInteger(event.controlId)||event.controlId<0||
           !Number.isFinite(recovery.lockGetTimerSeconds)||!supportsCnOwnSpSource({element:event.element,formulas:binding.formulas,soleActorSharingReference,teamSharingReference}))

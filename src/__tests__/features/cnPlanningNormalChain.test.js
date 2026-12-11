@@ -1,5 +1,4 @@
 import {it,expect} from 'vitest';
-import {writeFileSync} from 'node:fs';
 import {createCnPlanningWorkerRuntime} from '../../features/workbench/cnPlanningWorkerRuntime';
 import {createCurrentCnPlanning,createCnPlanningActionDraft} from '../../domain/cnPlanningDraft';
 import {CN_PLANNING_REFERENCE_BASELINE} from '../../domain/cnPlanningCalculation';
@@ -10,7 +9,6 @@ const options=inputs=>({planning:createCurrentCnPlanning(),baseline:{...CN_PLANN
 it('plans an entire current-source normal chain as one request and preserves ordinary core execution',async()=>{
   const input=options([]);input.normalChain={ids:['n1','n2','n3','n4','n5'],characterId:101010,startMs:0};
   const result=await runtime({id:1,kind:'cn-planning',resultMode:'normal-chain',bossScope:true,options:input});
-  writeFileSync('work/cn-boss-release/single-lane/normal-chain-probe.json',JSON.stringify(result,null,2));
   expect(result.ok,result.error).toBe(true);expect(result.report.normalChainPlan.actions).toHaveLength(5);
   expect(result.report.actions.map(a=>a.skillId)).toEqual([10101001,10101002,10101003,10101004,10101005]);
   expect(result.report.actionCompletions.map(a=>a.status)).toEqual(['complete-follow-through','complete-follow-through','complete-follow-through','complete-follow-through','natural-end']);

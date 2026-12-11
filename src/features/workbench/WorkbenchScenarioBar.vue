@@ -97,6 +97,7 @@
       <strong>{{ workspace.scenarios.length }}</strong>
       <span>/ {{ maxScenarios }}</span>
     </div>
+    <slot name="capsules" />
     <slot name="tools" />
   </section>
 </template>
@@ -177,9 +178,10 @@ function cancelRename() {
   gap: 14px;
   min-height: 54px;
   padding: 8px 14px;
-  border-bottom: 1px solid #2c353c;
-  background: #151b20;
-  color: #e8eef1;
+  border-bottom: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--ink);
+  font-family: var(--f-sans);
 }
 .scenario-current {
   display: grid;
@@ -187,7 +189,7 @@ function cancelRename() {
   min-width: 0;
 }
 .scenario-eyebrow {
-  color: #75838c;
+  color: var(--muted);
   font-size: 9px;
   font-weight: 800;
 }
@@ -213,12 +215,16 @@ function cancelRename() {
 }
 .scenario-name-input {
   padding: 0 7px;
-  border: 1px solid #64aa9e;
-  border-radius: 3px;
+  border: 1px solid var(--focus);
+  border-radius: var(--r-btn);
   outline: none;
-  background: #0d1216;
-  color: #f2f7f8;
+  background: var(--surface);
+  color: var(--ink);
   font: inherit;
+}
+.scenario-name-input:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: 1px;
 }
 .scenario-commands {
   display: flex;
@@ -232,16 +238,23 @@ function cancelRename() {
   width: 28px;
   height: 28px;
   padding: 0;
-  border: 1px solid #39454d;
-  border-radius: 3px;
-  background: #20282e;
-  color: #d4dde1;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-btn);
+  background: var(--panel);
+  color: var(--body);
   cursor: pointer;
 }
-.scenario-commands button:hover,
-.scenario-add:hover {
-  border-color: #6cb6a9;
-  color: #edfffb;
+.scenario-commands button:hover:not(:disabled),
+.scenario-add:hover:not(:disabled) {
+  border-color: var(--focus);
+  background: var(--focus-soft);
+  color: var(--focus);
+}
+.scenario-commands button:focus-visible,
+.scenario-add:focus-visible,
+.scenario-tab:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: 1px;
 }
 .scenario-commands button:disabled,
 .scenario-add:disabled {
@@ -270,15 +283,21 @@ function cancelRename() {
   width: clamp(112px, 14vw, 176px);
   height: 34px;
   padding: 0 9px;
-  border: 1px solid #354049;
-  border-radius: 3px;
-  background: #11171b;
-  color: #9aa7ae;
+  border: 1px solid var(--line);
+  border-bottom: 2px solid transparent;
+  border-radius: var(--r-btn);
+  background: var(--panel);
+  color: var(--muted);
   cursor: pointer;
   text-align: left;
 }
+.scenario-tab:hover {
+  border-color: var(--line-strong);
+  background: var(--wash);
+  color: var(--ink);
+}
 .scenario-tab span {
-  color: #697780;
+  color: var(--muted);
   font-size: 9px;
   font-variant-numeric: tabular-nums;
 }
@@ -289,20 +308,24 @@ function cancelRename() {
   white-space: nowrap;
 }
 .scenario-tab.active {
-  border-color: #6fc1b2;
-  background: #1e3c38;
-  color: #f1fffc;
+  border-color: var(--line-strong);
+  border-bottom: 2px solid var(--mark);
+  background: var(--surface);
+  color: var(--ink);
+}
+.scenario-tab.active span {
+  color: var(--mark);
 }
 .scenario-count {
   display: flex;
   align-items: baseline;
   gap: 3px;
-  color: #77858d;
+  color: var(--muted);
   font-size: 10px;
   font-variant-numeric: tabular-nums;
 }
 .scenario-count strong {
-  color: #b5c2c8;
+  color: var(--ink);
   font-size: 13px;
 }
 @media (max-width: 760px) {
@@ -324,26 +347,75 @@ function cancelRename() {
   }
 }
 .scenario-bar.compact {
-  grid-template-columns: minmax(0, 1fr) auto auto;
-  min-height: 40px;
-  gap: 8px;
-  padding: 4px 10px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  min-height: 44px;
+  gap: 6px 10px;
+  padding: 5px 12px;
+  border-bottom: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--ink);
 }
-.compact .scenario-tabs { grid-area: 1 / 1; }
-.compact .scenario-current { grid-area: 1 / 2; }
+.compact .scenario-tabs {
+  flex: 1 1 200px;
+  min-width: 0;
+}
+.compact .scenario-current {
+  flex: 0 0 auto;
+}
 .compact .scenario-name { display: none; }
-.compact .scenario-name-input { width: clamp(88px, 14vw, 176px); }
+.compact .scenario-name-input {
+  width: clamp(96px, 14vw, 180px);
+  border-color: var(--focus);
+  border-radius: var(--r-btn);
+  background: var(--surface);
+  color: var(--ink);
+}
+.compact .scenario-commands button,
+.compact .scenario-add {
+  border-color: var(--line-strong);
+  border-radius: var(--r-btn);
+  background: var(--panel);
+  color: var(--body);
+}
+.compact .scenario-commands button:hover:not(:disabled),
+.compact .scenario-add:hover:not(:disabled) {
+  border-color: var(--focus);
+  background: var(--focus-soft);
+  color: var(--focus);
+}
 .compact .scenario-tab {
   display: block;
   width: auto;
-  max-width: 180px;
+  max-width: 184px;
   height: 28px;
+  border-color: var(--line);
+  border-bottom: 2px solid transparent;
+  border-radius: var(--r-btn);
+  background: var(--panel);
+  color: var(--muted);
+}
+.compact .scenario-tab:hover {
+  border-color: var(--line-strong);
+  background: var(--wash);
+  color: var(--ink);
+}
+.compact .scenario-tab.active {
+  border-color: var(--line-strong);
+  border-bottom: 2px solid var(--mark);
+  background: var(--surface);
+  color: var(--ink);
+  font-weight: 700;
 }
 .compact .scenario-tab strong { display: block; }
 .compact .scenario-add { flex: 0 0 28px; }
-@media (max-width: 540px) {
-  .scenario-bar.compact { gap: 5px; padding-inline: 6px; }
-  .compact .scenario-tab { max-width: 132px; }
+@media (max-width: 767px) {
+  .scenario-bar.compact {
+    gap: 5px 6px;
+    padding: 5px 8px;
+  }
+  .compact .scenario-tab { max-width: 136px; }
   .compact .scenario-commands { gap: 2px; }
   .compact .scenario-commands button { width: 26px; }
 }

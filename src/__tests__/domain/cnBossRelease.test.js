@@ -107,9 +107,13 @@ it('initializes blank-team and regular fixed-boss drafts with preserved schema a
   vi.stubEnv('MODE','cn-boss-public-beta');
   vi.resetModules();
   try{
-    const [{CN_BOSS_RELEASE_SCOPE:pbScope,createCnBossReleaseDraft:createPbDraft},{createWorkbenchScenarioDraftSnapshot:createPbSnapshot}]=await Promise.all([
+    const [{CN_BOSS_RELEASE_SCOPE:pbScope,CN_PUBLIC_BETA_QUICK_START_EXAMPLE_ID:pbQuickStartId,createCnBossReleaseDraft:createPbDraft,inspectCnBossReleaseActions:inspectPbActions},{createWorkbenchScenarioDraftSnapshot:createPbSnapshot},{createCnPlanningWorkerRuntime},{loadCnCharacterRuntimeSource},{CN_PUBLIC_BETA_SOURCE_ID},{CN_NEW_SCENARIO_DEFAULT_ORDINARY_CRITICAL}]=await Promise.all([
       import('../../domain/cnBossRelease'),
       import('../../domain/workbenchDraftStorage'),
+      import('../../features/workbench/cnPlanningWorkerRuntime'),
+      import('../../data/cnCharacterRuntimeSource'),
+      import('../../simulation/compiler/cnSourceSnapshot'),
+      import('../../domain/cnCharacterPlanning'),
     ]);
     const pbBase=createPbSnapshot();
     const pbBlank=createPbDraft(pbBase,'blank-team');
@@ -125,8 +129,44 @@ it('initializes blank-team and regular fixed-boss drafts with preserved schema a
     expect(pbEq.projectTransport.cnBossScenario).toEqual({
       scopeId:pbScope.id,enemyMoves:false,enemyAttacks:false,defaultHit:true,initialDistanceMeters:2,
     });
+
+    // Rev13 §5.6 public-beta 3-hero quick-start baseline executes legally end-to-end with ordinaryCritical=2
+    expect(pbQuickStartId).toBe('team-baseline');
+    const pbTeam=createPbDraft(pbBase,pbQuickStartId);
+    expect(pbTeam.teamSlots.map(slot=>slot.characterId)).toEqual([112002,101010,109002]);
+    expect(pbTeam.actionDrafts.length).toBeGreaterThanOrEqual(5);
+    expect(inspectPbActions({planning:pbTeam.cnPlanning,actions:pbTeam.actionDrafts,teamSlots:pbTeam.teamSlots})).toEqual([]);
+    const sources=new Map(await Promise.all([112002,101010,109002].map(async id=>[id,await loadCnCharacterRuntimeSource(id,CN_PUBLIC_BETA_SOURCE_ID)])));
+    const petSource500537=JSON.parse(readFileSync(`src/data/generated/cn-pet-sources/${CN_PUBLIC_BETA_SOURCE_ID}/pet-source-500537.json`,'utf8'));
+    const worker=createCnPlanningWorkerRuntime({
+      loadCharacterSource:async id=>sources.get(Number(id)),
+      loadPetSource:async id=>Number(id)===500537?petSource500537:null,
+    });
+    const baseline={...CN_PLANNING_REFERENCE_BASELINE,...pbTeam.projectTransport.cnPlanningReferenceBaseline,nativePanel:1,ordinaryCritical:CN_NEW_SCENARIO_DEFAULT_ORDINARY_CRITICAL};
+    const baselinesByCharacter=Object.fromEntries([112002,101010,109002].map(id=>[id,{...baseline}]));
+    const petDeployments=[{ownerActorId:'actor-109002',petId:500537,petLevel:30,initialSp:100,signatureLevel:1}];
+    const res=await worker({
+      kind:'cn-planning',
+      resultMode:'full',
+      bossScope:true,
+      options:{
+        planning:pbTeam.cnPlanning,
+        actions:pbTeam.actionDrafts,
+        teamSlots:pbTeam.teamSlots,
+        observationMs:pbTeam.durationMs,
+        baseline,
+        baselinesByCharacter,
+        petDeployments,
+        initialActorId:'actor-112002',
+      },
+    });
+    expect(res.ok,res.error).toBe(true);
+    expect(res.report.damageCurve.total).toBeGreaterThan(0);
+    expect(res.report.damageAttribution.conservation.ok).toBe(true);
+    expect(res.report.damageAttribution.critMode).toBe('expected');
+    expect(res.report.nonCriticalReference.total).toBeGreaterThan(0);
   }finally{
     vi.unstubAllEnvs();
     vi.resetModules();
   }
-});
+}, 30000);

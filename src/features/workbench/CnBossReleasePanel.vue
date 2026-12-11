@@ -44,14 +44,16 @@ function loadExample(id, event) {
 }
 </script>
 <style scoped>
-.boss-release { margin: 8px 10px; padding: 10px 14px; border: 1px solid #425d59; border-radius: 6px; background: #192826; color: #e4f1ef; }
-.heading { cursor: pointer; }
-.heading { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; } .heading span { font-size: 12px; color: #a8c8c3; }
-p { font-size: 13px; line-height: 1.6; margin: 9px 0; } .guide { color: #adc7c3; }
-.examples { display: flex; flex-wrap: wrap; gap: 8px; } button { padding: 8px 12px; border-radius: 5px; border: 1px solid #719c97; background: #224442; color: inherit; cursor: pointer; }
+.boss-release { margin: 8px 10px; padding: 10px 14px; border: 1px solid var(--line-strong); border-radius: var(--r-card); background: var(--surface); color: var(--ink); font-family: var(--f-sans); }
+.heading { cursor: pointer; display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+.heading span { font-size: 12px; color: var(--muted); }
+p { font-size: 13px; line-height: 1.6; margin: 9px 0; color: var(--body); } .guide { color: var(--muted); }
+.examples { display: flex; flex-wrap: wrap; gap: 8px; }
+button { padding: 7px 11px; border-radius: var(--r-btn); border: 1px solid var(--line-strong); background: var(--panel); color: var(--ink); cursor: pointer; font-size: 12px; }
+button:hover { border-color: var(--focus); color: var(--focus); }
 @media (max-width: 600px) { .boss-release { margin: 10px; padding: 12px; } .examples { display: grid; } }
-.boss-release.compact { position: relative; margin: 0; padding: 0; background: #1c2b2d; }
-.compact > summary { display: block; padding: 5px 8px; font-size: 12px; white-space: nowrap; list-style: none; }
+.boss-release.compact { position: relative; margin: 0; padding: 0; background: var(--surface); border-color: var(--line-strong); }
+.compact > summary { display: block; padding: 4px 8px; font-size: 12px; white-space: nowrap; list-style: none; color: var(--ink); }
 .compact > summary::-webkit-details-marker { display: none; }
 .examples-menu {
   position: absolute;
@@ -62,10 +64,11 @@ p { font-size: 13px; line-height: 1.6; margin: 9px 0; } .guide { color: #adc7c3;
   max-height: calc(100dvh - 110px);
   padding: 12px;
   overflow: auto;
-  border: 1px solid #496862;
-  border-radius: 6px;
-  background: #1b262a;
-  box-shadow: 0 10px 28px #0008;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-card);
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: 0 10px 28px var(--overlay-backdrop);
 }
 .examples-menu p { overflow-wrap: anywhere; }
 .examples-menu .guide { margin-top: 10px; font-size: 12px; }

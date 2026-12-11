@@ -1,7 +1,14 @@
 <template>
   <section
     class="panel timeline-panel"
-    :class="{ 'timeline-export-mode': exportMode, 'cn-live-drag': planningMode && (dragState || planningPreview?.active), 'compact-planning': compactPlanning }"
+    :class="{
+      'timeline-export-mode': exportMode,
+      'cn-live-drag': planningMode && (dragState || planningPreview?.active),
+      'compact-planning': compactPlanning,
+      'cn-density-compact': compactPlanning && cnTrackDensity === 'compact',
+      'cn-buffs-hidden': compactPlanning && !cnOverlayLayers?.buffs,
+    }"
+    :data-cn-track-density="compactPlanning ? cnTrackDensity : undefined"
     :data-planning-preview-status="planningPreview?.status ?? 'idle'"
     :data-flow-selected-action-id="flowSelectedActionId"
     :data-action-relation-count="actionRelations.length"
@@ -150,8 +157,20 @@
           >
             <ArrowRight class="control-icon" />
           </button>
+          <button
+            v-if="compactPlanning"
+            type="button"
+            class="cn-toolbar-pill cn-playback-rate-pill"
+            data-testid="cn-playback-rate-pill"
+            :aria-label="`播放速度 ${playbackRate}x，点击切换`"
+            title="点击切换播放速度（0.5x / 1x / 1.5x / 2x）"
+            @click="cyclePlaybackRate"
+          >
+            {{ playbackRate }}x
+          </button>
           <select
-            class="playback-rate-select"
+            :class="compactPlanning ? 'cn-sr-only' : 'playback-rate-select'"
+            :tabindex="compactPlanning ? -1 : undefined"
             :value="playbackRate"
             data-testid="workbench-timeline-playback-rate"
             aria-label="播放速度"
@@ -160,6 +179,7 @@
           >
             <option :value="0.5">0.5x</option>
             <option :value="1">1x</option>
+            <option :value="1.5">1.5x</option>
             <option :value="2">2x</option>
           </select>
           <div
@@ -199,7 +219,61 @@
         >
           {{ planningMode && !compactPlanning ? `观察 · ${actors.map(actor=>actor.name).join('、')||'请选择角色'}` : `前台 · ${controlledActorAtCursor?.actorName ?? '未配置'}` }}
         </output>
-        <label class="timeline-duration-control">
+        <div v-if="compactPlanning" ref="durationPillWrapRef" class="cn-duration-popover-wrap">
+          <button
+            type="button"
+            class="cn-toolbar-pill cn-duration-pill"
+            data-testid="cn-duration-pill"
+            aria-haspopup="listbox"
+            :aria-expanded="durationPopoverOpen"
+            :aria-label="`时间轴总时长 ${currentDurationLabel}`"
+            title="选择时间轴总时长"
+            @click.stop="toggleDurationPopover"
+          >
+            <span class="cn-pill-prefix">轴长</span>
+            <strong>{{ currentDurationLabel }}</strong>
+            <span class="cn-pill-caret" aria-hidden="true">▾</span>
+          </button>
+          <div
+            v-if="durationPopoverOpen"
+            class="cn-duration-popover"
+            role="listbox"
+            aria-label="时间轴总时长选项"
+            data-testid="cn-duration-popover"
+            @click.stop
+          >
+            <button
+              v-for="option in timelineDurationOptions"
+              :key="option.value"
+              type="button"
+              role="option"
+              class="cn-duration-option"
+              :class="{ active: Number(option.value) === Number(durationMs) }"
+              :aria-selected="Number(option.value) === Number(durationMs)"
+              :data-testid="`cn-duration-option-${option.value}`"
+              @click="selectTimelineDurationOption(option.value)"
+            >
+              {{ option.label }}
+            </button>
+          </div>
+          <select
+            class="cn-sr-only"
+            tabindex="-1"
+            :value="durationMs"
+            data-testid="workbench-timeline-duration-select"
+            aria-label="时间轴总时长"
+            @change="handleTimelineDurationChange"
+          >
+            <option
+              v-for="option in timelineDurationOptions"
+              :key="option.value"
+              :value="option.value"
+            >
+              {{ option.label }}
+            </option>
+          </select>
+        </div>
+        <label v-else class="timeline-duration-control">
           <span>轴长</span>
           <select
             :value="durationMs"
@@ -209,11 +283,11 @@
             @change="handleTimelineDurationChange"
           >
             <option
-              v-for="option in WORKBENCH_TIMELINE_DURATION_OPTIONS_MS"
-              :key="option"
-              :value="option"
+              v-for="option in timelineDurationOptions"
+              :key="option.value"
+              :value="option.value"
             >
-              {{ option / 1000 }}s
+              {{ option.label }}
             </option>
           </select>
         </label>
@@ -823,22 +897,44 @@
                 @click.stop="selectTimelineCurveNode(lane, point)"
               />
             </div>
+            <CnTimelineBuffBand
+              v-if="compactPlanning && cnOverlayLayers?.buffs && cnTimelineOverlays && (lane.kind === 'actor-action' || lane.kind === 'actor-kibo')"
+              :bars="cnBuffBarsForLane(lane)"
+              :duration-ms="durationMs"
+              :compact="cnTrackDensity === 'compact'"
+              :max-rows="lane.kind === 'actor-action' ? 2 : 1"
+              :slot-color-var="cnLaneColorVar(lane)"
+              :selected-id="cnFocusItem?.kind === 'buff' ? cnFocusItem.id : ''"
+              :track-width-px="timelineTrackWidthPx"
+              @select-buff="handleSelectCnBuff($event)"
+            />
+            <CnTimelineCooldownRail
+              v-if="compactPlanning && cnOverlayLayers?.cooldowns && cnTimelineOverlays && (lane.kind === 'actor-action' || lane.kind === 'actor-kibo')"
+              :bars="cnCooldownBarsForLane(lane)"
+              :duration-ms="durationMs"
+              :compact="cnTrackDensity === 'compact'"
+              :is-kibo="lane.kind === 'actor-kibo'"
+              :slot-color-var="cnLaneColorVar(lane)"
+              :selected-id="cnFocusItem?.kind === 'cd' ? cnFocusItem.id : ''"
+              :track-width-px="timelineTrackWidthPx"
+              @select-cooldown="handleSelectCnCooldown($event)"
+            />
             <button
-              v-for="hit in lane.reviewHits"
+              v-for="hit in (compactPlanning && !cnOverlayLayers?.hits) ? [] : lane.reviewHits"
               :key="hit.timeMs"
               type="button"
               class="cn-review-hit cn-review-interaction"
-              :class="{ selected: hit.ids.some(id => selectedReviewIds.includes(id)), 'cn-review-recorded-event': hit.recordedEvent }"
-              :style="{ left: clampPercent(hit.timeMs / durationMs * 100) + '%', top: getTimelineActionAreaBottom(lane) + 3 + 'px' }"
+              :class="{ selected: hit.ids.some(id => selectedReviewIds.includes(id)) || (cnFocusItem?.kind === 'hit' && hit.ids.includes(cnFocusItem.id)), 'cn-review-recorded-event': hit.recordedEvent, 'cn-hit-diamond': compactPlanning, 'is-kibo': lane.kind === 'actor-kibo' }"
+              :style="{ left: clampPercent(hit.timeMs / durationMs * 100) + '%', top: (compactPlanning ? cnHitTopPx(lane) : getTimelineActionAreaBottom(lane) + 3) + 'px' }"
               :title="reviewHitTitle(hit)"
               :aria-label="reviewHitTitle(hit)"
               :data-time-ms="hit.timeMs"
               :data-hit-count="hit.ids.length"
               data-testid="cn-timeline-review-hit"
               @pointerdown.stop
-              @click.stop="selectReviewPoint(hit.ids, hit.timeMs)"
+              @click.stop="handleSelectCnHit(hit)"
             >
-              <span v-if="hit.ids.length > 1">{{ hit.ids.length }}</span>
+              <span v-if="!compactPlanning && hit.ids.length > 1">{{ hit.ids.length }}</span>
             </button>
             <button
               v-for="window in lane.cooldownWindows"
@@ -888,14 +984,10 @@
               :action="action"
               :actors="actors"
               :lane-id="lane.id"
-              :frame-index="msToFrame(action.startMs)"
+              :frame-index="msToFrame(action.startMs + switchPreviewOffsetMs(action))"
               :timeline-duration-ms="durationMs"
               :top-px="Math.max(0, getTimelineActionTop(lane, 0) - 38)"
-              :preview-offset-ms="
-                isDraggingAction(action.id)
-                  ? (dragState?.currentOffsetMs ?? 0)
-                  : 0
-              "
+              :preview-offset-ms="switchPreviewOffsetMs(action)"
               :selected="action.id === flowSelectedActionId"
               :multi-selected="selectedActionIdSet.has(action.id)"
               :dragging="isDraggingAction(action.id)"
@@ -941,6 +1033,8 @@
                   'cn-preview-conflict': planningMode && (action.timingWarning || planningConflictIds.has(planningEditActionId(action))),
                   'cn-damage-interrupted': planningMode && action.timing?.status==='computed' && !action.displayTimingPending && action.completion?.status==='damage-interrupted',
                   'cn-preview-insert': planningMode && planningPreview?.kind==='insert' && !actionsById.has(action.id),
+                  'cn-unnamed-skill': Boolean(action.skillLabel && !action.skillLabel.named),
+                  'cn-ultimate-action': action.actionKind === 'ultimate',
                 },
                 `type-${action.type}`,
               ]"
@@ -1191,6 +1285,37 @@
       </div>
     </div>
 
+    <CnTimelineMarksTrack
+      v-if="compactPlanning && cnOverlayLayers?.marks && cnTimelineOverlays"
+      ref="marksTrackRef"
+      :mark-tracks="cnTimelineOverlays.markTracks || []"
+      :enemy-debuffs="cnTimelineOverlays.enemyDebuffs || []"
+      :duration-ms="durationMs"
+      :track-style="timelineTrackStyle"
+      :playhead-ms="timelineCursor.timeMs"
+      :compact="cnTrackDensity === 'compact'"
+      :actors="actors"
+      :selected-focus="cnFocusItem"
+      @scroll-x="synchronizeTimelineScroll('marks', $event)"
+      @seek-ms="emit('select-timeline-frame', { timeMs: $event, source: 'marks-track' })"
+      @select-mark="handleSelectCnMark($event)"
+      @select-buff="handleSelectCnBuff($event)"
+    />
+
+    <CnSyncResourceCurves
+      v-if="compactPlanning && !exportMode && cnResourceCurves"
+      ref="syncCurvesRef"
+      :resource-curves="cnResourceCurves"
+      :duration-ms="durationMs"
+      :track-style="timelineTrackStyle"
+      :playhead-ms="timelineCursor.timeMs"
+      :actors="actors"
+      :collapsed="cnCurvesCollapsed"
+      @update:collapsed="emit('update:cnCurvesCollapsed', $event)"
+      @scroll-x="synchronizeTimelineScroll('curves', $event)"
+      @seek-ms="emit('select-timeline-frame', { timeMs: $event, source: 'resource-curves' })"
+    />
+
     <div v-if="timelineLanes.length === 0" class="empty-lane">
       暂无时间轴动作
     </div>
@@ -1254,6 +1379,10 @@ import { resolveVerifiedActionRuntimeResolution } from './verifiedActionMechanic
 import { projectTimelineStateDisplaySeries } from '../../simulation/projection/projectTimelineStateDisplaySeries';
 import { isSwitchTriggeredDerivedAction } from '../../simulation/generation/switchTriggeredActionGeneration';
 import TimelineInitialEnergyInput from './TimelineInitialEnergyInput.vue';
+import CnTimelineBuffBand from './CnTimelineBuffBand.vue';
+import CnTimelineCooldownRail from './CnTimelineCooldownRail.vue';
+import CnTimelineMarksTrack from './CnTimelineMarksTrack.vue';
+import CnSyncResourceCurves from './CnSyncResourceCurves.vue';
 import {
   WORKBENCH_TIMELINE_BASE_PIXELS_PER_SECOND,
   WORKBENCH_TIMELINE_DURATION_OPTIONS_MS,
@@ -1329,6 +1458,15 @@ const props = defineProps({
     default: false,
   },
   compactPlanning: Boolean,
+  cnTimelineOverlays: { type: Object, default: null },
+  cnResourceCurves: { type: Object, default: null },
+  cnOverlayLayers: {
+    type: Object,
+    default: () => ({ hits: true, buffs: true, cooldowns: true, marks: true }),
+  },
+  cnTrackDensity: { type: String, default: 'standard' },
+  cnFocusItem: { type: Object, default: null },
+  cnCurvesCollapsed: { type: Boolean, default: false },
   planningSwitchMarkers: {type:Array,default:()=>[]},
   planningPreview: {type:Object,default:null},
   planningConflicts: {type:Array,default:() => []},
@@ -1580,6 +1718,8 @@ const emit = defineEmits([
   'select-action-effect-relation',
   'select-effect-interval',
   'select-timeline-review',
+  'select-focus-item',
+  'update:cnCurvesCollapsed',
   'open-action-relation-context-menu',
   'select-cycle-boundary',
   'update-cycle-boundary',
@@ -1925,12 +2065,11 @@ const cycleSectionHighlightStyle = computed(() => {
     width: `${Math.max(0, right - left)}%`,
   };
 });
+const timelineTrackWidthPx = computed(() =>
+  (props.durationMs / 1000) * WORKBENCH_TIMELINE_BASE_PIXELS_PER_SECOND * timelineZoom.value
+);
 const timelineTrackStyle = computed(() => ({
-  width: `${
-    (props.durationMs / 1000) *
-    WORKBENCH_TIMELINE_BASE_PIXELS_PER_SECOND *
-    timelineZoom.value
-  }px`,
+  width: `${timelineTrackWidthPx.value}px`,
   minWidth: props.planningMode?'0':'100%',
   ...(props.compactPlanning ? { '--timeline-grid-step': `${ticks.value[1]?.leftPercent || 100}%` } : {}),
 }));
@@ -2400,13 +2539,17 @@ function controlledActorIntervalStyle(interval, lane) {
   return {
     left: `${startPercent}%`,
     width: `${Math.max(0, endPercent - startPercent)}%`,
-    '--controlled-actor-accent': lane?.identity?.accentColor ?? '#79c7b9',
+    '--controlled-actor-accent': props.compactPlanning
+      ? `var(${cnLaneColorVar(lane)})`
+      : (lane?.identity?.accentColor ?? '#79c7b9'),
   };
 }
 
 function laneIdentityStyle(lane) {
   return {
-    '--lane-accent': lane?.identity?.accentColor ?? '#79c7b9',
+    '--lane-accent': props.compactPlanning
+      ? `var(${cnLaneColorVar(lane)})`
+      : (lane?.identity?.accentColor ?? '#79c7b9'),
   };
 }
 
@@ -2871,6 +3014,165 @@ function normalizeActionEditFocusField(fieldKey) {
   return fieldKey || '';
 }
 
+const marksTrackRef = ref(null);
+const syncCurvesRef = ref(null);
+let syncingTimelineScroll = false;
+
+const CN_SLOT_COLOR_VARS = ['--slot-a', '--slot-b', '--slot-c'];
+const CN_KIBO_COLOR_VARS = ['--kibo-1', '--kibo-2', '--kibo-3'];
+
+function cnLaneColorVar(lane) {
+  const idx = Math.max(0, Number(lane?.identity?.slotIndex ?? 0));
+  return lane?.kind === 'actor-kibo'
+    ? CN_KIBO_COLOR_VARS[idx % CN_KIBO_COLOR_VARS.length]
+    : CN_SLOT_COLOR_VARS[idx % CN_SLOT_COLOR_VARS.length];
+}
+
+function cnBuffBarsForLane(lane) {
+  const bars = props.cnTimelineOverlays?.buffBars ?? [];
+  if (!lane?.actorId) return [];
+  if (lane.kind === 'actor-action') {
+    return bars.filter(b => b.targetKind === 'hero' && b.targetId === lane.actorId);
+  }
+  if (lane.kind === 'actor-kibo') {
+    const kiboId = lane.identity?.kiboId;
+    return bars.filter(b =>
+      b.targetKind === 'kibo' &&
+      (b.ownerActorId === lane.actorId || (kiboId != null && b.targetId === `pet:${lane.actorId}:${kiboId}`))
+    );
+  }
+  return [];
+}
+
+function cnCooldownBarsForLane(lane) {
+  const bars = props.cnTimelineOverlays?.cooldownBars ?? [];
+  if (!lane?.actorId) return [];
+  if (lane.kind === 'actor-action') {
+    return bars.filter(b => b.actorId === lane.actorId && b.petId == null);
+  }
+  if (lane.kind === 'actor-kibo') {
+    return bars.filter(b => b.actorId === lane.actorId && b.petId != null);
+  }
+  return [];
+}
+
+function cnHitTopPx(lane) {
+  const compact = props.cnTrackDensity === 'compact';
+  if (lane?.kind === 'actor-kibo') return compact ? 27 : 33;
+  return compact ? 45 : 55;
+}
+
+const timelineDurationOptions = computed(() => {
+  const presets = [15000, ...WORKBENCH_TIMELINE_DURATION_OPTIONS_MS];
+  const seen = new Set();
+  const list = [];
+  for (const ms of presets) {
+    if (!Number.isFinite(ms) || ms <= 0 || seen.has(ms)) continue;
+    seen.add(ms);
+    list.push({ value: ms, label: `${ms / 1000}s` });
+  }
+  const current = Number(props.durationMs);
+  if (Number.isFinite(current) && current > 0 && !seen.has(current)) {
+    const secText = Number.isInteger(current / 1000)
+      ? `${current / 1000}s`
+      : `${(current / 1000).toFixed(1)}s`;
+    list.push({ value: current, label: secText });
+  }
+  return list.sort((a, b) => a.value - b.value);
+});
+
+const CN_PLAYBACK_RATE_CYCLE = [0.5, 1, 1.5, 2];
+const durationPillWrapRef = ref(null);
+const durationPopoverOpen = ref(false);
+const currentDurationLabel = computed(() => {
+  const matched = timelineDurationOptions.value.find(
+    option => Number(option.value) === Number(props.durationMs)
+  );
+  if (matched) return matched.label;
+  const sec = Number(props.durationMs) / 1000;
+  return Number.isFinite(sec) && sec > 0
+    ? Number.isInteger(sec)
+      ? `${sec}s`
+      : `${sec.toFixed(1)}s`
+    : '15s';
+});
+
+function cyclePlaybackRate() {
+  const current = Number(props.playbackRate) || 1;
+  const idx = CN_PLAYBACK_RATE_CYCLE.indexOf(current);
+  const next = CN_PLAYBACK_RATE_CYCLE[(idx + 1) % CN_PLAYBACK_RATE_CYCLE.length];
+  emit('update-playback-rate', next);
+}
+
+function handleDurationPopoverOutsidePointerDown(event) {
+  if (!durationPopoverOpen.value) return;
+  if (durationPillWrapRef.value?.contains?.(event.target)) return;
+  closeDurationPopover();
+}
+
+function handleDurationPopoverKeydown(event) {
+  if (durationPopoverOpen.value && event.key === 'Escape') {
+    event.preventDefault();
+    event.stopPropagation();
+    closeDurationPopover();
+  }
+}
+
+function closeDurationPopover() {
+  if (!durationPopoverOpen.value) return;
+  durationPopoverOpen.value = false;
+  if (typeof document !== 'undefined') {
+    document.removeEventListener('pointerdown', handleDurationPopoverOutsidePointerDown, true);
+    document.removeEventListener('keydown', handleDurationPopoverKeydown, true);
+  }
+}
+
+function toggleDurationPopover() {
+  if (durationPopoverOpen.value) {
+    closeDurationPopover();
+    return;
+  }
+  durationPopoverOpen.value = true;
+  if (typeof document !== 'undefined') {
+    document.addEventListener('pointerdown', handleDurationPopoverOutsidePointerDown, true);
+    document.addEventListener('keydown', handleDurationPopoverKeydown, true);
+  }
+}
+
+function selectTimelineDurationOption(value) {
+  closeDurationPopover();
+  emit('update-duration', Number(value));
+}
+
+function cnActionHeightPx(lane) {
+  const compact = props.cnTrackDensity === 'compact';
+  const showBuffs = Boolean(props.cnOverlayLayers?.buffs);
+  if (lane?.kind === 'actor-kibo') {
+    return showBuffs ? (compact ? 15 : 17) : (compact ? 20 : 24);
+  }
+  return showBuffs ? (compact ? 20 : 22) : (compact ? 28 : 34);
+}
+
+function handleSelectCnBuff(bar) {
+  emit('select-focus-item', { kind: 'buff', id: bar.id, data: bar });
+  emit('select-timeline-frame', { timeMs: bar.startMs, source: 'buff-band' });
+}
+
+function handleSelectCnCooldown(bar) {
+  emit('select-focus-item', { kind: 'cd', id: bar.id, data: bar });
+  emit('select-timeline-frame', { timeMs: bar.startMs, source: 'cooldown-rail' });
+}
+
+function handleSelectCnMark(item) {
+  emit('select-focus-item', { kind: 'mark', id: item.segment.id, data: item });
+  emit('select-timeline-frame', { timeMs: item.segment.startMs, source: 'marks-track' });
+}
+
+function handleSelectCnHit(hit) {
+  selectReviewPoint(hit.ids, hit.timeMs);
+  emit('select-focus-item', { kind: 'hit', id: hit.ids[0] ?? `hit:${hit.timeMs}`, data: hit });
+}
+
 function actionStyle(action, lane) {
   const previewOffsetMs = !props.planningMode && isDraggingAction(action.id)
     ? (dragState.value?.currentOffsetMs ?? 0)
@@ -2883,6 +3185,7 @@ function actionStyle(action, lane) {
     left: `${left}%`,
     top: `${getTimelineActionTop(lane, action.timelineSlot)}px`,
     width: `${width}%`,
+    ...(props.compactPlanning ? { height: `${cnActionHeightPx(lane)}px` } : {}),
   };
 }
 
@@ -3133,14 +3436,23 @@ function laneRowStyle(lane) {
   return {
     height: `${height}px`,
     minHeight: `${height}px`,
+    ...(props.compactPlanning ? { '--lane-accent': `var(${cnLaneColorVar(lane)})` } : {}),
   };
 }
 
 function getTimelineActionTop(lane, slot) {
+  if (props.compactPlanning) {
+    const compact = props.cnTrackDensity === 'compact';
+    const showBuffs = Boolean(props.cnOverlayLayers?.buffs);
+    if (lane?.kind === 'actor-kibo') {
+      return showBuffs ? (compact ? 13 : 17) : (compact ? 8 : 10);
+    }
+    return showBuffs ? (compact ? 25 : 32) : (compact ? 14 : 16);
+  }
   const actorLane = lane?.kind === 'actor-action';
   const preferredTop = actorLane
-    ? (props.compactPlanning ? 38 : TIMELINE_ACTOR_ACTION_TOP_PX)
-    : (props.compactPlanning ? 18 : TIMELINE_ACTION_TOP_PX);
+    ? TIMELINE_ACTOR_ACTION_TOP_PX
+    : TIMELINE_ACTION_TOP_PX;
   return (
     Math.max(
       preferredTop,
@@ -3199,6 +3511,11 @@ function getTimelineCooldownAreaBottom(lane) {
 }
 
 function getTimelineLaneHeight(lane) {
+  if (props.compactPlanning) {
+    const compact = props.cnTrackDensity === 'compact';
+    if (lane.kind === 'actor-action') return compact ? 64 : 78;
+    if (lane.kind === 'actor-kibo') return compact ? 40 : 48;
+  }
   const base = getTimelineMinimumLaneHeight(lane);
   if (!props.compactPlanning || props.planningReview) return base;
   return Math.max(base, Math.floor(slotHeightUnit.value * (lane.type === 'actor' ? 2 : 1)));
@@ -3697,9 +4014,41 @@ function clampPercent(value, min = 0, max = 100) {
   return Math.min(max, Math.max(min, Number(value) || 0));
 }
 
-function beginDrag(event, action) {
-  if(action.sourceTriggeredFragment){event.preventDefault();handleActionSelect(event,action);suppressClickActionId.value=action.id;return;}
+function isSwitchEventAction(action) {
+  return action?.type === 'switch';
+}
+
+function switchPreviewOffsetMs(action) {
+  return !props.planningMode && isDraggingAction(action.id)
+    ? (dragState.value?.currentOffsetMs ?? 0)
+    : 0;
+}
+
+function collectSwitchRippleActionIds(switchAction) {
+  const thresholdMs = Number(switchAction?.startMs);
+  if (!switchAction || !Number.isFinite(thresholdMs)) {
+    return switchAction?.id ? [switchAction.id] : [];
+  }
+  const ids = new Set([switchAction.id]);
+  for (const item of props.actions) {
+    if (!item || isSwitchTriggeredDerivedAction(item)) continue;
+    if (item.sourceTriggeredFragment && !item.pairedJointAttack) continue;
+    const editId = planningEditActionId(item);
+    if (!editId) continue;
+    const canonical = actionsById.value.get(editId) ?? item;
+    if (isSwitchTriggeredDerivedAction(canonical)) continue;
+    if (canonical.sourceTriggeredFragment && !canonical.pairedJointAttack) continue;
+    if (Number(canonical.startMs) >= thresholdMs) {
+      ids.add(editId);
+    }
+  }
+  return [...ids];
+}
+
+function beginDrag(event, rawAction) {
+  if(rawAction.sourceTriggeredFragment){event.preventDefault();handleActionSelect(event,rawAction);suppressClickActionId.value=rawAction.id;return;}
   if(dragState.value)return;
+  const action = actionsById.value.get(rawAction.id) ?? rawAction;
   // A canceled drag can still dispatch a click on pointer release. Retain its
   // suppression until that click, or clear it when a new gesture starts.
   suppressClickActionId.value = '';
@@ -3723,11 +4072,18 @@ function beginDrag(event, action) {
   // Keep keyboard edits on the action just clicked without scrolling the lane.
   event.currentTarget?.focus?.({preventScroll:true});
   event.currentTarget?.setPointerCapture?.(event.pointerId);
-  const actionIds = selectedActionIdSet.value.has(action.id)
+  const isExplicitMultiSelection =
+    selectedActionIdSet.value.has(action.id) &&
+    selectedActionIdSet.value.size > 1;
+  const isSwitchRippleDrag =
+    !isExplicitMultiSelection && isSwitchEventAction(action);
+  const actionIds = isExplicitMultiSelection
     ? props.actions
         .filter(item => selectedActionIdSet.value.has(item.id))
         .map(item => item.id)
-    : [action.id];
+    : isSwitchRippleDrag
+      ? collectSwitchRippleActionIds(action)
+      : [action.id];
   if (!selectedActionIdSet.value.has(action.id)) {
     emit('select-action', { actionId: action.id, mode: 'replace' });
   }
@@ -3741,11 +4097,19 @@ function beginDrag(event, action) {
         item.startMs + (item.durationMs ?? DEFAULT_TIMELINE_ACTION_DURATION_MS)
     )
   );
+  const rawMaxOffsetMs = Math.max(0, props.durationMs - maxEndMs);
+  const maxOffsetMs =
+    props.planningMode && props.snapMs > 0
+      ? Math.floor(rawMaxOffsetMs / props.snapMs) * props.snapMs
+      : rawMaxOffsetMs;
   dragState.value = {
     pointerId:event.pointerId,
     actionId: action.id,
     actionIds,
-    canChangeLane: !props.planningMode && canChangeActionBatchLane(draggedActions, action),
+    canChangeLane:
+      !props.planningMode &&
+      !isSwitchRippleDrag &&
+      canChangeActionBatchLane(draggedActions, action),
     initialLaneId: resolveActionLaneId(action),
     targetLaneId: null,
     laneWidth: rect.width,
@@ -3755,7 +4119,7 @@ function beginDrag(event, action) {
     lastClientY:event.clientY,
     pointerDirection:0,
     minOffsetMs: -minStartMs,
-    maxOffsetMs: Math.max(-minStartMs, props.durationMs - maxEndMs),
+    maxOffsetMs,
     currentOffsetMs: 0,
     previewKey: '',
   };
@@ -4450,18 +4814,22 @@ function handleTimelineDurationChange(event) {
   });
 }
 
-function synchronizeTimelineScroll(source) {
-  const sourceElement =
-    source === 'scale' ? scaleViewportRef.value : timelineViewportRef.value;
-  const targetElement =
-    source === 'scale' ? timelineViewportRef.value : scaleViewportRef.value;
-  if (
-    sourceElement &&
-    targetElement &&
-    targetElement.scrollLeft !== sourceElement.scrollLeft
-  ) {
-    targetElement.scrollLeft = sourceElement.scrollLeft;
+function synchronizeTimelineScroll(source, explicitScrollLeft = null) {
+  if (syncingTimelineScroll) return;
+  const scrollLeft = explicitScrollLeft != null
+    ? explicitScrollLeft
+    : (source === 'scale' ? scaleViewportRef.value?.scrollLeft : timelineViewportRef.value?.scrollLeft);
+  if (!Number.isFinite(scrollLeft)) return;
+  syncingTimelineScroll = true;
+  if (source !== 'scale' && scaleViewportRef.value && scaleViewportRef.value.scrollLeft !== scrollLeft) {
+    scaleViewportRef.value.scrollLeft = scrollLeft;
   }
+  if (source !== 'timeline' && timelineViewportRef.value && timelineViewportRef.value.scrollLeft !== scrollLeft) {
+    timelineViewportRef.value.scrollLeft = scrollLeft;
+  }
+  if (source !== 'marks') marksTrackRef.value?.setScrollLeft?.(scrollLeft);
+  if (source !== 'curves') syncCurvesRef.value?.setScrollLeft?.(scrollLeft);
+  syncingTimelineScroll = false;
   if(dragState.value)handleDragMove({clientX:dragState.value.lastClientX,clientY:dragState.value.lastClientY});
   refreshLibraryDrop();
 }
@@ -4742,6 +5110,7 @@ function clampNumber(value, min, max) {
 }
 
 onBeforeUnmount(() => {
+  closeDurationPopover();
   endDrag();
   endResize();
   cancelBoxSelection();
@@ -6676,35 +7045,256 @@ h2 {
   }
 }
 .timeline-panel.compact-planning {
-  --timeline-label-width: 142px;
-  --timeline-scrollbar-clearance-height: 22px;
+  --timeline-label-width: 150px;
+  --timeline-scrollbar-clearance-height: 8px;
   position: relative;
-  border-color: #34464d;
-  background: #121c22;
+  border-color: var(--line-strong);
+  background: var(--surface);
+  color: var(--ink);
+  font-family: var(--f-sans);
 }
-.compact-planning .panel-title { min-height: 40px; padding: 5px 8px; }
-.compact-planning .panel-title h2 { white-space: nowrap; }
-.compact-planning .timeline-tools { flex-wrap: wrap; justify-content: flex-end; gap: 4px 7px; overflow: visible; }
-.compact-planning .zoom-slider { width: 58px; min-width: 0; }
-.compact-planning .controlled-actor-readout { min-width: 0; max-width: 145px; padding-inline: 6px; overflow: hidden; text-overflow: ellipsis; }
+.compact-planning .panel-title {
+  flex: 0 0 auto;
+  height: auto;
+  min-height: 36px;
+  padding: 4px 6px;
+  background: var(--panel);
+  border-bottom: 1px solid var(--line);
+  color: var(--ink);
+  gap: 4px;
+}
+.compact-planning .panel-icon { color: var(--focus); }
+.compact-planning .panel-title h2 { white-space: nowrap; color: var(--ink); font-family: var(--f-display); font-size: 13px; }
+.compact-planning .timeline-tools {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 3px 4px;
+  overflow: visible;
+}
+.compact-planning .timeline-cursor-readout {
+  min-width: 60px;
+  color: var(--ink);
+  font-family: var(--f-mono);
+  font-size: 11px;
+  font-weight: 600;
+}
+.compact-planning .icon-control {
+  background: var(--surface);
+  border-color: var(--line-strong);
+  color: var(--ink);
+}
+.compact-planning .icon-control:hover:not(:disabled) {
+  border-color: var(--focus);
+  color: var(--focus);
+  background: var(--focus-soft);
+  filter: none;
+}
+.compact-planning .icon-control.active {
+  border-color: var(--sel);
+  background: var(--sel);
+  color: var(--on-sel);
+  box-shadow: none;
+}
+.compact-planning .playback-rate-select,
+.compact-planning .timeline-duration-control select {
+  padding: 0 14px 0 5px;
+  background: var(--surface);
+  border-color: var(--line-field);
+  color: var(--ink);
+  font-family: var(--f-mono);
+}
+.compact-planning .cn-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+  pointer-events: none;
+}
+.compact-planning .cn-toolbar-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 24px;
+  padding: 0 8px;
+  border: 1px solid var(--line-field);
+  border-radius: var(--r-ctl, 4px);
+  background: var(--surface);
+  color: var(--ink);
+  font-family: var(--f-mono);
+  font-size: 11px;
+  line-height: 1;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.compact-planning .cn-toolbar-pill:hover,
+.compact-planning .cn-toolbar-pill:focus-visible {
+  border-color: var(--focus);
+  background: var(--focus-soft);
+}
+.compact-planning .cn-pill-prefix {
+  font-family: var(--f-sans);
+  color: var(--muted);
+  font-size: 11px;
+}
+.compact-planning .cn-pill-caret {
+  color: var(--muted);
+  font-size: 10px;
+}
+.compact-planning .cn-duration-popover-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+.compact-planning .cn-duration-popover {
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 0;
+  z-index: 60;
+  min-width: 84px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 4px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-card, 6px);
+  background: var(--surface);
+  box-shadow: 0 8px 20px rgba(26, 24, 21, 0.16);
+}
+.compact-planning .cn-duration-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 8px;
+  border: 0;
+  border-radius: var(--r-btn, 4px);
+  background: transparent;
+  color: var(--ink);
+  font-family: var(--f-mono);
+  font-size: 11px;
+  text-align: left;
+  cursor: pointer;
+}
+.compact-planning .cn-duration-option:hover {
+  background: var(--wash, var(--panel));
+}
+.compact-planning .cn-duration-option.active {
+  background: var(--focus-soft);
+  color: var(--focus);
+  font-weight: 700;
+}
+.compact-planning .timeline-duration-control {
+  color: var(--muted);
+}
+.compact-planning .playback-range-mode {
+  background: var(--surface);
+  border-color: var(--line-strong);
+}
+.compact-planning .playback-range-mode button {
+  color: var(--muted);
+}
+.compact-planning .playback-range-mode button.active {
+  background: var(--sel);
+  color: var(--on-sel);
+}
+.compact-planning .zoom-slider { width: 42px; min-width: 0; accent-color: var(--focus); }
+.compact-planning .zoom-value { min-width: 22px; color: var(--body); font-family: var(--f-mono); font-size: 11px; }
+.compact-planning .controlled-actor-readout {
+  min-width: 0;
+  max-width: 88px;
+  padding: 2px 5px;
+  border-color: var(--line-strong);
+  background: var(--surface);
+  color: var(--ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.compact-planning .cn-switch-marker span {
+  background: var(--warn-soft);
+  border: 1px solid var(--warn);
+  color: var(--warn);
+}
+.compact-planning .cn-recorded-pause-label { color: var(--warn); }
 .compact-planning .timeline-scale,
 .compact-planning .timeline-shell { grid-template-columns: var(--timeline-label-width) minmax(0, 1fr); }
-.compact-planning .timeline-scale { padding: 6px 6px 0; background: #162228; }
-.compact-planning .scale-track { height: 22px; }
-.compact-planning .scale-spacer { padding-top: 2px; }
-.compact-planning .timeline-shell { margin: 0 6px 6px; }
-.compact-planning .lane-label[data-lane-kind='actor-action'] { align-items: center; padding: 6px; }
+.compact-planning .timeline-scale { padding: 3px 0 0; background: var(--panel); border-bottom: 1px solid var(--line); color: var(--muted); }
+.compact-planning .scale-track { height: 20px; }
+.compact-planning .scale-spacer { padding-top: 2px; color: var(--muted); border-right: 1px solid var(--line); border-bottom-color: var(--line); }
+.compact-planning .timeline-scale-cursor { background: var(--mark); box-shadow: none; }
+.compact-planning .timeline-shell {
+  margin: 0;
+  background: var(--surface);
+  scrollbar-color: var(--line-strong) var(--panel);
+  scrollbar-width: thin;
+}
+.compact-planning .timeline-viewport {
+  scrollbar-color: var(--line-strong) var(--panel);
+  scrollbar-width: thin;
+}
+.compact-planning .timeline-shell::-webkit-scrollbar,
+.compact-planning .timeline-viewport::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+.compact-planning .timeline-shell::-webkit-scrollbar-track,
+.compact-planning .timeline-viewport::-webkit-scrollbar-track {
+  background: var(--panel);
+}
+.compact-planning .timeline-shell::-webkit-scrollbar-thumb,
+.compact-planning .timeline-viewport::-webkit-scrollbar-thumb {
+  background: var(--line-strong);
+  border-radius: 4px;
+}
+.compact-planning .timeline-scrollbar-clearance {
+  background: var(--panel);
+  border-top: 1px solid var(--line);
+  border-right-color: var(--line);
+}
+.compact-planning .lane-label { background: var(--panel); border-color: var(--line); color: var(--ink); }
+.compact-planning .lane-label small,
+.compact-planning .lane-identity-copy small,
+.compact-planning .lane-subtrack-copy small { color: var(--muted); }
+.compact-planning .lane-identity-copy strong,
+.compact-planning .lane-subtrack-copy strong { color: var(--ink); }
+.compact-planning .lane-label.identity:hover,
+.compact-planning .lane-label.identity:focus-visible,
+.compact-planning .lane-label.identity.active {
+  border-color: var(--focus);
+  background: color-mix(in srgb, var(--lane-accent, var(--focus)) 14%, var(--panel) 86%);
+  color: var(--ink);
+}
+.compact-planning .lane-label.identity.controlled-actor {
+  border-color: var(--lane-accent, var(--focus));
+  background: color-mix(in srgb, var(--lane-accent, var(--focus)) 18%, var(--panel) 82%);
+  color: var(--ink);
+}
+.compact-planning .lane-avatar,
+.compact-planning .lane-kibo-icon {
+  border-color: var(--line-strong);
+  background: var(--surface);
+  color: var(--ink);
+}
+.compact-planning .lane-label[data-lane-kind='actor-action'] { align-items: center; padding: 6px 8px; }
 .compact-planning .lane-avatar-command { width: 34px; height: 34px; flex-basis: 34px; }
 .compact-planning .lane-slot-index { display: none; }
 .compact-planning .lane-identity-content { display: grid; justify-items: start; gap: 4px; }
-.compact-planning .lane-identity-command { width: 100%; }
-.compact-planning .lane-empty-name { color: #a2b3b8; font-size: 12px; }
-.compact-planning .empty-avatar { border-style: dashed; background: #18272a; color: #8daaa8; }
+.compact-planning .lane-identity-command { width: 100%; color: var(--ink); }
+.compact-planning .lane-empty-name { color: var(--muted); font-size: 12px; }
+.compact-planning .empty-avatar { border-style: dashed; background: var(--surface); color: var(--muted); border-color: var(--line-field); }
 .compact-planning .lane-avatar:focus-within, .compact-planning .lane-kibo-icon:focus-within {
-  outline: 2px solid #a9e3d7;
+  outline: var(--focus-ring);
   outline-offset: 1px;
 }
-.compact-planning .lane-avatar :deep(select), .compact-planning .lane-kibo-icon :deep(select) {
+.compact-planning .lane-avatar :deep(select:not(.cn-sr-only)),
+.compact-planning .lane-kibo-icon :deep(select:not(.cn-sr-only)),
+.compact-planning .lane-avatar :deep(.cn-entity-picker-trigger),
+.compact-planning .lane-kibo-icon :deep(.cn-entity-picker-trigger) {
   position: absolute;
   inset: 0;
   width: 100%;
@@ -6714,43 +7304,364 @@ h2 {
   cursor: pointer;
 }
 .compact-planning .lane-kibo-command { cursor: default; }
-.compact-planning .lane-kibo-icon { width: 32px; height: 32px; flex: 0 0 32px; font-size: 13px; }
+.compact-planning .lane-kibo-icon { width: 30px; height: 30px; flex: 0 0 30px; font-size: 12px; }
 .compact-planning .lane-kibo-command:hover { outline: none; }
-.compact-planning .lane-kibo-icon:has(select:enabled):hover { border-color: #bde8de; }
-.compact-planning .lane-kibo-icon:has(select:disabled) { opacity: .48; }
-.compact-planning .lane-kibo-icon select:disabled { cursor: default; }
+.compact-planning .lane-kibo-icon:has(select:enabled):hover,
+.compact-planning .lane-kibo-icon:has(.cn-entity-picker-trigger:enabled):hover { border-color: var(--focus); }
+.compact-planning .lane-kibo-icon:has(select:disabled),
+.compact-planning .lane-kibo-icon:has(.cn-entity-picker-trigger:disabled) { opacity: .48; }
+.compact-planning .lane-kibo-icon select:disabled,
+.compact-planning .lane-kibo-icon :deep(.cn-entity-picker-trigger:disabled) { cursor: default; }
 .compact-planning .lane-kibo-command button {
   padding: 0; border: 0; background: transparent; color: inherit; text-align: left; font: inherit; cursor: pointer;
 }
-.compact-planning .lane-kibo-command button:disabled { cursor: default; color: #94a6a5; }
-.compact-planning .lane-kibo-command button:enabled:hover { color: #b5e9df; }
+.compact-planning .lane-kibo-command button:disabled { cursor: default; color: var(--muted); }
+.compact-planning .lane-kibo-command button:enabled:hover { color: var(--focus); }
 .lane-build-command {
-  border: 1px solid #3e615e;
-  border-radius: 3px;
-  padding: 2px 5px;
-  background: #203331;
-  color: #d1e8e4;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-btn);
+  padding: 2px 6px;
+  background: var(--surface);
+  color: var(--ink);
   cursor: pointer;
   font: inherit;
   font-size: 11px;
   white-space: nowrap;
 }
-.lane-build-command:hover, .lane-build-command:focus-visible { border-color: #82bdb0; }
+.lane-build-command:hover, .lane-build-command:focus-visible { border-color: var(--focus); color: var(--focus); }
 .compact-planning .lane-row {
-  background: repeating-linear-gradient(90deg, #a6c9ce13 0 1px, transparent 1px var(--timeline-grid-step)), #121b21;
+  border-bottom: 1px solid var(--line);
+  background: repeating-linear-gradient(90deg, var(--line) 0 1px, transparent 1px var(--timeline-grid-step)), var(--surface);
 }
-.compact-planning .lane-row[data-lane-kind='actor-kibo'] { background-color: #111f1c; }
+.compact-planning .lane-row[data-lane-kind='actor-kibo'] {
+  background: repeating-linear-gradient(90deg, var(--line) 0 1px, transparent 1px var(--timeline-grid-step)), color-mix(in srgb, var(--panel) 45%, var(--surface));
+}
+.compact-planning .cn-review-hit.cn-hit-diamond {
+  width: 7px;
+  height: 7px;
+  min-width: 7px;
+  min-height: 7px;
+  padding: 0;
+  border-radius: 1px;
+  border: 1px solid var(--surface);
+  background: var(--lane-accent, var(--mark));
+  transform: translate(-50%, 0) rotate(45deg);
+}
+.compact-planning .cn-review-hit.cn-hit-diamond.is-kibo {
+  width: 6px;
+  height: 6px;
+  min-width: 6px;
+  min-height: 6px;
+  background: var(--lane-accent, var(--kibo-1));
+}
+.compact-planning .cn-review-hit.cn-hit-diamond::before {
+  display: none;
+}
+.compact-planning .cn-review-hit.selected,
+.compact-planning .cn-review-interaction:focus-visible {
+  outline: 2px solid var(--mark);
+  outline-offset: 1px;
+}
+.compact-planning .action-block,
+.compact-planning .action-block.cn-source-action {
+  border: 1px solid color-mix(in srgb, var(--lane-accent, var(--slot-a)) 58%, transparent);
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--lane-accent, var(--slot-a)) 16%, var(--surface));
+  color: var(--ink);
+  font-weight: 600;
+  box-shadow: none;
+}
+:global([data-theme='dark'] .timeline-panel.compact-planning .action-block),
+:global([data-theme='dark'] .timeline-panel.compact-planning .action-block.cn-source-action) {
+  border-color: color-mix(in srgb, var(--lane-accent, var(--slot-a)) 64%, transparent);
+  background: color-mix(in srgb, var(--lane-accent, var(--slot-a)) 24%, var(--surface));
+}
+.compact-planning .action-block:hover,
+.compact-planning .action-block:focus {
+  border-color: color-mix(in srgb, var(--lane-accent, var(--slot-a)) 84%, transparent);
+  background: color-mix(in srgb, var(--lane-accent, var(--slot-a)) 23%, var(--surface));
+  outline: none;
+}
+:global([data-theme='dark'] .timeline-panel.compact-planning .action-block:hover),
+:global([data-theme='dark'] .timeline-panel.compact-planning .action-block:focus) {
+  background: color-mix(in srgb, var(--lane-accent, var(--slot-a)) 32%, var(--surface));
+}
+.compact-planning .action-block .action-block-copy {
+  color: var(--ink);
+}
+.compact-planning .action-block small {
+  color: var(--body);
+}
+.compact-planning .action-block .action-kind-icon {
+  color: var(--lane-accent, var(--focus));
+}
+.compact-planning .action-block .action-image-icon {
+  background: var(--panel);
+}
+.compact-planning .action-block.cn-ultimate-action {
+  border-inline-start: 2.5px solid var(--lane-accent, var(--slot-a));
+  background: color-mix(in srgb, var(--lane-accent, var(--slot-a)) 22%, var(--surface));
+}
+:global([data-theme='dark'] .timeline-panel.compact-planning .action-block.cn-ultimate-action) {
+  background: color-mix(in srgb, var(--lane-accent, var(--slot-a)) 31%, var(--surface));
+}
+.compact-planning .action-block.type-kiboEvent {
+  border: 1px solid color-mix(in srgb, var(--lane-accent, var(--kibo-1)) 60%, transparent);
+  background: color-mix(in srgb, var(--lane-accent, var(--kibo-1)) 16%, var(--surface));
+  color: var(--ink);
+  box-shadow: none;
+}
+:global([data-theme='dark'] .timeline-panel.compact-planning .action-block.type-kiboEvent) {
+  background: color-mix(in srgb, var(--lane-accent, var(--kibo-1)) 24%, var(--surface));
+}
+.compact-planning .action-block.type-resource {
+  border-color: color-mix(in srgb, var(--focus) 55%, transparent);
+  background: color-mix(in srgb, var(--focus) 14%, var(--surface));
+  color: var(--ink);
+}
+.compact-planning .action-block.type-enemyEvent,
+.compact-planning .action-block.type-annotation,
+.compact-planning .action-block.type-wait {
+  border-color: color-mix(in srgb, var(--warn) 55%, transparent);
+  background: color-mix(in srgb, var(--warn) 14%, var(--surface));
+  color: var(--ink);
+}
+.compact-planning .action-block.derived-readonly,
+.compact-planning .action-block[data-source-triggered-fragment='true'] {
+  border: 1px dashed color-mix(in srgb, var(--lane-accent, var(--kibo-1)) 52%, transparent);
+  background: color-mix(in srgb, var(--lane-accent, var(--kibo-1)) 10%, var(--surface));
+  color: var(--body);
+  box-shadow: none;
+}
+:global([data-theme='dark'] .timeline-panel.compact-planning .action-block.derived-readonly),
+:global([data-theme='dark'] .timeline-panel.compact-planning .action-block[data-source-triggered-fragment='true']) {
+  background: color-mix(in srgb, var(--lane-accent, var(--kibo-1)) 17%, var(--surface));
+}
+.compact-planning .action-block.derived-readonly .action-block-copy,
+.compact-planning .action-block[data-source-triggered-fragment='true'] .action-block-copy {
+  color: var(--body);
+}
+.compact-planning .action-block.cn-unnamed-skill {
+  border: 1px dashed var(--line-strong);
+  background:
+    repeating-linear-gradient(
+      135deg,
+      color-mix(in srgb, var(--ink) 8%, transparent) 0 4px,
+      transparent 4px 9px
+    ),
+    var(--panel);
+  color: var(--ink);
+  box-shadow: none;
+}
+.compact-planning .action-block.cn-unnamed-skill .action-block-copy {
+  color: var(--ink);
+}
+.compact-planning .action-block.cursor-active {
+  border-color: var(--lane-accent, var(--focus));
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--lane-accent, var(--focus)) 28%, transparent);
+}
+.compact-planning .action-block.batch-selected {
+  border-color: var(--focus);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--focus) 24%, transparent);
+}
+.compact-planning .action-block.edit-focused {
+  border-color: var(--warn);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--warn) 28%, transparent);
+}
+.compact-planning .action-block.auto-delayed,
+.compact-planning .action-block.readiness-unresolved {
+  border-color: var(--warn);
+  background: color-mix(in srgb, var(--warn) 16%, var(--surface));
+  color: var(--ink);
+}
+.compact-planning .action-block.overlap,
+.compact-planning .action-block.readiness-blocked {
+  border-color: var(--mark);
+  background: color-mix(in srgb, var(--mark) 16%, var(--surface));
+  color: var(--ink);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--mark) 24%, transparent);
+}
+.compact-planning .action-block.cn-damage-interrupted {
+  box-shadow: inset 0 0 0 1px var(--mark);
+}
+.compact-planning .cn-damage-warning {
+  color: var(--mark-deep);
+}
+.compact-planning .action-block.selected,
+.compact-planning .action-block.multi-selected,
+.compact-planning .action-block.derived-readonly.selected {
+  border: 1.5px solid var(--mark);
+  background: color-mix(in srgb, var(--mark) 14%, var(--surface));
+  color: var(--ink);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--mark) 32%, transparent);
+}
+:global([data-theme='dark'] .timeline-panel.compact-planning .action-block.selected),
+:global([data-theme='dark'] .timeline-panel.compact-planning .action-block.multi-selected),
+:global([data-theme='dark'] .timeline-panel.compact-planning .action-block.derived-readonly.selected) {
+  border-color: var(--mark);
+  background: color-mix(in srgb, var(--mark) 22%, var(--surface));
+}
+.compact-planning .action-block.selected .action-block-copy,
+.compact-planning .action-block.multi-selected .action-block-copy {
+  color: var(--ink);
+}
+.compact-planning .cn-live-drag .cn-preview-changed {
+  box-shadow: 0 0 0 1px var(--focus);
+}
+.compact-planning .cn-live-drag .cn-preview-conflict,
+.compact-planning .action-block.cn-preview-conflict {
+  border-color: var(--mark);
+  box-shadow: 0 0 0 1px var(--mark);
+}
+.compact-planning .action-block .overlap-badge {
+  border-color: var(--mark);
+  background: var(--mark-soft);
+  color: var(--mark-deep);
+}
+.compact-planning .action-block .auto-delay-badge {
+  border-color: var(--warn);
+  background: var(--warn-soft);
+  color: var(--warn);
+}
+.compact-planning .timeline-action-result-edit-button {
+  border-color: var(--line-strong);
+  background: var(--surface);
+  color: var(--ink);
+}
+.compact-planning .timeline-action-result-edit-button:hover,
+.compact-planning .timeline-action-result-edit-button:focus {
+  border-color: var(--focus);
+  background: var(--focus-soft);
+}
+.compact-planning .duration-handle {
+  border-left-color: var(--line-strong);
+  background: linear-gradient(90deg, transparent 0 3px, var(--muted) 3px 4px, transparent 4px 7px);
+}
+.compact-planning .action-placement-ghost {
+  border-color: var(--focus);
+  background: color-mix(in srgb, var(--focus) 16%, var(--surface));
+  color: var(--ink);
+  box-shadow: 0 4px 12px rgba(42, 40, 37, 0.14);
+}
+.compact-planning .action-placement-ghost.status-adjustable {
+  border-color: var(--warn);
+  background: var(--warn-soft);
+  color: var(--ink);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--warn) 28%, transparent);
+}
+.compact-planning .action-placement-ghost.status-blocked {
+  border-color: var(--mark);
+  background: var(--mark-soft);
+  color: var(--mark-deep);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--mark) 28%, transparent);
+}
+.compact-planning .action-placement-ghost.status-unresolved {
+  border-color: var(--line-strong);
+  background: var(--panel);
+  color: var(--body);
+}
+.compact-planning .action-placement-guide {
+  color: var(--focus);
+}
+.compact-planning .action-placement-guide.status-adjustable {
+  color: var(--warn);
+}
+.compact-planning .action-placement-guide.status-blocked {
+  color: var(--mark);
+}
+.compact-planning .action-placement-guide.status-unresolved {
+  color: var(--muted);
+}
+.compact-planning .action-placement-guide span {
+  border: 1px solid var(--line-strong);
+  background: var(--surface);
+  color: currentColor;
+}
+.compact-planning .timeline-frame-cursor {
+  background: var(--mark);
+  box-shadow: none;
+}
+.compact-planning .timeline-frame-cursor-handle {
+  border-color: var(--mark);
+  background: var(--mark);
+}
+.compact-planning .box-selection-overlay {
+  border-color: var(--focus);
+  background: var(--focus-soft);
+  box-shadow: none;
+}
+.compact-planning .cycle-section-highlight {
+  border-inline-color: color-mix(in srgb, var(--focus) 40%, transparent);
+  background: color-mix(in srgb, var(--focus) 8%, transparent);
+}
+.compact-planning .cycle-boundary {
+  border-left-color: var(--warn);
+  color: var(--warn);
+}
+.compact-planning .cycle-boundary span {
+  border-color: var(--warn);
+  background: var(--warn-soft);
+  color: var(--ink);
+}
+.compact-planning .cycle-boundary.selected {
+  border-left-color: var(--focus);
+  filter: none;
+}
+.compact-planning .cycle-boundary.selected span {
+  border-color: var(--focus);
+  background: var(--focus-soft);
+  color: var(--ink);
+}
+.compact-planning .cn-switch-marker {
+  border-left-color: var(--warn);
+}
+.compact-planning .cn-recorded-pause-band,
+.compact-planning .cn-recorded-pause-label {
+  border-inline-color: color-mix(in srgb, var(--warn) 55%, transparent);
+  background: repeating-linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--warn) 18%, transparent) 0 3px,
+    color-mix(in srgb, var(--warn) 7%, transparent) 3px 7px
+  );
+}
+.compact-planning .timeline-entry-palette[open] summary {
+  border-color: var(--focus);
+  background: var(--focus-soft);
+}
+.compact-planning .timeline-entry-palette-menu {
+  border-color: var(--line-strong);
+  background: var(--surface);
+  box-shadow: 0 8px 24px rgba(42, 40, 37, 0.14);
+}
+.compact-planning .timeline-entry-palette-menu button {
+  border-color: var(--line);
+  background: var(--panel);
+  color: var(--ink);
+}
+.compact-planning .timeline-entry-palette-menu button:hover,
+.compact-planning .timeline-entry-palette-menu button:focus-visible {
+  border-color: var(--focus);
+  background: var(--focus-soft);
+}
+.compact-planning .empty-lane {
+  border-color: var(--line-strong);
+  color: var(--muted);
+}
+.compact-planning select option {
+  background: var(--surface);
+  color: var(--ink);
+}
 .compact-planning .lane-label.cn-drop-eligible,
-.compact-planning .lane-row.cn-drop-eligible { outline: 1px dashed #88cbbf; outline-offset: -2px; }
-.compact-planning .lane-row.cn-drop-eligible.drop-target { outline-style: solid; background-color: #203d38; }
-.compact-planning .lane-row.cn-drop-rejected { outline: 1px dashed #de987f; outline-offset: -2px; cursor: no-drop; }
+.compact-planning .lane-row.cn-drop-eligible { outline: 1px dashed var(--focus); outline-offset: -2px; }
+.compact-planning .lane-row.cn-drop-eligible.drop-target { outline-style: solid; background-color: var(--focus-soft); }
+.compact-planning .lane-row.cn-drop-rejected { outline: 1px dashed var(--mark); outline-offset: -2px; cursor: no-drop; }
 .cn-drop-time {
-  position: absolute; inset-block: 0; z-index: 7; border-inline-start: 2px solid #a2e2d6;
+  position: absolute; inset-block: 0; z-index: 7; border-inline-start: 2px solid var(--focus);
   pointer-events: none;
 }
 .cn-drop-time span {
-  display: block; margin: 2px; padding: 1px 4px; border-radius: 3px; background: #24433d;
-  color: #e3fff9; font: 600 11px/16px var(--font-mono, monospace); white-space: nowrap;
+  display: block; margin: 2px; padding: 1px 4px; border-radius: var(--r-btn); background: var(--sel);
+  color: var(--on-sel); font: 600 11px/16px var(--f-mono); white-space: nowrap;
 }
 .cn-drop-time.label-before span { transform: translateX(calc(-100% - 6px)); }
 .cn-conflict-marker {
@@ -6758,11 +7669,12 @@ h2 {
   min-width: 24px; height: 20px; padding: 0 1px 2px; border: 0; background: transparent; cursor: pointer;
 }
 .cn-conflict-marker span {
-  min-width: 15px; padding: 0 2px; border-radius: 3px 3px 3px 0; background: #ffd09a; color: #372516;
-  font: 700 12px/15px var(--font-mono, monospace);
+  min-width: 15px; padding: 0 2px; border-radius: 3px 3px 3px 0; background: var(--warn-soft); color: var(--warn);
+  border: 1px solid var(--warn);
+  font: 700 12px/15px var(--f-mono);
 }
 .cn-conflict-marker.marker-before { transform: translateX(-100%); justify-content: flex-end; }
-.cn-conflict-marker[aria-pressed='true'] span, .cn-conflict-marker:focus-visible span { outline: 1px solid #fff1d6; }
+.cn-conflict-marker[aria-pressed='true'] span, .cn-conflict-marker:focus-visible span { outline: var(--focus-ring); }
 .compact-planning .action-block,
 .compact-planning .timeline-frame-cursor-handle,
 .compact-planning :deep(.switch-event-marker) { touch-action: none; }
@@ -6777,25 +7689,48 @@ h2 {
   height: auto;
   min-height: 30px;
   pointer-events: none;
-  border: 1px solid #4b6d66;
-  border-radius: 4px;
-  background: #1c302c;
+  border: 1px solid var(--focus);
+  border-radius: var(--r-card);
+  background: var(--focus-soft);
+  color: var(--ink);
 }
-.compact-planning .cn-drag-feedback.blocked, .compact-planning .cn-drag-feedback.wrong-lane { border-color: #c17a65; background: #4b2925; color: #ffd9c9; }
-.compact-planning .cn-drag-feedback.pending-warning { border-color: #9c8056; background: #393126; }
+.compact-planning .cn-drag-feedback.blocked, .compact-planning .cn-drag-feedback.wrong-lane { border-color: var(--mark); background: var(--mark-soft); color: var(--mark-deep); }
+.compact-planning .cn-drag-feedback.pending-warning { border-color: var(--warn); background: var(--warn-soft); color: var(--warn); }
+@media (max-width: 1279px) {
+  .compact-planning .timeline-tools { flex-wrap: wrap; }
+}
 @media (max-width: 1180px) {
   .compact-planning .controlled-actor-readout { display: none; }
 }
-@media (max-width: 640px) {
-  .timeline-panel.compact-planning { --timeline-label-width: 100px; }
+@media (max-width: 767px) {
+  .timeline-panel.compact-planning { --timeline-label-width: 82px; }
+  .compact-planning .panel-title {
+    flex: 0 0 auto;
+    height: auto;
+    min-height: 34px;
+    flex-wrap: wrap;
+    align-items: center;
+    padding: 4px 6px;
+  }
   .compact-planning .panel-title > h2, .compact-planning .panel-title > .panel-icon { display: none; }
-  .compact-planning .timeline-tools { justify-content: flex-start; margin-left: 0; width: 100%; }
+  .compact-planning .timeline-tools {
+    width: 100%;
+    flex-wrap: wrap;
+    justify-content: flex-start;
+    margin-left: 0;
+    padding-bottom: 0;
+    gap: 4px 5px;
+    overflow: visible;
+  }
+  .compact-planning .zoom-slider { flex: 0 1 68px; width: 64px; min-width: 52px; }
   .compact-planning .timeline-cursor-readout { min-width: 0; padding-inline: 2px; font-size: 10px; }
-  .compact-planning .timeline-duration-control > span { display: none; }
+  .compact-planning .timeline-duration-control > span,
+  .compact-planning .cn-duration-pill .cn-pill-prefix { display: none; }
   .compact-planning .timeline-duration-control select { padding-inline: 3px; }
+  .compact-planning .cn-toolbar-pill { padding: 0 6px; }
   .compact-planning .lane-label[data-lane-kind='actor-action'] { gap: 4px; padding: 4px; }
-  .compact-planning .lane-label[data-lane-kind='actor-action'] .lane-avatar { width: 38px; height: 38px; flex-basis: 38px; }
-  .compact-planning .lane-label.kibo { padding-left: 7px; }
+  .compact-planning .lane-label[data-lane-kind='actor-action'] .lane-avatar { width: 30px; height: 30px; flex-basis: 30px; }
+  .compact-planning .lane-label.kibo { padding-left: 4px; }
   .compact-planning .lane-identity-copy strong { font-size: 11px; }
 }
 </style>

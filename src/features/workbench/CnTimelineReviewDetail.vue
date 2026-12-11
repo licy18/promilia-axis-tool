@@ -102,30 +102,41 @@ const cooldownEventName = { initial: '初始冷却', cast: '施放', modify: '�
 .review-detail {
   min-width: 0;
   padding: 10px 12px;
-  border: 1px solid #526573;
-  border-radius: 6px;
-  background: #202b33;
-  color: #e8eef2;
+  border: 1px solid var(--line-strong, #526573);
+  border-radius: var(--r-card, 6px);
+  background: var(--surface, #202b33);
+  color: var(--ink, #e8eef2);
+  font-family: var(--f-sans, inherit);
   font-size: 12px;
   overflow-wrap: anywhere;
 }
 .review-detail header { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
-.review-detail strong { color: #ffddbb; }
+.review-detail strong { color: var(--ink, #ffddbb); font-weight: 700; }
 .review-detail button,
 .review-detail select {
   padding: 2px 7px;
-  border: 1px solid #61747e;
-  border-radius: 4px;
-  background: #263841;
-  color: inherit;
+  border: 1px solid var(--line-field, #61747e);
+  border-radius: var(--r-btn, 4px);
+  background: var(--panel, #263841);
+  color: var(--ink, inherit);
   font: inherit;
+}
+.review-detail button:hover,
+.review-detail button:focus-visible {
+  border-color: var(--focus, #79c7b9);
+  background: var(--focus-soft, rgba(121, 199, 185, 0.14));
+  outline: none;
+}
+.review-detail select option {
+  background: var(--surface, #202b33);
+  color: var(--ink, #e8eef2);
 }
 .review-detail button, .review-detail summary { cursor: pointer; }
 .review-detail dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 4px 10px; margin: 8px 0 4px; }
-.review-detail dt, .review-detail small { color: #afc4cd; }
-.review-detail dd { margin: 0; }
+.review-detail dt, .review-detail small { color: var(--muted, #afc4cd); }
+.review-detail dd { margin: 0; color: var(--body, inherit); }
 .review-detail dd button { margin-inline-start: 6px; }
-.review-detail ul { padding-inline-start: 18px; margin: 4px 0; }
-.review-detail p { margin: 4px 0; }
+.review-detail ul { padding-inline-start: 18px; margin: 4px 0; color: var(--body, inherit); }
+.review-detail p { margin: 4px 0; color: var(--body, inherit); }
 .event-selector { display: flex; align-items: center; gap: 6px; margin-top: 5px; }
 </style>

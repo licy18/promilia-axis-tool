@@ -10,6 +10,8 @@ import {CN_CONTROLLED_HERO_ACTION_POLICY} from '../simulation/mechanics/cnPlayer
 import {CN_ALREADY_IN_FIELD_LOADOUT_POLICY,CN_FIXED_SCENE_LOADOUT_POLICY} from '../simulation/mechanics/cnLoadoutAttributes';
 import {getCnPetCommandAction,inspectCnPetPlanning} from './cnPetPlanning';
 
+export const CN_NEW_SCENARIO_DEFAULT_ORDINARY_CRITICAL = 2;
+
 const cultivationForSource=sourceSnapshotId=>sourceSnapshotId===publicCultivationCatalog.sourceSnapshotId
   ?publicCultivationCatalog:legacyCultivationCatalog;
 

@@ -1,0 +1,199 @@
+@mixin cn-archive-shared-tokens {
+  --f-display: 'Noto Serif SC', 'Source Han Serif SC', 'Songti SC', STSong, SimSun, serif;
+  --f-sans: 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif;
+  --f-mono: ui-monospace, SFMono-Regular, Consolas, monospace;
+  --r-flush: 0px;
+  --r-btn: 3px;
+  --r-card: 4px;
+  --r-dialog: 6px;
+  --focus-ring: 2px solid var(--focus);
+  --motion-duration: 160ms;
+  --motion-ease: ease-out;
+}
+
+@mixin cn-archive-light-tokens {
+  @include cn-archive-shared-tokens;
+  --bg: #f6f1e8;
+  --surface: #fffcf6;
+  --panel: #ece5d9;
+  --ink: #2a2825;
+  --body: #4a4640;
+  --muted: #6b655c;
+  --line: #2a282529;
+  --line-strong: #2a282542;
+  --line-field: #8b857c;
+  --wash: #2a282512;
+  --accent: #2a2825;
+  --on-accent: #fbf7f1;
+  --sel: #2a2825;
+  --on-sel: #fbf7f1;
+  --focus: #237d85;
+  --focus-soft: #e3f1f2;
+  --red: #c23b3d;
+  --mark: #c23b3d;
+  --red-deep: #962729;
+  --mark-deep: #962729;
+  --sec01: #2873a9;
+  --sec02: #a75a20;
+  --sec03: #5e7723;
+  --sec04: #8f6717;
+  --ok: #2a722e;
+  --ok-soft: #e6f2e7;
+  --warn: #7c560f;
+  --warn-soft: #f5ebd6;
+  --slot-a: #166e6d;
+  --slot-b: #2873a9;
+  --slot-c: #a75a20;
+  --kibo-1: #5e7723;
+  --kibo-2: #8f6717;
+  --kibo-3: #6a3fb5;
+  --env: #4a5f69;
+
+  --el-wu: #4a5f69;
+  --el-fire: #b82d30;
+  --el-wind: #945214;
+  --el-earth: #994b26;
+  --el-wood: #2a722e;
+  --el-ice: #166e6d;
+  --el-water: #0b669e;
+  --el-thunder: #484eb8;
+  --el-light: #7c6008;
+  --el-dark: #6a3fb5;
+
+  --overlay-backdrop: #2a282570;
+  --mark-soft: #fae7e6;
+
+  // Element Plus 2.13 variable bridge
+  --el-color-primary: var(--accent);
+  --el-color-primary-light-3: #4a4640;
+  --el-color-primary-light-5: #6b655c;
+  --el-color-primary-light-7: #b7afa3;
+  --el-color-primary-light-9: var(--panel);
+  --el-color-success: var(--ok);
+  --el-color-success-light-9: var(--ok-soft);
+  --el-color-warning: var(--warn);
+  --el-color-warning-light-9: var(--warn-soft);
+  --el-color-danger: var(--mark);
+  --el-color-danger-light-9: var(--mark-soft);
+  --el-color-info: var(--muted);
+  --el-bg-color: var(--surface);
+  --el-bg-color-page: var(--bg);
+  --el-bg-color-overlay: var(--surface);
+  --el-text-color-primary: var(--ink);
+  --el-text-color-regular: var(--body);
+  --el-text-color-secondary: var(--muted);
+  --el-text-color-placeholder: var(--muted);
+  --el-border-color: var(--line);
+  --el-border-color-light: var(--line);
+  --el-border-color-lighter: var(--line);
+  --el-border-color-extra-light: var(--line);
+  --el-fill-color: var(--panel);
+  --el-fill-color-light: var(--wash);
+  --el-fill-color-blank: var(--surface);
+  --el-border-radius-base: var(--r-btn);
+  --el-border-radius-small: var(--r-btn);
+  --el-font-family: var(--f-sans);
+}
+
+@mixin cn-archive-dark-tokens {
+  @include cn-archive-shared-tokens;
+  --bg: #171614;
+  --surface: #1f1d1a;
+  --panel: #2a2723;
+  --ink: #f3ede3;
+  --body: #d8d0c3;
+  --muted: #a39b8e;
+  --line: #f3ede326;
+  --line-strong: #f3ede340;
+  --line-field: #7d776d;
+  --wash: #ede4d30f;
+  --accent: #f3ede3;
+  --on-accent: #1a1917;
+  --sel: #ede4d3;
+  --on-sel: #1a1917;
+  --focus: #6cc7cf;
+  --focus-soft: #1a2d2f;
+  --red: #ff7b73;
+  --mark: #ff7b73;
+  --red-deep: #ff8a82;
+  --mark-deep: #ff8a82;
+  --sec01: #66aadb;
+  --sec02: #df9257;
+  --sec03: #8ab033;
+  --sec04: #d49922;
+  --ok: #7ed97e;
+  --ok-soft: #1d2f1f;
+  --warn: #e6b24c;
+  --warn-soft: #332a17;
+  --slot-a: #74d6d3;
+  --slot-b: #66aadb;
+  --slot-c: #df9257;
+  --kibo-1: #8ab033;
+  --kibo-2: #d49922;
+  --kibo-3: #c49eff;
+  --env: #a8bdc7;
+
+  --el-wu: #a8bdc7;
+  --el-fire: #ff8585;
+  --el-wind: #f2a365;
+  --el-earth: #eda07e;
+  --el-wood: #7ed97e;
+  --el-ice: #74d6d3;
+  --el-water: #5cc4fa;
+  --el-thunder: #9ea4ff;
+  --el-light: #edd06b;
+  --el-dark: #c49eff;
+
+  --overlay-backdrop: #090807b8;
+  --mark-soft: #3a201f;
+
+  // Element Plus 2.13 variable bridge
+  --el-color-primary: var(--accent);
+  --el-color-primary-light-3: #d8d0c3;
+  --el-color-primary-light-5: #a39b8e;
+  --el-color-primary-light-7: #5f5950;
+  --el-color-primary-light-9: var(--panel);
+  --el-color-success: var(--ok);
+  --el-color-success-light-9: var(--ok-soft);
+  --el-color-warning: var(--warn);
+  --el-color-warning-light-9: var(--warn-soft);
+  --el-color-danger: var(--mark);
+  --el-color-danger-light-9: var(--mark-soft);
+  --el-color-info: var(--muted);
+  --el-bg-color: var(--surface);
+  --el-bg-color-page: var(--bg);
+  --el-bg-color-overlay: var(--surface);
+  --el-text-color-primary: var(--ink);
+  --el-text-color-regular: var(--body);
+  --el-text-color-secondary: var(--muted);
+  --el-text-color-placeholder: var(--muted);
+  --el-border-color: var(--line);
+  --el-border-color-light: var(--line);
+  --el-border-color-lighter: var(--line);
+  --el-border-color-extra-light: var(--line);
+  --el-fill-color: var(--panel);
+  --el-fill-color-light: var(--wash);
+  --el-fill-color-blank: var(--surface);
+  --el-border-radius-base: var(--r-btn);
+  --el-border-radius-small: var(--r-btn);
+  --el-font-family: var(--f-sans);
+}
+
+:root:not([data-theme]),
+:root[data-theme='light'],
+.cn-compact-workbench,
+.cn-compact-workbench[data-theme='light'] {
+  @include cn-archive-light-tokens;
+}
+
+:root[data-theme='dark'],
+.cn-compact-workbench[data-theme='dark'] {
+  @include cn-archive-dark-tokens;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root,
+  .cn-compact-workbench {
+    --motion-duration: 0ms;
+  }
+}

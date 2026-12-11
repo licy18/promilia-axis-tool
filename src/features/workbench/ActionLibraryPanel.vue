@@ -286,7 +286,7 @@
     </div>
 
     <component :is="compactPlanning ? 'details' : 'div'" :class="{ 'scheduled-actions': compactPlanning }">
-    <summary v-if="compactPlanning" data-testid="cn-scheduled-actions">已排动作 <span v-if="actions.length">{{ actions.length }}</span></summary>
+    <summary v-if="compactPlanning" data-testid="cn-scheduled-actions">已排动作 <span v-if="scheduledActionsSummaryText">{{ scheduledActionsSummaryText }}</span></summary>
     <section
       class="batch-summary-panel"
       data-testid="workbench-action-batch-summary-panel"
@@ -597,6 +597,10 @@ const props = defineProps({
     type: Array,
     required: true,
   },
+  actionCountSummary: {
+    type: Object,
+    default: null,
+  },
   mainFlowCommandSurface: {
     type: Object,
     default: null,
@@ -665,6 +669,21 @@ const activeLibraryView = ref('actions');
 const batchAlignStarts = reactive({});
 const batchShiftOffsets = reactive({});
 const batchShiftStepMs = computed(()=>props.planningCatalog?20:frameToMs(30));
+const scheduledActionsSummaryText = computed(() => {
+  const summary = props.actionCountSummary;
+  if (summary && typeof summary === 'object') {
+    const hasCounts = (summary.userActionCount ?? 0) > 0 || (summary.autoKiboProjectionCount ?? 0) > 0;
+    return hasCounts ? String(summary.footerText ?? '') : '';
+  }
+  if (!props.actions.length) return '';
+  const autoKiboCount = props.actions.filter(
+    action => action?.type === 'kiboEvent' && action?.sourceTriggeredFragment === true,
+  ).length;
+  const userCount = props.actions.filter(action => action?.sourceTriggeredFragment !== true).length;
+  if (autoKiboCount > 0) return `用户动作 ${userCount} · 奇波自动投影 ${autoKiboCount}`;
+  if (userCount > 0) return `用户动作 ${userCount}`;
+  return String(props.actions.length);
+});
 const readinessByActionId = computed(
   () =>
     new Map(
@@ -1899,35 +1918,370 @@ dd {
   background: rgba(121, 199, 185, 0.1);
   color: #9ad9ce;
 }
-.compact-planning-library { position: relative; background: #172228; border-color: #34464d; }
-.compact-planning-library .panel-title { min-height: 39px; padding: 6px 8px; }
-.compact-planning-library h2 { font-size: 13px; }
-.compact-planning-library .toolbox { position: absolute; right: 7px; top: 6px; display: flex; padding: 0; border: 0; }
-.compact-planning-library .skill-entry-list { gap: 5px; padding: 6px; }
-.compact-planning-library .skill-entry-row { gap: 3px; }
-.compact-planning-library .skill-entry { min-height: 42px; gap: 6px; padding: 4px 6px; }
+.compact-planning-library {
+  position: relative;
+  background: var(--surface);
+  border-color: var(--line);
+  color: var(--ink);
+  font-family: var(--f-sans);
+}
+.compact-planning-library .panel-title {
+  min-height: 38px;
+  padding: 6px 68px 6px 8px;
+  border-bottom: 1px solid var(--line);
+  background: var(--panel);
+  color: var(--ink);
+}
+.compact-planning-library .panel-icon {
+  color: var(--focus);
+}
+.compact-planning-library h2 {
+  font-size: 13px;
+  color: var(--ink);
+  font-family: var(--f-display);
+}
+.compact-planning-library .toolbox {
+  position: absolute;
+  right: 7px;
+  top: 6px;
+  display: flex;
+  padding: 0;
+  border: 0;
+}
+.compact-planning-library .icon-button {
+  border-color: var(--line-strong);
+  background: var(--surface);
+  color: var(--ink);
+}
+.compact-planning-library .icon-button:hover:not(:disabled) {
+  border-color: var(--focus);
+  background: var(--focus-soft);
+  color: var(--focus);
+}
+.compact-planning-library .skill-entry-list {
+  gap: 5px;
+  padding: 6px;
+}
+.compact-planning-library .skill-entry-row {
+  gap: 3px;
+}
+.compact-planning-library .skill-entry {
+  min-height: 42px;
+  gap: 6px;
+  padding: 4px 6px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-btn);
+  background: var(--panel);
+  color: var(--ink);
+}
+.compact-planning-library .skill-entry:hover,
+.compact-planning-library .segment-button:hover:not(:disabled) {
+  border-color: var(--focus);
+  background: var(--focus-soft);
+  color: var(--ink);
+}
+.compact-planning-library .skill-entry-icon {
+  background: var(--surface);
+  border: 1px solid var(--line);
+}
+.compact-planning-library .skill-entry-name {
+  color: var(--ink);
+}
+.compact-planning-library .skill-entry-flavor,
+.compact-planning-library .skill-entry-meta {
+  color: var(--muted);
+}
+.compact-planning-library .segment-button,
+.compact-planning-library .single-normal-entry {
+  border-color: var(--line-strong);
+  background: var(--surface);
+  color: var(--ink);
+}
+.compact-planning-library .single-normal-entry:hover:not(:disabled) {
+  border-color: var(--focus);
+  background: var(--focus-soft);
+  color: var(--focus);
+}
 .compact-planning-library .skill-entry:not(:has(img)) .skill-entry-copy { grid-column: 1 / -1; }
 .compact-planning-library .single-normal-entry { grid-column: auto; align-self: stretch; white-space: nowrap; }
 .compact-planning-library .icon-button,
 .compact-planning-library .skill-entry,
 .compact-planning-library .single-normal-entry { touch-action: none; }
+.compact-planning-library .batch-summary-panel,
+.compact-planning-library .action-item {
+  border-color: var(--line);
+  border-radius: var(--r-card);
+  background: var(--panel);
+  color: var(--ink);
+}
+.compact-planning-library .scheduled-actions[open] {
+  background: var(--surface);
+  border-top: 1px solid var(--line);
+}
+.compact-planning-library .scheduled-actions > summary:hover {
+  background: var(--wash);
+  color: var(--ink);
+}
+.compact-planning-library .scheduled-actions > summary:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: -2px;
+}
+.compact-planning-library .library-mode-switch button {
+  border: 1px solid var(--line);
+  border-radius: var(--r-btn);
+  background: var(--panel);
+  color: var(--muted);
+}
+.compact-planning-library .library-mode-switch button.active {
+  border-color: var(--line-strong);
+  border-bottom: 2px solid var(--mark);
+  background: var(--surface);
+  color: var(--ink);
+}
+.compact-planning-library .library-mode-switch span {
+  background: var(--wash);
+  color: var(--body);
+}
+.compact-planning-library .actor-tabs,
+.compact-planning-library .actor-block,
+.compact-planning-library .skill-entry-list,
+.compact-planning-library .toolbox {
+  border-color: var(--line);
+}
+.compact-planning-library .actor-tab {
+  border: 1px solid var(--line);
+  border-radius: var(--r-btn);
+  background: var(--panel);
+  color: var(--body);
+}
+.compact-planning-library .actor-tab:hover,
+.compact-planning-library .actor-tab.active {
+  border-color: var(--focus);
+  background: var(--focus-soft);
+  color: var(--ink);
+}
+.compact-planning-library .actor-tab small,
+.compact-planning-library .actor-role,
+.compact-planning-library .kibo-auto-cast-note,
+.compact-planning-library .batch-summary-empty,
+.compact-planning-library .batch-summary-main small,
+.compact-planning-library .batch-shift-control span {
+  color: var(--muted);
+}
+.compact-planning-library .actor-kibo {
+  color: var(--focus);
+}
+.compact-planning-library .kibo-auto-cast-note {
+  background: var(--panel);
+  border-bottom: 1px solid var(--line);
+}
+.compact-planning-library .batch-summary-panel {
+  border-bottom: 1px solid var(--line);
+  background: var(--panel);
+}
+.compact-planning-library .batch-summary-heading {
+  color: var(--ink);
+}
+.compact-planning-library .batch-summary-heading strong,
+.compact-planning-library .batch-selected-badge {
+  background: var(--focus-soft);
+  color: var(--focus);
+}
+.compact-planning-library .batch-summary-item {
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--line-strong);
+  border-radius: var(--r-card);
+  background: var(--surface);
+}
+.compact-planning-library .batch-summary-item:hover,
+.compact-planning-library .batch-summary-item:focus {
+  border-left-color: var(--focus);
+  background: var(--wash);
+}
+.compact-planning-library .batch-summary-item.selected {
+  border-left-color: var(--focus);
+  background: var(--focus-soft);
+}
+.compact-planning-library .batch-summary-main span {
+  color: var(--ink);
+}
+.compact-planning-library .batch-summary-main strong {
+  color: var(--focus);
+}
+.compact-planning-library .batch-shift-control input {
+  border: 1px solid var(--line-field);
+  border-radius: var(--r-btn);
+  background: var(--surface);
+  color: var(--ink);
+}
+.compact-planning-library .batch-shift-control input:focus {
+  border-color: var(--focus);
+  outline: var(--focus-ring);
+  outline-offset: 1px;
+}
+.compact-planning-library .tool-button,
+.compact-planning-library .action-result-edit-button {
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-btn);
+  background: var(--surface);
+  color: var(--ink);
+}
+.compact-planning-library .icon-button:hover:not(:disabled),
+.compact-planning-library .tool-button:hover:not(:disabled),
+.compact-planning-library .segment-button:hover:not(:disabled),
+.compact-planning-library .action-result-edit-button:hover:not(:disabled) {
+  filter: none;
+  border-color: var(--focus);
+  background: var(--focus-soft);
+  color: var(--focus);
+}
+.compact-planning-library .tool-button.danger {
+  border-color: var(--mark);
+  background: var(--mark-soft);
+  color: var(--mark-deep);
+}
+.compact-planning-library .tool-button.danger:hover:not(:disabled) {
+  filter: none;
+  border-color: var(--mark-deep);
+  background: var(--mark-soft);
+  color: var(--mark-deep);
+}
+.compact-planning-library .icon-button:disabled,
+.compact-planning-library .tool-button:disabled,
+.compact-planning-library .segment-button:disabled {
+  border-color: var(--line);
+  background: var(--wash);
+  color: var(--muted);
+  filter: none;
+}
+.compact-planning-library .action-item {
+  border: 1px solid var(--line);
+  background: var(--surface);
+}
+.compact-planning-library .action-item:hover,
+.compact-planning-library .action-item:focus {
+  border-color: var(--focus);
+}
+.compact-planning-library .action-item.multi-selected,
+.compact-planning-library .action-item.batch-selected {
+  border-color: var(--focus);
+  border-left: 3px solid var(--focus);
+  background: var(--focus-soft);
+}
+.compact-planning-library .action-item.selected {
+  border-color: var(--focus);
+  box-shadow: 0 0 0 1px var(--focus);
+}
+.compact-planning-library .action-item.readiness-blocked {
+  border-color: var(--mark);
+}
+.compact-planning-library .action-item.readiness-unresolved {
+  border-color: var(--warn);
+}
+.compact-planning-library .action-name {
+  color: var(--ink);
+}
+.compact-planning-library .action-time { color: var(--focus); }
+.compact-planning-library .action-readiness {
+  border: 1px solid var(--focus);
+  border-radius: var(--r-btn);
+  background: var(--focus-soft);
+  color: var(--focus);
+}
+.compact-planning-library .action-readiness[data-readiness-status='blocked'] {
+  border-color: var(--mark);
+  background: var(--mark-soft);
+  color: var(--mark-deep);
+}
+.compact-planning-library .action-readiness[data-readiness-status='ready-with-unresolved-conditions'] {
+  border-color: var(--warn);
+  background: var(--warn-soft);
+  color: var(--warn);
+}
+.compact-planning-library dt { color: var(--muted); }
+.compact-planning-library dd { color: var(--ink); }
+.compact-planning-library .timing-note,
+.compact-planning-library .timing-note.placement-note {
+  border-radius: var(--r-btn);
+  background: var(--warn-soft);
+  color: var(--warn);
+}
+.compact-planning-library .timing-note.neutral {
+  background: var(--wash);
+  color: var(--body);
+}
+.compact-planning-library .timing-note.batch-note {
+  background: var(--focus-soft);
+  color: var(--focus);
+}
 .scheduled-actions > summary {
   padding: 7px 8px;
-  color: #c1d2d5;
+  border-top: 1px solid var(--line);
+  color: var(--body);
   font-size: 12px;
   cursor: pointer;
 }
-.scheduled-actions > summary span { margin-left: 3px; color: #96b8b8; }
+.scheduled-actions > summary span {
+  margin-left: 3px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
 @media (max-width: 899px) {
   .compact-planning-library .skill-entry-list {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
-  .compact-planning-library .panel-title { min-height: 30px; }
-  .compact-planning-library .toolbox { top: 3px; }
-  .compact-planning-library .skill-entry { grid-template-columns: 20px minmax(0, 1fr); min-height: 38px; padding: 3px 4px; gap: 3px; }
+  .compact-planning-library .panel-title { min-height: 32px; padding: 4px 68px 4px 8px; }
+  .compact-planning-library .toolbox { top: 4px; }
+  .compact-planning-library .skill-entry { grid-template-columns: 20px minmax(0, 1fr); min-height: 36px; padding: 3px 5px; gap: 4px; }
   .compact-planning-library .skill-entry-icon { width: 20px; height: 20px; }
-  .compact-planning-library .single-normal-entry { padding: 2px 4px; }
-  .scheduled-actions > summary { position: absolute; top: 3px; right: 6px; padding: 3px 5px; }
-  .compact-planning-library:has(.toolbox) .scheduled-actions > summary { right: 60px; }
+  .compact-planning-library .single-normal-entry { padding: 2px 5px; }
+  .scheduled-actions > summary {
+    position: static;
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 2px 4px;
+    padding: 4px 8px;
+    font-size: 11px;
+  }
+}
+@media (max-width: 767px) {
+  .compact-planning-library {
+    max-height: none;
+    overflow: visible;
+  }
+  .compact-planning-library .panel-title {
+    min-height: 28px;
+    padding: 3px 64px 3px 8px;
+  }
+  .compact-planning-library .toolbox {
+    top: 3px;
+    right: 6px;
+  }
+  .compact-planning-library .skill-entry-list {
+    display: flex;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    gap: 5px;
+    padding: 4px 6px;
+    scrollbar-width: thin;
+  }
+  .compact-planning-library .skill-entry-row {
+    flex: 0 0 auto;
+  }
+  .compact-planning-library .skill-entry {
+    display: inline-flex;
+    align-items: center;
+    min-height: 32px;
+    padding: 3px 7px;
+    gap: 5px;
+    white-space: nowrap;
+  }
+  .compact-planning-library .skill-entry-meta {
+    display: none;
+  }
+  .compact-planning-library .scheduled-actions {
+    display: none;
+  }
 }
 </style>

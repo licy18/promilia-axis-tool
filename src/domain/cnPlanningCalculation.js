@@ -7,7 +7,9 @@ import {CN_SUPPORTED_XIAOYU_GRADES} from '../simulation/mechanics/cnGradeAttribu
 import {resolveCnPlanningSkillLevels} from './cnPlanningSkillLevels';
 import {cloneCnPlanningSourceData,getCnPlanningSourceProfile} from '../data/cnPlanningSourceData';
 import {CN_CONTROLLED_HERO_ACTION_POLICY} from '../simulation/mechanics/cnPlayerSwitchState';
-import {inspectCnCharacterPlanning,inspectCnTeamPlanning} from './cnCharacterPlanning';
+import {inspectCnCharacterPlanning,inspectCnTeamPlanning,CN_NEW_SCENARIO_DEFAULT_ORDINARY_CRITICAL} from './cnCharacterPlanning';
+
+export {CN_NEW_SCENARIO_DEFAULT_ORDINARY_CRITICAL};
 
 export const CN_PLANNING_REFERENCE_BASELINE = Object.freeze({ attack: 1000, actorDefense:1000, actorMaxHp:10000, actorInitialHpPercent:100, targetDefense: 0, targetToughness:10000, targetShieldValue:0,
   targetJointStrikeEnemyId:null,targetEnemyPreset:null,maxHp: 100000, skillLevel: 1, initialEnergy:0,

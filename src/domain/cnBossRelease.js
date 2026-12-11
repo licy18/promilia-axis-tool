@@ -1,4 +1,4 @@
-import { createCurrentCnPlanning, createCnPlanningActionDraft, CN_PLANNING_MODE } from './cnPlanningDraft';
+import { createCurrentCnPlanning, createCnPlanningActionDraft, createCnPlanningSwitchDraft, CN_PLANNING_MODE } from './cnPlanningDraft';
 import {CN_CURRENT_PLANNING_CATALOG,CN_PLANNING_CATALOGS} from '../data/cnCurrentPlanningCatalog';
 import playableRoster from '../data/cnPlayablePlanningRoster.json';
 import {IS_CN_PUBLIC_BETA} from './buildProfile';
@@ -40,8 +40,27 @@ export function isCnBossReleaseActionAllowed(characterId,skillId,sourceSnapshotI
     getCnJointStrikeAction(characterId,sourceSnapshotId)?.skillId===Number(skillId));
 }
 
+export const CN_PUBLIC_BETA_QUICK_START_EXAMPLE_ID = 'team-baseline';
+
 export const CN_BOSS_RELEASE_EXAMPLES = Object.freeze(IS_CN_PUBLIC_BETA?[
-  { id:'eq',label:'小玉星鸣技参考',inputs:[[10101012,0]],grade:0 },
+  {
+    id:'team-baseline',
+    label:'公测三人基准轴（艾妮丝·小玉·夏儿）',
+    description:'艾妮丝星鸣技全队加攻 → 切小玉星鸣技 → 切夏儿星鸣技（含奇波联动与 rDPS 归属）',
+    durationMs:15000,
+    teamCharacterIds:[112002,101010,109002],
+    initialCharacterId:112002,
+    petByCharacter:{ 109002:{ petId:500537, petLevel:30, initialSp:100, signatureLevel:1 } },
+    inputs:[
+      { type:'skill', characterId:112002, skillId:11200212, startMs:0 },
+      { type:'switch', actorCharacterId:112002, targetCharacterId:101010, startMs:2600 },
+      { type:'skill', characterId:101010, skillId:10101012, startMs:4400 },
+      { type:'switch', actorCharacterId:101010, targetCharacterId:109002, startMs:7000 },
+      { type:'skill', characterId:109002, skillId:10900212, startMs:9400 },
+    ],
+    grade:0,
+  },
+  { id:'eq',label:'小玉星鸣技参考',description:'单人小玉星鸣技快速验算',inputs:[[10101012,0]],grade:0 },
 ]:[
   { id: 'eq', label: 'E → Q 快速验算', inputs: [[10101012, 0], [10101013, 20]], grade: 0 },
   { id: 'mixed', label: 'Q → 增强普攻 → E → 重击', inputs: [[10101013, 0], [10101001, 6000], [10101001, 7300], [10101012, 8480], [10101001, 10800], [10101010, 11300]], grade: 0 },
@@ -74,23 +93,48 @@ export function createCnBossReleaseDraft(base, exampleId = 'eq') {
   if (!example) throw new Error(`未知固定 Boss 样例：${exampleId}`);
   const draft = structuredClone(base);
   draft.cnPlanning = createCurrentCnPlanning();
-  draft.durationMs = 30000;
-  draft.teamSlots = draft.teamSlots.map((slot, index) => ({ ...slot, characterId: !emptyTeam && index === 0 ? 101010 : null }));
-  draft.selection = { ...draft.selection, characterId: emptyTeam ? null : 101010, skillId: emptyTeam ? null : example.inputs[0]?.[0] ?? 10101012 };
-  draft.actionDrafts = example.inputs.map(([skillId, startMs], index) => createCnPlanningActionDraft({
-    id: `boss-${example.id}-${index + 1}`, characterId: 101010, skillId, startMs,
-  }));
+  draft.durationMs = example.durationMs ?? 30000;
+  const teamIds = emptyTeam ? [] : (example.teamCharacterIds ?? [101010]);
+  const initialCharacterId = emptyTeam ? null : (example.initialCharacterId ?? teamIds[0] ?? 101010);
+  draft.teamSlots = draft.teamSlots.map((slot, index) => ({ ...slot, characterId: teamIds[index] ?? null }));
+  const firstInput = example.inputs[0];
+  const firstSkillId = Array.isArray(firstInput) ? firstInput[0] : (firstInput?.type === 'skill' ? firstInput.skillId : 10101012);
+  draft.selection = { ...draft.selection, characterId: initialCharacterId, skillId: emptyTeam ? null : (firstSkillId ?? 10101012) };
+  draft.actionDrafts = example.inputs.map((entry, index) => {
+    const id = `boss-${example.id}-${index + 1}`;
+    if (Array.isArray(entry)) {
+      const [skillId, startMs] = entry;
+      return createCnPlanningActionDraft({ id, characterId: initialCharacterId ?? 101010, skillId, startMs });
+    }
+    if (entry.type === 'switch') {
+      return createCnPlanningSwitchDraft({
+        id,
+        actorCharacterId: entry.actorCharacterId,
+        targetCharacterId: entry.targetCharacterId,
+        startMs: entry.startMs,
+      });
+    }
+    return createCnPlanningActionDraft({
+      id,
+      characterId: entry.characterId ?? initialCharacterId ?? 101010,
+      skillId: entry.skillId,
+      startMs: entry.startMs,
+    });
+  });
   draft.actionRelations = [];
   draft.runtimeSampleCaptures = [];
   const { cnRecoveredBattle, ...transport } = draft.projectTransport ?? {};
+  const isTeamExample = teamIds.length > 1;
   draft.projectTransport = { ...transport,
-    cnPlanningPetByCharacter: {},
+    cnPlanningPetByCharacter: example.petByCharacter ? structuredClone(example.petByCharacter) : {},
     cnBossScenario: { scopeId: CN_BOSS_RELEASE_SCOPE.id, enemyMoves: false, enemyAttacks: false, defaultHit: true, initialDistanceMeters: 2 },
     cnPlanningReferenceBaseline: { attack: 1000, targetDefense: 0, targetToughness:10000, maxHp: 100000, skillLevel: 1,
       initialEnergy: 100, nativePanel: 0, nativeLoadout: 0, grade: example.grade, skillBaseLevels: {}, skillTimelineEnabled: 1, npcCombatFrame: 1 },
     cnPlayerSwitchPlan: example.id === 'reentry'
       ? { enabled: true, initialControlled: 'external', externalCharacterId: 101003, exits: [{ id: 'boss-exit-1', timeMs: 2600 }] }
-      : { enabled: false, initialControlled: 'observed', externalCharacterId: 101003, exits: [] },
+      : isTeamExample
+        ? { enabled: false, initialControlled: 'observed', initialCharacterId, externalCharacterId: 101003, exits: [] }
+        : { enabled: false, initialControlled: 'observed', externalCharacterId: 101003, exits: [] },
   };
   return draft;
 }

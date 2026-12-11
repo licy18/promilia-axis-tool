@@ -1,5 +1,18 @@
 # 数据结构变更文档
 
+## 2026-12-10 星原档案室双主题壳、期望暴击口径与时间轴叠加投影
+
+- 项目保存 Schema 保持 v18 不变；历史存档中的 `ordinaryCritical` 严格按原值读取不静默覆盖，无头缺省解析仍为 `0`（非暴击参考）。公测工作台新建方案入口通过 `CN_NEW_SCENARIO_DEFAULT_ORDINARY_CRITICAL = 2` 默认写入 `nativePanel: 1, ordinaryCritical: 2`（暴击期望：`1 + clamp(CR, 0, 1) * max(0, CD - 1)`）；实战轴（`cnRecoveredBattle`）继续锁定实录暴击态。
+- 完整无头结果报告（`kind: 'cn-headless-result-report'`）新增 4 组纯派生投影字段（不写入项目保存 JSON）：
+  - `report.nonCriticalReference`：`{ total, dps, windowMs, curve: [{ timeMs, cumulativeDamage }] }`，与当前模拟共用同一动作/时间轴的非暴击参考基线，供工作台结果条与报告直接显示 `Δ%` 及虚线对比曲线。
+  - `report.damageAttribution`（v2）：由 `cnDamageAttribution.js` 基于每步 `calculationTrace.bucketInputs` 计算，输出 `bySource`、`byProvider`（含 `outgoing[].items[]`）、`byAction`（含 `extByProvider`）、`hits`、`diagnostics`、`conservation`（`providerSum === total` 守恒）。公共元素印记直接归施加者 `hero:<sourceActorId>`（`origin: 'mark'`）；全部奇波增益与奇波出伤一律归独立行 `kibo:<petId>`（含作用于主人的增益）；深渊环境归 `abyss:<roomId>`。
+  - `report.timelineOverlays`：由 `cnTimelineOverlayProjection.js` 规范化输出 `{ buffBars, cooldownBars, markTracks, enemyDebuffs }`，供加高三层时间轴（英雄轨 84/68px、奇波轨 52/44px、印记与敌方状态轨 66/54px）直接渲染。
+  - `report.resourceCurves`：由引擎既有 `runtimeStateCurves` 与破韧/回能记录直接投影 `{ durationMs, toughness: { max, points, breakWindows, thresholds }, sp: { max, series } }`，供轴下双向同步曲线 `CnSyncResourceCurves` 与战报曲线零拟合渲染。
+- 前端仅新增两项纯界面偏好 `localStorage` 键（不进入项目存档或分享链接）：
+  - `cn-workbench-theme`：`'light' | 'dark'`（默认 `'light'` 宣纸亮色，同步写入 `.cn-compact-workbench[data-theme]` 与 `document.documentElement.dataset.theme`）。
+  - `cn-workbench-track-density`：`'standard' | 'compact'`（默认 `'standard'`）。
+- 角色第二被动（P2，`skillSystem[5]`）保持 `uniformly-unwired` 不变。
+
 ## 2026-10-28 多段蓄力公共输入的完成证据
 
 - 原完成投影在语义组未使用已聚合自然结束fact时，逐成员核技能/形态匹配后合并期望命中与时间证据。无伤42与有伤43共同属于一个公共H，不能只拿42的空命中期望判公共H未验证。缺成员/不匹配/pending和真实漏击仍保留。

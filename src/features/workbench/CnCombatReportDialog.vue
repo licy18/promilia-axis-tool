@@ -1,54 +1,77 @@
 <template>
   <Teleport to="body">
-    <div class="cn-report-overlay" @click.self="$emit('close')">
-      <section class="cn-report" role="dialog" aria-modal="true" aria-labelledby="cn-report-title" data-testid="cn-combat-report">
-        <header><div><h2 id="cn-report-title">{{ reportVersion }}战斗报告</h2><p>数据 {{ report.identity.dataBuild || '未标注' }} · 机制实现 {{ report.identity.mechanicsBuild || report.identity.build }}</p></div>
-          <button type="button" :aria-label="`关闭${reportVersion}报告`" @click="$emit('close')">关闭</button></header>
+    <div class="cn-report-overlay" :data-theme="theme" @click.self="emit('close')">
+      <section class="cn-report" :data-theme="theme" role="dialog" aria-modal="true" aria-labelledby="cn-report-title" data-testid="cn-combat-report">
+        <header class="cn-report-header">
+          <div>
+            <h2 id="cn-report-title">{{ reportVersion }}战斗报告</h2>
+            <p>数据 {{ report.identity.dataBuild || '未标注' }} · 机制实现 {{ report.identity.mechanicsBuild || report.identity.build }}</p>
+          </div>
+          <button type="button" :aria-label="`关闭${reportVersion}报告`" @click="emit('close')">关闭</button>
+        </header>
+        <div class="cn-report-crit-bar">
+          <span class="cn-report-crit-label">暴击口径</span>
+          <CnCritModeControl
+            :model-value="effectiveCritMode"
+            :seed="effectiveCritSeed"
+            :locked="critLocked"
+            :locked-reason="critLockedReason"
+            compact
+            data-testid="cn-report-crit-control"
+            @update:model-value="emit('update:critMode', $event)"
+            @update:seed="emit('update:critSeed', $event)"
+          />
+        </div>
         <p class="notice">{{ recomputed ? `本结果已由当前核心根据${inputOrigin}重新计算，仍不代表完成角色验收。` : '仅查看导入的计算结果，不代表已重新计算或完成角色验收。' }}当前工作台项目不会被覆盖。</p>
         <p v-if="report.sourceContentReuse" data-testid="cn-report-source-reuse">当前数据清单 {{ report.identity.dataBuild }}，内容缓存 {{ report.sourceContentReuse.baselineDataBuild }}；四个核心容器逐字节一致，原始解析来源保留。</p>
-        <p v-if="report.targetEnemyPreset" data-testid="cn-report-target-enemy"
-          :data-enemy-id="report.targetEnemyPreset.enemyId" :data-pack-id="report.targetEnemyPreset.packId" :data-enemy-level="report.targetEnemyPreset.level">
-          {{ report.targetEnemyPreset.name }} Lv.{{ report.targetEnemyPreset.level }} · 配置包 {{ report.targetEnemyPreset.packId }} ·
-          {{ fixedBossMetrics?.hpBars ? '总生命' : report.targetEnemyPreset.phaseCount > 1 ? '首段生命' : '生命' }}
-          {{ format(fixedBossMetrics?.hpBars ? fixedBossMetrics.initialHp : report.targetEnemyPreset.stats.maxHp) }} ·
-          防御 {{ format(report.targetEnemyPreset.stats.targetDefense) }} · 初始韧性 {{ format(report.targetEnemyPreset.stats.targetToughness) }}
-        </p>
-        <section v-if="fixedBossMetrics" class="boss-scores" aria-label="固定 Boss 战斗统计">
-          <div class="boss-score">
-            <div class="boss-score-heading">
-              <h3>固定窗口 DPS</h3>
-              <label>窗口
-                <select data-testid="cn-score-dps-window" :value="fixedDpsWindow.durationMs"
-                  @change="$emit('update:windowMs', Number($event.target.value))">
-                  <option v-for="row in fixedBossMetrics.fixedWindowDps.windows" :key="row.durationMs" :value="row.durationMs">
-                    {{ format(row.durationMs / 1000) }} 秒
-                  </option>
-                </select>
-              </label>
-            </div>
-            <strong class="boss-score-value" data-testid="cn-score-dps">{{ format(fixedDpsWindow.dps) }}</strong>
-            <p v-if="fixedDpsWindow.hpDamage != null">
-              实际扣血 <b data-testid="cn-score-window-damage">{{ format(fixedDpsWindow.hpDamage) }}</b> · 从 0 秒统计至窗口截止前
-            </p>
-            <p v-else>缺少目标生命结算。</p>
+
+        <CnReportSummary
+          :report="report"
+          :fixed-boss-metrics="fixedBossMetrics"
+          :kill-score="killScore"
+          :fixed-dps-window="fixedDpsWindow"
+          :window-ms="windowMs"
+          @update:window-ms="emit('update:windowMs', $event)"
+          @show-lethal="showFirstLethal"
+        />
+
+        <div class="cn-report-layer2" data-testid="cn-report-layer2">
+          <div class="cn-report-donut-card">
+            <CnDamageDonutPanel
+              v-model:lens="lens"
+              :report="report"
+              :theme="theme"
+              :actors="actors"
+              size="report"
+            />
           </div>
-          <div class="boss-score" data-testid="cn-score-kill" :data-status="killScore.status">
-            <h3>{{ fixedBossMetrics.hpBars ? '多血条击杀' : '单血条击杀' }}</h3>
-            <template v-if="killScore.status === 'killed'">
-              <strong class="boss-score-value" data-testid="cn-score-kill-time">{{ format(killScore.firstLethal.timeMs / 1000) }} 秒</strong>
-              <p data-testid="cn-score-kill-totals">
-                截至致死 · 扣血 {{ format(killScore.appliedTotals.enemyHpDamage) }} · 削韧 {{ format(killScore.appliedTotals.enemyToughnessDamage) }} · 回能 {{ format(killScore.appliedTotals.selfEnergyChange) }}
-              </p>
-              <button type="button" class="boss-score-locate" data-testid="cn-score-show-lethal" @click="showFirstLethal">查看致死结算</button>
-            </template>
-            <template v-else-if="killScore.status === 'not-killed'">
-              <strong class="boss-score-value">未击杀</strong>
-              <p>观察至 {{ format(fixedBossMetrics.observationEndMs / 1000) }} 秒 · 剩余生命 {{ format(killScore.remainingHp) }}</p>
-            </template>
-            <p v-else-if="killScore.status === 'multiple-hp-bars'">此战报含 {{ killScore.phaseCount }} 条血，请重新计算整场击杀。</p>
-            <p v-else>缺少可用的目标生命结算。</p>
+          <div class="cn-report-curves-col">
+            <CnDamageCurve
+              :report="report"
+              :theme="theme"
+              :crit-mode="effectiveCritMode"
+              :playhead-ms="selected?.timeMs ?? null"
+              @seek-ms="seekToMs"
+            />
+            <CnReportResourceCurves
+              :resource-curves="report.resourceCurves ?? null"
+              :theme="theme"
+              :playhead-ms="selected?.timeMs ?? null"
+              :actors="actors"
+              @seek-ms="seekToMs"
+            />
           </div>
-        </section>
+        </div>
+
+        <CnHitList
+          :report="report"
+          :selected-snapshot-index="cursor"
+          :actors="actors"
+          @select-hit="cursor = $event"
+        />
+
+        <details class="cn-evidence-collapse" data-testid="cn-report-mechanism-evidence">
+          <summary>机制与原生回执依据（36 节详情 · 默认折叠）</summary>
         <section v-if="fixedBossMetrics?.hpBars" data-testid="cn-report-hp-bars">
           <h3>Boss 血条</h3>
           <p>{{ fixedBossMetrics.hpBars.capacities.map(format).join(' / ') }} · 当前第 {{ fixedBossMetrics.hpBars.current.index + 1 }} 条，
@@ -708,10 +731,24 @@
             <tr v-for="event in report.targetWeakBreak.elementTransitions" :key="event.id"><td>{{ format(event.timeMs/1000) }}</td><td>{{ event.name }}</td><td>{{ event.operation==='apply'?'出现':event.operation==='consume'?'命中消费':'阶段结束移除' }}</td></tr>
           </tbody></table></div><details><summary>状态来源</summary><pre v-memo="[report]">{{ JSON.stringify(report.targetWeakBreak.elementTransitions,null,2) }}</pre></details>
         </details>
-        <div class="metrics"><div v-for="m in metrics" :key="m.key"><span>{{ m.label }}</span><strong>{{ format(selected?.after?.[m.key]?.currentValue) }}</strong></div></div>
-        <div v-for="m in metrics" :key="m.key" class="chart">
-          <span>{{ m.label }}</span><svg viewBox="0 0 800 90" preserveAspectRatio="none" role="img" :aria-label="`${m.label}时间曲线`"><path :d="curvePaths[m.key]" :stroke="m.color" fill="none" stroke-width="2"/><line v-if="selected" :x1="x(selected.timeMs)" :x2="x(selected.timeMs)" y1="0" y2="90" stroke="#94a3b8" stroke-dasharray="4"/></svg>
+        <div class="metrics">
+          <div v-for="m in metrics" :key="m.key">
+            <span>{{ m.label }}<template v-if="m.key==='selfEnergy' && selected?.actorId">（{{ propertyRecipient(selected) }}）</template></span>
+            <strong>{{ format(selected?.after?.[m.key]?.currentValue) }}</strong>
+          </div>
         </div>
+        <p v-if="hasFormalResourceCurves" class="notice" data-testid="cn-mechanism-resource-curves-delegated">
+          敌方韧性与各角色 SP 曲线已在上方「敌方韧性与全队能量曲线」（<code>report.resourceCurves</code>）按核心同帧终态与分角色序列独立绘制；此处仅保留结算事件游标与逐笔快照 <code>before / after</code> 原始证据核对，不再拼接混合资源 SVG。
+        </p>
+        <template v-else>
+          <div v-for="m in metrics" :key="m.key" class="chart">
+            <span>{{ m.label }}</span>
+            <p v-if="m.key==='selfEnergy' && hasMixedSelfEnergyActors" class="notice" data-testid="cn-mechanism-mixed-energy-omitted">
+              检测到多角色能量快照且当前旧战报缺少 <code>report.resourceCurves</code>，已跳过单线混合能量曲线绘制。
+            </p>
+            <svg v-else viewBox="0 0 800 90" preserveAspectRatio="none" role="img" :aria-label="`${m.label}时间曲线`"><path :d="curvePaths[m.key]" :stroke="m.color" fill="none" stroke-width="2"/><line v-if="selected" :x1="x(selected.timeMs)" :x2="x(selected.timeMs)" y1="0" y2="90" stroke="#94a3b8" stroke-dasharray="4"/></svg>
+          </div>
+        </template>
         <label class="cursor">结算事件 {{ report.snapshots.length ? cursor + 1 : 0 }} / {{ report.snapshots.length }} · {{ format((selected?.timeMs || 0)/1000) }} 秒
           <input v-model.number="cursor" type="range" min="0" :max="Math.max(0,report.snapshots.length-1)" :disabled="!report.snapshots.length" aria-label="选择结算事件"/>
         </label>
@@ -831,6 +868,7 @@
         <details v-if="report.interruptWindows?.length"><summary>打断输入窗口与后继执行状态</summary><pre v-memo="[report]">{{ JSON.stringify(report.interruptWindows,null,2) }}</pre></details>
         <details v-if="report.postCounterInputs?.length"><summary>爆发后输入与普攻起手来源</summary><pre v-memo="[report]">{{ JSON.stringify(report.postCounterInputs,null,2) }}</pre></details>
         <details><summary>未选择的指令</summary><pre v-memo="[report]">{{ JSON.stringify(report.instructionCoverage || [],null,2) }}</pre></details>
+        </details>
       </section>
     </div>
   </Teleport>
@@ -842,8 +880,42 @@ import {compareSourceSequencePaths} from '../../domain/actionSourceSequence';
 import {CN_MARK_ELEMENT_NAMES,CN_MARK_LABELS as markNames} from '../../domain/cnCommonMarks';
 import {CN_PET_JOINT_STRIKE_SLOT} from '../../domain/cnPetPlanning';
 import {CN_PUBLIC_BETA_BUILD} from '../../simulation/compiler/cnSourceSnapshot';
-const props=defineProps({report:{type:Object,required:true},recomputed:{type:Boolean,default:false},inputOrigin:{type:String,default:'导入输入'},windowMs:{type:Number,default:null}});
-defineEmits(['close','update:windowMs']);
+import CnCritModeControl from './CnCritModeControl.vue';
+import CnReportSummary from './CnReportSummary.vue';
+import CnDamageDonutPanel from './CnDamageDonutPanel.vue';
+import CnDamageCurve from './CnDamageCurve.vue';
+import CnReportResourceCurves from './CnReportResourceCurves.vue';
+import CnHitList from './CnHitList.vue';
+const props=defineProps({
+  report:{type:Object,required:true},
+  recomputed:{type:Boolean,default:false},
+  inputOrigin:{type:String,default:'导入输入'},
+  windowMs:{type:Number,default:null},
+  theme:{type:String,default:'light'},
+  critMode:{type:Number,default:undefined},
+  critSeed:{type:[Number,String],default:undefined},
+  critLocked:{type:Boolean,default:false},
+  critLockedReason:{type:String,default:'沿用实录暴击态'},
+  initialLens:{type:String,default:'attribution'},
+  actors:{type:Array,default:()=>[]},
+});
+const emit=defineEmits(['close','update:windowMs','update:critMode','update:critSeed']);
+const lens=ref(props.initialLens==='source'?'source':'attribution');
+watch(()=>props.initialLens,next=>{lens.value=next==='source'?'source':'attribution';});
+const effectiveCritMode=computed(()=>{
+  if(props.critMode!==undefined&&[0,1,2].includes(Number(props.critMode)))return Number(props.critMode);
+  const mode=props.report?.criticalConfiguration?.critMode??props.report?.damageAttribution?.critMode;
+  if(mode==='none')return 0;
+  if(mode==='seed')return 1;
+  return 2;
+});
+const effectiveCritSeed=computed(()=>props.critSeed??props.report?.criticalConfiguration?.seed??props.report?.damageAttribution?.seed??12345);
+function seekToMs(ms){
+  const snaps=props.report?.snapshots??[];
+  if(!snaps.length)return;
+  const idx=snaps.findIndex(s=>s.timeMs>=ms);
+  cursor.value=idx>=0?idx:snaps.length-1;
+}
 const fixedBossMetrics=computed(()=>props.report.fixedBossMetrics);
 const killScore=computed(()=>fixedBossMetrics.value?.multiBarKill??fixedBossMetrics.value?.singleBarKill);
 const fixedDpsWindow=computed(()=>{
@@ -1145,6 +1217,9 @@ const nearbyEffects=computed(()=>Object.entries(props.report.effects??{}).flatMa
   selected.value&&value.timeMs===selected.value.timeMs?[{key:`${group}:${index}`,group,value}]:[])));
 const change=key=>{const before=selected.value?.before?.[key]?.currentValue,after=selected.value?.after?.[key]?.currentValue;
   return Number.isFinite(before)&&Number.isFinite(after)?after-before:null;};
+const hasFormalResourceCurves=computed(()=>Boolean(props.report?.resourceCurves));
+const hasMixedSelfEnergyActors=computed(()=>new Set((props.report?.snapshots??[])
+  .filter(s=>Number.isFinite(s.after?.selfEnergy?.currentValue)&&s.actorId).map(s=>s.actorId)).size>1);
 const metrics=[{key:'enemyHp',label:'敌方生命',color:'#60a5fa'},{key:'enemyToughness',label:'敌方韧性',color:'#fbbf24'},{key:'selfEnergy',label:'角色能量',color:'#4ade80'}];
 const labels={actionEffects:'自身效果',programOperations:'程序操作',targetEffects:'目标效果',buffChildren:'Buff子效果',counterDispels:'驱散',bullets:'子弹'};
 labels.gradeElements='定弦表现与未处理字段';
@@ -1155,6 +1230,8 @@ const numberFormat=new Intl.NumberFormat('zh-CN',{maximumFractionDigits:3});
 const format=n=>Number.isFinite(n)?numberFormat.format(n):'—';
 const coverage=id=>{const c=props.report.instructionCoverage?.find(c=>c.actionId===id);return c?.totalCount!=null?`${c.selectedCount} / ${c.totalCount}`:'未标注';};
 function curve(key) {
+  if(hasFormalResourceCurves.value)return '';
+  if(key==='selfEnergy'&&hasMixedSelfEnergyActors.value)return '';
   const entries=props.report.snapshots.filter(s=>Number.isFinite(s.after?.[key]?.currentValue))
     .map(s=>({timeMs:s.timeMs,value:s.after[key].currentValue,before:s.before?.[key]?.currentValue,order:1}));
   if(key==='enemyToughness')entries.push(...(props.report.targetWeakBreak?.gaugeUpdates??[]).map(row=>({timeMs:row.timeMs,value:row.value,order:0})));
@@ -1167,16 +1244,15 @@ function curve(key) {
 const curvePaths=computed(()=>Object.fromEntries(metrics.map(metric=>[metric.key,curve(metric.key)])));
 </script>
 <style scoped>
-.boss-scores{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,16rem),1fr));gap:10px;margin:15px 0}
-.boss-score{min-width:0;padding:12px 14px;border:1px solid #394961;background:#1a2638;border-radius:8px}
-.boss-score-heading{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
-.cn-report .boss-score h3{margin:0;font-size:14px}
-.boss-score label{font-size:12px;color:#c0ccdb}
-.boss-score select{padding:4px 6px;color:#e5e7eb;background:#172033;border:1px solid #64748b;border-radius:4px}
-.boss-score-value{display:block;margin-top:6px;font-size:24px;font-variant-numeric:tabular-nums}
-.boss-score p{margin:5px 0 0}
-.boss-score button.boss-score-locate{height:auto;margin-top:8px;padding:4px 8px;font-size:12px}
-.life-action-name{display:grid;gap:2px}.life-action-name small{font-size:11px;color:#94a3b8}
+.cn-report-header{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px}
+.cn-report-crit-bar{display:flex;align-items:center;flex-wrap:wrap;gap:8px;padding:6px 10px;background:var(--panel);border:1px solid var(--line);border-radius:var(--r-card)}
+.cn-report-crit-label{font-size:12px;color:var(--muted)}
+.cn-report-layer2{display:grid;grid-template-columns:minmax(0,360px) minmax(0,1fr);gap:12px;margin:12px 0;align-items:start}
+.cn-report-donut-card{padding:12px;background:var(--surface);border:1px solid var(--line);border-radius:var(--r-card)}
+.cn-report-curves-col{display:flex;flex-direction:column;gap:10px;min-width:0}
+.cn-evidence-collapse{margin-top:14px;padding:10px 12px;border:1px solid var(--line);border-radius:var(--r-card);background:var(--panel)}
+.cn-evidence-collapse>summary{font-family:var(--f-display);font-size:14px;font-weight:600;color:var(--ink)}
+.life-action-name{display:grid;gap:2px}.life-action-name small{font-size:11px;color:var(--muted)}
 .report-table-scroll .weak-break-table,.report-table-scroll .enemy-shield-table,.report-table-scroll .ring-shoot-table{min-width:0}
 .report-table-scroll{max-width:100%;overflow-x:auto}.report-table-scroll table{min-width:620px}.report-table-scroll th,.report-table-scroll td{white-space:nowrap}
 .report-table-scroll .projectile-contact-table{min-width:0;table-layout:fixed}
@@ -1186,5 +1262,11 @@ const curvePaths=computed(()=>Object.fromEntries(metrics.map(metric=>[metric.key
 .native-counter-table{table-layout:fixed}.native-counter-table th:first-child{width:20%}.native-counter-table th:last-child{width:35%}.native-counter-table td{overflow-wrap:anywhere}
 .loadout-lifecycle-table th,.loadout-lifecycle-table td{padding:10px 6px}.loadout-lifecycle-table th:nth-child(3),.loadout-lifecycle-table td:nth-child(3){white-space:nowrap}
 .player-switch-table th,.player-switch-table td{padding:10px 6px;overflow-wrap:anywhere}.player-switch-table th:nth-child(3),.player-switch-table td:nth-child(3),.player-switch-table td:nth-child(4){white-space:nowrap}.player-switch-table th:nth-child(4){min-width:2em}
-.cn-report-overlay{position:fixed;inset:0;z-index:3000;background:#000a;display:grid;place-items:center;padding:24px}.cn-report{width:min(100%,1050px);max-height:90vh;overflow:auto;background:#111827;color:#e5e7eb;border:1px solid #475569;border-radius:14px;padding:24px;box-shadow:0 20px 70px #0008}.cn-report header{display:flex;justify-content:space-between;gap:16px}.cn-report h2{margin:0}.cn-report p{color:#aebbd0;font-size:13px}.cn-report button{height:36px;padding:0 16px;background:#334155;color:white;border:1px solid #64748b;border-radius:6px;cursor:pointer}.notice{padding:12px;background:#243147;border-radius:6px}.metrics{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}.metrics div{padding:14px;background:#1e293b;border-radius:8px}.metrics span,.metrics strong{display:block}.metrics strong{margin-top:8px;font-size:22px}.chart{margin:12px 0}.chart svg{width:100%;height:90px;background:#172033}.chart span{font-size:12px}.cursor input{width:100%}table{width:100%;border-collapse:collapse;font-size:13px}th,td{text-align:left;padding:10px;border-bottom:1px solid #334155}details{padding:10px;background:#1e293b;margin-top:8px}summary{cursor:pointer}pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px}.cn-report h3{margin-top:24px}
+.cn-report-overlay{position:fixed;inset:0;z-index:3000;background:var(--overlay-backdrop);display:grid;place-items:center;padding:24px}
+.cn-report{width:min(100%,1120px);max-height:92vh;overflow:auto;background:var(--surface);color:var(--ink);border:1px solid var(--line-strong);border-radius:var(--r-dialog);padding:20px;font-family:var(--f-sans);font-variant-numeric:tabular-nums;display:flex;flex-direction:column;gap:10px}
+.cn-report h2{margin:0;font-family:var(--f-display);color:var(--ink)}.cn-report p{color:var(--body);font-size:13px;margin:4px 0}.cn-report button{min-height:32px;padding:0 14px;background:var(--panel);color:var(--ink);border:1px solid var(--line-field);border-radius:var(--r-btn);cursor:pointer}
+.cn-report button:focus-visible,.cn-report summary:focus-visible{outline:var(--focus-ring);outline-offset:2px}
+.notice{padding:10px 12px;background:var(--panel);border:1px solid var(--line);border-radius:var(--r-card)}
+.metrics{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}.metrics div{padding:12px;background:var(--surface);border:1px solid var(--line);border-radius:var(--r-card)}.metrics span,.metrics strong{display:block}.metrics strong{margin-top:6px;font-size:20px;color:var(--ink)}.chart{margin:12px 0}.chart svg{width:100%;height:90px;background:var(--surface);border:1px solid var(--line)}.chart span{font-size:12px;color:var(--muted)}.cursor input{width:100%}table{width:100%;border-collapse:collapse;font-size:13px}th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);color:var(--ink)}thead th{background:var(--panel)}details{padding:10px;background:var(--surface);border:1px solid var(--line);border-radius:var(--r-card);margin-top:8px}summary{cursor:pointer;color:var(--ink)}pre{white-space:pre-wrap;overflow-wrap:anywhere;font-family:var(--f-mono);font-size:12px;color:var(--ink)}.cn-report h3{margin-top:18px;font-family:var(--f-display);color:var(--ink)}
+@media(max-width:900px){.cn-report-layer2{grid-template-columns:1fr}}
 </style>

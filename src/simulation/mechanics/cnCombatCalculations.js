@@ -103,8 +103,15 @@ export function calculateCnDamage(input,profile=null) {
     if (input.mode === 'normal') {
       if(publicBeta)times('mastery',mastery(profile.directMasteryDivisor));
       times('hit-location',scalar(input,'hitLocationMultiplier',1));
-      if (typeof input.critical !== 'boolean') throw new TypeError('ordinary critical outcome required');
-      times('ordinary-critical',input.critical ? Math.max(add(number(input.criticalDamage,'criticalDamage'),-scalar(input,'criticalDamageReduction',0)),1) : 1);
+      if (input.criticalPolicy === 'expected-critical-reference') {
+        const effectiveCd=Math.max(add(number(input.criticalDamage,'criticalDamage'),-scalar(input,'criticalDamageReduction',0)),1);
+        const cr=input.critical===true?1:Math.min(Math.max(scalar(input,'criticalChance',0),0),1);
+        const expectedMult=add(1,mul(f(cr),f(Math.max(0,add(effectiveCd,-1)))));
+        times('ordinary-critical',expectedMult);
+      } else {
+        if (typeof input.critical !== 'boolean') throw new TypeError('ordinary critical outcome required');
+        times('ordinary-critical',input.critical ? Math.max(add(number(input.criticalDamage,'criticalDamage'),-scalar(input,'criticalDamageReduction',0)),1) : 1);
+      }
     } else {
       times('mastery',Math.max(mastery(publicBeta?profile.overlimitMasteryDivisor:40),1));
       if(!publicBeta)masteryCritical();

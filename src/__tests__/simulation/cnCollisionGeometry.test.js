@@ -144,9 +144,9 @@ describe('current constant box query geometry',()=>{
     expect(result.box.center.x).toBeCloseTo(2,5);expect(result.box.center.z).toBeCloseTo(0,5);
     expect(result.contacts).toHaveLength(1);
   });
-  it('scales offset and extent, and rejects unsupported moving geometry',()=>{
+  it('scales offset and extent, and requires frameIndex or localFrame for varying box keyframes',()=>{
     expect(query(target(0,2,4),{...pose,scale:2}).box.halfExtents).toEqual({x:3,y:1.5,z:4});
     const b=structuredClone(source.object);b.data.fields.keyFrameDatas[1].fields.position.x=1;
-    expect(()=>query(target(0),pose,b)).toThrow('constant native box');
+    expect(()=>query(target(0),pose,b)).toThrow('frameIndex or localFrame');
   });
 });

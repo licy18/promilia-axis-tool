@@ -1,5 +1,4 @@
 import {it,expect} from 'vitest';
-import {writeFileSync} from 'node:fs';
 import han from '../../data/generated/cn-character-sources/cnCharacterSource_101003.json';
 import xiaoyu from '../../data/generated/cn-character-sources/cnCharacterSource_101010.json';
 import misa from '../../data/generated/cn-character-sources/cnCharacterSource_107002.json';
@@ -27,8 +26,6 @@ it('executes a ready idle leave skill without needing an incoming skill or a dum
  expect(report.playerSwitchExits.exits[0]).toMatchObject({leaveSkillReleaseAtMs:0,leaveSkillStartedAtMs:0,entityLeft:true});
  expect(report.mainSkillLifecycles.find(life=>life.actionId==='idle-switch:exit')).toMatchObject({sourceConfiguredStopReached:true});
  expect(report.pendingDamageActions).toEqual([]);
- writeFileSync('work/cn-team-switch/idle-switch-single-proof.json',JSON.stringify({actions:report.actions,releases:report.teamSwitches.releases,
-  exits:report.playerSwitchExits.exits,totals:report.totals,wholeCharacterAccepted:false},null,2)+'\n');
  expect(report.wholeCharacterAccepted).toBe(false);
 });
 it('preserves cooldown skips and the real idle exit graph when a switch has no generated skills',()=>{
@@ -45,8 +42,6 @@ it('preserves cooldown skips and the real idle exit graph when a switch has no g
   .toMatchObject({triggered:false,reason:'star-carry-cooldown'});
  expect(report.playerSwitchExits.exits.find(exit=>exit.requestId==='idle-2')).toMatchObject({leaveSkillReady:false,entityLeft:true});
  expect(report.pendingDamageActions).toEqual([]);
- writeFileSync('work/cn-team-switch/idle-switch-cooldown-proof.json',JSON.stringify({inputs:actions,actions:report.actions,
-  releases:report.teamSwitches.releases,exits:report.playerSwitchExits.exits,totals:report.totals,wholeCharacterAccepted:false},null,2)+'\n');
 });
 function options(){
   return {planning,teamSlots:[{characterId:101003},{characterId:101010}],
@@ -62,13 +57,6 @@ it('assembles two current actor sources into the original canonical core with ac
   expect(input.gameData.heroBundles.map(bundle=>bundle.hero.id)).toEqual([101003,101010]);
   expect(input.project.actions.map(action=>action.skillId)).toEqual([10100301,10100322,10101021,10101012]);
   const result=createCanonicalHeadlessCombatCore({gameData:input.gameData}).simulate(input),report=createCnResultReport(result);
-  writeFileSync('work/cn-team-switch/team-core-first-result.json',JSON.stringify({actions:report.actions,totals:report.totals,
-    lives:report.mainSkillLifecycles,execution:result.compilation.actionExecutionPlan,
-    clocks:result.trace.cnCombat.cnActionProgramRuns?.clocks.map(clock=>({actionId:clock.actionId,finalFrame:clock.finalFrame,samples:clock.journal.length})),
-    forms:result.trace.cnCombat.cnActionProgramRuns?.formSelections,
-    hp:report.deltas.filter(delta=>delta.trackKey==='enemyHpDamage'),
-    packets:result.trace.cnCombat.packets?.map(packet=>({actorId:packet.actorId,actionId:packet.actionId,skillId:packet.sourceIdentity?.skillId})),
-    pending:report.pendingDamageActions},null,2));
   expect(report.totals.enemyHpDamage).toBeGreaterThan(0);
   expect(new Set(report.deltas.filter(delta=>delta.trackKey==='enemyHpDamage').map(delta=>delta.actorId))).toEqual(new Set(['actor-101003','actor-101010']));
   expect(report.wholeCharacterAccepted).toBe(false);
@@ -104,8 +92,6 @@ it('uses the existing Xiaoyu six-string listener in a real team and keeps its cr
     .some(row=>row.effectName==='六弦超限会心')).toBe(false);
   expect(report.teamSwitches.requests.find(row=>row.id==='six-to-han')).toMatchObject({accepted:true});
   expect(report.wholeCharacterAccepted).toBe(false);
-  writeFileSync('work/cn-team-switch/xiaoyu-six-team-routing-result.json',JSON.stringify({triggers,effects,
-    switches:report.teamSwitches,gradeUnhandled:report.unhandled.gradeElements,pending:report.pendingDamageActions},null,2));
 },30000);
 
 it('waits for the actual source swap state before the leave skill and starts its cooldown from the delayed cast',()=>{

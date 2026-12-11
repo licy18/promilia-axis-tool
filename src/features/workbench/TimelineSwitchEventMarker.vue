@@ -163,7 +163,7 @@ const markerStyle = computed(() => {
   padding: 0;
   border: 0;
   background: transparent;
-  color: #eef5f7;
+  color: var(--ink, #eef5f7);
   cursor: grab;
 }
 
@@ -171,9 +171,11 @@ const markerStyle = computed(() => {
   display: block;
   min-width: 24px;
   padding: 0 2px;
-  border: 1px solid #4e6069;
+  border: 1px solid var(--line-strong, #4e6069);
   border-radius: 2px;
-  background: #171d21;
+  background: var(--surface, #171d21);
+  color: var(--ink, #eef5f7);
+  font-family: var(--f-mono, inherit);
   font-size: 8px;
   font-weight: 800;
   line-height: 9px;
@@ -187,10 +189,10 @@ const markerStyle = computed(() => {
   height: 24px;
   place-items: center;
   overflow: hidden;
-  border: 2px solid #7fb1d8;
+  border: 2px solid var(--focus, #7fb1d8);
   border-radius: 50%;
-  background: #26333c;
-  color: #ffffff;
+  background: var(--panel, #26333c);
+  color: var(--ink, #ffffff);
   font-size: 10px;
   font-weight: 800;
 }
@@ -213,7 +215,7 @@ const markerStyle = computed(() => {
   left: var(--switch-pointer-x);
   width: 0;
   height: 0;
-  border-top: 5px solid #7fb1d8;
+  border-top: 5px solid var(--focus, #7fb1d8);
   border-right: 4px solid transparent;
   border-left: 4px solid transparent;
   transform: translateX(-50%);
@@ -221,10 +223,20 @@ const markerStyle = computed(() => {
 
 .switch-event-marker:hover .switch-event-avatar,
 .switch-event-marker:focus-visible .switch-event-avatar,
-.switch-event-marker.selected .switch-event-avatar,
-.switch-event-marker.multi-selected .switch-event-avatar,
 .switch-event-marker.cursor-active .switch-event-avatar {
-  border-color: #ffffff;
+  border-color: var(--focus, #ffffff);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--focus, #7fb1d8) 28%, transparent);
+}
+
+.switch-event-marker.selected .switch-event-avatar,
+.switch-event-marker.multi-selected .switch-event-avatar {
+  border-color: var(--mark, #ffffff);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--mark, #ef767a) 28%, transparent);
+}
+
+.switch-event-marker.selected .switch-event-pointer,
+.switch-event-marker.multi-selected .switch-event-pointer {
+  border-top-color: var(--mark, #ffffff);
 }
 
 .switch-event-marker:focus-visible {
@@ -236,11 +248,11 @@ const markerStyle = computed(() => {
 }
 
 .switch-event-marker.readiness-blocked .switch-event-avatar {
-  border-color: #ef767a;
+  border-color: var(--mark, #ef767a);
   filter: grayscale(0.45);
 }
 
 .switch-event-marker.readiness-blocked .switch-event-pointer {
-  border-top-color: #ef767a;
+  border-top-color: var(--mark, #ef767a);
 }
 </style>

@@ -3,6 +3,8 @@
     ref="workbenchRoot"
     class="workbench"
     :class="{ 'cn-compact-workbench': cnCompactWorkbench }"
+    :data-theme="cnCompactWorkbench ? cnWorkbenchTheme : undefined"
+    :data-cn-mobile-tab="cnCompactWorkbench ? cnMobileTab : undefined"
     :data-cn-planning-mode="isCnPlanning ? 'current-source' : 'legacy-preview'"
     :data-timeline-cursor-frame-index="timelineCursorFrameIndex"
     :data-timeline-playback-running="timelinePlaybackRunning ? 'true' : 'false'"
@@ -118,6 +120,19 @@
             <TrendCharts class="button-icon" />
             <span>{{ cnCompactWorkbench ? '战报' : isCnPlanning ? '参考计算' : '运行' }}</span>
           </button>
+          <button
+            v-if="cnCompactWorkbench"
+            class="nav-button secondary cn-theme-toggle"
+            type="button"
+            :title="cnWorkbenchTheme === 'light' ? '切换至暗夜典籍主题' : '切换至宣纸亮色主题'"
+            :aria-label="cnWorkbenchTheme === 'light' ? '切换至暗夜典籍主题' : '切换至宣纸亮色主题'"
+            :aria-pressed="cnWorkbenchTheme === 'dark'"
+            data-testid="cn-theme-toggle"
+            @click="toggleCnWorkbenchTheme"
+          >
+            <span aria-hidden="true">{{ cnWorkbenchTheme === 'light' ? '☀' : '☾' }}</span>
+            <span>{{ cnWorkbenchTheme === 'light' ? '宣纸' : '暗夜' }}</span>
+          </button>
           <button v-if="cnCompactWorkbench" ref="cnLabButton" class="nav-button secondary" type="button"
             title="实验室" aria-label="实验室" data-testid="workbench-open-battle-lab" @click="openCnBattleLab">
             <DataAnalysis class="button-icon" />
@@ -137,7 +152,7 @@
             <VideoPlay v-else class="button-icon" />
           </button>
           <details class="project-menu" data-testid="workbench-project-menu">
-            <summary title="项目与高级功能">
+            <summary title="项目与高级功能" aria-label="项目">
               <FolderOpened class="button-icon" />
               <span>项目</span>
               <ArrowDown class="menu-chevron" />
@@ -245,6 +260,16 @@
       @rename="renameWorkspaceScenario"
       @delete="deleteWorkspaceScenario"
     >
+      <template v-if="cnCompactWorkbench" #capsules>
+        <CnTeamLoadoutCapsules
+          :slots="teamSlots"
+          :heroes="cnAvailableHeroes"
+          :pets="cnPlanningPets"
+          :pet-by-character="cnPlanningPetByCharacter"
+          :active-character-id="cnPlanningActiveHero?.characterId ?? null"
+          @open-character="handleCnTeamCapsuleOpen"
+        />
+      </template>
       <template v-if="cnCompactWorkbench" #tools>
         <div class="cn-scenario-tools">
           <button v-if="cnPlanningActorSelected" type="button" class="cn-tool-button" data-testid="cn-action-library-toggle"
@@ -263,6 +288,29 @@
       </template>
     </WorkbenchScenarioBar>
 
+    <CnResultStrip
+      v-if="cnCompactWorkbench"
+      :report="cnFullReportViewState.displayReport"
+      :preserved-report="cnPreservedStaleReport"
+      :crit-mode="cnCritMode"
+      :crit-seed="cnCritSeed"
+      :recovered-locked="Boolean(cnRecoveredReplay)"
+      :loading="cnCalculationRunning || cnFullReportRefreshing"
+      :blocked="cnFullReportViewState.blocked"
+      :stale="cnFullReportViewState.stale"
+      :error-message="cnFullReportViewState.errorMessage"
+      :empty="cnFullReportViewState.status === 'empty'"
+      :auto-calc="cnAutoCalc"
+      :disabled="!cnRecoveredReplay && (!cnPlanningCalculationSupport.supported || cnCalculationRunning)"
+      :status-reason="cnFullReportViewState.errorMessage || cnUnlocatedIssue"
+      :target-name="cnTargetName"
+      @update:crit-mode="updateCnCritMode"
+      @update:crit-seed="updateCnCritSeed"
+      @update:auto-calc="cnAutoCalc = $event"
+      @open-target="toggleCnInspector('target')"
+      @calculate="handleCnStripCalculate"
+    />
+
     <WorkbenchLoadoutPicker
       v-if="!isCnPlanning && loadoutPickerRequest"
       :request="loadoutPickerRequest"
@@ -280,11 +328,16 @@
       :presets="workbenchPresets"
       :default-name="project.name"
       :current-summary="currentWorkbenchPresetSummary"
+      :quick-start-examples="cnCompactWorkbench ? CN_BOSS_RELEASE_EXAMPLES : []"
+      :workspace-scenarios="cnCompactWorkbench ? scenarioWorkspace.scenarios : []"
+      :active-scenario-id="scenarioWorkspace.activeScenarioId"
       @close="closeWorkbenchPresetLibrary"
       @save-preset="saveCurrentWorkbenchPreset"
       @load-preset="loadWorkbenchPreset"
       @duplicate-preset="duplicateWorkbenchPresetEntry"
       @delete-preset="deleteWorkbenchPresetEntry"
+      @load-example="id => { closeWorkbenchPresetLibrary(); loadCnBossExample(id); }"
+      @switch-scenario="id => { closeWorkbenchPresetLibrary(); switchWorkspaceScenario(id); }"
     />
 
     <WorkbenchMachineAxisDialog
@@ -318,7 +371,44 @@
       @export-report="exportScenarioComparisonAnalysisReport"
     />
 
-    <CnCombatReportDialog v-if="cnCombatReport" v-model:window-ms="cnScoreWindowMs" :report="cnCombatReport" :recomputed="cnReportRecomputed" :input-origin="cnReportInputOrigin" @close="cnCombatReport = null" />
+    <CnCombatReportDialog
+      v-if="cnCombatReport"
+      v-model:window-ms="cnScoreWindowMs"
+      :report="cnCombatReport"
+      :recomputed="cnReportRecomputed"
+      :input-origin="cnReportInputOrigin"
+      :theme="cnCompactWorkbench ? cnWorkbenchTheme : 'dark'"
+      :crit-mode="cnCombatReportDialogCrit.critMode"
+      :crit-seed="cnCombatReportDialogCrit.critSeed"
+      :crit-locked="cnCombatReportDialogCrit.critLocked"
+      :crit-locked-reason="cnCombatReportDialogCrit.critLockedReason"
+      :initial-lens="cnReportInitialLens"
+      @update:crit-mode="handleCnReportDialogCritMode"
+      @update:crit-seed="handleCnReportDialogCritSeed"
+      @close="closeCnCombatReport"
+    />
+    <Teleport to="body">
+      <div
+        v-if="cnCombatReport && ['refreshing', 'error', 'stale'].includes(cnCombatReportSyncState.status)"
+        class="cn-combat-report-sync-banner"
+        :class="`is-${cnCombatReportSyncState.status}`"
+        :data-sync-status="cnCombatReportSyncState.status"
+        role="status"
+        data-testid="cn-combat-report-sync-banner"
+      >
+        <span>{{ cnCombatReportSyncState.message }}</span>
+        <button
+          v-if="cnCombatReportSyncState.status !== 'refreshing'"
+          type="button"
+          class="cn-sync-retry-btn"
+          :disabled="!cnPlanningCalculationSupport.supported || cnCalculationRunning"
+          data-testid="cn-combat-report-sync-retry"
+          @click="runCnPlanningCalculation({ openReport: true })"
+        >
+          重新计算
+        </button>
+      </div>
+    </Teleport>
     <CnBattleLabDialog v-if="cnLabStarted" :open="cnLabOpen" :prepare-input="prepareCnPlanningInputSnapshot"
       :heroes="cnAvailableHeroes" :pets="cnPlanningPets" :loadout-catalog="cnPlanningLoadoutCatalog"
       :create-axis="isPublicCnPlanning ? importCnRecoveredAxis : undefined" :attached-log="cnRecoveredLog" :open-log="cnLabOpenLog"
@@ -362,7 +452,8 @@
 
     <CnBossReleasePanel v-if="IS_CN_BOSS_RELEASE && !cnCompactWorkbench" @load-example="loadCnBossExample" />
     <section v-if="isCnPlanning" ref="workbenchGrid" class="workbench-grid cn-planning-workspace"
-      :class="[workbenchLayoutClasses, { 'inspector-open': cnInspectorMode, 'no-actors': !cnPlanningActorSelected }]"
+      :class="[workbenchLayoutClasses, { 'inspector-open': cnInspectorMode, 'no-actors': !cnPlanningActorSelected, 'has-right-analysis': cnCompactWorkbench }]"
+      :data-cn-mobile-tab="cnCompactWorkbench ? cnMobileTab : undefined"
       :style="workbenchLayoutStyle" data-testid="workbench-cn-planning-workspace">
       <p v-if="cnPlanningSource.status !== 'ready'" data-testid="workbench-cn-source-error">来源不可用：{{ cnPlanningSource.issues.join('；') }}。不会回落到二测目录。</p>
       <template v-else>
@@ -371,7 +462,7 @@
             :id="cnCompactWorkbench ? 'cn-action-library' : undefined"
             :compact-planning="cnCompactWorkbench"
             :actor="cnPlanningActors.find(actor => actor.characterId === cnPlanningActiveHero.characterId)" :actors="cnPlanningActors" :skills="[]"
-            :actions="cnPlanningActions" :active-actor-character-id="cnPlanningActiveHero.characterId"
+            :actions="cnPlanningActions" :action-count-summary="cnActionCountSummary" :active-actor-character-id="cnPlanningActiveHero.characterId"
             :selected-action-id="selectedActionId" :selected-action-ids="selectedActionIds"
             :planning-catalog="cnPlanningActionCatalog"
             @add-skill-action="requestCnPlanningAction" @add-switch-action="addSwitchAction" @select-action="selectAction"
@@ -387,6 +478,12 @@
         </template>
         <div class="primary-flow" data-testid="workbench-primary-flow">
           <p v-if="!cnCompactWorkbench && !cnPlanningActions.length" data-testid="workbench-cn-empty-axis">当前轴为空；从动作库点击或拖入动作。</p>
+          <CnQuickStartEmpty
+            v-if="cnCompactWorkbench && !cnPlanningActions.length && !cnRecoveredReplay"
+            @quick-start="handleCnQuickStart"
+            @open-presets="openWorkbenchPresetLibrary"
+            @open-lab="openCnBattleLab"
+          />
           <TimelineGridPreview
             ref="cnTimelineGrid"
             class="timeline-area"
@@ -401,6 +498,12 @@
             :effect-intervals="cnTimelineReviewLayers.effects ? cnVisibleTimelineReview?.effectIntervals : undefined"
             :runtime-state-curves="cnTimelineReviewLayers.curves ? cnVisibleTimelineReview?.runtimeStateCurves : undefined"
             :action-readiness-timeline="cnTimelineReviewReadiness"
+            :cn-timeline-overlays="cnCompactWorkbench ? (cnSettledDisplayReport?.timelineOverlays ?? null) : null"
+            :cn-resource-curves="cnCompactWorkbench ? (cnSettledDisplayReport?.resourceCurves ?? null) : null"
+            :cn-overlay-layers="cnOverlayLayers"
+            :cn-track-density="cnTrackDensity"
+            :cn-focus-item="cnFocusItem"
+            :cn-curves-collapsed="cnCurvesCollapsed"
             :planning-context-key="`${scenarioWorkspace.activeScenarioId}:${cnTimelineInputKey}`"
             :snap-ms="CN_PLANNING_INPUT_STEP_MS"
             :planning-switch-markers="cnPlanningSwitchState.markers"
@@ -426,22 +529,46 @@
             @preview-action-placement="previewCnPlanningMove" @clear-action-placement-preview="clearCnPlanningMovePreview"
             @refresh-library-drop="refreshActionLibraryDrop"
             @select-timeline-review="selectCnTimelineReview"
+            @select-focus-item="selectCnFocusItem"
+            @update:cn-curves-collapsed="cnCurvesCollapsed = $event"
           >
             <template v-if="cnCompactWorkbench" #character-picker="{ lane }">
               <CnPlanningCharacterSelect :index="lane.identity.slotIndex" :slots="teamSlots" :heroes="cnAvailableHeroes"
                 @change-slot="setCnPlanningTeamSlot" />
             </template>
             <template v-if="cnCompactWorkbench && IS_CN_BOSS_RELEASE" #kibo-picker="{ lane }">
-              <select :aria-label="`队伍位置 ${lane.identity.slotIndex + 1}奇波`"
-                :disabled="!lane.actorId" :value="lane.identity.kiboId ?? ''"
-                @change="changeCnLanePet(lane.identity.characterId, $event.target.value)">
-                <option value="">{{ lane.identity.kiboId ? '不出战' : '选择奇波' }}</option>
-                <template v-if="lane.actorId">
-                  <option v-for="pet in cnPlanningPets" :key="pet.id" :value="pet.id">{{ pet.name }}</option>
-                </template>
-              </select>
+              <span class="cn-kibo-picker-host">
+                <button
+                  type="button"
+                  class="cn-entity-picker-trigger"
+                  :disabled="!lane.actorId"
+                  :aria-label="`队伍位置 ${lane.identity.slotIndex + 1}奇波${lane.identity.kiboName ? `（当前：${lane.identity.kiboName}）` : ''}`"
+                  aria-haspopup="dialog"
+                  :aria-expanded="cnKiboPickerState.open && cnKiboPickerState.slotIndex === lane.identity.slotIndex"
+                  :data-testid="`cn-kibo-picker-trigger-${lane.identity.slotIndex}`"
+                  @click.stop="openCnKiboPicker(lane, $event.currentTarget)"
+                />
+                <select
+                  class="cn-sr-only"
+                  tabindex="-1"
+                  :aria-label="`队伍位置 ${lane.identity.slotIndex + 1}奇波`"
+                  :disabled="!lane.actorId"
+                  :value="lane.identity.kiboId ?? ''"
+                  @change="changeCnLanePet(lane.identity.characterId, $event.target.value)"
+                >
+                  <option value="">{{ lane.identity.kiboId ? '不出战' : '选择奇波' }}</option>
+                  <template v-if="lane.actorId">
+                    <option v-for="pet in cnPlanningPets" :key="pet.id" :value="pet.id">{{ pet.name }}</option>
+                  </template>
+                </select>
+              </span>
             </template>
             <template #review-controls>
+              <CnTimelineLayersMenu
+                v-if="cnCompactWorkbench"
+                v-model:layers="cnOverlayLayers"
+                v-model:density="cnTrackDensity"
+              />
               <button v-if="isPublicCnPlanning" class="cn-review-control" type="button" data-testid="cn-timeline-review-toggle"
                 :aria-pressed="Boolean(cnVisibleTimelineReview)"
                 :disabled="!cnVisibleTimelineReview && (cnRecoveredReplay ? !cnRecoveredReview :
@@ -463,18 +590,29 @@
               </details>
             </template>
             <template #review-detail>
-              <div v-if="cnRecoveredReplay" class="cn-review-status" data-testid="cn-captured-axis-status">
-                <span>实战轴 · {{ cnRecoveredReplay.editableCastCount }} 次可编辑施放 · {{ cnRecoveredReplay.switchCount }} 次切人 ·
-                  {{ cnRecoveredReplay.pauseWindows.length }} 段副本停表</span>
-                <span v-if="!cnRecoveredLog"> · 原始事件尚未载入</span>
-              </div>
-              <div v-else-if="cnReviewEnabled && isPublicCnPlanning && !cnVisibleTimelineReview"
+              <div v-if="!cnRecoveredReplay && cnReviewEnabled && isPublicCnPlanning && !cnVisibleTimelineReview"
                 class="cn-review-status" data-testid="cn-timeline-review-status" role="status">
                 {{ cnCalculationRunning ? '正在计算轴上复盘…' : '当前轴待复盘' }}
                 <button type="button" class="cn-review-control" @click="closeCnTimelineReview">收起</button>
               </div>
             </template>
           </TimelineGridPreview>
+          <CnEntityPickerPopover
+            v-if="cnCompactWorkbench && IS_CN_BOSS_RELEASE"
+            :open="cnKiboPickerState.open"
+            :anchor-el="cnKiboPickerState.anchorEl"
+            :title="cnKiboPickerTitle"
+            :items="cnKiboPickerItems"
+            :selected-value="cnKiboPickerSelectedValue"
+            clear-label="不出战"
+            :preferred-element-ids="cnKiboPickerPreferredElements"
+            :show-same-element-chip="cnKiboPickerPreferredElements.length > 0"
+            search-placeholder="搜索奇波名称、元素或编号…"
+            empty-text="没有符合条件的奇波"
+            test-id="cn-kibo-picker-popover"
+            @select="handleCnKiboPickerSelect"
+            @close="closeCnKiboPicker"
+          />
           <div v-if="cnCompactWorkbench && (cnActiveConflict || cnUnlocatedIssue)" class="cn-axis-issues" data-testid="cn-axis-issues">
             <div v-if="cnActiveConflict" class="cn-axis-conflict">
               <button type="button" class="cn-tool-button cn-conflict-command" data-testid="cn-locate-conflict"
@@ -489,9 +627,23 @@
             <p v-if="cnUnlocatedIssue" role="status">{{ cnUnlocatedIssue }}</p>
           </div>
           <div class="cn-axis-footer">
+            <div v-if="cnRecoveredReplay" class="cn-review-status cn-captured-axis-footer-status" data-testid="cn-captured-axis-status">
+              <span>实战轴 · {{ cnRecoveredReplay.editableCastCount }} 次可编辑施放 · {{ cnRecoveredReplay.switchCount }} 次切人 ·
+                {{ cnRecoveredReplay.pauseWindows.length }} 段副本停表</span>
+              <span v-if="!cnRecoveredLog"> · 原始事件尚未载入</span>
+            </div>
             <p class="cn-timeline-status" data-testid="cn-timeline-status" :data-status="cnTimelineStatus" :title="cnTimelineStatusText" aria-live="polite">
               {{ cnCompactWorkbench ? cnTimelineStatusLabel : cnTimelineStatusText }}
             </p>
+            <span
+              v-if="cnCompactWorkbench && (cnActionCountSummary.userActionCount > 0 || cnActionCountSummary.autoKiboProjectionCount > 0)"
+              class="cn-action-counts"
+              data-testid="cn-action-counts"
+              :data-user-action-count="cnActionCountSummary.userActionCount"
+              :data-kibo-auto-count="cnActionCountSummary.autoKiboProjectionCount"
+            >
+              {{ cnActionCountSummary.footerText }}
+            </span>
             <p v-if="cnCompactWorkbench && cnTeamSlotNotice" class="cn-team-notice" role="status">{{ cnTeamSlotNotice }}</p>
             <div v-if="cnAppendQueue.length || cnNormalChainRunning" class="cn-append-status" data-testid="cn-append-queue" aria-live="polite">
               {{ cnNormalChainRunning ? '正在生成普攻连段' : `待追加 ${cnAppendQueue.length} 项` }}
@@ -528,63 +680,160 @@
           <p v-if="cnPlanningSource.historical">已存旧版本规划：保留原来源；新建空方案可选择最新目录。</p>
           </details>
         </div>
-        <aside v-if="!cnCompactWorkbench || cnInspectorMode" class="panel cn-configuration" aria-label="轴旁检查器"
+
+        <section
+          v-if="cnCompactWorkbench && cnMobileTab === 'team'"
+          class="cn-mobile-team-pane"
+          aria-label="队伍配置"
+          data-testid="cn-mobile-team-pane"
+        >
+          <div class="cn-mobile-team-header">
+            <CnPlanningTeamSlots
+              :slots="teamSlots"
+              :heroes="cnAvailableHeroes"
+              @change-slot="setCnPlanningTeamSlot"
+            />
+            <div class="cn-mobile-team-quick-actions">
+              <button type="button" class="cn-tool-button" @click="toggleCnInspector('target')">
+                敌人：{{ cnTargetName }}
+              </button>
+              <button v-if="cnPlanningActors.length > 1" type="button" class="cn-tool-button" @click="toggleCnInspector('switch')">
+                切人与初始前台
+              </button>
+              <CnBossReleasePanel v-if="IS_CN_BOSS_RELEASE" compact @load-example="loadCnBossExample">
+                <p class="cn-source-info">来源 {{ cnPlanning.source?.sourceSnapshotId }} · 数据 {{ cnPlanning.source?.dataBuild }} · 机制 {{ cnPlanning.source?.mechanicsBuild }}</p>
+              </CnBossReleasePanel>
+            </div>
+          </div>
+          <CnPlanningCharacterCard
+            v-if="cnPlanningActiveHero && !cnInspectorMode"
+            :hero="cnPlanningActiveHero"
+            :team-actors="cnPlanningActors"
+            :baseline="cnPlanningReferenceBaseline"
+            :support="cnPlanningCalculationSupport"
+            :public-source="isPublicCnPlanning"
+            :loadout-catalog="cnPlanningLoadoutCatalog"
+            :loadout-error="cnPlanningLoadoutError"
+            :pets="cnPlanningPets"
+            :pet-selection="cnPlanningPetSelection"
+            :active-pet="cnPlanningActivePet"
+            :initial-tab="cnCharacterCardTab"
+            @close="cnMobileTab = 'timeline'"
+            @select-actor="selectCnPlanningActor"
+            @update-baseline="updateCnPlanningReferenceBaseline"
+            @load-catalog="loadCnPlanningLoadoutCatalog"
+            @update-pet="updateCnPlanningPet($event.key, $event.value)"
+          />
+        </section>
+
+        <div v-if="cnCompactWorkbench" class="cn-right-analysis-column" data-testid="cn-right-analysis-column">
+          <CnRightAnalysisPanel
+            :report="cnSettledDisplayReport"
+            :theme="cnWorkbenchTheme"
+            :selected-action-id="selectedActionId || null"
+            :focus-item="cnFocusItem"
+            :playhead-ms="cnPlayheadMs"
+            :crit-mode="cnCritMode"
+            :loading="cnCalculationRunning || cnFullReportRefreshing"
+            :actors="cnPlanningActors"
+            :actions="cnPlanningActions"
+            @open-report="openCnCombatReportWithLens"
+            @select-action="locateCnPlanningAction"
+            @seek-ms="seekCnPlayheadMs"
+            @update:focus-item="cnFocusItem = $event"
+            @clear-focus="cnFocusItem = null"
+          />
+          <CnReportResourceCurves
+            v-if="cnSettledDisplayReport?.resourceCurves"
+            class="cn-mobile-only-curves"
+            :resource-curves="cnSettledDisplayReport.resourceCurves"
+            :theme="cnWorkbenchTheme"
+            :playhead-ms="cnPlayheadMs"
+            :actors="cnPlanningActors"
+            @seek-ms="seekCnPlayheadMs"
+          />
+        </div>
+
+        <aside v-if="!cnCompactWorkbench || cnInspectorMode" class="panel cn-configuration"
+          :class="{ 'cn-drawer-card-mode': cnCompactWorkbench && (cnInspectorMode === 'build' || cnInspectorMode === 'pet') }"
+          aria-label="轴旁检查器"
           data-testid="cn-workbench-inspector" @keydown.esc.stop.prevent="closeCnInspector">
-          <header v-if="cnCompactWorkbench && cnInspectorMode !== 'review'" class="cn-inspector-header">
-            <strong>{{ cnInspectorHeading }}</strong>
-            <button ref="cnInspectorCloseButton" class="cn-tool-button" type="button" aria-label="关闭检查器"
-              title="关闭检查器" data-testid="cn-workbench-close-inspector" @click="closeCnInspector"><Close class="button-icon" /></button>
-          </header>
-          <h2 v-if="!cnCompactWorkbench">角色、装备与目标</h2>
-          <div v-if="cnCompactWorkbench && cnInspectorMode !== 'review'" class="cn-inspector-tabs" role="group" aria-label="战斗设置">
-            <button v-for="panel in cnInspectorPanels" :key="panel.id" class="cn-tool-button" type="button"
-              :data-testid="`cn-inspector-tab-${panel.id}`" :aria-pressed="cnInspectorMode === panel.id"
-              :disabled="panel.requiresActor && !cnPlanningActiveHero" @click="cnInspectorMode = panel.id">{{ panel.label }}</button>
-          </div>
-          <div class="cn-inspector-content">
-          <CnPlanningTeamSlots v-if="!cnCompactWorkbench" ref="cnPlanningTeamControls" :slots="teamSlots" :heroes="cnAvailableHeroes"
-            @change-slot="setCnPlanningTeamSlot" />
-          <div v-if="(!cnCompactWorkbench || cnInspectorMode === 'pet') && IS_CN_BOSS_RELEASE && cnPlanningActiveHero && cnPlanningPets.length" class="cn-team-fields" data-testid="cn-pet-configuration">
-          <label>出战奇波
-            <select ref="cnPlanningPetSelectElement" data-testid="cn-pet-select" :value="cnPlanningPetSelection?.petId ?? ''" @change="updateCnPlanningPet('petId',$event.target.value)">
-              <option value="">不出战</option>
-              <option v-for="pet in cnPlanningPets" :key="pet.id" :value="pet.id">{{ pet.name }}</option>
-            </select>
-          </label>
-          <template v-if="cnPlanningActivePet">
-            <label>奇波等级
-              <input type="number" min="1" :max="cnPlanningActivePet.maxLevel" step="1" data-testid="cn-pet-level"
-                :value="cnPlanningPetSelection.petLevel" @change="updateCnPlanningPet('petLevel',$event.target.value)" />
+          <CnPlanningCharacterCard
+            v-if="cnCompactWorkbench && (cnInspectorMode === 'build' || cnInspectorMode === 'pet') && cnPlanningActiveHero"
+            :hero="cnPlanningActiveHero"
+            :team-actors="cnPlanningActors"
+            :baseline="cnPlanningReferenceBaseline"
+            :support="cnPlanningCalculationSupport"
+            :public-source="isPublicCnPlanning"
+            :loadout-catalog="cnPlanningLoadoutCatalog"
+            :loadout-error="cnPlanningLoadoutError"
+            :pets="cnPlanningPets"
+            :pet-selection="cnPlanningPetSelection"
+            :active-pet="cnPlanningActivePet"
+            :initial-tab="cnInspectorMode === 'pet' ? 'pet' : cnCharacterCardTab"
+            @close="closeCnInspector"
+            @select-actor="selectCnPlanningActor"
+            @update-baseline="updateCnPlanningReferenceBaseline"
+            @load-catalog="loadCnPlanningLoadoutCatalog"
+            @update-pet="updateCnPlanningPet($event.key, $event.value)"
+          />
+          <template v-else>
+            <header v-if="cnCompactWorkbench && cnInspectorMode !== 'review'" class="cn-inspector-header">
+              <strong>{{ cnInspectorHeading }}</strong>
+              <button ref="cnInspectorCloseButton" class="cn-tool-button" type="button" aria-label="关闭检查器"
+                title="关闭检查器" data-testid="cn-workbench-close-inspector" @click="closeCnInspector"><Close class="button-icon" /></button>
+            </header>
+            <h2 v-if="!cnCompactWorkbench">角色、装备与目标</h2>
+            <div v-if="cnCompactWorkbench && cnInspectorMode !== 'review'" class="cn-inspector-tabs" role="group" aria-label="战斗设置">
+              <button v-for="panel in cnInspectorPanels" :key="panel.id" class="cn-tool-button" type="button"
+                :data-testid="`cn-inspector-tab-${panel.id}`" :aria-pressed="cnInspectorMode === panel.id"
+                :disabled="panel.requiresActor && !cnPlanningActiveHero" @click="cnInspectorMode = panel.id">{{ panel.label }}</button>
+            </div>
+            <div class="cn-inspector-content">
+            <CnPlanningTeamSlots v-if="!cnCompactWorkbench" ref="cnPlanningTeamControls" :slots="teamSlots" :heroes="cnAvailableHeroes"
+              @change-slot="setCnPlanningTeamSlot" />
+            <div v-if="(!cnCompactWorkbench || cnInspectorMode === 'pet') && IS_CN_BOSS_RELEASE && cnPlanningActiveHero && cnPlanningPets.length" class="cn-team-fields" data-testid="cn-pet-configuration">
+            <label>出战奇波
+              <select ref="cnPlanningPetSelectElement" data-testid="cn-pet-select" :value="cnPlanningPetSelection?.petId ?? ''" @change="updateCnPlanningPet('petId',$event.target.value)">
+                <option value="">不出战</option>
+                <option v-for="pet in cnPlanningPets" :key="pet.id" :value="pet.id">{{ pet.name }}</option>
+              </select>
             </label>
-            <label v-if="isPublicCnPlanning">特技等级
-              <input type="number" min="1" max="5" step="1" placeholder="按奇波等级" data-testid="cn-pet-signature-level"
-                :value="cnPlanningPetSelection.signatureLevel ?? ''" @change="updateCnPlanningPet('signatureLevel',$event.target.value)" />
-            </label>
-            <details v-if="isPublicCnPlanning">
-              <summary>奇波战斗面板</summary>
-              <label v-for="field in CN_PET_COMBAT_PANEL_FIELDS" :key="field.id">{{ field.label }}
-                <input type="number" min="0" step="any" placeholder="使用模板值" :data-testid="`cn-pet-attribute-${field.id}`"
-                  :value="cnPlanningPetSelection.combatAttributes?.[field.id] ?? ''"
-                  @change="updateCnPlanningPet('combatAttributes',{id:field.id,value:$event.target.value})" />
+            <template v-if="cnPlanningActivePet">
+              <label>奇波等级
+                <input type="number" min="1" :max="cnPlanningActivePet.maxLevel" step="1" data-testid="cn-pet-level"
+                  :value="cnPlanningPetSelection.petLevel" @change="updateCnPlanningPet('petLevel',$event.target.value)" />
               </label>
-            </details>
-            <label>奇波初始能量
-              <input type="number" min="0" :max="cnPlanningActivePet.maxSp" step="1" data-testid="cn-pet-initial-sp"
-                :value="cnPlanningPetSelection.initialSp" @change="updateCnPlanningPet('initialSp',$event.target.value)" />
-            </label>
+              <label v-if="isPublicCnPlanning">特技等级
+                <input type="number" min="1" max="5" step="1" placeholder="按奇波等级" data-testid="cn-pet-signature-level"
+                  :value="cnPlanningPetSelection.signatureLevel ?? ''" @change="updateCnPlanningPet('signatureLevel',$event.target.value)" />
+              </label>
+              <details v-if="isPublicCnPlanning">
+                <summary>奇波战斗面板</summary>
+                <label v-for="field in CN_PET_COMBAT_PANEL_FIELDS" :key="field.id">{{ field.label }}
+                  <input type="number" min="0" step="any" placeholder="使用模板值" :data-testid="`cn-pet-attribute-${field.id}`"
+                    :value="cnPlanningPetSelection.combatAttributes?.[field.id] ?? ''"
+                    @change="updateCnPlanningPet('combatAttributes',{id:field.id,value:$event.target.value})" />
+                </label>
+              </details>
+              <label>奇波初始能量
+                <input type="number" min="0" :max="cnPlanningActivePet.maxSp" step="1" data-testid="cn-pet-initial-sp"
+                  :value="cnPlanningPetSelection.initialSp" @change="updateCnPlanningPet('initialSp',$event.target.value)" />
+              </label>
+            </template>
+            </div>
+            <CnPlanningSwitchPanel v-if="!cnCompactWorkbench || cnInspectorMode === 'switch'" :plan="cnPlanningSwitchPlan" :external-heroes="cnPlanningSwitchExternalHeroes" :issues="cnPlanningSwitchState.issues" :entry-name="cnPlanningSwitchEntryName"
+            :team-actors="cnPlanningActors" :switch-actions="actionDrafts.filter(action=>action.type==='switch')" @update-plan="updateCnPlanningSwitchPlan"
+            @add-team-switch="addSwitchAction" @update-team-switch="updateCnTeamSwitchAction" @remove-team-switch="deleteAction" />
+            <CnPlanningCalculationPanel v-if="!cnCompactWorkbench || cnInspectorMode === 'target' || cnInspectorMode === 'build'"
+              :section="cnCompactWorkbench ? cnInspectorMode : 'all'" :baseline="cnPlanningReferenceBaseline"
+              :support="cnPlanningCalculationSupport" :public-source="isPublicCnPlanning" :running="cnCalculationRunning"
+              :loadout-catalog="cnPlanningLoadoutCatalog" :loadout-error="cnPlanningLoadoutError"
+              @load-catalog="loadCnPlanningLoadoutCatalog" @update-baseline="updateCnPlanningReferenceBaseline" @calculate="runCnPlanningCalculation" />
+            <CnTimelineReviewDetail v-if="cnCompactWorkbench && cnInspectorMode === 'review' && cnTimelineReviewEntries.length"
+              :entries="cnTimelineReviewEntries" :actions="cnPlanningActions" @close="closeCnInspector" @locate="locateCnPlanningAction" />
+            </div>
           </template>
-          </div>
-          <CnPlanningSwitchPanel v-if="!cnCompactWorkbench || cnInspectorMode === 'switch'" :plan="cnPlanningSwitchPlan" :external-heroes="cnPlanningSwitchExternalHeroes" :issues="cnPlanningSwitchState.issues" :entry-name="cnPlanningSwitchEntryName"
-          :team-actors="cnPlanningActors" :switch-actions="actionDrafts.filter(action=>action.type==='switch')" @update-plan="updateCnPlanningSwitchPlan"
-          @add-team-switch="addSwitchAction" @update-team-switch="updateCnTeamSwitchAction" @remove-team-switch="deleteAction" />
-          <CnPlanningCalculationPanel v-if="!cnCompactWorkbench || cnInspectorMode === 'target' || cnInspectorMode === 'build'"
-            :section="cnCompactWorkbench ? cnInspectorMode : 'all'" :baseline="cnPlanningReferenceBaseline"
-            :support="cnPlanningCalculationSupport" :public-source="isPublicCnPlanning" :running="cnCalculationRunning"
-            :loadout-catalog="cnPlanningLoadoutCatalog" :loadout-error="cnPlanningLoadoutError"
-            @load-catalog="loadCnPlanningLoadoutCatalog" @update-baseline="updateCnPlanningReferenceBaseline" @calculate="runCnPlanningCalculation" />
-          <CnTimelineReviewDetail v-if="cnCompactWorkbench && cnInspectorMode === 'review' && cnTimelineReviewEntries.length"
-            :entries="cnTimelineReviewEntries" :actions="cnPlanningActions" @close="closeCnInspector" @locate="locateCnPlanningAction" />
-          </div>
         </aside>
       </template>
     </section>
@@ -760,7 +1009,7 @@
           :loadout-detail-catalog="loadoutDetailCatalog"
           :actions="effectiveScenarioActions"
           :timeline-entry-catalog="timelineEntryCatalog"
-          :timeline-entry-default-actor-id="actionLibraryActor.id"
+          :timeline-entry-default-actor-id="actionLibraryActor?.id ?? ''"
           :active-actor-character-id="actionLibraryCharacterId"
           :three-value-curve-framework="
             simulationResult.threeValueCurveFramework
@@ -1296,6 +1545,12 @@
       </div>
     </div>
 
+    <CnMobileNav
+      v-if="cnCompactWorkbench"
+      v-model="cnMobileTab"
+      @open-lab="openCnBattleLab"
+    />
+
     <WorkbenchProjectDropOverlay @files="receiveDroppedWorkbenchProjectFiles" />
 
     <section
@@ -1318,7 +1573,7 @@
           <div>
             <dt>动作</dt>
             <dd>
-              {{ isCnPlanning ? `${cnPlanningActions.length}条规划（未计算）` : `${simulationResult.scenario.executedActionCount}/${simulationResult.scenario.actionCount}` }}
+              {{ isCnPlanning ? cnActionCountSummary.exportText : `${simulationResult.scenario.executedActionCount}/${simulationResult.scenario.actionCount}` }}
             </dd>
           </div>
           <div>
@@ -1376,6 +1631,7 @@
 import {
   computed,
   defineAsyncComponent,
+  markRaw,
   nextTick,
   onBeforeUnmount,
   onMounted,
@@ -1634,8 +1890,19 @@ import CnPlanningSwitchPanel from '../features/workbench/CnPlanningSwitchPanel.v
 import CnBossReleasePanel from '../features/workbench/CnBossReleasePanel.vue';
 import CnPlanningTeamSlots from '../features/workbench/CnPlanningTeamSlots.vue';
 import CnPlanningCharacterSelect from '../features/workbench/CnPlanningCharacterSelect.vue';
+import CnEntityPickerPopover, {
+  resolveCnKiboPortraitUrl,
+  resolveCnPetElementIds,
+} from '../features/workbench/CnEntityPickerPopover.vue';
 import { IS_CN_PUBLIC_BETA } from '../domain/buildProfile';
-import { IS_CN_BOSS_RELEASE, CN_BOSS_RELEASE_SCOPE, CN_BOSS_RELEASE_EXAMPLES, createCnBossReleaseDraft, inspectCnBossReleaseActions, applyCnBossReleaseScope,isCnBossReleaseActionAllowed,withCnBossLoadoutReference } from '../domain/cnBossRelease';
+import { IS_CN_BOSS_RELEASE, CN_BOSS_RELEASE_SCOPE, CN_BOSS_RELEASE_EXAMPLES, CN_PUBLIC_BETA_QUICK_START_EXAMPLE_ID, createCnBossReleaseDraft, inspectCnBossReleaseActions, applyCnBossReleaseScope,isCnBossReleaseActionAllowed,withCnBossLoadoutReference } from '../domain/cnBossRelease';
+import {
+  resolveCnFullReportViewState,
+  resolveCnCombatReportSyncState,
+  resolveCnCombatReportDialogCritProps,
+  shouldApplyReportToOpenDialog,
+  summarizeCnActionCounts,
+} from '../features/workbench/cnWorkbenchStateHelpers';
 import {getCnPlanningPets,collectCnPetDeployments,CN_PET_COMBAT_PANEL_FIELDS} from '../domain/cnPetPlanning';
 import {projectCnPlanningTimeline,getCnPlanningActionPresentation,CN_PLANNING_INPUT_STEP_MS,snapCnPlanningInputMs,resolveCnPlanningMovedStarts,suggestCnPlanningAppendStart,suggestCnPlanningSwitchStart} from '../domain/cnPlanningTimeline';
 import { createCnRecoveredBattleAxis, loadCnRecoveredChargingPrograms, projectCnRecoveredActionBlocks, projectCnRecoveredBattleReview, selectCnRecoveredReplay } from '../domain/cnRecoveredBattleAxis';
@@ -1644,7 +1911,17 @@ import {getCnPlanningNormalChain} from '../features/workbench/cnPlanningNormalCh
 import {projectCnFullReportActionCompletions} from '../simulation/projection/cnActionCompletions';
 import {normalizeCnPlanningSwitchPlan,inspectCnPlanningSwitchPlan,getCnPlanningSwitchExternalHeroes,CN_SWITCH_OBSERVED_CHARACTER_ID} from '../domain/cnPlanningPlayerSwitches';
 import { CN_PLANNING_REFERENCE_BASELINE } from '../domain/cnPlanningCalculation';
-import {inspectCnCharacterPlanning,inspectCnTeamPlanning} from '../domain/cnCharacterPlanning';
+import {
+  CN_NEW_SCENARIO_DEFAULT_ORDINARY_CRITICAL,
+  inspectCnCharacterPlanning,
+  inspectCnTeamPlanning,
+} from '../domain/cnCharacterPlanning';
+import CnTeamLoadoutCapsules from '../features/workbench/CnTeamLoadoutCapsules.vue';
+import CnResultStrip from '../features/workbench/CnResultStrip.vue';
+import CnMobileNav from '../features/workbench/CnMobileNav.vue';
+import CnQuickStartEmpty from '../features/workbench/CnQuickStartEmpty.vue';
+import CnPlanningCharacterCard from '../features/workbench/CnPlanningCharacterCard.vue';
+import CnTimelineLayersMenu from '../features/workbench/CnTimelineLayersMenu.vue';
 import { isSwitchTriggeredDerivedAction } from '../simulation/generation/switchTriggeredActionGeneration';
 import { createActionExecutionPlan } from '../simulation/engine/actionExecutionPlan';
 import { WORKBENCH_HEADLESS_COMBAT_CORE } from '../features/workbench/workbenchHeadlessCombatCore';
@@ -1683,6 +1960,8 @@ const WorkbenchAnalysisReportDialog = defineAsyncComponent(
 const CnCombatReportDialog=defineAsyncComponent(()=>import('../features/workbench/CnCombatReportDialog.vue'));
 const CnBattleLabDialog=defineAsyncComponent(()=>import('../features/workbench/CnBattleLabDialog.vue'));
 const CnTimelineReviewDetail=defineAsyncComponent(()=>import('../features/workbench/CnTimelineReviewDetail.vue'));
+const CnRightAnalysisPanel=defineAsyncComponent(()=>import('../features/workbench/CnRightAnalysisPanel.vue'));
+const CnReportResourceCurves=defineAsyncComponent(()=>import('../features/workbench/CnReportResourceCurves.vue'));
 const WorkbenchPresetLibraryDialog = defineAsyncComponent(
   () => import('../features/workbench/WorkbenchPresetLibraryDialog.vue')
 );
@@ -1735,7 +2014,7 @@ const DEFAULT_WORKBENCH_RIGHT_PANEL_WIDTH = 300;
 const WORKBENCH_PRESET_LIBRARY_PARAM = 'presets';
 const WORKBENCH_RUNTIME_NAVIGATION_SHORTCUT_SOURCE =
   'workbench-keyboard-runtime-navigation';
-const TIMELINE_PLAYBACK_RATES = new Set([0.5, 1, 2]);
+const TIMELINE_PLAYBACK_RATES = new Set([0.5, 1, 1.5, 2]);
 const DEFAULT_STATE_CURVE_LAYER_FILTERS = {
   applied: true,
   candidate: true,
@@ -1774,8 +2053,27 @@ function readInitialCnPlanningDraft() {
     return null;
   }
 }
+function withPublicBetaDefaultCrit(draft) {
+  if (!IS_CN_PUBLIC_BETA || !draft) return draft;
+  const baseline = draft.projectTransport?.cnPlanningReferenceBaseline ?? {};
+  return {
+    ...draft,
+    projectTransport: {
+      ...(draft.projectTransport ?? {}),
+      cnPlanningReferenceBaseline: {
+        ...baseline,
+        nativePanel: 1,
+        ordinaryCritical: CN_NEW_SCENARIO_DEFAULT_ORDINARY_CRITICAL,
+      },
+    },
+  };
+}
 function createInitialWorkbenchState() {
-  if (IS_CN_PUBLIC_BETA) return createCnBossReleaseDraft(createWorkbenchScenarioDraftSnapshot(), 'blank-team');
+  if (IS_CN_PUBLIC_BETA) {
+    return withPublicBetaDefaultCrit(
+      createCnBossReleaseDraft(createWorkbenchScenarioDraftSnapshot(), 'blank-team')
+    );
+  }
   const demo = createDefaultWorkbenchDemoDraftState();
   return IS_CN_BOSS_RELEASE ? createCnBossReleaseDraft(demo) : demo;
 }
@@ -1810,6 +2108,79 @@ const isCnPlanning = computed(() => cnPlanning.value.mode === CN_PLANNING_MODE);
 const cnPlanningSource = computed(() => resolveCnPlanningSource(cnPlanning.value));
 const isPublicCnPlanning = computed(() => cnPlanning.value?.source?.sourceSnapshotId === CN_PUBLIC_BETA_SOURCE_ID);
 const cnCompactWorkbench = computed(() => isCnPlanning.value && isPublicCnPlanning.value);
+const CN_WORKBENCH_THEME_KEY = 'cn-workbench-theme';
+const CN_WORKBENCH_DENSITY_KEY = 'cn-workbench-track-density';
+function readStoredCnWorkbenchTheme() {
+  try {
+    const raw = typeof window !== 'undefined' ? window.localStorage?.getItem?.(CN_WORKBENCH_THEME_KEY) : null;
+    return raw === 'dark' ? 'dark' : 'light';
+  } catch {
+    return 'light';
+  }
+}
+function readStoredCnTrackDensity() {
+  try {
+    const raw = typeof window !== 'undefined' ? window.localStorage?.getItem?.(CN_WORKBENCH_DENSITY_KEY) : null;
+    return raw === 'compact' ? 'compact' : 'standard';
+  } catch {
+    return 'standard';
+  }
+}
+const cnWorkbenchTheme = ref(readStoredCnWorkbenchTheme());
+const cnTrackDensity = ref(readStoredCnTrackDensity());
+const cnOverlayLayers = ref({ hits: true, buffs: true, cooldowns: true, marks: true });
+const cnFocusItem = ref(null);
+const cnCurvesCollapsed = ref(
+  typeof window !== 'undefined' &&
+  (typeof window.matchMedia === 'function'
+    ? window.matchMedia('(max-width: 767px)').matches
+    : window.innerWidth <= 767)
+);
+const cnMobileTab = ref('timeline');
+const cnCharacterCardTab = ref('role');
+const cnReportInitialLens = ref('attribution');
+const CN_WORKBENCH_AUTO_CALC_KEY = 'cn-workbench-auto-calc';
+function readStoredCnAutoCalc() {
+  try {
+    return typeof window !== 'undefined' && window.localStorage?.getItem?.(CN_WORKBENCH_AUTO_CALC_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+const cnAutoCalc = ref(readStoredCnAutoCalc());
+const cnPendingInitialFullCalc = ref(IS_CN_BOSS_RELEASE && (initialDraft.actionDrafts?.length ?? 0) > 0);
+const cnLastFullResultReport = shallowRef(null);
+const cnLastFullResultCritKey = ref('');
+const cnFullReportRefreshing = ref(false);
+let cnAutoFullTimer = null;
+watch(cnAutoCalc, enabled => {
+  try {
+    if (typeof window !== 'undefined') window.localStorage?.setItem?.(CN_WORKBENCH_AUTO_CALC_KEY, enabled ? '1' : '0');
+  } catch { /* ignore storage restrictions */ }
+});
+
+function toggleCnWorkbenchTheme() {
+  cnWorkbenchTheme.value = cnWorkbenchTheme.value === 'light' ? 'dark' : 'light';
+}
+watch(
+  [cnCompactWorkbench, cnWorkbenchTheme],
+  ([compact, theme]) => {
+    try {
+      if (typeof window !== 'undefined') window.localStorage?.setItem?.(CN_WORKBENCH_THEME_KEY, theme);
+    } catch { /* ignore storage restrictions */ }
+    if (typeof document !== 'undefined' && document.documentElement) {
+      if (compact) document.documentElement.dataset.theme = theme;
+      else delete document.documentElement.dataset.theme;
+    }
+  },
+  { immediate: true }
+);
+watch(cnTrackDensity, density => {
+  try {
+    if (typeof window !== 'undefined') window.localStorage?.setItem?.(CN_WORKBENCH_DENSITY_KEY, density);
+  } catch { /* ignore storage restrictions */ }
+});
+
 const cnTimelineGrid = ref(null);
 const cnPlanningTeamControls = ref(null);
 const cnTeamSlotNotice = ref('');
@@ -1954,13 +2325,18 @@ const cnPetPlanningOptions=()=>cnPlanningPetDeployments.value.length?{petDeploym
 const cnPlanningGlobalBaseline = computed(() => ({ ...CN_PLANNING_REFERENCE_BASELINE, ...projectTransport.value?.cnPlanningReferenceBaseline }));
 const cnPlanningBaselinesByCharacter=computed(()=>Object.fromEntries(teamSlots.value.filter(slot=>slot.characterId!=null).map((slot,index)=>{
   const global=cnPlanningGlobalBaseline.value;
-  const fallback=index===0?global:{...CN_PLANNING_REFERENCE_BASELINE,characterLevel:global.characterLevel,nativePanel:global.nativePanel,initialEnergy:global.initialEnergy};
+  const fallback=index===0?global:{...CN_PLANNING_REFERENCE_BASELINE,characterLevel:global.characterLevel,nativePanel:global.nativePanel,initialEnergy:global.initialEnergy,ordinaryCritical:global.ordinaryCritical};
   return [slot.characterId,{...fallback,...projectTransport.value.cnPlanningBaselinesByCharacter?.[slot.characterId],
     targetDefense:global.targetDefense,targetToughness:global.targetToughness,targetShieldValue:global.targetShieldValue,
     targetJointStrikeEnemyId:global.targetJointStrikeEnemyId,targetEnemyPreset:global.targetEnemyPreset,
     maxHp:global.maxHp,skillTimelineEnabled:global.skillTimelineEnabled,npcCombatFrame:global.npcCombatFrame,
-    ordinaryCriticalSeed:global.ordinaryCriticalSeed}];
+    ordinaryCritical:global.ordinaryCritical,ordinaryCriticalSeed:global.ordinaryCriticalSeed}];
 })));
+const cnCritMode = computed(() => {
+  const mode = Number(cnPlanningGlobalBaseline.value.ordinaryCritical ?? 0);
+  return mode === 1 || mode === 2 ? mode : 0;
+});
+const cnCritSeed = computed(() => cnPlanningGlobalBaseline.value.ordinaryCriticalSeed ?? 12345);
 const cnPlanningReferenceBaseline=computed(()=>cnPlanningBaselinesByCharacter.value[cnPlanningActiveHero.value?.characterId]??cnPlanningGlobalBaseline.value);
 const cnPlanningExecutionBaseline=computed(()=>cnPlanningActors.value.length>1?cnPlanningGlobalBaseline.value:cnPlanningReferenceBaseline.value);
 const cnPlanningLoadedLoadoutCatalog=shallowRef(null),cnPlanningLoadoutError=ref('');
@@ -2118,13 +2494,150 @@ const comparisonBaselineSource = ref(null);
 const comparisonWindowId = ref('full-axis');
 const analysisReportDialogVisible = ref(false);
 const importedAnalysisReport = ref(null);
-const cnCombatReport=ref(null);
+const cnCombatReport=shallowRef(null);
 const cnLabButton=ref(null),cnLabStarted=ref(false),cnLabOpen=ref(false),cnLabOpenLog=ref(false);
 const cnScoreWindowMs=ref(null);
 const cnReportRecomputed=ref(false);
 const cnReportInputOrigin=ref('导入输入');
 const cnCalculationRunning=ref(false);
 let cnCalculationJob=null,cnCalculationSequence=0,workbenchFileImportSequence=0;
+const cnFullReportError = ref('');
+const cnCombatReportKey = ref('');
+const cnCombatReportSessionId = ref(0);
+const cnFullResultReport = computed(() =>
+  cnTimelineReportKey.value === cnTimelineInputKey.value &&
+  cnTimelineReport.value?.kind === 'cn-headless-result-report'
+    ? cnTimelineReport.value
+    : null
+);
+const cnFullReportViewState = computed(() =>
+  resolveCnFullReportViewState({
+    inputKey: cnTimelineInputKey.value,
+    report: cnTimelineReport.value,
+    reportKey: cnTimelineReportKey.value,
+    timelineStatus: cnTimelineStatus.value,
+    supportSupported: cnPlanningCalculationSupport.value.supported,
+    fullReportError: cnFullReportError.value,
+    calculationRunning: cnCalculationRunning.value,
+    fullReportRefreshing: cnFullReportRefreshing.value,
+    actionCount: actionDrafts.value.length,
+    recoveredReplay: cnRecoveredReplay.value,
+    critMode: cnCritMode.value,
+    critSeed: cnCritSeed.value,
+  })
+);
+const cnDisplayFullReport = computed(() => cnFullReportViewState.value.displayReport);
+const cnPreservedStaleReport = computed(() => {
+  const state = cnFullReportViewState.value;
+  const isStaleOrPreviewing =
+    state.status === 'stale' ||
+    (state.status === 'loading' && !cnCalculationRunning.value && !cnFullReportRefreshing.value);
+  if (!isStaleOrPreviewing || state.blocked || state.errorMessage || cnRecoveredReplay.value) {
+    return null;
+  }
+  const currentCritKey = `${cnCritMode.value}:${cnCritSeed.value}`;
+  if (!cnLastFullResultReport.value || cnLastFullResultCritKey.value !== currentCritKey) {
+    return null;
+  }
+  return cnLastFullResultReport.value;
+});
+const cnSettledDisplayReport = shallowRef(null);
+const workbenchSeedKiboById = computed(
+  () => new Map((workbenchSeed.gameData?.kibos ?? []).map(kibo => [Number(kibo.id), kibo]))
+);
+const cnKiboPickerState = ref({ open: false, slotIndex: -1, characterId: null, anchorEl: null });
+const cnKiboPickerHero = computed(() =>
+  cnKiboPickerState.value.characterId != null
+    ? cnAvailableHeroes.value.find(
+        hero => Number(hero.characterId) === Number(cnKiboPickerState.value.characterId)
+      ) ?? null
+    : null
+);
+const cnKiboPickerTitle = computed(() =>
+  cnKiboPickerHero.value
+    ? `${cnKiboPickerHero.value.name} · 选择出战奇波`
+    : `队伍位置 ${Math.max(0, cnKiboPickerState.value.slotIndex) + 1} · 选择奇波`
+);
+const cnKiboPickerSelectedValue = computed(() => {
+  const charId = cnKiboPickerState.value.characterId;
+  return charId != null ? cnPlanningPetByCharacter.value[charId]?.petId ?? '' : '';
+});
+const cnKiboPickerPreferredElements = computed(() => {
+  const hero = cnKiboPickerHero.value;
+  if (!hero) return [];
+  return [hero.elementId, hero.subElementId]
+    .map(Number)
+    .filter(id => Number.isInteger(id) && id > 0);
+});
+const cnKiboPickerItems = computed(() =>
+  cnPlanningPets.value.map(pet => {
+    const seedKibo = workbenchSeedKiboById.value.get(Number(pet.id));
+    return {
+      value: pet.id,
+      id: pet.id,
+      name: pet.name,
+      elementIds: resolveCnPetElementIds(pet.id, seedKibo?.element),
+      avatarUrl: resolveCnKiboPortraitUrl(pet.id),
+      subtitle: seedKibo?.stage || '',
+    };
+  })
+);
+function openCnKiboPicker(lane, anchorEl) {
+  if (!lane?.actorId) return;
+  const slotIndex = lane.identity?.slotIndex ?? -1;
+  if (cnKiboPickerState.value.open && cnKiboPickerState.value.slotIndex === slotIndex) {
+    closeCnKiboPicker();
+    return;
+  }
+  cnKiboPickerState.value = {
+    open: true,
+    slotIndex,
+    characterId: lane.identity?.characterId ?? null,
+    anchorEl,
+  };
+}
+function closeCnKiboPicker() {
+  cnKiboPickerState.value = { open: false, slotIndex: -1, characterId: null, anchorEl: null };
+}
+function handleCnKiboPickerSelect(value) {
+  const characterId = cnKiboPickerState.value.characterId;
+  closeCnKiboPicker();
+  if (characterId != null) {
+    changeCnLanePet(characterId, value ?? '');
+  }
+}
+const cnCombatReportSyncState = computed(() =>
+  resolveCnCombatReportSyncState({
+    openReport: cnCombatReport.value,
+    reportRecomputed: cnReportRecomputed.value,
+    openReportKey: cnCombatReportKey.value,
+    inputKey: cnTimelineInputKey.value,
+    supportSupported: cnPlanningCalculationSupport.value.supported,
+    timelineStatus: cnTimelineStatus.value,
+    calculationRunning: cnCalculationRunning.value,
+    fullReportRefreshing: cnFullReportRefreshing.value,
+    fullReportError: cnFullReportError.value,
+    supportIssues: cnPlanningCalculationSupport.value.issues ?? [],
+  })
+);
+const cnCombatReportDialogCrit = computed(() =>
+  resolveCnCombatReportDialogCritProps({
+    report: cnCombatReport.value,
+    reportRecomputed: cnReportRecomputed.value,
+    openReportKey: cnCombatReportKey.value,
+    recoveredReplay: cnRecoveredReplay.value,
+    workbenchCritMode: cnCritMode.value,
+    workbenchCritSeed: cnCritSeed.value,
+  })
+);
+const cnActionCountSummary = computed(() =>
+  summarizeCnActionCounts({
+    actionDrafts: actionDrafts.value,
+    projectedActions: cnPlanningActions.value,
+    recoveredReplay: cnRecoveredReplay.value,
+  })
+);
+const cnPlayheadMs = computed(() => frameToMs(timelineCursorFrameIndex.value));
 const importedAnalysisReportValidation = ref(null);
 const analysisReportReproducibilityAudit = ref(null);
 const analysisReportDialog = ref(null);
@@ -2272,7 +2785,11 @@ const canonicalSimulation = computed(() => {
       hashes: {},
       simulation: {
         summary: { formulaVersion: 'not-computed' },
-        scenario: { actionCount: cnPlanningActions.value.length, executedActionCount: null },
+        scenario: {
+          actionCount: cnActionCountSummary.value.userActionCount,
+          autoKiboProjectionCount: cnActionCountSummary.value.autoKiboProjectionCount,
+          executedActionCount: null,
+        },
         runtimeOutputs: {},
         verifiedActionVariantRuntime: null,
       },
@@ -3580,15 +4097,93 @@ onMounted(() => {
   }
 });
 watch(() => isCnPlanning.value ? cnTimelineInputKey.value : '', () => {
+  cnFullReportError.value = '';
   cnTimelineReviewIds.value = [];
   if (cnInspectorMode.value === 'review') closeCnInspector({ restoreFocus: false });
+  if (
+    cnCombatReport.value &&
+    cnReportRecomputed.value &&
+    cnCombatReportKey.value &&
+    !cnRecoveredReplay.value &&
+    cnCombatReportKey.value !== cnTimelineInputKey.value &&
+    actionDrafts.value.length > 0 &&
+    cnPlanningCalculationSupport.value.supported &&
+    typeof Worker === 'function'
+  ) {
+    void runCnPlanningCalculation({ openReport: 'if-open', quiet: false });
+  }
 });
+watch(cnFullResultReport, report => {
+  if (report && cnCombatReport.value && cnReportRecomputed.value && cnCombatReportKey.value) {
+    cnCombatReport.value = report;
+    cnCombatReportKey.value = cnTimelineReportKey.value;
+  }
+});
+watch(
+  [
+    cnCompactWorkbench,
+    () => (cnCompactWorkbench.value ? cnDisplayFullReport.value : null),
+    () => (cnCompactWorkbench.value ? cnPreservedStaleReport.value : null),
+    () => Boolean(cnMovePreview.value?.active),
+  ],
+  ([compact, displayReport, preservedReport, dragActive]) => {
+    if (!compact) {
+      cnSettledDisplayReport.value = null;
+      return;
+    }
+    if (dragActive) return;
+    cnSettledDisplayReport.value = displayReport ?? preservedReport ?? null;
+  },
+  { immediate: true }
+);
+watch([cnCompactWorkbench, cnTimelineStatus, cnTimelineReportKey, cnTimelineInputKey, () => cnTimelineReport.value?.kind, () => cnRecoveredReplay.value?.captureId, cnCalculationRunning, cnNormalChainRunning, () => cnAppendQueue.value.length, () => Boolean(cnMovePreview.value), cnFullReportError, cnAutoCalc, cnPendingInitialFullCalc], ([compact, status, reportKey, inputKey, kind, recoveredId, calcRunning, chainRunning, appendLen, previewing, fullErr, autoCalc, pendingInitial]) => {
+  clearTimeout(cnAutoFullTimer);
+  cnAutoFullTimer = null;
+  if (previewing || appendLen > 0) {
+    cancelCnQuietCalculation();
+    return;
+  }
+  if (!compact || recoveredId || calcRunning || chainRunning || fullErr) return;
+  if (status !== 'ready' || reportKey !== inputKey || kind === 'cn-headless-result-report') return;
+  if (!actionDrafts.value.length || !cnPlanningCalculationSupport.value.supported || typeof Worker !== 'function') return;
+  if (pendingInitial) {
+    cnPendingInitialFullCalc.value = false;
+    cnAutoFullTimer = setTimeout(() => {
+      cnAutoFullTimer = null;
+      void runCnPlanningCalculation({ openReport: false, quiet: true });
+    }, 120);
+    return;
+  }
+  if (!autoCalc) return;
+  cnAutoFullTimer = setTimeout(() => {
+    cnAutoFullTimer = null;
+    if (cnMovePreview.value?.active || cnAppendQueue.value.length || cnNormalChainRunning.value || cnCalculationRunning.value) return;
+    void runCnPlanningCalculation({ openReport: false, quiet: true });
+  }, 1200);
+});
+
+watch(() => actionDrafts.value.length, len => {
+  if (!len) {
+    cnFullReportError.value = '';
+    cnFocusItem.value = null;
+    cnLastFullResultReport.value = null;
+    cnLastFullResultCritKey.value = '';
+  }
+});
+
 watch(() => scenarioWorkspace.value.activeScenarioId, () => {
   cnTeamSlotNotice.value = '';
+  cnFullReportError.value = '';
+  cnFocusItem.value = null;
+  cnLastFullResultReport.value = null;
+  cnLastFullResultCritKey.value = '';
+  closeCnKiboPicker();
   closeCnInspector({ restoreFocus: false });
 });
 
 onBeforeUnmount(() => {
+  clearTimeout(cnAutoFullTimer);
+  cnAutoFullTimer = null;
   cancelCnPlanningAppends();
   workbenchFileImportSequence++;
   cancelCnCalculation();
@@ -6297,11 +6892,17 @@ function shiftActionBatch({ batchId, offsetMs }) {
 
 function loadCnBossExample(exampleId) {
   const current = createWorkbenchScenarioDraftSnapshot(getCurrentWorkbenchScenarioState());
-  const next = createWorkbenchScenarioDraftSnapshot(createCnBossReleaseDraft(current, exampleId));
+  const next = createWorkbenchScenarioDraftSnapshot(
+    withPublicBetaDefaultCrit(createCnBossReleaseDraft(current, exampleId))
+  );
   const label=CN_BOSS_RELEASE_EXAMPLES.find(item=>item.id===exampleId)?.label ?? '空白小玉方案';
   const result=addWorkbenchScenarioFromDraft(scenarioWorkspace.value,current,next,label);
   if(!result.changed) { draftStatus.value=`方案数量已达上限（${MAX_WORKBENCH_SCENARIOS}），请先导出或删除不用的方案。`;return false; }
-  return applyWorkspaceScenarioMutation(result, '已新建固定 Boss 方案');
+  const applied = applyWorkspaceScenarioMutation(result, '已新建固定 Boss 方案');
+  if (applied && (next.actionDrafts?.length ?? 0) > 0) {
+    cnPendingInitialFullCalc.value = true;
+  }
+  return applied;
 }
 
 function enterCnPlanning() {
@@ -6407,6 +7008,7 @@ async function addCnNormalChain({startMs}={}){
 }
 
 function previewCnPlanningMove(payload={}) {
+  cancelCnQuietCalculation();
   if(!isCnPlanning.value||cnRecoveredReplay.value||cnCalculationRunning.value||cnAppendQueue.value.length||cnNormalChainRunning.value)return;
   let actions=actionDrafts.value,actionIds=payload.actionIds??[];
   if(payload.kind==='move') {
@@ -6613,7 +7215,13 @@ function addWorkspaceScenario() {
     mechanicsProfileSelection: mechanicsProfileSelection.value,
     actionDrafts: [],
   });
-  if(IS_CN_BOSS_RELEASE) emptyDraft=createWorkbenchScenarioDraftSnapshot(createCnBossReleaseDraft(emptyDraft, IS_CN_PUBLIC_BETA ? 'blank-team' : 'empty'));
+  if(IS_CN_BOSS_RELEASE) {
+    emptyDraft = createWorkbenchScenarioDraftSnapshot(
+      withPublicBetaDefaultCrit(
+        createCnBossReleaseDraft(emptyDraft, IS_CN_PUBLIC_BETA ? 'blank-team' : 'empty')
+      )
+    );
+  }
   const result = addWorkbenchScenario(
     scenarioWorkspace.value,
     createWorkbenchScenarioDraftSnapshot(getCurrentWorkbenchScenarioState()),
@@ -7797,7 +8405,7 @@ async function receiveWorkbenchProjectFile(file, source = 'picker') {
     source,
     isCurrent:()=>sequence===workbenchFileImportSequence,
     onProject: applyImportedProjectDraft,
-    onCnReport: (report,statusText)=>{cancelCnCalculation();cnReportRecomputed.value=false;cnCombatReport.value=report;draftStatus.value=statusText;return true;},
+    onCnReport: (report,statusText)=>{cancelCnCalculation();cnCombatReportSessionId.value+=1;cnReportRecomputed.value=false;cnCombatReportKey.value='';cnCombatReport.value=report?markRaw(report):null;draftStatus.value=statusText;return true;},
     onCnInput: runCnInput,
     onCnRecoveredBattle: async (log, isCurrent) => {
       try { return await importCnRecoveredAxis(log, isCurrent); }
@@ -7817,15 +8425,29 @@ async function receiveWorkbenchProjectFile(file, source = 'picker') {
   });
 }
 
+function cancelCnQuietCalculation() {
+  clearTimeout(cnAutoFullTimer);
+  cnAutoFullTimer = null;
+  if (!cnFullReportRefreshing.value) return;
+  cnCalculationSequence++;
+  cnCalculationJob?.cancel();
+  cnCalculationJob = null;
+  cnFullReportRefreshing.value = false;
+}
+
 function cancelCnCalculation() {
-  if(!cnCalculationJob&&!cnCalculationRunning.value)return;
-  cnCalculationSequence++;cnCalculationJob?.cancel();cnCalculationJob=null;cnCalculationRunning.value=false;
-  draftStatus.value='已取消三测计算';
+  clearTimeout(cnAutoFullTimer);
+  cnAutoFullTimer = null;
+  if(!cnCalculationJob&&!cnCalculationRunning.value&&!cnFullReportRefreshing.value)return;
+  const wasExplicit = cnCalculationRunning.value;
+  cnCalculationSequence++;cnCalculationJob?.cancel();cnCalculationJob=null;cnCalculationRunning.value=false;cnFullReportRefreshing.value=false;
+  if (wasExplicit) draftStatus.value='已取消三测计算';
 }
 
 async function runCnInput(input,fileName,inputOrigin='导入输入',timelineKey=null) {
   cancelCnCalculation();const sequence=++cnCalculationSequence;
-  cnCombatReport.value=null;cnCalculationRunning.value=true;draftStatus.value='正在计算三测输入';
+  const openSession=++cnCombatReportSessionId.value;
+  cnCombatReport.value=null;cnCombatReportKey.value='';cnCalculationRunning.value=true;draftStatus.value='正在计算三测输入';
   try {
     if (IS_CN_BOSS_RELEASE) input=applyCnBossReleaseScope(input);
     const {startCnHeadlessWorker}=await import('../features/workbench/cnHeadlessWorkerClient');
@@ -7834,7 +8456,18 @@ async function runCnInput(input,fileName,inputOrigin='导入输入',timelineKey=
     const report=await cnCalculationJob.promise;
     if(sequence!==cnCalculationSequence)return false;
     if(timelineKey&&timelineKey===cnTimelineInputKey.value)acceptCnTimelineReport(report,timelineKey);
-    cnReportRecomputed.value=true;cnReportInputOrigin.value=inputOrigin;cnCombatReport.value=report;draftStatus.value='三测计算完成，已打开结果';return true;
+    if(shouldApplyReportToOpenDialog({
+      openMode:true,
+      dialogCurrentlyOpen:Boolean(cnCombatReport.value),
+      dialogRecomputed:cnReportRecomputed.value,
+      sessionAtStart:openSession,
+      currentSession:cnCombatReportSessionId.value,
+    })){
+      cnReportRecomputed.value=true;cnReportInputOrigin.value=inputOrigin;cnCombatReportKey.value=timelineKey??'';cnCombatReport.value=report?markRaw(report):null;draftStatus.value='三测计算完成，已打开结果';
+    }else{
+      draftStatus.value='三测计算完成';
+    }
+    return true;
   } catch(error) {
     if(sequence===cnCalculationSequence)draftStatus.value=`三测计算失败：${error.message}`;
     return false;
@@ -7912,6 +8545,121 @@ function updateCnPlanningPet(key,value) {
   markDraftDirty();
 }
 
+function handleCnTeamCapsuleOpen({ slotIndex, characterId } = {}) {
+  if (characterId != null) {
+    selectCnPlanningActor(characterId);
+    cnCharacterCardTab.value = 'role';
+    showCnInspector('build');
+    return;
+  }
+  const slotSelect = workbenchRoot.value?.querySelector?.(`[data-testid="cn-team-slot-${slotIndex}"]`);
+  if (slotSelect?.focus) {
+    slotSelect.focus();
+  } else if (cnAvailableHeroes.value[0]) {
+    setCnPlanningTeamSlot(slotIndex ?? 0, cnAvailableHeroes.value[0].ownerKey);
+    cnCharacterCardTab.value = 'role';
+    showCnInspector('build');
+  }
+}
+
+function handleCnQuickStart() {
+  const targetExample =
+    CN_BOSS_RELEASE_EXAMPLES.find(item => item.id === CN_PUBLIC_BETA_QUICK_START_EXAMPLE_ID) ??
+    CN_BOSS_RELEASE_EXAMPLES[0];
+  if (!targetExample) return;
+  if (loadCnBossExample(targetExample.id)) {
+    cnPendingInitialFullCalc.value = false;
+    void nextTick(() => {
+      if (cnPlanningCalculationSupport.value.supported) {
+        void runCnPlanningCalculation({ openReport: false, quiet: true });
+      }
+    });
+  }
+}
+
+function handleCnStripCalculate() {
+  if (cnRecoveredReplay.value) {
+    openCnRecoveredLog();
+    return;
+  }
+  if (cnFullReportViewState.value.status === 'ready') {
+    void runCnPlanningCalculation({ openReport: true });
+    return;
+  }
+  void runCnPlanningCalculation({ openReport: false });
+}
+
+function selectCnFocusItem(item) {
+  cnFocusItem.value = item ?? null;
+  if (item?.kind === 'action' && item.id) {
+    selectAction({ actionId: item.id, mode: 'replace' });
+  }
+}
+
+function seekCnPlayheadMs(timeMs) {
+  if (!Number.isFinite(Number(timeMs))) return;
+  selectTimelineFrame({ timeMs: Math.max(0, Number(timeMs)), source: 'analysis-panel' });
+}
+
+function openCnCombatReportWithLens({ lens = 'attribution' } = {}) {
+  cnReportInitialLens.value = lens === 'source' ? 'source' : 'attribution';
+  if (cnRecoveredReplay.value) {
+    openCnRecoveredLog();
+    return;
+  }
+  void runCnPlanningCalculation({ openReport: true });
+}
+
+function closeCnCombatReport() {
+  cnCombatReport.value = null;
+  cnCombatReportKey.value = '';
+  cnCombatReportSessionId.value += 1;
+}
+
+function handleCnReportDialogCritMode(mode) {
+  if (!cnCombatReportDialogCrit.value.editable) return;
+  updateCnCritMode(mode);
+}
+
+function handleCnReportDialogCritSeed(seed) {
+  if (!cnCombatReportDialogCrit.value.editable) return;
+  updateCnCritSeed(seed);
+}
+
+function updateCnCritMode(mode) {
+  const nextMode = Number(mode);
+  if (![0, 1, 2].includes(nextMode) || cnRecoveredReplay.value) return;
+  recordWorkbenchHistorySnapshot();
+  const nextGlobal = {
+    ...cnPlanningGlobalBaseline.value,
+    ordinaryCritical: nextMode,
+    ...(nextMode !== 0 ? { nativePanel: 1 } : {}),
+  };
+  const nextByCharacter = { ...(projectTransport.value.cnPlanningBaselinesByCharacter ?? {}) };
+  for (const slot of teamSlots.value) {
+    if (slot.characterId == null) continue;
+    const prev = cnPlanningBaselinesByCharacter.value[slot.characterId] ?? nextGlobal;
+    nextByCharacter[slot.characterId] = {
+      ...prev,
+      ordinaryCritical: nextMode,
+      ...(nextMode !== 0 ? { nativePanel: 1 } : {}),
+    };
+  }
+  projectTransport.value = {
+    ...projectTransport.value,
+    cnPlanningReferenceBaseline: nextGlobal,
+    cnPlanningBaselinesByCharacter: nextByCharacter,
+  };
+  markDraftDirty();
+}
+
+function updateCnCritSeed(seed) {
+  if (cnRecoveredReplay.value) return;
+  const parsed = Number(seed);
+  if (!Number.isFinite(parsed)) return;
+  updateCnPlanningReferenceBaseline({ key: 'ordinaryCriticalSeed', value: Math.trunc(parsed) });
+}
+
 function updateCnPlanningReferenceBaseline({ key, value }) {
   if (!Object.hasOwn(CN_PLANNING_REFERENCE_BASELINE, key)) return;
   recordWorkbenchHistorySnapshot();
@@ -7921,16 +8669,18 @@ function updateCnPlanningReferenceBaseline({ key, value }) {
     const cap=cnPlanningCalculationSupport.value.talentRanks?.find(rank=>rank.rank===value)?.levelLimit;
     if(Number.isSafeInteger(cap)&&next.characterLevel>cap)next.characterLevel=cap;
   }
-  if(key==='nativePanel'&&!value)next.nativeLoadout=0;
+  if(key==='nativePanel'&&!value){next.nativeLoadout=0;next.ordinaryCritical=0;}
   if(key==='soulessenceRank'||key==='soulessenceId'){
     const cap=cnPlanningLoadoutCatalog.value?.tables.soulessence_rank.find(row=>
       row.relatedId===next.soulessenceId&&row.rank===next.soulessenceRank)?.rankLevelLimit;
     if(Number.isSafeInteger(cap)&&next.soulessenceLevel>cap)next.soulessenceLevel=cap;
   }
-  const shared=['targetDefense','targetToughness','targetShieldValue','targetJointStrikeEnemyId','targetEnemyPreset','maxHp','skillTimelineEnabled','npcCombatFrame','ordinaryCriticalSeed'].includes(key);
+  const shared=['targetDefense','targetToughness','targetShieldValue','targetJointStrikeEnemyId','targetEnemyPreset','maxHp','skillTimelineEnabled','npcCombatFrame','ordinaryCritical','ordinaryCriticalSeed'].includes(key);
+  const nextGlobal=shared?{...cnPlanningGlobalBaseline.value,[key]:value}:
+    cnPlanningActors.value.length<2||cnPlanningActors.value[0]?.characterId===characterId?next:cnPlanningGlobalBaseline.value;
+  if(key==='nativePanel'&&!value&&nextGlobal.ordinaryCritical)nextGlobal.ordinaryCritical=0;
   projectTransport.value = { ...projectTransport.value,
-    cnPlanningReferenceBaseline:shared?{...cnPlanningGlobalBaseline.value,[key]:value}:
-      cnPlanningActors.value.length<2||cnPlanningActors.value[0]?.characterId===characterId?next:cnPlanningGlobalBaseline.value,
+    cnPlanningReferenceBaseline:nextGlobal,
     cnPlanningBaselinesByCharacter:{...projectTransport.value.cnPlanningBaselinesByCharacter,[characterId]:next}};
   markDraftDirty();
 }
@@ -7947,7 +8697,12 @@ function acceptCnTimelineReport(report,key){
     report={...report,displayFacts:display.displayFacts,normalContinuations:display.normalContinuations,
       actionCompletions:projectCnFullReportActionCompletions(report,display.displayFacts)};
   }
-  cnTimelineReport.value=report;cnTimelineReportKey.value=key;cnTimelineStatus.value='ready';cnTimelineError.value='';
+  const rawReport = report ? markRaw(report) : null;
+  cnTimelineReport.value=rawReport;cnTimelineReportKey.value=key;cnTimelineStatus.value='ready';cnTimelineError.value='';
+  if (rawReport?.kind === 'cn-headless-result-report') {
+    cnLastFullResultReport.value = rawReport;
+    cnLastFullResultCritKey.value = `${cnCritMode.value}:${cnCritSeed.value}`;
+  }
 }
 function prepareCnPlanningInputSnapshot(){
   if(!cnPlanningCalculationSupport.value.supported)throw new Error(cnPlanningCalculationSupport.value.issues.join('；'));
@@ -8080,23 +8835,55 @@ function locateNextCnConflict() {
   if (conflicts.length) locateCnPlanningAction(conflicts[(cnSelectedConflictIndex.value + 1) % conflicts.length].id);
 }
 
-async function runCnPlanningCalculation({ openReport = true } = {}) {
-  if(cnAppendQueue.value.length||cnNormalChainRunning.value){cnAppendCompletion.add(runCnPlanningCalculation);draftStatus.value='等待动作追加完成后计算完整轴';return false;}
+function resumeCnPlanningCalculationIfOpen() {
+  return runCnPlanningCalculation({ openReport: 'if-open', quiet: false });
+}
+
+function resumeCnPlanningCalculationInPlace() {
+  return runCnPlanningCalculation({ openReport: false, quiet: false });
+}
+
+async function runCnPlanningCalculation({ openReport = true, quiet = false } = {}) {
+  const openSession = cnCombatReportSessionId.value;
+  if(cnAppendQueue.value.length||cnNormalChainRunning.value){
+    if(!quiet){
+      cnAppendCompletion.add(
+        openReport === 'if-open'
+          ? resumeCnPlanningCalculationIfOpen
+          : openReport === false
+            ? resumeCnPlanningCalculationInPlace
+            : runCnPlanningCalculation
+      );
+      draftStatus.value='等待动作追加完成后计算完整轴';
+    }
+    return false;
+  }
   if (!cnPlanningCalculationSupport.value.supported) {
-    draftStatus.value = cnPlanningCalculationSupport.value.issues.join('；');
+    if (!quiet) draftStatus.value = cnPlanningCalculationSupport.value.issues.join('；');
     return false;
   }
   if(cnTimelineReportKey.value===cnTimelineInputKey.value&&cnTimelineReport.value?.kind==='cn-headless-result-report'){
-    if(openReport){
-      cnReportRecomputed.value=true;cnReportInputOrigin.value='页面规划与参考面板';cnCombatReport.value=cnTimelineReport.value;
+    cnFullReportError.value = '';
+    if(shouldApplyReportToOpenDialog({
+      openMode: openReport,
+      dialogCurrentlyOpen: Boolean(cnCombatReport.value),
+      dialogRecomputed: cnReportRecomputed.value,
+      sessionAtStart: openSession,
+      currentSession: cnCombatReportSessionId.value,
+    })){
+      cnReportRecomputed.value=true;cnReportInputOrigin.value='页面规划与参考面板';cnCombatReport.value=cnTimelineReport.value;cnCombatReportKey.value=cnTimelineReportKey.value;
     }
     return true;
   }
   cancelCnTimelinePreview();
   cancelCnCalculation();
   const sequence = ++cnCalculationSequence;
-  cnCalculationRunning.value = true;
-  draftStatus.value = '正在准备页面规划的参考计算';
+  cnFullReportError.value = '';
+  if (quiet) cnFullReportRefreshing.value = true;
+  else {
+    cnCalculationRunning.value = true;
+    draftStatus.value = '正在准备页面规划的参考计算';
+  }
   try {
     const {key,options}=prepareCnPlanningInputSnapshot();
     const client=await getCnPlanningWorker();
@@ -8105,18 +8892,33 @@ async function runCnPlanningCalculation({ openReport = true } = {}) {
     const report=await cnCalculationJob.promise;
     if(sequence!==cnCalculationSequence||key!==cnTimelineInputKey.value)return false;
     acceptCnTimelineReport(report,key);
-    if(openReport){
-      cnReportRecomputed.value=true;cnReportInputOrigin.value='页面规划与参考面板';cnCombatReport.value=report;
+    cnFullReportError.value = '';
+    const appliedToDialog = shouldApplyReportToOpenDialog({
+      openMode: openReport,
+      dialogCurrentlyOpen: Boolean(cnCombatReport.value),
+      dialogRecomputed: cnReportRecomputed.value,
+      sessionAtStart: openSession,
+      currentSession: cnCombatReportSessionId.value,
+    });
+    if(appliedToDialog){
+      cnReportRecomputed.value=true;cnReportInputOrigin.value='页面规划与参考面板';cnCombatReport.value=cnTimelineReport.value;cnCombatReportKey.value=key;
     }
-    draftStatus.value=openReport?'计算完成，已打开报告':'计算完成，已更新轴上复盘';return true;
+    if (!quiet) draftStatus.value=appliedToDialog?'计算完成，已打开报告':'计算完成，已更新轴上复盘';
+    return true;
   } catch (error) {
     if (sequence === cnCalculationSequence) {
       cnCalculationRunning.value = false;
-      draftStatus.value = `规划计算不可用：${error.message}`;
+      cnFullReportRefreshing.value = false;
+      cnFullReportError.value = error?.message || '计算失败';
+      if (!quiet) draftStatus.value = `规划计算不可用：${error.message}`;
     }
     return false;
   }finally{
-    if(sequence===cnCalculationSequence){cnCalculationRunning.value=false;cnCalculationJob=null;}
+    if(sequence===cnCalculationSequence){
+      cnCalculationRunning.value=false;
+      cnFullReportRefreshing.value=false;
+      cnCalculationJob=null;
+    }
   }
 }
 
@@ -8435,7 +9237,11 @@ function clearWorkbenchProjectTransientState() {
 
 function markDraftDirty({preserveCnAppendQueue=false}={}) {
   if(!preserveCnAppendQueue)cancelCnPlanningAppends();
-  if (isCnPlanning.value && cnCalculationRunning.value) cancelCnCalculation();
+  cnPendingInitialFullCalc.value = false;
+  if (isCnPlanning.value) {
+    if (cnCalculationRunning.value) cancelCnCalculation();
+    else cancelCnQuietCalculation();
+  }
   invalidateMachineAxisCanonicalRun();
   projectShareUrl.value = '';
   draftStatus.value = '有未保存改动';
@@ -8497,7 +9303,7 @@ function redoWorkbenchEdit() {
 function handleWorkbenchKeyboardShortcut(event) {
   if(event.key==='Escape'&&actionLibraryEntryPointerState?.active){event.preventDefault();cancelActionLibraryEntryPointerDrag();return;}
   if(cnCombatReport.value) {
-    if(event.key==='Escape') {event.preventDefault();cnCombatReport.value=null;}
+    if(event.key==='Escape') {event.preventDefault();closeCnCombatReport();}
     return;
   }
   if (
@@ -8520,6 +9326,14 @@ function handleWorkbenchKeyboardShortcut(event) {
       if (event.target.isConnected) event.target.focus({preventScroll: true});
     }
     saveDraft();
+    return;
+  }
+  if (cnCompactWorkbench.value && (event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey && key === 'enter') {
+    if (cnRecoveredReplay.value || presetDialogVisible.value || comparisonDialogVisible.value || analysisReportDialogVisible.value ||
+        event.target?.closest?.('[role="dialog"], dialog')) return;
+    event.preventDefault();
+    if (event.repeat) return;
+    void runCnPlanningCalculation({ openReport: false });
     return;
   }
   if (editable) return;
@@ -11948,12 +12762,109 @@ function getLocalStorage() {
   flex-direction: column;
   height: 100dvh;
   min-height: 560px;
-  background: #10191f;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--f-sans);
 }
-.cn-compact-workbench .top-nav { flex: none; min-height: 43px; }
-.cn-compact-workbench .nav-button { white-space: nowrap; }
+.cn-compact-workbench .top-nav {
+  flex: none;
+  min-height: 57px;
+  padding: 0 14px;
+  border-bottom: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--ink);
+}
+.cn-compact-workbench .workbench-brand {
+  font-family: var(--f-display);
+  color: var(--ink);
+}
+.cn-compact-workbench .nav-icon {
+  color: var(--focus);
+}
+.cn-compact-workbench .draft-status {
+  color: var(--muted);
+}
+.cn-compact-workbench .nav-button {
+  white-space: nowrap;
+  border-color: var(--line-strong);
+  border-radius: var(--r-btn);
+  background: var(--panel);
+  color: var(--ink);
+}
+.cn-compact-workbench .nav-button:hover:not(:disabled) {
+  border-color: var(--focus);
+  background: var(--wash);
+  color: var(--ink);
+  filter: none;
+}
+.cn-compact-workbench .nav-button.active {
+  border-color: var(--sel);
+  background: var(--sel);
+  color: var(--on-sel);
+}
+.cn-compact-workbench .nav-button.run-command {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--on-accent);
+}
+.cn-compact-workbench .nav-button.run-command:hover:not(:disabled) {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--on-accent);
+  filter: brightness(1.06);
+}
+.cn-compact-workbench .project-menu summary {
+  border-color: var(--line-strong);
+  border-radius: var(--r-btn);
+  background: var(--panel);
+  color: var(--ink);
+  white-space: nowrap;
+}
+.cn-compact-workbench .project-menu[open] summary,
+.cn-compact-workbench .project-menu summary:hover {
+  border-color: var(--focus);
+  background: var(--wash);
+  color: var(--ink);
+}
+.cn-compact-workbench .project-menu-panel {
+  border-color: var(--line-strong);
+  border-radius: var(--r-card);
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: 0 8px 24px rgba(42, 40, 37, 0.14);
+}
+:global([data-theme='dark'] .cn-compact-workbench .project-menu-panel) {
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.42);
+}
+.cn-compact-workbench .project-menu-panel button {
+  color: var(--ink);
+}
+.cn-compact-workbench .project-menu-panel button:hover,
+.cn-compact-workbench .project-menu-panel button:focus-visible {
+  border-color: var(--line-strong);
+  background: var(--wash);
+  color: var(--ink);
+}
+.cn-compact-workbench .project-menu-status {
+  border-top-color: var(--line);
+  color: var(--muted);
+}
+.cn-compact-workbench .project-menu-status span {
+  color: var(--muted);
+}
+.cn-compact-workbench .workspace-resizer::before {
+  background: var(--line);
+}
+.cn-compact-workbench .workspace-resizer:hover::before,
+.cn-compact-workbench .workspace-resizer:focus-visible::before,
+.cn-compact-workbench .workspace-resizer.active::before {
+  background: var(--focus);
+}
+.cn-compact-workbench .workspace-resizer:focus-visible {
+  outline: 1px solid var(--focus);
+}
 .cn-compact-workbench .workbench-grid {
-  --cn-library-width: min(27vw, var(--workbench-left-panel-width));
+  --cn-library-width: min(24vw, var(--workbench-left-panel-width));
   --cn-resizer-width: 7px;
   flex: 1;
   min-height: 0;
@@ -11961,98 +12872,276 @@ function getLocalStorage() {
   grid-template-rows: minmax(0, 1fr);
   grid-template-areas: 'actions left-resizer mainflow';
   gap: 6px 0;
-  padding: 6px 8px;
+  padding: 6px 10px;
+  background: var(--bg);
+}
+.cn-compact-workbench .workbench-grid.has-right-analysis {
+  grid-template-columns: var(--cn-library-width) var(--cn-resizer-width) minmax(0, 1fr) 394px;
+  grid-template-areas: 'actions left-resizer mainflow analysis';
+  column-gap: 0;
 }
 .cn-compact-workbench .workbench-grid.layout-left-collapsed,
 .cn-compact-workbench .workbench-grid.no-actors { --cn-library-width: 0px; --cn-resizer-width: 0px; }
 .cn-compact-workbench .layout-left-collapsed .action-library { display: none; }
-.cn-scenario-tools { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.cn-right-analysis-column {
+  grid-area: analysis;
+  box-sizing: border-box;
+  width: 394px;
+  padding-inline-start: 10px;
+  min-width: 0;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.cn-mobile-only-curves {
+  display: none;
+}
+.cn-mobile-team-pane {
+  display: none;
+}
+.cn-scenario-tools { display: flex; align-items: center; gap: 6px; min-width: 0; margin-inline-start: auto; }
 .cn-tool-button {
   display: inline-flex;
   gap: 5px;
   align-items: center;
   justify-content: center;
-  min-height: 29px;
-  padding: 3px 8px;
-  border: 1px solid #3f5c60;
-  border-radius: 4px;
-  background: #1e2e33;
-  color: #d9eeed;
+  min-height: 28px;
+  padding: 3px 9px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-btn);
+  background: var(--panel);
+  color: var(--ink);
   cursor: pointer;
   font: inherit;
   font-size: 12px;
   white-space: nowrap;
 }
 .cn-tool-button:disabled { opacity: .45; cursor: default; }
-.cn-tool-button:hover:not(:disabled), .cn-tool-button[aria-pressed='true'], .cn-tool-button[aria-expanded='true'] {
-  border-color: #72aa9e;
-  background: #28413d;
+.cn-tool-button:hover:not(:disabled),
+.cn-tool-button[aria-pressed='true'],
+.cn-tool-button[aria-expanded='true'] {
+  border-color: var(--sel);
+  background: var(--sel);
+  color: var(--on-sel);
 }
-.cn-tool-button:focus-visible, .cn-review-control:focus-visible { outline: 2px solid #c4ebe4; outline-offset: 1px; }
-.cn-target-command { max-width: 230px; }
+.cn-compact-workbench .cn-review-control {
+  border-color: var(--line-strong);
+  background: var(--surface);
+  color: var(--ink);
+}
+.cn-compact-workbench .cn-review-control[aria-pressed='true'],
+.cn-compact-workbench .cn-review-control:hover:not(:disabled) {
+  border-color: var(--sel);
+  background: var(--sel);
+  color: var(--on-sel);
+}
+.cn-compact-workbench .cn-review-status { color: var(--muted); }
+.cn-compact-workbench .cn-tool-button:focus-visible, .cn-review-control:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+.cn-target-command { max-width: 220px; }
 .cn-target-command span { overflow: hidden; text-overflow: ellipsis; }
 .cn-target-command svg { flex-shrink: 0; }
-.cn-compact-workbench .action-library { position: relative; top: auto; min-height: 0; max-height: none; align-self: stretch; }
-.cn-compact-workbench .primary-flow { display: flex; flex-direction: column; gap: 4px; min-height: 0; }
+.cn-compact-workbench .action-library {
+  position: relative;
+  top: auto;
+  min-height: 0;
+  max-height: none;
+  align-self: stretch;
+  border-color: var(--line);
+  background: var(--surface);
+  color: var(--ink);
+}
+.cn-compact-workbench .primary-flow { display: flex; flex-direction: column; gap: 6px; min-height: 0; min-width: 0; }
 .cn-compact-workbench .timeline-area { height: auto; min-height: 0; flex: 1; }
 .cn-compact-workbench .cn-axis-footer {
   display: flex;
-  gap: 3px 9px;
+  gap: 4px 10px;
   align-items: center;
   flex-wrap: wrap;
-  min-height: 34px;
+  min-height: 30px;
   min-width: 0;
-  padding: 2px 7px;
-  border: 1px solid #34464d;
-  border-radius: 4px;
-  background: #172228;
+  padding: 3px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-ctl);
+  background: var(--surface);
+  color: var(--ink);
   font-size: 12px;
 }
-.cn-compact-workbench .cn-timeline-status { margin-inline-end: auto; }
-.cn-axis-footer .cn-append-status { display: inline-flex; align-items: center; gap: 4px; color: #b8d9d5; }
-.cn-axis-footer .cn-append-status button { min-height: 24px; padding-inline: 5px; }
-.cn-selected-label { max-width: 132px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #c0e2db; }
-.cn-team-notice { margin: 0; color: #efbe7d; }
-.cn-compact-workbench .cn-planning-time-edit { display: inline-flex; gap: 5px; align-items: center; white-space: nowrap; }
+.cn-captured-axis-footer-status {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 2px 8px;
+  border: 1px solid var(--focus);
+  border-radius: var(--r-pill);
+  background: var(--focus-soft);
+  color: var(--ink);
+  font-size: 11px;
+  font-weight: 600;
+}
+.cn-compact-workbench .cn-timeline-status { margin: 0; margin-inline-end: auto; color: var(--muted); }
+.cn-compact-workbench .cn-timeline-status[data-status='blocked'] { color: var(--warn); }
+.cn-compact-workbench .cn-source-info { color: var(--muted); }
+.cn-compact-workbench .cn-planning-workspace select,
+.cn-compact-workbench select {
+  border-color: var(--line-field);
+  background: var(--surface);
+  color: var(--ink);
+}
+.cn-compact-workbench select option {
+  background: var(--surface);
+  color: var(--ink);
+}
+.cn-action-counts {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-pill);
+  background: var(--panel);
+  color: var(--body);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.cn-combat-report-sync-banner {
+  position: fixed;
+  top: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 4200;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  max-width: min(720px, calc(100vw - 24px));
+  padding: 8px 14px;
+  border: 1px solid var(--line-strong, #3b464e);
+  border-radius: var(--r-card, 6px);
+  background: var(--surface, #151a1f);
+  color: var(--ink, #edf2f4);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28);
+  font-size: 12px;
+  font-weight: 600;
+}
+.cn-combat-report-sync-banner.is-error {
+  border-color: var(--mark, #c23b3d);
+  background: var(--mark-soft, #4b2024);
+  color: var(--mark, #ffd6d9);
+}
+.cn-combat-report-sync-banner.is-stale {
+  border-color: var(--warn, #d29a65);
+  background: var(--warn-soft, #3d2f22);
+  color: var(--ink, #ffdbb4);
+}
+.cn-sync-retry-btn {
+  padding: 3px 9px;
+  border: 1px solid currentColor;
+  border-radius: var(--r-btn, 4px);
+  background: transparent;
+  color: inherit;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.cn-sync-retry-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.cn-axis-footer .cn-append-status { display: inline-flex; align-items: center; gap: 4px; color: var(--focus); }
+.cn-axis-footer .cn-append-status button { min-height: 24px; padding-inline: 6px; }
+.cn-selected-label { max-width: 140px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink); font-weight: 600; }
+.cn-team-notice { margin: 0; color: var(--warn); }
+.cn-compact-workbench .cn-planning-time-edit { display: inline-flex; gap: 5px; align-items: center; white-space: nowrap; color: var(--muted); }
 .cn-compact-workbench .cn-planning-time-edit input {
-  width: 66px;
-  padding: 2px 4px;
-  border: 1px solid #3f5c60;
-  border-radius: 3px;
-  background: #131d22;
-  color: #edfaf7;
+  width: 68px;
+  padding: 2px 5px;
+  border: 1px solid var(--line-field);
+  border-radius: var(--r-ctl);
+  background: var(--panel);
+  color: var(--ink);
   font: inherit;
   font-variant-numeric: tabular-nums;
 }
 .cn-selection-command { min-height: 26px; min-width: 28px; padding-inline: 5px; }
-.cn-delete-command:hover:not(:disabled) { color: #ffb9a8; background: #44302d; }
+.cn-delete-command:hover:not(:disabled) { color: var(--mark); border-color: var(--mark); background: var(--mark-soft); }
 .cn-compact-workbench .cn-configuration {
   position: fixed;
-  z-index: 25;
-  inset: 88px 8px 8px auto;
+  z-index: 40;
+  inset: 57px 0 0 auto;
   display: flex;
   flex-direction: column;
   gap: 0;
-  width: min(360px, calc(100vw - 16px));
+  width: min(440px, 100vw);
   min-height: 0;
   padding: 0;
   overflow: hidden;
-  border-color: #456066;
-  background: #18252b;
-  box-shadow: 0 8px 30px #0008;
+  border: 0;
+  border-left: 1px solid var(--line-strong);
+  border-radius: 0;
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: -8px 0 28px rgba(0, 0, 0, 0.22);
 }
-.cn-inspector-header { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 6px 8px 6px 11px; border-bottom: 1px solid #354b51; font-size: 13px; }
-.cn-inspector-tabs { display: flex; flex-wrap: wrap; gap: 4px; padding: 6px 8px; border-bottom: 1px solid #354b51; }
-.cn-compact-workbench .cn-inspector-content { align-content: start; gap: 8px; min-height: 0; padding: 9px; overflow: auto; overscroll-behavior: contain; }
+.cn-compact-workbench .cn-configuration.cn-drawer-card-mode {
+  background: transparent;
+}
+.cn-inspector-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 14px;
+}
+.cn-inspector-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--line);
+  background: var(--panel);
+}
+.cn-compact-workbench .cn-inspector-content {
+  align-content: start;
+  gap: 10px;
+  min-height: 0;
+  padding: 12px;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
 .cn-compact-workbench .cn-inspector-content .cn-team-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .cn-compact-workbench .cn-inspector-content .cn-team-fields > :first-child { grid-column: 1 / -1; }
 .cn-compact-workbench .cn-inspector-content input, .cn-compact-workbench .cn-inspector-content select { min-width: 0; max-width: 100%; }
+.cn-compact-workbench .cn-inspector-content select option { background: var(--surface); color: var(--ink); }
 .cn-compact-workbench .cn-review-status { padding: 3px 8px; }
-.cn-axis-issues { flex: none; max-height: 18vh; overflow-y: auto; padding: 4px 7px; border-left: 3px solid #d29a65; border-radius: 3px; background: #302922; color: #ffdbb4; font-size: 12px; overflow-wrap: anywhere; }
+.cn-axis-issues {
+  flex: none;
+  max-height: 18vh;
+  overflow-y: auto;
+  padding: 6px 10px;
+  border-left: 3px solid var(--warn);
+  border-radius: var(--r-ctl);
+  background: var(--warn-soft);
+  color: var(--ink);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
 .cn-axis-conflict { display: flex; align-items: center; gap: 8px; }
 .cn-axis-conflict strong { margin-right: 4px; font-weight: 600; }
 .cn-axis-issues p { margin: 0; }
-.cn-conflict-command { flex: none; min-height: 26px; color: #ffd9ac; border-color: #916e49; background: #3d2f22; }
+.cn-conflict-command {
+  flex: none;
+  min-height: 26px;
+  color: var(--warn);
+  border-color: var(--warn);
+  background: var(--surface);
+}
 .cn-conflict-command span { font-variant-numeric: tabular-nums; }
 .cn-review-layer-menu { position: relative; }
 .cn-review-layer-menu > summary { list-style: none; min-height: 24px; }
@@ -12068,33 +13157,39 @@ function getLocalStorage() {
   max-height: min(320px, 44dvh);
   overflow: auto;
   padding: 9px;
-  border: 1px solid #4b6d66;
-  border-radius: 5px;
-  background: #1b292d;
-  box-shadow: 0 6px 16px #0008;
-  color: #e0eeed;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-card);
+  background: var(--surface);
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.22);
+  color: var(--ink);
   font-size: 12px;
 }
 .cn-review-layer-options label { display: flex; align-items: center; gap: 6px; }
 .cn-review-layer-options label, .cn-review-layer-options summary { cursor: pointer; }
 .cn-review-layer-options ul { margin: 6px 0 0; padding-inline-start: 18px; }
-@media (min-width: 1240px) {
-  .cn-compact-workbench .workbench-grid.inspector-open {
-    grid-template-columns: var(--cn-library-width) var(--cn-resizer-width) minmax(0, 1fr) 340px;
-    grid-template-areas: 'actions left-resizer mainflow review';
+
+@media (max-width: 1239px) {
+  .cn-compact-workbench .workbench-grid.has-right-analysis {
+    grid-template-columns: var(--cn-library-width) var(--cn-resizer-width) minmax(0, 1fr);
+    grid-template-areas: 'actions left-resizer mainflow';
   }
-  .cn-compact-workbench .cn-configuration { position: static; width: auto; margin-inline-start: 6px; box-shadow: none; }
+  .cn-right-analysis-column {
+    display: none;
+  }
 }
+
 @media (min-width: 900px) and (max-width: 1180px) {
   .cn-compact-workbench .workspace-resizer-left { display: block; }
   .cn-compact-workbench .layout-left-collapsed .workspace-resizer-left { display: none; }
 }
+
 @media (max-width: 899px) {
-  .cn-compact-workbench .workbench-grid {
+  .cn-compact-workbench .workbench-grid,
+  .cn-compact-workbench .workbench-grid.has-right-analysis {
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: auto minmax(0, 1fr);
     grid-template-areas: 'actions' 'mainflow';
-    padding: 5px 6px;
+    padding: 6px;
   }
   .cn-compact-workbench .action-library { max-height: min(220px, 27dvh); overflow: auto; }
   .cn-compact-workbench .workspace-resizer-left { display: none; }
@@ -12104,15 +13199,153 @@ function getLocalStorage() {
     grid-template-areas: 'mainflow';
   }
 }
+
+@media (max-width: 767px) {
+  .cn-compact-workbench {
+    padding-bottom: 50px;
+  }
+  .cn-compact-workbench .workbench-grid,
+  .cn-compact-workbench .workbench-grid.has-right-analysis {
+    gap: 4px 0;
+    padding: 4px 6px;
+  }
+  .cn-compact-workbench .primary-flow {
+    gap: 4px;
+  }
+  .cn-compact-workbench .cn-axis-footer {
+    min-height: 26px;
+    padding: 2px 8px;
+  }
+  .cn-compact-workbench .top-nav {
+    min-height: 48px;
+    padding: 4px 8px;
+  }
+  .cn-compact-workbench[data-cn-mobile-tab='timeline'] :deep(.scenario-bar),
+  .cn-compact-workbench[data-cn-mobile-tab='report'] :deep(.scenario-bar) {
+    display: none;
+  }
+  .cn-compact-workbench[data-cn-mobile-tab='team'] :deep(.cn-team-capsules),
+  .cn-compact-workbench[data-cn-mobile-tab='team'] .cn-scenario-tools {
+    display: none;
+  }
+  .cn-compact-workbench[data-cn-mobile-tab='timeline'] .action-library {
+    max-height: none;
+    overflow: visible;
+  }
+  .cn-compact-workbench .project-menu > summary {
+    min-width: 36px;
+    width: 36px;
+    height: 36px;
+    padding: 0;
+    justify-content: center;
+  }
+  .cn-compact-workbench .project-menu > summary span,
+  .cn-compact-workbench .project-menu > summary .menu-chevron {
+    display: none;
+  }
+  .cn-compact-workbench .cn-theme-toggle span:last-child {
+    display: none;
+  }
+  .cn-captured-axis-footer-status {
+    flex-basis: 100%;
+    order: 3;
+  }
+  .cn-compact-workbench .workbench-grid[data-cn-mobile-tab='team'] .primary-flow,
+  .cn-compact-workbench .workbench-grid[data-cn-mobile-tab='team'] .action-library,
+  .cn-compact-workbench .workbench-grid[data-cn-mobile-tab='team'] .cn-right-analysis-column {
+    display: none;
+  }
+  .cn-compact-workbench .workbench-grid[data-cn-mobile-tab='team'] {
+    grid-template-columns: 1fr;
+    grid-template-rows: minmax(0, 1fr);
+    grid-template-areas: 'mobile-pane';
+  }
+  .cn-compact-workbench .workbench-grid[data-cn-mobile-tab='team'] .cn-mobile-team-pane {
+    grid-area: mobile-pane;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    min-height: 0;
+    overflow: auto;
+  }
+  .cn-mobile-team-header {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 10px;
+    border: 1px solid var(--line);
+    border-radius: var(--r-card);
+    background: var(--surface);
+  }
+  .cn-mobile-team-quick-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .cn-compact-workbench .workbench-grid[data-cn-mobile-tab='report'] .primary-flow,
+  .cn-compact-workbench .workbench-grid[data-cn-mobile-tab='report'] .action-library,
+  .cn-compact-workbench .workbench-grid[data-cn-mobile-tab='report'] .cn-mobile-team-pane {
+    display: none;
+  }
+  .cn-compact-workbench .workbench-grid[data-cn-mobile-tab='report'] {
+    grid-template-columns: 1fr;
+    grid-template-rows: minmax(0, 1fr);
+    grid-template-areas: 'analysis';
+  }
+  .cn-compact-workbench .workbench-grid[data-cn-mobile-tab='report'] .cn-right-analysis-column {
+    display: flex;
+    width: 100%;
+    padding-inline-start: 0;
+  }
+  .cn-compact-workbench .workbench-grid[data-cn-mobile-tab='report'] .cn-mobile-only-curves {
+    display: block;
+  }
+  .cn-compact-workbench .cn-configuration {
+    inset: 0;
+    width: 100vw;
+    max-height: 100dvh;
+    border-left: 0;
+  }
+}
+
 @media (max-width: 640px) {
   .cn-selection-command, .cn-conflict-command { min-height: 32px; min-width: 32px; }
   .cn-axis-issues + .cn-axis-footer .cn-timeline-status[data-status='blocked'] { display: none; }
   .cn-compact-workbench .cn-axis-footer { column-gap: 6px; }
   .cn-compact-workbench .cn-planning-time-edit input { width: 58px; }
-  .cn-scenario-tools { grid-column: 1 / -1; grid-row: 2; }
+  .cn-scenario-tools { width: 100%; margin-inline-start: 0; }
   .cn-scenario-tools .boss-release { margin-inline-start: auto; }
   .cn-scenario-tools .cn-target-command { max-width: min(180px, calc(100vw - 205px)); }
-  .cn-compact-workbench .cn-configuration { inset: auto 6px 6px; width: auto; max-height: 56dvh; }
-  .cn-inspector-header { background: #20333a; }
+}
+.cn-kibo-picker-host {
+  position: absolute;
+  inset: 0;
+  display: block;
+}
+.cn-kibo-picker-host .cn-entity-picker-trigger {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+.cn-kibo-picker-host .cn-entity-picker-trigger:disabled {
+  cursor: default;
+}
+.cn-kibo-picker-host .cn-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+  pointer-events: none;
 }
 </style>

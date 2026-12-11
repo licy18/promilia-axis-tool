@@ -6,6 +6,67 @@ import {compareSourceSequencePaths} from '../../domain/actionSourceSequence';
 import {projectCnSemanticMainSkillGroups} from './cnActionCompletions';
 import {NATIVE_OVERLYING_PAYLOAD_POLICY} from '../runtime/effectRuntimeTimeline';
 import {projectCnFixedBossMetrics,sumCnAppliedTotals} from './projectCnFixedBossMetrics';
+import {computeCnDamageAttribution} from './cnDamageAttribution';
+import {projectCnTimelineOverlays,projectCnResourceCurves} from './cnTimelineOverlayProjection';
+import {integerizeCnCombatValue} from '../mechanics/cnCombatCalculations';
+
+export function projectCnDamageCurve(source){
+  const windowMs=source?.observationEndMs??source?.compilation?.scenario?.time?.durationMs??0;
+  const rawDeltas=source?.deltas??source?.trace?.cnCombat?.threeValue?.runtimeDeltas??[];
+  const hpDeltas=rawDeltas.filter(d=>d.trackKey==='enemyHpDamage');
+  let cumulativeDamage=0;
+  const curve=[];
+  const pushPoint=(timeMs,val)=>{
+    const last=curve.at(-1);
+    if(last&&last.timeMs===timeMs){last.cumulativeDamage=val;return;}
+    curve.push({timeMs,cumulativeDamage:val});
+  };
+  if(!hpDeltas.length||hpDeltas[0].timeMs>0)pushPoint(0,0);
+  for(const d of hpDeltas){
+    cumulativeDamage+=Math.max(0,Number.isFinite(d.delta)?d.delta:0);
+    pushPoint(d.timeMs,cumulativeDamage);
+  }
+  const total=cumulativeDamage;
+  const dps=windowMs>0?total/(windowMs/1000):0;
+  return {total,dps,windowMs,curve};
+}
+
+export function projectCnNonCriticalReference(source){
+  return projectCnDamageCurve(source);
+}
+
+function deriveFallbackNonCriticalReference(report){
+  const windowMs=report.observationEndMs??0;
+  const snapByHit=new Map((report.snapshots??[]).filter(s=>s.trackKey==='enemyHpDamage').map(s=>[s.hitKey,s]));
+  const hpDeltas=(report.deltas??[]).filter(d=>d.trackKey==='enemyHpDamage');
+  let cumulativeDamage=0;
+  const curve=[];
+  const pushPoint=(timeMs,val)=>{
+    const last=curve.at(-1);
+    if(last&&last.timeMs===timeMs){last.cumulativeDamage=val;return;}
+    curve.push({timeMs,cumulativeDamage:val});
+  };
+  if(!hpDeltas.length||hpDeltas[0].timeMs>0)pushPoint(0,0);
+  for(const d of hpDeltas){
+    let nonCrit=Math.max(0,Number.isFinite(d.delta)?d.delta:0);
+    const snap=snapByHit.get(d.hitKey);
+    const trace=snap?.calculationTrace??[];
+    const critIdx=trace.findIndex(t=>t.name==='ordinary-critical');
+    if(critIdx>0&&nonCrit>0){
+      const prevVal=trace[critIdx-1]?.value;
+      const critVal=trace[critIdx]?.value;
+      if(Number.isFinite(prevVal)&&prevVal>0&&Number.isFinite(critVal)&&critVal>prevVal){
+        const mult=critVal/prevVal;
+        if(mult>1)nonCrit=integerizeCnCombatValue(nonCrit/mult);
+      }
+    }
+    cumulativeDamage+=nonCrit;
+    pushPoint(d.timeMs,cumulativeDamage);
+  }
+  const total=cumulativeDamage;
+  const dps=windowMs>0?total/(windowMs/1000):0;
+  return {total,dps,windowMs,curve};
+}
 const pick=(value,keys)=>Object.fromEntries(keys.filter(k=>value?.[k]!==undefined).map(k=>[k,value[k]]));
 const eventKeys=['id','eventId','hitKey','actionId','actorId','sourceActionId','parentId','receiptId','elementId','element','targetId','timeMs','endMs','sourceSequencePath','kind','operation','reason','status','sourceKey','type','ordinal','index','before','after','consumed','count','amount','admitted','valueRaw','grade','elapsedSeconds','triggered','listenerId','skillId','formIndex','executionStatus','layerCount','layerControlSource','layerEvaluation','elementIds','policy','serverReceiptObserved','calculationPhase','affectsTriggeringOutput','damageElementId','eventType','passed','trigger','sourcePolicy','slot','baseSkillId','expiresAtMs','durationMs','phase','stepMs','totalSeconds'];
 const event=value=>({...pick(value,eventKeys),...pick(value,['entityId','characterId','playerControl','switchRequestId','applied','declared','randomSample','effectName','sourceEffectName','attributeId','parentElementId','acquisitionKind','combineType','presentationKind','presentationRendered','numericalSideEffects','controllingActorId','allLayers','ownDeadRemove','recentElementId','comparisonPassed','comparisonCount','candidates','selectedElementId','recordPolicy','recordPlayerResonance','sourceSpecialElementId','causedByHitKey']),...(value?.storageScope?{storageScope:value.storageScope}:{}),...(value?.lifecycleApplied!=null?{lifecycleApplied:value.lifecycleApplied}:{}),...(value?.evaluation?{conditionValue:value.evaluation.value}:{}),
@@ -246,7 +307,9 @@ const extractHitTraceDiagnostics=({snapshot,delta,petSource,actionSkillId,petCas
   const stepValue=name=>trace.find(t=>t.name===name)?.value??null;
   const trackKey=snapshot?.trackKey??delta?.trackKey;
   const compactTrace=trace.map(t=>t.name==='native-base-formula'
-    ?{name:t.name,formulaId:t.formulaId,value:t.value,diagnostics:structuredClone(t.diagnostics??[])}
+    ?{name:t.name,formulaId:t.formulaId,value:t.value,diagnostics:structuredClone(t.diagnostics??[]),
+      ...(t.bucketInputs?{bucketInputs:structuredClone(t.bucketInputs)}:{}),
+      ...(t.stepContext?{stepContext:structuredClone(t.stepContext)}:{})}
     :structuredClone(t));
   const calculationBreakdown=trackKey==='enemyHpDamage'&&trace.length?{
     nativeBaseFormula:formulaStep?{formulaId:formulaStep.formulaId,value:formulaStep.value,diagnostics:structuredClone(formulaStep.diagnostics??[])}:null,
@@ -277,7 +340,50 @@ const extractHitTraceDiagnostics=({snapshot,delta,petSource,actionSkillId,petCas
   };
 };
 
-export function createCnResultReport(result,inputPath) {
+function resolveCnCriticalConfiguration(result, options = null) {
+  const explicit = options?.criticalConfiguration;
+  if (explicit && ['none', 'seed', 'expected'].includes(explicit.critMode)) {
+    const mode = explicit.critMode === 'expected' ? 2 : explicit.critMode === 'seed' ? 1 : 0;
+    const seed = explicit.critMode === 'seed' && Number.isSafeInteger(explicit.seed) ? explicit.seed : null;
+    return {
+      mode,
+      critMode: explicit.critMode,
+      seed,
+      policy: explicit.policy ?? (mode === 2 ? 'expected-critical-reference' : mode === 1 ? 'native-random-sample' : 'non-critical-reference'),
+      source: explicit.source ?? 'options',
+    };
+  }
+  const actors = result?.compilation?.scenario?.actors ?? result?.compilation?.scenario?.sourceProject?.actors ?? [];
+  let hasExpected = false;
+  let hasSeed = false;
+  let seedValue = null;
+  let hasNonCritical = false;
+  for (const actor of actors) {
+    const policy = actor?.loadoutCriticalPolicy;
+    if (policy === 'expected-critical-reference') {
+      hasExpected = true;
+    } else if (policy === 'native-random-sample') {
+      hasSeed = true;
+      if (seedValue == null && Number.isSafeInteger(actor.ordinaryCriticalSeed)) {
+        seedValue = actor.ordinaryCriticalSeed;
+      }
+    } else if (policy === 'non-critical-reference') {
+      hasNonCritical = true;
+    }
+  }
+  if (hasExpected) {
+    return { mode: 2, critMode: 'expected', seed: null, policy: 'expected-critical-reference', source: 'scenario-actors' };
+  }
+  if (hasSeed) {
+    return { mode: 1, critMode: 'seed', seed: seedValue, policy: 'native-random-sample', source: 'scenario-actors' };
+  }
+  if (hasNonCritical) {
+    return { mode: 0, critMode: 'none', seed: null, policy: 'non-critical-reference', source: 'scenario-actors' };
+  }
+  return null;
+}
+
+export function createCnResultReport(result,inputPath,options={}) {
   const cn=result.trace.cnCombat,states=cn.threeValue;
   const petRuntime=cn.cnActionProgramRuns?.nativePetCommands;
   const unboundPetContacts=(cn.cnBulletRuns?.unhandled??[]).filter(row=>row.reason==='pet-bullet-receiving-camp-unbound')
@@ -392,10 +498,12 @@ export function createCnResultReport(result,inputPath) {
   const targetEnemyPreset=result.compilation.scenario.sourceProject?.metadata?.targetEnemyPreset;
   const contactAdmissionMeta=result.compilation.scenario.sourceProject?.metadata?.contactAdmission;
   const fixedBossMetrics=projectCnFixedBossMetrics(result.compilation.scenario,states);
-  return {schemaVersion:1,kind:'cn-headless-result-report',inputPath,identity:cn.identity,observationEndMs:result.compilation.scenario.time?.durationMs,
+  const criticalConfiguration=resolveCnCriticalConfiguration(result,options);
+  const report={schemaVersion:1,kind:'cn-headless-result-report',inputPath,identity:cn.identity,observationEndMs:result.compilation.scenario.time?.durationMs,
     ...(targetEnemyPreset?{targetEnemyPreset:structuredClone(targetEnemyPreset)}:{}),
     ...(contactAdmissionMeta?{contactAdmission:structuredClone(contactAdmissionMeta)}:{}),
     ...(fixedBossMetrics?{fixedBossMetrics}:{}),
+    ...(criticalConfiguration?{criticalConfiguration}:{}),
     ordinaryCriticalHits:states.snapshots.filter(s=>s.trackKey==='enemyHpDamage').flatMap(s=>{
       const decision=s.runtimeCalculatorInvocation?.output?.calculationTrace?.find(t=>t.name==='source-ordinary-critical');
       if(!decision)return [];const {name,...details}=decision;return [{...pick(s,['hitKey','actionId','actorId','timeMs']),...details}];}),
@@ -630,4 +738,18 @@ export function createCnResultReport(result,inputPath) {
       targetEffects:(cn.cnUnhandledTargetEffects??[]).map(event),buffChildren:(cn.cnBuffSkillIndices?.unhandled??[]).map(event),
       counterDispels:(cn.cnCounterDispels?.unhandled??[]).map(event),bullets:(cn.cnBulletRuns?.unhandled??[]).map(event)},
     pendingCounterCasts:(cn.cnCounterTriggers?.pendingExecutions??[]).map(p=>pick(p,['actorId','skillId','controlId','formIndex','startMs','executionPending']))};
+  report.damageAttribution=computeCnDamageAttribution(report);
+  report.timelineOverlays=projectCnTimelineOverlays(report,{
+    timelineCooldownReview:result.simulation?.timelineCooldownReview,
+    effectTimeline:result.simulation?.effectTimeline,
+  });
+  report.resourceCurves=projectCnResourceCurves(report,{
+    runtimeStateSnapshots:result.simulation?.threeValueRuntimeProjection?.runtimeStateSnapshots,
+  });
+  report.damageCurve=projectCnDamageCurve(report);
+  report.nonCriticalReference=options?.nonCriticalReference
+    ??(report.damageAttribution.critMode==='none'
+      ?report.damageCurve
+      :deriveFallbackNonCriticalReference(report));
+  return report;
 }

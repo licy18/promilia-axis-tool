@@ -14,8 +14,39 @@
       >
         <header class="preset-library-header">
           <div>
-            <span class="preset-library-eyebrow">项目预设</span>
+            <span class="preset-library-eyebrow">项目预设与档案</span>
             <h2 id="workbench-preset-library-title">预设轴库</h2>
+          </div>
+          <div v-if="hasExtraTabs" class="preset-library-tabs" role="tablist" aria-label="预设库分类">
+            <button
+              type="button"
+              role="tab"
+              class="preset-tab-btn"
+              :class="{ active: activeTab === 'favorites' }"
+              :aria-selected="activeTab === 'favorites'"
+              data-testid="workbench-preset-tab-favorites"
+              @click="activeTab = 'favorites'"
+            >我的收藏 ({{ presets.length }})</button>
+            <button
+              v-if="quickStartExamples.length"
+              type="button"
+              role="tab"
+              class="preset-tab-btn"
+              :class="{ active: activeTab === 'quickstart' }"
+              :aria-selected="activeTab === 'quickstart'"
+              data-testid="workbench-preset-tab-quickstart"
+              @click="activeTab = 'quickstart'"
+            >快速开始 ({{ quickStartExamples.length }})</button>
+            <button
+              v-if="workspaceScenarios.length"
+              type="button"
+              role="tab"
+              class="preset-tab-btn"
+              :class="{ active: activeTab === 'history' }"
+              :aria-selected="activeTab === 'history'"
+              data-testid="workbench-preset-tab-history"
+              @click="activeTab = 'history'"
+            >历史 ({{ workspaceScenarios.length }})</button>
           </div>
           <button
             class="icon-button"
@@ -27,6 +58,71 @@
             <Close />
           </button>
         </header>
+
+        <template v-if="activeTab === 'quickstart'">
+          <div class="preset-quickstart-list" data-testid="workbench-preset-quickstart-list">
+            <article
+              v-for="example in quickStartExamples"
+              :key="example.id"
+              class="preset-row"
+              data-testid="workbench-preset-quickstart-row"
+            >
+              <div class="preset-row-main">
+                <div class="preset-row-title">
+                  <strong>{{ example.label }}</strong>
+                  <span class="compatibility-label">固定目标示例</span>
+                </div>
+                <p v-if="example.description">{{ example.description }}</p>
+              </div>
+              <div class="preset-row-actions">
+                <button
+                  class="icon-command primary"
+                  type="button"
+                  data-testid="workbench-preset-quickstart-load"
+                  @click="emit('load-example', example.id)"
+                >
+                  <FolderOpened />
+                  <span>载入示例</span>
+                </button>
+              </div>
+            </article>
+          </div>
+        </template>
+
+        <template v-else-if="activeTab === 'history'">
+          <div class="preset-quickstart-list" data-testid="workbench-preset-history-list">
+            <article
+              v-for="scenario in workspaceScenarios"
+              :key="scenario.id"
+              class="preset-row"
+              data-testid="workbench-preset-history-row"
+            >
+              <div class="preset-row-main">
+                <div class="preset-row-title">
+                  <strong>{{ scenario.name }}</strong>
+                  <span v-if="scenario.id === activeScenarioId" class="compatibility-label">当前激活</span>
+                </div>
+                <div class="preset-summary-line">
+                  <span>{{ scenario.draft?.actionDrafts?.length ?? 0 }} 动作</span>
+                </div>
+              </div>
+              <div class="preset-row-actions">
+                <button
+                  class="icon-command primary"
+                  type="button"
+                  :disabled="scenario.id === activeScenarioId"
+                  data-testid="workbench-preset-history-switch"
+                  @click="emit('switch-scenario', scenario.id)"
+                >
+                  <FolderOpened />
+                  <span>{{ scenario.id === activeScenarioId ? '当前方案' : '切换到此方案' }}</span>
+                </button>
+              </div>
+            </article>
+          </div>
+        </template>
+
+        <template v-else>
 
         <form class="preset-save-form" @submit.prevent="savePreset">
           <label>
@@ -188,6 +284,7 @@
             presets.length ? '没有匹配的预设' : '预设轴库为空'
           }}</strong>
         </div>
+        </template>
       </section>
     </div>
   </Teleport>
@@ -217,6 +314,9 @@ const props = defineProps({
     type: Object,
     default: () => ({ actionCount: 0, actorNames: [], enemyName: '' }),
   },
+  quickStartExamples: { type: Array, default: () => [] },
+  workspaceScenarios: { type: Array, default: () => [] },
+  activeScenarioId: { type: String, default: '' },
 });
 
 const emit = defineEmits([
@@ -225,8 +325,14 @@ const emit = defineEmits([
   'load-preset',
   'duplicate-preset',
   'delete-preset',
+  'load-example',
+  'switch-scenario',
 ]);
 
+const activeTab = ref('favorites');
+const hasExtraTabs = computed(
+  () => props.quickStartExamples.length > 0 || props.workspaceScenarios.length > 0
+);
 const searchQuery = ref('');
 const selectedTag = ref('');
 const form = reactive({ name: '', tags: '', description: '' });
@@ -254,6 +360,7 @@ watch(
     form.description = '';
     searchQuery.value = '';
     selectedTag.value = '';
+    activeTab.value = 'favorites';
   }
 );
 
@@ -299,7 +406,8 @@ function formatDate(value) {
   display: grid;
   place-items: center;
   padding: 24px;
-  background: rgba(5, 8, 11, 0.78);
+  background: var(--overlay-backdrop);
+  backdrop-filter: blur(2px);
 }
 
 .preset-library-dialog {
@@ -308,38 +416,83 @@ function formatDate(value) {
   width: min(1040px, 100%);
   max-height: min(820px, calc(100vh - 48px));
   overflow: hidden;
-  border: 1px solid #36414a;
-  border-radius: 6px;
-  background: #151a1f;
-  box-shadow: 0 18px 64px rgba(0, 0, 0, 0.52);
-  color: #edf2f4;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-dialog);
+  background: var(--surface);
+  box-shadow: 0 18px 48px rgba(26, 24, 21, 0.24);
+  color: var(--ink);
+  font-family: var(--f-sans);
 }
 
 .preset-library-header,
 .preset-library-toolbar,
 .preset-row,
 .preset-save-form {
-  border-bottom: 1px solid #2e373e;
+  border-bottom: 1px solid var(--line);
 }
 
 .preset-library-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 20px;
-  padding: 18px 20px;
+  flex-wrap: wrap;
+  gap: 12px 20px;
+  padding: 16px 20px;
+  background: var(--surface);
+}
+
+.preset-library-tabs {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-btn);
+  background: var(--panel);
+}
+
+.preset-tab-btn {
+  min-height: 28px;
+  padding: 0 10px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  border-radius: var(--r-btn);
+  background: transparent;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.preset-tab-btn:hover {
+  background: var(--wash);
+  color: var(--ink);
+}
+
+.preset-tab-btn.active {
+  border-bottom: 2px solid var(--mark);
+  background: var(--surface);
+  color: var(--ink);
+}
+
+.preset-quickstart-list {
+  grid-row: 2 / 5;
+  overflow: auto;
+  min-height: 220px;
 }
 
 .preset-library-eyebrow,
 .preset-save-form label > span,
 .preset-tag-filter > span {
-  color: #8c9aa4;
+  color: var(--muted);
   font-size: 11px;
   font-weight: 800;
 }
 
 .preset-library-header h2 {
   margin: 3px 0 0;
+  color: var(--ink);
+  font-family: var(--f-display);
   font-size: 20px;
   letter-spacing: 0;
 }
@@ -351,11 +504,29 @@ function formatDate(value) {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  border: 1px solid #3b464e;
-  border-radius: 4px;
-  background: #20272d;
-  color: #dbe3e7;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-btn);
+  background: var(--panel);
+  color: var(--body);
   cursor: pointer;
+}
+
+.icon-button:hover:not(:disabled),
+.icon-command:hover:not(:disabled),
+.command-button:hover:not(:disabled),
+.preset-tags button:hover:not(:disabled) {
+  border-color: var(--focus);
+  background: var(--focus-soft);
+  color: var(--focus);
+}
+
+.icon-button:focus-visible,
+.icon-command:focus-visible,
+.command-button:focus-visible,
+.preset-tab-btn:focus-visible,
+.preset-tags button:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: 1px;
 }
 
 .icon-button {
@@ -377,7 +548,7 @@ function formatDate(value) {
   grid-template-columns: minmax(180px, 1fr) minmax(180px, 0.8fr) auto;
   gap: 12px;
   padding: 16px 20px;
-  background: #11161a;
+  background: var(--panel);
 }
 
 .preset-save-form label {
@@ -389,12 +560,21 @@ function formatDate(value) {
 .preset-save-form textarea,
 .preset-search-field,
 .preset-tag-filter select {
-  border: 1px solid #3a454e;
-  border-radius: 4px;
+  border: 1px solid var(--line-field);
+  border-radius: var(--r-btn);
   outline: none;
-  background: #0e1317;
-  color: #edf2f4;
+  background: var(--surface);
+  color: var(--ink);
   font: inherit;
+}
+
+.preset-save-form input:focus,
+.preset-save-form textarea:focus,
+.preset-search-field:focus-within,
+.preset-tag-filter select:focus {
+  border-color: var(--focus);
+  outline: var(--focus-ring);
+  outline-offset: 1px;
 }
 
 .preset-save-form input,
@@ -419,7 +599,7 @@ function formatDate(value) {
   align-items: center;
   flex-wrap: wrap;
   gap: 8px 14px;
-  color: #aab5bc;
+  color: var(--muted);
   font-size: 12px;
 }
 
@@ -434,9 +614,16 @@ function formatDate(value) {
 }
 
 .primary {
-  border-color: #4c9e91;
-  background: #27665e;
-  color: #f4fffd;
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.primary:hover:not(:disabled) {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--on-accent);
+  opacity: 0.9;
 }
 
 .command-button:disabled,
@@ -451,6 +638,7 @@ function formatDate(value) {
   align-items: center;
   gap: 12px;
   padding: 12px 20px;
+  background: var(--surface);
 }
 
 .preset-search-field {
@@ -470,6 +658,12 @@ function formatDate(value) {
   color: inherit;
 }
 
+.preset-search-field input::placeholder,
+.preset-save-form input::placeholder,
+.preset-save-form textarea::placeholder {
+  color: var(--muted);
+}
+
 .preset-tag-filter {
   display: flex;
   align-items: center;
@@ -477,7 +671,7 @@ function formatDate(value) {
 }
 
 .preset-result-count {
-  color: #8c9aa4;
+  color: var(--muted);
   font-size: 12px;
   font-variant-numeric: tabular-nums;
 }
@@ -493,6 +687,7 @@ function formatDate(value) {
   align-items: center;
   gap: 18px;
   padding: 15px 20px;
+  background: var(--surface);
 }
 
 .preset-row:last-child {
@@ -500,7 +695,7 @@ function formatDate(value) {
 }
 
 .preset-row:hover {
-  background: #1b2228;
+  background: var(--wash);
 }
 
 .preset-row-main {
@@ -523,6 +718,7 @@ function formatDate(value) {
 .preset-row-title strong {
   min-width: 0;
   overflow: hidden;
+  color: var(--ink);
   font-size: 14px;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -530,29 +726,30 @@ function formatDate(value) {
 
 .compatibility-label {
   padding: 2px 6px;
-  border-radius: 3px;
-  background: #294f4a;
-  color: #bff4ea;
+  border-radius: var(--r-btn);
+  background: var(--ok-soft);
+  color: var(--ok);
   font-size: 10px;
   font-weight: 800;
 }
 
 .compatibility-label.incompatible {
-  background: #60363a;
-  color: #ffd6d9;
+  background: var(--mark-soft);
+  color: var(--mark-deep);
 }
 
 .preset-row p {
   margin: 6px 0 0;
-  color: #aeb9c0;
+  color: var(--body);
   font-size: 12px;
 }
 
 .preset-summary-line {
   gap: 6px 14px;
   margin-top: 8px;
-  color: #86949d;
+  color: var(--muted);
   font-size: 11px;
+  font-variant-numeric: tabular-nums;
 }
 
 .preset-tags {
@@ -563,9 +760,10 @@ function formatDate(value) {
 .preset-tags button {
   min-height: 22px;
   padding: 0 7px;
-  border-color: #3b4d56;
-  background: #19252b;
-  color: #b8d8d2;
+  border-color: var(--line);
+  border-radius: var(--r-btn);
+  background: var(--panel);
+  color: var(--body);
   font-size: 10px;
 }
 
@@ -584,8 +782,15 @@ function formatDate(value) {
 }
 
 .icon-command.danger {
-  border-color: #704249;
-  color: #ffb8bf;
+  border-color: var(--mark);
+  background: var(--mark-soft);
+  color: var(--mark-deep);
+}
+
+.icon-command.danger:hover:not(:disabled) {
+  border-color: var(--mark-deep);
+  background: var(--mark-soft);
+  color: var(--mark-deep);
 }
 
 .preset-empty {
@@ -594,7 +799,7 @@ function formatDate(value) {
   align-content: center;
   gap: 10px;
   min-height: 220px;
-  color: #7f8c95;
+  color: var(--muted);
 }
 
 .preset-empty svg {

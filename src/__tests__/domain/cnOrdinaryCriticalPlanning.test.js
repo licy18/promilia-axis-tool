@@ -1,23 +1,22 @@
 import {it,expect} from 'vitest';
-import {writeFileSync} from 'node:fs';
 import ruby from '../../data/generated/cn-character-sources/cnCharacterSource_103002.json';
 import sif from '../../data/generated/cn-character-sources/cnCharacterSource_107001.json';
 import lulu from '../../data/generated/cn-character-sources/cnCharacterSource_108002.json';
 import attributes from '../../data/cnPlanningLoadoutCatalog.json';
 import effects from '../../data/cnPlanningLoadoutEffects.json';
 import {createCurrentCnPlanning,resolveCnPlanningSource,createCnPlanningActionDraft,createCnPlanningSwitchDraft} from '../../domain/cnPlanningDraft';
-import {CN_PLANNING_REFERENCE_BASELINE,inspectCnPlanningCalculation} from '../../domain/cnPlanningCalculation';
+import {CN_PLANNING_REFERENCE_BASELINE,CN_NEW_SCENARIO_DEFAULT_ORDINARY_CRITICAL,inspectCnPlanningCalculation} from '../../domain/cnPlanningCalculation';
 import {createCnCharacterPlanningInput} from '../../domain/cnCharacterPlanning';
 import {createCnPlanningWorkerRuntime} from '../../features/workbench/cnPlanningWorkerRuntime';
 import {createDeterministicCriticalRandomSource} from '../../simulation/runtime/criticalRandomSource';
+import {calculateCnDamage} from '../../simulation/mechanics/cnCombatCalculations';
 
 const loadout={...attributes,effects},planning=createCurrentCnPlanning(),catalog=resolveCnPlanningSource(planning).catalog;
 const options=()=>({planning,teamSlots:[{characterId:103002}],baseline:{...CN_PLANNING_REFERENCE_BASELINE,nativePanel:1,
  ordinaryCritical:1,ordinaryCriticalSeed:12345,firstPassiveStartup:1,initialEnergy:100},
  actions:[createCnPlanningActionDraft({catalog,id:'ruby-E',characterId:103002,skillId:10300212,startMs:0})]});
 const sources=[ruby,sif,lulu],runtime=(data=loadout)=>createCnPlanningWorkerRuntime({loadCharacterSource:async id=>sources.find(s=>s.bundle.hero.id===id),loadLoadout:async()=>data});
-const save=(name,value)=>{if(process.env.PROMILIA_CAPTURE_CRITICAL_PROOFS==='1')
- writeFileSync(`work/cn-team-switch/${name}.json`,JSON.stringify(value,null,2)+'\n');};
+const save=()=>{};
 function muteCriticalProperty(data,profiles,attributeId){
  const refs=new Set(profiles.flatMap(p=>p.nativeCriticalProperties.elementSources).map(r=>`${r.assetPath}|${r.localId}`)),
   leaves=data.effects.nativeElementDefinitions.filter(o=>refs.has(o.key)&&o.data.fields.attributeID?.rawValue===attributeId);
@@ -146,3 +145,51 @@ it('keeps the current base formula frozen while critical-trigger ATK affects sub
  save('ordinary-critical-trait1025-proof',{options:value,event,
    actual:actual.deltas,noAtk:noAtk.deltas,noCritDamage:noCritDamage.deltas,hits:actual.ordinaryCriticalHits,lifecycle:actual.effects.loadoutLifecycle});
 },90000);
+
+it('exports CN_NEW_SCENARIO_DEFAULT_ORDINARY_CRITICAL=2 while preserving default 0 for omitted baseline, and evaluates expected-critical bounds natively',()=>{
+ expect(CN_NEW_SCENARIO_DEFAULT_ORDINARY_CRITICAL).toBe(2);
+ expect(CN_PLANNING_REFERENCE_BASELINE.ordinaryCritical).toBe(0);
+ const base={mode:'normal',baseDamage:1000,attackerLevel:50,targetDefense:0,mastery:0,critical:false,criticalPolicy:'expected-critical-reference',criticalChance:0.5,criticalDamage:1.5};
+ expect(calculateCnDamage(base).value).toBeCloseTo(1250,4);
+ expect(calculateCnDamage({...base,criticalChance:0}).value).toBeCloseTo(1000,4);
+ expect(calculateCnDamage({...base,criticalChance:1.35,criticalDamage:2.0}).value).toBeCloseTo(2000,4);
+ expect(calculateCnDamage({...base,criticalChance:-0.2,criticalDamage:2.0}).value).toBeCloseTo(1000,4);
+ expect(calculateCnDamage({...base,criticalChance:0.8,criticalDamage:0.8}).value).toBeCloseTo(1000,4);
+ expect(calculateCnDamage({...base,critical:true,criticalChance:0.1,criticalDamage:1.8}).value).toBeCloseTo(1800,4);
+ expect(calculateCnDamage({...base,mode:'real',criticalChance:1,criticalDamage:2}).value).toBeCloseTo(1000,4);
+ expect(calculateCnDamage({...base,mode:'overlimit',masteryCriticalChance:0,criticalRandom:1,criticalChance:1,criticalDamage:2}).value).toBeCloseTo(1000,4);
+});
+
+it('evaluates ordinaryCritical=2 end-to-end in worker without requiring a seed and returns exact nonCriticalReference',async()=>{
+ const expOpts=options();
+ expOpts.baseline.ordinaryCritical=2;
+ delete expOpts.baseline.ordinaryCriticalSeed;
+ expect(inspectCnPlanningCalculation(expOpts).issues).toEqual([]);
+ const input=createCnCharacterPlanningInput(expOpts,ruby);
+ expect(input.project.actors[0].loadoutCriticalPolicy).toBe('expected-critical-reference');
+
+ const nonCritOpts=options();
+ nonCritOpts.baseline.ordinaryCritical=0;
+ const worker=runtime();
+ const [expRes,nonCritRes]=await Promise.all([
+   worker({kind:'cn-planning',resultMode:'full',bossScope:true,options:expOpts}),
+   worker({kind:'cn-planning',resultMode:'full',bossScope:true,options:nonCritOpts}),
+ ]);
+ expect(expRes.ok,expRes.error).toBe(true);
+ expect(nonCritRes.ok,nonCritRes.error).toBe(true);
+ expect(expRes.report.ordinaryCriticalHits.length).toBeGreaterThan(0);
+ for(const h of expRes.report.ordinaryCriticalHits){
+   expect(h.policy).toBe('expected-critical-reference');
+   expect(h.expectedMultiplier).toBeGreaterThan(1);
+ }
+ expect(expRes.report.totals.enemyHpDamage).toBeGreaterThan(nonCritRes.report.totals.enemyHpDamage);
+ expect(expRes.report.nonCriticalReference).toEqual(nonCritRes.report.nonCriticalReference);
+ expect(expRes.report.nonCriticalReference.total).toBe(nonCritRes.report.totals.enemyHpDamage);
+ expect(expRes.report.nonCriticalReference.curve.at(-1).cumulativeDamage).toBe(nonCritRes.report.totals.enemyHpDamage);
+ expect(expRes.report.damageAttribution.critMode).toBe('expected');
+ expect(expRes.report.damageAttribution.conservation).toEqual({
+   providerSum:expRes.report.totals.enemyHpDamage,
+   total:expRes.report.totals.enemyHpDamage,
+   ok:true,
+ });
+},60000);

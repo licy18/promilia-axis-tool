@@ -477,6 +477,236 @@ describe('TimelineGridPreview', () => {
     );
   });
 
+  it('moves switch avatar marker strictly 1x without double-offset in planningMode and syncs frameIndex during non-planning drag', async () => {
+    const actors = [
+      { id: 'actor-a', characterId: 101010, name: '小玉' },
+      { id: 'actor-b', characterId: 109002, name: '夏儿' },
+    ];
+    const switchAction = {
+      id: 'switch-1',
+      name: '切人',
+      type: 'switch',
+      actorId: 'actor-a',
+      actor: actors[0],
+      targetActorId: 'actor-b',
+      targetActor: actors[1],
+      targetCharacterId: 109002,
+      startMs: 2000,
+      durationMs: 0,
+      durationFrames: 0,
+    };
+    const derivedEnter = {
+      ...createAction({
+        id: 'switch-1:enter',
+        name: '入场星携',
+        actorId: 'actor-b',
+        startMs: 2000,
+      }),
+      sourceTriggeredFragment: true,
+      sourceInputActionId: 'switch-1',
+      sourceSwitchTriggerPhase: 'on-enter',
+    };
+
+    const planningWrapper = mount(TimelineGridPreview, {
+      attachTo: document.body,
+      props: createTimelineProps({
+        planningMode: true,
+        compactPlanning: true,
+        durationMs: 10000,
+        snapMs: 20,
+        actors,
+        actions: [switchAction, derivedEnter],
+      }),
+    });
+    await vi.dynamicImportSettled();
+    await flushPromises();
+    await nextTick();
+    planningWrapper.get('[data-testid="workbench-timeline-lane"]').element.getBoundingClientRect =
+      () => createRect(0, 0, 1000, 240);
+    const marker = planningWrapper.get(
+      '[data-testid="workbench-timeline-action"][data-switch-event="true"]'
+    );
+    const enterBlock = planningWrapper.get(
+      '[data-testid="workbench-timeline-action"][data-action-id="switch-1:enter"]'
+    );
+    expect(readStyleNumber(marker.attributes('style'), 'left')).toBeCloseTo(20, 4);
+    expect(readStyleNumber(enterBlock.attributes('style'), 'left')).toBeCloseTo(20, 4);
+
+    marker.element.dispatchEvent(
+      new MouseEvent('pointerdown', { bubbles: true, button: 0, clientX: 200 })
+    );
+    window.dispatchEvent(new MouseEvent('pointermove', { clientX: 300 }));
+    await nextTick();
+
+    // Dragging +100px on 1000px / 10000ms = +1000ms -> 3000ms -> 30% (must NOT be 40% / 2x)
+    expect(readStyleNumber(marker.attributes('style'), 'left')).toBeCloseTo(30, 4);
+    expect(marker.attributes('data-start-frame')).toBe('180');
+    expect(marker.get('.switch-event-frame-label').text()).toBe('180F');
+    expect(readStyleNumber(enterBlock.attributes('style'), 'left')).toBeCloseTo(30, 4);
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    await nextTick();
+    planningWrapper.unmount();
+
+    // Non-planningMode: marker left% and frame label both shift 1x via previewOffsetMs
+    const standardWrapper = mount(TimelineGridPreview, {
+      attachTo: document.body,
+      props: createTimelineProps({
+        planningMode: false,
+        durationMs: 10000,
+        snapMs: 100,
+        actors,
+        actions: [switchAction],
+      }),
+    });
+    await vi.dynamicImportSettled();
+    await flushPromises();
+    await nextTick();
+    standardWrapper.get('[data-testid="workbench-timeline-lane"]').element.getBoundingClientRect =
+      () => createRect(0, 0, 1000, 240);
+    const stdMarker = standardWrapper.get(
+      '[data-testid="workbench-timeline-action"][data-switch-event="true"]'
+    );
+    stdMarker.element.dispatchEvent(
+      new MouseEvent('pointerdown', { bubbles: true, button: 0, clientX: 200 })
+    );
+    window.dispatchEvent(new MouseEvent('pointermove', { clientX: 250 }));
+    await nextTick();
+    expect(readStyleNumber(stdMarker.attributes('style'), 'left')).toBeCloseTo(25, 4);
+    expect(stdMarker.attributes('data-start-frame')).toBe('150');
+    expect(stdMarker.get('.switch-event-frame-label').text()).toBe('150F');
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    await nextTick();
+    standardWrapper.unmount();
+  });
+
+  it('ripple-drags all subsequent editable actions and switches when dragging a single switch marker, preserves earlier actions, supports Escape cancel, and respects explicit multi-selection', async () => {
+    const actors = [
+      { id: 'actor-a', characterId: 101010, name: '小玉' },
+      { id: 'actor-b', characterId: 109002, name: '夏儿' },
+      { id: 'actor-c', characterId: 101008, name: '佩佩' },
+    ];
+    const actions = [
+      createAction({ id: 'action-before', name: '先手技', actorId: 'actor-a', startMs: 400 }),
+      {
+        id: 'switch-1',
+        name: '切人1',
+        type: 'switch',
+        actorId: 'actor-a',
+        actor: actors[0],
+        targetActorId: 'actor-b',
+        targetActor: actors[1],
+        targetCharacterId: 109002,
+        startMs: 2000,
+        durationMs: 0,
+      },
+      {
+        ...createAction({ id: 'switch-1:enter', name: '入场星携', actorId: 'actor-b', startMs: 2000 }),
+        sourceTriggeredFragment: true,
+        sourceInputActionId: 'switch-1',
+        sourceSwitchTriggerPhase: 'on-enter',
+      },
+      createAction({ id: 'action-after', name: '后续技', actorId: 'actor-b', startMs: 2600 }),
+      createAction({ id: 'joint-hero', name: '星结合击', actorId: 'actor-b', startMs: 3600 }),
+      {
+        ...createAction({ id: 'pet-joint:joint-hero', name: '星结合击', actorId: 'actor-b', startMs: 3600 }),
+        type: 'kiboEvent',
+        sourceTriggeredFragment: true,
+        sourceInputActionId: 'joint-hero',
+        pairedJointAttack: true,
+      },
+      {
+        id: 'switch-2',
+        name: '切人2',
+        type: 'switch',
+        actorId: 'actor-b',
+        actor: actors[1],
+        targetActorId: 'actor-c',
+        targetActor: actors[2],
+        targetCharacterId: 101008,
+        startMs: 5000,
+        durationMs: 0,
+      },
+      createAction({ id: 'action-tail', name: '尾段技', actorId: 'actor-c', startMs: 5600 }),
+    ];
+
+    const wrapper = mount(TimelineGridPreview, {
+      attachTo: document.body,
+      props: createTimelineProps({
+        planningMode: true,
+        compactPlanning: true,
+        durationMs: 10000,
+        snapMs: 20,
+        actors,
+        actions,
+      }),
+    });
+    await vi.dynamicImportSettled();
+    await flushPromises();
+    await nextTick();
+    wrapper.get('[data-testid="workbench-timeline-lane"]').element.getBoundingClientRect =
+      () => createRect(0, 0, 1000, 240);
+
+    const switch1 = wrapper.get('[data-testid="workbench-timeline-action"][data-action-id="switch-1"]');
+    const beforeBlock = wrapper.get('[data-testid="workbench-timeline-action"][data-action-id="action-before"]');
+    const enterBlock = wrapper.get('[data-testid="workbench-timeline-action"][data-action-id="switch-1:enter"]');
+    const afterBlock = wrapper.get('[data-testid="workbench-timeline-action"][data-action-id="action-after"]');
+    const switch2 = wrapper.get('[data-testid="workbench-timeline-action"][data-action-id="switch-2"]');
+    const tailBlock = wrapper.get('[data-testid="workbench-timeline-action"][data-action-id="action-tail"]');
+
+    // Drag switch-1 right by +40px (+400ms), then cancel with Escape
+    switch1.element.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, button: 0, clientX: 200 }));
+    window.dispatchEvent(new MouseEvent('pointermove', { clientX: 240 }));
+    await nextTick();
+
+    expect(Number(beforeBlock.attributes('data-start-ms'))).toBe(400);
+    expect(Number(switch1.attributes('data-start-ms'))).toBe(2400);
+    expect(readStyleNumber(switch1.attributes('style'), 'left')).toBeCloseTo(24, 4);
+    expect(Number(enterBlock.attributes('data-start-ms'))).toBe(2400);
+    expect(Number(afterBlock.attributes('data-start-ms'))).toBe(3000);
+    expect(Number(switch2.attributes('data-start-ms'))).toBe(5400);
+    expect(readStyleNumber(switch2.attributes('style'), 'left')).toBeCloseTo(54, 4);
+    expect(Number(tailBlock.attributes('data-start-ms'))).toBe(6000);
+
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    await nextTick();
+    expect(wrapper.emitted('move-selected-actions')).toBeUndefined();
+    expect(wrapper.emitted('clear-action-placement-preview')).toHaveLength(1);
+    expect(Number(switch1.attributes('data-start-ms'))).toBe(2000);
+    expect(Number(afterBlock.attributes('data-start-ms'))).toBe(2600);
+    expect(Number(tailBlock.attributes('data-start-ms'))).toBe(5600);
+
+    // Drag switch-1 right again by +400ms and commit on pointerup
+    switch1.element.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, button: 0, clientX: 200 }));
+    window.dispatchEvent(new MouseEvent('pointermove', { clientX: 240 }));
+    window.dispatchEvent(new MouseEvent('pointerup', { clientX: 240 }));
+    await nextTick();
+
+    const movePayload = wrapper.emitted('move-selected-actions')?.at(-1)?.[0];
+    expect(movePayload).toMatchObject({
+      primaryActionId: 'switch-1',
+      offsetMs: 400,
+      targetLaneId: null,
+    });
+    expect(movePayload.actionIds).toEqual([
+      'switch-1',
+      'action-after',
+      'joint-hero',
+      'switch-2',
+      'action-tail',
+    ]);
+
+    // Explicit multi-selection preserves user's chosen subset instead of ripple
+    await wrapper.setProps({ selectedActionIds: ['switch-1', 'action-before'] });
+    switch1.element.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, button: 0, clientX: 200 }));
+    window.dispatchEvent(new MouseEvent('pointermove', { clientX: 220 }));
+    window.dispatchEvent(new MouseEvent('pointerup', { clientX: 220 }));
+    await nextTick();
+    const multiPayload = wrapper.emitted('move-selected-actions')?.at(-1)?.[0];
+    expect(multiPayload.actionIds).toEqual(['action-before', 'switch-1']);
+    expect(multiPayload.offsetMs).toBe(200);
+    wrapper.unmount();
+  });
+
   it('renders switch-triggered star-carry children as selectable read-only actions', async () => {
     const derivedAction = {
       ...createAction({
@@ -2626,6 +2856,44 @@ describe('TimelineGridPreview', () => {
       primaryActionId: 'action-a',
       mode: 'replace',
     });
+    wrapper.unmount();
+  });
+
+  it('cycles compactPlanning playback rate pill and selects duration from popover while keeping sr-only selects synced', async () => {
+    const wrapper = mount(TimelineGridPreview, {
+      attachTo: document.body,
+      props: {
+        ...createTimelineProps(),
+        compactPlanning: true,
+        planningMode: true,
+        playbackRate: 1,
+        durationMs: 15000,
+      },
+    });
+
+    expect(wrapper.get('[data-testid="workbench-timeline-playback-rate"]').classes()).toContain('cn-sr-only');
+    expect(wrapper.get('[data-testid="workbench-timeline-duration-select"]').classes()).toContain('cn-sr-only');
+
+    const ratePill = wrapper.get('[data-testid="cn-playback-rate-pill"]');
+    expect(ratePill.text()).toBe('1x');
+    await ratePill.trigger('click');
+    expect(wrapper.emitted('update-playback-rate')?.at(-1)).toEqual([1.5]);
+
+    await wrapper.setProps({ playbackRate: 2 });
+    await ratePill.trigger('click');
+    expect(wrapper.emitted('update-playback-rate')?.at(-1)).toEqual([0.5]);
+
+    const durationPill = wrapper.get('[data-testid="cn-duration-pill"]');
+    expect(durationPill.text()).toContain('15s');
+    await durationPill.trigger('click');
+    await nextTick();
+    expect(wrapper.find('[data-testid="cn-duration-popover"]').exists()).toBe(true);
+
+    await wrapper.get('[data-testid="cn-duration-option-60000"]').trigger('click');
+    await nextTick();
+    expect(wrapper.emitted('update-duration')?.at(-1)).toEqual([60000]);
+    expect(wrapper.find('[data-testid="cn-duration-popover"]').exists()).toBe(false);
+
     wrapper.unmount();
   });
 });

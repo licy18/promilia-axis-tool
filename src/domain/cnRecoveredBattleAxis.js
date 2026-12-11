@@ -1,6 +1,6 @@
 import { createCnPlanningActionDraft, createCnPlanningSwitchDraft } from './cnPlanningDraft';
 import { getCnPlanningPets } from './cnPetPlanning';
-import { cnRecoveredEventNames, recoveredUnitId } from './cnRecoveredBattleEvents';
+import { cnRecoveredEventNames, createRecoveredSkillLabel, recoveredUnitId } from './cnRecoveredBattleEvents';
 import { CN_PLANNING_INPUT_STEP_MS, snapCnPlanningInputMs } from './cnPlanningTimeline';
 
 const eventId = sequence => `capture:${sequence}`;
@@ -792,11 +792,20 @@ export function createCnRecoveredBattleAxis(log, catalog, captureId, chargingPro
       : summonOwnerHero ? 'summon-skill'
       : provenanceKind === 'auto-follow-up' || provenanceKind === 'element-triggered-cast' ? 'auto-follow-up'
       : 'observed-skill');
-    const name = skill?.standardName ?? (chargedFrom ? normalSegment != null ? '普攻' : '重击松手'
+    const structuredCategory = (pet || summonOwnerPet) ? '奇波轨'
+      : summonOwnerHero ? '召唤物'
+      : null;
+    const knownSkillName = skill?.standardName ?? (chargedFrom ? normalSegment != null ? '普攻' : '重击松手'
       : provenanceKind === 'charging-hold-interrupted-without-release' ? '重击未松手中断'
       : entry ? '入场星携' : exit ? '退场星携'
       : isDodge ? '闪避' : isCountermeasure ? '受击/对策'
-      : summonOwnerHero ? '召唤物施放' : flavorName || `技能 ${start.skillId}`);
+      : summonOwnerHero ? '召唤物施放' : flavorName || '');
+    const skillLabel = createRecoveredSkillLabel({
+      name: knownSkillName || undefined,
+      category: structuredCategory ?? (knownSkillName ? undefined : '未命名技能'),
+      skillId: start.skillId,
+    });
+    const name = skillLabel.name ?? `${skillLabel.category} #${start.skillId}`;
     const observationEvidence = observations.forCast(start, stop);
     if (bridgeAuth?.evidenceGap) observationEvidence.evidenceGaps.push(bridgeAuth.evidenceGap);
     if (chargePhase?.evidenceGap) observationEvidence.evidenceGaps.push(chargePhase.evidenceGap);
@@ -874,7 +883,7 @@ export function createCnRecoveredBattleAxis(log, catalog, captureId, chargingPro
       durationMs: stop ? stop.axisMs - start.axisMs : null,
       rawStopMs: stop?.axisMs ?? null, snappedStopMs: stop ? snapCnPlanningInputMs(stop.axisMs) : null,
       sourceLine: start.sourceLine, stopSourceLine: stop?.sourceLine ?? null,
-      name: normalSegment != null ? `${name} · 第${normalSegment}段` : name, flavorName,
+      name: normalSegment != null ? `${name} · 第${normalSegment}段` : name, flavorName, skillLabel,
       timelineName: normalSegment != null ? `${name}${normalSegment}` : name,
       shortName: entry ? '入' : exit ? '退' : `${shortNames[actionKind] ?? name}${normalSegment ?? ''}`,
       eventSequence: start.sequence, stopSequence: stop?.sequence ?? null, timeSource: start.timeSource,

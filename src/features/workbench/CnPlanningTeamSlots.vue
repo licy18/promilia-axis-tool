@@ -30,15 +30,15 @@ defineExpose({ openSlot });
 </script>
 
 <style scoped>
-.team-slots { display: flex; flex-wrap: wrap; gap: 8px; min-width: 0; }
-label { display: grid; gap: 4px; min-width: 0; color: #c0cdd2; font-size: 12px; }
+.team-slots { display: flex; flex-wrap: wrap; gap: 8px; min-width: 0; font-family: var(--f-sans); }
+label { display: grid; gap: 4px; min-width: 0; color: var(--body); font-size: 12px; }
 select {
   min-width: 0;
   padding: 5px 6px;
-  border: 1px solid #3d565a;
-  border-radius: 4px;
-  background: #172327;
-  color: #e6f5f2;
+  border: 1px solid var(--line-field);
+  border-radius: var(--r-btn);
+  background: var(--surface);
+  color: var(--ink);
   font: inherit;
 }
 </style>

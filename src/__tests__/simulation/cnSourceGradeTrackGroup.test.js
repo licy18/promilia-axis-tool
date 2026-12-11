@@ -5,7 +5,7 @@ import {compileCnV2ProgramRuns} from '../../simulation/mechanics/cnActionProgram
 
 it.each([[0,65536],[5,65536],[6,0]])('evaluates the real Ruby Q selector at grade %s without a character-specific branch', (grade,mask)=>{
   const actor={id:'actor',characterId:103002,cultivation:{grade}};
-  const scenario={rulesetId:'cn-pc-0.3.0.6',build:'2160028',actors:[actor],time:{fps:60,durationMs:1000},
+  const scenario={rulesetId:'cn-pc-0.3.0.6',build:'2160028',actors:[actor],enemy:{id:'enemy-1'},time:{fps:60,durationMs:1000},
     actions:[{id:'Q',actorId:'actor',actor,skillId:source.skillId,startMs:0,endMs:20}]};
   const program={controlId:source.skillId,formIndex:0,instructions:[source.instruction]};
   const binding={build:'2160028',scenePolicy:'stationary-single-target-assumed-hit',stepMs:20,templates:[{

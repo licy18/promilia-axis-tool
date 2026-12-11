@@ -506,7 +506,8 @@ function deltaClass(value) {
   display: grid;
   place-items: center;
   padding: 20px;
-  background: rgba(5, 8, 11, 0.82);
+  background: var(--overlay-backdrop);
+  backdrop-filter: blur(2px);
 }
 
 .comparison-dialog {
@@ -515,17 +516,18 @@ function deltaClass(value) {
   width: min(1220px, 100%);
   max-height: min(900px, calc(100vh - 40px));
   overflow: hidden;
-  border: 1px solid #36414a;
-  border-radius: 6px;
-  background: #151a1f;
-  box-shadow: 0 18px 64px rgba(0, 0, 0, 0.56);
-  color: #edf2f4;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-dialog);
+  background: var(--surface);
+  box-shadow: 0 18px 48px rgba(26, 24, 21, 0.24);
+  color: var(--ink);
+  font-family: var(--f-sans);
 }
 
 .comparison-header,
 .baseline-toolbar,
 .comparison-section {
-  border-bottom: 1px solid #2e373e;
+  border-bottom: 1px solid var(--line);
 }
 
 .comparison-header {
@@ -534,17 +536,20 @@ function deltaClass(value) {
   justify-content: space-between;
   gap: 20px;
   padding: 16px 20px;
+  background: var(--surface);
 }
 
 .comparison-eyebrow,
 .baseline-select > span {
-  color: #8c9aa4;
+  color: var(--muted);
   font-size: 11px;
   font-weight: 800;
 }
 
 .comparison-header h2 {
   margin: 3px 0 0;
+  color: var(--ink);
+  font-family: var(--f-display);
   font-size: 20px;
   letter-spacing: 0;
 }
@@ -560,11 +565,28 @@ function deltaClass(value) {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  border: 1px solid #3b464e;
-  border-radius: 4px;
-  background: #20272d;
-  color: #dbe3e7;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-btn);
+  background: var(--panel);
+  color: var(--body);
   cursor: pointer;
+}
+
+.icon-button:hover:not(:disabled),
+.command-button:hover:not(:disabled),
+.locate-button:hover:not(:disabled) {
+  border-color: var(--focus);
+  background: var(--focus-soft);
+  color: var(--focus);
+}
+
+.icon-button:focus-visible,
+.command-button:focus-visible,
+.locate-button:focus-visible,
+.window-button:focus-visible,
+.baseline-select select:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: 1px;
 }
 
 .icon-button {
@@ -592,7 +614,7 @@ function deltaClass(value) {
   align-items: end;
   gap: 10px;
   padding: 14px 20px;
-  background: #11161a;
+  background: var(--panel);
 }
 
 .baseline-select {
@@ -603,11 +625,11 @@ function deltaClass(value) {
 .baseline-select select {
   min-height: 36px;
   padding: 0 10px;
-  border: 1px solid #3a454e;
-  border-radius: 4px;
+  border: 1px solid var(--line-field);
+  border-radius: var(--r-btn);
   outline: none;
-  background: #0e1317;
-  color: #edf2f4;
+  background: var(--surface);
+  color: var(--ink);
   font: inherit;
 }
 
@@ -628,13 +650,13 @@ function deltaClass(value) {
   grid-template-columns: auto minmax(0, 1fr);
   gap: 3px 8px;
   min-width: 0;
-  color: #87949d;
+  color: var(--muted);
   font-size: 11px;
 }
 
 .baseline-source strong {
   overflow: hidden;
-  color: #d9e2e6;
+  color: var(--ink);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -645,7 +667,7 @@ function deltaClass(value) {
   align-content: center;
   gap: 12px;
   min-height: 280px;
-  color: #85939c;
+  color: var(--muted);
 }
 
 .comparison-empty svg {
@@ -656,6 +678,7 @@ function deltaClass(value) {
 .comparison-content {
   min-height: 0;
   overflow: auto;
+  background: var(--surface);
 }
 
 .comparison-windows {
@@ -663,8 +686,8 @@ function deltaClass(value) {
   gap: 6px;
   padding: 10px 20px;
   overflow-x: auto;
-  border-bottom: 1px solid #2e373e;
-  background: #101519;
+  border-bottom: 1px solid var(--line);
+  background: var(--panel);
 }
 
 .window-button {
@@ -673,18 +696,24 @@ function deltaClass(value) {
   gap: 2px;
   min-width: 128px;
   padding: 7px 10px;
-  border: 1px solid #37424a;
-  border-radius: 4px;
-  background: #1b2227;
-  color: #d5dee2;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-btn);
+  background: var(--surface);
+  color: var(--body);
   text-align: left;
   cursor: pointer;
 }
 
+.window-button:hover:not(:disabled):not(.active) {
+  border-color: var(--focus);
+  background: var(--focus-soft);
+  color: var(--ink);
+}
+
 .window-button.active {
-  border-color: #79c7b9;
-  background: #21423d;
-  color: #f1fffc;
+  border-color: var(--sel);
+  background: var(--sel);
+  color: var(--on-sel);
 }
 
 .window-button:disabled {
@@ -693,8 +722,13 @@ function deltaClass(value) {
 }
 
 .window-button span {
-  color: #8d9aa2;
+  color: var(--muted);
   font-size: 10px;
+}
+
+.window-button.active span {
+  color: var(--on-sel);
+  opacity: 0.85;
 }
 
 .comparison-section {
@@ -715,20 +749,22 @@ function deltaClass(value) {
 
 .comparison-section h3 {
   margin: 0;
+  color: var(--ink);
+  font-family: var(--f-display);
   font-size: 14px;
   letter-spacing: 0;
 }
 
 .comparison-section > header span {
-  color: #819098;
+  color: var(--muted);
   font-size: 11px;
 }
 
 .metric-grid {
   display: grid;
   grid-template-columns: repeat(5, minmax(130px, 1fr));
-  border: 1px solid #313b43;
-  border-radius: 4px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-card);
   overflow: hidden;
 }
 
@@ -736,8 +772,8 @@ function deltaClass(value) {
   display: grid;
   gap: 5px;
   padding: 10px 12px;
-  border-right: 1px solid #313b43;
-  background: #11171b;
+  border-right: 1px solid var(--line);
+  background: var(--panel);
 }
 
 .metric-row:last-child {
@@ -745,11 +781,12 @@ function deltaClass(value) {
 }
 
 .metric-row > span {
-  color: #8b989f;
+  color: var(--muted);
   font-size: 11px;
 }
 
 .metric-row strong {
+  color: var(--ink);
   font-size: 13px;
   font-variant-numeric: tabular-nums;
 }
@@ -766,15 +803,15 @@ function deltaClass(value) {
 }
 
 .metric-values small {
-  color: #68767f;
+  color: var(--muted);
   font-size: 9px;
   font-weight: 700;
 }
 
 .compact-table,
 .action-table {
-  border: 1px solid #313b43;
-  border-radius: 4px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-card);
   overflow: hidden;
 }
 
@@ -796,21 +833,22 @@ function deltaClass(value) {
 }
 
 .table-head {
-  background: #101519;
-  color: #7f8d95;
+  background: var(--panel);
+  color: var(--muted);
   font-size: 10px;
   font-weight: 800;
 }
 
 .table-row {
-  border-top: 1px solid #2d363d;
-  color: #c7d0d5;
+  border-top: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--body);
   font-size: 12px;
   font-variant-numeric: tabular-nums;
 }
 
 .table-row[data-changed='true'] {
-  background: rgba(121, 199, 185, 0.05);
+  background: var(--focus-soft);
 }
 
 .actor-columns {
@@ -851,8 +889,12 @@ function deltaClass(value) {
   white-space: nowrap;
 }
 
+.action-name strong {
+  color: var(--ink);
+}
+
 .action-name span {
-  color: #7f8c94;
+  color: var(--muted);
   font-size: 10px;
 }
 
@@ -872,18 +914,28 @@ function deltaClass(value) {
 }
 
 .delta-positive {
-  color: #89d8c9;
+  display: inline-block;
+  width: fit-content;
+  padding: 1px 6px;
+  border-radius: var(--r-btn);
+  background: var(--ok-soft);
+  color: var(--ok);
 }
 
 .delta-negative {
-  color: #ff9c9c;
+  display: inline-block;
+  width: fit-content;
+  padding: 1px 6px;
+  border-radius: var(--r-btn);
+  background: var(--mark-soft);
+  color: var(--mark-deep);
 }
 
 .section-empty {
   padding: 20px;
-  border: 1px dashed #344049;
-  border-radius: 4px;
-  color: #7f8d95;
+  border: 1px dashed var(--line-strong);
+  border-radius: var(--r-card);
+  color: var(--muted);
   text-align: center;
 }
 
@@ -910,7 +962,7 @@ function deltaClass(value) {
   }
 
   .metric-row {
-    border-bottom: 1px solid #313b43;
+    border-bottom: 1px solid var(--line);
   }
 
   .metric-row:last-child {

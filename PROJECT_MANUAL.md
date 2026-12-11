@@ -6390,3 +6390,29 @@ AFTER_COMMON_CORE_PROGRESS.md／after-common-core-review.json记录本批24参�
 - **全线验收通过**：
   - 三大全历史短轴基准窗全部达成 `complete-window` 且出场前 0 偷跑：`34900 [8240,23380)` 17/17 非暴 55 叶 `17,770 → 17,786`（`1.0009`）、`34880 [8820,38820)` 22/22 非暴 35 叶 `21,926 → 23,349`（`1.0649`）、`34890 [22220,47460)` 全历史 31/31 非暴 24 叶 `13,883 → 15,695` 与冷启动 17/17。
   - 四场观测态逐击零回归（`648/648`、`2,476/2,483`、`862/862`、`1,768/1,768`）；审查 `ready with nits`；串行 Vitest 17 文件 **159/159** 通过、引用门禁 `0/0`、`dist-cn-development` 重建通过；桌面 `1440px` 与窄屏 `390px` 浏览器端到端实排（固定木桩 0.22s 首击 + `34900` 实验室复算与 515 动作还轴冷刷新，0 `pageerror` / 0 外部请求）全部通过。详 [实排验收](work/cn-open-beta-3217420/abyss-replay/stage3-inspector-report.md)。
+
+## 2026-12-10：星原档案室双主题 UI / 交互易用性升级与守恒 rDPS 归属验收
+
+- **核心计算与投影补齐（零 UI 计算）**：
+  - 原生实现暴击期望口径 `ordinaryCritical = 2`（`1 + CR × (CD - 1)`，导出 `CN_NEW_SCENARIO_DEFAULT_ORDINARY_CRITICAL = 2` 供新建方案默认采用，旧存档保持原值、实战轴与实验室锁定实录暴击态），并在同一回执返回 `report.nonCriticalReference`（总伤、DPS 与基准曲线）。
+  - 在 `calculationTrace` 每步输出 `bucketInputs`，新增 `src/simulation/projection/cnDamageAttribution.js`（v2）实现守恒 `aDPS / rDPS` 归属（公共元素印记直接归施加者角色、所有奇波自身出伤与被动统一独立成行 `kibo:<petId>`、深渊环境独立成行、对数乘区分摊 + 逐击最大余数凑整严格守恒 `conservation.ok === true`）。
+  - 新增 `src/simulation/projection/cnTimelineOverlayProjection.js`，将 `effects.buffLifecycles`、`cooldownReadiness`、`cooldownModifications`、`commonMarkContainers/commonMarks` 与三值状态曲线规范化投影为 `report.timelineOverlays`（`buffBars` / `cooldownBars` / `markTracks` / `enemyDebuffs`，含表现噪声清洗与短减益合并）与 `report.resourceCurves`。角色第二被动（P2）继续保持 `uniformly-unwired`。
+- **星原档案室双主题工作台落地（100% MIT 原创、0 外部字体/请求）**：
+  - 新增 `src/styles/cn-workbench-tokens.scss` 落地暖宣纸 Light（默认）与暗夜典籍 Dark 双主题及 Element Plus 桥接，顶栏一键切换并持久化至 `localStorage['cn-workbench-theme']`。
+  - 重构桌面三栏：`ActionLibraryPanel` + 加高三层多轨 `TimelineGridPreview`（上层 `CnTimelineBuffBand`、中层动作块+命中菱形、下层 `CnTimelineCooldownRail`、底部同步 `CnTimelineMarksTrack` 印记与敌方状态轨、`CnTimelineLayersMenu` 4/4 图层与标准/紧凑密度切换、双向同步 `CnSyncResourceCurves` 敌方韧性与三人 SP 曲线）+ 右侧常驻 384px `CnRightAnalysisPanel`（ECharts 5 `CnDamageDonutPanel` + 5 类 `focusItem` 联动 `CnSelectionDamageDetail`）；配装改由顶栏队伍胶囊与轨头触发按需 440px 四页签抽屉 `CnPlanningCharacterCard`（保留全部既有 `data-testid`）。
+  - 升级三层完整战报 `CnCombatReportDialog`（补齐常规固定木桩目标卡、累计伤害+非暴击虚线、中文名资源曲线、乘区溯源 `CnMultiplierTrace`、36 节机制证据折叠）、预设/收藏/历史弹窗与空轴引导卡、`390×844` 底部三 Tab + 独立实验室导航，以及实验室与还轴全部 6 项既有 nits（N1–N6）清零。
+- **全线验收通过**：
+  - 审查 `ready with nits`（两项 P2 文案 nit 随后一并关闭）；`Workbench.test.js` **113/113**、受影响 14 套件 **172/172**、四场深渊实录逐击零回归（`862/862`、`1,768/1,768`、`648/648`、`2,476/2,483`）、生产引用审计 `0/0`、工作台数据审计 `7/7`、全新 `dist-cn-development`（2747 modules）全部通过；
+  - 真实 Edge headless 验收 `ready`（1440 Light/Dark 6 轨完整同屏 `428=428`、390 全 3 Tab 零重叠/零溢出、风味小字对比度 `4.61:1`、0 `pageerror` / 0 外部请求）与 Designer 视觉终审 `ready_with_nits` 通过放行。详 [测试报告](work/cn-open-beta-3217420/abyss-replay/ui-upgrade-tester-report.md) 与 [实排复验](work/cn-open-beta-3217420/abyss-replay/ui-upgrade-inspector-recheck-r3.md)。
+
+## 2026-12-11：槽位分色/去下拉化/非阻塞计算升级与旧测试瘦身
+
+- **视觉清扫与交互手感升级**：
+  - 全量清扫时间轴动作块（按 3 角色 `--slot-a/b/c` 与 3 奇波 `--kibo-1/2/3` 槽位淡彩着色、朱红选中态，告别统一墨绿）、右键菜单、展开「已排动作」批次面板、项目下拉、方案栏、预设库与方案对比弹窗的旧暗黑残留，Designer 专项终审 `ready`。
+  - 修复 `TimelineGridPreview.vue` 切人头像标记 `planningMode` 下的 `2×` 偏移 bug（`0.0px` 对齐），并支持拖动单切人标记联动平移后续整轴与一步撤销。
+  - 重构非阻塞计算架构：重型报告切为 `shallowRef` + `markRaw`，默认改为手动按键计算（`Ctrl+Enter` / 顶栏「立即计算」）+ 可选 `1200ms` 空闲后台自动重算开关（拖动/新操作即时中止抢占，未重算时保留上次指标与「轴已改动」提示）。
+  - 全屏可见原生 `<select>` 清零：新建 `CnEntityPickerPopover.vue` 与 `CnDrawerPicker.vue`，将主屏 8 个与抽屉 30+ 原生下拉升级为星原档案室风格推荐置顶（灵子读原生 `recommend_soulessence1/2`、装备置顶已穿套装与同元素、奇波同元素置顶）+ 多维芯片筛选 + 分段/步进控件，保留全部既有 `data-testid` 兼容。
+  - 修复 `cnNativeLayerState.js:4094` `own-sp` 分支未定义 `receiver.id` → `event.actorId` 并补真实 `109001` 资产回归。
+- **项目空间与遗留旧测试清理**：
+  - 移除 19 个遗留 M11–M13 工作树及未跟踪二三测 `work/` 与 63 份旧预览构建（释放实盘 +21.5 GB）；将 `src/__tests__/` 从 667 精简至 390 文件（`e2e/` 19→12），清理失效三测 Python 夹具。
+  - 验证通过：全量默认 Vitest **390/390 文件（2,988 用例）0 失败**、最新联合回归 9 套件 **219/219**、Python `test:client-intake` **165/165**、生产引用门禁 `0/0`（423 文件）、工作台数据门禁 `7/7` 与全新 `dist-cn-development` 构建通过。

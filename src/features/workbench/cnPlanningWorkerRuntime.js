@@ -1,6 +1,6 @@
 import {applyCnBossReleaseScope,withCnBossLoadoutReference} from '../../domain/cnBossRelease';
 import {createCanonicalHeadlessCombatCore,sameCnTeamPreviewGameData} from '../../simulation/headless/canonicalHeadlessCombatCore';
-import {createCnResultReport} from '../../simulation/projection/cnHeadlessResultReport';
+import {createCnResultReport,projectCnNonCriticalReference} from '../../simulation/projection/cnHeadlessResultReport';
 import {projectCnTimelineReview} from '../../simulation/projection/projectCnTimelineReview';
 import {prepareCnRuntimeDefinitions as prepareDefinitions} from '../../domain/cnRuntimeDefinitions';
 import {planCnNormalChain} from './cnPlanningNormalChain';
@@ -24,6 +24,41 @@ const defaultPetSource=async (id,sourceSnapshotId)=>{
 function genericPreviewOptions(options){
   const latest=Math.max(0,...options.actions.map(action=>action.startMs));
   return {...options,observationMs:Math.max(options.observationMs??CN_DEFAULT_SOURCE_OBSERVATION_MS,latest+CN_DEFAULT_SOURCE_OBSERVATION_MS)};
+}
+function resolveCnWorkerCriticalConfiguration(input,data){
+  if(input?.project?.metadata?.recoveredAbyssCalculation)return null;
+  const actors=input?.project?.actors??[];
+  for(const actor of actors){
+    if(actor?.loadoutCriticalPolicy==='expected-critical-reference'){
+      return {mode:2,critMode:'expected',seed:null,policy:'expected-critical-reference',source:'planning-actors'};
+    }
+  }
+  for(const actor of actors){
+    if(actor?.loadoutCriticalPolicy==='native-random-sample'){
+      return {
+        mode:1,
+        critMode:'seed',
+        seed:Number.isSafeInteger(actor.ordinaryCriticalSeed)?actor.ordinaryCriticalSeed:null,
+        policy:'native-random-sample',
+        source:'planning-actors',
+      };
+    }
+  }
+  for(const actor of actors){
+    if(actor?.loadoutCriticalPolicy==='non-critical-reference'){
+      return {mode:0,critMode:'none',seed:null,policy:'non-critical-reference',source:'planning-actors'};
+    }
+  }
+  if(data?.kind==='cn-planning'){
+    const mode=Number(data.options?.baseline?.ordinaryCritical??0);
+    if(mode===2)return {mode:2,critMode:'expected',seed:null,policy:'expected-critical-reference',source:'planning-baseline'};
+    if(mode===1){
+      const seed=Number(data.options?.baseline?.ordinaryCriticalSeed);
+      return {mode:1,critMode:'seed',seed:Number.isSafeInteger(seed)?seed:null,policy:'native-random-sample',source:'planning-baseline'};
+    }
+    return {mode:0,critMode:'none',seed:null,policy:'non-critical-reference',source:'planning-baseline'};
+  }
+  return null;
 }
 const defaultLoadout=async sourceSnapshotId=>(await import('../../data/cnPlanningSourceData')).loadCnPlanningSourceLoadout(sourceSnapshotId);
 
@@ -209,7 +244,25 @@ export function createCnPlanningWorkerRuntime({loadTemplate=defaultTemplate,load
       const result=core.simulateForCnReport({project:input.project,cnCombatContract:input.cnCombatContract},
         {batchTeamNormals:true,simulationOptions:{captureCnTimelineReview}});
       Object.assign(sample,result.performance);time=performance.now();
-      const report=createCnResultReport(result,data.fileName);
+      let nonCriticalReference=null;
+      const usesOrdinaryCrit=input.project.actors?.some(actor=>
+        actor.loadoutCriticalPolicy==='native-random-sample'||actor.loadoutCriticalPolicy==='expected-critical-reference');
+      if(usesOrdinaryCrit){
+        const nonCritProject={
+          ...input.project,
+          actors:input.project.actors.map(actor=>{
+            if(actor.loadoutCriticalPolicy!=='native-random-sample'&&actor.loadoutCriticalPolicy!=='expected-critical-reference')return actor;
+            const copy={...actor,loadoutCriticalPolicy:'non-critical-reference'};
+            delete copy.ordinaryCriticalSeed;
+            return copy;
+          }),
+        };
+        const nonCritResult=core.simulateForCnReport({project:nonCritProject,cnCombatContract:input.cnCombatContract},
+          {batchTeamNormals:true,simulationOptions:{captureCnTimelineReview:false}});
+        nonCriticalReference=projectCnNonCriticalReference(nonCritResult);
+      }
+      const criticalConfiguration=resolveCnWorkerCriticalConfiguration(input,data);
+      const report=createCnResultReport(result,data.fileName,{nonCriticalReference,criticalConfiguration});
       if(input.project.metadata?.recoveredAbyssCalculation)
         report.recoveredAbyssCalculation=input.project.metadata.recoveredAbyssCalculation;
       if(captureCnTimelineReview)report.timelineReview=projectCnTimelineReview(result,report);

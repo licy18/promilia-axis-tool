@@ -1,0 +1,809 @@
+// @vitest-environment jsdom
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { enableAutoUnmount, mount } from '@vue/test-utils';
+import { nextTick } from 'vue';
+import CnRightAnalysisPanel from '../../features/workbench/CnRightAnalysisPanel.vue';
+import CnCombatReportDialog from '../../features/workbench/CnCombatReportDialog.vue';
+import CnDamageCurve from '../../features/workbench/CnDamageCurve.vue';
+import CnDamageDonutPanel from '../../features/workbench/CnDamageDonutPanel.vue';
+import CnReportSummary from '../../features/workbench/CnReportSummary.vue';
+import CnSelectionDamageDetail from '../../features/workbench/CnSelectionDamageDetail.vue';
+import CnReportResourceCurves from '../../features/workbench/CnReportResourceCurves.vue';
+import CnHitList from '../../features/workbench/CnHitList.vue';
+import CnMultiplierTrace from '../../features/workbench/CnMultiplierTrace.vue';
+import { computeCnDamageAttribution } from '../../simulation/projection/cnDamageAttribution';
+
+enableAutoUnmount(afterEach);
+
+function buildSampleReport() {
+  const baseReport = {
+    identity: { dataBuild: '3217420', mechanicsBuild: '3217420' },
+    observationEndMs: 12000,
+    actions: [
+      { id: 'a-1', actorId: 'actor-101010', skillId: 10101012, startMs: 0, endMs: 1200 },
+      { id: 'a-2', actorId: 'actor-109002', skillId: 10900212, startMs: 400, endMs: 1600 },
+    ],
+    actionsMeta: [],
+    planningAdapter: {
+      actionPresentations: {
+        10101012: { standardName: '星鸣技', name: '风华引' },
+        10900212: { standardName: '星鸣技', name: '炽羽斩' },
+      },
+      inputSkillNames: {
+        10101012: '风华引',
+        10900212: '炽羽斩',
+      },
+    },
+    playerSwitchState: {
+      roster: [
+        { actorId: 'actor-101010', displayName: '小玉' },
+        { actorId: 'actor-109002', displayName: '夏儿' },
+      ],
+      requests: [],
+    },
+    nativePets: {
+      instances: [
+        { instanceId: 'pet:actor-101010:500933', ownerActorId: 'actor-101010', petId: 500933, name: '浮云' },
+      ],
+      receipts: [],
+      stops: [],
+    },
+    deltas: [
+      { hitKey: 'h-hero-1', actionId: 'a-1', actorId: 'actor-101010', timeMs: 200, trackKey: 'enemyHpDamage', delta: 1000, skillId: 10101012, critical: true },
+      { hitKey: 'h-kibo-1', actionId: null, actorId: 'actor-101010', timeMs: 600, trackKey: 'enemyHpDamage', delta: 500, skillId: 50093301, critical: false, sourceIdentity: { nativePetInstanceId: 'pet:actor-101010:500933' } },
+    ],
+    snapshots: [
+      {
+        hitKey: 'h-hero-1',
+        actionId: 'a-1',
+        actorId: 'actor-101010',
+        timeMs: 200,
+        trackKey: 'enemyHpDamage',
+        skillId: 10101012,
+        critical: true,
+        before: { enemyHp: { currentValue: 10000, maxValue: 10000 }, enemyToughness: { currentValue: 1000, maxValue: 1000 }, selfEnergy: { currentValue: 40 } },
+        after: { enemyHp: { currentValue: 9000, maxValue: 10000 }, enemyToughness: { currentValue: 700, maxValue: 1000 }, selfEnergy: { currentValue: 60 } },
+        calculationBreakdown: {
+          nativeBaseFormula: { formulaId: 101, value: 600, diagnostics: [] },
+          world: 600,
+          unifiedDefense: 500,
+          element: 500,
+          general: 750,
+          ordinaryCritical: 1000,
+          propertyTags: { tags: [301], scope: 'parsed-element-types' },
+        },
+        calculationTrace: [
+          {
+            name: 'native-base-formula',
+            formulaId: 101,
+            value: 600,
+            stepContext: { stat: 'attack', attributeId: 1, baseValue: 500, fullValue: 600 },
+            bucketInputs: [
+              {
+                instanceKey: 'actor|actor-101010|cn-pet-passive:500933',
+                providerKey: 'kibo:500933',
+                effectId: 'cn-pet-passive:500933:atk',
+                origin: 'kibo-passive',
+                bucket: 'dynamicPercent',
+                attributeId: 1,
+                value: 2000,
+                side: 'attacker',
+                label: '浮云加攻',
+                petId: 500933,
+                ownerActorId: 'actor-101010',
+              },
+            ],
+          },
+          { name: 'world', value: 600 },
+          { name: 'unified-defense', value: 500 },
+          { name: 'element', value: 500 },
+          {
+            name: 'general',
+            value: 750,
+            stepContext: { baseDamageUp: 0, effectiveDamageUp: 0.5, baseDamageDown: 0, effectiveDamageDown: 0 },
+            bucketInputs: [
+              {
+                instanceKey: 'actor|actor-101010|cn-mark:fire:holding',
+                providerKey: 'hero:109002',
+                effectId: 'cn-mark:fire:holding',
+                origin: 'mark',
+                bucket: 'dynamicExtra',
+                attributeId: 21,
+                value: 2500,
+                side: 'attacker',
+                label: '火印记',
+              },
+              {
+                instanceKey: 'actor|actor-101010|abyss:34870',
+                providerKey: 'abyss:34870',
+                effectId: 'abyss:34870',
+                origin: 'abyss-entry',
+                bucket: 'dynamicExtra',
+                attributeId: 21,
+                value: 2500,
+                side: 'attacker',
+                label: '深渊祝福',
+              },
+            ],
+          },
+          { name: 'ordinary-critical', value: 1000 },
+        ],
+      },
+      {
+        hitKey: 'h-kibo-1',
+        actionId: null,
+        actorId: 'actor-101010',
+        timeMs: 600,
+        trackKey: 'enemyHpDamage',
+        skillId: 50093301,
+        critical: false,
+        sourceIdentity: { nativePetInstanceId: 'pet:actor-101010:500933' },
+        before: { enemyHp: { currentValue: 9000 }, enemyToughness: { currentValue: 700 }, selfEnergy: { currentValue: 60 } },
+        after: { enemyHp: { currentValue: 8500 }, enemyToughness: { currentValue: 700 }, selfEnergy: { currentValue: 60 } },
+        calculationBreakdown: {
+          nativeBaseFormula: { formulaId: 201, value: 500, diagnostics: [] },
+          unifiedDefense: 500,
+        },
+        calculationTrace: [
+          { name: 'native-base-formula', formulaId: 201, value: 500, bucketInputs: [] },
+          { name: 'unified-defense', value: 500 },
+        ],
+      },
+    ],
+    timelineOverlays: {
+      buffBars: [
+        {
+          id: 'buff:kibo-1',
+          effectId: 'cn-pet-passive:500933:atk',
+          providerKey: 'kibo:500933',
+          category: 'kibo',
+          targetKind: 'hero',
+          targetId: 'actor-101010',
+          label: '浮云加攻',
+          effectSummary: '攻击 +20%',
+          startMs: 0,
+          endMs: 6000,
+          stacks: 1,
+          refreshTimesMs: [2000],
+          endReason: 'expiry',
+          subRow: 0,
+        },
+      ],
+      enemyDebuffs: [],
+      markTracks: [
+        {
+          elementId: 150,
+          element: 'fire',
+          maxStacks: 2,
+          segments: [
+            {
+              id: 'mark:150:0:100',
+              elementId: 150,
+              element: 'fire',
+              startMs: 100,
+              endMs: 4000,
+              stacks: 2,
+              maxStacks: 2,
+              applierActorId: 'actor-109002',
+              providerKey: 'hero:109002',
+              endKind: 'consume',
+              consumedStacks: 2,
+            },
+          ],
+          events: [
+            { timeMs: 100, actorId: 'actor-109002', stacksBefore: 0, stacksAfter: 2, kind: 'change' },
+            { timeMs: 4000, actorId: 'actor-101010', stacksBefore: 2, stacksAfter: 0, kind: 'consume' },
+          ],
+        },
+      ],
+      cooldownBars: [
+        {
+          id: 'cd-1',
+          actorId: 'actor-101010',
+          actionId: 'a-1',
+          skillId: 10101012,
+          skillSlot: 3,
+          startMs: 0,
+          baseEndMs: 10000,
+          readyMs: 8000,
+          chargesBefore: 1,
+          chargesAfter: 0,
+          modifications: [{ timeMs: 2000, deltaMs: -2000, reason: '被动减CD' }],
+          conflict: { detected: true, remainingMs: 1500 },
+        },
+      ],
+    },
+    resourceCurves: {
+      durationMs: 12000,
+      toughness: {
+        max: 1000,
+        points: [{ timeMs: 0, value: 1000 }, { timeMs: 200, value: 700 }, { timeMs: 3000, value: 0 }],
+        breakWindows: [{ startMs: 3000, endMs: 8000 }],
+        thresholds: { jointStrike: 0.7, critical: 0.25 },
+      },
+      sp: {
+        max: 100,
+        series: [
+          {
+            actorId: 'actor-101010',
+            points: [{ timeMs: 0, value: 40 }, { timeMs: 1200, value: 100 }],
+            events: [{ timeMs: 1200, delta: 60, label: '命中回能' }],
+          },
+          {
+            actorId: 'actor-109002',
+            points: [{ timeMs: 0, value: 20 }, { timeMs: 1600, value: 50 }],
+            events: [],
+          },
+        ],
+      },
+    },
+    damageCurve: {
+      total: 1500,
+      dps: 125,
+      windowMs: 12000,
+      curve: [{ timeMs: 0, cumulativeDamage: 0 }, { timeMs: 200, cumulativeDamage: 1000 }, { timeMs: 600, cumulativeDamage: 1500 }],
+    },
+    nonCriticalReference: {
+      total: 1250,
+      dps: 104.167,
+      windowMs: 12000,
+      curve: [{ timeMs: 0, cumulativeDamage: 0 }, { timeMs: 200, cumulativeDamage: 750 }, { timeMs: 600, cumulativeDamage: 1250 }],
+    },
+    effects: {},
+    unhandled: { actionEffects: [{ id: 'u-1' }] },
+  };
+  baseReport.damageAttribution = computeCnDamageAttribution(baseReport);
+  baseReport.damageAttribution.critMode = 'expected';
+  return baseReport;
+}
+
+describe('W2-B CnRightAnalysisPanel & 3-Layer CnCombatReportDialog', () => {
+  it('switches aDPS/rDPS cleanly, isolates standalone kibo & applier marks without mark rows, and verifies conservation', async () => {
+    const report = buildSampleReport();
+    const actors = [
+      { actorId: 'actor-101010', displayName: '小玉' },
+      { actorId: 'actor-109002', displayName: '夏儿' },
+    ];
+    const wrapper = mount(CnRightAnalysisPanel, {
+      props: { report, theme: 'light', actors, actions: report.actions },
+    });
+
+    // Conservation badge and no standalone mark: row
+    expect(wrapper.get('[data-testid="cn-conservation-badge"]').text()).toBe('✓ 守恒 1,500 = 1,500');
+    const rdpsRows = wrapper.findAll('[data-testid="cn-donut-rdps-row"]');
+    const providerKeys = rdpsRows.map(r => r.attributes('data-provider-key'));
+    expect(providerKeys.some(k => k.startsWith('mark:'))).toBe(false);
+    expect(providerKeys).toContain('kibo:500933');
+    expect(providerKeys).toContain('hero:109002');
+    expect(providerKeys).toContain('abyss:34870');
+
+    // Expand kibo row -> own damage + contribution to owner hero
+    const kiboRow = wrapper.get('[data-provider-key="kibo:500933"]');
+    expect(kiboRow.text()).toContain('浮云');
+    expect(kiboRow.text()).toContain('主人 小玉');
+    await kiboRow.get('.legend-row-btn').trigger('click');
+    const kiboDetail = kiboRow.get('[data-testid="cn-donut-rdps-detail"]').text();
+    expect(kiboDetail).toContain('奇波自身出伤');
+    expect(kiboDetail).toContain('给 小玉 贡献');
+
+    // Expand mark-applier hero row -> common mark chip under applier hero
+    const xiaRow = wrapper.get('[data-provider-key="hero:109002"]');
+    await xiaRow.get('.legend-row-btn').trigger('click');
+    const xiaDetail = xiaRow.get('[data-testid="cn-donut-rdps-detail"]').text();
+    expect(xiaDetail).toContain('元素印记');
+    expect(xiaDetail).toContain('火印记');
+
+    // Switch to aDPS -> hero rows show 本体 · 奇波
+    await wrapper.get('[data-testid="cn-lens-adps"]').trigger('click');
+    const adpsRows = wrapper.findAll('[data-testid="cn-donut-adps-row"]');
+    expect(adpsRows[0].text()).toContain('小玉');
+    expect(adpsRows[0].text()).toContain('本体 1,000');
+    expect(adpsRows[0].text()).toContain('奇波 500');
+
+    // Graceful fallback when damageAttribution is missing
+    const legacyReport = { ...report, damageAttribution: null };
+    await wrapper.setProps({ report: legacyReport });
+    expect(wrapper.get('[data-testid="cn-lens-rdps"]').attributes('disabled')).toBeDefined();
+    expect(wrapper.get('[data-testid="cn-rdps-disabled-hint"]').text()).toContain('贡献口径待核心接入');
+  });
+
+  it('handles all 5 focusItem kinds, unselected Top-6 skills, and panel emits cleanly', async () => {
+    const report = buildSampleReport();
+    const wrapper = mount(CnRightAnalysisPanel, {
+      props: {
+        report,
+        theme: 'light',
+        focusItem: null,
+        selectedActionId: null,
+        actions: report.actions,
+        actors: report.playerSwitchState.roster,
+      },
+    });
+
+    // Unselected -> Top skills & status summary
+    const topRows = wrapper.findAll('[data-testid="cn-top-skill-row"]');
+    expect(topRows.length).toBeGreaterThanOrEqual(2);
+    expect(topRows[0].text()).toContain('星鸣技');
+    expect(topRows[0].text()).toContain('1,000');
+    expect(wrapper.get('[data-testid="cn-detail-status-summary"]').text()).toContain('1 次（首破 3.000 秒）');
+    expect(wrapper.get('[data-testid="cn-detail-status-summary"]').text()).toContain('小玉 1.200 秒');
+
+    await topRows[0].trigger('click');
+    expect(wrapper.emitted('select-action')).toEqual([['a-1']]);
+    expect(wrapper.emitted('seek-ms')).toEqual([[200]]);
+
+    // Emit open-report with current lens
+    await wrapper.get('[data-testid="cn-analysis-open-report"]').trigger('click');
+    expect(wrapper.emitted('open-report')).toEqual([[{ lens: 'attribution' }]]);
+
+    // Kind 1: action
+    await wrapper.setProps({ focusItem: { kind: 'action', id: 'a-1' } });
+    expect(wrapper.get('[data-testid="cn-detail-action"]').text()).toContain('风华引');
+    expect(wrapper.find('[data-testid="cn-detail-hit-crit-dot"]').exists()).toBe(true);
+    expect(wrapper.get('[data-testid="cn-detail-attribution-split"]').text()).toContain('夏儿');
+
+    // Kind 2: hit + multiplier trace with neutral fold
+    await wrapper.setProps({ focusItem: { kind: 'hit', id: 'h-hero-1' } });
+    expect(wrapper.get('[data-testid="cn-trace-formula"]').text()).toContain('基础 600');
+    expect(wrapper.findAll('[data-trace-step="world"]')).toHaveLength(0);
+    expect(wrapper.get('[data-testid="cn-trace-neutral-fold"]').text()).toContain('中性乘区 ×1.000（2 项）');
+    expect(wrapper.get('[data-testid="cn-trace-active-cards"]').text()).toContain('防御区');
+
+    // Kind 3: buff -> highlights kibo:500933 in donut
+    await wrapper.setProps({ focusItem: { kind: 'buff', id: 'buff:kibo-1' } });
+    expect(wrapper.get('[data-testid="cn-detail-buff"]').text()).toContain('浮云加攻');
+    expect(wrapper.get('[data-provider-key="kibo:500933"]').classes()).toContain('is-highlighted');
+
+    // Kind 4: mark -> highlights hero:109002 applier in donut
+    await wrapper.setProps({ focusItem: { kind: 'mark', id: 'mark:150:0:100' } });
+    expect(wrapper.get('[data-testid="cn-detail-mark"]').text()).toContain('rDPS 归属施加者');
+    expect(wrapper.get('[data-provider-key="hero:109002"]').classes()).toContain('is-highlighted');
+
+    // Kind 5: cd -> displays conflict alert
+    await wrapper.setProps({ focusItem: { kind: 'cd', id: 'cd-1' } });
+    expect(wrapper.get('[data-testid="cn-detail-cd-conflict"]').text()).toContain('CD 未就绪');
+  });
+
+  it('renders dummy target card, 3-layer report, non-crit reference curve, resource curves, crit control, and dual themes with zero console errors', async () => {
+    const errors = [];
+    const errSpy = vi.spyOn(console, 'error').mockImplementation((...args) => errors.push(args.join(' ')));
+    const report = buildSampleReport();
+
+    const wrapper = mount(CnCombatReportDialog, {
+      props: { report, theme: 'light', critMode: 2, critSeed: 12345 },
+      global: { stubs: { Teleport: true } },
+    });
+
+    // Regular fixed dummy fallback card (Stage 3 nit 3)
+    const targetCard = wrapper.get('[data-testid="cn-report-target-enemy"]');
+    expect(targetCard.text()).toContain('常规固定木桩');
+    expect(targetCard.text()).toContain('生命 10,000');
+
+    // Layer 2 & 3 present; 36 sections collapsed by default
+    expect(wrapper.find('[data-testid="cn-report-layer2"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="cn-damage-curve-chart"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="cn-resource-curves-chart"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="cn-hit-list"]').exists()).toBe(true);
+    expect(wrapper.get('[data-testid="cn-report-mechanism-evidence"]').attributes('open')).toBeUndefined();
+
+    // Filter hits in CnHitList
+    await wrapper.get('[data-testid="cn-hit-filter-crit"]').setValue(true);
+    expect(wrapper.findAll('[data-testid="cn-hit-row"]')).toHaveLength(1);
+
+    // Crit mode & theme switching on dialog
+    await wrapper.get('[data-testid="cn-ordinary-critical"] [data-crit-value="0"]').trigger('click');
+    expect(wrapper.emitted('update:critMode')).toEqual([[0]]);
+
+    await wrapper.setProps({ theme: 'dark', critMode: 0 });
+    await nextTick();
+    expect(wrapper.get('[data-testid="cn-combat-report"]').attributes('data-theme')).toBe('dark');
+
+    // Verify CnDamageCurve dashed reference & dual-theme palette
+    const dmgCurve = mount(CnDamageCurve, { props: { report, theme: 'light', critMode: 2 } });
+    const dmgOpt = dmgCurve.vm.getChartOption();
+    expect(dmgOpt.series).toHaveLength(2);
+    expect(dmgOpt.series[1].name).toBe('非暴击参考');
+    expect(dmgOpt.series[1].lineStyle.type).toBe('dashed');
+
+    await dmgCurve.setProps({ theme: 'dark', critMode: 0 });
+    await nextTick();
+    expect(dmgCurve.vm.getChartOption().series).toHaveLength(1);
+    expect(dmgCurve.vm.getChartOption().series[0].lineStyle.color).toBe('#6cc7cf');
+
+    // Verify CnReportResourceCurves dual-grid thresholds, breaking zone, and 100 SP line
+    const resCurves = mount(CnReportResourceCurves, {
+      props: { resourceCurves: report.resourceCurves, theme: 'light', actors: report.playerSwitchState.roster },
+    });
+    const resOpt = resCurves.vm.getChartOption();
+    expect(resOpt.grid).toHaveLength(2);
+    expect(resOpt.series[0].markLine.data).toHaveLength(2);
+    expect(resOpt.series[0].markArea.data).toHaveLength(1);
+    expect(resOpt.series[1].markLine.data[0].label.formatter).toContain('100 SP');
+
+    // Missing resourceCurves fallback
+    const emptyRes = mount(CnReportResourceCurves, { props: { resourceCurves: null, theme: 'dark' } });
+    expect(emptyRes.get('[data-testid="cn-resource-curves-empty"]').text()).toContain('暂无韧性或能量状态曲线记录');
+
+    // Standalone CnMultiplierTrace missing trace message
+    const emptyTrace = mount(CnMultiplierTrace, { props: { hit: null } });
+    expect(emptyTrace.text()).toContain('未携带乘区拆解');
+
+    expect(errors).toEqual([]);
+    errSpy.mockRestore();
+  });
+
+  it('W3 counterexamples: consumes authoritative damageCurve & damageAttribution even when raw deltas conflict, and handles legacy reports without UI recomputation', async () => {
+    const base = buildSampleReport();
+    // Inject wildly conflicting raw deltas & snapshots (would sum to 99999 if UI recomputed)
+    const conflictingReport = {
+      ...base,
+      totals: { enemyHpDamage: 1500 },
+      appliedTotals: { enemyHpDamage: 1500 },
+      deltas: [
+        { hitKey: 'h-hero-1', actionId: 'a-1', actorId: 'actor-101010', timeMs: 200, trackKey: 'enemyHpDamage', delta: 88888, skillId: 10101012, critical: true },
+        { hitKey: 'h-kibo-1', actionId: null, actorId: 'actor-101010', timeMs: 600, trackKey: 'enemyHpDamage', delta: 11111, skillId: 50093301, critical: false },
+      ],
+      snapshots: base.snapshots.map(s => ({ ...s, before: 10000, after: 1111 })),
+      damageCurve: {
+        total: 1500,
+        dps: 125,
+        windowMs: 12000,
+        curve: [
+          { timeMs: 0, cumulativeDamage: 0 },
+          { timeMs: 200, cumulativeDamage: 1000 },
+          { timeMs: 600, cumulativeDamage: 1500 },
+        ],
+      },
+    };
+
+    // 1. CnDamageCurve strictly plots report.damageCurve rather than summing raw deltas or before-after
+    const curveWrapper = mount(CnDamageCurve, { props: { report: conflictingReport, theme: 'light', critMode: 2 } });
+    const curveOpt = curveWrapper.vm.getChartOption();
+    expect(curveOpt.series[0].data).toEqual([[0, 0], [200, 1000], [600, 1500]]);
+    expect(curveWrapper.get('[data-testid="cn-damage-curve-noncrit-total"]').text()).toContain('1,250');
+    expect(curveWrapper.text()).not.toContain('99,999');
+    expect(curveWrapper.text()).not.toContain('88,888');
+
+    // Legacy report missing report.damageCurve -> honest availability notice, never fabricates from deltas
+    await curveWrapper.setProps({ report: { ...conflictingReport, damageCurve: null } });
+    expect(curveWrapper.get('[data-testid="cn-damage-curve-missing"]').text()).toContain('核心累计曲线投影');
+    expect(curveWrapper.vm.getChartOption()).toBeNull();
+
+    // 2. CnSelectionDamageDetail reads authoritative damageAttribution.byAction & total even with conflicting raw deltas
+    const detailWrapper = mount(CnSelectionDamageDetail, {
+      props: {
+        report: conflictingReport,
+        focusItem: { kind: 'action', id: 'a-1' },
+        selectedActionId: 'a-1',
+        actions: conflictingReport.actions,
+        actors: conflictingReport.playerSwitchState.roster,
+      },
+    });
+    expect(detailWrapper.get('[data-testid="cn-detail-action-total"]').text()).toBe('1,000');
+    expect(detailWrapper.get('[data-testid="cn-detail-action"]').text()).not.toContain('88,888');
+    expect(detailWrapper.get('[data-testid="cn-detail-hit-pill"]').text()).toContain('1,000');
+    expect(detailWrapper.get('[data-testid="cn-detail-attribution-split"]').text()).toContain('夏儿');
+
+    // Unselected top skills strictly come from damageAttribution.byAction
+    await detailWrapper.setProps({ focusItem: null, selectedActionId: null });
+    const topRows = detailWrapper.findAll('[data-testid="cn-top-skill-row"]');
+    expect(topRows[0].text()).toContain('1,000');
+    expect(detailWrapper.text()).not.toContain('88,888');
+
+    // Legacy report without damageAttribution -> no Top aggregation, no self/ext split fabrication
+    const legacyNoAttr = { ...conflictingReport, damageAttribution: null };
+    await detailWrapper.setProps({ report: legacyNoAttr, focusItem: null });
+    expect(detailWrapper.get('[data-testid="cn-top-skills-missing"]').text()).toContain('damageAttribution.byAction');
+
+    await detailWrapper.setProps({ report: legacyNoAttr, focusItem: { kind: 'action', id: 'a-1' } });
+    expect(detailWrapper.get('[data-testid="cn-detail-action-total"]').text()).toBe('—');
+    expect(detailWrapper.get('[data-testid="cn-detail-attribution-split"]').text()).toContain('不重算自身与外部增伤');
+
+    // 3. CnDamageDonutPanel & CnReportSummary & CnHitList read authoritative damageAttribution / totals
+    const donutWrapper = mount(CnDamageDonutPanel, {
+      props: { report: conflictingReport, theme: 'light', actors: conflictingReport.playerSwitchState.roster },
+    });
+    expect(donutWrapper.get('[data-testid="cn-donut-center"] .donut-center-value').text()).toBe('1,500');
+    expect(donutWrapper.text()).toContain('125.000 DPS');
+    expect(donutWrapper.text()).not.toContain('99,999');
+
+    await donutWrapper.setProps({ report: legacyNoAttr });
+    expect(donutWrapper.get('[data-testid="cn-donut-center"] .donut-center-value').text()).toBe('1,500');
+    expect(donutWrapper.get('[data-testid="cn-donut-empty"]').text()).toContain('damageAttribution.bySource');
+
+    const summaryWrapper = mount(CnReportSummary, { props: { report: conflictingReport } });
+    expect(summaryWrapper.text()).toContain('1,500');
+    expect(summaryWrapper.text()).not.toContain('99,999');
+
+    const hitListWrapper = mount(CnHitList, { props: { report: conflictingReport } });
+    const hitRows = hitListWrapper.findAll('[data-testid="cn-hit-row"]');
+    expect(hitRows[0].text()).toContain('1,000');
+    expect(hitRows[0].text()).not.toContain('88,888');
+  });
+
+  it('integrates end-to-end with real createCnPlanningWorkerRuntime / createCnResultReport core contract (damageCurve + damageAttribution)', async () => {
+    vi.stubEnv('MODE', 'cn-boss-public-beta');
+    vi.resetModules();
+    try {
+      const { readFileSync } = await import('node:fs');
+      const [
+        { createCurrentCnPlanning, createCnPlanningActionDraft },
+        { CN_PLANNING_REFERENCE_BASELINE },
+        { loadCnCharacterRuntimeSource },
+        { CN_PUBLIC_BETA_SOURCE_ID },
+        { CN_CURRENT_PLANNING_CATALOG },
+        { createCnPlanningWorkerRuntime },
+      ] = await Promise.all([
+        import('../../domain/cnPlanningDraft'),
+        import('../../domain/cnPlanningCalculation'),
+        import('../../data/cnCharacterRuntimeSource'),
+        import('../../simulation/compiler/cnSourceSnapshot'),
+        import('../../data/cnCurrentPlanningCatalog'),
+        import('../../features/workbench/cnPlanningWorkerRuntime'),
+      ]);
+
+      const heroId = 109002;
+      const hero = CN_CURRENT_PLANNING_CATALOG.characters.find(c => c.characterId === heroId);
+      const source = await loadCnCharacterRuntimeSource(heroId, CN_PUBLIC_BETA_SOURCE_ID);
+      const petSource = JSON.parse(readFileSync(`src/data/generated/cn-pet-sources/${CN_PUBLIC_BETA_SOURCE_ID}/pet-source-500537.json`, 'utf8'));
+      const actions = [
+        createCnPlanningActionDraft({ catalog: CN_CURRENT_PLANNING_CATALOG, id: 'a-hero', characterId: heroId, skillId: hero.actions[0].skillId, startMs: 0 }),
+      ];
+      const petDeployment = { ownerActorId: `actor-${heroId}`, petId: 500537, petLevel: 30, initialSp: 100, signatureLevel: 1 };
+      const worker = createCnPlanningWorkerRuntime({
+        loadCharacterSource: async () => source,
+        loadPetSource: async () => petSource,
+      });
+      const run = await worker({
+        kind: 'cn-planning',
+        resultMode: 'full',
+        bossScope: true,
+        options: {
+          planning: createCurrentCnPlanning(),
+          teamSlots: [{ characterId: heroId }],
+          baseline: { ...CN_PLANNING_REFERENCE_BASELINE, nativePanel: 1, initialEnergy: 100, ordinaryCritical: 2 },
+          actions,
+          petDeployments: [petDeployment],
+          petCommands: [{ id: 'cmd-1', ownerActorId: `actor-${heroId}`, timeMs: 100 }],
+        },
+      });
+      expect(run.ok, run.error).toBe(true);
+      const realReport = run.report;
+
+      expect(realReport.damageCurve).toBeTruthy();
+      expect(Array.isArray(realReport.damageCurve.curve)).toBe(true);
+      expect(realReport.damageCurve.total).toBe(realReport.damageAttribution.total);
+      expect(realReport.damageAttribution.conservation.ok).toBe(true);
+
+      const actors = [{ actorId: `actor-${heroId}`, displayName: hero.name }];
+      const panel = mount(CnRightAnalysisPanel, {
+        props: { report: realReport, theme: 'light', actions: realReport.actions, actors },
+      });
+      expect(panel.get('[data-testid="cn-conservation-badge"]').text()).toContain('✓ 守恒');
+      expect(panel.findAll('[data-testid="cn-top-skill-row"]').length).toBeGreaterThan(0);
+
+      const curve = mount(CnDamageCurve, { props: { report: realReport, theme: 'light', critMode: 2 } });
+      expect(curve.find('[data-testid="cn-damage-curve-missing"]').exists()).toBe(false);
+      expect(curve.vm.getChartOption().series[0].data.at(-1)[1]).toBe(realReport.damageCurve.total);
+      expect(curve.vm.getChartOption().series[1].data.at(-1)[1]).toBe(realReport.nonCriticalReference.total);
+
+      const dialog = mount(CnCombatReportDialog, {
+        props: { report: realReport, theme: 'light', critMode: 2 },
+        global: { stubs: { Teleport: true } },
+      });
+      expect(dialog.get('[data-testid="cn-report-summary"]').text()).toContain(realReport.damageAttribution.total.toLocaleString('en-US'));
+      const realHitRows = dialog.findAll('[data-testid="cn-hit-row"]');
+      expect(realHitRows.length).toBeGreaterThan(0);
+      expect(realHitRows[0].text()).toContain('夏儿');
+      expect(realHitRows.some(r => r.text().includes('未知'))).toBe(false);
+      expect(dialog.get('[data-testid="cn-hit-selected-trace"] .hit-trace-title').text()).toContain('夏儿');
+      expect(dialog.get('[data-testid="cn-hit-selected-trace"] .hit-trace-title').text()).not.toContain('未知');
+    } finally {
+      vi.unstubAllEnvs();
+      vi.resetModules();
+    }
+  }, 45000);
+
+  it('W3 round-2 counterexamples: keeps overall full-window DPS independent of fixed-window selector and shows dash when appliedTotals is absent', async () => {
+    const base = buildSampleReport();
+    const fixedBossMetrics = {
+      observationEndMs: 20000,
+      initialHp: 10000,
+      fixedWindowDps: {
+        defaultWindowMs: 5000,
+        windows: [
+          { durationMs: 5000, hpDamage: 1200, dps: 240 },
+          { durationMs: 10000, hpDamage: 1800, dps: 180 },
+          { durationMs: 20000, hpDamage: 2800, dps: 140 },
+        ],
+      },
+    };
+    const report20s = {
+      ...base,
+      observationEndMs: 20000,
+      totals: { enemyHpDamage: 2800, enemyToughnessDamage: 400 },
+      appliedTotals: { enemyHpDamage: 2600, enemyToughnessDamage: 320 },
+      damageCurve: { total: 2800, dps: 140, windowMs: 20000, curve: [{ timeMs: 0, cumulativeDamage: 0 }, { timeMs: 20000, cumulativeDamage: 2800 }] },
+      damageAttribution: { ...base.damageAttribution, total: 2800, windowMs: 20000 },
+      fixedBossMetrics,
+    };
+
+    const summary = mount(CnReportSummary, {
+      props: {
+        report: report20s,
+        fixedBossMetrics,
+        fixedDpsWindow: fixedBossMetrics.fixedWindowDps.windows[0],
+        windowMs: 5000,
+      },
+    });
+    expect(summary.get('[data-testid="cn-summary-total-damage"]').text()).toBe('2,800');
+    expect(summary.get('[data-testid="cn-summary-overall-dps"]').text()).toBe('140.000');
+    expect(summary.get('[data-testid="cn-score-dps"]').text()).toBe('240.000');
+    expect(summary.get('[data-testid="cn-summary-applied-hp"]').text()).toBe('实扣 2,600');
+    expect(summary.get('[data-testid="cn-summary-applied-toughness"]').text()).toBe('实扣削韧 320');
+
+    // Switch fixed window to 10s (180 DPS) -> top full-observation DPS stays 140.000
+    await summary.setProps({
+      fixedDpsWindow: fixedBossMetrics.fixedWindowDps.windows[1],
+      windowMs: 10000,
+    });
+    expect(summary.get('[data-testid="cn-summary-overall-dps"]').text()).toBe('140.000');
+    expect(summary.get('[data-testid="cn-score-dps"]').text()).toBe('180.000');
+
+    // Fractional DPS formats consistently to 3 decimal places (e.g. 712.8 -> 712.800)
+    await summary.setProps({
+      fixedDpsWindow: { durationMs: 5000, hpDamage: 3564, dps: 712.8 },
+    });
+    expect(summary.get('[data-testid="cn-score-dps"]').text()).toBe('712.800');
+
+    // Legacy report without appliedTotals -> must display dash (—), never substitute totals/damageCurve 2,800 / 400
+    const legacyNoApplied = { ...report20s, appliedTotals: null };
+    await summary.setProps({ report: legacyNoApplied });
+    expect(summary.get('[data-testid="cn-summary-applied-hp"]').text()).toBe('实扣 —');
+    expect(summary.get('[data-testid="cn-summary-applied-toughness"]').text()).toBe('实扣削韧 —');
+    expect(summary.get('[data-testid="cn-summary-applied-hp"]').text()).not.toContain('2,800');
+    expect(summary.get('[data-testid="cn-summary-applied-toughness"]').text()).not.toContain('400');
+  });
+
+  it('W3 round-2 counterexamples: mechanism evidence never draws a mixed-actor resource/energy SVG when resourceCurves or multi-actor energy exists', async () => {
+    const base = buildSampleReport();
+    const multiActorSnapshots = [
+      {
+        hitKey: 'h-hero-1',
+        timeMs: 200,
+        actionId: 'a-1',
+        actorId: 'actor-101010',
+        trackKey: 'enemyHpDamage',
+        before: { enemyHp: { currentValue: 10000 }, enemyToughness: { currentValue: 1000 }, selfEnergy: { currentValue: 95 } },
+        after: { enemyHp: { currentValue: 9000 }, enemyToughness: { currentValue: 700 }, selfEnergy: { currentValue: 80 } },
+      },
+      {
+        hitKey: 'h-hero-2',
+        timeMs: 600,
+        actionId: 'a-2',
+        actorId: 'actor-109002',
+        trackKey: 'enemyHpDamage',
+        before: { enemyHp: { currentValue: 9000 }, enemyToughness: { currentValue: 700 }, selfEnergy: { currentValue: 15 } },
+        after: { enemyHp: { currentValue: 8500 }, enemyToughness: { currentValue: 550 }, selfEnergy: { currentValue: 35 } },
+      },
+    ];
+    const formalReport = { ...base, snapshots: multiActorSnapshots };
+    const dialog = mount(CnCombatReportDialog, {
+      props: { report: formalReport, theme: 'light', critMode: 2 },
+      global: { stubs: { Teleport: true } },
+    });
+
+    const mechanism = dialog.get('[data-testid="cn-report-mechanism-evidence"]');
+    expect(mechanism.find('[data-testid="cn-mechanism-resource-curves-delegated"]').exists()).toBe(true);
+    expect(mechanism.findAll('svg')).toHaveLength(0);
+    // Settlement cursor and raw before/after table stay intact
+    expect(dialog.get('[data-testid="cn-report-event-detail"]').text()).toContain('9,000');
+    await dialog.findAll('[data-testid="cn-hit-row"]')[1].trigger('click');
+    await nextTick();
+    expect(dialog.get('[data-testid="cn-report-mechanism-evidence"] .cursor').text()).toContain('2 / 2');
+    expect(dialog.get('[data-testid="cn-report-event-detail"]').text()).toContain('8,500');
+
+    // Even if a report omits resourceCurves, distinct actor selfEnergy snapshots never merge into one SVG line
+    const legacyMixedEnergy = { ...formalReport, resourceCurves: null };
+    await dialog.setProps({ report: legacyMixedEnergy });
+    expect(dialog.find('[data-testid="cn-mechanism-mixed-energy-omitted"]').exists()).toBe(true);
+    expect(dialog.findAll('svg[aria-label="角色能量时间曲线"]')).toHaveLength(0);
+  });
+
+  it('Polish-B: resolves Chinese actor names in CnReportResourceCurves legend (actors prop first, catalog fallback, #id last) and preserves vertical axis headroom', async () => {
+    const resourceCurves = {
+      durationMs: 15000,
+      toughness: {
+        max: 1000,
+        points: [{ timeMs: 0, value: 1000 }, { timeMs: 3000, value: 0 }],
+        breakWindows: [{ startMs: 3000, endMs: 8000 }],
+        thresholds: { jointStrike: 0.7, critical: 0.25 },
+      },
+      sp: {
+        max: 100,
+        series: [
+          { actorId: 'actor-112002', points: [{ timeMs: 0, value: 40 }, { timeMs: 1500, value: 100 }], events: [] },
+          { actorId: 'actor-101010', points: [{ timeMs: 0, value: 20 }, { timeMs: 2500, value: 90 }], events: [] },
+          { actorId: 'actor-999999', points: [{ timeMs: 0, value: 10 }, { timeMs: 3500, value: 60 }], events: [] },
+        ],
+      },
+    };
+
+    // 1. Prioritizes actors prop (supports actor.id / characterId / name as well as actorId / displayName)
+    const withActorsProp = mount(CnReportResourceCurves, {
+      props: {
+        resourceCurves,
+        theme: 'light',
+        actors: [
+          { id: 'actor-112002', characterId: 112002, name: '艾妮丝·自定' },
+          { characterId: 101010, name: '涂山小玉' },
+        ],
+      },
+    });
+    const chipsWithActors = withActorsProp.findAll('[data-testid="cn-resource-legend-actor"]').map(c => c.text().trim());
+    expect(chipsWithActors).toEqual(['艾妮丝·自定', '涂山小玉', '角色 #999999']);
+    const optLight = withActorsProp.vm.getChartOption();
+    expect(optLight.series.slice(1).map(s => s.name)).toEqual(['艾妮丝·自定', '涂山小玉', '角色 #999999']);
+    expect(optLight.yAxis[0].max).toBeGreaterThan(1000);
+    expect(optLight.yAxis[1].max).toBeGreaterThan(100);
+    expect(optLight.series[1].markLine.data[0].yAxis).toBe(100);
+    expect(optLight.series[1].markLine.data[0].label.formatter).toBe('100 SP 满能');
+
+    // 2. Without actors prop (e.g. inside CnCombatReportDialog), resolves catalog Chinese names instead of 角色 #112002
+    const withoutActorsProp = mount(CnReportResourceCurves, {
+      props: { resourceCurves, theme: 'dark' },
+    });
+    const chipsFallback = withoutActorsProp.findAll('[data-testid="cn-resource-legend-actor"]').map(c => c.text().trim());
+    expect(chipsFallback).toEqual(['艾妮丝', '涂山小玉', '角色 #999999']);
+    const optDark = withoutActorsProp.vm.getChartOption();
+    expect(optDark.series[1].markLine.data[0].lineStyle.color).toBe('#6cc7cf');
+  });
+
+  it('Polish-B2: resolves hero and kibo Chinese names in CnHitList when snapshots omit actorId or actors prop is empty', async () => {
+    const reportWithoutSnapActors = {
+      actions: [
+        { id: 'a-112002', actorId: 'actor-112002', skillId: 11200212 },
+      ],
+      planningAdapter: {
+        actionPresentations: {
+          11200212: { standardName: '星鸣技' },
+          10101012: { standardName: '星鸣技' },
+        },
+      },
+      deltas: [
+        { hitKey: 'h-1', actionId: 'a-112002', actorId: 'actor-112002', trackKey: 'enemyHpDamage', delta: 1200, skillId: 11200212, critical: false },
+        { hitKey: 'h-2', actionId: 'a-101010', actorId: 'actor-101010', trackKey: 'enemyHpDamage', delta: 900, skillId: 10101012, critical: true },
+        { hitKey: 'h-3', actionId: null, actorId: 'actor-109002', trackKey: 'enemyHpDamage', delta: 650, skillId: 50053701, critical: false, sourceIdentity: { nativePetInstanceId: 'pet:actor-109002:500537' } },
+      ],
+      // Mimics threeValueRuntimeStateSnapshots output where snapshots omit actorId and sourceIdentity
+      snapshots: [
+        { hitKey: 'h-1', actionId: 'a-112002', timeMs: 200, trackKey: 'enemyHpDamage', skillId: 11200212, before: {}, after: {} },
+        { hitKey: 'h-2', actionId: 'a-101010', timeMs: 600, trackKey: 'enemyHpDamage', skillId: 10101012, before: {}, after: {} },
+        { hitKey: 'h-3', actionId: null, timeMs: 900, trackKey: 'enemyHpDamage', skillId: 50053701, before: {}, after: {} },
+      ],
+      damageAttribution: {
+        hits: [
+          { hitKey: 'h-1', actionId: 'a-112002', final: 1200, selfKey: 'hero:112002', self: 1200, ext: [] },
+          { hitKey: 'h-2', actionId: 'a-101010', final: 900, selfKey: 'hero:101010', self: 900, ext: [] },
+          { hitKey: 'h-3', actionId: null, final: 650, selfKey: 'kibo:500537', self: 650, ext: [] },
+        ],
+      },
+    };
+
+    const hitList = mount(CnHitList, { props: { report: reportWithoutSnapActors } });
+    const rows = hitList.findAll('[data-testid="cn-hit-row"]');
+    expect(rows).toHaveLength(3);
+    expect(rows[0].text()).toContain('艾妮丝');
+    expect(rows[1].text()).toContain('涂山小玉');
+    expect(rows[2].text()).toContain('柯瑞夏');
+    expect(rows.some(r => r.text().includes('未知'))).toBe(false);
+
+    expect(hitList.get('[data-testid="cn-hit-selected-trace"] .hit-trace-title').text()).toBe('艾妮丝 · 星鸣技0.200 秒 · 1,200');
+    const filterOpts = hitList.findAll('[data-testid="cn-hit-filter-actor"] option').map(o => o.text());
+    expect(filterOpts).toEqual(['全部成员', '艾妮丝', '涂山小玉', '柯瑞夏']);
+
+    // Custom actors prop overrides catalog names when passed
+    await hitList.setProps({ actors: [{ id: 'actor-112002', characterId: 112002, name: '艾妮丝·队长' }] });
+    expect(hitList.findAll('[data-testid="cn-hit-row"]')[0].text()).toContain('艾妮丝·队长');
+  });
+});

@@ -109,13 +109,27 @@ export function bindCnCultivationDamagePacket(packet,actor) {
           if(!observed)damage.criticalPolicy='native-random-sample';
           damage.ordinaryCriticalChanceRaw=value(7);
           const criticalDamage=panel.attributes.find(a=>a.id===8);
-          damage.ordinaryCriticalDamageRaw=qToNumber(qMax(Q16_ZERO,qAdd(qMul(qFromFloat(criticalDamage.baseValue),
-            qAdd(qFromInt(1),qFromFloat(criticalDamage.percent))),qFromFloat(criticalDamage.extraValue))));
+          damage.ordinaryCriticalDamageRaw=criticalDamage&&Number.isFinite(criticalDamage.baseValue)
+            ? qToNumber(qMax(Q16_ZERO,qAdd(qMul(qFromFloat(criticalDamage.baseValue),
+              qAdd(qFromInt(1),qFromFloat(criticalDamage.percent??0))),qFromFloat(criticalDamage.extraValue??0))))
+            : (criticalDamage?.baseRawValue??value(8));
           damage.ordinaryCriticalSample=criticalSample;
+        }else if(!observed&&actor.loadoutCriticalPolicy==='expected-critical-reference'){
+          damage.criticalPolicy='expected-critical-reference';
+          damage.ordinaryCriticalChanceRaw=value(7);
+          const criticalDamage=panel.attributes.find(a=>a.id===8);
+          damage.ordinaryCriticalDamageRaw=criticalDamage&&Number.isFinite(criticalDamage.baseValue)
+            ? qToNumber(qMax(Q16_ZERO,qAdd(qMul(qFromFloat(criticalDamage.baseValue),
+              qAdd(qFromInt(1),qFromFloat(criticalDamage.percent??0))),qFromFloat(criticalDamage.extraValue??0))))
+            : (criticalDamage?.baseRawValue??value(8));
         }
         if((actor.loadoutCriticalPolicy??'non-critical-reference')==='non-critical-reference'&&damage.critical===false)damage.criticalPolicy='non-critical-reference';
         else if(actor.loadoutCriticalPolicy==='native-random-sample'&&Number.isFinite(damage.criticalRandom)&&damage.criticalRandom>=0&&damage.criticalRandom<=1)
           damage.critical=damage.criticalRandom<damage.criticalChance;
+        else if(actor.loadoutCriticalPolicy==='expected-critical-reference'){
+          damage.criticalPolicy='expected-critical-reference';
+          if(typeof damage.critical!=='boolean')damage.critical=false;
+        }
         else throw new Error('CN loadout requires an explicit ordinary critical policy');
       }
       if(damage.mode==='overlimit') {

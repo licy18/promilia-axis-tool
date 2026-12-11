@@ -1,5 +1,5 @@
 import {expect,it,vi} from 'vitest';
-import {readFileSync,writeFileSync} from 'node:fs';
+import {readFileSync} from 'node:fs';
 import {createCnPlanningWorkerRuntime} from '../../features/workbench/CnPlanningWorkerRuntime';
 import {CN_PLANNING_REFERENCE_BASELINE} from '../../domain/cnPlanningCalculation';
 import {createCnPlanningActionDraft,createCnPlanningSwitchDraft,CN_PLANNING_MODE,normalizeCnPlanning,resolveCnPlanningSource} from '../../domain/cnPlanningDraft';
@@ -242,11 +242,6 @@ it('keeps two matching Pet species separate when Starseed and Sleep Well run on 
   const layers=actual.effects.loadoutLifecycle.filter(e=>[19007602,19007702].includes(e.sourceIdentity.elementConfigId));
   const star=layers.filter(e=>e.sourceIdentity.elementConfigId===19007602),sleep=layers.filter(e=>e.sourceIdentity.elementConfigId===19007702);
   const hanStop=actual.nativePets.stops.find(row=>row.slot===206&&row.eventEntityId===instanceId);
-  if(process.env.PROMILIA_CAPTURE_TWO_PET_PROOF==='1')
-    writeFileSync('work/cn-team-switch/two-pet-loadout-isolation-proof.json',JSON.stringify({firstRecovery,starts,hanStop,
-      switches:actual.teamSwitches.requests,star:star.map(e=>[e.timeMs,e.targetId,e.type,e.sourceIdentity.nativeAfterSkillEffectsEventId]),
-      sleep:sleep.map(e=>[e.timeMs,e.targetId,e.type]),hits:[instanceId,yuPet].map(id=>({id,actual:hits(actual,id).map(e=>e.delta),neutral:hits(neutral,id).map(e=>e.delta)})),
-      pending:actual.pendingDamageActions,wholeRosterAccepted:false},null,2)+'\n');
   expect(firstRecovery).toContainEqual(expect.objectContaining({nativePetInstanceId:instanceId,sourceActorId:ownerActorId,shared:false,before:99,after:100}));
   expect(firstRecovery).toContainEqual(expect.objectContaining({nativePetInstanceId:yuPet,sourceActorId:ownerActorId,shared:true,before:99,after:100}));
   expect(starts.map(r=>[r.nativePetInstanceId,r.energyBefore,r.energyAfter])).toEqual([[instanceId,100,0],[yuPet,100,0]]);
@@ -274,9 +269,6 @@ it('retains insufficient earned energy without starting a Pet cast or altering H
   expect(earned).toBeGreaterThan(0);expect(earned).toBeLessThan(100);
   expect(r.nativePets.receipts).toMatchObject([{kind:'native-pet-command-receipt',admitted:false,reason:'pet-energy-not-full',energy:earned}]);
   expect(r.nativePets.stops).toEqual([]);expect(petHits(r)).toEqual([]);expect(r.totals).toEqual(without.totals);
-  if(process.env.PROMILIA_CAPTURE_PET_ENERGY_PROOF==='1')
-    writeFileSync('work/cn-team-switch/pet-hit-energy-source-proof.json',JSON.stringify({recovery,
-      command:r.nativePets.receipts[0],totals:r.totals},null,2)+'\n');
 },90000);
 
 it('checks the actual threshold at the source position, without borrowing a later Han hit',async()=>{
@@ -293,9 +285,6 @@ it('checks the actual threshold at the source position, without borrowing a late
   expect(full.nativePets.hitRecovery[0].sourceSequencePath.slice(0,2)).toEqual([52,3]);
   expect(command(full).sourceSequencePath.slice(0,2)).toEqual([52,5]);
   expect(petHits(full)).toHaveLength(3);
-  if(process.env.PROMILIA_CAPTURE_PET_ENERGY_PROOF==='1')
-    writeFileSync('work/cn-team-switch/pet-hit-energy-gate-proof.json',JSON.stringify(
-      [early,shy,full].map(r=>({command:command(r),recovery:r.nativePets.hitRecovery,pet:r.nativePets.instances[0]})),null,2)+'\n');
 },90000);
 
 it('uses the Pet rank override and never substitutes its Hero partner attack',async()=>{
@@ -333,9 +322,6 @@ it('keeps each actual front-line partner and its SP separate across a team switc
     expect(pet.remainingSp).toBe(later.at(-1)?.after??0);
   }
   expect(r.nativePets.instances.find(pet=>pet.ownerActorId===ownerActorId).remainingSp).toBeGreaterThan(0);
-  if(process.env.PROMILIA_CAPTURE_PET_ENERGY_PROOF==='1')
-    writeFileSync('work/cn-team-switch/pet-hit-energy-team-proof.json',JSON.stringify({receipts,recovery:r.nativePets.hitRecovery,
-      pets:r.nativePets.instances},null,2)+'\n');
 },90000);
 
 it('routes an authored command on the incoming Hero after a real team switch',async()=>{

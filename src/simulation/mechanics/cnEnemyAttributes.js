@@ -74,7 +74,8 @@ export function inspectCnEnemyDamageAttributes(snapshot,{nonCritical=false}={}){
 export function bindCnEnemyDamagePacket(packet,instance,owner){
   if(!packet.sourceIdentity?.nativeEnemyInstanceId)return packet;
   const seeded=owner?.loadoutCriticalPolicy==='native-random-sample'&&owner.ordinaryCriticalSeed!=null;
-  const nonCritical=packet.damage?.criticalPolicy==='non-critical-reference'&&!seeded;
+  const expected=owner?.loadoutCriticalPolicy==='expected-critical-reference';
+  const nonCritical=packet.damage?.criticalPolicy==='non-critical-reference'&&!seeded&&!expected;
   const readiness=inspectCnEnemyDamageAttributes(instance?.attributes,{nonCritical});
   if(!instance||instance.actorId!==packet.actorId||!readiness.complete||packet.damage?.nativeEnemyAttributeBinding)
     throw new Error('Enemy伤害需要完整的实际实例属性，且只能绑定一次');
@@ -108,8 +109,12 @@ export function bindCnEnemyDamagePacket(packet,instance,owner){
     damage.ordinaryCriticalDamageRaw=value(8);
     damage.ordinaryCriticalSample={seed:owner.ordinaryCriticalSeed,randomRaw:sample.value,sampleKey:packet.hitKey,
       algorithm:random.algorithm,reference:'seeded-hit-identity-reference',clientRandomObserved:false};
+  }else if(expected&&damage.mode==='normal'){
+    damage.criticalPolicy='expected-critical-reference';
+    damage.ordinaryCriticalChanceRaw=value(7);
+    damage.ordinaryCriticalDamageRaw=value(8);
   }
-  if(nonCritical)damage.critical=false;
+  if(nonCritical||expected)damage.critical=false;
   else if(Number.isFinite(damage.criticalRandom))damage.critical=damage.criticalRandom<damage.criticalChance;
   else throw new Error('Enemy普通伤害需要明确暴击参考');
   const weakness={...packet.weakness,breakValue:value(230),skillMultiplier:value(222,true),skillMultiplierRaw:value(222)};

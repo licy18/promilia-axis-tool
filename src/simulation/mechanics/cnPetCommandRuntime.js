@@ -571,7 +571,9 @@ export function prepareCnPetCommands({scenario,binding,stepMs}){
     const instance={id,ownerActorId,petId,petLevel,source,panel,panelSource,maxSp,initialSp:sp,sp,slots,batch,bulletGraph,linkedSkills,passives:[],
       capturedModuleSkills:capturedModuleSkillRecords,pendingCapturedModuleSkills,
       ...(owner.loadoutCriticalPolicy==='native-random-sample'&&Number.isSafeInteger(owner.ordinaryCriticalSeed)?
-        {ownerLoadoutCriticalPolicy:owner.loadoutCriticalPolicy,ownerOrdinaryCriticalSeed:owner.ordinaryCriticalSeed}:{}),
+        {ownerLoadoutCriticalPolicy:owner.loadoutCriticalPolicy,ownerOrdinaryCriticalSeed:owner.ordinaryCriticalSeed}:
+        owner.loadoutCriticalPolicy==='expected-critical-reference'?
+        {ownerLoadoutCriticalPolicy:owner.loadoutCriticalPolicy}:{}),
       ordinarySlots:[...slots.values()].filter(row=>isOrdinarySlot(row.slot)).sort((a,b)=>a.slot-b.slot),
       cooldownUntil:new Map([...slots.values()].filter(row=>batch&&row.logic.coolDownDefault>0)
         .map(row=>[row.slot,row.logic.coolDownDefault])),selfCooldownUntil:new Map(),gcdUntil:0,active:null,
@@ -1483,6 +1485,10 @@ export function bindCnPetDamagePanel(original,instance,elementType,packet=null){
     damage.ordinaryCriticalDamageRaw=panel.get(8);
     damage.ordinaryCriticalSample={seed:instance.ownerOrdinaryCriticalSeed,randomRaw:sample.value,sampleKey:packet.hitKey,
       algorithm:random.algorithm,reference:'seeded-hit-identity-reference',clientRandomObserved:false};
+  }else if(damage.mode==='normal'&&instance.ownerLoadoutCriticalPolicy==='expected-critical-reference'){
+    damage.criticalPolicy='expected-critical-reference';
+    damage.ordinaryCriticalChanceRaw=panel.get(7);
+    damage.ordinaryCriticalDamageRaw=panel.get(8);
   }
   if(damage.mode==='overlimit'){
     delete damage.masteryCriticalChance;

@@ -249,10 +249,16 @@ function clampNumber(value, min, max) {
   display: grid;
   width: 220px;
   padding: 6px;
-  border: 1px solid rgba(121, 199, 185, 0.34);
-  border-radius: 6px;
-  background: #171d22;
-  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.4);
+  border: 1px solid var(--line-strong, rgba(121, 199, 185, 0.34));
+  border-radius: var(--r-card, 6px);
+  background: var(--surface, #171d22);
+  color: var(--ink, #dce7e5);
+  font-family: var(--f-sans, inherit);
+  box-shadow: 0 8px 24px rgba(42, 40, 37, 0.14);
+}
+
+:global([data-theme='dark'] .action-context-menu) {
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.42);
 }
 
 button {
@@ -260,12 +266,14 @@ button {
   grid-template-columns: 18px minmax(0, 1fr) auto;
   align-items: center;
   gap: 8px;
-  min-height: 34px;
+  min-height: 32px;
   padding: 6px 8px;
   border: 0;
-  border-radius: 4px;
-  color: #dce7e5;
+  border-radius: var(--r-btn, 4px);
+  color: var(--ink, #dce7e5);
   background: transparent;
+  font: inherit;
+  font-size: 13px;
   text-align: left;
   cursor: pointer;
 }
@@ -273,34 +281,47 @@ button {
 button:hover:not(:disabled),
 button:focus-visible {
   outline: none;
-  background: rgba(121, 199, 185, 0.13);
+  background: var(--wash, rgba(121, 199, 185, 0.13));
+  color: var(--ink, #dce7e5);
 }
 
 button:disabled {
-  color: #657179;
+  color: var(--muted, #657179);
+  opacity: 0.48;
   cursor: default;
 }
 
 button.danger:hover:not(:disabled),
 button.danger:focus-visible {
-  color: #ffaaa5;
-  background: rgba(245, 108, 108, 0.12);
+  color: var(--mark-deep, #ffaaa5);
+  background: var(--mark-soft, rgba(245, 108, 108, 0.12));
 }
 
 svg {
   width: 16px;
   height: 16px;
+  color: var(--muted, currentColor);
+}
+
+button:hover:not(:disabled) svg,
+button:focus-visible svg {
+  color: var(--ink, currentColor);
+}
+
+button.danger:hover:not(:disabled) svg,
+button.danger:focus-visible svg {
+  color: var(--mark-deep, #ffaaa5);
 }
 
 kbd {
-  color: #84939b;
-  font: inherit;
+  color: var(--muted, #84939b);
+  font-family: var(--f-mono, inherit);
   font-size: 11px;
 }
 
 .menu-separator {
   height: 1px;
   margin: 4px 2px;
-  background: rgba(255, 255, 255, 0.08);
+  background: var(--line, rgba(255, 255, 255, 0.08));
 }
 </style>

@@ -1,0 +1,260 @@
+<template>
+  <aside
+    class="cn-right-analysis-panel"
+    :data-theme="theme"
+    aria-label="实时伤害分析"
+    data-testid="cn-right-analysis-panel"
+  >
+    <header class="panel-header">
+      <div class="panel-title-wrap">
+        <span class="panel-accent-bar" aria-hidden="true" />
+        <h3>实时伤害分析</h3>
+      </div>
+      <button
+        type="button"
+        class="panel-open-report-btn"
+        :disabled="!report"
+        data-testid="cn-analysis-open-report"
+        @click="emit('open-report', { lens })"
+      >
+        展开完整战报 ↗
+      </button>
+    </header>
+
+    <div v-if="loading" class="panel-skeleton" role="status" data-testid="cn-analysis-loading">
+      <div class="skeleton-bar" />
+      <div class="skeleton-bar is-short" />
+      <span>正在实时结算分析...</span>
+    </div>
+
+    <div v-else-if="!report" class="panel-empty" data-testid="cn-analysis-empty">
+      <strong>暂无结算报告</strong>
+      <p>在时间轴排入动作并触发结算后，将实时展示 aDPS / rDPS 贡献归因与命中拆解。</p>
+    </div>
+
+    <div v-else class="panel-body">
+      <section class="panel-section">
+        <CnDamageDonutPanel
+          v-model:lens="lens"
+          :report="report"
+          :theme="theme"
+          :actors="actors"
+          :active-provider-key="linkedProviderKey"
+          size="compact"
+        />
+      </section>
+
+      <section class="panel-section is-detail">
+        <CnSelectionDamageDetail
+          :report="report"
+          :focus-item="focusItem"
+          :selected-action-id="selectedActionId"
+          :actors="actors"
+          :actions="actions"
+          @select-action="emit('select-action', $event)"
+          @seek-ms="emit('seek-ms', $event)"
+          @update:focus-item="emit('update:focusItem', $event)"
+          @clear-focus="emit('clear-focus')"
+        />
+      </section>
+    </div>
+  </aside>
+</template>
+
+<script setup>
+import { computed, ref } from 'vue';
+import CnDamageDonutPanel from './CnDamageDonutPanel.vue';
+import CnSelectionDamageDetail from './CnSelectionDamageDetail.vue';
+
+const props = defineProps({
+  report: { type: Object, default: null },
+  theme: { type: String, default: 'light' },
+  selectedActionId: { type: String, default: null },
+  focusItem: { type: Object, default: null },
+  playheadMs: { type: Number, default: 0 },
+  critMode: { type: Number, default: 2 },
+  loading: { type: Boolean, default: false },
+  actors: { type: Array, default: () => [] },
+  actions: { type: Array, default: () => [] },
+});
+
+const emit = defineEmits(['open-report', 'select-action', 'seek-ms', 'update:focusItem', 'clear-focus']);
+
+const lens = ref('attribution');
+
+function normalizeHeroNumericId(raw) {
+  if (Number.isSafeInteger(raw)) return raw;
+  const m = /^(?:actor-|hero:)?(\d+)$/.exec(String(raw ?? '').trim());
+  return m ? Number(m[1]) : null;
+}
+
+const linkedProviderKey = computed(() => {
+  const item = props.focusItem;
+  const report = props.report;
+  if (!report) return null;
+
+  if (item?.data?.providerKey) return item.data.providerKey;
+
+  if (item?.kind === 'buff') {
+    const overlays = report.timelineOverlays;
+    const bar = [...(overlays?.buffBars ?? []), ...(overlays?.enemyDebuffs ?? [])].find(b => b.id === item.id);
+    return bar?.providerKey ?? null;
+  }
+
+  if (item?.kind === 'mark') {
+    for (const track of report.timelineOverlays?.markTracks ?? []) {
+      const seg = (track.segments ?? []).find(s => s.id === item.id);
+      if (seg) {
+        if (seg.providerKey) return seg.providerKey;
+        const heroId = normalizeHeroNumericId(seg.applierActorId);
+        return heroId != null ? `hero:${heroId}` : null;
+      }
+    }
+    const heroId = normalizeHeroNumericId(item.data?.applierActorId);
+    return heroId != null ? `hero:${heroId}` : null;
+  }
+
+  if (item?.kind === 'cd') {
+    const cd = (report.timelineOverlays?.cooldownBars ?? []).find(b => b.id === item.id || b.actionId === item.id) ?? item.data;
+    if (cd?.petId != null) return `kibo:${cd.petId}`;
+    const heroId = normalizeHeroNumericId(cd?.actorId);
+    return heroId != null ? `hero:${heroId}` : null;
+  }
+
+  if (item?.kind === 'hit') {
+    const hit = (report.damageAttribution?.hits ?? []).find(h => h.hitKey === item.id);
+    if (hit?.selfKey) return hit.selfKey;
+    const snap = (report.snapshots ?? []).find(s => s.hitKey === item.id && s.trackKey === 'enemyHpDamage');
+    const heroId = normalizeHeroNumericId(snap?.actorId);
+    return heroId != null ? `hero:${heroId}` : null;
+  }
+
+  const actionId = item?.kind === 'action' ? item.id : props.selectedActionId;
+  if (actionId != null) {
+    const action = (props.actions ?? []).find(a => a.id === actionId)
+      ?? (report.actions ?? []).find(a => a.id === actionId);
+    const heroId = normalizeHeroNumericId(action?.actorId);
+    return heroId != null ? `hero:${heroId}` : null;
+  }
+
+  return null;
+});
+</script>
+
+<style scoped>
+.cn-right-analysis-panel {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 12px;
+  background: var(--surface);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: var(--r-card);
+  font-family: var(--f-sans);
+  font-variant-numeric: tabular-nums;
+}
+
+.panel-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--line);
+}
+
+.panel-title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.panel-accent-bar {
+  width: 3px;
+  height: 16px;
+  background: var(--mark);
+  border-radius: 1px;
+}
+
+.panel-title-wrap h3 {
+  margin: 0;
+  font-family: var(--f-display);
+  font-size: 16px;
+  color: var(--ink);
+}
+
+.panel-open-report-btn {
+  min-height: 26px;
+  padding: 2px 9px;
+  border: 1px solid var(--line-field);
+  border-radius: var(--r-btn);
+  background: var(--panel);
+  color: var(--ink);
+  font-size: 12px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.panel-open-report-btn:hover:not(:disabled) {
+  border-color: var(--ink);
+  background: var(--wash);
+}
+
+.panel-open-report-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.panel-open-report-btn:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.panel-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.panel-section.is-detail {
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+
+.panel-skeleton,
+.panel-empty {
+  padding: 16px 12px;
+  border: 1px dashed var(--line);
+  border-radius: var(--r-card);
+  background: var(--panel);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.panel-empty strong {
+  color: var(--ink);
+  font-size: 13px;
+}
+
+.panel-empty p {
+  margin: 0;
+  line-height: 1.5;
+}
+
+.skeleton-bar {
+  height: 14px;
+  border-radius: var(--r-btn);
+  background: var(--wash);
+}
+
+.skeleton-bar.is-short {
+  width: 65%;
+}
+</style>

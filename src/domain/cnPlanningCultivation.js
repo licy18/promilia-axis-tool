@@ -14,11 +14,13 @@ export function inspectCnPlanningCultivation(baseline,loadoutCatalog,sourceSnaps
   const actor={characterId,level:baseline.characterLevel,
     cultivation:{rank:baseline.talentRank,grade:baseline.grade??0,breakLevel:0,runeIds:baseline.talentRunes??[]}};
   if(playerSwitchPolicy!=null)actor.playerSwitchPolicy=playerSwitchPolicy;
-  if(![0,1].includes(baseline.ordinaryCritical??0))throw new Error('普通暴击模式无效');
+  if(![0,1,2].includes(baseline.ordinaryCritical??0))throw new Error('普通暴击模式无效');
   if(baseline.ordinaryCritical===1){
     if(!Number.isSafeInteger(baseline.ordinaryCriticalSeed)||baseline.ordinaryCriticalSeed<0||baseline.ordinaryCriticalSeed>4294967295)
       throw new Error('普通暴击种子需为0至4294967295的整数');
     actor.loadoutCriticalPolicy='native-random-sample';actor.ordinaryCriticalSeed=baseline.ordinaryCriticalSeed;
+  }else if(baseline.ordinaryCritical===2){
+    actor.loadoutCriticalPolicy='expected-critical-reference';
   }
   if(baseline.nativeLoadout) {
     if(!baseline.nativePanel)throw new Error('灵子和装备需要使用等级与星赋面板');

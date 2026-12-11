@@ -27,6 +27,37 @@ export function recoveredUnitId(value) {
   return positive(value) ? String(value) : null;
 }
 
+function formatRecoveredSeconds(ms) {
+  if (ms === null || ms === undefined || ms === '' || typeof ms === 'boolean') return '—';
+  const num = Number(ms);
+  if (!Number.isFinite(num)) return '—';
+  const rounded = Number((num / 1000).toFixed(3));
+  return `${(Object.is(rounded, -0) ? 0 : rounded).toFixed(3)} 秒`;
+}
+
+export function createRecoveredSkillLabel({ name, category, skillId } = {}) {
+  const trimmedName = typeof name === 'string' ? name.trim() : '';
+  const trimmedCategory = typeof category === 'string' ? category.trim() : '';
+  const normalizedSkillId = positive(skillId) || (typeof skillId === 'string' && skillId.trim() !== '') ? skillId : null;
+  if (trimmedName) {
+    return {
+      name: trimmedName,
+      ...(trimmedCategory ? { category: trimmedCategory } : {}),
+      skillId: normalizedSkillId,
+    };
+  }
+  return {
+    category: trimmedCategory || '未命名技能',
+    skillId: normalizedSkillId,
+  };
+}
+
+export function formatRecoveredSkillLabelText(label) {
+  if (!label || typeof label !== 'object') return '';
+  const head = label.name || label.category || '未命名技能';
+  return label.skillId != null ? `${head} #${label.skillId}` : head;
+}
+
 // Campaign pauses are observations over the elapsed axis. Other timers can use different clocks.
 export function createRecoveredBattleClock(timeline, battle) {
   const origin = positive(battle.serverStartTimeMs) ? battle.serverStartTimeMs : null;
@@ -152,27 +183,31 @@ export function createRecoveredBattleEventDetails(row) {
 
 export function summarizeRecoveredEvent(row) {
   const data = row.payload;
+  const skillTag = row.skillLabel ?? (row.skillId ? createRecoveredSkillLabel({ skillId: row.skillId }) : null);
+  const skillText = skillTag ? formatRecoveredSkillLabelText(skillTag) : null;
   if (row.type === 'buff') return [row.label, row.buffId && `Buff ${row.buffId}`,
-    data?.buff?.layer != null && `${data.buff.layer} 层`, row.skillId && `技能 ${row.skillId}`].filter(Boolean).join(' · ');
+    data?.buff?.layer != null && `${data.buff.layer} 层`, skillText].filter(Boolean).join(' · ');
   if (row.type === 'control-change') return `接管 ${data.add_data?.length ?? 0} · 移交 ${data.del_data?.length ?? 0}`;
   if (row.type === 'pause') return data.paused ? '暂停' : '恢复';
-  if (row.type === 'battle-result' && Number.isFinite(data.clearance_time)) return `通关 ${data.clearance_time / 1000} 秒`;
+  if (row.type === 'battle-result' && Number.isFinite(data.clearance_time)) return `通关 ${formatRecoveredSeconds(data.clearance_time)}`;
   if (row.type === 'bullet-create' || row.type === 'bullet-change') {
     const entries = data.bullet_info ?? data.action_info;
     return `${entries?.length ?? 0} 项`;
   }
-  return row.skillId ? `技能 ${row.skillId}` : row.nativeKind;
+  return skillText ?? row.nativeKind;
 }
 
 export function describeRecoveredEvent(row, participants) {
   const data = row.payload;
   const name = id => id ? (participants?.get(id) ?? '对象') + ` · ${id}` : null;
+  const skillTag = row.skillLabel ?? (row.skillId ? createRecoveredSkillLabel({ skillId: row.skillId }) : null);
   const fields = [
     ['来源', row.direction === 's2c' ? '服务器回执' : '客户端上报'],
     ['位置', `${row.nativeKind} · 原行 ${row.sourceLine}${row.entryIndex == null ? '' : ` / 条目 ${row.entryIndex}`}`],
-    ['到包时间', `${row.timeMs / 1000} 秒`],
-    ['轴上时间', `${row.axisMs / 1000} 秒 · ${cnRecoveredTimeNames[row.timeSource]}`],
-    ['协议时刻', row.protocolMs], ['攻击者／来源', name(row.attackerId)], ['目标', name(row.targetId)], ['技能', row.skillId],
+    ['到包时间', formatRecoveredSeconds(row.timeMs)],
+    ['轴上时间', `${formatRecoveredSeconds(row.axisMs)} · ${cnRecoveredTimeNames[row.timeSource]}`],
+    ['协议时刻', row.protocolMs], ['攻击者／来源', name(row.attackerId)], ['目标', name(row.targetId)],
+    ['技能', skillTag ? formatRecoveredSkillLabelText(skillTag) : row.skillId],
   ];
   if (row.type === 'damage' || row.type === 'unconfirmed-damage') fields.push(
     ['确认情况', row.confirmation], ['实扣', row.hpDamage], ['生命变化原值', data?.hp_change],

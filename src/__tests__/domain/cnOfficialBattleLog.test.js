@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { parseCnOfficialBattleLog, summarizeCnOfficialBattleLog } from '../../domain/cnOfficialBattleLog';
 import { summarizeCnRecoveredBattleReport } from '../../domain/cnRecoveredBattleReport';
 import { alignCnRecoveredCalculationActions, createCnRecoveredBattleAxis, projectCnRecoveredActionBlocks } from '../../domain/cnRecoveredBattleAxis';
+import { createRecoveredSkillLabel, describeRecoveredEvent, summarizeRecoveredEvent } from '../../domain/cnRecoveredBattleEvents';
 
 it('restores one held input for a source-linked charging release', () => {
   const skillId = 11200210, attackerId = '31';
@@ -220,5 +221,35 @@ describe('CN recovered server capture report', () => {
     const blocks = projectCnRecoveredActionBlocks([{ ...first, inputSkillId: first.skillId, startMs: 140 }], draft.replay);
     expect(blocks[0]).toMatchObject({ startMs: 140, originalStartMs: 100, durationMs: 20 });
     expect(blocks[1]).toMatchObject({ startMs: 500, durationMs: 0, sourceTriggeredFragment: true });
+  });
+
+  it('formats recovered event timestamps to 3 decimals (N4) and avoids bare fallback ids (N6)', () => {
+    const buffEvent = {
+      type: 'buff',
+      direction: 's2c',
+      nativeKind: 'element_info',
+      sourceLine: 15,
+      entryIndex: 0,
+      timeMs: 16519.999999999996,
+      axisMs: 16520,
+      timeSource: 'packet-clock',
+      protocolMs: 916520,
+      attackerId: '101',
+      targetId: '201',
+      label: '添加',
+      buffId: 51010101,
+      skillId: 999888,
+      payload: { buff: { layer: 2 }, rawFloat: 16519.999999999996 },
+    };
+    const fields = Object.fromEntries(describeRecoveredEvent(buffEvent, new Map([['101', '佩佩'], ['201', '木桩']])));
+    expect(fields['到包时间']).toBe('16.520 秒');
+    expect(fields['轴上时间']).toBe('16.520 秒 · 包内时刻');
+    expect(fields['技能']).toBe('未命名技能 #999888');
+    expect(summarizeRecoveredEvent(buffEvent)).toContain('未命名技能 #999888');
+    expect(buffEvent.payload.rawFloat).toBe(16519.999999999996);
+    expect(createRecoveredSkillLabel({ category: '奇波轨', skillId: 510101 })).toEqual({
+      category: '奇波轨',
+      skillId: 510101,
+    });
   });
 });

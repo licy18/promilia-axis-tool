@@ -1053,7 +1053,7 @@ function createCnCombatTimelineBinding({scenario,contract,actionExecutionPlan=nu
             const criRaw=baseRaw(7),criDmgRaw=baseRaw(8);
             damage.criticalChance=clampRead(7,f32(criRaw/10000),false);
             damage.criticalDamage=clampRead(8,f32(criDmgRaw/10000),true);
-            if(damage.ordinaryCriticalSample){
+            if(damage.ordinaryCriticalSample||damage.criticalPolicy==='expected-critical-reference'){
               damage.ordinaryCriticalChanceRaw=criRaw;
               damage.ordinaryCriticalDamageRaw=criDmgRaw;
             }
@@ -2202,9 +2202,16 @@ function createCnCombatTimelineBinding({scenario,contract,actionExecutionPlan=nu
     if(!Number.isFinite(minimum)||minimum<0) throw new TypeError('invalid HP protection');
     const beforeShield=calculation.stage==='before-shield-integerization';
     let value=integerizeCnCombatValue(beforeShield?calculation.value:Math.min(calculation.value,Math.max(0,hp-minimum)));
-    if(contract.shieldPolicy==='native-ordered'&&beforeShield) value=settlement.settle({damage:value,damageType:damage.damageType,
-      elementType:damage.elementType,timeMs:packet.timeMs,hitKey:packet.hitKey}).remainingDamage;
-    return Math.min(value,Math.max(0,hp-minimum));
+    const damageBeforeAbsorption=value;
+    let shieldAbsorbed=0;
+    if(contract.shieldPolicy==='native-ordered'&&beforeShield){
+      const settled=settlement.settle({damage:value,damageType:damage.damageType,
+        elementType:damage.elementType,timeMs:packet.timeMs,hitKey:packet.hitKey});
+      value=settled.remainingDamage;
+      shieldAbsorbed=Math.max(0,damageBeforeAbsorption-value);
+    }
+    const finalValue=Math.min(value,Math.max(0,hp-minimum));
+    return {value:finalValue,damageBeforeAbsorption,shieldAbsorbed};
   };
   const admitSpRecovery=createCnSpRecoveryAdmission();
   const calculate=input=>{
@@ -2323,7 +2330,7 @@ function createCnCombatTimelineBinding({scenario,contract,actionExecutionPlan=nu
       if(input.stateBefore?.actorHp?.actorId!==packet.targetId) throw new Error('CN actor HP target mismatch');
       applyShieldEventsBefore(packet);
       const calculation=calculateCnDamage(damage,damageProfile);
-      const value=settleHp(packet,damage,calculation,input.stateBefore?.actorHp?.currentValue,actorShieldSettlements.get(packet.actorId));
+      const {value}=settleHp(packet,damage,calculation,input.stateBefore?.actorHp?.currentValue,actorShieldSettlements.get(packet.actorId));
       used.add(`${packet.hitKey}|${input.trackKey}`);
       return {delta:value,status:'cn-timeline-calculated',sourceKind:'cn-native-runtime',trace:[
         {name:'received-hit-target',attackerEnemyId:packet.attackerEnemyId,receiverActorId:packet.actorId},...calculation.trace]};
@@ -2497,9 +2504,75 @@ function createCnCombatTimelineBinding({scenario,contract,actionExecutionPlan=nu
     };
     const relevantIds=input.trackKey==='selfEnergyChange'?[105,228]:input.trackKey==='enemyToughnessDamage'?[222,230]:
       packet.damage?.mode==='real'?(damageProfile?[1,3,229]:[1]):
-        [1,3,7,8,21,29,31,107,229,231,...Object.values(contract.elementPropertyIds??{}),51,52,53,54,55,56,57,58,59,60];
+        [1,3,7,8,21,29,31,107,229,231,232,...Object.values(contract.elementPropertyIds??{}),51,52,53,54,55,56,57,58,59,60];
+    const normalizeHeroIdForAttr=rawId=>{
+      if(rawId==null)return null;
+      if(Number.isSafeInteger(rawId))return rawId;
+      const text=String(rawId);
+      const match=/^(?:actor-|hero:|hero-)?(\d+)$/.exec(text);
+      return match?Number(match[1]):text.replace(/^actor-/,'');
+    };
+    const resolvePetInfoForAttr=effect=>{
+      const si=effect.sourceIdentity??{};
+      const instId=si.nativePetInstanceId??(typeof effect.sourceActorId==='string'&&effect.sourceActorId.startsWith('pet:')?effect.sourceActorId:null);
+      if(instId){
+        const inst=petCommands?.instances?.get(instId);
+        if(inst?.petId!=null)return {petId:inst.petId,ownerActorId:inst.ownerActorId??null};
+        const m=/^pet:(actor-[^:]+):(\d+)$/.exec(instId);
+        if(m)return {petId:Number(m[2]),ownerActorId:m[1]};
+      }
+      const mId=/^(?:cn-pet-passive|kibo-passive):(\d+)/.exec(String(effect.effectId??''));
+      if(mId)return {petId:Number(mId[1]),ownerActorId:effect.sourceActorId??null};
+      return null;
+    };
+    const buildBucketInput=(effect,modifier,effectiveRaw,side)=>{
+      const id=String(effect.effectId??'');
+      const cmdId=String(effect.id??'');
+      const si=effect.sourceIdentity??{};
+      const instanceKey=effect.instanceKey??`${effect.targetKind??(side==='target'?'enemy':'actor')}|${effect.targetId??''}|${id}`;
+      let providerKey=null,origin=side==='target'?'debuff':'skill',petId=null,ownerActorId=null;
+      if(cmdId.startsWith('abyss-entry:')||id.startsWith('abyss:')||si.roomId!=null){
+        const roomId=si.roomId??preset?.abyss?.roomId??'unknown';
+        providerKey=`abyss:${roomId}`;origin='abyss-entry';
+      }else if(id.startsWith('cn-mark:')){
+        const heroId=normalizeHeroIdForAttr(effect.sourceActorId??si.sourceActorId??null);
+        providerKey=heroId!=null?`hero:${heroId}`:null;origin='mark';
+      }else{
+        const petInfo=resolvePetInfoForAttr(effect);
+        if(petInfo){
+          providerKey=`kibo:${petInfo.petId}`;origin='kibo-passive';
+          petId=petInfo.petId;ownerActorId=petInfo.ownerActorId;
+        }else{
+          const rawSource=effect.sourceActorId??si.sourceActorId??effect.actorId??(side==='attacker'?effect.targetId:null);
+          const heroId=normalizeHeroIdForAttr(rawSource);
+          providerKey=heroId!=null?`hero:${heroId}`:null;
+          const ownerActor=rawSource?scenario.actors.find(a=>a.id===rawSource||a.characterId===heroId):null;
+          const isSoul=si.soulessenceId!=null||(si.skillId!=null&&ownerActor?.cnCultivationAttributes?.loadout?.soulessence?.skillId===si.skillId);
+          if(isSoul)origin='soulessence';
+          else if(si.setId!=null||cmdId.includes(':set:')||String(effect.effectName??'').startsWith('四件套'))origin='equipment-set';
+          else if(si.skillEntryId!=null||id.startsWith('cn-equipment:')||si.nativeLoadoutPolicy)origin='equipment-grade';
+          else origin=side==='target'?'debuff':'skill';
+        }
+      }
+      return {
+        instanceKey,
+        providerKey,
+        effectId:id||null,
+        origin,
+        bucket:modifier.bucket==='dynamicPercent'?'dynamicPercent':'dynamicExtra',
+        attributeId:modifier.attributeId,
+        value:effectiveRaw,
+        side,
+        label:effect.effectName??id,
+        ...(petId!=null?{petId,ownerActorId}:{}),
+        ...(si.skillId!=null?{sourceSkillId:si.skillId}:{}),
+        ...(si.soulessenceId!=null?{soulessenceId:si.soulessenceId}:{}),
+        ...(si.setId!=null?{setId:si.setId}:{}),
+      };
+    };
+    const actorBucketInputs=[];
     const collectActorModifiers=(effects,readPath,recordConditions)=>{
-    extras.clear();percent.clear();requiresRawMasteryChance=false;
+    extras.clear();percent.clear();actorBucketInputs.length=0;requiresRawMasteryChance=false;
     for (const effect of effects) for (const modifier of effect.modifiers ?? []) {
       if (!effect.appliedToCalculators) continue;
       if(!relevantIds.includes(modifier.attributeId)) continue;
@@ -2578,17 +2651,19 @@ function createCnCombatTimelineBinding({scenario,contract,actionExecutionPlan=nu
       }
       const map=modifier.bucket==='dynamicPercent'?percent:extras;
       if(modifier.attributeId===231&&modifier.requiresRawPropertyBaseline) requiresRawMasteryChance=true;
-      map.set(modifier.attributeId,(map.get(modifier.attributeId)??0)+modifier.valueRaw*(modifier.scaleWithStacks?effect.stacks:1)*conditionMultiplier);
+      const effectiveRaw=modifier.valueRaw*(modifier.scaleWithStacks?effect.stacks:1)*conditionMultiplier;
+      map.set(modifier.attributeId,(map.get(modifier.attributeId)??0)+effectiveRaw);
+      if(input.trackKey==='enemyHpDamage'&&effectiveRaw!==0)actorBucketInputs.push(buildBucketInput(effect,modifier,effectiveRaw,'attacker'));
     }
     };
     collectActorModifiers(active,initialReadPath,true);
-    const targetExtras=new Map(),targetPercent=new Map();
+    const targetExtras=new Map(),targetPercent=new Map(),targetBucketInputs=[];
     const targetRelevantIds=input.trackKey==='selfEnergyChange'?[]:
       input.trackKey==='enemyToughnessDamage'?[202,205,206,207,208,209,210,211,212,213,214]:
       packet.damage?.mode==='real'?[221,234]:
       [3,22,61,62,63,64,65,66,67,68,69,70,101,221,233,234];
     const collectTargetModifiers=readPath=>{
-    targetExtras.clear();targetPercent.clear();
+    targetExtras.clear();targetPercent.clear();targetBucketInputs.length=0;
     for (const effect of resolveActiveEffectsAt(effectTimeline,timeMs,{targetKind:'enemy',targetId:packet.targetId,
       calculatorOnly:true,settlingSourceSequencePath:readPath})) for (const m of effect.modifiers ?? []) {
       if(!effect.appliedToCalculators)continue;
@@ -2606,7 +2681,9 @@ function createCnCombatTimelineBinding({scenario,contract,actionExecutionPlan=nu
         if(!matchesVerifiedBattlePropertyTags(m.propertyTags,packet.damage.propertyTags))continue;
       }
       const map=m.bucket==='dynamicPercent'?targetPercent:targetExtras;
-      map.set(m.attributeId,(map.get(m.attributeId)??0)+m.valueRaw*(m.scaleWithStacks?effect.stacks:1));
+      const effectiveRaw=m.valueRaw*(m.scaleWithStacks?effect.stacks:1);
+      map.set(m.attributeId,(map.get(m.attributeId)??0)+effectiveRaw);
+      if(input.trackKey==='enemyHpDamage'&&effectiveRaw!==0)targetBucketInputs.push(buildBucketInput(effect,m,effectiveRaw,'target'));
     }
     };
     collectTargetModifiers(initialReadPath);
@@ -2636,12 +2713,13 @@ function createCnCombatTimelineBinding({scenario,contract,actionExecutionPlan=nu
       };
       let baseDamage=packet.damage.baseDamage;
       let formulaEvaluation=null;
+      let baseScaling=null;
       if (packet.damage.nativeFormula) {
         if (packet.damage.attackRatioBasisPoints!=null || packet.damage.baseDamage!=null)
           throw new Error('CN native formula cannot mix with a precomputed base or ratio');
         const context=packet.damage.formulaContext;
         const resolveEntityModifiers=entityId=>{
-          const entityExtras=new Map(),entityPercent=new Map();
+          const entityExtras=new Map(),entityPercent=new Map(),entityBucketInputs=[];
           const entityEffects=resolveActiveEffectsAt(effectTimeline,timeMs,{
             targetKind:'actor',targetId:entityId,calculatorOnly:true,settlingSourceSequencePath:initialReadPath,
           });
@@ -2659,9 +2737,11 @@ function createCnCombatTimelineBinding({scenario,contract,actionExecutionPlan=nu
               if(!matchesVerifiedBattlePropertyTags(modifier.propertyTags,packet.damage.propertyTags))continue;
             }
             const map=modifier.bucket==='dynamicPercent'?entityPercent:entityExtras;
-            map.set(modifier.attributeId,(map.get(modifier.attributeId)??0)+modifier.valueRaw*(modifier.scaleWithStacks?effect.stacks:1));
+            const effectiveRaw=modifier.valueRaw*(modifier.scaleWithStacks?effect.stacks:1);
+            map.set(modifier.attributeId,(map.get(modifier.attributeId)??0)+effectiveRaw);
+            if(effectiveRaw!==0)entityBucketInputs.push(buildBucketInput(effect,modifier,effectiveRaw,'attacker'));
           }
-          return {extras:entityExtras,percent:entityPercent};
+          return {extras:entityExtras,percent:entityPercent,bucketInputs:entityBucketInputs};
         };
         let separateSourceMods=null;
         formulaEvaluation=evaluateCnNativeFormula({program:packet.damage.nativeFormula,
@@ -2703,15 +2783,21 @@ function createCnCombatTimelineBinding({scenario,contract,actionExecutionPlan=nu
               separateSourceMods??=resolveEntityModifiers(context.sourceEntityId);
               if (item.typeInt===1) {
                 if (!Number.isFinite(context.sourceAttack)) throw new Error('CN native source ATK input missing');
-                return useFloat32Properties
+                const resolved=useFloat32Properties
                   ? f32Prop(1,context.sourceAttack,separateSourceMods.percent.get(1)??0,separateSourceMods.extras.get(1)??0,false)
                   : Math.fround(context.sourceAttack*(1+(separateSourceMods.percent.get(1)??0)/10000)+(separateSourceMods.extras.get(1)??0));
+                baseScaling??={stat:'attack',attributeId:1,baseValue:context.sourceAttack,fullValue:resolved,
+                  bucketInputs:separateSourceMods.bucketInputs.filter(entry=>entry.attributeId===1)};
+                return resolved;
               }
               if (item.typeInt===3) {
                 if (!Number.isFinite(context.sourceDefense)||!useFloat32Properties&&context.sourceDefense<0) throw new Error('CN native source DEF input missing');
-                return useFloat32Properties
+                const resolved=useFloat32Properties
                   ? f32Prop(3,context.sourceDefense,separateSourceMods.percent.get(3)??0,separateSourceMods.extras.get(3)??0,false)
                   : Math.fround(context.sourceDefense*(1+(separateSourceMods.percent.get(3)??0)/10000)+(separateSourceMods.extras.get(3)??0));
+                baseScaling??={stat:'actorDefense',attributeId:3,baseValue:context.sourceDefense,fullValue:resolved,
+                  bucketInputs:separateSourceMods.bucketInputs.filter(entry=>entry.attributeId===3)};
+                return resolved;
               }
               throw new Error(`unbound CN native property ${item.typeInt}`);
             }
@@ -2720,15 +2806,21 @@ function createCnCombatTimelineBinding({scenario,contract,actionExecutionPlan=nu
             if (actorId!==operandOwner) throw new Error('CN formula entity context not bound to current actor');
             if (item.typeInt===1) {
               if (!Number.isFinite(packet.damage.attack)) throw new Error('CN native ATK input missing');
-              return useFloat32Properties
+              const resolved=useFloat32Properties
                 ? f32Prop(1,packet.damage.attack,percent.get(1)??0,extras.get(1)??0,false)
                 : Math.fround(packet.damage.attack*(1+(percent.get(1)??0)/10000)+(extras.get(1)??0));
+              baseScaling??={stat:'attack',attributeId:1,baseValue:packet.damage.attack,fullValue:resolved,
+                bucketInputs:actorBucketInputs.filter(entry=>entry.attributeId===1)};
+              return resolved;
             }
             if(item.typeInt===3){
               if(!Number.isFinite(packet.damage.actorDefense)||!useFloat32Properties&&packet.damage.actorDefense<0)throw new Error('CN native actor DEF input missing');
-              return useFloat32Properties
+              const resolved=useFloat32Properties
                 ? f32Prop(3,packet.damage.actorDefense,percent.get(3)??0,extras.get(3)??0,false)
                 : Math.fround(packet.damage.actorDefense*(1+(percent.get(3)??0)/10000)+(extras.get(3)??0));
+              baseScaling??={stat:'actorDefense',attributeId:3,baseValue:packet.damage.actorDefense,fullValue:resolved,
+                bucketInputs:actorBucketInputs.filter(entry=>entry.attributeId===3)};
+              return resolved;
             }
             if (item.typeInt===-19 && item.targetType===3) {
               const grade=scenario.actors.find(actor=>actor.id===actorId)?.recordedHeroGrade??context?.sourceHeroGrade;
@@ -2742,10 +2834,19 @@ function createCnCombatTimelineBinding({scenario,contract,actionExecutionPlan=nu
         if (!Number.isFinite(attack)) throw new TypeError('CN attack input missing');
         const effective=attack*(1+(percent.get(1)??0)/10000)+(extras.get(1)??0);
         baseDamage=Math.fround(Math.fround(effective)*Math.fround(packet.damage.attackRatioBasisPoints/10000));
+        baseScaling={stat:'attack',attributeId:1,baseValue:attack,fullValue:Math.fround(effective),
+          bucketInputs:actorBucketInputs.filter(entry=>entry.attributeId===1)};
       } else if (percent.get(1)||extras.get(1)) throw new Error('CN attack modifier requires a bound base formula');
       let critical=packet.damage.critical;
+      const isExpectedCrit=packet.damage.mode==='normal'&&packet.damage.criticalPolicy==='expected-critical-reference'&&!packet.damage.ordinaryCriticalSample;
+      const criticalChanceAt=()=>{
+        const baseRaw=packet.damage.ordinaryCriticalChanceRaw??(packet.damage.criticalChance??0)*10000;
+        if(useFloat32Properties)return f32Prop(7,baseRaw,percent.get(7)??0,extras.get(7)??0,false);
+        return qToFloat32(qAdd(qMul(qFromFloat(baseRaw),
+          qAdd(qFromInt(1),qDiv(qFromFloat(percent.get(7)??0),qFromInt(10000)))),qFromFloat(extras.get(7)??0)));
+      };
       const criticalDamageAt=()=>{
-        if(!packet.damage.ordinaryCriticalSample)return useFloat32Properties
+        if(!packet.damage.ordinaryCriticalSample&&!isExpectedCrit)return useFloat32Properties
           ? f32Prop(8,packet.damage.ordinaryCriticalDamageRaw??(packet.damage.criticalDamage??1)*10000,percent.get(8)??0,extras.get(8)??0,true)
           : (packet.damage.criticalDamage??1)*(1+(percent.get(8)??0)/10000)+(extras.get(8)??0)/10000;
         if(!Number.isFinite(packet.damage.ordinaryCriticalDamageRaw))throw new Error('CN sampled critical damage raw property is missing');
@@ -2753,16 +2854,41 @@ function createCnCombatTimelineBinding({scenario,contract,actionExecutionPlan=nu
         return qToFloat32(qDiv(qAdd(qMul(qFromFloat(packet.damage.ordinaryCriticalDamageRaw),
           qAdd(qFromInt(1),qDiv(qFromFloat(percent.get(8)??0),qFromInt(10000)))),qFromFloat(extras.get(8)??0)),qFromInt(10000)));
       };
+      let resolvedCriticalChance=packet.damage.criticalChance;
+      let rawCriticalChance=packet.damage.criticalChance;
       if(packet.damage.mode==='normal'&&packet.damage.ordinaryCriticalSample){
         const sample=packet.damage.ordinaryCriticalSample;
         if(!sample||!Number.isFinite(packet.damage.ordinaryCriticalChanceRaw))throw new Error('CN ordinary critical sample binding missing');
-        const chanceRaw=useFloat32Properties
-          ? f32Prop(7,packet.damage.ordinaryCriticalChanceRaw,percent.get(7)??0,extras.get(7)??0,false)
-          : qToFloat32(qAdd(qMul(qFromFloat(packet.damage.ordinaryCriticalChanceRaw),
-            qAdd(qFromInt(1),qDiv(qFromFloat(percent.get(7)??0),qFromInt(10000)))),qFromFloat(extras.get(7)??0)));
+        const chanceRaw=criticalChanceAt();
+        rawCriticalChance=chanceRaw/10000;
+        resolvedCriticalChance=Math.min(Math.max(rawCriticalChance,0),1);
         critical=sample.randomRaw<chanceRaw;
         ordinaryCriticalDecision={...sample,actorId:packet.actorId,chanceRaw,critical,
           receiverEntityId:packet.sourceIdentity?.summonedItemInstanceId??attackerEntityId};
+      }else if(isExpectedCrit){
+        if(!Number.isFinite(packet.damage.ordinaryCriticalChanceRaw))throw new Error('CN expected critical chance raw property is missing');
+        const chanceRaw=criticalChanceAt();
+        rawCriticalChance=chanceRaw/10000;
+        resolvedCriticalChance=Math.min(Math.max(rawCriticalChance,0),1);
+        const cd=criticalDamageAt();
+        const cdRed=useFloat32Properties
+          ? f32Prop(101,(packet.damage.criticalDamageReduction??0)*10000,targetPercent.get(101)??0,targetExtras.get(101)??0,true)
+          : (packet.damage.criticalDamageReduction??0)*(1+(targetPercent.get(101)??0)/10000)+(targetExtras.get(101)??0)/10000;
+        const effectiveCd=Math.max(f32(f32(cd)-f32(cdRed)),1);
+        const crUsed=critical===true?1:resolvedCriticalChance;
+        const expectedMultiplier=f32(1+f32(crUsed)*Math.max(0,f32(effectiveCd-1)));
+        ordinaryCriticalDecision={
+          policy:'expected-critical-reference',
+          actorId:packet.actorId,
+          receiverEntityId:packet.sourceIdentity?.summonedItemInstanceId??attackerEntityId,
+          chanceRaw,
+          criticalChance:crUsed,
+          criticalDamage:cd,
+          effectiveCriticalDamage:effectiveCd,
+          expectedMultiplier,
+          critical:critical===true,
+          clientRandomObserved:false,
+        };
       }
       if (extras.get(7) && packet.damage.mode==='normal'&&packet.damage.criticalPolicy!=='non-critical-reference'&&!ordinaryCriticalDecision) {
         if (!Number.isFinite(packet.damage.criticalChance)||!Number.isFinite(packet.damage.criticalRandom))
@@ -2806,30 +2932,144 @@ function createCnCombatTimelineBinding({scenario,contract,actionExecutionPlan=nu
           masteryPropertyTrace={name:'native-mastery-critical-property',propertyRawQ16:propertyRaw.toString(),normalizedQ16:normalized.toString(),value:masteryCriticalChance};
         }
       }
+      const effRestraintDelta=(contract.recordedTargetRestraint??preset?.restraintByElement)?.[packet.damage.elementType]??packet.damage.restraintDelta??0;
+      const effInBreak=weakBreak?.inBreak()??packet.damage.inBreak;
+      const baseBreakDamageUp=weakBreak?weakBreak.damageBonus():(packet.damage.breakDamageUp??0);
+      const effBreakDamageUp=weakBreak?(useFloat32Properties?f32Prop(221,baseBreakDamageUp*10000,targetPercent.get(221)??0,targetExtras.get(221)??0,true):baseBreakDamageUp*(1+(targetPercent.get(221)??0)/10000)+(targetExtras.get(221)??0)/10000):packet.damage.breakDamageUp;
+      const effBreakDirectDamageUp=damageProfile?(useFloat32Properties?f32Prop(234,(packet.damage.breakDirectDamageUp??0)*10000,targetPercent.get(234)??0,targetExtras.get(234)??0,true):(packet.damage.breakDirectDamageUp??0)*(1+(targetPercent.get(234)??0)/10000)+(targetExtras.get(234)??0)/10000):undefined;
+      const effRestraintDamageRate=damageProfile?(useFloat32Properties?f32Prop(232,(packet.damage.restraintDamageRate??0)*10000,percent.get(232)??0,extras.get(232)??0,true):(packet.damage.restraintDamageRate??0)*(1+(percent.get(232)??0)/10000)+(extras.get(232)??0)/10000):undefined;
+      const effBeRestrainedDamageRate=damageProfile?(useFloat32Properties?f32Prop(233,(packet.damage.beRestrainedDamageRate??0)*10000,targetPercent.get(233)??0,targetExtras.get(233)??0,true):(packet.damage.beRestrainedDamageRate??0)*(1+(targetPercent.get(233)??0)/10000)+(targetExtras.get(233)??0)/10000):undefined;
+      const effFlatPenetration=useFloat32Properties?f32Prop(107,packet.damage.flatPenetration??0,percent.get(107)??0,extras.get(107)??0,false):(packet.damage.flatPenetration??0)+(extras.get(107)??0);
+      const effTargetDefense=useFloat32Properties?f32Prop(3,packet.damage.targetDefense,targetPercent.get(3)??0,targetExtras.get(3)??0,false):packet.damage.targetDefense*(1+(targetPercent.get(3)??0)/10000)+(targetExtras.get(3)??0);
+      const effMastery=packet.damage.mastery==null?undefined:(useFloat32Properties?f32Prop(229,packet.damage.mastery,percent.get(229)??0,extras.get(229)??0,false):packet.damage.mastery*(1+(percent.get(229)??0)/10000)+(extras.get(229)??0));
+      const effCriticalDamage=criticalDamageAt();
+      const effCriticalDamageReduction=useFloat32Properties?f32Prop(101,(packet.damage.criticalDamageReduction??0)*10000,targetPercent.get(101)??0,targetExtras.get(101)??0,true):(packet.damage.criticalDamageReduction??0)*(1+(targetPercent.get(101)??0)/10000)+(targetExtras.get(101)??0)/10000;
+      const effElementUp=useFloat32Properties?f32Prop(packet.damage.elementPropertyId,packet.damage.elementUpRaw??(packet.damage.elementUp??0)*10000,percent.get(packet.damage.elementPropertyId)??0,extras.get(packet.damage.elementPropertyId)??0,true):(packet.damage.elementUp??0)+(extras.get(packet.damage.elementPropertyId)??0)/10000;
+      const effElementDown=useFloat32Properties?f32Prop(packet.damage.elementDownPropertyId,(packet.damage.elementDown??0)*10000,targetPercent.get(packet.damage.elementDownPropertyId)??0,targetExtras.get(packet.damage.elementDownPropertyId)??0,true):(packet.damage.elementDown??0)+(targetExtras.get(packet.damage.elementDownPropertyId)??0)/10000;
+      const effPenetration=packet.damage.armerPenetration>=0?(useFloat32Properties?f32(packet.damage.armerPenetration/10000):packet.damage.armerPenetration/10000):
+        (useFloat32Properties?f32Prop(29,packet.damage.penetrationRaw??(packet.damage.penetration??0)*10000,percent.get(29)??0,extras.get(29)??0,true):(packet.damage.penetration??0)+(extras.get(29)??0)/10000);
+      const effDamageUp=useFloat32Properties?f32Prop(21,packet.damage.damageUpRaw??(packet.damage.damageUp??0)*10000,percent.get(21)??0,extras.get(21)??0,true):(packet.damage.damageUp??0)*(1+(percent.get(21)??0)/10000)+(extras.get(21)??0)/10000;
+      const effDamageDown=useFloat32Properties?f32Prop(22,(packet.damage.damageDown??0)*10000,targetPercent.get(22)??0,targetExtras.get(22)??0,true):(packet.damage.damageDown??0)*(1+(targetPercent.get(22)??0)/10000)+(targetExtras.get(22)??0)/10000;
       const calculation=calculateCnDamage({...packet.damage,baseDamage,critical,
-        restraintDelta:(contract.recordedTargetRestraint??preset?.restraintByElement)?.[packet.damage.elementType]??packet.damage.restraintDelta,
-        inBreak:weakBreak?.inBreak()??packet.damage.inBreak,
-        breakDamageUp:weakBreak?(useFloat32Properties?f32Prop(221,weakBreak.damageBonus()*10000,targetPercent.get(221)??0,targetExtras.get(221)??0,true):weakBreak.damageBonus()*(1+(targetPercent.get(221)??0)/10000)+(targetExtras.get(221)??0)/10000):packet.damage.breakDamageUp,
+        criticalChance:resolvedCriticalChance,
+        restraintDelta:effRestraintDelta,
+        inBreak:effInBreak,
+        breakDamageUp:effBreakDamageUp,
         ...(damageProfile?{
-          breakDirectDamageUp:useFloat32Properties?f32Prop(234,(packet.damage.breakDirectDamageUp??0)*10000,targetPercent.get(234)??0,targetExtras.get(234)??0,true):(packet.damage.breakDirectDamageUp??0)*(1+(targetPercent.get(234)??0)/10000)+(targetExtras.get(234)??0)/10000,
-          restraintDamageRate:useFloat32Properties?f32Prop(232,(packet.damage.restraintDamageRate??0)*10000,percent.get(232)??0,extras.get(232)??0,true):(packet.damage.restraintDamageRate??0)*(1+(percent.get(232)??0)/10000)+(extras.get(232)??0)/10000,
-          beRestrainedDamageRate:useFloat32Properties?f32Prop(233,(packet.damage.beRestrainedDamageRate??0)*10000,targetPercent.get(233)??0,targetExtras.get(233)??0,true):(packet.damage.beRestrainedDamageRate??0)*(1+(targetPercent.get(233)??0)/10000)+(targetExtras.get(233)??0)/10000,
+          breakDirectDamageUp:effBreakDirectDamageUp,
+          restraintDamageRate:effRestraintDamageRate,
+          beRestrainedDamageRate:effBeRestrainedDamageRate,
         }:{}),
-        flatPenetration:useFloat32Properties?f32Prop(107,packet.damage.flatPenetration??0,percent.get(107)??0,extras.get(107)??0,false):(packet.damage.flatPenetration??0)+(extras.get(107)??0),
-        targetDefense:useFloat32Properties?f32Prop(3,packet.damage.targetDefense,targetPercent.get(3)??0,targetExtras.get(3)??0,false):packet.damage.targetDefense*(1+(targetPercent.get(3)??0)/10000)+(targetExtras.get(3)??0),
-        mastery:packet.damage.mastery==null?undefined:(useFloat32Properties?f32Prop(229,packet.damage.mastery,percent.get(229)??0,extras.get(229)??0,false):packet.damage.mastery*(1+(percent.get(229)??0)/10000)+(extras.get(229)??0)),
-        criticalDamage:criticalDamageAt(),
-        criticalDamageReduction:useFloat32Properties?f32Prop(101,(packet.damage.criticalDamageReduction??0)*10000,targetPercent.get(101)??0,targetExtras.get(101)??0,true):(packet.damage.criticalDamageReduction??0)*(1+(targetPercent.get(101)??0)/10000)+(targetExtras.get(101)??0)/10000,
-        elementUp:useFloat32Properties?f32Prop(packet.damage.elementPropertyId,packet.damage.elementUpRaw??(packet.damage.elementUp??0)*10000,percent.get(packet.damage.elementPropertyId)??0,extras.get(packet.damage.elementPropertyId)??0,true):(packet.damage.elementUp??0)+(extras.get(packet.damage.elementPropertyId)??0)/10000,
-        elementDown:useFloat32Properties?f32Prop(packet.damage.elementDownPropertyId,(packet.damage.elementDown??0)*10000,targetPercent.get(packet.damage.elementDownPropertyId)??0,targetExtras.get(packet.damage.elementDownPropertyId)??0,true):(packet.damage.elementDown??0)+(targetExtras.get(packet.damage.elementDownPropertyId)??0)/10000,
-        penetration:packet.damage.armerPenetration>=0?(useFloat32Properties?f32(packet.damage.armerPenetration/10000):packet.damage.armerPenetration/10000):
-          (useFloat32Properties?f32Prop(29,packet.damage.penetrationRaw??(packet.damage.penetration??0)*10000,percent.get(29)??0,extras.get(29)??0,true):(packet.damage.penetration??0)+(extras.get(29)??0)/10000),
-        damageUp:useFloat32Properties?f32Prop(21,packet.damage.damageUpRaw??(packet.damage.damageUp??0)*10000,percent.get(21)??0,extras.get(21)??0,true):(packet.damage.damageUp??0)*(1+(percent.get(21)??0)/10000)+(extras.get(21)??0)/10000,
-        damageDown:useFloat32Properties?f32Prop(22,(packet.damage.damageDown??0)*10000,targetPercent.get(22)??0,targetExtras.get(22)??0,true):(packet.damage.damageDown??0)*(1+(targetPercent.get(22)??0)/10000)+(targetExtras.get(22)??0)/10000,
+        flatPenetration:effFlatPenetration,
+        targetDefense:effTargetDefense,
+        mastery:effMastery,
+        criticalDamage:effCriticalDamage,
+        criticalDamageReduction:effCriticalDamageReduction,
+        elementUp:effElementUp,
+        elementDown:effElementDown,
+        penetration:effPenetration,
+        damageUp:effDamageUp,
+        damageDown:effDamageDown,
         masteryCriticalChance},damageProfile);
       const targetHp=recordedContact?.hpBefore??input.stateBefore?.enemyHpBar?.remainingHp??input.stateBefore?.enemyHp?.currentValue;
-      value=settleHp(packet,packet.damage,calculation,targetHp,shieldSettlement);
-      trace=formulaEvaluation?[{name:'native-base-formula',...formulaEvaluation},...calculation.trace]:calculation.trace;
+      const settledHp=settleHp(packet,packet.damage,calculation,targetHp,shieldSettlement);
+      value=settledHp.value;
+      const stepInputsByName={
+        'unified-defense':[
+          ...(packet.damage.armerPenetration>=0?[]:actorBucketInputs.filter(entry=>entry.attributeId===29)),
+          ...actorBucketInputs.filter(entry=>entry.attributeId===107),
+          ...targetBucketInputs.filter(entry=>entry.attributeId===3),
+        ],
+        'element':[
+          ...actorBucketInputs.filter(entry=>entry.attributeId===packet.damage.elementPropertyId),
+          ...targetBucketInputs.filter(entry=>entry.attributeId===packet.damage.elementDownPropertyId),
+        ],
+        'general':[
+          ...actorBucketInputs.filter(entry=>entry.attributeId===21),
+          ...targetBucketInputs.filter(entry=>entry.attributeId===22),
+        ],
+        'mastery':actorBucketInputs.filter(entry=>entry.attributeId===229),
+        'ordinary-critical':[
+          ...actorBucketInputs.filter(entry=>entry.attributeId===7||entry.attributeId===8),
+          ...targetBucketInputs.filter(entry=>entry.attributeId===101),
+        ],
+        'mastery-critical':actorBucketInputs.filter(entry=>entry.attributeId===231),
+        'restraint':[
+          ...actorBucketInputs.filter(entry=>entry.attributeId===232),
+          ...targetBucketInputs.filter(entry=>entry.attributeId===233),
+        ],
+        'break':targetBucketInputs.filter(entry=>entry.attributeId===221),
+        'ordinary-break':targetBucketInputs.filter(entry=>entry.attributeId===221),
+        'real-break':targetBucketInputs.filter(entry=>entry.attributeId===221),
+        'direct-break':targetBucketInputs.filter(entry=>entry.attributeId===234),
+      };
+      const stepContextByName={
+        'unified-defense':{
+          attackerLevel:packet.damage.attackerLevel,
+          baseTargetDefense:packet.damage.targetDefense,
+          effectiveTargetDefense:effTargetDefense,
+          basePenetration:packet.damage.armerPenetration>=0?effPenetration:(packet.damage.penetration??0),
+          effectivePenetration:effPenetration,
+          baseFlatPenetration:packet.damage.flatPenetration??0,
+          effectiveFlatPenetration:effFlatPenetration,
+        },
+        'element':{
+          elementCalFactor:(packet.damage.elementCalFactor??10000)/10000,
+          baseElementUp:packet.damage.elementUp??0,
+          effectiveElementUp:effElementUp,
+          baseElementDown:packet.damage.elementDown??0,
+          effectiveElementDown:effElementDown,
+        },
+        'general':{
+          baseDamageUp:packet.damage.damageUp??0,
+          effectiveDamageUp:effDamageUp,
+          baseDamageDown:packet.damage.damageDown??0,
+          effectiveDamageDown:effDamageDown,
+        },
+        'mastery':{
+          baseMastery:packet.damage.mastery??0,
+          effectiveMastery:effMastery??0,
+          masteryDivisor:packet.damage.mode==='overlimit'?(damageProfile?.overlimitMasteryDivisor??40):(damageProfile?.directMasteryDivisor??null),
+        },
+        'ordinary-critical':{
+          criticalPolicy:packet.damage.criticalPolicy??'non-critical-reference',
+          critical:Boolean(critical),
+          baseCriticalChance:(packet.damage.ordinaryCriticalChanceRaw??(packet.damage.criticalChance??0)*10000)/10000,
+          rawCriticalChance:rawCriticalChance??resolvedCriticalChance??0,
+          effectiveCriticalChance:resolvedCriticalChance??0,
+          baseCriticalDamage:(packet.damage.ordinaryCriticalDamageRaw??(packet.damage.criticalDamage??1)*10000)/10000,
+          effectiveCriticalDamage:effCriticalDamage,
+          baseCriticalDamageReduction:packet.damage.criticalDamageReduction??0,
+          effectiveCriticalDamageReduction:effCriticalDamageReduction,
+        },
+        'restraint':{
+          restraintDelta:effRestraintDelta,
+          baseRestraintDamageRate:packet.damage.restraintDamageRate??0,
+          effectiveRestraintDamageRate:effRestraintDamageRate??0,
+          baseBeRestrainedDamageRate:packet.damage.beRestrainedDamageRate??0,
+          effectiveBeRestrainedDamageRate:effBeRestrainedDamageRate??0,
+        },
+        'break':{baseBreakDamageUp,effectiveBreakDamageUp:effBreakDamageUp??0},
+        'ordinary-break':{baseBreakDamageUp,effectiveBreakDamageUp:effBreakDamageUp??0},
+        'real-break':{baseBreakDamageUp,effectiveBreakDamageUp:effBreakDamageUp??0},
+        'direct-break':{baseBreakDirectDamageUp:packet.damage.breakDirectDamageUp??0,effectiveBreakDirectDamageUp:effBreakDirectDamageUp??0},
+      };
+      const annotatedCalcTrace=calculation.trace.map(step=>{
+        const inputs=stepInputsByName[step.name];
+        const ctx=stepContextByName[step.name];
+        if(!inputs?.length&&!ctx)return step;
+        return {...step,...(inputs?{bucketInputs:inputs}:{}),...(ctx?{stepContext:ctx}:{})};
+      });
+      const baseStep=formulaEvaluation
+        ?{name:'native-base-formula',...formulaEvaluation,
+          ...(baseScaling?{bucketInputs:baseScaling.bucketInputs,stepContext:{stat:baseScaling.stat,attributeId:baseScaling.attributeId,baseValue:baseScaling.baseValue,fullValue:baseScaling.fullValue}}:{})}
+        :null;
+      trace=baseStep?[baseStep,...annotatedCalcTrace]:annotatedCalcTrace.map(step=>
+        step.name==='base-minimum'&&baseScaling
+          ?{...step,bucketInputs:baseScaling.bucketInputs,stepContext:{stat:baseScaling.stat,attributeId:baseScaling.attributeId,baseValue:baseScaling.baseValue,fullValue:baseScaling.fullValue}}
+          :step);
+      if(settledHp.damageBeforeAbsorption!==value||settledHp.shieldAbsorbed>0)
+        trace.push({name:'hp-settlement',damageBeforeAbsorption:settledHp.damageBeforeAbsorption,value,shieldAbsorbed:settledHp.shieldAbsorbed});
       if(recordedContact)trace.push({name:'recorded-impact-settlement',hpBefore:targetHp,
         generatedBeforeShield:integerizeCnCombatValue(calculation.value),calculatedAppliedDamage:value,
         breakState:recordedContact.breakState,sourceLine:recordedContact.sourceLine});
