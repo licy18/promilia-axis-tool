@@ -44,7 +44,11 @@
         />
       </section>
 
-      <section class="panel-section is-detail">
+      <section
+        ref="detailSectionEl"
+        class="panel-section is-detail"
+        :class="{ 'is-focus-flash': detailFocusPulse }"
+      >
         <CnSelectionDamageDetail
           :report="report"
           :focus-item="focusItem"
@@ -62,7 +66,7 @@
 </template>
 
 <script setup>
-import { computed, ref } from 'vue';
+import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
 import CnDamageDonutPanel from './CnDamageDonutPanel.vue';
 import CnSelectionDamageDetail from './CnSelectionDamageDetail.vue';
 
@@ -81,6 +85,36 @@ const props = defineProps({
 const emit = defineEmits(['open-report', 'select-action', 'seek-ms', 'update:focusItem', 'clear-focus']);
 
 const lens = ref('attribution');
+const detailSectionEl = ref(null);
+const detailFocusPulse = ref(false);
+let focusPulseTimer = null;
+
+watch(
+  [() => props.focusItem, () => props.selectedActionId],
+  ([nextFocus, nextAction], [prevFocus, prevAction]) => {
+    const hasSelection = Boolean(nextFocus || nextAction);
+    const changed = nextFocus?.kind !== prevFocus?.kind ||
+      nextFocus?.id !== prevFocus?.id ||
+      nextAction !== prevAction;
+    if (!hasSelection || !changed) return;
+    detailFocusPulse.value = true;
+    if (focusPulseTimer) clearTimeout(focusPulseTimer);
+    focusPulseTimer = setTimeout(() => {
+      detailFocusPulse.value = false;
+      focusPulseTimer = null;
+    }, 650);
+    nextTick(() => {
+      const el = detailSectionEl.value;
+      if (el && typeof el.scrollIntoView === 'function') {
+        el.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+      }
+    });
+  },
+);
+
+onBeforeUnmount(() => {
+  if (focusPulseTimer) clearTimeout(focusPulseTimer);
+});
 
 function normalizeHeroNumericId(raw) {
   if (Number.isSafeInteger(raw)) return raw;
@@ -133,6 +167,7 @@ const linkedProviderKey = computed(() => {
   if (actionId != null) {
     const action = (props.actions ?? []).find(a => a.id === actionId)
       ?? (report.actions ?? []).find(a => a.id === actionId);
+    if (action?.petId != null) return `kibo:${action.petId}`;
     const heroId = normalizeHeroNumericId(action?.actorId);
     return heroId != null ? `hero:${heroId}` : null;
   }
@@ -223,6 +258,12 @@ const linkedProviderKey = computed(() => {
 .panel-section.is-detail {
   padding-top: 10px;
   border-top: 1px solid var(--line);
+  border-radius: var(--r-card);
+  transition: box-shadow var(--motion-duration) var(--motion-ease);
+}
+
+.panel-section.is-detail.is-focus-flash {
+  box-shadow: 0 0 0 2px var(--focus);
 }
 
 .panel-skeleton,

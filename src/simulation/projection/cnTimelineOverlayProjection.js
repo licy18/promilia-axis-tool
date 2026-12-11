@@ -12,6 +12,7 @@ const isMarkProxy = effectId =>
 const PRESENTATION_NOISE_RE = /(?:手柄震动|震动反馈|受击震动|屏幕震动|震动|镜头|相机|特效表现|表现特效|画面反馈|受击表现|音效)/u;
 const GENERIC_PREFIX_RE = /^【通用】\s*/u;
 const INTERNAL_PLACEHOLDER_LABEL_RE = /^(?:未命名状态|受击标记|命中标记|受击反馈|触发占位|cn-[a-z0-9_:-]+|\d+)$/iu;
+const INTERNAL_ENEMY_DISPLACEMENT_RE = /(?:目标位移|固定位置参考)/u;
 
 function cleanOverlayLabel(raw) {
   const text = String(raw ?? '').trim();
@@ -33,7 +34,12 @@ function isNonCombatPresentationNoise({ rawLabel, effectId, modifiers }) {
 function isInternalEnemyPlaceholderDebuff({ rawLabel, cleanedLabel, effectId, modifiers, durationMs, isMarkContainer }) {
   if (hasNonZeroModifiers(modifiers)) return false;
   if (isMarkContainer || String(effectId ?? '').startsWith('cn-mark-container:')) return false;
-  if (INTERNAL_PLACEHOLDER_LABEL_RE.test(cleanedLabel) || INTERNAL_PLACEHOLDER_LABEL_RE.test(String(rawLabel ?? '').trim())) {
+  if (
+    INTERNAL_PLACEHOLDER_LABEL_RE.test(cleanedLabel) ||
+    INTERNAL_PLACEHOLDER_LABEL_RE.test(String(rawLabel ?? '').trim()) ||
+    INTERNAL_ENEMY_DISPLACEMENT_RE.test(cleanedLabel) ||
+    INTERNAL_ENEMY_DISPLACEMENT_RE.test(String(rawLabel ?? '').trim())
+  ) {
     return true;
   }
   return durationMs === 0;
@@ -70,9 +76,18 @@ function mergeAdjacentEnemyDebuffs(bars, maxGapMs = 200) {
       prev.maxStacks = Math.max(prev.maxStacks ?? 1, bar.maxStacks ?? 1);
       prev.refreshTimesMs = [...refreshes].sort((x, y) => x - y);
       if (bar.endMs >= prevEnd) prev.endReason = bar.endReason;
-      if (prev.effectSummary === prev.label && bar.effectSummary && bar.effectSummary !== bar.label) {
+      if ((!prev.hasDirectAttributeModifiers || prev.effectSummary === prev.label) && bar.hasDirectAttributeModifiers && bar.effectSummary) {
         prev.effectSummary = bar.effectSummary;
+        prev.hasDirectAttributeModifiers = true;
       }
+      if (!prev.actionId && bar.actionId) prev.actionId = bar.actionId;
+      if (!prev.sourceSkillId && bar.sourceSkillId != null) prev.sourceSkillId = bar.sourceSkillId;
+      if (!prev.sourceItemName && bar.sourceItemName) prev.sourceItemName = bar.sourceItemName;
+      if (prev.sourceKind === 'unknown' && bar.sourceKind && bar.sourceKind !== 'unknown') {
+        prev.sourceKind = bar.sourceKind;
+        prev.sourceKindLabel = bar.sourceKindLabel;
+      }
+      prev.isDebuff = Boolean(prev.isDebuff || bar.isDebuff);
       continue;
     }
     merged.push({ ...bar, refreshTimesMs: [...(bar.refreshTimesMs ?? [])] });
@@ -108,15 +123,44 @@ function formatModifiersSummary(modifiers, fallbackLabel) {
   return parts.length ? parts.join(' · ') : (fallbackLabel ?? '');
 }
 
-function resolveOverlayCategoryAndProvider({ event, loadoutMatch, targetKind, petByInstanceId, roomId }) {
+const SOURCE_KIND_LABELS = Object.freeze({
+  skill: '角色技能',
+  'kibo-passive': '奇波被动',
+  'kibo-skill': '奇波技能',
+  soulessence: '灵子效果',
+  'equipment-set': '装备套装',
+  'equipment-grade': '装备词条',
+  abyss: '深渊环境',
+  unknown: '战斗状态',
+});
+
+function resolveOverlayCategoryAndProvider({ event, loadoutMatch, timelineEv, targetKind, petByInstanceId, actionById, roomId, report, rawLabel, cleanedLabel }) {
   const id = String(event.effectId ?? '');
-  const si = event.sourceIdentity ?? loadoutMatch?.sourceIdentity ?? {};
+  const si = {
+    ...(timelineEv?.sourceIdentity ?? {}),
+    ...(loadoutMatch?.sourceIdentity ?? {}),
+    ...(event.sourceIdentity ?? {}),
+  };
+  const tags = Array.isArray(timelineEv?.tags) ? timelineEv.tags : (Array.isArray(event.tags) ? event.tags : []);
   const petInstId = si.nativePetInstanceId ??
-    (typeof event.sourceActorId === 'string' && event.sourceActorId.startsWith('pet:') ? event.sourceActorId : null);
+    (typeof event.sourceActorId === 'string' && event.sourceActorId.startsWith('pet:') ? event.sourceActorId : null) ??
+    (typeof event.targetId === 'string' && event.targetId.startsWith('pet:') ? event.targetId : null);
   const petInfo = petInstId ? (petByInstanceId.get(petInstId) ?? parseCnPetInstanceId(petInstId)) : null;
 
+  const actionId = event.actionId ?? si.sourceActionId ?? loadoutMatch?.actionId ?? timelineEv?.actionId ?? null;
+  const action = actionId != null ? (actionById?.get(actionId) ?? null) : null;
+  const sourceSkillId = si.sourceSkillId ??
+    si.effectSkillId ??
+    si.skillId ??
+    event.skillId ??
+    loadoutMatch?.sourceSkillId ??
+    loadoutMatch?.sourceIdentity?.sourceSkillId ??
+    loadoutMatch?.sourceIdentity?.skillId ??
+    action?.skillId ??
+    null;
+
   let providerKey = null;
-  if (id.startsWith('abyss:') || si.roomId != null) {
+  if (id.startsWith('abyss:') || id.startsWith('abyss-entry:') || si.roomId != null) {
     providerKey = `abyss:${si.roomId ?? roomId ?? 'unknown'}`;
   } else if (petInfo?.petId != null) {
     providerKey = `kibo:${petInfo.petId}`;
@@ -124,8 +168,12 @@ function resolveOverlayCategoryAndProvider({ event, loadoutMatch, targetKind, pe
     const petMatch = /^(?:cn-pet-passive|kibo-passive):(\d+)/.exec(id);
     if (petMatch) {
       providerKey = `kibo:${Number(petMatch[1])}`;
+    } else if (event.sourceKiboId != null || timelineEv?.sourceKiboId != null) {
+      providerKey = `kibo:${event.sourceKiboId ?? timelineEv.sourceKiboId}`;
     } else {
-      const heroId = normalizeCnHeroId(event.sourceActorId ?? si.sourceActorId ?? event.actorId ?? (targetKind === 'hero' ? event.targetId : null));
+      const heroId = normalizeCnHeroId(
+        event.sourceActorId ?? si.sourceActorId ?? event.actorId ?? action?.actorId ?? (targetKind === 'hero' ? event.targetId : null),
+      );
       if (heroId != null) providerKey = `hero:${heroId}`;
     }
   }
@@ -133,17 +181,92 @@ function resolveOverlayCategoryAndProvider({ event, loadoutMatch, targetKind, pe
   let category;
   if (targetKind === 'enemy') {
     category = 'debuff';
-  } else if (id.startsWith('abyss:') || si.roomId != null) {
+  } else if (id.startsWith('abyss:') || id.startsWith('abyss-entry:') || si.roomId != null) {
     category = 'env';
-  } else if (petInfo?.petId != null || /^(?:cn-pet-passive|kibo-passive):/.test(id)) {
+  } else if (petInfo?.petId != null || /^(?:cn-pet-passive|kibo-passive):/.test(id) || id.startsWith('cn-pet-') || event.sourceKiboId != null) {
     category = 'kibo';
-  } else if (loadoutMatch || id.startsWith('cn-equipment:') || si.nativeLoadoutPolicy) {
+  } else if (loadoutMatch || id.startsWith('cn-equipment:') || id.startsWith('soulessence:') || id.startsWith('set-skill:') || si.nativeLoadoutPolicy || si.soulEssenceId != null || event.sourceSoulEssenceId != null) {
     category = 'loadout';
   } else {
     category = 'self';
   }
 
-  return { category, providerKey };
+  const labelText = String(rawLabel ?? '');
+  const loadoutNameText = String(loadoutMatch?.effectName ?? '');
+  let sourceKind = 'unknown';
+  if (id.startsWith('abyss:') || id.startsWith('abyss-entry:') || si.roomId != null) {
+    sourceKind = 'abyss';
+  } else if (
+    id.startsWith('soulessence:') ||
+    si.soulEssenceId != null ||
+    event.sourceSoulEssenceId != null ||
+    timelineEv?.sourceSoulEssenceId != null ||
+    tags.includes('soulessence-effect')
+  ) {
+    sourceKind = 'soulessence';
+  } else if (
+    /^(?:cn-pet-passive|kibo-passive):/.test(id) ||
+    ((petInfo?.petId != null || event.sourceKiboId != null) && !si.nativePetCastId && actionId == null)
+  ) {
+    sourceKind = 'kibo-passive';
+  } else if (
+    petInfo?.petId != null ||
+    id.startsWith('cn-pet-') ||
+    si.nativePetCastId != null ||
+    event.sourceKiboId != null ||
+    timelineEv?.sourceKiboId != null
+  ) {
+    sourceKind = 'kibo-skill';
+  } else if (
+    si.skillEntryId != null ||
+    /^品阶词条/.test(labelText) ||
+    /^品阶词条/.test(loadoutNameText)
+  ) {
+    sourceKind = 'equipment-grade';
+  } else if (
+    id.startsWith('set-skill:') ||
+    si.setId != null ||
+    /^四件套/.test(labelText) ||
+    /^四件套/.test(loadoutNameText) ||
+    id.startsWith('cn-equipment:') ||
+    si.nativeLoadoutPolicy != null ||
+    Boolean(loadoutMatch)
+  ) {
+    sourceKind = 'equipment-set';
+  } else if (
+    sourceSkillId != null ||
+    actionId != null ||
+    normalizeCnHeroId(event.sourceActorId ?? si.sourceActorId ?? event.actorId ?? action?.actorId) != null ||
+    id.startsWith('cn-native-counter:') ||
+    id.startsWith('cn-mark-container:')
+  ) {
+    sourceKind = 'skill';
+  }
+
+  const sourceKindLabel = SOURCE_KIND_LABELS[sourceKind] ?? SOURCE_KIND_LABELS.unknown;
+  let sourceItemName = si.sourceItemName ?? si.soulEssenceName ?? si.setName ?? loadoutMatch?.effectName ?? null;
+  if (!sourceItemName) {
+    if (sourceKind === 'abyss') {
+      sourceItemName = report?.targetEnemyPreset?.abyss?.name ??
+        report?.targetEnemyPreset?.abyss?.environmentName ??
+        (rawLabel && rawLabel !== event.effectId ? cleanedLabel : null);
+    } else if (sourceKind === 'kibo-passive' || sourceKind === 'kibo-skill') {
+      sourceItemName = petInfo?.name ?? (rawLabel && rawLabel !== event.effectId ? cleanedLabel : null);
+    } else if (rawLabel && rawLabel !== event.effectId) {
+      sourceItemName = cleanedLabel;
+    }
+  }
+
+  return {
+    category,
+    providerKey,
+    sourceKind,
+    sourceKindLabel,
+    sourceSkillId,
+    sourceItemName,
+    actionId,
+    isDebuff: Boolean(targetKind === 'enemy' || category === 'debuff'),
+  };
 }
 
 function assignGreedySubRows(bars) {
@@ -169,6 +292,7 @@ function assignGreedySubRows(bars) {
 
 function projectBuffAndDebuffBars(report, observationEndMs, extra = {}) {
   const petByInstanceId = new Map((report?.nativePets?.instances ?? []).map(inst => [inst.instanceId, inst]));
+  const actionById = new Map((report?.actions ?? []).map(a => [a.id, a]));
   const roomId = report?.targetEnemyPreset?.abyss?.roomId ?? null;
   const loadoutEvents = report?.effects?.loadoutLifecycle ?? [];
   const loadoutByKey = new Map();
@@ -176,9 +300,13 @@ function projectBuffAndDebuffBars(report, observationEndMs, extra = {}) {
     if (ev.eventId) loadoutByKey.set(`id:${ev.eventId}`, ev);
     loadoutByKey.set(`${ev.targetId ?? ''}|${ev.effectId ?? ''}|${ev.timeMs ?? 0}`, ev);
   }
+  const timelineEvByKey = new Map();
   const timelineModByKey = new Map();
   for (const ev of extra?.effectTimeline?.events ?? []) {
-    if (!ev?.modifiers?.length) continue;
+    if (!ev) continue;
+    if (ev.eventId) timelineEvByKey.set(`id:${ev.eventId}`, ev);
+    timelineEvByKey.set(`${ev.targetId ?? ''}|${ev.effectId ?? ''}|${ev.timeMs ?? 0}`, ev);
+    if (!ev.modifiers?.length) continue;
     if (ev.eventId) timelineModByKey.set(`id:${ev.eventId}`, ev.modifiers);
     timelineModByKey.set(`${ev.targetId ?? ''}|${ev.effectId ?? ''}|${ev.timeMs ?? 0}`, ev.modifiers);
   }
@@ -302,6 +430,10 @@ function projectBuffAndDebuffBars(report, observationEndMs, extra = {}) {
       (first.eventId ? loadoutByKey.get(`id:${first.eventId}`) : null) ??
       loadoutByKey.get(`${first.targetId ?? ''}|${first.effectId ?? ''}|${first.timeMs ?? 0}`) ??
       null;
+    const timelineEv =
+      (first.eventId ? timelineEvByKey.get(`id:${first.eventId}`) : null) ??
+      timelineEvByKey.get(`${first.targetId ?? ''}|${first.effectId ?? ''}|${first.timeMs ?? 0}`) ??
+      null;
 
     const rawKind = first.targetKind === 'actor' ? 'hero' : (first.targetKind ?? 'hero');
     const petOnTarget = petByInstanceId.get(first.targetId) ?? parseCnPetInstanceId(first.targetId);
@@ -333,19 +465,32 @@ function projectBuffAndDebuffBars(report, observationEndMs, extra = {}) {
       }
     }
 
-    const { category, providerKey } = resolveOverlayCategoryAndProvider({
-      event: first,
-      loadoutMatch,
-      targetKind,
-      petByInstanceId,
-      roomId,
-    });
-
     const rawLabel = first.effectName || loadoutMatch?.effectName || first.effectId || '未命名状态';
     if (isNonCombatPresentationNoise({ rawLabel, effectId: first.effectId, modifiers })) {
       continue;
     }
     const label = cleanOverlayLabel(rawLabel);
+    const {
+      category,
+      providerKey,
+      sourceKind,
+      sourceKindLabel,
+      sourceSkillId,
+      sourceItemName,
+      actionId: resolvedActionId,
+      isDebuff,
+    } = resolveOverlayCategoryAndProvider({
+      event: first,
+      loadoutMatch,
+      timelineEv,
+      targetKind,
+      petByInstanceId,
+      actionById,
+      roomId,
+      report,
+      rawLabel,
+      cleanedLabel: label,
+    });
     const durationMs = Math.max(0, endMs - startMs);
     if (targetKind === 'enemy' && isInternalEnemyPlaceholderDebuff({
       rawLabel,
@@ -357,7 +502,10 @@ function projectBuffAndDebuffBars(report, observationEndMs, extra = {}) {
     })) {
       continue;
     }
-    const effectSummary = formatModifiersSummary(modifiers, label);
+    const hasDirectAttributeModifiers = hasNonZeroModifiers(modifiers);
+    const effectSummary = hasDirectAttributeModifiers
+      ? formatModifiersSummary(modifiers, label)
+      : (label ? `${label} · 无直接属性修正的功能／控制状态` : '无直接属性修正的功能／控制状态');
     const bar = {
       id: `buff:${instanceId}`,
       instanceId,
@@ -369,9 +517,15 @@ function projectBuffAndDebuffBars(report, observationEndMs, extra = {}) {
       ownerActorId: first.ownerActorId ?? petOnTarget?.ownerActorId ?? null,
       petId: first.petId ?? petOnTarget?.petId ?? null,
       sourceActorId: first.sourceActorId ?? first.actorId ?? null,
-      actionId: first.actionId ?? null,
+      actionId: resolvedActionId,
       providerKey,
       category,
+      sourceKind,
+      sourceKindLabel,
+      sourceSkillId,
+      sourceItemName,
+      isDebuff,
+      hasDirectAttributeModifiers,
       label,
       effectSummary,
       startMs,
@@ -663,12 +817,14 @@ function projectMarkTracks(report, observationEndMs) {
 
       const prevApplierActorId = activeSeg?.applierActorId ?? null;
       const prevProviderKey = activeSeg?.providerKey ?? null;
+      const prevActionId = activeSeg?.actionId ?? null;
 
       if (activeSeg) {
         activeSeg.endMs = Math.max(activeSeg.startMs, ev.timeMs);
         if (ev.kind === 'consume') {
           activeSeg.endKind = 'consume';
           activeSeg.consumedStacks = consumed > 0 ? consumed : Math.max(0, before - after);
+          if (ev.actionId) activeSeg.consumeActionId = ev.actionId;
         } else if (ev.kind === 'expiry') {
           activeSeg.endKind = 'expiry';
           activeSeg.consumedStacks = 0;
@@ -696,6 +852,8 @@ function projectMarkTracks(report, observationEndMs) {
           maxStacks: 0,
           applierActorId: preservePrevApplier ? prevApplierActorId : (ev.actorId ?? null),
           providerKey: preservePrevApplier ? prevProviderKey : (ev.providerKey ?? null),
+          actionId: preservePrevApplier ? prevActionId : (ev.actionId ?? null),
+          consumeActionId: null,
           delta,
           endKind: 'end',
           consumedStacks: 0,

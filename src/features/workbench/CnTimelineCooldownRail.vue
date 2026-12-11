@@ -150,25 +150,25 @@ function formatBarTitle(bar) {
   position: absolute;
   left: 0;
   right: 0;
-  top: 67px;
+  top: 65px;
   height: 12px;
   pointer-events: none;
   z-index: 4;
 }
 
 .cn-cd-rail.compact {
-  top: 55px;
+  top: 54px;
   height: 10px;
 }
 
 .cn-cd-rail.is-kibo {
-  top: 41px;
-  height: 9px;
+  top: 43px;
+  height: 12px;
 }
 
 .cn-cd-rail.is-kibo.compact {
-  top: 34px;
-  height: 8px;
+  top: 35px;
+  height: 9px;
 }
 
 .cn-cd-group {

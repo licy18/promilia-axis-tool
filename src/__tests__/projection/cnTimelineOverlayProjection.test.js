@@ -368,6 +368,9 @@ describe('cnTimelineOverlayProjection overlays and resourceCurves', () => {
           // Separate debuff after > 200ms gap stays distinct
           { eventId: 'd4a', timeMs: 5000, operation: 'apply', instanceId: 'shred-4', effectId: 'cn-debuff:shred', effectName: '碎甲', targetKind: 'enemy', targetId: 'enemy-1', stackAfter: 1 },
           { eventId: 'd4b', timeMs: 7000, operation: 'expiry', instanceId: 'shred-4', effectId: 'cn-debuff:shred', effectName: '碎甲', targetKind: 'enemy', targetId: 'enemy-1', stackAfter: 0 },
+          // Displacement / fixed-position reference placeholder without combat modifiers -> filtered out of enemyDebuffs
+          { eventId: 'disp-1a', timeMs: 1000, operation: 'apply', instanceId: 'disp-1', effectId: 'cn-enemy-move:1', effectName: '目标位移（固定位置参考）', targetKind: 'enemy', targetId: 'enemy-1', stackAfter: 1 },
+          { eventId: 'disp-1b', timeMs: 2500, operation: 'expiry', instanceId: 'disp-1', effectId: 'cn-enemy-move:1', effectName: '目标位移（固定位置参考）', targetKind: 'enemy', targetId: 'enemy-1', stackAfter: 0 },
         ],
         loadoutLifecycle: [],
         cooldownModifications: [],
@@ -399,5 +402,127 @@ describe('cnTimelineOverlayProjection overlays and resourceCurves', () => {
       endMs: 7000,
       durationMs: 2000,
     });
+  });
+
+  it('enriches buffBars and enemyDebuffs with structured sourceKind, sourceKindLabel, sourceSkillId, sourceItemName, isDebuff, and functional effect fallback', () => {
+    const report = {
+      observationEndMs: 10000,
+      targetEnemyPreset: { name: '熔岩犰', abyss: { roomId: 34900, name: '恒溯圜影·九' } },
+      actions: [
+        { id: 'act-skill', actorId: 'actor-112002', skillId: 11200212, startMs: 400, durationMs: 800 },
+        { id: 'act-pet', actorId: 'actor-101010', skillId: 50053710, startMs: 1200, durationMs: 600 },
+      ],
+      nativePets: {
+        instances: [{ instanceId: 'pet:actor-101010:500537', ownerActorId: 'actor-101010', petId: 500537, name: '柯瑞夏' }],
+      },
+      effects: {
+        buffLifecycles: [
+          {
+            eventId: 'ev-skill', timeMs: 500, operation: 'apply', instanceId: 'i-skill', effectId: 'cn-native:112002:buff',
+            effectName: '星潮护佑', targetKind: 'actor', targetId: 'actor-112002', sourceActorId: 'actor-112002', actionId: 'act-skill', stackAfter: 1,
+          },
+          {
+            eventId: 'ev-kibo-passive', timeMs: 0, operation: 'apply', instanceId: 'i-kp', effectId: 'cn-pet-passive:500537',
+            effectName: '柯瑞夏被动暴击', targetKind: 'actor', targetId: 'actor-101010', sourceActorId: 'actor-101010', stackAfter: 1,
+            sourceIdentity: { nativePetInstanceId: 'pet:actor-101010:500537', skillId: 5101218 },
+          },
+          {
+            eventId: 'ev-kibo-skill', timeMs: 1200, operation: 'apply', instanceId: 'i-ks', effectId: 'cn-pet-cmd:500537',
+            effectName: '奇波战吼', targetKind: 'actor', targetId: 'actor-101010', sourceActorId: 'actor-101010', actionId: 'act-pet', stackAfter: 1,
+            sourceIdentity: { nativePetInstanceId: 'pet:actor-101010:500537', nativePetCastId: 'cast-1', skillId: 50053710 },
+          },
+          {
+            eventId: 'ev-soul', timeMs: 1000, operation: 'apply', instanceId: 'i-soul', effectId: 'soulessence:10122:element:9001',
+            effectName: '青羽灵枢·迅风', targetKind: 'actor', targetId: 'actor-101010', sourceActorId: 'actor-101010', stackAfter: 1,
+            sourceSoulEssenceId: 10122,
+          },
+          {
+            eventId: 'ev-set', timeMs: 0, operation: 'apply', instanceId: 'i-set', effectId: 'cn-equipment:set7',
+            effectName: '四件套 流光之音', targetKind: 'actor', targetId: 'actor-112002', sourceActorId: 'actor-112002', stackAfter: 1,
+          },
+          {
+            eventId: 'ev-grade', timeMs: 0, operation: 'apply', instanceId: 'i-grade', effectId: 'cn-equipment:grade1',
+            effectName: '品阶词条 2011 Lv.3', targetKind: 'actor', targetId: 'actor-112002', sourceActorId: 'actor-112002', stackAfter: 1,
+          },
+          {
+            eventId: 'ev-abyss', timeMs: 0, operation: 'apply', instanceId: 'i-abyss', effectId: 'abyss:34900',
+            effectName: '星渊共鸣', targetKind: 'actor', targetId: 'actor-101010', stackAfter: 1,
+            sourceIdentity: { roomId: 34900 },
+          },
+          {
+            eventId: 'ev-debuff', timeMs: 600, operation: 'apply', instanceId: 'i-debuff', effectId: 'cn-debuff:ice-vuln',
+            effectName: '寒霜易伤', targetKind: 'enemy', targetId: 'enemy-1', sourceActorId: 'actor-112002', actionId: 'act-skill', stackAfter: 1,
+          },
+        ],
+        loadoutLifecycle: [
+          {
+            eventId: 'ev-set', effectId: 'cn-equipment:set7', targetId: 'actor-112002', timeMs: 0,
+            sourceIdentity: { setId: 7, skillId: 77001, nativeLoadoutPolicy: 'source-fixed-battle-owner-property-reference' },
+          },
+          {
+            eventId: 'ev-grade', effectId: 'cn-equipment:grade1', targetId: 'actor-112002', timeMs: 0,
+            sourceIdentity: { skillEntryId: 2011, skillId: 78001, nativeLoadoutPolicy: 'source-fixed-battle-owner-property-reference' },
+          },
+        ],
+        commonMarks: [
+          { id: 'm1', kind: 'gain', elementId: 750, timeMs: 400, before: 0, after: 1, actorId: 'actor-112002', actionId: 'act-skill', admitted: true },
+        ],
+      },
+    };
+
+    const overlays = projectCnTimelineOverlays(report);
+
+    expect(overlays.buffBars.find(b => b.instanceId === 'i-skill')).toMatchObject({
+      sourceKind: 'skill',
+      sourceKindLabel: '角色技能',
+      sourceSkillId: 11200212,
+      sourceItemName: '星潮护佑',
+      isDebuff: false,
+      hasDirectAttributeModifiers: false,
+    });
+    expect(overlays.buffBars.find(b => b.instanceId === 'i-skill').effectSummary).toContain('无直接属性修正');
+
+    expect(overlays.buffBars.find(b => b.instanceId === 'i-kp')).toMatchObject({
+      sourceKind: 'kibo-passive',
+      sourceKindLabel: '奇波被动',
+      sourceSkillId: 5101218,
+      isDebuff: false,
+    });
+    expect(overlays.buffBars.find(b => b.instanceId === 'i-ks')).toMatchObject({
+      sourceKind: 'kibo-skill',
+      sourceKindLabel: '奇波技能',
+      sourceSkillId: 50053710,
+      actionId: 'act-pet',
+    });
+    expect(overlays.buffBars.find(b => b.instanceId === 'i-soul')).toMatchObject({
+      sourceKind: 'soulessence',
+      sourceKindLabel: '灵子效果',
+      sourceItemName: '青羽灵枢·迅风',
+      category: 'loadout',
+    });
+    expect(overlays.buffBars.find(b => b.instanceId === 'i-set')).toMatchObject({
+      sourceKind: 'equipment-set',
+      sourceKindLabel: '装备套装',
+      sourceSkillId: 77001,
+    });
+    expect(overlays.buffBars.find(b => b.instanceId === 'i-grade')).toMatchObject({
+      sourceKind: 'equipment-grade',
+      sourceKindLabel: '装备词条',
+      sourceSkillId: 78001,
+    });
+    expect(overlays.buffBars.find(b => b.instanceId === 'i-abyss')).toMatchObject({
+      sourceKind: 'abyss',
+      sourceKindLabel: '深渊环境',
+      sourceItemName: '恒溯圜影·九',
+    });
+
+    expect(overlays.enemyDebuffs[0]).toMatchObject({
+      sourceKind: 'skill',
+      sourceKindLabel: '角色技能',
+      sourceSkillId: 11200212,
+      actionId: 'act-skill',
+      isDebuff: true,
+    });
+    expect(overlays.markTracks[0].segments[0].actionId).toBe('act-skill');
   });
 });

@@ -305,7 +305,8 @@ defineExpose({ setScrollLeft });
 .cn-marks-track {
   display: grid;
   grid-template-columns: var(--timeline-label-width, 150px) minmax(0, 1fr);
-  height: 66px;
+  flex: 0 0 auto;
+  height: 60px;
   border-top: 1px solid var(--line);
   background: var(--surface);
   color: var(--ink);
@@ -313,7 +314,7 @@ defineExpose({ setScrollLeft });
 }
 
 .cn-marks-track.compact {
-  height: 54px;
+  height: 52px;
 }
 
 .cn-marks-head {
@@ -384,6 +385,8 @@ defineExpose({ setScrollLeft });
 }
 
 .cn-marks-viewport::-webkit-scrollbar {
+  width: 0;
+  height: 0;
   display: none;
 }
 
@@ -400,13 +403,13 @@ defineExpose({ setScrollLeft });
 }
 
 .cn-mark-row.row-0 {
-  top: 3px;
-  height: 17px;
+  top: 2px;
+  height: 16px;
 }
 
 .cn-mark-row.row-1 {
-  top: 23px;
-  height: 17px;
+  top: 20px;
+  height: 16px;
 }
 
 .cn-marks-track.compact .cn-mark-row.row-0 {
@@ -423,7 +426,7 @@ defineExpose({ setScrollLeft });
   position: absolute;
   left: 0;
   right: 0;
-  top: 44px;
+  top: 40px;
   height: 16px;
 }
 

@@ -26,7 +26,7 @@
       :data-category="bar.category || 'self'"
       data-testid="cn-timeline-buff-bar"
       @pointerdown.stop
-      @click.stop="emit('select-buff', bar)"
+      @click.stop="handleSelectBar(bar)"
     >
       <span class="cn-buff-stamp" aria-hidden="true">
         {{ stampGlyph(bar) }}
@@ -35,7 +35,7 @@
       <span class="cn-buff-body">
         <span v-if="showLabel(bar)" class="cn-buff-label">{{ bar.label }}</span>
         <i
-          v-for="(tickMs, idx) in bar.refreshTimesMs || []"
+          v-for="(tickMs, idx) in visibleRefreshTicks(bar)"
           :key="`${bar.id}-r-${idx}`"
           class="cn-buff-refresh-tick"
           :style="refreshTickStyle(bar, tickMs)"
@@ -109,6 +109,27 @@ function showLabel(bar) {
   return pxWidth >= (props.isEnemy ? 40 : 72);
 }
 
+function visibleRefreshTicks(bar) {
+  const raw = bar?.refreshTimesMs;
+  if (!Array.isArray(raw) || !raw.length) return [];
+  const duration = Math.max(1, props.durationMs || 1);
+  const widthPx = Math.max(120, props.trackWidthPx || 1200);
+  const minGapPx = 12;
+  const sorted = [...raw]
+    .filter(ms => Number.isFinite(ms) && ms >= bar.startMs && ms <= bar.endMs)
+    .sort((a, b) => a - b);
+  const kept = [];
+  let lastPx = -Infinity;
+  for (const ms of sorted) {
+    const px = (ms / duration) * widthPx;
+    if (px - lastPx >= minGapPx) {
+      kept.push(ms);
+      lastPx = px;
+    }
+  }
+  return kept;
+}
+
 function refreshTickStyle(bar, tickMs) {
   const span = Math.max(1, bar.endMs - bar.startMs);
   const pct = clampPercent(((tickMs - bar.startMs) / span) * 100);
@@ -128,6 +149,27 @@ function stampGlyph(bar) {
   return '技';
 }
 
+function categoryLabel(bar) {
+  if (props.isEnemy || bar.category === 'debuff') return '敌方减益';
+  if (bar.category === 'env') return '环境增益';
+  if (bar.category === 'kibo') return '奇波光环';
+  if (bar.category === 'loadout') {
+    return String(bar.label || '').includes('件套') ? '装备套装' : '灵子/装备';
+  }
+  const label = String(bar.label || '');
+  if (label.includes('弦')) return '定弦增益';
+  if (label.includes('入场') || label.includes('星携')) return '入场星携';
+  return '技能增益';
+}
+
+function handleSelectBar(bar) {
+  emit('select-buff', {
+    ...bar,
+    isDebuff: Boolean(props.isEnemy || bar.category === 'debuff'),
+    sourceKindLabel: bar.sourceKindLabel || categoryLabel(bar),
+  });
+}
+
 function endReasonLabel(reason) {
   if (reason === 'expiry') return '自然到期';
   if (reason === 'remove') return '提前清除';
@@ -135,10 +177,11 @@ function endReasonLabel(reason) {
 }
 
 function formatBarTitle(bar) {
+  const kind = bar.sourceKindLabel || categoryLabel(bar);
   const stacks = (bar.stacks ?? 1) > 1 ? ` ×${bar.stacks}` : '';
-  const summary = bar.effectSummary && bar.effectSummary !== bar.label ? ` · ${bar.effectSummary}` : '';
-  const provider = bar.providerKey ? ` · 来源 ${bar.providerKey}` : '';
-  return `${bar.label}${stacks}${summary}${provider} · ${formatSeconds(bar.startMs)}–${formatSeconds(bar.endMs)} · ${endReasonLabel(bar.endReason)}`;
+  const sourceText = bar.providerLabel || bar.providerKey || (props.isEnemy ? '敌方状态' : '自身');
+  const effectText = bar.effectSummary && bar.effectSummary !== bar.label ? ` · 效果：${bar.effectSummary}` : '';
+  return `【${kind}】${bar.label}${stacks} · 来源：${sourceText}${effectText} · ${formatSeconds(bar.startMs)}–${formatSeconds(bar.endMs)}（${endReasonLabel(bar.endReason)}）`;
 }
 </script>
 
@@ -168,6 +211,7 @@ function formatBarTitle(bar) {
   position: absolute;
   display: inline-flex;
   align-items: center;
+  min-width: 14px;
   padding: 0;
   border: 1px solid color-mix(in srgb, var(--buff-color) 42%, transparent);
   border-radius: 2px;
@@ -284,11 +328,12 @@ function formatBarTitle(bar) {
 
 .cn-buff-refresh-tick {
   position: absolute;
-  top: 0;
+  top: auto;
   bottom: 0;
+  height: 4px;
   width: 1.5px;
   background: var(--buff-color);
-  opacity: 0.72;
+  opacity: 0.55;
   pointer-events: none;
 }
 

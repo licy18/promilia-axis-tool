@@ -7,6 +7,7 @@
     <div class="panel-title">
       <Collection class="panel-icon" />
       <h2>{{ compactPlanning ? actor.name : '动作库' }}</h2>
+      <slot name="header-actions" />
     </div>
 
     <div v-if="!planningCatalog" class="library-mode-switch" role="tablist" aria-label="动作库视图">
@@ -112,6 +113,7 @@
       >
         + 切人
       </button>
+      <slot name="switch-extra" />
       <button
         v-if="!planningCatalog"
         class="icon-button"
@@ -179,6 +181,7 @@
       <span class="actor-role">{{ actor.role || '角色轨' }}</span>
     </div>
 
+    <div class="library-scroll-body">
     <p
       v-if="kiboDeferredAutonomousCount"
       class="kibo-auto-cast-note"
@@ -223,7 +226,16 @@
             aria-hidden="true"
           />
           <span class="skill-entry-copy">
-            <span class="skill-entry-name">{{ entry.label }}</span>
+            <span class="skill-entry-head">
+              <span class="skill-entry-name">{{ entry.label }}</span>
+              <span
+                v-if="compactPlanning && formatCompactDurationChip(entry)"
+                class="skill-duration-chip"
+                data-testid="cn-skill-duration-chip"
+              >
+                {{ formatCompactDurationChip(entry) }}
+              </span>
+            </span>
             <span v-if="entry.flavorName && entry.flavorName !== entry.label && (!compactPlanning || !/^Skill\d+\s*-/i.test(entry.flavorName))"
               class="skill-entry-flavor" data-testid="workbench-skill-flavor">{{ entry.flavorName }}</span>
             <small v-else-if="compactPlanning && entry.kind === 'pet-command'" class="skill-entry-flavor">奇波轴</small>
@@ -553,6 +565,10 @@
       </article>
     </div>
     </component>
+    </div>
+    <div v-if="$slots.footer" class="library-footer-slot">
+      <slot name="footer" />
+    </div>
   </section>
 </template>
 
@@ -709,6 +725,8 @@ const actionEntries = computed(() => {
       icon: action.icon,
       kind: action.actionKind??'source-semantic',
       timelineEntryType: action.timelineEntryType,
+      planningDurationFrames: action.planningDurationFrames ?? null,
+      estimatedDurationMs: action.estimatedDurationMs ?? null,
       ...(action.skillId===props.planningCatalog.normalChainSkillId?{normalAttackMode:'chain'}:{}),
       actionVariantIndex: 0,
       mechanicsClassification: 'planning',
@@ -732,6 +750,24 @@ const defaultTimelineSkillEntry = computed(
 function planningKindOrder(kind){
   const index=['normal-attack','charged-attack','star-skill','ultimate','entry-skill','dodge','dodge-attack','plunging-attack'].indexOf(kind);
   return index<0?99:index;
+}
+function formatCompactDurationChip(entry) {
+  const observed = (props.actions ?? []).find(
+    action =>
+      Number(action.skillId) === Number(entry.skillId) &&
+      Number(action.actorCharacterId) === Number(props.activeActorCharacterId) &&
+      Number.isFinite(Number(action.durationMs)) &&
+      Number(action.durationMs) > 0
+  );
+  const ms = Number(observed?.durationMs ?? entry.estimatedDurationMs);
+  if (Number.isFinite(ms) && ms > 0) {
+    return `${(ms / 1000).toFixed(1)}s`;
+  }
+  const frames = Number(entry.planningDurationFrames);
+  if (Number.isFinite(frames) && frames > 30) {
+    return `${(frames / 60).toFixed(1)}s`;
+  }
+  return '';
 }
 const kiboTimelineEntries = computed(() =>
   (activeKibo.value?.actions ?? [])
@@ -1918,19 +1954,38 @@ dd {
   background: rgba(121, 199, 185, 0.1);
   color: #9ad9ce;
 }
+.library-scroll-body {
+  display: contents;
+}
 .compact-planning-library {
   position: relative;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
   background: var(--surface);
   border-color: var(--line);
   color: var(--ink);
   font-family: var(--f-sans);
 }
 .compact-planning-library .panel-title {
+  flex: 0 0 auto;
   min-height: 38px;
   padding: 6px 68px 6px 8px;
   border-bottom: 1px solid var(--line);
   background: var(--panel);
   color: var(--ink);
+}
+.compact-planning-library .library-scroll-body {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  scrollbar-width: thin;
+  scrollbar-color: var(--line-strong) var(--panel);
 }
 .compact-planning-library .panel-icon {
   color: var(--focus);
@@ -2214,6 +2269,41 @@ dd {
   background: var(--focus-soft);
   color: var(--focus);
 }
+.compact-planning-library .skill-entry-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px;
+  min-width: 0;
+}
+.compact-planning-library .skill-duration-chip {
+  flex: 0 0 auto;
+  font-family: var(--f-mono);
+  font-size: 10px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.compact-planning-library .skill-entry[data-drag-enabled='true'],
+.compact-planning-library .single-normal-entry,
+.compact-planning-library .toolbox .icon-button[data-drag-enabled='true'] {
+  cursor: grab;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: none;
+}
+.compact-planning-library .skill-entry[data-drag-enabled='true']:active,
+.compact-planning-library .single-normal-entry:active,
+.compact-planning-library .toolbox .icon-button[data-drag-enabled='true']:active {
+  cursor: grabbing;
+}
+.compact-planning-library .library-footer-slot {
+  flex: 0 0 auto;
+  margin-top: auto;
+  z-index: 2;
+  padding: 6px 8px;
+  border-top: 1px solid var(--line);
+  background: var(--panel);
+}
 .scheduled-actions > summary {
   padding: 7px 8px;
   border-top: 1px solid var(--line);
@@ -2227,6 +2317,14 @@ dd {
   font-variant-numeric: tabular-nums;
 }
 @media (max-width: 899px) {
+  .compact-planning-library {
+    height: auto;
+    overflow: auto;
+  }
+  .compact-planning-library .library-scroll-body {
+    flex: 0 0 auto;
+    overflow: visible;
+  }
   .compact-planning-library .skill-entry-list {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
@@ -2281,6 +2379,9 @@ dd {
     display: none;
   }
   .compact-planning-library .scheduled-actions {
+    display: none;
+  }
+  .compact-planning-library .library-footer-slot {
     display: none;
   }
 }

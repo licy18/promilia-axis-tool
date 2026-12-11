@@ -119,20 +119,26 @@
         </label>
 
         <div v-if="baseline.nativePanel" class="cn-field-grid">
-          <label>
-            <span>角色等级</span>
-            <input
-              type="number"
-              min="1"
-              :max="talentRank?.levelLimit ?? 100"
-              data-testid="cn-character-level"
-              :value="baseline.characterLevel"
-              @input="update('characterLevel', $event.target.value)"
-            />
-          </label>
           <div class="cn-span-full cn-segmented-block">
             <div class="cn-grade-header">
-              <span>星赋阶段</span>
+              <span>角色等级</span>
+              <small>上限 Lv.{{ publicSource ? 100 : (talentRank?.levelLimit ?? 100) }}</small>
+            </div>
+            <CnLevelSliderInput
+              :model-value="baseline.characterLevel"
+              :min="1"
+              :max="publicSource ? 100 : (talentRank?.levelLimit ?? 100)"
+              unit="级"
+              input-test-id="cn-character-level"
+              input-aria-label="角色等级"
+              slider-aria-label="角色等级滑条"
+              :presets="[{ label: `上限 Lv.${publicSource ? 100 : (talentRank?.levelLimit ?? 100)}`, value: publicSource ? 100 : (talentRank?.levelLimit ?? 100) }]"
+              @update:model-value="update('characterLevel', $event)"
+            />
+          </div>
+          <div class="cn-span-full cn-segmented-block">
+            <div class="cn-grade-header">
+              <span>星赋阶段（临阶）</span>
               <small v-if="talentRank?.levelLimit != null">上限 Lv.{{ talentRank.levelLimit }}</small>
               <select
                 class="cn-sr-only"
@@ -162,7 +168,7 @@
         </div>
 
         <fieldset v-if="baseline.nativePanel && support.cultivation" class="cn-runes-box">
-          <legend>当前阶段星赋节点</legend>
+          <legend>当前阶段星赐节点</legend>
           <label v-for="rune in support.cultivation.runeOptions" :key="rune.id" class="cn-check-row">
             <template v-if="rune.count > 1">
               <span>{{ rune.label }}</span>
@@ -214,64 +220,81 @@
           </div>
         </div>
 
-        <label class="cn-check-row">
-          <input
-            type="checkbox"
-            data-testid="cn-use-individual-skill-levels"
-            :checked="Boolean(support.skillPlan?.independent)"
-            @change="toggleIndependent($event.target.checked)"
-          />
-          <span>分别设置各技能基础等级</span>
-        </label>
-
-        <div v-if="support.skillPlan?.independent" class="cn-skill-stepper-grid" data-testid="cn-individual-skill-levels">
-          <div v-for="slot in skillSlots" :key="slot.skillId" class="cn-skill-stepper-card">
-            <div class="cn-skill-stepper-head">
-              <strong>{{ slot.label }}</strong>
-              <small>星赋 +{{ support.skillPlan.bonusesBySkill[slot.skillId] }} · 实际 {{ support.skillPlan.levels[slot.skillId] }}级</small>
-              <select
-                class="cn-sr-only"
-                :data-testid="`cn-skill-base-level-${slot.skillId}`"
-                :value="baseline.skillBaseLevels?.[slot.skillId] ?? baseline.skillLevel"
-                @change="updateSkill(slot.skillId, $event.target.value)"
-              >
-                <option v-for="level in support.skillPlan.optionsBySkill[slot.skillId]" :key="level" :value="level">{{ level }}级</option>
-              </select>
+        <section v-if="baseline.nativePanel" class="cn-auto-skills-box" data-testid="cn-auto-skill-levels">
+          <div class="cn-grade-header">
+            <span>当前技能等级（由临阶与星赐自动计算）</span>
+          </div>
+          <div class="cn-auto-skills-grid">
+            <div v-for="slot in skillSlots" :key="slot.skillId" class="cn-auto-skill-card">
+              <div class="cn-auto-skill-top">
+                <strong>{{ slot.label }}</strong>
+                <span class="cn-auto-skill-lv">Lv.{{ support.skillPlan?.levels?.[slot.skillId] ?? 1 }}</span>
+              </div>
+              <small>基础 {{ support.skillPlan?.baseLevels?.[slot.skillId] ?? 1 }} + 星赐 +{{ support.skillPlan?.bonusesBySkill?.[slot.skillId] ?? 0 }}</small>
             </div>
-            <div class="cn-stepper-bar">
-              <button
-                type="button"
-                class="cn-step-btn"
-                aria-label="降低技能基础等级"
-                :disabled="(baseline.skillBaseLevels?.[slot.skillId] ?? baseline.skillLevel) <= (support.skillPlan.optionsBySkill[slot.skillId]?.[0] ?? 1)"
-                @click="stepSkill(slot.skillId, -1)"
-              >−</button>
-              <span class="cn-step-val">Lv.{{ baseline.skillBaseLevels?.[slot.skillId] ?? baseline.skillLevel }}</span>
-              <button
-                type="button"
-                class="cn-step-btn"
-                aria-label="提高技能基础等级"
-                :disabled="(baseline.skillBaseLevels?.[slot.skillId] ?? baseline.skillLevel) >= (support.skillPlan.optionsBySkill[slot.skillId]?.at(-1) ?? 10)"
-                @click="stepSkill(slot.skillId, 1)"
-              >+</button>
-              <div class="cn-step-presets">
+          </div>
+        </section>
+
+        <template v-else>
+          <label class="cn-check-row">
+            <input
+              type="checkbox"
+              data-testid="cn-use-individual-skill-levels"
+              :checked="Boolean(support.skillPlan?.independent)"
+              @change="toggleIndependent($event.target.checked)"
+            />
+            <span>分别设置各技能基础等级</span>
+          </label>
+
+          <div v-if="support.skillPlan?.independent" class="cn-skill-stepper-grid" data-testid="cn-individual-skill-levels">
+            <div v-for="slot in skillSlots" :key="slot.skillId" class="cn-skill-stepper-card">
+              <div class="cn-skill-stepper-head">
+                <strong>{{ slot.label }}</strong>
+                <small>实际 {{ support.skillPlan.levels[slot.skillId] }}级</small>
+                <select
+                  class="cn-sr-only"
+                  :data-testid="`cn-skill-base-level-${slot.skillId}`"
+                  :value="baseline.skillBaseLevels?.[slot.skillId] ?? baseline.skillLevel"
+                  @change="updateSkill(slot.skillId, $event.target.value)"
+                >
+                  <option v-for="level in support.skillPlan.optionsBySkill[slot.skillId]" :key="level" :value="level">{{ level }}级</option>
+                </select>
+              </div>
+              <div class="cn-stepper-bar">
                 <button
-                  v-for="preset in quickPresetsForOptions(support.skillPlan.optionsBySkill[slot.skillId])"
-                  :key="preset"
                   type="button"
-                  class="cn-preset-chip"
-                  :class="{ active: Number(baseline.skillBaseLevels?.[slot.skillId] ?? baseline.skillLevel) === preset }"
-                  @click="updateSkill(slot.skillId, preset)"
-                >{{ preset }}</button>
+                  class="cn-step-btn"
+                  aria-label="降低技能基础等级"
+                  :disabled="(baseline.skillBaseLevels?.[slot.skillId] ?? baseline.skillLevel) <= (support.skillPlan.optionsBySkill[slot.skillId]?.[0] ?? 1)"
+                  @click="stepSkill(slot.skillId, -1)"
+                >−</button>
+                <span class="cn-step-val">Lv.{{ baseline.skillBaseLevels?.[slot.skillId] ?? baseline.skillLevel }}</span>
+                <button
+                  type="button"
+                  class="cn-step-btn"
+                  aria-label="提高技能基础等级"
+                  :disabled="(baseline.skillBaseLevels?.[slot.skillId] ?? baseline.skillLevel) >= (support.skillPlan.optionsBySkill[slot.skillId]?.at(-1) ?? 10)"
+                  @click="stepSkill(slot.skillId, 1)"
+                >+</button>
+                <div class="cn-step-presets">
+                  <button
+                    v-for="preset in quickPresetsForOptions(support.skillPlan.optionsBySkill[slot.skillId])"
+                    :key="preset"
+                    type="button"
+                    class="cn-preset-chip"
+                    :class="{ active: Number(baseline.skillBaseLevels?.[slot.skillId] ?? baseline.skillLevel) === preset }"
+                    @click="updateSkill(slot.skillId, preset)"
+                  >{{ preset }}</button>
+                </div>
               </div>
             </div>
           </div>
-        </div>
+        </template>
 
         <div class="cn-field-grid">
-          <div v-if="!support.skillPlan?.independent" class="cn-span-full cn-segmented-block">
+          <div v-if="!baseline.nativePanel && !support.skillPlan?.independent" class="cn-span-full cn-segmented-block">
             <div class="cn-grade-header">
-              <span>{{ baseline.nativePanel ? '统一基础技能等级' : '统一技能等级' }}</span>
+              <span>统一技能等级</span>
               <select
                 class="cn-sr-only"
                 data-testid="cn-reference-skill-level"
@@ -372,7 +395,7 @@
       <div v-else-if="activeTab === 'soulessence'" class="cn-tab-panel" data-testid="cn-char-panel-soulessence">
         <div v-if="!baseline.nativePanel" class="cn-guided-empty" data-testid="cn-loadout-guided-empty">
           <strong>灵子装配需要公测原表直选面板</strong>
-          <p>当前处于自定义面板模式。切换到公测原表后，即可选择灵子、突破阶段与叠加阶数并自动计入属性与触发效果。</p>
+          <p>当前处于自定义面板模式。切换到公测原表后，即可选择灵子、等级与星级并自动计入属性与触发效果。</p>
           <button
             type="button"
             class="cn-primary-btn"
@@ -399,7 +422,7 @@
       <div v-else-if="activeTab === 'equipment'" class="cn-tab-panel" data-testid="cn-char-panel-equipment">
         <div v-if="!baseline.nativePanel" class="cn-guided-empty" data-testid="cn-equipment-guided-empty">
           <strong>装备与套装装配需要公测原表直选面板</strong>
-          <p>当前处于自定义面板模式。切换到公测原表后，即可配置 5 槽装备强化、品质与品阶，查看套装激活与词条接入状态。</p>
+          <p>当前处于自定义面板模式。切换到公测原表后，即可配置 5 槽装备强化、品质与星级，查看套装激活与词条接入状态。</p>
           <button
             type="button"
             class="cn-primary-btn"
@@ -417,6 +440,8 @@
           :catalog="loadoutCatalog"
           :selection="support.cultivation?.panel?.loadout ?? null"
           :load-error="loadoutError"
+          :focus-equip-slot-id="focusEquipSlotId"
+          :focus-equip-nonce="focusEquipNonce"
           @update-baseline="emit('update-baseline', $event)"
           @load-catalog="emit('load-catalog')"
         />
@@ -456,31 +481,41 @@
             />
           </div>
           <template v-if="activePet">
-            <label>
-              <span>奇波等级</span>
-              <input
-                type="number"
-                min="1"
+            <div class="cn-span-full cn-segmented-block">
+              <div class="cn-grade-header">
+                <span>奇波等级</span>
+                <small>上限 Lv.{{ activePet.maxLevel }}</small>
+              </div>
+              <CnLevelSliderInput
+                :model-value="petSelection.petLevel"
+                :min="1"
                 :max="activePet.maxLevel"
-                step="1"
-                data-testid="cn-pet-level"
-                :value="petSelection.petLevel"
-                @change="emit('update-pet', { key: 'petLevel', value: $event.target.value })"
+                unit="级"
+                input-test-id="cn-pet-level"
+                input-aria-label="奇波等级"
+                slider-aria-label="奇波等级滑条"
+                :presets="[{ label: `满级 ${activePet.maxLevel}`, value: activePet.maxLevel }]"
+                @update:model-value="emit('update-pet', { key: 'petLevel', value: $event })"
               />
-            </label>
-            <label v-if="publicSource">
-              <span>特技等级</span>
-              <input
-                type="number"
-                min="1"
-                max="5"
-                step="1"
+            </div>
+            <div v-if="publicSource" class="cn-span-full cn-segmented-block">
+              <div class="cn-grade-header">
+                <span>特技等级</span>
+                <small>1–5 级（留空按奇波等级）</small>
+              </div>
+              <CnLevelSliderInput
+                :model-value="petSelection.signatureLevel ?? ''"
+                :min="1"
+                :max="5"
+                allow-empty
                 placeholder="按奇波等级"
-                data-testid="cn-pet-signature-level"
-                :value="petSelection.signatureLevel ?? ''"
-                @change="emit('update-pet', { key: 'signatureLevel', value: $event.target.value })"
+                unit="级"
+                input-test-id="cn-pet-signature-level"
+                input-aria-label="特技等级"
+                slider-aria-label="特技等级滑条"
+                @update:model-value="emit('update-pet', { key: 'signatureLevel', value: $event })"
               />
-            </label>
+            </div>
             <label>
               <span>奇波初始能量</span>
               <input
@@ -533,6 +568,7 @@ import { CN_PLANNING_TALENT_RANKS } from '../../domain/cnPlanningCultivation';
 import { CN_PLANNING_SKILL_LEVEL_SLOTS } from '../../domain/cnPlanningSkillLevels';
 import { formatPercent, formatStat } from './cnDisplayFormat';
 import CnDrawerPicker from './CnDrawerPicker.vue';
+import CnLevelSliderInput from './CnLevelSliderInput.vue';
 import CnPlanningLoadoutPanel from './CnPlanningLoadoutPanel.vue';
 
 const ELEMENT_COLOR_MAP = {
@@ -582,17 +618,31 @@ const props = defineProps({
   petSelection: { type: Object, default: null },
   activePet: { type: Object, default: null },
   initialTab: { type: String, default: 'role' },
+  focusEquipSlotId: { type: Number, default: null },
+  focusEquipNonce: { type: Number, default: 0 },
 });
 
 const emit = defineEmits(['close', 'select-actor', 'update-baseline', 'load-catalog', 'update-pet']);
 
-const activeTab = ref(props.initialTab || 'role');
+const activeTab = ref(props.focusEquipSlotId != null ? 'equipment' : (props.initialTab || 'role'));
 
 watch(
   () => props.initialTab,
   next => {
     if (next && tabs.some(t => t.id === next)) activeTab.value = next;
   }
+);
+
+watch(
+  [() => props.focusEquipSlotId, () => props.focusEquipNonce],
+  ([slotId]) => {
+    if (slotId == null) return;
+    activeTab.value = 'equipment';
+    if (props.baseline.nativePanel && !props.loadoutCatalog) {
+      emit('load-catalog');
+    }
+  },
+  { immediate: true }
 );
 
 const skillSlots = computed(() => props.support.skillPlan?.slots ?? CN_PLANNING_SKILL_LEVEL_SLOTS);
@@ -706,18 +756,32 @@ function tabHasGap(tabId) {
   const issues = props.support.issues ?? [];
   if (!issues.length) return false;
   if (tabId === 'soulessence') return issues.some(i => i.includes('灵子'));
-  if (tabId === 'equipment') return issues.some(i => i.includes('装备') || i.includes('套装') || i.includes('品阶'));
+  if (tabId === 'equipment') return issues.some(i => i.includes('装备') || i.includes('套装') || i.includes('品阶') || i.includes('星级'));
   if (tabId === 'pet') return issues.some(i => i.includes('奇波'));
   return issues.some(i => !i.includes('奇波') && !i.includes('灵子') && !i.includes('装备'));
 }
 
+function normalizeNativeBaseSkillLevels() {
+  if (Number(props.baseline.skillLevel) !== 1) {
+    emit('update-baseline', { key: 'skillLevel', value: 1 });
+  }
+  if (props.baseline.skillBaseLevels && Object.keys(props.baseline.skillBaseLevels).length > 0) {
+    emit('update-baseline', { key: 'skillBaseLevels', value: {} });
+  }
+}
+
 function update(key, value) {
-  emit('update-baseline', { key, value: value === '' ? null : Number(value) });
+  const numVal = value === '' ? null : Number(value);
+  emit('update-baseline', { key, value: numVal });
+  if ((key === 'nativePanel' && Number(numVal) === 1) || (key === 'talentRank' && props.baseline.nativePanel)) {
+    normalizeNativeBaseSkillLevels();
+  }
 }
 
 function switchToNativePanelWithLoadout() {
   emit('update-baseline', { key: 'nativePanel', value: 1 });
   emit('update-baseline', { key: 'nativeLoadout', value: 1 });
+  normalizeNativeBaseSkillLevels();
   emit('load-catalog');
 }
 
@@ -744,6 +808,7 @@ function toggleRune(id, enabled) {
       ? [...(props.baseline.talentRunes ?? []), id]
       : (props.baseline.talentRunes ?? []).filter(n => n !== id),
   });
+  if (props.baseline.nativePanel) normalizeNativeBaseSkillLevels();
 }
 
 function setRuneCount(id, raw, maximum) {
@@ -753,6 +818,7 @@ function setRuneCount(id, raw, maximum) {
     key: 'talentRunes',
     value: [...(props.baseline.talentRunes ?? []).filter(value => value !== id), ...Array(count).fill(id)],
   });
+  if (props.baseline.nativePanel) normalizeNativeBaseSkillLevels();
 }
 </script>
 
@@ -1272,6 +1338,48 @@ function setRuneCount(id, raw, maximum) {
   border-color: var(--sel);
   color: var(--on-sel);
   font-weight: 600;
+}
+
+.cn-auto-skills-box {
+  display: grid;
+  gap: 6px;
+}
+
+.cn-auto-skills-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.cn-auto-skill-card {
+  display: grid;
+  gap: 3px;
+  padding: 6px 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-card);
+  background: var(--panel);
+}
+
+.cn-auto-skill-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--ink);
+}
+
+.cn-auto-skill-lv {
+  font-family: var(--f-mono);
+  font-weight: 700;
+  color: var(--focus);
+  font-variant-numeric: tabular-nums;
+}
+
+.cn-auto-skill-card small {
+  font-size: 11px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
 }
 
 .cn-guided-empty {

@@ -67,15 +67,6 @@
           @update:seed="emit('update:critSeed', $event)"
         />
 
-        <button
-          type="button"
-          class="cn-strip-btn"
-          data-testid="cn-strip-open-target"
-          @click="emit('open-target')"
-        >
-          {{ targetName || '配置敌人' }}
-        </button>
-
         <label
           v-if="!recoveredLocked"
           class="cn-auto-calc-toggle"
@@ -125,10 +116,9 @@ const props = defineProps({
   empty: { type: Boolean, default: false },
   disabled: { type: Boolean, default: false },
   statusReason: { type: String, default: '' },
-  targetName: { type: String, default: '' },
 });
 
-const emit = defineEmits(['update:critMode', 'update:critSeed', 'update:autoCalc', 'open-target', 'calculate']);
+const emit = defineEmits(['update:critMode', 'update:critSeed', 'update:autoCalc', 'calculate']);
 
 const hasReport = computed(() =>
   Boolean(!props.stale && !props.blocked && !props.errorMessage && props.report?.kind === 'cn-headless-result-report')
@@ -362,10 +352,6 @@ const deltaPercentText = computed(() => {
     gap: 5px;
     width: 100%;
     justify-content: space-between;
-  }
-
-  .cn-strip-btn[data-testid='cn-strip-open-target'] {
-    display: none;
   }
 
   .cn-strip-btn {

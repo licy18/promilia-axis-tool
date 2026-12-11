@@ -1,0 +1,688 @@
+<template>
+  <div class="cn-lane-header-controls">
+    <!-- Left Full-Height Reorder Grip Rail (18px wide) -->
+    <div
+      class="lane-reorder-rail"
+      :class="{ 'is-disabled': isReorderLocked }"
+      data-testid="cn-lane-reorder-rail"
+      @click.stop
+    >
+      <button
+        type="button"
+        class="lane-arrow-btn is-up"
+        data-testid="cn-lane-move-up"
+        :disabled="isReorderLocked || slotIndex <= 0"
+        title="上移角色顺位"
+        aria-label="上移角色顺位"
+        @click.stop="moveSlot(-1)"
+        @pointerdown.stop
+      >
+        <svg viewBox="0 0 10 7" width="10" height="7" aria-hidden="true">
+          <path d="M1.5 5.2L5 1.8L8.5 5.2" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+        </svg>
+      </button>
+
+      <button
+        type="button"
+        class="lane-reorder-handle"
+        data-testid="cn-lane-reorder-handle"
+        :disabled="isReorderLocked"
+        title="上下拖动或按 ↑/↓ 调整角色站位顺序"
+        aria-label="上下拖动或按方向键调整角色顺位"
+        @click.stop
+        @pointerdown.stop="onReorderPointerDown"
+        @keydown.up.stop.prevent="moveSlot(-1)"
+        @keydown.down.stop.prevent="moveSlot(1)"
+      >
+        <svg viewBox="0 0 8 14" width="8" height="14" aria-hidden="true">
+          <circle cx="2" cy="2.5" r="1.15" fill="currentColor" />
+          <circle cx="6" cy="2.5" r="1.15" fill="currentColor" />
+          <circle cx="2" cy="7" r="1.15" fill="currentColor" />
+          <circle cx="6" cy="7" r="1.15" fill="currentColor" />
+          <circle cx="2" cy="11.5" r="1.15" fill="currentColor" />
+          <circle cx="6" cy="11.5" r="1.15" fill="currentColor" />
+        </svg>
+      </button>
+
+      <button
+        type="button"
+        class="lane-arrow-btn is-down"
+        data-testid="cn-lane-move-down"
+        :disabled="isReorderLocked || slotIndex >= slotCount - 1"
+        title="下移角色顺位"
+        aria-label="下移角色顺位"
+        @click.stop="moveSlot(1)"
+        @pointerdown.stop
+      >
+        <svg viewBox="0 0 10 7" width="10" height="7" aria-hidden="true">
+          <path d="M1.5 1.8L5 5.2L8.5 1.8" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+        </svg>
+      </button>
+    </div>
+
+    <!-- Main Header Body -->
+    <div class="lane-header-main">
+      <!-- Top Micro-Bar (~20px) -->
+      <div class="lane-micro-bar">
+        <button
+          ref="energyBtnEl"
+          type="button"
+          class="lane-energy-pill"
+          :class="{ 'is-open': energyPopoverOpen, 'is-full': clampedEnergy >= maxEnergy }"
+          data-testid="cn-lane-initial-energy"
+          :disabled="energyDisabled"
+          :aria-expanded="energyPopoverOpen"
+          :title="`初始能量 ${clampedEnergy}/${maxEnergy}（点击调整）`"
+          @click.stop="toggleEnergyPopover"
+        >
+          <span class="energy-bolt" aria-hidden="true">⚡</span>
+          <span class="energy-text">{{ clampedEnergy }}/{{ maxEnergy }}</span>
+        </button>
+
+        <span
+          v-if="isOpeningHero"
+          class="lane-opening-badge"
+          data-testid="cn-lane-opening-badge"
+          title="本轴初始首发前台角色"
+        >
+          首发
+        </span>
+
+        <div class="lane-micro-actions">
+          <span v-if="level != null" class="lane-lv-chip" :title="grade != null ? `Lv.${level} · ${grade}弦` : `Lv.${level}`">
+            Lv.{{ level }}
+          </span>
+          <button
+            type="button"
+            class="lane-micro-btn"
+            data-testid="cn-lane-build"
+            :title="`${characterName || '角色'} 配装抽屉`"
+            :aria-label="`打开${characterName || '角色'}配装抽屉`"
+            @click.stop="emit('open-drawer', { tab: 'role' })"
+          >
+            ⚙
+          </button>
+        </div>
+      </div>
+
+      <!-- Middle Identity Row (~38px) -->
+      <div class="lane-identity-row">
+        <slot name="identity" />
+      </div>
+
+      <!-- Bottom Quick Loadout Strip (~24px) -->
+      <div v-if="characterId != null" class="lane-quick-slots" @click.stop>
+        <button
+          type="button"
+          class="lane-slot-btn is-soulessence"
+          :class="[
+            soulessence?.name ? 'is-equipped' : 'is-empty',
+            soulessence?.rarity ? `is-r-${soulessence.rarity}` : '',
+          ]"
+          data-testid="cn-lane-slot-soulessence"
+          :title="soulessenceTitle"
+          :aria-label="soulessenceTitle"
+          @click.stop="emit('open-drawer', { tab: 'soulessence' })"
+        >
+          <template v-if="soulessence?.name">
+            <span class="slot-char">{{ soulessence.name.slice(0, 1) }}</span>
+            <span v-if="soulessence.grade != null && soulessence.grade > 0" class="slot-corner">
+              {{ soulessence.grade }}
+            </span>
+          </template>
+          <span v-else class="slot-char">灵</span>
+        </button>
+
+        <span class="lane-slot-sep" aria-hidden="true" />
+
+        <div class="lane-equip-strip" role="group" aria-label="快捷装备槽位">
+          <button
+            v-for="slot in normalizedEquipSlots"
+            :key="slot.slotId"
+            type="button"
+            class="lane-slot-btn is-equip"
+            :class="[
+              slot.equipped ? 'is-equipped' : 'is-empty',
+              slot.rarity ? `is-r-${slot.rarity}` : '',
+            ]"
+            :data-testid="`cn-lane-slot-equip-${slot.slotId}`"
+            :title="equipSlotTitle(slot)"
+            :aria-label="equipSlotTitle(slot)"
+            @click.stop="emit('open-drawer', { tab: 'equipment', equipSlotId: slot.slotId })"
+          >
+            <span class="slot-char">{{ slot.shortLabel }}</span>
+            <span v-if="slot.equipped && slot.grade != null && slot.grade > 0" class="slot-corner">
+              {{ slot.grade }}
+            </span>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Initial Energy Quick Popover -->
+    <Teleport to="body">
+      <div
+        v-if="energyPopoverOpen"
+        ref="popoverEl"
+        class="cn-lane-energy-popover"
+        :style="popoverStyle"
+        role="dialog"
+        aria-label="编辑初始能量"
+        data-testid="cn-lane-energy-popover"
+        @click.stop
+        @keydown.esc.stop.prevent="closeEnergyPopover"
+        @keydown.enter.stop.prevent="closeEnergyPopover"
+      >
+        <div class="energy-pop-head">
+          <strong>{{ characterName || '角色' }} · 初始能量</strong>
+          <button type="button" class="energy-pop-close" aria-label="关闭" @click="closeEnergyPopover">✕</button>
+        </div>
+        <CnLevelSliderInput
+          :model-value="clampedEnergy"
+          :min="0"
+          :max="maxEnergy"
+          unit="SP"
+          input-test-id="cn-lane-energy-input"
+          slider-test-id="cn-lane-energy-slider"
+          input-aria-label="初始能量数值"
+          slider-aria-label="初始能量滑条"
+          :presets="[
+            { label: '0', value: 0 },
+            { label: '50', value: 50 },
+            { label: String(maxEnergy), value: maxEnergy },
+          ]"
+          @update:model-value="emitEnergy($event)"
+        />
+      </div>
+    </Teleport>
+  </div>
+</template>
+
+<script setup>
+import { computed, nextTick, onBeforeUnmount, ref } from 'vue';
+import CnLevelSliderInput from './CnLevelSliderInput.vue';
+
+const DEFAULT_EQUIP_SLOTS = [
+  { slotId: 1, shortLabel: '武', slotName: '武器' },
+  { slotId: 2, shortLabel: '上', slotName: '上装' },
+  { slotId: 3, shortLabel: '下', slotName: '下装' },
+  { slotId: 4, shortLabel: '耳', slotName: '耳饰' },
+  { slotId: 5, shortLabel: '戒', slotName: '戒指' },
+];
+
+const props = defineProps({
+  slotIndex: { type: Number, default: 0 },
+  slotCount: { type: Number, default: 3 },
+  characterId: { type: Number, default: null },
+  characterName: { type: String, default: '' },
+  level: { type: Number, default: null },
+  grade: { type: Number, default: null },
+  initialEnergy: { type: Number, default: 0 },
+  maxEnergy: { type: Number, default: 100 },
+  soulessence: { type: Object, default: null },
+  equipmentSlots: { type: Array, default: () => [] },
+  reorderDisabled: { type: Boolean, default: false },
+  energyDisabled: { type: Boolean, default: false },
+  isOpeningHero: { type: Boolean, default: false },
+});
+
+const emit = defineEmits(['update-initial-energy', 'open-drawer', 'reorder-pointerdown', 'move-slot']);
+
+const energyBtnEl = ref(null);
+const popoverEl = ref(null);
+const energyPopoverOpen = ref(false);
+const popoverStyle = ref({ top: '64px', left: '16px' });
+
+const isReorderLocked = computed(() => Boolean(props.reorderDisabled || props.slotCount < 2));
+
+const clampedEnergy = computed(() => {
+  const n = Number(props.initialEnergy ?? 0);
+  if (!Number.isFinite(n)) return 0;
+  return Math.max(0, Math.min(props.maxEnergy, Math.round(n)));
+});
+
+const soulessenceTitle = computed(() => {
+  const s = props.soulessence;
+  if (!s?.name) return '未装备灵子（点击配置）';
+  const parts = [s.name];
+  if (s.level != null) parts.push(`Lv.${s.level}`);
+  if (s.grade != null) parts.push(`${s.grade}星`);
+  return parts.join(' · ');
+});
+
+const normalizedEquipSlots = computed(() => {
+  const byId = new Map((props.equipmentSlots ?? []).map(s => [Number(s.slotId), s]));
+  return DEFAULT_EQUIP_SLOTS.map(def => {
+    const incoming = byId.get(def.slotId);
+    return {
+      slotId: def.slotId,
+      shortLabel: incoming?.shortLabel ?? def.shortLabel,
+      slotName: incoming?.slotName ?? def.slotName,
+      equipped: Boolean(incoming?.equipped),
+      itemName: incoming?.itemName ?? '',
+      rarity: incoming?.rarity ?? null,
+      level: incoming?.level ?? null,
+      grade: incoming?.grade ?? null,
+      setName: incoming?.setName ?? '',
+    };
+  });
+});
+
+function equipSlotTitle(slot) {
+  if (!slot.equipped) return `未装备${slot.slotName}（点击装配）`;
+  const parts = [slot.itemName || slot.slotName];
+  if (slot.setName) parts.push(`套装·${slot.setName}`);
+  if (slot.level != null) parts.push(`+${slot.level}`);
+  if (slot.grade != null) parts.push(`${slot.grade}星`);
+  return parts.join(' · ');
+}
+
+function updatePopoverPosition() {
+  const rect = energyBtnEl.value?.getBoundingClientRect?.();
+  if (!rect || (rect.width === 0 && rect.height === 0)) return;
+  const maxLeft = Math.max(8, (window?.innerWidth ?? 1280) - 248);
+  const top = Math.min(Math.max(8, rect.bottom + 6), Math.max(8, (window?.innerHeight ?? 800) - 140));
+  const left = Math.min(Math.max(8, rect.left), maxLeft);
+  popoverStyle.value = { top: `${Math.round(top)}px`, left: `${Math.round(left)}px` };
+}
+
+function onOutsidePointerDown(event) {
+  const target = event?.target;
+  if (!energyPopoverOpen.value || !target) return;
+  if (popoverEl.value?.contains(target) || energyBtnEl.value?.contains(target)) return;
+  closeEnergyPopover();
+}
+
+function toggleEnergyPopover() {
+  if (props.energyDisabled) return;
+  if (energyPopoverOpen.value) {
+    closeEnergyPopover();
+    return;
+  }
+  updatePopoverPosition();
+  energyPopoverOpen.value = true;
+  nextTick(() => {
+    updatePopoverPosition();
+    document?.addEventListener('pointerdown', onOutsidePointerDown, true);
+  });
+}
+
+function closeEnergyPopover() {
+  energyPopoverOpen.value = false;
+  document?.removeEventListener('pointerdown', onOutsidePointerDown, true);
+}
+
+function emitEnergy(raw) {
+  const n = Number(raw);
+  if (!Number.isFinite(n)) return;
+  const next = Math.max(0, Math.min(props.maxEnergy, Math.round(n)));
+  emit('update-initial-energy', next);
+}
+
+function onReorderPointerDown(event) {
+  if (isReorderLocked.value) return;
+  emit('reorder-pointerdown', event);
+}
+
+function moveSlot(delta) {
+  if (isReorderLocked.value) return;
+  const toIndex = props.slotIndex + delta;
+  if (toIndex < 0 || toIndex >= props.slotCount) return;
+  emit('move-slot', { fromIndex: props.slotIndex, toIndex });
+}
+
+onBeforeUnmount(() => {
+  document?.removeEventListener('pointerdown', onOutsidePointerDown, true);
+});
+</script>
+
+<style scoped>
+.cn-lane-header-controls {
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  max-height: 94px;
+  padding: 0;
+  display: flex;
+  flex-direction: row;
+  align-items: stretch;
+  gap: 0;
+  color: var(--ink);
+  font-family: var(--f-sans);
+  font-variant-numeric: tabular-nums;
+}
+
+.lane-reorder-rail {
+  box-sizing: border-box;
+  flex: 0 0 18px;
+  width: 18px;
+  align-self: stretch;
+  padding: 2px 0;
+  border-right: 1px solid var(--line);
+  background: color-mix(in srgb, var(--panel) 84%, var(--wash) 16%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  transition: background-color 0.12s ease;
+}
+
+.lane-reorder-rail:hover:not(.is-disabled) {
+  background: var(--wash);
+}
+
+.lane-reorder-rail.is-disabled {
+  opacity: 0.45;
+}
+
+.lane-arrow-btn {
+  width: 100%;
+  height: 18px;
+  min-height: 15px;
+  flex: 0 0 auto;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background-color 0.12s ease, color 0.12s ease;
+}
+
+.lane-arrow-btn:hover:not(:disabled) {
+  background: var(--wash);
+  color: var(--mark);
+}
+
+.lane-arrow-btn:focus-visible:not(:disabled) {
+  outline: 1px solid var(--focus);
+  outline-offset: -1px;
+  color: var(--mark);
+}
+
+.lane-arrow-btn:disabled {
+  opacity: 0.25;
+  cursor: default;
+}
+
+.lane-reorder-rail.is-disabled .lane-arrow-btn {
+  opacity: 0.18;
+  pointer-events: none;
+}
+
+.lane-reorder-handle {
+  flex: 1 1 auto;
+  width: 100%;
+  min-height: 22px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  transition: background-color 0.12s ease, color 0.12s ease;
+}
+
+.lane-reorder-handle:hover:not(:disabled),
+.lane-reorder-handle:focus-visible:not(:disabled) {
+  background: var(--wash);
+  color: var(--mark);
+  outline: none;
+}
+
+.lane-reorder-handle:active:not(:disabled) {
+  cursor: grabbing;
+  background: var(--mark-soft);
+  color: var(--mark-deep);
+}
+
+.lane-reorder-handle:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.lane-header-main {
+  box-sizing: border-box;
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 3px 5px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 2px;
+}
+
+.lane-micro-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  min-height: 20px;
+}
+
+.lane-energy-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  height: 18px;
+  padding: 0 5px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-btn);
+  background: var(--surface);
+  color: var(--ink);
+  font-family: var(--f-mono);
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.lane-energy-pill:hover:not(:disabled),
+.lane-energy-pill.is-open {
+  border-color: var(--focus);
+  background: var(--focus-soft);
+}
+
+.lane-energy-pill.is-full {
+  border-color: var(--ok);
+  background: var(--ok-soft);
+  color: var(--ok);
+}
+
+.lane-energy-pill:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.energy-bolt {
+  font-size: 9px;
+}
+
+.lane-micro-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.lane-lv-chip {
+  padding: 1px 4px;
+  border: 1px solid var(--line);
+  border-radius: 2px;
+  background: var(--panel);
+  color: var(--muted);
+  font-family: var(--f-mono);
+  font-size: 10px;
+  line-height: 1.2;
+}
+
+.lane-micro-btn {
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--r-btn);
+  background: var(--surface);
+  color: var(--body);
+  font-size: 11px;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.lane-micro-btn:hover:not(:disabled) {
+  border-color: var(--focus);
+  background: var(--wash);
+  color: var(--ink);
+}
+
+.lane-micro-btn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.lane-identity-row {
+  min-height: 30px;
+  max-height: 38px;
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+
+.lane-quick-slots {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  min-height: 22px;
+}
+
+.lane-slot-sep {
+  width: 1px;
+  height: 14px;
+  background: var(--line);
+  flex-shrink: 0;
+}
+
+.lane-equip-strip {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.lane-slot-btn {
+  position: relative;
+  width: 22px;
+  height: 20px;
+  padding: 0;
+  border-radius: var(--r-btn);
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.lane-opening-badge {
+  display: inline-flex;
+  align-items: center;
+  height: 16px;
+  padding: 0 4px;
+  border: 1px solid var(--mark);
+  border-radius: 2px;
+  background: var(--mark-soft);
+  color: var(--mark-deep);
+  font-size: 9px;
+  font-weight: 700;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.lane-slot-btn.is-empty {
+  border: 1px dashed var(--line-strong);
+  background: transparent;
+  color: var(--muted);
+}
+
+.lane-slot-btn.is-equipped {
+  border: 1px solid var(--focus);
+  background: var(--focus-soft);
+  color: var(--ink);
+}
+
+.lane-slot-btn.is-equipped.is-r-3 {
+  border-color: var(--sec01);
+}
+
+.lane-slot-btn.is-equipped.is-r-4 {
+  border-color: var(--kibo-3);
+}
+
+.lane-slot-btn.is-equipped.is-r-5 {
+  border-color: var(--sec04);
+  background: var(--warn-soft);
+}
+
+.lane-slot-btn:hover {
+  border-color: var(--mark);
+}
+
+.slot-corner {
+  position: absolute;
+  right: 1px;
+  bottom: 0;
+  font-family: var(--f-mono);
+  font-size: 8px;
+  line-height: 1;
+  color: var(--mark-deep);
+}
+
+.slot-plus {
+  font-size: 12px;
+  font-weight: 400;
+}
+</style>
+
+<style>
+.cn-lane-energy-popover {
+  position: fixed;
+  z-index: 2600;
+  width: 236px;
+  padding: 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-card);
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: 0 8px 20px var(--line-strong);
+  display: grid;
+  gap: 8px;
+  font-family: var(--f-sans);
+}
+
+.cn-lane-energy-popover .energy-pop-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+}
+
+.cn-lane-energy-popover .energy-pop-close {
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  padding: 2px 4px;
+  font-size: 12px;
+}
+</style>

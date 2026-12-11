@@ -274,10 +274,10 @@ function spEventStyle(series, ev, idx) {
   const left = Math.max(0, Math.min(100, (ev.timeMs / dur) * 100));
   const val = sampleStepValue(series.points, ev.timeMs) ?? 0;
   const ratio = Math.max(0, Math.min(1, val / Math.max(1, spMax.value)));
-  const topPx = Math.max(9, Math.min(53, 13 + (1 - ratio) * 38 + spSeriesYOffset(idx)));
+  const topY = Math.max(9, Math.min(53, 13 + (1 - ratio) * 38 + spSeriesYOffset(idx)));
   return {
     left: `${left}%`,
-    top: `${topPx}px`,
+    top: `${(topY / 58) * 100}%`,
     '--dot-color': `var(${slotColorVar(idx)})`,
   };
 }
@@ -313,14 +313,23 @@ defineExpose({ setScrollLeft });
 
 <style scoped>
 .cn-sync-curves {
-  flex: 0 0 auto;
+  flex: 1 1 auto;
+  min-height: 126px;
+  display: flex;
+  flex-direction: column;
   border-top: 1px solid var(--line-strong);
   background: var(--surface);
   color: var(--ink);
   font-family: var(--f-sans);
 }
 
+.cn-sync-curves.collapsed {
+  flex: 0 0 auto;
+  min-height: 0;
+}
+
 .cn-curves-header {
+  flex: 0 0 auto;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -329,6 +338,13 @@ defineExpose({ setScrollLeft });
   padding: 1px 10px;
   background: var(--panel);
   border-bottom: 1px solid var(--line);
+}
+
+.cn-curves-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
 }
 
 .cn-curves-toggle {
@@ -360,12 +376,17 @@ defineExpose({ setScrollLeft });
 }
 
 .cn-curves-empty {
+  flex: 1 1 auto;
+  display: flex;
+  align-items: center;
   padding: 10px 12px;
   font-size: 12px;
   color: var(--muted);
 }
 
 .cn-curve-row {
+  flex: 1 1 0;
+  min-height: 52px;
   display: grid;
   grid-template-columns: var(--timeline-label-width, 150px) minmax(0, 1fr);
   border-bottom: 1px solid var(--line);
@@ -419,18 +440,22 @@ defineExpose({ setScrollLeft });
 }
 
 .cn-curve-viewport {
+  height: 100%;
   overflow-x: auto;
   overflow-y: hidden;
   scrollbar-width: none;
 }
 
 .cn-curve-viewport::-webkit-scrollbar {
+  width: 0;
+  height: 0;
   display: none;
 }
 
 .cn-curve-canvas {
   position: relative;
-  height: 58px;
+  height: 100%;
+  min-height: 52px;
   cursor: crosshair;
 }
 
@@ -514,7 +539,7 @@ defineExpose({ setScrollLeft });
 }
 
 .cn-threshold-tag.is-full-sp {
-  top: 1px;
+  top: max(1px, calc(22.4% - 11px));
   padding: 0 4px;
   border-radius: 2px;
   background: color-mix(in srgb, var(--surface) 88%, transparent);

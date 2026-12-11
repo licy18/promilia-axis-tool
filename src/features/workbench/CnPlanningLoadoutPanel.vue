@@ -16,7 +16,7 @@
       <p v-else-if="!catalog">正在加载当前客户端装配数据…</p>
       <template v-else>
         <p class="cn-loadout-note">
-          未支持的灵子、品阶或套装效果会列出缺口并阻止计算；{{
+          未支持的灵子、星级或套装效果会列出缺口并阻止计算；{{
             baseline.ordinaryCritical === 2
               ? '当前普通伤害按暴击期望求值。'
               : baseline.ordinaryCritical === 1
@@ -56,82 +56,38 @@
             </div>
 
             <template v-if="soul">
+              <select
+                class="cn-sr-only"
+                data-testid="cn-soulessence-rank"
+                :value="baseline.soulessenceRank"
+                @change="update('soulessenceRank', $event.target.value)"
+              >
+                <option v-for="r in sortedRanks" :key="r.id" :value="r.rank">
+                  {{ r.rank }}阶 · 上限{{ r.rankLevelLimit }}级
+                </option>
+              </select>
+
               <div class="cn-control-block">
                 <div class="cn-control-head">
                   <span class="cn-control-label">灵子等级</span>
                   <span class="cn-control-hint">上限 Lv.{{ soulLevelMax }}</span>
                 </div>
-                <div class="cn-stepper-row">
-                  <button
-                    type="button"
-                    class="cn-step-btn"
-                    :disabled="(baseline.soulessenceLevel ?? 1) <= 1"
-                    @click="stepSoulLevel(-1)"
-                  >
-                    −
-                  </button>
-                  <input
-                    type="number"
-                    class="cn-step-input"
-                    min="1"
-                    :max="soulLevelMax"
-                    data-testid="cn-soulessence-level"
-                    :value="baseline.soulessenceLevel"
-                    @input="update('soulessenceLevel', $event.target.value)"
-                  />
-                  <button
-                    type="button"
-                    class="cn-step-btn"
-                    :disabled="(baseline.soulessenceLevel ?? 1) >= soulLevelMax"
-                    @click="stepSoulLevel(1)"
-                  >
-                    +
-                  </button>
-                  <button
-                    type="button"
-                    class="cn-quick-chip"
-                    :class="{ active: (baseline.soulessenceLevel ?? 1) === soulLevelMax }"
-                    @click="update('soulessenceLevel', soulLevelMax)"
-                  >
-                    满级 {{ soulLevelMax }}
-                  </button>
-                </div>
+                <CnLevelSliderInput
+                  :model-value="baseline.soulessenceLevel ?? 1"
+                  :min="1"
+                  :max="soulLevelMax"
+                  unit="级"
+                  input-test-id="cn-soulessence-level"
+                  input-aria-label="灵子等级"
+                  slider-aria-label="灵子等级滑条"
+                  :presets="soulLevelPresets"
+                  @update:model-value="updateSoulLevel($event)"
+                />
               </div>
 
               <div class="cn-control-block">
                 <div class="cn-control-head">
-                  <span class="cn-control-label">灵子突破</span>
-                  <select
-                    class="cn-sr-only"
-                    data-testid="cn-soulessence-rank"
-                    :value="baseline.soulessenceRank"
-                    @change="update('soulessenceRank', $event.target.value)"
-                  >
-                    <option v-for="r in ranks" :key="r.id" :value="r.rank">
-                      阶段{{ r.rank }} · 上限{{ r.rankLevelLimit }}级
-                    </option>
-                  </select>
-                </div>
-                <div class="cn-seg-row" role="group" aria-label="灵子突破阶段">
-                  <button
-                    v-for="r in ranks"
-                    :key="r.id"
-                    type="button"
-                    class="cn-seg-btn"
-                    :class="{ active: Number(baseline.soulessenceRank) === r.rank }"
-                    :data-testid="`cn-soulessence-rank-btn-${r.rank}`"
-                    :title="`阶段 ${r.rank} · 等级上限 ${r.rankLevelLimit}`"
-                    @click="update('soulessenceRank', r.rank)"
-                  >
-                    <span>{{ r.rank }}阶</span>
-                    <small>Lv.{{ r.rankLevelLimit }}</small>
-                  </button>
-                </div>
-              </div>
-
-              <div class="cn-control-block">
-                <div class="cn-control-head">
-                  <span class="cn-control-label">灵子叠加</span>
+                  <span class="cn-control-label">灵子星级</span>
                   <select
                     class="cn-sr-only"
                     data-testid="cn-soulessence-grade"
@@ -139,11 +95,11 @@
                     @change="update('soulessenceGrade', $event.target.value)"
                   >
                     <option v-for="grade in grades" :key="grade" :value="grade">
-                      {{ grade + 1 }}张 · 叠加{{ grade }}阶
+                      {{ grade + 1 }}张 · {{ grade }}星
                     </option>
                   </select>
                 </div>
-                <div class="cn-seg-row" role="group" aria-label="灵子叠加阶数">
+                <div class="cn-seg-row" role="group" aria-label="灵子星级选择">
                   <button
                     v-for="grade in grades"
                     :key="grade"
@@ -151,10 +107,10 @@
                     class="cn-seg-btn"
                     :class="{ active: Number(baseline.soulessenceGrade) === grade }"
                     :data-testid="`cn-soulessence-grade-btn-${grade}`"
-                    :title="`${grade + 1}张 · 叠加${grade}阶`"
+                    :title="`${grade + 1}张 · ${grade}星`"
                     @click="update('soulessenceGrade', grade)"
                   >
-                    <span>{{ grade }}阶</span>
+                    <span>{{ grade }}星</span>
                     <small>{{ grade + 1 }}张</small>
                   </button>
                 </div>
@@ -172,7 +128,9 @@
           :source-catalog="catalog"
           :character-id="characterId"
           :resolved-effects="selection?.resolvedEffects ?? []"
-          :default-open="section === 'equipment'"
+          :default-open="section === 'equipment' || focusEquipSlotId != null"
+          :focus-slot-id="focusEquipSlotId"
+          :focus-nonce="focusEquipNonce"
           participating
           @change="emit('update-baseline', { key: 'nativeEquipment', value: $event })"
         />
@@ -184,6 +142,7 @@
 <script setup>
 import { computed } from 'vue';
 import CnDrawerPicker from './CnDrawerPicker.vue';
+import CnLevelSliderInput from './CnLevelSliderInput.vue';
 import NativeEquipmentPanel from './NativeEquipmentPanel.vue';
 
 const props = defineProps({
@@ -194,6 +153,8 @@ const props = defineProps({
   loadError: { type: String, default: '' },
   showSupport: { type: Boolean, default: true },
   section: { type: String, default: 'all' },
+  focusEquipSlotId: { type: Number, default: null },
+  focusEquipNonce: { type: Number, default: 0 },
 });
 
 const emit = defineEmits(['update-baseline', 'load-catalog']);
@@ -256,9 +217,23 @@ const soulSupport = computed(() => {
   const resolved = props.selection?.resolvedEffects?.filter(e => e.soulessenceId === soul.value?.id) ?? [];
   return resolved.find(e => e.scopeNotice)?.scopeNotice ?? (resolved.length ? '技能效果已接入' : '技能效果待接入');
 });
-const ranks = computed(() => (props.catalog?.tables.soulessence_rank ?? []).filter(r => r.relatedId === soul.value?.id));
-const rank = computed(() => ranks.value.find(r => r.rank === props.baseline.soulessenceRank));
-const soulLevelMax = computed(() => rank.value?.rankLevelLimit ?? 100);
+const ranksForSoul = soulId =>
+  (props.catalog?.tables.soulessence_rank ?? [])
+    .filter(r => r.relatedId === soulId)
+    .sort((a, b) => (a.rankLevelLimit ?? 0) - (b.rankLevelLimit ?? 0) || a.rank - b.rank);
+
+const sortedRanks = computed(() => ranksForSoul(soul.value?.id));
+const soulLevelMax = computed(() =>
+  sortedRanks.value.length ? Math.max(...sortedRanks.value.map(r => r.rankLevelLimit ?? 100)) : 100,
+);
+const soulLevelPresets = computed(() => [{ label: `满级 ${soulLevelMax.value}`, value: soulLevelMax.value }]);
+
+function rankForSoulLevel(level, list) {
+  if (!list.length) return null;
+  const matched = list.find(r => (r.rankLevelLimit ?? 100) >= level);
+  return matched ? matched.rank : list.at(-1).rank;
+}
+
 const grades = computed(() =>
   [...new Set((props.catalog?.tables.soulessence_grade ?? []).filter(r => r.soulessenceId === soul.value?.id).map(r => r.grade))].sort(
     (a, b) => a - b,
@@ -266,12 +241,35 @@ const grades = computed(() =>
 );
 
 const update = (key, value) => emit('update-baseline', { key, value: value === '' ? null : Number(value) });
-const updateSoul = value => emit('update-baseline', { key: 'soulessenceId', value: value === '' || value == null ? null : Number(value) });
 
-function stepSoulLevel(delta) {
-  const cur = Number(props.baseline.soulessenceLevel ?? 1);
-  const next = Math.max(1, Math.min(soulLevelMax.value, cur + delta));
-  update('soulessenceLevel', next);
+function updateSoulLevel(raw) {
+  if (raw === '' || raw == null) return;
+  const parsed = Number(raw);
+  if (!Number.isFinite(parsed)) return;
+  const clamped = Math.max(1, Math.min(soulLevelMax.value, Math.round(parsed)));
+  const targetRank = rankForSoulLevel(clamped, sortedRanks.value);
+  if (targetRank != null && Number(props.baseline.soulessenceRank) !== targetRank) {
+    emit('update-baseline', { key: 'soulessenceRank', value: targetRank });
+  }
+  emit('update-baseline', { key: 'soulessenceLevel', value: clamped });
+}
+
+function updateSoul(value) {
+  const nextId = value === '' || value == null ? null : Number(value);
+  emit('update-baseline', { key: 'soulessenceId', value: nextId });
+  if (nextId != null) {
+    const nextRanks = ranksForSoul(nextId);
+    const nextMax = nextRanks.length ? Math.max(...nextRanks.map(r => r.rankLevelLimit ?? 100)) : 100;
+    const curLevel = Number(props.baseline.soulessenceLevel ?? 1);
+    const clampedLevel = Math.max(1, Math.min(nextMax, Number.isFinite(curLevel) ? curLevel : 1));
+    const targetRank = rankForSoulLevel(clampedLevel, nextRanks);
+    if (targetRank != null && Number(props.baseline.soulessenceRank) !== targetRank) {
+      emit('update-baseline', { key: 'soulessenceRank', value: targetRank });
+    }
+    if (clampedLevel !== props.baseline.soulessenceLevel) {
+      emit('update-baseline', { key: 'soulessenceLevel', value: clampedLevel });
+    }
+  }
 }
 </script>
 

@@ -386,7 +386,13 @@
       </div>
     </div>
 
-    <div ref="timelineShellRef" class="timeline-shell" data-testid="workbench-timeline-shell" @scroll.passive="refreshLibraryDrop">
+    <div
+      ref="timelineShellRef"
+      class="timeline-shell"
+      :class="{ 'is-shell-grow': compactPlanning && (!cnResourceCurves || cnCurvesCollapsed || exportMode) }"
+      data-testid="workbench-timeline-shell"
+      @scroll.passive="refreshLibraryDrop"
+    >
       <div class="lane-labels">
         <div
           v-for="lane in timelineLanes"
@@ -401,10 +407,17 @@
             active: isActiveIdentityLane(lane),
             'controlled-actor': isControlledActorLane(lane),
             'cn-drop-eligible': cnDropLaneIds.has(lane.id),
+            'is-empty-kibo': compactPlanning && isEmptyCompactKiboLane(lane),
+            'is-reorder-dragging': isCnReorderDraggingLane(lane),
+            'is-reorder-drop-before': isCnReorderDropBeforeLane(lane),
+            'is-reorder-drop-after': isCnReorderDropAfterLane(lane),
           }"
           :style="[laneRowStyle(lane), laneIdentityStyle(lane)]"
           :data-lane-id="lane.id"
           :data-lane-kind="lane.kind"
+          :data-empty-kibo="compactPlanning && isEmptyCompactKiboLane(lane) ? 'true' : undefined"
+          :data-reorder-dragging="isCnReorderDraggingLane(lane) ? 'true' : undefined"
+          :data-reorder-drop="isCnReorderDropBeforeLane(lane) ? 'before' : (isCnReorderDropAfterLane(lane) ? 'after' : undefined)"
           :data-actor-id="lane.actorId || ''"
           :data-character-id="lane.identity?.characterId || ''"
           :data-team-slot-id="lane.identity?.slotId || ''"
@@ -423,7 +436,64 @@
           @keydown.enter.self.prevent="handleTimelineLaneLabelClick(lane)"
           @keydown.space.self.prevent="handleTimelineLaneLabelClick(lane)"
         >
-          <template v-if="lane.kind === 'actor-action'">
+          <template v-if="lane.kind === 'actor-action' && compactPlanning">
+            <CnLaneHeaderControls
+              :slot-index="lane.identity?.slotIndex ?? 0"
+              :slot-count="cnActorSlotCount"
+              :character-id="lane.identity?.characterId ?? null"
+              :character-name="lane.actorId ? lane.name : ''"
+              :level="cnLaneHeaderFor(lane)?.level ?? null"
+              :grade="cnLaneHeaderFor(lane)?.grade ?? null"
+              :initial-energy="cnLaneHeaderFor(lane)?.initialEnergy ?? 0"
+              :max-energy="cnLaneHeaderFor(lane)?.maxEnergy ?? 100"
+              :soulessence="cnLaneHeaderFor(lane)?.soulessence ?? null"
+              :equipment-slots="cnLaneHeaderFor(lane)?.equipmentSlots ?? []"
+              :is-opening-hero="lane.identity?.characterId != null && openingCharacterId != null && Number(lane.identity.characterId) === Number(openingCharacterId)"
+              :reorder-disabled="cnReorderDisabled"
+              :energy-disabled="cnEnergyDisabled || !lane.actorId"
+              @update-initial-energy="emitCnLaneInitialEnergy(lane, $event)"
+              @open-drawer="emitCnLaneOpenDrawer(lane, $event)"
+              @reorder-pointerdown="beginCnSlotReorder(lane.identity?.slotIndex ?? 0, $event)"
+              @move-slot="emit('reorder-cn-team-slot', $event)"
+            >
+              <template #identity>
+                <div class="cn-lane-identity-inline">
+                  <component
+                    :is="$slots['character-picker'] ? 'div' : 'button'"
+                    class="lane-avatar lane-avatar-command"
+                    :class="{ 'empty-avatar': !lane.actorId }"
+                    :type="$slots['character-picker'] ? undefined : 'button'"
+                    :title="lane.actorId ? `更换${lane.name}` : `为${lane.name}选择角色`"
+                    :aria-label="$slots['character-picker'] ? undefined : `更换${lane.name}`"
+                    data-testid="workbench-direct-character-picker"
+                    @click.stop="!$slots['character-picker'] && openLaneLoadoutPicker(lane, 'character')"
+                  >
+                    <span aria-hidden="true">{{ lane.identity.initial }}</span>
+                    <img
+                      v-if="lane.identity.avatarUrl"
+                      :key="lane.identity.avatarUrl"
+                      :src="lane.identity.avatarUrl"
+                      alt=""
+                      @error="$event.currentTarget.classList.add('missing')"
+                    />
+                    <slot name="character-picker" :lane="lane" />
+                  </component>
+                  <button
+                    v-if="lane.actorId"
+                    class="lane-identity-copy lane-identity-command"
+                    type="button"
+                    :title="`打开${lane.name}的动作库`"
+                    :aria-pressed="isActiveIdentityLane(lane)"
+                    @click.stop="selectTimelineLaneIdentity(lane, true)"
+                  >
+                    <strong>{{ lane.name }}</strong>
+                  </button>
+                  <span v-else class="lane-empty-name">{{ lane.name }}</span>
+                </div>
+              </template>
+            </CnLaneHeaderControls>
+          </template>
+          <template v-else-if="lane.kind === 'actor-action'">
             <component
               :is="$slots['character-picker'] ? 'div' : 'button'"
               class="lane-avatar lane-avatar-command"
@@ -588,7 +658,7 @@
           </template>
         </div>
         <div
-          v-if="!exportMode"
+          v-if="!exportMode && !compactPlanning"
           class="timeline-scrollbar-clearance label-clearance"
           aria-hidden="true"
           data-testid="workbench-timeline-label-scrollbar-clearance"
@@ -738,12 +808,27 @@
             />
           </div>
           <div
+            v-if="cnLibraryDrag?.targetLaneId"
+            class="cn-library-align-line"
+            :class="{ 'label-before': cnDropTimeNearRight }"
+            data-testid="cn-library-align-line"
+            :data-start-ms="cnLibraryDrag.startMs"
+            :style="{ left: `${clampPercent(cnLibraryDrag.startMs / durationMs * 100)}%` }"
+            aria-hidden="true"
+          >
+            <span class="cn-library-align-pill">{{ (cnLibraryDrag.startMs / 1000).toFixed(2) }}s</span>
+          </div>
+          <div
             v-for="lane in timelineLanes"
             :key="lane.id"
             class="lane-row"
             :class="{
               'cn-drop-eligible': cnDropLaneIds.has(lane.id),
               'cn-drop-rejected': lane.id === cnWrongDropLaneId,
+              'is-empty-kibo': compactPlanning && isEmptyCompactKiboLane(lane),
+              'is-reorder-dragging': isCnReorderDraggingLane(lane),
+              'is-reorder-drop-before': isCnReorderDropBeforeLane(lane),
+              'is-reorder-drop-after': isCnReorderDropAfterLane(lane),
               'drop-target':
                 (lane.id === dragTargetLaneId &&
                   lane.id !== dragInitialLaneId) ||
@@ -752,6 +837,9 @@
             }"
             :data-lane-id="lane.id"
             :data-lane-kind="lane.kind"
+            :data-empty-kibo="compactPlanning && isEmptyCompactKiboLane(lane) ? 'true' : undefined"
+            :data-reorder-dragging="isCnReorderDraggingLane(lane) ? 'true' : undefined"
+            :data-reorder-drop="isCnReorderDropBeforeLane(lane) ? 'before' : (isCnReorderDropAfterLane(lane) ? 'after' : undefined)"
             :data-actor-id="lane.actorId || ''"
             :data-team-slot-id="lane.identity?.slotId || ''"
             :data-editable="lane.editable ? 'true' : 'false'"
@@ -775,6 +863,21 @@
               data-testid="cn-library-drop-time" :data-start-ms="cnLibraryDrag.startMs"
               :style="{ left: `${clampPercent(cnLibraryDrag.startMs / durationMs * 100)}%` }">
               <span>{{ (cnLibraryDrag.startMs / 1000).toFixed(2) }}s</span>
+            </div>
+            <div
+              v-if="lane.id === cnLibraryDrag?.targetLaneId"
+              class="cn-library-instant-ghost"
+              :class="{ 'is-switch': cnLibraryDrag.entry?.type === 'switch' }"
+              data-testid="cn-library-instant-ghost"
+              :data-start-ms="cnLibraryDrag.startMs"
+              :data-duration-ms="cnLibraryDrag.estimatedDurationMs || 1200"
+              :style="cnLibraryInstantGhostStyle(lane)"
+              aria-hidden="true"
+            >
+              <strong class="cn-instant-ghost-name">{{ cnLibraryDrag.label || cnLibraryDrag.entry?.label }}</strong>
+              <span v-if="cnLibraryDrag.estimatedDurationMs" class="cn-instant-ghost-dur">
+                {{ (cnLibraryDrag.estimatedDurationMs / 1000).toFixed(2) }}s
+              </span>
             </div>
             <template v-if="compactPlanning && !cnLibraryDrag && !dragState && !planningPreview?.active">
               <button v-for="[start, group] in planningConflictMarkers.get(lane.id)" :key="`conflict-${start}`"
@@ -898,7 +1001,7 @@
               />
             </div>
             <CnTimelineBuffBand
-              v-if="compactPlanning && cnOverlayLayers?.buffs && cnTimelineOverlays && (lane.kind === 'actor-action' || lane.kind === 'actor-kibo')"
+              v-if="compactPlanning && cnOverlayLayers?.buffs && cnTimelineOverlays && (lane.kind === 'actor-action' || (lane.kind === 'actor-kibo' && !isEmptyCompactKiboLane(lane)))"
               :bars="cnBuffBarsForLane(lane)"
               :duration-ms="durationMs"
               :compact="cnTrackDensity === 'compact'"
@@ -909,7 +1012,7 @@
               @select-buff="handleSelectCnBuff($event)"
             />
             <CnTimelineCooldownRail
-              v-if="compactPlanning && cnOverlayLayers?.cooldowns && cnTimelineOverlays && (lane.kind === 'actor-action' || lane.kind === 'actor-kibo')"
+              v-if="compactPlanning && cnOverlayLayers?.cooldowns && cnTimelineOverlays && (lane.kind === 'actor-action' || (lane.kind === 'actor-kibo' && !isEmptyCompactKiboLane(lane)))"
               :bars="cnCooldownBarsForLane(lane)"
               :duration-ms="durationMs"
               :compact="cnTrackDensity === 'compact'"
@@ -921,15 +1024,26 @@
             />
             <button
               v-for="hit in (compactPlanning && !cnOverlayLayers?.hits) ? [] : lane.reviewHits"
-              :key="hit.timeMs"
+              :key="`${hit.timeMs}-${hit.primaryHitKey ?? hit.ids[0] ?? ''}`"
               type="button"
               class="cn-review-hit cn-review-interaction"
-              :class="{ selected: hit.ids.some(id => selectedReviewIds.includes(id)) || (cnFocusItem?.kind === 'hit' && hit.ids.includes(cnFocusItem.id)), 'cn-review-recorded-event': hit.recordedEvent, 'cn-hit-diamond': compactPlanning, 'is-kibo': lane.kind === 'actor-kibo' }"
+              :class="{
+                selected:
+                  hit.ids.some(id => selectedReviewIds.includes(id)) ||
+                  (hit.reviewIds ?? []).some(id => selectedReviewIds.includes(id)) ||
+                  (cnFocusItem?.kind === 'hit' && (hit.primaryHitKey === cnFocusItem.id || hit.ids.includes(cnFocusItem.id))),
+                'cn-review-recorded-event': hit.recordedEvent,
+                'cn-hit-diamond': compactPlanning,
+                'is-kibo': lane.kind === 'actor-kibo',
+                'is-highlight': compactPlanning && Boolean(hit.critical || hit.isHighDamage),
+              }"
               :style="{ left: clampPercent(hit.timeMs / durationMs * 100) + '%', top: (compactPlanning ? cnHitTopPx(lane) : getTimelineActionAreaBottom(lane) + 3) + 'px' }"
               :title="reviewHitTitle(hit)"
               :aria-label="reviewHitTitle(hit)"
               :data-time-ms="hit.timeMs"
-              :data-hit-count="hit.ids.length"
+              :data-hit-count="hit.hitCount ?? hit.ids.length"
+              :data-hit-key="hit.primaryHitKey ?? hit.ids[0] ?? ''"
+              :data-damage="hit.totalDamage ?? ''"
               data-testid="cn-timeline-review-hit"
               @pointerdown.stop
               @click.stop="handleSelectCnHit(hit)"
@@ -1276,7 +1390,7 @@
           </div>
         </div>
         <div
-          v-if="!exportMode"
+          v-if="!exportMode && !compactPlanning"
           class="timeline-scrollbar-clearance track-clearance"
           :style="timelineTrackStyle"
           aria-hidden="true"
@@ -1316,9 +1430,67 @@
       @seek-ms="emit('select-timeline-frame', { timeMs: $event, source: 'resource-curves' })"
     />
 
+    <div
+      v-if="compactPlanning && !exportMode && timelineLanes.length > 0"
+      v-show="hasHorizontalOverflow"
+      class="cn-unified-hscroll"
+      data-testid="cn-unified-hscroll"
+    >
+      <div class="cn-unified-hscroll-spacer" aria-hidden="true" />
+      <div
+        ref="unifiedHScrollRef"
+        class="cn-unified-hscroll-viewport"
+        data-testid="cn-unified-hscroll-viewport"
+        aria-label="时间轴水平滚动条"
+        @scroll="synchronizeTimelineScroll('hscroll')"
+      >
+        <div class="cn-unified-hscroll-track" :style="timelineTrackStyle" />
+      </div>
+    </div>
+
     <div v-if="timelineLanes.length === 0" class="empty-lane">
       暂无时间轴动作
     </div>
+
+    <Teleport to="body">
+      <div
+        v-if="cnSlotReorderGhost"
+        class="cn-slot-reorder-ghost"
+        :data-theme="cnSlotReorderGhost.theme"
+        :style="cnSlotReorderGhost.style"
+        data-testid="cn-slot-reorder-ghost"
+        aria-hidden="true"
+      >
+        <div class="cn-reorder-ghost-rail">
+          <svg viewBox="0 0 8 14" width="8" height="14" aria-hidden="true">
+            <circle cx="2" cy="2.5" r="1.15" />
+            <circle cx="6" cy="2.5" r="1.15" />
+            <circle cx="2" cy="7" r="1.15" />
+            <circle cx="6" cy="7" r="1.15" />
+            <circle cx="2" cy="11.5" r="1.15" />
+            <circle cx="6" cy="11.5" r="1.15" />
+          </svg>
+        </div>
+        <div class="cn-reorder-ghost-body">
+          <div class="cn-reorder-ghost-top">
+            <span class="cn-reorder-ghost-energy">⚡ {{ cnSlotReorderGhost.initialEnergy }}/{{ cnSlotReorderGhost.maxEnergy }}</span>
+            <span v-if="cnSlotReorderGhost.level != null" class="cn-reorder-ghost-lv">Lv.{{ cnSlotReorderGhost.level }}</span>
+          </div>
+          <div class="cn-reorder-ghost-id">
+            <span class="cn-reorder-ghost-avatar" :class="{ 'is-fallback': !cnSlotReorderGhost.avatarUrl }">
+              <img
+                v-if="cnSlotReorderGhost.avatarUrl"
+                :src="cnSlotReorderGhost.avatarUrl"
+                alt=""
+              />
+              <template v-else>{{ cnSlotReorderGhost.initial }}</template>
+            </span>
+            <strong class="cn-reorder-ghost-name">{{ cnSlotReorderGhost.characterName }}</strong>
+          </div>
+          <div class="cn-reorder-ghost-hint">正在调序 · 松手放置</div>
+        </div>
+      </div>
+    </Teleport>
   </section>
 </template>
 
@@ -1383,6 +1555,7 @@ import CnTimelineBuffBand from './CnTimelineBuffBand.vue';
 import CnTimelineCooldownRail from './CnTimelineCooldownRail.vue';
 import CnTimelineMarksTrack from './CnTimelineMarksTrack.vue';
 import CnSyncResourceCurves from './CnSyncResourceCurves.vue';
+import CnLaneHeaderControls from './CnLaneHeaderControls.vue';
 import {
   WORKBENCH_TIMELINE_BASE_PIXELS_PER_SECOND,
   WORKBENCH_TIMELINE_DURATION_OPTIONS_MS,
@@ -1460,6 +1633,7 @@ const props = defineProps({
   compactPlanning: Boolean,
   cnTimelineOverlays: { type: Object, default: null },
   cnResourceCurves: { type: Object, default: null },
+  cnDefaultHits: { type: Array, default: null },
   cnOverlayLayers: {
     type: Object,
     default: () => ({ hits: true, buffs: true, cooldowns: true, marks: true }),
@@ -1701,6 +1875,22 @@ const props = defineProps({
     type: Number,
     default: WORKBENCH_FRAME_MS,
   },
+  cnLaneHeaders: {
+    type: Array,
+    default: null,
+  },
+  cnReorderDisabled: {
+    type: Boolean,
+    default: false,
+  },
+  cnEnergyDisabled: {
+    type: Boolean,
+    default: false,
+  },
+  openingCharacterId: {
+    type: Number,
+    default: null,
+  },
 });
 
 const emit = defineEmits([
@@ -1720,6 +1910,9 @@ const emit = defineEmits([
   'select-timeline-review',
   'select-focus-item',
   'update:cnCurvesCollapsed',
+  'update-cn-initial-energy',
+  'open-cn-drawer',
+  'reorder-cn-team-slot',
   'open-action-relation-context-menu',
   'select-cycle-boundary',
   'update-cycle-boundary',
@@ -1748,14 +1941,24 @@ const emit = defineEmits([
 const laneRef = ref(null);
 const timelineShellRef = ref(null);
 const slotViewportHeight = ref(0);
-watch([timelineShellRef, () => props.compactPlanning], ([shell, compact], _, onCleanup) => {
-  if (!shell || !compact || typeof ResizeObserver === 'undefined') return;
-  const observer = new ResizeObserver(([entry]) => { slotViewportHeight.value = entry.contentRect.height; });
-  observer.observe(shell);
-  onCleanup(() => observer.disconnect());
-}, { flush: 'post' });
+const viewportClientWidth = ref(0);
 const scaleViewportRef = ref(null);
 const timelineViewportRef = ref(null);
+const unifiedHScrollRef = ref(null);
+watch([timelineShellRef, timelineViewportRef, () => props.compactPlanning], ([shell, viewport, compact], _, onCleanup) => {
+  if (!compact) return;
+  if (viewport) viewportClientWidth.value = viewport.clientWidth ?? 0;
+  if (typeof ResizeObserver === 'undefined') return;
+  const observer = new ResizeObserver(entries => {
+    for (const entry of entries) {
+      if (entry.target === shell) slotViewportHeight.value = entry.contentRect.height;
+      if (entry.target === viewport) viewportClientWidth.value = entry.contentRect.width;
+    }
+  });
+  if (shell) observer.observe(shell);
+  if (viewport) observer.observe(viewport);
+  onCleanup(() => observer.disconnect());
+}, { flush: 'post' });
 const laneRowRefs = new Map();
 const dragState = ref(null);
 let dragPreviewFrame=null,pendingDragPreview=null;
@@ -1873,6 +2076,252 @@ const dragInitialLaneId = computed(
   () => dragState.value?.initialLaneId ?? null
 );
 const dragTargetLaneId = computed(() => dragState.value?.targetLaneId ?? null);
+const cnActorSlotCount = computed(() => {
+  const heroLanes = timelineLanes.value.filter(lane => lane.kind === 'actor-action');
+  return Math.max(heroLanes.length, props.cnLaneHeaders?.length ?? 0);
+});
+
+function cnLaneHeaderFor(lane) {
+  const list = props.cnLaneHeaders;
+  if (!Array.isArray(list) || !list.length) return null;
+  const charId = lane?.identity?.characterId;
+  if (charId != null) {
+    const byChar = list.find(item => Number(item?.characterId) === Number(charId));
+    if (byChar) return byChar;
+  }
+  const slotIdx = lane?.identity?.slotIndex;
+  if (Number.isInteger(slotIdx)) {
+    return list.find(item => Number(item?.slotIndex) === slotIdx) ?? list[slotIdx] ?? null;
+  }
+  return null;
+}
+
+function emitCnLaneInitialEnergy(lane, value) {
+  const characterId = lane?.identity?.characterId;
+  if (characterId == null) return;
+  emit('update-cn-initial-energy', { characterId: Number(characterId), value: Number(value) });
+}
+
+function emitCnLaneOpenDrawer(lane, payload = {}) {
+  const characterId = lane?.identity?.characterId;
+  if (characterId == null) return;
+  emit('open-cn-drawer', {
+    characterId: Number(characterId),
+    tab: payload?.tab ?? 'role',
+    equipSlotId: payload?.equipSlotId ?? null,
+  });
+}
+
+const CN_SLOT_REORDER_THRESHOLD_PX = 4;
+const cnSlotReorderState = ref(null);
+
+function measureCnReorderSlotBounds() {
+  const shell = timelineShellRef.value;
+  if (!shell) return [];
+  const labelEls = [...shell.querySelectorAll('[data-testid="workbench-timeline-lane-label"]')];
+  const bySlot = new Map();
+  for (const el of labelEls) {
+    const kind = el.dataset.laneKind;
+    if (kind !== 'actor-action' && kind !== 'actor-kibo') continue;
+    const laneId = el.dataset.laneId;
+    const lane = timelineLanes.value.find(item => item.id === laneId);
+    const slotIndex = lane?.identity?.slotIndex;
+    if (!Number.isInteger(slotIndex)) continue;
+    const rect = el.getBoundingClientRect?.();
+    if (!rect || rect.height <= 0) continue;
+    const existing = bySlot.get(slotIndex);
+    if (!existing) {
+      bySlot.set(slotIndex, { slotIndex, top: rect.top, bottom: rect.bottom });
+    } else {
+      existing.top = Math.min(existing.top, rect.top);
+      existing.bottom = Math.max(existing.bottom, rect.bottom);
+    }
+  }
+  return [...bySlot.values()].sort((a, b) => a.slotIndex - b.slotIndex);
+}
+
+function measureCnReorderSourceLabelRect(fromIndex) {
+  const shell = timelineShellRef.value;
+  if (!shell) return null;
+  const labelEls = [...shell.querySelectorAll('[data-testid="workbench-timeline-lane-label"][data-lane-kind="actor-action"]')];
+  for (const el of labelEls) {
+    const lane = timelineLanes.value.find(item => item.id === el.dataset.laneId);
+    if (lane?.identity?.slotIndex === fromIndex) {
+      const rect = el.getBoundingClientRect?.();
+      if (rect && rect.height > 0) return rect;
+    }
+  }
+  return null;
+}
+
+function resolveCnReorderTarget(fromIndex, clientY) {
+  const bounds = measureCnReorderSlotBounds();
+  if (!bounds.length) {
+    return { targetIndex: fromIndex, dropPosition: null };
+  }
+  let hovered = bounds[bounds.length - 1].slotIndex;
+  for (const item of bounds) {
+    if (clientY <= item.bottom) {
+      hovered = item.slotIndex;
+      break;
+    }
+  }
+  if (clientY < bounds[0].top) hovered = bounds[0].slotIndex;
+  if (hovered === fromIndex) {
+    return { targetIndex: fromIndex, dropPosition: null };
+  }
+  return {
+    targetIndex: hovered,
+    dropPosition: hovered < fromIndex ? 'before' : 'after',
+  };
+}
+
+function beginCnSlotReorder(fromIndex, event) {
+  if (!props.compactPlanning || props.cnReorderDisabled || cnActorSlotCount.value < 2) return;
+  if (!Number.isInteger(fromIndex)) return;
+  cancelCnSlotReorder();
+  const startY = Number(event?.clientY ?? 0);
+  const srcRect = measureCnReorderSourceLabelRect(fromIndex);
+  const bounds = measureCnReorderSlotBounds();
+  const width = srcRect?.width > 0 ? Math.round(srcRect.width) : 198;
+  const height = srcRect?.height > 0 ? Math.round(srcRect.height) : (props.cnTrackDensity === 'compact' ? 74 : 94);
+  const left = srcRect ? Math.round(srcRect.left) : 0;
+  const grabOffsetY = srcRect
+    ? Math.max(8, Math.min(height - 8, startY - srcRect.top))
+    : Math.round(height / 2);
+  const minTop = bounds.length ? bounds[0].top - 16 : 8;
+  const maxBottom = bounds.length ? bounds[bounds.length - 1].bottom + 16 : (typeof window !== 'undefined' ? window.innerHeight || 900 : 900) - 8;
+  const theme = timelineShellRef.value?.closest?.('[data-theme]')?.getAttribute?.('data-theme') || 'light';
+  cnSlotReorderState.value = {
+    active: true,
+    dragging: false,
+    fromIndex,
+    targetIndex: fromIndex,
+    dropPosition: null,
+    pointerId: Number(event?.pointerId ?? 0),
+    startY,
+    clientY: startY,
+    left,
+    width,
+    height,
+    grabOffsetY,
+    minTop,
+    maxBottom,
+    theme,
+  };
+  window?.addEventListener?.('pointermove', handleCnSlotReorderMove, { passive: false });
+  window?.addEventListener?.('pointerup', completeCnSlotReorder);
+  window?.addEventListener?.('pointercancel', cancelCnSlotReorder);
+  window?.addEventListener?.('keydown', handleCnSlotReorderKeydown);
+}
+
+function handleCnSlotReorderMove(event) {
+  const state = cnSlotReorderState.value;
+  if (!state) return;
+  if (event?.pointerId != null && state.pointerId && Number(event.pointerId) !== state.pointerId) return;
+  const nextY = Number(event?.clientY ?? state.clientY);
+  const isDragging = state.dragging || Math.abs(nextY - state.startY) >= CN_SLOT_REORDER_THRESHOLD_PX;
+  if (!isDragging) return;
+  event?.preventDefault?.();
+  const { targetIndex, dropPosition } = resolveCnReorderTarget(state.fromIndex, nextY);
+  cnSlotReorderState.value = {
+    ...state,
+    dragging: true,
+    clientY: nextY,
+    targetIndex,
+    dropPosition,
+  };
+}
+
+function completeCnSlotReorder(event) {
+  const state = cnSlotReorderState.value;
+  if (!state) return;
+  if (event?.pointerId != null && state.pointerId && Number(event.pointerId) !== state.pointerId) return;
+  const endY = event?.clientY != null ? Number(event.clientY) : state.clientY;
+  const wasDragging = state.dragging || Math.abs(endY - state.startY) >= CN_SLOT_REORDER_THRESHOLD_PX;
+  const resolved = wasDragging && event?.clientY != null
+    ? resolveCnReorderTarget(state.fromIndex, endY)
+    : { targetIndex: state.targetIndex, dropPosition: state.dropPosition };
+  const fromIndex = state.fromIndex;
+  const toIndex = resolved.targetIndex;
+  cancelCnSlotReorder();
+  if (wasDragging && Number.isInteger(toIndex) && toIndex !== fromIndex) {
+    emit('reorder-cn-team-slot', { fromIndex, toIndex });
+  }
+}
+
+function handleCnSlotReorderKeydown(event) {
+  if (event?.key === 'Escape') {
+    event.preventDefault();
+    cancelCnSlotReorder();
+  }
+}
+
+function cancelCnSlotReorder() {
+  cnSlotReorderState.value = null;
+  window?.removeEventListener?.('pointermove', handleCnSlotReorderMove);
+  window?.removeEventListener?.('pointerup', completeCnSlotReorder);
+  window?.removeEventListener?.('pointercancel', cancelCnSlotReorder);
+  window?.removeEventListener?.('keydown', handleCnSlotReorderKeydown);
+}
+
+const cnSlotReorderGhost = computed(() => {
+  const state = cnSlotReorderState.value;
+  if (!state?.active || !state?.dragging) return null;
+  const lane = timelineLanes.value.find(
+    item => item.kind === 'actor-action' && item.identity?.slotIndex === state.fromIndex,
+  );
+  const header = lane ? cnLaneHeaderFor(lane) : null;
+  const vh = typeof window !== 'undefined' ? window.innerHeight || 900 : 900;
+  const rawY = state.clientY - state.grabOffsetY;
+  const minY = Math.max(4, state.minTop);
+  const maxY = Math.max(minY, Math.min(vh - state.height - 4, state.maxBottom - state.height));
+  const clampedY = Math.max(minY, Math.min(maxY, rawY));
+  const characterName = header?.characterName || (lane?.actorId ? lane.name : '') || `位置 ${state.fromIndex + 1}`;
+  const avatarUrl = lane?.identity?.avatarUrl || (lane?.identity?.characterId != null ? getWorkbenchCharacterPortraitUrl(lane.identity.characterId) : '');
+  const initial = lane?.identity?.initial || characterName.slice(0, 1) || String(state.fromIndex + 1);
+  const accentVar = lane ? cnLaneColorVar(lane) : '--slot-a';
+  return {
+    theme: state.theme,
+    characterName,
+    avatarUrl,
+    initial,
+    level: header?.level ?? null,
+    initialEnergy: Number.isFinite(Number(header?.initialEnergy)) ? Math.round(Number(header.initialEnergy)) : 0,
+    maxEnergy: Number.isFinite(Number(header?.maxEnergy)) ? Math.round(Number(header.maxEnergy)) : 100,
+    style: {
+      width: `${state.width}px`,
+      height: `${state.height}px`,
+      transform: `translate3d(${Math.round(state.left)}px, ${Math.round(clampedY)}px, 0)`,
+      '--ghost-accent': `var(${accentVar})`,
+    },
+  };
+});
+
+function isCnReorderDraggingLane(lane) {
+  const state = cnSlotReorderState.value;
+  if (!state?.active || !state?.dragging) return false;
+  if (lane?.kind !== 'actor-action' && lane?.kind !== 'actor-kibo') return false;
+  return lane?.identity?.slotIndex === state.fromIndex;
+}
+
+function isCnReorderDropBeforeLane(lane) {
+  const state = cnSlotReorderState.value;
+  if (!state?.active || !state?.dragging || state.dropPosition !== 'before') return false;
+  return lane?.kind === 'actor-action' && lane?.identity?.slotIndex === state.targetIndex;
+}
+
+function isCnReorderDropAfterLane(lane) {
+  const state = cnSlotReorderState.value;
+  if (!state?.active || !state?.dragging || state.dropPosition !== 'after') return false;
+  const slotIndex = lane?.identity?.slotIndex;
+  if (slotIndex !== state.targetIndex) return false;
+  const hasPairedKibo = timelineLanes.value.some(
+    item => item.kind === 'actor-kibo' && item.identity?.slotIndex === slotIndex
+  );
+  return hasPairedKibo ? lane?.kind === 'actor-kibo' : lane?.kind === 'actor-action';
+}
+
 const cnLibraryDrag = computed(() => props.compactPlanning && props.externalTimelineEntryDrag?.active &&
   props.externalTimelineEntryDrag.entry ? props.externalTimelineEntryDrag : null);
 const cnDropLaneIds = computed(() => {
@@ -2068,6 +2517,11 @@ const cycleSectionHighlightStyle = computed(() => {
 const timelineTrackWidthPx = computed(() =>
   (props.durationMs / 1000) * WORKBENCH_TIMELINE_BASE_PIXELS_PER_SECOND * timelineZoom.value
 );
+const hasHorizontalOverflow = computed(() =>
+  viewportClientWidth.value > 0
+    ? timelineTrackWidthPx.value > viewportClientWidth.value + 1
+    : timelineTrackWidthPx.value > 0
+);
 const timelineTrackStyle = computed(() => ({
   width: `${timelineTrackWidthPx.value}px`,
   minWidth: props.planningMode?'0':'100%',
@@ -2180,20 +2634,86 @@ const timelineLanes = computed(() => {
     systemLane,
   ];
   const allLanesById = new Map(allLanes.map(lane => [lane.id, lane]));
-  const reviewHitsByLane = new Map();
-  for (const hit of props.planningReview?.hits ?? []) {
-    const laneId = hit.ownerKind === 'kibo' ? kiboLaneIdByActorId.value.get(hit.actorId) : hit.actorId;
-    const lane = allLanesById.get(laneId) ?? enemyLane;
-    const byTime = reviewHitsByLane.get(lane) ?? new Map();
-    const group = byTime.get(hit.timeMs) ?? { timeMs: hit.timeMs, ids: [] };
-    group.ids.push(hit.id);
-    if (hit.kind && hit.kind !== 'hit') group.recordedEvent = true;
-    byTime.set(hit.timeMs, group);
-    reviewHitsByLane.set(lane, byTime);
+  const defaultMetaByReviewId = new Map();
+  const defaultMetaByHitKey = new Map();
+  for (const hit of props.cnDefaultHits ?? []) {
+    if (!hit) continue;
+    if (hit.reviewId) defaultMetaByReviewId.set(hit.reviewId, hit);
+    if (hit.hitKey) defaultMetaByHitKey.set(hit.hitKey, hit);
   }
-  for (const [lane, byTime] of reviewHitsByLane) {
-    const hits = [...byTime.values()];
-    lane.reviewHits = props.planningReview?.captured ? groupRecordedReviewHits(hits) : hits;
+  const reviewHitsByLane = new Map();
+  if (props.planningReview) {
+    for (const hit of props.planningReview.hits ?? []) {
+      const laneId = hit.ownerKind === 'kibo' ? kiboLaneIdByActorId.value.get(hit.actorId) : hit.actorId;
+      const lane = allLanesById.get(laneId) ?? enemyLane;
+      const strippedKey = typeof hit.id === 'string' && hit.id.startsWith('hit:')
+        ? hit.id.replace(/^hit:\d+:/, '')
+        : null;
+      const meta = defaultMetaByReviewId.get(hit.id) ?? (strippedKey ? defaultMetaByHitKey.get(strippedKey) : null);
+      const list = reviewHitsByLane.get(lane) ?? [];
+      list.push({
+        id: hit.id,
+        reviewId: hit.id,
+        hitKey: meta?.hitKey ?? strippedKey ?? hit.id,
+        timeMs: Number(hit.timeMs) || 0,
+        damage: meta?.damage ?? null,
+        critical: Boolean(meta?.critical),
+        isHighDamage: Boolean(meta?.isHighDamage),
+        actionId: meta?.actionId ?? null,
+        ownerName: meta?.ownerName ?? '',
+        skillName: meta?.skillName ?? '',
+        recordedEvent: Boolean(hit.kind && hit.kind !== 'hit'),
+      });
+      reviewHitsByLane.set(lane, list);
+    }
+    for (const [lane, rawList] of reviewHitsByLane) {
+      if (props.planningReview.captured) {
+        const byTime = new Map();
+        for (const item of rawList) {
+          const group = byTime.get(item.timeMs) ?? { timeMs: item.timeMs, ids: [], reviewIds: [] };
+          group.ids.push(item.id);
+          group.reviewIds.push(item.id);
+          if (item.recordedEvent) group.recordedEvent = true;
+          byTime.set(item.timeMs, group);
+        }
+        lane.reviewHits = groupRecordedReviewHits([...byTime.values()]);
+      } else {
+        lane.reviewHits = clusterTimelineHitMarkers(rawList, {
+          clusterGapMs: props.compactPlanning ? 10 : 0,
+          preserveReviewIdInIds: true,
+        });
+      }
+    }
+  } else if (props.compactPlanning && Array.isArray(props.cnDefaultHits) && props.cnDefaultHits.length) {
+    for (const hit of props.cnDefaultHits) {
+      if (!hit) continue;
+      let lane = null;
+      if (hit.ownerKind === 'kibo') {
+        const kiboLane = allLanesById.get(kiboLaneIdByActorId.value.get(hit.actorId));
+        lane = kiboLane && kiboLane.identity?.kiboId ? kiboLane : allLanesById.get(hit.actorId);
+      } else {
+        lane = allLanesById.get(hit.actorId);
+      }
+      if (!lane) continue;
+      const list = reviewHitsByLane.get(lane) ?? [];
+      list.push({
+        id: hit.hitKey,
+        reviewId: hit.reviewId ?? null,
+        hitKey: hit.hitKey,
+        timeMs: Number(hit.timeMs) || 0,
+        damage: Number(hit.damage) || 0,
+        critical: Boolean(hit.critical),
+        isHighDamage: Boolean(hit.isHighDamage),
+        actionId: hit.actionId ?? null,
+        ownerName: hit.ownerName ?? '',
+        skillName: hit.skillName ?? '',
+        recordedEvent: false,
+      });
+      reviewHitsByLane.set(lane, list);
+    }
+    for (const [lane, rawList] of reviewHitsByLane) {
+      lane.reviewHits = clusterTimelineHitMarkers(rawList, { clusterGapMs: 10 });
+    }
   }
 
   displayedActions.value.forEach(action => {
@@ -2289,8 +2809,8 @@ function createTimelineActorGroups() {
     const specialResourceCurves = (
       props.runtimeStateCurves?.resources?.curvesBySpecialResource ?? []
     ).filter(curve => curve.actorId === actor.id);
-    const actorHpTrace = props.planningReview?.runtimeStateCurves.resources.curvesByActorHp
-      .find(curve => curve.actorId === actor.id && curve.points.length);
+    const actorHpTrace = props.planningReview?.runtimeStateCurves?.resources?.curvesByActorHp
+      ?.find(curve => curve.actorId === actor.id && curve.points.length);
     return {
       actionLane: createEmptyTimelineLane({
         id: topology.actionLane?.laneId ?? actor.id,
@@ -3058,8 +3578,10 @@ function cnCooldownBarsForLane(lane) {
 
 function cnHitTopPx(lane) {
   const compact = props.cnTrackDensity === 'compact';
-  if (lane?.kind === 'actor-kibo') return compact ? 27 : 33;
-  return compact ? 45 : 55;
+  const showBuffs = Boolean(props.cnOverlayLayers?.buffs);
+  if (lane?.kind === 'actor-kibo') return compact ? 28 : 36;
+  if (!showBuffs) return compact ? 45 : 59;
+  return compact ? 48 : 62;
 }
 
 const timelineDurationOptions = computed(() => {
@@ -3148,9 +3670,25 @@ function cnActionHeightPx(lane) {
   const compact = props.cnTrackDensity === 'compact';
   const showBuffs = Boolean(props.cnOverlayLayers?.buffs);
   if (lane?.kind === 'actor-kibo') {
-    return showBuffs ? (compact ? 15 : 17) : (compact ? 20 : 24);
+    return showBuffs ? (compact ? 15 : 19) : (compact ? 20 : 26);
   }
-  return showBuffs ? (compact ? 20 : 22) : (compact ? 28 : 34);
+  return showBuffs ? (compact ? 22 : 28) : (compact ? 32 : 42);
+}
+
+function cnLibraryInstantGhostStyle(lane) {
+  const drag = cnLibraryDrag.value;
+  if (!drag) return {};
+  const duration = Math.max(1, props.durationMs || 1);
+  const left = clampPercent((drag.startMs / duration) * 100);
+  const estMs = Number(drag.estimatedDurationMs) > 0 ? Number(drag.estimatedDurationMs) : 1200;
+  const rawWidth = Math.max(0.8, (estMs / duration) * 100);
+  const width = Math.min(100 - left, rawWidth);
+  return {
+    left: `${left}%`,
+    width: `${Math.max(0.4, width)}%`,
+    top: `${getTimelineActionTop(lane, 0)}px`,
+    height: `${cnActionHeightPx(lane)}px`,
+  };
 }
 
 function handleSelectCnBuff(bar) {
@@ -3169,8 +3707,18 @@ function handleSelectCnMark(item) {
 }
 
 function handleSelectCnHit(hit) {
-  selectReviewPoint(hit.ids, hit.timeMs);
-  emit('select-focus-item', { kind: 'hit', id: hit.ids[0] ?? `hit:${hit.timeMs}`, data: hit });
+  const reviewIds = hit.reviewIds?.length ? hit.reviewIds : hit.ids;
+  selectReviewPoint(reviewIds, hit.timeMs);
+  const focusId = hit.primaryHitKey ?? hit.hitKey ?? hit.ids?.[0] ?? `hit:${hit.timeMs}`;
+  emit('select-focus-item', {
+    kind: 'hit',
+    id: focusId,
+    data: {
+      ...hit,
+      hitKey: focusId,
+      actionId: hit.actionId ?? null,
+    },
+  });
 }
 
 function actionStyle(action, lane) {
@@ -3445,9 +3993,9 @@ function getTimelineActionTop(lane, slot) {
     const compact = props.cnTrackDensity === 'compact';
     const showBuffs = Boolean(props.cnOverlayLayers?.buffs);
     if (lane?.kind === 'actor-kibo') {
-      return showBuffs ? (compact ? 13 : 17) : (compact ? 8 : 10);
+      return showBuffs ? (compact ? 14 : 18) : (compact ? 8 : 10);
     }
-    return showBuffs ? (compact ? 25 : 32) : (compact ? 14 : 16);
+    return showBuffs ? (compact ? 26 : 34) : (compact ? 12 : 16);
   }
   const actorLane = lane?.kind === 'actor-action';
   const preferredTop = actorLane
@@ -3510,11 +4058,23 @@ function getTimelineCooldownAreaBottom(lane) {
   );
 }
 
+function isEmptyCompactKiboLane(lane) {
+  return Boolean(
+    lane?.kind === 'actor-kibo' &&
+    !lane.identity?.kiboId &&
+    !(lane.actions?.length > 0) &&
+    !(lane.reviewHits?.length > 0)
+  );
+}
+
 function getTimelineLaneHeight(lane) {
   if (props.compactPlanning) {
     const compact = props.cnTrackDensity === 'compact';
-    if (lane.kind === 'actor-action') return compact ? 64 : 78;
-    if (lane.kind === 'actor-kibo') return compact ? 40 : 48;
+    if (lane.kind === 'actor-action') return compact ? 74 : 94;
+    if (lane.kind === 'actor-kibo') {
+      if (isEmptyCompactKiboLane(lane)) return compact ? 32 : 36;
+      return compact ? 46 : 58;
+    }
   }
   const base = getTimelineMinimumLaneHeight(lane);
   if (!props.compactPlanning || props.planningReview) return base;
@@ -3915,7 +4475,67 @@ function isTimelineCurveNodeSelected(lane, point) {
   return point.statePointIds.includes(flowSelectedStateCurvePointId.value);
 }
 
+function clusterTimelineHitMarkers(rawHits, { clusterGapMs = 10, preserveReviewIdInIds = false } = {}) {
+  const sorted = [...rawHits].sort(
+    (a, b) => (a.timeMs - b.timeMs) || ((Number(b.damage) || 0) - (Number(a.damage) || 0)),
+  );
+  const groups = [];
+  for (const item of sorted) {
+    const group = groups.at(-1);
+    const hitId = preserveReviewIdInIds ? (item.id ?? item.hitKey) : (item.hitKey ?? item.id);
+    const dmg = Number.isFinite(Number(item.damage)) && Number(item.damage) > 0 ? Number(item.damage) : 0;
+    if (group && item.timeMs - group.timeMs <= clusterGapMs) {
+      if (hitId && !group.ids.includes(hitId)) group.ids.push(hitId);
+      if (item.hitKey && !group.ids.includes(item.hitKey) && !preserveReviewIdInIds) group.ids.push(item.hitKey);
+      if (item.reviewId && !group.reviewIds.includes(item.reviewId)) group.reviewIds.push(item.reviewId);
+      group.endTimeMs = Math.max(group.endTimeMs, item.timeMs);
+      group.hitCount += 1;
+      if (dmg > 0) group.totalDamage = (group.totalDamage ?? 0) + dmg;
+      if (dmg > group.primaryDamage) {
+        group.primaryDamage = dmg;
+        group.primaryHitKey = item.hitKey ?? item.id ?? group.primaryHitKey;
+        group.actionId = item.actionId ?? group.actionId;
+        if (item.ownerName) group.ownerName = item.ownerName;
+        if (item.skillName) group.skillName = item.skillName;
+      }
+      group.critical ||= Boolean(item.critical);
+      group.isHighDamage ||= Boolean(item.isHighDamage);
+      group.recordedEvent ||= Boolean(item.recordedEvent);
+    } else {
+      groups.push({
+        timeMs: item.timeMs,
+        endTimeMs: item.timeMs,
+        ids: hitId ? [hitId] : [],
+        reviewIds: item.reviewId ? [item.reviewId] : [],
+        primaryHitKey: item.hitKey ?? item.id ?? null,
+        primaryDamage: dmg,
+        totalDamage: dmg > 0 ? dmg : null,
+        hitCount: 1,
+        actionId: item.actionId ?? null,
+        ownerName: item.ownerName ?? '',
+        skillName: item.skillName ?? '',
+        critical: Boolean(item.critical),
+        isHighDamage: Boolean(item.isHighDamage),
+        recordedEvent: Boolean(item.recordedEvent),
+      });
+    }
+  }
+  return groups;
+}
+
 function reviewHitTitle(hit) {
+  if (Number.isFinite(hit.totalDamage) && hit.totalDamage > 0) {
+    const startSec = `${(hit.timeMs / 1000).toFixed(2)}s`;
+    const timeText = hit.endTimeMs > hit.timeMs
+      ? `${(hit.timeMs / 1000).toFixed(2)}–${(hit.endTimeMs / 1000).toFixed(2)}s`
+      : startSec;
+    const ownerText = hit.ownerName || '角色';
+    const skillText = hit.skillName || '攻击命中';
+    const damageText = Math.round(hit.totalDamage).toLocaleString('zh-CN');
+    const count = hit.hitCount ?? hit.ids?.length ?? 1;
+    const countText = count > 1 ? `（${count} 段合并）` : '';
+    return `${timeText} · ${ownerText} · ${skillText} · ${damageText}${countText}`;
+  }
   const time = hit.endTimeMs > hit.timeMs ? `${hit.timeMs / 1000}–${hit.endTimeMs / 1000}` : hit.timeMs / 1000;
   return `${time} 秒 · ${hit.ids.length} ${hit.captured ? '条实战回执' : '次命中'}`;
 }
@@ -4369,6 +4989,9 @@ function handleActionSelect(event, action) {
   event.currentTarget?.focus?.({preventScroll:true});
   if (action.sourceTriggeredFragment && action.capturedReviewId) {
     selectReviewPoint([action.capturedReviewId], action.originalStartMs);
+    if (props.compactPlanning) {
+      emit('select-focus-item', { kind: 'action', id: action.id, data: action, fromTimelineClick: true });
+    }
     return;
   }
   emitTimelineFrame({
@@ -4383,6 +5006,9 @@ function handleActionSelect(event, action) {
         ? 'toggle'
         : 'replace',
   });
+  if (props.compactPlanning) {
+    emit('select-focus-item', { kind: 'action', id: action.id, data: action, fromTimelineClick: true });
+  }
 }
 
 function selectTimelineFrameFromPointer(event) {
@@ -4818,7 +5444,11 @@ function synchronizeTimelineScroll(source, explicitScrollLeft = null) {
   if (syncingTimelineScroll) return;
   const scrollLeft = explicitScrollLeft != null
     ? explicitScrollLeft
-    : (source === 'scale' ? scaleViewportRef.value?.scrollLeft : timelineViewportRef.value?.scrollLeft);
+    : (source === 'scale'
+      ? scaleViewportRef.value?.scrollLeft
+      : source === 'hscroll'
+        ? unifiedHScrollRef.value?.scrollLeft
+        : timelineViewportRef.value?.scrollLeft);
   if (!Number.isFinite(scrollLeft)) return;
   syncingTimelineScroll = true;
   if (source !== 'scale' && scaleViewportRef.value && scaleViewportRef.value.scrollLeft !== scrollLeft) {
@@ -4826,6 +5456,9 @@ function synchronizeTimelineScroll(source, explicitScrollLeft = null) {
   }
   if (source !== 'timeline' && timelineViewportRef.value && timelineViewportRef.value.scrollLeft !== scrollLeft) {
     timelineViewportRef.value.scrollLeft = scrollLeft;
+  }
+  if (source !== 'hscroll' && unifiedHScrollRef.value && unifiedHScrollRef.value.scrollLeft !== scrollLeft) {
+    unifiedHScrollRef.value.scrollLeft = scrollLeft;
   }
   if (source !== 'marks') marksTrackRef.value?.setScrollLeft?.(scrollLeft);
   if (source !== 'curves') syncCurvesRef.value?.setScrollLeft?.(scrollLeft);
@@ -5111,6 +5744,7 @@ function clampNumber(value, min, max) {
 
 onBeforeUnmount(() => {
   closeDurationPopover();
+  cancelCnSlotReorder();
   endDrag();
   endResize();
   cancelBoxSelection();
@@ -7045,7 +7679,7 @@ h2 {
   }
 }
 .timeline-panel.compact-planning {
-  --timeline-label-width: 150px;
+  --timeline-label-width: 198px;
   --timeline-scrollbar-clearance-height: 8px;
   position: relative;
   border-color: var(--line-strong);
@@ -7228,35 +7862,338 @@ h2 {
 .compact-planning .scale-spacer { padding-top: 2px; color: var(--muted); border-right: 1px solid var(--line); border-bottom-color: var(--line); }
 .compact-planning .timeline-scale-cursor { background: var(--mark); box-shadow: none; }
 .compact-planning .timeline-shell {
+  flex: 0 1 auto;
+  min-height: 0;
   margin: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  scrollbar-gutter: auto;
   background: var(--surface);
   scrollbar-color: var(--line-strong) var(--panel);
   scrollbar-width: thin;
 }
+.compact-planning .timeline-shell.is-shell-grow {
+  flex: 1 1 auto;
+}
 .compact-planning .timeline-viewport {
-  scrollbar-color: var(--line-strong) var(--panel);
-  scrollbar-width: thin;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
 }
-.compact-planning .timeline-shell::-webkit-scrollbar,
 .compact-planning .timeline-viewport::-webkit-scrollbar {
-  width: 8px;
-  height: 8px;
+  width: 0;
+  height: 0;
+  display: none;
 }
-.compact-planning .timeline-shell::-webkit-scrollbar-track,
-.compact-planning .timeline-viewport::-webkit-scrollbar-track {
+.compact-planning .timeline-shell::-webkit-scrollbar {
+  width: 8px;
+  height: 0;
+}
+.compact-planning .timeline-shell::-webkit-scrollbar-track {
   background: var(--panel);
 }
-.compact-planning .timeline-shell::-webkit-scrollbar-thumb,
-.compact-planning .timeline-viewport::-webkit-scrollbar-thumb {
+.compact-planning .timeline-shell::-webkit-scrollbar-thumb {
   background: var(--line-strong);
   border-radius: 4px;
 }
-.compact-planning .timeline-scrollbar-clearance {
-  background: var(--panel);
-  border-top: 1px solid var(--line);
-  border-right-color: var(--line);
+.compact-planning .lane-labels,
+.compact-planning .timeline-lane {
+  gap: 0;
 }
-.compact-planning .lane-label { background: var(--panel); border-color: var(--line); color: var(--ink); }
+.compact-planning .cn-unified-hscroll {
+  display: grid;
+  grid-template-columns: var(--timeline-label-width) minmax(0, 1fr);
+  flex: 0 0 auto;
+  height: 14px;
+  border-top: 1px solid var(--line);
+  background: var(--panel);
+}
+.compact-planning .cn-unified-hscroll-spacer {
+  border-right: 1px solid var(--line);
+  background: var(--panel);
+}
+.compact-planning .cn-unified-hscroll-viewport {
+  overflow-x: auto;
+  overflow-y: hidden;
+  height: 14px;
+  scrollbar-width: thin;
+  scrollbar-color: var(--line-strong) var(--panel);
+}
+.compact-planning .cn-unified-hscroll-viewport::-webkit-scrollbar {
+  height: 10px;
+}
+.compact-planning .cn-unified-hscroll-viewport::-webkit-scrollbar-track {
+  background: var(--panel);
+}
+.compact-planning .cn-unified-hscroll-viewport::-webkit-scrollbar-thumb {
+  background: var(--line-strong);
+  border-radius: 5px;
+  border: 2px solid var(--panel);
+}
+.compact-planning .cn-unified-hscroll-viewport::-webkit-scrollbar-thumb:hover {
+  background: var(--muted);
+}
+.compact-planning .cn-unified-hscroll-track {
+  height: 1px;
+}
+.compact-planning .timeline-scrollbar-clearance {
+  display: none;
+}
+.compact-planning .lane-label {
+  box-sizing: border-box;
+  border-top: 0;
+  border-radius: 0;
+  background: var(--panel);
+  border-color: var(--line);
+  color: var(--ink);
+}
+.compact-planning .lane-label[data-lane-kind='actor-action'] {
+  padding: 0;
+  align-items: stretch;
+  overflow: hidden;
+}
+.compact-planning .cn-lane-identity-inline {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  min-width: 0;
+}
+.compact-planning .cn-lane-identity-inline .lane-avatar {
+  width: 30px;
+  height: 30px;
+  flex: 0 0 30px;
+  font-size: 13px;
+}
+.compact-planning .cn-lane-identity-inline .lane-identity-copy {
+  flex: 1 1 auto;
+  min-width: 0;
+  text-align: left;
+  padding: 0;
+}
+.compact-planning .cn-lane-identity-inline .lane-identity-copy strong {
+  display: block;
+  font-size: 12px;
+  line-height: 1.25;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.compact-planning .cn-lane-identity-inline .lane-empty-name {
+  font-size: 11px;
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.compact-planning[data-cn-density='compact'] .lane-label[data-lane-kind='actor-action'] :deep(.cn-lane-header-controls) {
+  max-height: 74px;
+  padding: 0;
+  gap: 0;
+}
+.compact-planning[data-cn-density='compact'] .lane-label[data-lane-kind='actor-action'] :deep(.lane-header-main) {
+  padding: 2px 4px;
+  gap: 1px;
+}
+.compact-planning[data-cn-density='compact'] .cn-lane-identity-inline .lane-avatar {
+  width: 24px;
+  height: 24px;
+  flex: 0 0 24px;
+  font-size: 11px;
+}
+.compact-planning[data-cn-density='compact'] .lane-label[data-lane-kind='actor-action'] :deep(.lane-quick-slots) {
+  height: 18px;
+}
+.compact-planning[data-cn-density='compact'] .lane-label[data-lane-kind='actor-action'] :deep(.lane-slot-btn) {
+  height: 18px;
+  font-size: 9px;
+}
+.compact-planning .lane-label.is-reorder-dragging,
+.compact-planning .lane-row.is-reorder-dragging {
+  background: color-mix(in srgb, var(--mark) 6%, var(--panel) 94%);
+  opacity: 0.35;
+}
+.compact-planning .lane-label.is-reorder-dragging {
+  outline: 1px dashed var(--line-strong);
+  outline-offset: -1px;
+}
+.compact-planning .lane-label.is-reorder-drop-before,
+.compact-planning .lane-label.is-reorder-drop-after {
+  position: relative;
+  overflow: visible;
+  z-index: 4;
+}
+.compact-planning .lane-row.is-reorder-drop-before,
+.compact-planning .lane-row.is-reorder-drop-after {
+  position: relative;
+  overflow: visible;
+  z-index: 4;
+}
+.compact-planning .lane-label.is-reorder-drop-before::before,
+.compact-planning .lane-row.is-reorder-drop-before::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 2px;
+  background: var(--mark);
+  z-index: 15;
+  pointer-events: none;
+}
+.compact-planning .lane-label.is-reorder-drop-before::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--mark);
+  z-index: 16;
+  pointer-events: none;
+}
+.compact-planning .lane-label.is-reorder-drop-after::before,
+.compact-planning .lane-row.is-reorder-drop-after::before {
+  content: '';
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  height: 2px;
+  background: var(--mark);
+  z-index: 15;
+  pointer-events: none;
+}
+.compact-planning .lane-label.is-reorder-drop-after::after {
+  content: '';
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--mark);
+  z-index: 16;
+  pointer-events: none;
+}
+.cn-slot-reorder-ghost {
+  position: fixed;
+  left: 0;
+  top: 0;
+  z-index: 9999;
+  pointer-events: none;
+  will-change: transform;
+  display: flex;
+  align-items: stretch;
+  box-sizing: border-box;
+  border: 1px solid var(--line-strong, #c9bcae);
+  border-left: 3px solid var(--ghost-accent, var(--mark, #c23b3d));
+  border-radius: 6px;
+  background: var(--surface, #fbf8f1);
+  color: var(--ink, #1e1915);
+  opacity: 0.88;
+  box-shadow: 0 10px 26px rgba(24, 20, 16, 0.22), 0 2px 6px rgba(24, 20, 16, 0.12);
+  font-family: var(--f-sans, inherit);
+  overflow: hidden;
+}
+.cn-slot-reorder-ghost[data-theme='dark'] {
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.48), 0 2px 8px rgba(0, 0, 0, 0.32);
+}
+.cn-reorder-ghost-rail {
+  width: 18px;
+  flex: 0 0 18px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-right: 1px solid var(--line, #e3d9cc);
+  background: color-mix(in srgb, var(--panel, #f4eee3) 80%, var(--wash, #ede5d8) 20%);
+  color: var(--mark, #c23b3d);
+}
+.cn-reorder-ghost-rail svg {
+  fill: currentColor;
+  display: block;
+}
+.cn-reorder-ghost-body {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 5px 8px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 2px;
+}
+.cn-reorder-ghost-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 10px;
+  line-height: 1.1;
+  font-family: var(--f-mono, monospace);
+}
+.cn-reorder-ghost-energy {
+  color: var(--ink, #1e1915);
+  font-weight: 600;
+}
+.cn-reorder-ghost-lv {
+  color: var(--muted, #766a5c);
+}
+.cn-reorder-ghost-id {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.cn-reorder-ghost-avatar {
+  width: 24px;
+  height: 24px;
+  flex: 0 0 24px;
+  border-radius: 50%;
+  overflow: hidden;
+  border: 1px solid var(--line-strong, #c9bcae);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+  font-weight: 700;
+  background: var(--panel, #f4eee3);
+  color: var(--ink, #1e1915);
+}
+.cn-reorder-ghost-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.cn-reorder-ghost-name {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--ink, #1e1915);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cn-reorder-ghost-hint {
+  font-size: 10px;
+  color: var(--mark, #c23b3d);
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}
+.compact-planning .lane-label.is-empty-kibo {
+  padding-block: 1px;
+}
+.compact-planning .lane-label.is-empty-kibo .lane-kibo-icon {
+  width: 24px;
+  height: 24px;
+  flex: 0 0 24px;
+  font-size: 11px;
+}
+.compact-planning .lane-label.is-empty-kibo .lane-subtrack-copy {
+  flex-direction: row;
+  align-items: baseline;
+  gap: 4px;
+}
 .compact-planning .lane-label small,
 .compact-planning .lane-identity-copy small,
 .compact-planning .lane-subtrack-copy small { color: var(--muted); }
@@ -7330,22 +8267,108 @@ h2 {
 }
 .lane-build-command:hover, .lane-build-command:focus-visible { border-color: var(--focus); color: var(--focus); }
 .compact-planning .lane-row {
+  box-sizing: border-box;
+  border-top: 0;
+  border-radius: 0;
   border-bottom: 1px solid var(--line);
   background: repeating-linear-gradient(90deg, var(--line) 0 1px, transparent 1px var(--timeline-grid-step)), var(--surface);
+}
+.compact-planning .lane-row[data-lane-kind='actor-action'] :deep(.cn-cd-rail) {
+  top: 74px;
+  height: 13px;
+}
+.compact-planning .lane-row[data-lane-kind='actor-action'] :deep(.cn-cd-rail.compact) {
+  top: 58px;
+  height: 10px;
+}
+.compact-planning .lane-row[data-lane-kind='actor-kibo'] :deep(.cn-cd-rail.is-kibo) {
+  top: 42px;
+  height: 12px;
+}
+.compact-planning .lane-row[data-lane-kind='actor-kibo'] :deep(.cn-cd-rail.is-kibo.compact) {
+  top: 34px;
+  height: 9px;
+}
+.compact-planning .cn-library-align-line {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  z-index: 9;
+  width: 0;
+  border-left: 2px solid var(--mark);
+  pointer-events: none;
+}
+.compact-planning .cn-library-align-pill {
+  position: absolute;
+  top: 2px;
+  left: 4px;
+  padding: 1px 5px;
+  border-radius: 3px;
+  background: var(--mark);
+  color: #ffffff;
+  font: 700 10px/14px var(--f-mono);
+  white-space: nowrap;
+  box-shadow: 0 2px 6px rgba(26, 24, 21, 0.22);
+}
+.compact-planning .cn-library-align-line.label-before .cn-library-align-pill {
+  left: auto;
+  right: 4px;
+}
+.compact-planning .cn-library-instant-ghost {
+  position: absolute;
+  z-index: 8;
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  box-sizing: border-box;
+  min-width: 24px;
+  padding: 0 6px;
+  border: 1.5px dashed color-mix(in srgb, var(--lane-accent, var(--mark)) 78%, transparent);
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--lane-accent, var(--mark)) 16%, var(--surface));
+  color: var(--ink);
+  pointer-events: none;
+  overflow: hidden;
+  box-shadow: 0 2px 6px rgba(26, 24, 21, 0.08);
+}
+.compact-planning .cn-library-instant-ghost.is-switch {
+  border-color: var(--warn);
+  background: color-mix(in srgb, var(--warn) 22%, var(--surface));
+}
+.compact-planning .cn-instant-ghost-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11px;
+  font-weight: 700;
+}
+.compact-planning .cn-instant-ghost-dur {
+  flex: 0 0 auto;
+  font-family: var(--f-mono);
+  font-size: 10px;
+  color: var(--body);
+  font-variant-numeric: tabular-nums;
 }
 .compact-planning .lane-row[data-lane-kind='actor-kibo'] {
   background: repeating-linear-gradient(90deg, var(--line) 0 1px, transparent 1px var(--timeline-grid-step)), color-mix(in srgb, var(--panel) 45%, var(--surface));
 }
 .compact-planning .cn-review-hit.cn-hit-diamond {
-  width: 7px;
-  height: 7px;
-  min-width: 7px;
-  min-height: 7px;
+  width: 6px;
+  height: 6px;
+  min-width: 6px;
+  min-height: 6px;
+  box-sizing: content-box;
   padding: 0;
   border-radius: 1px;
   border: 1px solid var(--surface);
-  background: var(--lane-accent, var(--mark));
+  background: var(--lane-accent, var(--slot-a));
+  box-shadow: 0 0 0 0.5px color-mix(in srgb, var(--ink) 20%, transparent);
   transform: translate(-50%, 0) rotate(45deg);
+  transition: transform 120ms ease, background-color 120ms ease, box-shadow 120ms ease;
+  cursor: pointer;
+  z-index: 5;
 }
 .compact-planning .cn-review-hit.cn-hit-diamond.is-kibo {
   width: 6px;
@@ -7357,7 +8380,27 @@ h2 {
 .compact-planning .cn-review-hit.cn-hit-diamond::before {
   display: none;
 }
-.compact-planning .cn-review-hit.selected,
+.compact-planning .cn-review-hit.cn-hit-diamond:hover {
+  transform: translate(-50%, 0) rotate(45deg) scale(1.25);
+  z-index: 7;
+}
+.compact-planning .cn-review-hit.cn-hit-diamond.is-highlight {
+  background: var(--mark);
+  transform: translate(-50%, 0) rotate(45deg) scale(1.2);
+  z-index: 6;
+}
+.compact-planning .cn-review-hit.cn-hit-diamond.is-highlight:hover {
+  transform: translate(-50%, 0) rotate(45deg) scale(1.32);
+  z-index: 7;
+}
+.compact-planning .cn-review-hit.cn-hit-diamond.selected {
+  background: var(--mark);
+  border-color: var(--surface);
+  transform: translate(-50%, 0) rotate(45deg) scale(1.32);
+  box-shadow: 0 0 0 1.5px var(--mark);
+  outline: none;
+  z-index: 8;
+}
 .compact-planning .cn-review-interaction:focus-visible {
   outline: 2px solid var(--mark);
   outline-offset: 1px;
@@ -7652,16 +8695,16 @@ h2 {
   color: var(--ink);
 }
 .compact-planning .lane-label.cn-drop-eligible,
-.compact-planning .lane-row.cn-drop-eligible { outline: 1px dashed var(--focus); outline-offset: -2px; }
-.compact-planning .lane-row.cn-drop-eligible.drop-target { outline-style: solid; background-color: var(--focus-soft); }
+.compact-planning .lane-row.cn-drop-eligible { outline: 1px dashed color-mix(in srgb, var(--lane-accent, var(--line-strong)) 55%, transparent); outline-offset: -2px; }
+.compact-planning .lane-row.cn-drop-eligible.drop-target { outline-style: solid; background-color: color-mix(in srgb, var(--lane-accent, var(--mark)) 7%, transparent); }
 .compact-planning .lane-row.cn-drop-rejected { outline: 1px dashed var(--mark); outline-offset: -2px; cursor: no-drop; }
 .cn-drop-time {
-  position: absolute; inset-block: 0; z-index: 7; border-inline-start: 2px solid var(--focus);
+  position: absolute; inset-block: 0; z-index: 7; border-inline-start: 2px solid var(--mark);
   pointer-events: none;
 }
 .cn-drop-time span {
-  display: block; margin: 2px; padding: 1px 4px; border-radius: var(--r-btn); background: var(--sel);
-  color: var(--on-sel); font: 600 11px/16px var(--f-mono); white-space: nowrap;
+  display: block; margin: 2px; padding: 1px 4px; border-radius: var(--r-btn); background: var(--mark);
+  color: #ffffff; font: 600 11px/16px var(--f-mono); white-space: nowrap;
 }
 .cn-drop-time.label-before span { transform: translateX(calc(-100% - 6px)); }
 .cn-conflict-marker {
@@ -7689,10 +8732,11 @@ h2 {
   height: auto;
   min-height: 30px;
   pointer-events: none;
-  border: 1px solid var(--focus);
+  border: 1px solid var(--line-strong);
   border-radius: var(--r-card);
-  background: var(--focus-soft);
+  background: var(--surface);
   color: var(--ink);
+  box-shadow: 0 4px 12px rgba(26, 24, 21, 0.1);
 }
 .compact-planning .cn-drag-feedback.blocked, .compact-planning .cn-drag-feedback.wrong-lane { border-color: var(--mark); background: var(--mark-soft); color: var(--mark-deep); }
 .compact-planning .cn-drag-feedback.pending-warning { border-color: var(--warn); background: var(--warn-soft); color: var(--warn); }
@@ -7703,7 +8747,7 @@ h2 {
   .compact-planning .controlled-actor-readout { display: none; }
 }
 @media (max-width: 767px) {
-  .timeline-panel.compact-planning { --timeline-label-width: 82px; }
+  .timeline-panel.compact-planning { --timeline-label-width: 108px; }
   .compact-planning .panel-title {
     flex: 0 0 auto;
     height: auto;
@@ -7728,8 +8772,10 @@ h2 {
   .compact-planning .cn-duration-pill .cn-pill-prefix { display: none; }
   .compact-planning .timeline-duration-control select { padding-inline: 3px; }
   .compact-planning .cn-toolbar-pill { padding: 0 6px; }
-  .compact-planning .lane-label[data-lane-kind='actor-action'] { gap: 4px; padding: 4px; }
-  .compact-planning .lane-label[data-lane-kind='actor-action'] .lane-avatar { width: 30px; height: 30px; flex-basis: 30px; }
+  .compact-planning .lane-label[data-lane-kind='actor-action'] { gap: 0; padding: 0; }
+  .compact-planning .lane-label[data-lane-kind='actor-action'] .lane-avatar { width: 24px; height: 24px; flex-basis: 24px; }
+  .compact-planning .lane-label[data-lane-kind='actor-action'] :deep(.lane-lv-chip) { display: none; }
+  .compact-planning .lane-label[data-lane-kind='actor-action'] :deep(.lane-quick-slots) { display: none; }
   .compact-planning .lane-label.kibo { padding-left: 4px; }
   .compact-planning .lane-identity-copy strong { font-size: 11px; }
 }

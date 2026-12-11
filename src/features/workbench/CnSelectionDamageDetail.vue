@@ -10,19 +10,83 @@
     <article v-if="mode === 'buff' && focusedBuff" class="detail-card" data-testid="cn-detail-buff">
       <header class="detail-header">
         <div>
-          <span class="detail-eyebrow">Buff / 减益状态详情 · 联动 rDPS</span>
+          <span class="detail-eyebrow">
+            {{ isFocusedDebuff ? '敌方减益（Debuff）详情 · 联动 rDPS' : '角色 / 奇波增益（Buff）详情 · 联动 rDPS' }}
+          </span>
           <h4>{{ focusedBuff.label }}</h4>
         </div>
-        <span class="detail-badge">{{ focusedBuff.stacks }} 层</span>
+        <div class="detail-badge-group">
+          <span
+            class="detail-badge"
+            :class="isFocusedDebuff ? 'is-debuff' : 'is-focus'"
+            data-testid="cn-detail-buff-kind-badge"
+          >
+            {{ isFocusedDebuff ? `敌方减益 · ${buffSourceKindLabel(focusedBuff)}` : buffSourceKindLabel(focusedBuff) }}
+          </span>
+          <span class="detail-badge">{{ focusedBuff.stacks }} 层</span>
+        </div>
       </header>
-      <p class="detail-sub">
-        接收对象：{{ recipientLabel(focusedBuff) }} · 窗口 {{ formatSeconds(focusedBuff.startMs) }} – {{ formatSeconds(focusedBuff.endMs) }}
-        · {{ endReasonLabel(focusedBuff.endReason) }}
-      </p>
-      <p v-if="focusedBuff.effectSummary" class="detail-summary-box">{{ focusedBuff.effectSummary }}</p>
-      <p v-if="focusedBuff.refreshTimesMs?.length" class="detail-sub">
-        刷新／叠层时刻：{{ focusedBuff.refreshTimesMs.map(ms => formatSeconds(ms)).join('、') }}
-      </p>
+
+      <dl class="detail-source-grid" data-testid="cn-detail-buff-source-grid">
+        <div class="source-cell">
+          <dt>来源类别</dt>
+          <dd>{{ buffSourceKindLabel(focusedBuff) }}</dd>
+        </div>
+        <div class="source-cell">
+          <dt>施加者</dt>
+          <dd>{{ buffApplierLabel(focusedBuff) }}</dd>
+        </div>
+        <div class="source-cell is-wide">
+          <dt>来源技能 / 载体</dt>
+          <dd>
+            <span>{{ focusedBuff.sourceItemName || focusedBuff.label }}</span>
+            <span v-if="focusedBuff.sourceSkillId != null" class="source-id-chip">技能 #{{ focusedBuff.sourceSkillId }}</span>
+            <span v-if="focusedBuff.elementId != null" class="source-id-chip">元素 #{{ focusedBuff.elementId }}</span>
+            <span v-if="focusedBuff.effectId" class="source-id-chip">{{ focusedBuff.effectId }}</span>
+          </dd>
+        </div>
+        <div class="source-cell is-wide">
+          <dt>触发动作</dt>
+          <dd class="source-action-row">
+            <template v-if="focusedBuffActionMeta">
+              <span>{{ focusedBuffActionMeta.name }}（{{ formatSeconds(focusedBuffActionMeta.startMs) }}）</span>
+              <button
+                type="button"
+                class="detail-jump-btn"
+                data-testid="cn-detail-jump-action"
+                @click="jumpToAction(focusedBuff.actionId, focusedBuff.sourceSkillId)"
+              >
+                定位来源动作 ↗
+              </button>
+            </template>
+            <span v-else class="detail-muted">开局装配 / 常驻被动 / 自动触发</span>
+          </dd>
+        </div>
+        <div class="source-cell">
+          <dt>接收目标</dt>
+          <dd>{{ recipientLabel(focusedBuff) }}</dd>
+        </div>
+        <div class="source-cell">
+          <dt>生效窗口</dt>
+          <dd>
+            {{ formatSeconds(focusedBuff.startMs) }} – {{ formatSeconds(focusedBuff.endMs) }}
+            · 持续 {{ formatSeconds(Math.max(0, (focusedBuff.endMs ?? 0) - (focusedBuff.startMs ?? 0))) }}
+            · {{ focusedBuff.stacks }} 层 · {{ endReasonLabel(focusedBuff.endReason) }}
+          </dd>
+        </div>
+      </dl>
+
+      <div class="detail-section">
+        <span class="detail-section-title">具体效果与属性修正</span>
+        <p v-if="focusedBuff.effectSummary" class="detail-summary-box">{{ focusedBuff.effectSummary }}</p>
+        <p v-if="isBuffFunctionalOnly" class="detail-functional-note" data-testid="cn-detail-buff-functional-note">
+          功能／生存／控制状态（不直接计入伤害乘区）
+        </p>
+        <p v-if="focusedBuff.refreshTimesMs?.length" class="detail-sub">
+          刷新／叠层时刻：{{ focusedBuff.refreshTimesMs.map(ms => formatSeconds(ms)).join('、') }}
+        </p>
+      </div>
+
       <div class="detail-section">
         <span class="detail-section-title">关联 rDPS 贡献（{{ providerName(focusedBuff.providerKey) }}）</span>
         <p v-if="!linkedBuffAttribution.length" class="detail-muted">当前无外部 rDPS 分账明细或为自身常驻加成。</p>
@@ -44,12 +108,52 @@
         </div>
         <span class="detail-badge is-focus">rDPS 归属施加者</span>
       </header>
-      <p v-if="focusedMark.segment" class="detail-sub">
-        施加者：{{ resolveActorName(focusedMark.segment.applierActorId ?? focusedMark.segment.providerKey) }}
-        · 层数 ×{{ focusedMark.segment.stacks }} / {{ focusedMark.track?.maxStacks ?? focusedMark.segment.maxStacks ?? focusedMark.segment.stacks }}
-        · {{ formatSeconds(focusedMark.segment.startMs) }} – {{ formatSeconds(focusedMark.segment.endMs) }}
-        · {{ markEndLabel(focusedMark.segment) }}
-      </p>
+      <dl v-if="focusedMark.segment" class="detail-source-grid" data-testid="cn-detail-mark-source-grid">
+        <div class="source-cell">
+          <dt>来源类别</dt>
+          <dd>公共元素印记</dd>
+        </div>
+        <div class="source-cell">
+          <dt>施加者</dt>
+          <dd>{{ resolveActorName(focusedMark.segment.applierActorId ?? focusedMark.segment.providerKey) }}</dd>
+        </div>
+        <div class="source-cell is-wide">
+          <dt>来源元素 / 归属</dt>
+          <dd>
+            <span>{{ markDisplayName(focusedMark.segment.element, focusedMark.segment.elementId ?? focusedMark.track?.elementId) }}印记</span>
+            <span v-if="(focusedMark.segment.elementId ?? focusedMark.track?.elementId) != null" class="source-id-chip">
+              元素 #{{ focusedMark.segment.elementId ?? focusedMark.track?.elementId }}
+            </span>
+            <span class="source-id-chip">rDPS 归属施加者</span>
+          </dd>
+        </div>
+        <div class="source-cell is-wide">
+          <dt>触发动作</dt>
+          <dd class="source-action-row">
+            <template v-if="focusedMarkActionMeta">
+              <span>{{ focusedMarkActionMeta.name }}（{{ formatSeconds(focusedMarkActionMeta.startMs) }}）</span>
+              <button
+                type="button"
+                class="detail-jump-btn"
+                data-testid="cn-detail-jump-action"
+                @click="jumpToAction(focusedMarkActionId, focusedMarkActionMeta.skillId)"
+              >
+                定位来源动作 ↗
+              </button>
+            </template>
+            <span v-else class="detail-muted">由共同印记容器 / 非直接动作事件写入</span>
+          </dd>
+        </div>
+        <div class="source-cell is-wide">
+          <dt>生效窗口与层数</dt>
+          <dd>
+            {{ formatSeconds(focusedMark.segment.startMs) }} – {{ formatSeconds(focusedMark.segment.endMs) }}
+            · 持续 {{ formatSeconds(Math.max(0, (focusedMark.segment.endMs ?? 0) - (focusedMark.segment.startMs ?? 0))) }}
+            · ×{{ focusedMark.segment.stacks }} / {{ focusedMark.track?.maxStacks ?? focusedMark.segment.maxStacks ?? focusedMark.segment.stacks }}
+            · {{ markEndLabel(focusedMark.segment) }}
+          </dd>
+        </div>
+      </dl>
       <div v-if="focusedMark.track?.events?.length" class="detail-section">
         <span class="detail-section-title">获取与消耗序列</span>
         <ul class="detail-list">
@@ -80,12 +184,42 @@
         </div>
         <span class="detail-badge">充能 {{ focusedCd.chargesBefore }} → {{ focusedCd.chargesAfter }}</span>
       </header>
-      <p class="detail-sub">
-        所属：{{ resolveActorName(focusedCd.actorId) }}
-        · 触发 {{ formatSeconds(focusedCd.startMs) }}
-        · 原就绪 {{ formatSeconds(focusedCd.baseEndMs) }}
-        · 实际就绪 {{ formatSeconds(focusedCd.readyMs) }}
-      </p>
+      <dl class="detail-source-grid" data-testid="cn-detail-cd-source-grid">
+        <div class="source-cell">
+          <dt>所属角色 / 奇波</dt>
+          <dd>{{ focusedCd.petId != null ? resolvePetName(null, focusedCd.petId) : resolveActorName(focusedCd.actorId) }}</dd>
+        </div>
+        <div class="source-cell">
+          <dt>来源技能</dt>
+          <dd>
+            <span>{{ resolveActionName(focusedCd.actionId, focusedCd.skillId) }}</span>
+            <span v-if="focusedCd.skillId != null" class="source-id-chip">技能 #{{ focusedCd.skillId }}</span>
+          </dd>
+        </div>
+        <div class="source-cell is-wide">
+          <dt>触发动作</dt>
+          <dd class="source-action-row">
+            <template v-if="focusedCd.actionId && focusedCdActionMeta">
+              <span>{{ focusedCdActionMeta.name }}（{{ formatSeconds(focusedCdActionMeta.startMs) }}）</span>
+              <button
+                type="button"
+                class="detail-jump-btn"
+                data-testid="cn-detail-jump-action"
+                @click="jumpToAction(focusedCd.actionId, focusedCd.skillId)"
+              >
+                定位来源动作 ↗
+              </button>
+            </template>
+            <span v-else class="detail-muted">独立冷却追踪窗口</span>
+          </dd>
+        </div>
+        <div class="source-cell is-wide">
+          <dt>冷却与就绪窗口</dt>
+          <dd>
+            触发 {{ formatSeconds(focusedCd.startMs) }} · 原就绪 {{ formatSeconds(focusedCd.baseEndMs) }} · 实际就绪 {{ formatSeconds(focusedCd.readyMs) }}
+          </dd>
+        </div>
+      </dl>
       <div v-if="focusedCd.conflict?.detected" class="detail-alert" data-testid="cn-detail-cd-conflict">
         <strong>CD 未就绪 −{{ formatSeconds(focusedCd.conflict.remainingMs) }}</strong>
         <p>该次排入位于冷却恢复前，建议延后至 {{ formatSeconds(focusedCd.readyMs) }} 之后再施放。</p>
@@ -105,15 +239,23 @@
     <article v-else-if="mode === 'action' && actionSummary" class="detail-card" data-testid="cn-detail-action">
       <header class="detail-header">
         <div>
-          <span class="detail-eyebrow">{{ actionSummary.actorName }} · 技能 {{ actionSummary.skillId ?? '—' }}</span>
+          <span class="detail-eyebrow" data-testid="cn-detail-action-source">
+            {{ actionSummary.casterName }} · {{ actionSummary.originLabel }} · 技能 {{ actionSummary.skillId ?? '—' }}
+          </span>
           <h4>{{ actionSummary.name }}</h4>
           <small v-if="actionSummary.flavorName && actionSummary.flavorName !== actionSummary.name" class="detail-flavor">
             {{ actionSummary.flavorName }}
           </small>
         </div>
-        <span class="detail-time-mono">
-          {{ formatMs(actionSummary.startMs) }} – {{ actionSummary.endMs != null ? formatMs(actionSummary.endMs) : '—' }}
-        </span>
+        <div class="detail-badge-group is-right">
+          <span class="detail-badge" :class="actionOriginBadgeClass(actionSummary.originKind)" data-testid="cn-detail-action-origin">
+            {{ actionSummary.originLabel }}
+          </span>
+          <span class="detail-time-mono">
+            {{ formatSeconds(actionSummary.startMs) }} – {{ actionSummary.endMs != null ? formatSeconds(actionSummary.endMs) : '—' }}
+            <template v-if="actionSummary.durationMs != null"> · {{ formatSeconds(actionSummary.durationMs) }}</template>
+          </span>
+        </div>
       </header>
 
       <dl class="detail-tri-metrics">
@@ -127,9 +269,75 @@
         </div>
         <div>
           <dt>命中段数</dt>
-          <dd data-testid="cn-detail-action-hits">{{ formatInt(actionSummary.hitCount) }}</dd>
+          <dd data-testid="cn-detail-action-hits">
+            {{ actionSummary.hitCount != null ? `${formatInt(actionSummary.hitCount)} 段` : '—' }}
+          </dd>
         </div>
       </dl>
+
+      <p v-if="actionSummary.isZeroDamageAction" class="detail-functional-note" data-testid="cn-detail-action-zero-dmg-note">
+        本动作为功能／增益／切人动作，未产生直接敌方扣血
+      </p>
+
+      <div
+        v-if="actionLinkedEffects.hasAny"
+        class="detail-section"
+        data-testid="cn-detail-action-effects"
+      >
+        <span class="detail-section-title">本动作关联效果与资源变化</span>
+        <div v-if="actionLinkedEffects.resourceRows.length" class="detail-resource-chips">
+          <span
+            v-for="(res, idx) in actionLinkedEffects.resourceRows"
+            :key="idx"
+            class="resource-chip"
+            data-testid="cn-detail-action-resource-chip"
+          >
+            {{ res.label }} <strong class="mono">{{ res.valueText }}</strong>
+          </span>
+        </div>
+        <div v-if="actionLinkedEffects.primaryPills.length || actionLinkedEffects.internalPills.length" class="detail-effect-pills">
+          <button
+            v-for="pill in actionLinkedEffects.primaryPills"
+            :key="pill.key"
+            type="button"
+            class="effect-link-pill"
+            :class="pill.badgeClass"
+            data-testid="cn-detail-action-effect-pill"
+            @click="focusLinkedOverlay(pill)"
+          >
+            <span class="pill-kind">{{ pill.subKind }}</span>
+            <span class="pill-name">{{ pill.label }}</span>
+            <span v-if="pill.count > 1" class="pill-count">×{{ pill.count }}</span>
+            <span class="pill-arrow" aria-hidden="true">→</span>
+          </button>
+          <button
+            v-if="actionLinkedEffects.internalPills.length"
+            type="button"
+            class="internal-effects-toggle"
+            data-testid="cn-detail-action-internal-toggle"
+            :aria-expanded="showInternalActionEffects"
+            @click="showInternalActionEffects = !showInternalActionEffects"
+          >
+            {{ showInternalActionEffects ? '收起控制/免疫态' : `+${actionLinkedEffects.internalTotalCount} 项控制/免疫态` }}
+          </button>
+          <template v-if="showInternalActionEffects">
+            <button
+              v-for="pill in actionLinkedEffects.internalPills"
+              :key="pill.key"
+              type="button"
+              class="effect-link-pill is-internal"
+              :class="pill.badgeClass"
+              data-testid="cn-detail-action-effect-pill"
+              @click="focusLinkedOverlay(pill)"
+            >
+              <span class="pill-kind">{{ pill.subKind }}</span>
+              <span class="pill-name">{{ pill.label }}</span>
+              <span v-if="pill.count > 1" class="pill-count">×{{ pill.count }}</span>
+              <span class="pill-arrow" aria-hidden="true">→</span>
+            </button>
+          </template>
+        </div>
+      </div>
 
       <div v-if="actionSummary.hits.length" class="detail-section">
         <span class="detail-section-title">命中段（点击联动游标）</span>
@@ -232,7 +440,9 @@
 </template>
 
 <script setup>
-import { computed } from 'vue';
+import { computed, ref, watch } from 'vue';
+import { CN_PLANNING_CATALOGS } from '../../data/cnCurrentPlanningCatalog';
+import { getCnPlanningPets } from '../../domain/cnPetPlanning';
 import { CN_MARK_LABELS } from '../../domain/cnCommonMarks';
 import { formatInt, formatMs, formatPercent, formatSeconds } from './cnDisplayFormat';
 import CnMultiplierTrace from './CnMultiplierTrace.vue';
@@ -249,55 +459,197 @@ const emit = defineEmits(['select-action', 'seek-ms', 'update:focusItem', 'clear
 
 function normalizeHeroNumericId(raw) {
   if (Number.isSafeInteger(raw)) return raw;
-  const m = /^(?:actor-|hero:)?(\d+)$/.exec(String(raw ?? '').trim());
+  const m = /^(?:actor-|hero:|hero-)?(\d+)$/.exec(String(raw ?? '').trim());
   return m ? Number(m[1]) : null;
 }
 
-function resolveActorName(rawId) {
-  if (!rawId) return '角色';
-  if (String(rawId).startsWith('pet:')) {
-    const pet = props.report?.nativePets?.instances?.find(p => p.instanceId === rawId);
-    return pet?.name ?? '奇波';
+function parsePetIdFromInstance(petInstId) {
+  const m = /^pet:[^:]+:(\d+)$/.exec(String(petInstId ?? '').trim());
+  return m ? Number(m[1]) : null;
+}
+
+function parsePetIdFromKiboKey(key) {
+  const m = /^kibo:(\d+)$/.exec(String(key ?? '').trim());
+  return m ? Number(m[1]) : null;
+}
+
+function resolvePetName(petInstId, petId) {
+  const resolvedId = petId ?? parsePetIdFromInstance(petInstId);
+  const pet = props.report?.nativePets?.instances?.find(
+    p => (petInstId && p.instanceId === petInstId) || (resolvedId != null && p.petId === resolvedId),
+  );
+  if (pet?.name) return pet.name;
+  if (resolvedId != null) {
+    for (const catalog of CN_PLANNING_CATALOGS ?? []) {
+      const catPet = getCnPlanningPets(catalog?.sourceSnapshotId).find(p => p.id === resolvedId);
+      if (catPet?.name) return catPet.name;
+    }
+    return `奇波 #${resolvedId}`;
   }
-  const heroId = normalizeHeroNumericId(rawId);
+  return '奇波';
+}
+
+function resolveHeroName(rawActorId) {
+  const heroId = normalizeHeroNumericId(rawActorId);
+  const rawKey = String(rawActorId ?? '').trim();
   for (const a of props.actors ?? []) {
-    if (normalizeHeroNumericId(a.actorId ?? a.characterId ?? a.id) === heroId) {
-      return a.displayName ?? a.name ?? String(heroId);
+    const candidateRaw = a.actorId ?? a.characterId ?? a.id;
+    const candidateId = normalizeHeroNumericId(candidateRaw);
+    if ((heroId != null && candidateId === heroId) || (rawKey && String(candidateRaw ?? '').trim() === rawKey)) {
+      return a.displayName ?? a.name ?? (heroId != null ? String(heroId) : rawKey);
     }
   }
   const roster = props.report?.playerSwitchState?.roster ?? [];
-  const r = roster.find(item => normalizeHeroNumericId(item.actorId ?? item.characterId) === heroId);
-  if (r?.displayName) return r.displayName;
-  const p = (props.report?.passiveStartup ?? []).find(item => normalizeHeroNumericId(item.actorId ?? item.characterId) === heroId);
-  return p?.characterName ?? (heroId != null ? `#${heroId}` : String(rawId));
+  const r = roster.find(row => {
+    const rowRaw = row.actorId ?? row.characterId;
+    return (heroId != null && normalizeHeroNumericId(rowRaw) === heroId) || (rawKey && String(rowRaw ?? '').trim() === rawKey);
+  });
+  if (r?.displayName ?? r?.name) return r.displayName ?? r.name;
+  const p = (props.report?.passiveStartup ?? []).find(
+    row => heroId != null && normalizeHeroNumericId(row.actorId ?? row.characterId) === heroId,
+  );
+  if (p?.characterName) return p.characterName;
+  if (heroId != null) {
+    for (const catalog of CN_PLANNING_CATALOGS ?? []) {
+      const catalogHero = (catalog?.characters ?? []).find(c => normalizeHeroNumericId(c.characterId) === heroId);
+      if (catalogHero?.name) return catalogHero.name;
+    }
+    return `角色 #${heroId}`;
+  }
+  return rawKey || '未知角色';
+}
+
+function resolveAbyssName(rawRoomId) {
+  const roomId = String(rawRoomId ?? '').replace(/^abyss:/, '');
+  const abyss = props.report?.targetEnemyPreset?.abyss;
+  if (abyss?.name) return roomId && roomId !== 'unknown' ? `${abyss.name} (#${roomId})` : abyss.name;
+  if (abyss?.environmentName) return roomId && roomId !== 'unknown' ? `${abyss.environmentName} (#${roomId})` : abyss.environmentName;
+  return roomId && roomId !== 'unknown' ? `深渊环境 #${roomId}` : '深渊环境';
+}
+
+function resolveActorName(rawId) {
+  if (!rawId) return '未知角色';
+  const str = String(rawId).trim();
+  if (str === 'enemy') return props.report?.targetEnemyPreset?.name ?? '敌方目标';
+  if (str.startsWith('pet:')) return resolvePetName(str, null);
+  const kiboId = parsePetIdFromKiboKey(str);
+  if (kiboId != null) return resolvePetName(null, kiboId);
+  if (str.startsWith('abyss:')) return resolveAbyssName(str);
+  return resolveHeroName(rawId);
 }
 
 function providerName(providerKey) {
-  if (!providerKey) return '来源';
+  if (!providerKey) return '未知来源';
   if (providerKey.startsWith('kibo:')) {
-    const petId = Number(providerKey.slice('kibo:'.length));
-    const pet = props.report?.nativePets?.instances?.find(p => p.petId === petId);
-    return pet?.name ?? `奇波 #${petId}`;
+    return resolvePetName(null, Number(providerKey.slice('kibo:'.length)));
   }
-  if (providerKey.startsWith('abyss:')) return `深渊 #${providerKey.slice('abyss:'.length)}`;
+  if (providerKey.startsWith('abyss:')) return resolveAbyssName(providerKey);
   return resolveActorName(providerKey);
 }
 
-function resolveActionMeta(actionId, skillId) {
-  const fromProp = (props.actions ?? []).find(a => a.id === actionId);
-  const fromReport = (props.report?.actions ?? []).find(a => a.id === actionId);
-  const resolvedSkillId = skillId ?? fromProp?.skillId ?? fromReport?.skillId ?? null;
+const ORIGIN_LABELS = Object.freeze({
+  manual: '手动输入',
+  'switch-entry': '切人入场星携',
+  'switch-exit': '切人退场星携',
+  'kibo-command': '奇波指挥',
+  'kibo-auto': '奇波自动响应',
+  derived: '连段派生',
+});
+
+function resolveActionMeta(actionId, skillId, sampleSnap = null) {
+  const fromProp = actionId != null ? (props.actions ?? []).find(a => a.id === actionId) : null;
+  const fromReport = actionId != null ? (props.report?.actions ?? []).find(a => a.id === actionId) : null;
+  const resolvedSkillId = skillId ?? fromProp?.skillId ?? fromReport?.skillId ?? sampleSnap?.skillId ?? null;
   const pres = resolvedSkillId != null ? props.report?.planningAdapter?.actionPresentations?.[resolvedSkillId] : null;
   const inputName = resolvedSkillId != null ? props.report?.planningAdapter?.inputSkillNames?.[resolvedSkillId] : null;
+  const startMs = fromProp?.startMs ?? fromReport?.startMs ?? sampleSnap?.timeMs ?? 0;
+  const rawDuration = fromProp?.durationMs ?? fromReport?.durationMs ?? null;
+  const endMs = fromProp?.endMs ??
+    fromReport?.endMs ??
+    (Number.isFinite(startMs) && Number.isFinite(rawDuration) ? startMs + rawDuration : null);
+  const durationMs = Number.isFinite(rawDuration)
+    ? rawDuration
+    : (Number.isFinite(startMs) && Number.isFinite(endMs) ? Math.max(0, endMs - startMs) : null);
+
+  const actorId = fromProp?.actorId ?? fromReport?.actorId ?? sampleSnap?.actorId ?? null;
+  const petCasts = Array.isArray(props.report?.nativePets?.casts) ? props.report.nativePets.casts : [];
+  const petInstances = Array.isArray(props.report?.nativePets?.instances) ? props.report.nativePets.instances : [];
+  const petCast = actionId != null
+    ? petCasts.find(c => c.actionId === actionId || c.castId === actionId) ?? null
+    : null;
+  const petInstId = sampleSnap?.sourceIdentity?.nativePetInstanceId ??
+    petCast?.nativePetInstanceId ??
+    null;
+  const rawPetId = fromProp?.petId ?? fromReport?.petId ?? petCast?.petId ?? parsePetIdFromInstance(petInstId) ?? null;
+
+  const switchExitsList = Array.isArray(props.report?.playerSwitchExits)
+    ? props.report.playerSwitchExits
+    : (Array.isArray(props.report?.playerSwitchExits?.exits) ? props.report.playerSwitchExits.exits : []);
+  const switchReleasesList = Array.isArray(props.report?.teamSwitches?.releases)
+    ? props.report.teamSwitches.releases
+    : [];
+  const triggeredCastsList = Array.isArray(props.report?.triggeredSkillCasts)
+    ? props.report.triggeredSkillCasts
+    : [];
+  const triggeredFragmentsList = Array.isArray(props.report?.triggeredSkillFragments)
+    ? props.report.triggeredSkillFragments
+    : [];
+
+  let originKind = 'manual';
+  const exitMatch = actionId != null && (
+    switchExitsList.some(e => e.actionId === actionId || e.exitActionId === actionId) ||
+    switchReleasesList.some(r => r.actionId === actionId && /exit/i.test(String(r.triggerPhase ?? r.kind ?? r.phase ?? r.role ?? '')))
+  );
+  const entryMatch = actionId != null && switchReleasesList.some(r => r.actionId === actionId);
+  const derivedMatch = actionId != null && (
+    triggeredCastsList.some(t => t.actionId === actionId) ||
+    triggeredFragmentsList.some(f => f.actionId === actionId) ||
+    fromProp?.derivedFromActionId != null
+  );
+
+  const skillMod100 = Number.isSafeInteger(resolvedSkillId) ? resolvedSkillId % 100 : null;
+  const isPetAction = Boolean(
+    petInstId ||
+    rawPetId != null ||
+    fromProp?.type === 'pet-command' ||
+    fromProp?.origin?.field === 'petCommand' ||
+    /奇波/.test(String(fromProp?.name ?? pres?.standardName ?? '')),
+  );
+
+  if (exitMatch || fromProp?.switchRole === 'exit' || fromProp?.origin?.kind === 'switch-exit' || resolvedSkillId === 199001 || skillMod100 === 22) {
+    originKind = 'switch-exit';
+  } else if (entryMatch || fromProp?.switchRole === 'entry' || fromProp?.origin?.kind === 'switch-entry' || skillMod100 === 21 || skillMod100 === 23) {
+    originKind = 'switch-entry';
+  } else if (isPetAction) {
+    originKind = (actionId != null && (fromProp?.type === 'pet-command' || fromProp?.origin?.field === 'petCommand' || petCast?.command != null || fromProp != null || fromReport != null))
+      ? 'kibo-command'
+      : 'kibo-auto';
+  } else if (derivedMatch) {
+    originKind = 'derived';
+  }
+
+  let casterName = resolveActorName(actorId);
+  if (rawPetId != null || petInstId) {
+    const kiboName = resolvePetName(petInstId, rawPetId);
+    casterName = actorId ? `${kiboName}（${resolveHeroName(actorId)}）` : kiboName;
+  } else if (originKind === 'kibo-command' && actorId) {
+    const ownedPet = petInstances.find(p => p.ownerActorId === actorId);
+    if (ownedPet?.name) casterName = `${resolveHeroName(actorId)} · ${ownedPet.name}`;
+  }
+
   const name = fromProp?.name ?? pres?.standardName ?? inputName ?? (resolvedSkillId != null ? `技能 #${resolvedSkillId}` : actionId ?? '动作');
   const flavorName = fromProp?.flavorName ?? pres?.name ?? '';
   return {
     name,
     flavorName,
     skillId: resolvedSkillId,
-    startMs: fromProp?.startMs ?? fromReport?.startMs ?? 0,
-    endMs: fromProp?.endMs ?? fromReport?.endMs ?? null,
-    actorId: fromProp?.actorId ?? fromReport?.actorId ?? null,
+    startMs,
+    endMs,
+    durationMs,
+    actorId,
+    casterName,
+    originKind,
+    originLabel: ORIGIN_LABELS[originKind] ?? '手动输入',
   };
 }
 
@@ -341,6 +693,76 @@ const focusedCd = computed(() => {
   const bars = props.report?.timelineOverlays?.cooldownBars ?? [];
   return bars.find(b => b.id === props.focusItem.id || b.actionId === props.focusItem.id) ?? props.focusItem.data ?? null;
 });
+
+const isFocusedDebuff = computed(() => {
+  const b = focusedBuff.value;
+  if (!b) return false;
+  return Boolean(b.isDebuff || b.targetKind === 'enemy' || b.category === 'debuff');
+});
+
+const focusedBuffActionMeta = computed(() => {
+  const b = focusedBuff.value;
+  if (!b?.actionId) return null;
+  return resolveActionMeta(b.actionId, b.sourceSkillId);
+});
+
+const isBuffFunctionalOnly = computed(() => {
+  const b = focusedBuff.value;
+  if (!b) return false;
+  if (b.hasDirectAttributeModifiers === false) return true;
+  if (b.hasDirectAttributeModifiers === true) return false;
+  const summary = String(b.effectSummary ?? '').trim();
+  if (!summary) return true;
+  if (summary.includes('无直接属性修正')) return true;
+  return summary === String(b.label ?? '').trim();
+});
+
+const focusedMarkActionId = computed(() => {
+  const seg = focusedMark.value?.segment;
+  if (!seg) return null;
+  if (seg.actionId) return seg.actionId;
+  const ev = (focusedMark.value?.track?.events ?? []).find(e => e.timeMs === seg.startMs && e.actionId);
+  return ev?.actionId ?? null;
+});
+
+const focusedMarkActionMeta = computed(() => {
+  if (!focusedMarkActionId.value) return null;
+  return resolveActionMeta(focusedMarkActionId.value, null);
+});
+
+const focusedCdActionMeta = computed(() => {
+  const cd = focusedCd.value;
+  if (!cd?.actionId) return null;
+  return resolveActionMeta(cd.actionId, cd.skillId);
+});
+
+function buffSourceKindLabel(bar) {
+  if (bar?.sourceKindLabel) return bar.sourceKindLabel;
+  const map = {
+    self: '角色技能',
+    kibo: '奇波被动',
+    loadout: '装配 / 灵子效果',
+    env: '深渊环境',
+    debuff: '技能减益',
+  };
+  return map[bar?.category] ?? '战斗状态';
+}
+
+function buffApplierLabel(bar) {
+  if (bar?.providerKey) {
+    const resolved = providerName(bar.providerKey);
+    if (resolved && resolved !== '未知来源') return resolved;
+  }
+  if (bar?.sourceActorId) return resolveActorName(bar.sourceActorId);
+  return '未知施加者';
+}
+
+function actionOriginBadgeClass(originKind) {
+  if (originKind === 'switch-entry' || originKind === 'switch-exit') return 'is-focus';
+  if (originKind === 'kibo-command' || originKind === 'kibo-auto') return 'is-kibo';
+  if (originKind === 'derived') return 'is-derived';
+  return '';
+}
 
 const effectiveActionId = computed(() => {
   if (props.focusItem?.kind === 'hit') {
@@ -387,18 +809,21 @@ const actionSummary = computed(() => {
     });
 
     const firstHit = hits[0];
-    const meta = resolveActionMeta(aid, firstHit?.skillId);
+    const firstSnap = firstHit?.snapshot ?? (aid != null ? hpSnapshots.value.find(s => s.actionId === aid) : null) ?? null;
+    const meta = resolveActionMeta(aid, firstHit?.skillId, firstSnap);
+    const hasNoEnemyHits = hits.length === 0 && (byAct == null || byAct.total === 0);
+    const isZeroDamageAction = Boolean(aid != null && hasNoEnemyHits);
     const totalDamage = byAct
       ? byAct.total
-      : (props.focusItem?.kind === 'hit' ? (hits[0]?.damage ?? null) : null);
-    const hitCount = byAct?.hitCount ?? (attrHits.length || null);
+      : (props.focusItem?.kind === 'hit' ? (hits[0]?.damage ?? null) : (isZeroDamageAction ? 0 : null));
+    const hitCount = byAct?.hitCount ?? (attrHits.length || (isZeroDamageAction ? 0 : null));
     const teamSharePct = (
       Number.isFinite(totalDamage) &&
       Number.isFinite(totalTeamDamage.value) &&
       totalTeamDamage.value > 0
     )
       ? (totalDamage / totalTeamDamage.value) * 100
-      : null;
+      : (isZeroDamageAction ? 0 : null);
 
     return {
       actionId: aid,
@@ -408,6 +833,7 @@ const actionSummary = computed(() => {
       hitCount,
       totalDamage,
       teamSharePct,
+      isZeroDamageAction,
     };
   }
 
@@ -424,7 +850,7 @@ const actionSummary = computed(() => {
         snapshot: focusSnap ?? null,
       }]
     : [];
-  const meta = resolveActionMeta(aid, singleHits[0]?.skillId);
+  const meta = resolveActionMeta(aid, singleHits[0]?.skillId, focusSnap);
   return {
     actionId: aid,
     ...meta,
@@ -433,8 +859,147 @@ const actionSummary = computed(() => {
     hitCount: singleHits.length ? 1 : null,
     totalDamage: singleHits[0]?.damage ?? null,
     teamSharePct: null,
+    isZeroDamageAction: false,
   };
 });
+
+const INTERNAL_CONTROL_OVERLAY_RE = /(?:打断优先级|免疫控制|无敌状态|免疫伤害|霸体免疫|霸体)/u;
+const showInternalActionEffects = ref(false);
+
+function isInternalControlOverlay(bar) {
+  if (!bar || bar.hasDirectAttributeModifiers === true) return false;
+  const text = `${bar.label ?? ''} ${bar.effectSummary ?? ''}`;
+  if (!INTERNAL_CONTROL_OVERLAY_RE.test(text)) return false;
+  if (bar.hasDirectAttributeModifiers === false) return true;
+  const summary = String(bar.effectSummary ?? '').trim();
+  return !summary || summary.includes('无直接属性修正') || summary === String(bar.label ?? '').trim();
+}
+
+function dedupeActionOverlayPills(items) {
+  const bySemanticKey = new Map();
+  const ordered = [];
+  for (const item of items) {
+    const semKey = `${item.kind}|${item.subKind}|${item.semanticLabel}`;
+    const existing = bySemanticKey.get(semKey);
+    if (existing) {
+      existing.count += 1;
+    } else {
+      const entry = { ...item, count: 1 };
+      bySemanticKey.set(semKey, entry);
+      ordered.push(entry);
+    }
+  }
+  return ordered;
+}
+
+const actionLinkedEffects = computed(() => {
+  const aid = actionSummary.value?.actionId;
+  if (aid == null) {
+    return { hasAny: false, resourceRows: [], primaryPills: [], internalPills: [], internalTotalCount: 0 };
+  }
+
+  let toughnessSum = 0;
+  let hasToughness = false;
+  const spByEntity = new Map();
+  for (const d of props.report?.deltas ?? []) {
+    if (d.actionId !== aid || !Number.isFinite(d.delta)) continue;
+    if (d.trackKey === 'enemyToughnessDamage') {
+      toughnessSum += d.delta;
+      hasToughness = true;
+    } else if (d.trackKey === 'selfEnergyChange' || d.trackKey === 'kiboSpChange' || d.trackKey === 'petEnergyChange') {
+      const petInst = d.sourceIdentity?.nativePetInstanceId;
+      const entityKey = petInst ?? (d.trackKey !== 'selfEnergyChange' ? `kibo:${d.actorId}` : (d.energyOwnerActorId ?? d.actorId ?? 'unknown'));
+      spByEntity.set(entityKey, (spByEntity.get(entityKey) ?? 0) + d.delta);
+    }
+  }
+
+  const resourceRows = [];
+  if (hasToughness && toughnessSum !== 0) {
+    const absTough = Math.round(Math.abs(toughnessSum));
+    resourceRows.push({ label: '敌方削韧', valueText: `${formatInt(absTough)}` });
+  }
+  for (const [entityKey, spDelta] of spByEntity.entries()) {
+    if (spDelta === 0) continue;
+    const isKibo = String(entityKey).startsWith('pet:') || String(entityKey).startsWith('kibo:');
+    const name = resolveActorName(entityKey);
+    const sign = spDelta > 0 ? '+' : '';
+    resourceRows.push({
+      label: `${name}${isKibo ? ' 奇波SP' : ' SP'}`,
+      valueText: `${sign}${formatInt(Math.round(spDelta))}`,
+    });
+  }
+
+  const primaryRaw = [];
+  const internalRaw = [];
+  const overlays = props.report?.timelineOverlays;
+  for (const bar of overlays?.buffBars ?? []) {
+    if (bar.actionId !== aid) continue;
+    const item = {
+      key: `buff:${bar.id}`,
+      kind: 'buff',
+      id: bar.id,
+      subKind: '增益',
+      badgeClass: 'is-buff',
+      label: bar.label,
+      semanticLabel: bar.hasDirectAttributeModifiers ? `${bar.label}|${bar.effectSummary ?? ''}` : bar.label,
+      data: bar,
+    };
+    if (isInternalControlOverlay(bar)) internalRaw.push(item);
+    else primaryRaw.push(item);
+  }
+  for (const deb of overlays?.enemyDebuffs ?? []) {
+    if (deb.actionId !== aid) continue;
+    const item = {
+      key: `debuff:${deb.id}`,
+      kind: 'buff',
+      id: deb.id,
+      subKind: '减益',
+      badgeClass: 'is-debuff',
+      label: deb.label,
+      semanticLabel: deb.hasDirectAttributeModifiers ? `${deb.label}|${deb.effectSummary ?? ''}` : deb.label,
+      data: deb,
+    };
+    if (isInternalControlOverlay(deb)) internalRaw.push(item);
+    else primaryRaw.push(item);
+  }
+  for (const track of overlays?.markTracks ?? []) {
+    for (const seg of track.segments ?? []) {
+      const matched = seg.actionId === aid ||
+        seg.consumeActionId === aid ||
+        (track.events ?? []).some(ev => ev.actionId === aid && ev.timeMs === seg.startMs);
+      if (!matched) continue;
+      const markLabel = `${markDisplayName(seg.element, seg.elementId ?? track.elementId)}印记 ×${seg.stacks}`;
+      primaryRaw.push({
+        key: `mark:${seg.id}`,
+        kind: 'mark',
+        id: seg.id,
+        subKind: '印记',
+        badgeClass: 'is-mark',
+        label: markLabel,
+        semanticLabel: markLabel,
+        data: seg,
+      });
+    }
+  }
+
+  const primaryPills = dedupeActionOverlayPills(primaryRaw);
+  const internalPills = dedupeActionOverlayPills(internalRaw);
+
+  return {
+    hasAny: resourceRows.length > 0 || primaryPills.length > 0 || internalPills.length > 0,
+    resourceRows,
+    primaryPills,
+    internalPills,
+    internalTotalCount: internalRaw.length,
+  };
+});
+
+watch(
+  () => actionSummary.value?.actionId,
+  () => {
+    showInternalActionEffects.value = false;
+  },
+);
 
 const selectedHit = computed(() => {
   const hits = actionSummary.value?.hits ?? [];
@@ -586,9 +1151,25 @@ const statusSummary = computed(() => {
 });
 
 function recipientLabel(bar) {
-  if (bar.targetKind === 'enemy') return '敌方目标';
-  if (bar.targetKind === 'kibo') return resolveActorName(bar.targetId);
+  if (bar.targetKind === 'enemy') {
+    return props.report?.targetEnemyPreset?.name ?? props.report?.targetEnemyPreset?.enemyName ?? '敌方目标';
+  }
+  if (bar.targetKind === 'kibo') return resolvePetName(bar.targetId, bar.petId);
   return resolveActorName(bar.targetId ?? bar.ownerActorId);
+}
+
+function jumpToAction(actionId, skillId) {
+  if (!actionId) return;
+  const meta = resolveActionMeta(actionId, skillId);
+  emit('select-action', actionId);
+  emit('update:focusItem', { kind: 'action', id: actionId });
+  if (Number.isFinite(meta.startMs)) emit('seek-ms', meta.startMs);
+}
+
+function focusLinkedOverlay(pill) {
+  if (!pill) return;
+  emit('update:focusItem', { kind: pill.kind, id: pill.id, data: pill.data });
+  if (Number.isFinite(pill.data?.startMs)) emit('seek-ms', pill.data.startMs);
 }
 
 function endReasonLabel(reason) {
@@ -984,5 +1565,214 @@ function clearFocus() {
 button:focus-visible {
   outline: var(--focus-ring);
   outline-offset: 2px;
+}
+
+.detail-badge-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+
+.detail-badge-group.is-right {
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 3px;
+}
+
+.detail-badge.is-debuff {
+  border-color: var(--mark);
+  background: var(--mark-soft);
+  color: var(--mark-deep);
+  font-weight: 600;
+}
+
+.detail-badge.is-kibo {
+  border-color: var(--kibo-1);
+  background: var(--panel);
+  color: var(--kibo-1);
+  font-weight: 600;
+}
+
+.detail-badge.is-derived {
+  border-color: var(--sec02);
+  background: var(--panel);
+  color: var(--sec02);
+  font-weight: 600;
+}
+
+.detail-source-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+  margin: 0;
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-btn);
+  background: var(--panel);
+}
+
+.source-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.source-cell.is-wide {
+  grid-column: 1 / -1;
+}
+
+.source-cell dt {
+  font-size: 10px;
+  color: var(--muted);
+}
+
+.source-cell dd {
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--ink);
+  word-break: break-word;
+}
+
+.source-id-chip {
+  padding: 1px 5px;
+  border: 1px solid var(--line);
+  border-radius: 2px;
+  background: var(--surface);
+  color: var(--muted);
+  font-family: var(--f-mono);
+  font-size: 10px;
+}
+
+.source-action-row {
+  justify-content: space-between;
+}
+
+.detail-jump-btn {
+  padding: 2px 7px;
+  border: 1px solid var(--focus);
+  border-radius: var(--r-btn);
+  background: var(--focus-soft);
+  color: var(--ink);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.detail-jump-btn:hover {
+  background: var(--focus);
+  color: var(--on-sel);
+}
+
+.detail-functional-note {
+  margin: 0;
+  padding: 5px 8px;
+  border-left: 2px solid var(--line-strong);
+  background: var(--panel);
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.detail-resource-chips,
+.detail-effect-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.resource-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-btn);
+  background: var(--panel);
+  color: var(--body);
+  font-size: 11px;
+}
+
+.effect-link-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 7px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-btn);
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.effect-link-pill:hover {
+  border-color: var(--focus);
+  background: var(--wash);
+}
+
+.effect-link-pill.is-debuff {
+  border-color: var(--mark);
+  background: var(--mark-soft);
+  color: var(--mark-deep);
+}
+
+.effect-link-pill.is-buff {
+  border-color: var(--ok);
+  background: var(--ok-soft);
+  color: var(--ok);
+}
+
+.effect-link-pill.is-mark {
+  border-color: var(--focus);
+  background: var(--focus-soft);
+  color: var(--focus);
+}
+
+.pill-kind {
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.pill-count {
+  padding: 0 4px;
+  border-radius: 2px;
+  background: var(--wash);
+  font-family: var(--f-mono);
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.pill-arrow {
+  opacity: 0.7;
+}
+
+.internal-effects-toggle {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 7px;
+  border: 1px dashed var(--line-strong);
+  border-radius: var(--r-btn);
+  background: var(--panel);
+  color: var(--muted);
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.internal-effects-toggle:hover {
+  border-color: var(--ink);
+  color: var(--ink);
+}
+
+.effect-link-pill.is-internal {
+  border-style: dashed;
+  background: var(--panel);
+  color: var(--body);
+  border-color: var(--line-strong);
 }
 </style>

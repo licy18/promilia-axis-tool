@@ -10,12 +10,12 @@ import CnSyncResourceCurves from '../../features/workbench/CnSyncResourceCurves.
 import CnPlanningCharacterCard from '../../features/workbench/CnPlanningCharacterCard.vue';
 import CnPlanningCalculationPanel from '../../features/workbench/CnPlanningCalculationPanel.vue';
 import NativeEquipmentPanel from '../../features/workbench/NativeEquipmentPanel.vue';
-import CnTeamLoadoutCapsules from '../../features/workbench/CnTeamLoadoutCapsules.vue';
 import CnResultStrip from '../../features/workbench/CnResultStrip.vue';
 import CnMobileNav from '../../features/workbench/CnMobileNav.vue';
 import CnQuickStartEmpty from '../../features/workbench/CnQuickStartEmpty.vue';
 import CnCombatReportDialog from '../../features/workbench/CnCombatReportDialog.vue';
 import ActionLibraryPanel from '../../features/workbench/ActionLibraryPanel.vue';
+import CnLibraryDragGhost from '../../features/workbench/CnLibraryDragGhost.vue';
 import TimelineGridPreview from '../../features/workbench/TimelineGridPreview.vue';
 import CnPlanningCharacterSelect from '../../features/workbench/CnPlanningCharacterSelect.vue';
 import CnEntityPickerPopover, {
@@ -435,15 +435,15 @@ describe('W2-A 4-Tab Character Drawer, Panels, Shell Bars & Dialogs', () => {
       nonCriticalReference: { total: 100000, dps: 10000, windowMs: 10000, curve: [] },
     };
     const wrapper = mount(CnResultStrip, {
-      props: { report, critMode: 2, critSeed: 12345, recoveredLocked: false, targetName: 'Lv70 木桩' },
+      props: { report, critMode: 2, critSeed: 12345, recoveredLocked: false },
     });
 
     expect(wrapper.find('[data-testid="cn-strip-total-damage"]').text()).toBe('120,000');
     expect(wrapper.find('[data-testid="cn-strip-dps"]').text()).toContain('12,000');
     expect(wrapper.find('[data-testid="cn-strip-crit-delta"]').text()).toContain('+20.0%');
 
-    await wrapper.find('[data-testid="cn-strip-open-target"]').trigger('click');
-    expect(wrapper.emitted('open-target')).toBeTruthy();
+    expect(wrapper.find('[data-testid="cn-strip-open-target"]').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="cn-strip-target-pill"]').exists()).toBe(false);
 
     await wrapper.find('[data-testid="cn-strip-calculate"]').trigger('click');
     expect(wrapper.emitted('calculate')).toBeTruthy();
@@ -459,25 +459,7 @@ describe('W2-A 4-Tab Character Drawer, Panels, Shell Bars & Dialogs', () => {
     expect(lockedButtons.every(btn => btn.attributes('disabled') !== undefined)).toBe(true);
   });
 
-  it('CnTeamLoadoutCapsules, CnMobileNav, CnQuickStartEmpty, and WorkbenchPresetLibraryDialog emit expected events', async () => {
-    const capWrapper = mount(CnTeamLoadoutCapsules, {
-      props: {
-        slots: [
-          { slotId: 's1', characterId: 101010 },
-          { slotId: 's2', characterId: null },
-          { slotId: 's3', characterId: null },
-        ],
-        heroes: [{ characterId: 101010, name: '小玉' }],
-        pets: [{ id: 500933, name: '浮云' }],
-        petByCharacter: { 101010: { petId: 500933 } },
-        activeCharacterId: 101010,
-      },
-    });
-    expect(capWrapper.find('[data-testid="cn-team-capsule-0"]').text()).toContain('小玉');
-    expect(capWrapper.find('[data-testid="cn-team-capsule-0"]').text()).toContain('浮云');
-    await capWrapper.find('[data-testid="cn-team-capsule-0"]').trigger('click');
-    expect(capWrapper.emitted('open-character')?.[0]?.[0]).toEqual({ slotIndex: 0, characterId: 101010 });
-
+  it('CnMobileNav, CnQuickStartEmpty, and WorkbenchPresetLibraryDialog emit expected events', async () => {
     const navWrapper = mount(CnMobileNav, { props: { modelValue: 'timeline' } });
     await navWrapper.find('[data-testid="cn-mobile-tab-report"]').trigger('click');
     expect(navWrapper.emitted('update:modelValue')?.[0]?.[0]).toBe('report');
@@ -1375,5 +1357,660 @@ describe('W2-A 4-Tab Character Drawer, Panels, Shell Bars & Dialogs', () => {
     expect(state.journal.some(entry => entry.kind === 'native-pack-own-sp' && entry.actorId === 'actor-109001')).toBe(
       true
     );
+  });
+
+  it('sizes hero (94px), deployed kibo (58px), and empty kibo (36px) lanes and syncs bottom unified hscroll (DragUXAndTopBarCleanup)', async () => {
+    const wrapper = mount(TimelineGridPreview, {
+      attachTo: document.body,
+      props: {
+        compactPlanning: true,
+        planningMode: true,
+        durationMs: 15000,
+        timelineTopology: {
+          teamSlots: [
+            { slotId: 'team-slot-1', characterId: 101010 },
+            { slotId: 'team-slot-2', characterId: 109002 },
+            { slotId: 'team-slot-3', characterId: 101008 },
+          ],
+          actorGroups: [
+            { actorId: 'actor-101010', actionLane: { laneId: 'actor-101010' }, kiboLane: { laneId: 'kibo-101010', kiboId: 500537 } },
+            { actorId: 'actor-109002', actionLane: { laneId: 'actor-109002' }, kiboLane: { laneId: 'kibo-109002', kiboId: null } },
+            { actorId: 'actor-101008', actionLane: { laneId: 'actor-101008' }, kiboLane: { laneId: 'kibo-101008', kiboId: null } },
+          ],
+        },
+        actors: [
+          { id: 'actor-101010', characterId: 101010, name: '小玉', slotIndex: 0, kiboId: 500537, kiboName: '柯瑞夏' },
+          { id: 'actor-109002', characterId: 109002, name: '夏儿', slotIndex: 1 },
+          { id: 'actor-101008', characterId: 101008, name: '佩佩', slotIndex: 2 },
+        ],
+        kibos: [{ id: 500537, name: '柯瑞夏' }],
+        characters: [],
+        actions: [],
+        selectedActionId: '',
+        cnTimelineOverlays: {
+          heroBuffs: {},
+          kiboBuffs: {},
+          cooldowns: {},
+          markTracks: [],
+          enemyDebuffs: [],
+        },
+        cnResourceCurves: {
+          durationMs: 15000,
+          toughness: { max: 5000, points: [{ timeMs: 0, value: 5000 }], breakWindows: [], thresholds: { jointStrike: 0.7, critical: 0.25 } },
+          sp: { max: 100, series: [{ actorId: 'actor-101010', points: [{ timeMs: 0, value: 100 }], events: [] }] },
+        },
+      },
+    });
+    await nextTick();
+
+    const heroRows = wrapper.findAll('.lane-row[data-lane-kind="actor-action"]');
+    const kiboRows = wrapper.findAll('.lane-row[data-lane-kind="actor-kibo"]');
+    expect(heroRows).toHaveLength(3);
+    expect(kiboRows).toHaveLength(3);
+    expect(heroRows[0].attributes('style')).toContain('height: 94px');
+    expect(kiboRows[0].attributes('style')).toContain('height: 58px');
+    expect(kiboRows[0].attributes('data-empty-kibo')).toBeUndefined();
+    expect(kiboRows[1].attributes('style')).toContain('height: 36px');
+    expect(kiboRows[1].attributes('data-empty-kibo')).toBe('true');
+    expect(kiboRows[2].attributes('style')).toContain('height: 36px');
+    expect(kiboRows[2].attributes('data-empty-kibo')).toBe('true');
+
+    // Compact density check (74 / 46 / 32)
+    await wrapper.setProps({ cnTrackDensity: 'compact' });
+    await nextTick();
+    expect(wrapper.findAll('.lane-row[data-lane-kind="actor-action"]')[0].attributes('style')).toContain('height: 74px');
+    const compactKibos = wrapper.findAll('.lane-row[data-lane-kind="actor-kibo"]');
+    expect(compactKibos[0].attributes('style')).toContain('height: 46px');
+    expect(compactKibos[1].attributes('style')).toContain('height: 32px');
+
+    // Unified bottom horizontal scrollbar syncs timeline viewport, scale, marks, and curves
+    const hscroll = wrapper.get('[data-testid="cn-unified-hscroll-viewport"]');
+    const timelineViewport = wrapper.get('[data-testid="workbench-timeline-viewport"]');
+    const marksViewport = wrapper.get('[data-testid="cn-marks-viewport"]');
+    const toughViewport = wrapper.get('[data-testid="cn-toughness-viewport"]');
+    hscroll.element.scrollLeft = 240;
+    await hscroll.trigger('scroll');
+    expect(timelineViewport.element.scrollLeft).toBe(240);
+    expect(marksViewport.element.scrollLeft).toBe(240);
+    expect(toughViewport.element.scrollLeft).toBe(240);
+
+    // Inner scrollbar clearance spacers are omitted in compactPlanning
+    expect(wrapper.find('[data-testid="workbench-timeline-track-scrollbar-clearance"]').exists()).toBe(false);
+    wrapper.unmount();
+  });
+
+  it('CnTimelineBuffBand exposes structured source title and enriched select-buff payload for debuffs & buffs', async () => {
+    const wrapper = mount(CnTimelineBuffBand, {
+      props: {
+        isEnemy: true,
+        durationMs: 15000,
+        bars: [
+          {
+            id: 'debuff-1',
+            label: '防御降低',
+            category: 'debuff',
+            providerKey: 'kibo:500537',
+            providerLabel: '柯瑞夏',
+            effectSummary: '敌方防御 -15%',
+            startMs: 1000,
+            endMs: 4000,
+            endReason: 'expiry',
+            stacks: 2,
+          },
+        ],
+      },
+    });
+    const bar = wrapper.get('[data-testid="cn-timeline-buff-bar"]');
+    const title = bar.attributes('title');
+    expect(title).toContain('【敌方减益】防御降低 ×2');
+    expect(title).toContain('来源：柯瑞夏');
+    expect(title).toContain('效果：敌方防御 -15%');
+    await bar.trigger('click');
+    const emitted = wrapper.emitted('select-buff')?.[0]?.[0];
+    expect(emitted).toMatchObject({
+      id: 'debuff-1',
+      isDebuff: true,
+      providerKey: 'kibo:500537',
+      sourceKindLabel: '敌方减益',
+    });
+  });
+
+  it('CnLibraryDragGhost follows pointer with translate3d and toggles in-timeline vs outside hint (DragUXAndTopBarCleanup)', async () => {
+    const wrapper = mount(CnLibraryDragGhost, {
+      attachTo: document.body,
+      props: {
+        active: true,
+        clientX: 320,
+        clientY: 180,
+        label: '落花影',
+        ownerName: '小玉',
+        estimatedDurationMs: 1800,
+        slotColorVar: '--slot-a',
+        inTimeline: false,
+        startMs: 0,
+        targetLaneLabel: '',
+        isSwitch: false,
+      },
+    });
+    const ghost = document.body.querySelector('[data-testid="cn-library-drag-ghost"]');
+    expect(ghost).not.toBeNull();
+    expect(ghost.getAttribute('data-in-timeline')).toBe('false');
+    expect(ghost.style.transform).toContain('translate3d(');
+    expect(ghost.textContent).toContain('落花影');
+    expect(ghost.textContent).toContain('小玉');
+    expect(ghost.textContent).toContain('1.80s');
+    expect(ghost.textContent).toContain('移入时间轴放置 · Esc 取消');
+
+    await wrapper.setProps({
+      inTimeline: true,
+      startMs: 4400,
+      targetLaneLabel: '小玉',
+      clientX: 480,
+      clientY: 220,
+    });
+    const updatedGhost = document.body.querySelector('[data-testid="cn-library-drag-ghost"]');
+    expect(updatedGhost.getAttribute('data-in-timeline')).toBe('true');
+    expect(updatedGhost.textContent).toContain('4.40s · 264F');
+    expect(updatedGhost.textContent).toContain('小玉');
+    wrapper.unmount();
+  });
+
+  it('TimelineGridPreview renders instant 0ms library drag ghost and vermilion alignment line (DragUXAndTopBarCleanup)', async () => {
+    const wrapper = mount(TimelineGridPreview, {
+      props: {
+        compactPlanning: true,
+        planningMode: true,
+        durationMs: 15000,
+        actors: [
+          { id: 'actor-101010', characterId: 101010, name: '小玉', slotIndex: 0 },
+          { id: 'actor-109002', characterId: 109002, name: '夏儿', slotIndex: 1 },
+        ],
+        kibos: [],
+        characters: [],
+        actions: [],
+        selectedActionId: '',
+        externalTimelineEntryDrag: {
+          active: true,
+          entry: { type: 'skill', skillId: 10101012, label: '落花影', actionKind: 'skill' },
+          sourceActorId: 'actor-101010',
+          targetLaneId: 'actor-101010',
+          startMs: 4400,
+          estimatedDurationMs: 1800,
+          label: '落花影',
+          clientX: 300,
+          clientY: 140,
+        },
+      },
+    });
+    await nextTick();
+    const alignLine = wrapper.find('[data-testid="cn-library-align-line"]');
+    expect(alignLine.exists()).toBe(true);
+    expect(alignLine.text()).toContain('4.40s');
+    const instantGhost = wrapper.find('[data-testid="cn-library-instant-ghost"]');
+    expect(instantGhost.exists()).toBe(true);
+    expect(instantGhost.text()).toContain('落花影');
+    expect(instantGhost.text()).toContain('1.80s');
+    wrapper.unmount();
+  });
+
+  it('TimelineGridPreview mounts CnLaneHeaderControls, emits energy/drawer events, and supports vertical drag reorder with drop indicator (WireAxisHeaderAndEnemyCard)', async () => {
+    const wrapper = mount(TimelineGridPreview, {
+      attachTo: document.body,
+      props: {
+        compactPlanning: true,
+        planningMode: true,
+        durationMs: 15000,
+        actors: [
+          { id: 'actor-101010', characterId: 101010, name: '小玉', slotIndex: 0 },
+          { id: 'actor-109002', characterId: 109002, name: '夏儿', slotIndex: 1 },
+        ],
+        kibos: [],
+        characters: [],
+        actions: [],
+        selectedActionId: '',
+        cnLaneHeaders: [
+          {
+            slotIndex: 0,
+            characterId: 101010,
+            characterName: '小玉',
+            level: 70,
+            grade: 1,
+            initialEnergy: 80,
+            maxEnergy: 100,
+            soulessence: { id: 1001, name: '沧澜', rarity: 5, level: 60, grade: 2 },
+            equipmentSlots: [{ slotId: 1, shortLabel: '武', slotName: '武器', equipped: true, itemName: '测试剑', rarity: 5, level: 20, grade: 2 }],
+          },
+          {
+            slotIndex: 1,
+            characterId: 109002,
+            characterName: '夏儿',
+            level: 60,
+            grade: 0,
+            initialEnergy: 40,
+            maxEnergy: 100,
+            soulessence: null,
+            equipmentSlots: [],
+          },
+        ],
+      },
+    });
+    await nextTick();
+
+    const labels = wrapper.findAll('[data-testid="workbench-timeline-lane-label"][data-lane-kind="actor-action"]');
+    expect(labels).toHaveLength(2);
+    expect(labels[0].get('[data-testid="cn-lane-initial-energy"]').text()).toContain('80/100');
+    expect(labels[1].get('[data-testid="cn-lane-initial-energy"]').text()).toContain('40/100');
+
+    // Click equip slot 3 on second hero -> emits open-cn-drawer with equipSlotId: 3
+    await labels[1].get('[data-testid="cn-lane-slot-equip-3"]').trigger('click');
+    expect(wrapper.emitted('open-cn-drawer')?.[0]?.[0]).toEqual({
+      characterId: 109002,
+      tab: 'equipment',
+      equipSlotId: 3,
+    });
+
+    // Vertical pointer drag from slot 1 handle up over slot 0 -> emits reorder-cn-team-slot { fromIndex: 1, toIndex: 0 }
+    labels[0].element.getBoundingClientRect = () => ({ top: 100, bottom: 194, left: 0, right: 198, width: 198, height: 94 });
+    labels[1].element.getBoundingClientRect = () => ({ top: 230, bottom: 324, left: 0, right: 198, width: 198, height: 94 });
+    const handle1 = labels[1].get('[data-testid="cn-lane-reorder-handle"]').element;
+    const down = new MouseEvent('pointerdown', { bubbles: true, button: 0, clientY: 250 });
+    Object.defineProperty(down, 'pointerId', { value: 21 });
+    handle1.dispatchEvent(down);
+    await nextTick();
+
+    const move = new MouseEvent('pointermove', { bubbles: true, clientY: 130 });
+    Object.defineProperty(move, 'pointerId', { value: 21 });
+    window.dispatchEvent(move);
+    await nextTick();
+    expect(labels[1].attributes('data-reorder-dragging')).toBe('true');
+    expect(labels[0].attributes('data-reorder-drop')).toBe('before');
+
+    const up = new MouseEvent('pointerup', { bubbles: true, clientY: 130 });
+    Object.defineProperty(up, 'pointerId', { value: 21 });
+    window.dispatchEvent(up);
+    await nextTick();
+    expect(wrapper.emitted('reorder-cn-team-slot')?.[0]?.[0]).toEqual({ fromIndex: 1, toIndex: 0 });
+    wrapper.unmount();
+  });
+
+  it('uses Archive Room vermilion (--mark) alignment/insertion lines and removes cyan outlines from drag UI (AxisUXPolish-Ne)', async () => {
+    const fs = await import('node:fs');
+    const path = await import('node:path');
+    const timelineSrc = fs.readFileSync(
+      path.resolve(process.cwd(), 'src/features/workbench/TimelineGridPreview.vue'),
+      'utf8'
+    );
+    const ghostSrc = fs.readFileSync(
+      path.resolve(process.cwd(), 'src/features/workbench/CnLibraryDragGhost.vue'),
+      'utf8'
+    );
+    // .cn-drop-time and .cn-library-align-line use vermilion var(--mark)
+    expect(timelineSrc).toMatch(/\.cn-drop-time\s*\{[^}]*border-inline-start:\s*2px solid var\(--mark\)/);
+    expect(timelineSrc).toMatch(/\.cn-library-align-line\s*\{[^}]*border-left:\s*2px solid var\(--mark\)/);
+    // .cn-drag-feedback uses paper surface + ink border instead of cyan --focus-soft
+    expect(timelineSrc).toMatch(/\.cn-drag-feedback\s*\{[^}]*border:\s*1px solid var\(--line-strong\)/);
+    expect(timelineSrc).toMatch(/\.cn-drag-feedback\s*\{[^}]*background:\s*var\(--surface\)/);
+    // Reorder insertion indicator draws 2px vermilion line + 6px dot
+    expect(timelineSrc).toMatch(/\.lane-label\.is-reorder-drop-before::before[\s\S]*?height:\s*2px;[\s\S]*?background:\s*var\(--mark\)/);
+    expect(timelineSrc).toMatch(/\.lane-label\.is-reorder-drop-before::after[\s\S]*?width:\s*6px;[\s\S]*?height:\s*6px;[\s\S]*?background:\s*var\(--mark\)/);
+    // CnLibraryDragGhost uses paper surface + 3px left bar + 1px ink border (no cyan glow)
+    expect(ghostSrc).toMatch(/\.cn-library-drag-ghost\s*\{[^}]*border:\s*1px solid var\(--line-strong\)/);
+    expect(ghostSrc).toMatch(/\.cn-library-drag-ghost\s*\{[^}]*border-left:\s*3px solid var\(--ghost-accent/);
+    expect(ghostSrc).toMatch(/\.cn-library-drag-ghost\s*\{[^}]*background:\s*var\(--surface\)/);
+  });
+
+  it('renders default always-on damage hit diamonds without enabling review, clusters 10ms hits, respects hits toggle, and deduplicates with planningReview (FullHeightFillAndDefaultHitDiamonds)', async () => {
+    const defaultHits = [
+      {
+        hitKey: 'hk-hero-1',
+        reviewId: 'hit:420:hk-hero-1',
+        timeMs: 420,
+        damage: 8200,
+        critical: false,
+        isHighDamage: false,
+        actionId: 'act-1',
+        skillId: 10101012,
+        ownerKind: 'actor',
+        actorId: 'actor-101010',
+        ownerName: '小玉',
+        skillName: '落花影',
+      },
+      {
+        hitKey: 'hk-hero-2',
+        reviewId: 'hit:426:hk-hero-2',
+        timeMs: 426,
+        damage: 6620,
+        critical: false,
+        isHighDamage: false,
+        actionId: 'act-1',
+        skillId: 10101012,
+        ownerKind: 'actor',
+        actorId: 'actor-101010',
+        ownerName: '小玉',
+        skillName: '落花影',
+      },
+      {
+        hitKey: 'hk-hero-crit',
+        reviewId: 'hit:1200:hk-hero-crit',
+        timeMs: 1200,
+        damage: 24500,
+        critical: true,
+        isHighDamage: true,
+        actionId: 'act-1',
+        skillId: 10101012,
+        ownerKind: 'actor',
+        actorId: 'actor-101010',
+        ownerName: '小玉',
+        skillName: '落花影',
+      },
+      {
+        hitKey: 'hk-kibo-1',
+        reviewId: 'hit:860:hk-kibo-1',
+        timeMs: 860,
+        damage: 5300,
+        critical: false,
+        isHighDamage: false,
+        actionId: 'kibo-act-1',
+        skillId: 5005371,
+        ownerKind: 'kibo',
+        actorId: 'actor-101010',
+        ownerName: '柯瑞夏',
+        skillName: '寒潮冲击',
+      },
+    ];
+
+    const wrapper = mount(TimelineGridPreview, {
+      props: {
+        compactPlanning: true,
+        planningMode: true,
+        durationMs: 10000,
+        planningReview: null,
+        cnDefaultHits: defaultHits,
+        cnOverlayLayers: { hits: true, buffs: true, cooldowns: true, marks: true },
+        timelineTopology: {
+          teamSlots: [
+            { slotId: 'team-slot-1', characterId: 101010 },
+            { slotId: 'team-slot-2', characterId: 109002 },
+          ],
+          actorGroups: [
+            { actorId: 'actor-101010', actionLane: { laneId: 'actor-101010' }, kiboLane: { laneId: 'kibo-101010', kiboId: 500537 } },
+            { actorId: 'actor-109002', actionLane: { laneId: 'actor-109002' }, kiboLane: { laneId: 'kibo-109002', kiboId: null } },
+          ],
+        },
+        actors: [
+          { id: 'actor-101010', characterId: 101010, name: '小玉', slotIndex: 0, kiboId: 500537, kiboName: '柯瑞夏' },
+          { id: 'actor-109002', characterId: 109002, name: '夏儿', slotIndex: 1 },
+        ],
+        kibos: [{ id: 500537, name: '柯瑞夏' }],
+        characters: [],
+        actions: [],
+        selectedActionId: '',
+      },
+    });
+    await nextTick();
+
+    // 4 raw hits cluster into 3 diamonds: hero 420+426ms (2 hits), hero 1200ms (crit highlight), kibo 860ms
+    const diamonds = wrapper.findAll('[data-testid="cn-timeline-review-hit"]');
+    expect(diamonds).toHaveLength(3);
+    expect(diamonds.every(d => d.classes().includes('cn-hit-diamond'))).toBe(true);
+
+    const clusteredHero = diamonds.find(d => d.attributes('data-hit-key') === 'hk-hero-1');
+    expect(clusteredHero).toBeTruthy();
+    expect(clusteredHero.attributes('data-hit-count')).toBe('2');
+    expect(clusteredHero.attributes('title')).toContain('0.42–0.43s');
+    expect(clusteredHero.attributes('title')).toContain('小玉');
+    expect(clusteredHero.attributes('title')).toContain('落花影');
+    expect(clusteredHero.attributes('title')).toContain('14,820');
+    expect(clusteredHero.attributes('title')).toContain('2 段合并');
+
+    const critHero = diamonds.find(d => d.attributes('data-hit-key') === 'hk-hero-crit');
+    expect(critHero).toBeTruthy();
+    expect(critHero.classes()).toContain('is-highlight');
+
+    const kiboDiamond = diamonds.find(d => d.attributes('data-hit-key') === 'hk-kibo-1');
+    expect(kiboDiamond).toBeTruthy();
+    expect(kiboDiamond.classes()).toContain('is-kibo');
+    expect(kiboDiamond.attributes('title')).toContain('柯瑞夏');
+
+    // Clicking a diamond emits select-focus-item with kind 'hit' and real hitKey
+    await clusteredHero.trigger('click');
+    const emittedFocus = wrapper.emitted('select-focus-item')?.[0]?.[0];
+    expect(emittedFocus).toMatchObject({
+      kind: 'hit',
+      id: 'hk-hero-1',
+      data: expect.objectContaining({
+        hitKey: 'hk-hero-1',
+        actionId: 'act-1',
+        timeMs: 420,
+      }),
+    });
+
+    // Selected state highlights matching diamond
+    await wrapper.setProps({ cnFocusItem: { kind: 'hit', id: 'hk-hero-1' } });
+    expect(wrapper.get('[data-testid="cn-timeline-review-hit"][data-hit-key="hk-hero-1"]').classes()).toContain('selected');
+
+    // Turning off hits layer hides all diamonds
+    await wrapper.setProps({ cnOverlayLayers: { hits: false, buffs: true, cooldowns: true, marks: true } });
+    expect(wrapper.findAll('[data-testid="cn-timeline-review-hit"]')).toHaveLength(0);
+
+    // Enabling planningReview alongside cnDefaultHits deduplicates cleanly (still 3 diamonds, not 6)
+    await wrapper.setProps({
+      cnOverlayLayers: { hits: true, buffs: true, cooldowns: true, marks: true },
+      planningReview: {
+        hits: [
+          { id: 'hit:420:hk-hero-1', timeMs: 420, ownerKind: 'actor', actorId: 'actor-101010' },
+          { id: 'hit:426:hk-hero-2', timeMs: 426, ownerKind: 'actor', actorId: 'actor-101010' },
+          { id: 'hit:1200:hk-hero-crit', timeMs: 1200, ownerKind: 'actor', actorId: 'actor-101010' },
+          { id: 'hit:860:hk-kibo-1', timeMs: 860, ownerKind: 'kibo', actorId: 'actor-101010' },
+        ],
+        cooldowns: [],
+        cooldownUnavailable: [],
+        enemyMarks: [],
+        buffEffects: [],
+        kiboCasts: [],
+        details: {},
+        runtimeStateCurves: {
+          resources: {
+            curvesByActor: [],
+            curvesByKibo: [],
+            curvesByActorHp: [],
+            curvesBySpecialResource: [],
+          },
+          enemy: { points: [], stateMetrics: {} },
+        },
+      },
+    });
+    const dedupedDiamonds = wrapper.findAll('[data-testid="cn-timeline-review-hit"]');
+    expect(dedupedDiamonds).toHaveLength(3);
+    await dedupedDiamonds[0].trigger('click');
+    const reviewFocus = wrapper.emitted('select-focus-item')?.at(-1)?.[0];
+    expect(reviewFocus?.id).toBe('hk-hero-1');
+    wrapper.unmount();
+  });
+
+  it('fills full vertical height across left library, timeline shell, and sync curves with percentage SP dot positioning (FullHeightFillAndDefaultHitDiamonds)', async () => {
+    const fs = await import('node:fs');
+    const path = await import('node:path');
+
+    // 1. ActionLibraryPanel wraps scrollable body and pins footer slot at bottom
+    const actor = { id: 'actor-101010', characterId: 101010, name: '小玉', loadout: {} };
+    const libWrapper = mount(ActionLibraryPanel, {
+      props: {
+        compactPlanning: true,
+        actor,
+        actors: [actor],
+        skills: [],
+        actions: [],
+        activeActorCharacterId: 101010,
+        selectedActionId: '',
+        selectedActionIds: [],
+        planningCatalog: { sourceSnapshotId: 'cn-pc-3217420-planning', actions: [] },
+      },
+      slots: {
+        footer: '<div data-testid="mock-enemy-card">Enemy</div>',
+      },
+    });
+    expect(libWrapper.find('.library-scroll-body').exists()).toBe(true);
+    expect(libWrapper.find('.library-footer-slot [data-testid="mock-enemy-card"]').exists()).toBe(true);
+    libWrapper.unmount();
+
+    // 2. CnSyncResourceCurves uses percentage top for SP event dots so dots track stretched SVG height
+    const curvesWrapper = mount(CnSyncResourceCurves, {
+      props: {
+        durationMs: 10000,
+        actors: [{ id: 'actor-101010', characterId: 101010, name: '小玉' }],
+        resourceCurves: {
+          durationMs: 10000,
+          toughness: { max: 5000, points: [{ timeMs: 0, value: 5000 }], breakWindows: [], thresholds: { jointStrike: 0.7, critical: 0.25 } },
+          sp: {
+            max: 100,
+            series: [
+              {
+                actorId: 'actor-101010',
+                points: [{ timeMs: 0, value: 60 }, { timeMs: 2000, value: 80 }],
+                events: [{ timeMs: 2000, kind: 'gain', delta: 20, valueAfter: 80 }],
+              },
+            ],
+          },
+        },
+      },
+    });
+    const spDot = curvesWrapper.get('.cn-sp-event-dot');
+    expect(spDot.attributes('style')).toMatch(/top:\s*[\d.]+%/);
+    expect(spDot.attributes('style')).not.toMatch(/top:\s*[\d.]+px/);
+    curvesWrapper.unmount();
+
+    // 3. TimelineGridPreview toggles .is-shell-grow when curves collapse vs expand
+    const tlWrapper = mount(TimelineGridPreview, {
+      props: {
+        compactPlanning: true,
+        planningMode: true,
+        durationMs: 15000,
+        actors: [{ id: 'actor-101010', characterId: 101010, name: '小玉', slotIndex: 0 }],
+        kibos: [],
+        characters: [],
+        actions: [],
+        selectedActionId: '',
+        cnCurvesCollapsed: false,
+        cnResourceCurves: {
+          durationMs: 15000,
+          toughness: { max: 5000, points: [{ timeMs: 0, value: 5000 }], breakWindows: [], thresholds: { jointStrike: 0.7, critical: 0.25 } },
+          sp: { max: 100, series: [{ actorId: 'actor-101010', points: [{ timeMs: 0, value: 100 }], events: [] }] },
+        },
+      },
+    });
+    expect(tlWrapper.get('.timeline-shell').classes()).not.toContain('is-shell-grow');
+    await tlWrapper.setProps({ cnCurvesCollapsed: true });
+    expect(tlWrapper.get('.timeline-shell').classes()).toContain('is-shell-grow');
+    tlWrapper.unmount();
+
+    // 4. CSS structural contracts for 100% vertical fill
+    const curvesSrc = fs.readFileSync(
+      path.resolve(process.cwd(), 'src/features/workbench/CnSyncResourceCurves.vue'),
+      'utf8',
+    );
+    const libSrc = fs.readFileSync(
+      path.resolve(process.cwd(), 'src/features/workbench/ActionLibraryPanel.vue'),
+      'utf8',
+    );
+    expect(curvesSrc).toMatch(/\.cn-sync-curves\s*\{[^}]*flex:\s*1 1 auto/);
+    expect(curvesSrc).toMatch(/\.cn-curve-row\s*\{[^}]*flex:\s*1 1 0/);
+    expect(curvesSrc).toMatch(/\.cn-curve-canvas\s*\{[^}]*height:\s*100%/);
+    expect(libSrc).toMatch(/\.compact-planning-library\s*\{[^}]*height:\s*100%/);
+    expect(libSrc).toMatch(/\.compact-planning-library\s+\.library-scroll-body\s*\{[^}]*flex:\s*1 1 auto/);
+    expect(libSrc).toMatch(/\.compact-planning-library\s+\.library-footer-slot\s*\{[^}]*margin-top:\s*auto/);
+  });
+
+  it('renders 60fps floating slot reorder ghost after >=4px move, attenuates source lane, unclips 2px insertion line, and cleans up on Esc or drop (ReorderFloatingGhost-Ne)', async () => {
+    const fs = await import('node:fs');
+    const path = await import('node:path');
+    const wrapper = mount(TimelineGridPreview, {
+      attachTo: document.body,
+      props: {
+        compactPlanning: true,
+        planningMode: true,
+        durationMs: 15000,
+        actors: [
+          { id: 'actor-101010', characterId: 101010, name: '小玉', slotIndex: 0 },
+          { id: 'actor-109002', characterId: 109002, name: '夏儿', slotIndex: 1 },
+        ],
+        kibos: [],
+        characters: [],
+        actions: [],
+        selectedActionId: '',
+        cnLaneHeaders: [
+          { slotIndex: 0, characterId: 101010, characterName: '小玉', level: 70, grade: 1, initialEnergy: 80, maxEnergy: 100, soulessence: null, equipmentSlots: [] },
+          { slotIndex: 1, characterId: 109002, characterName: '夏儿', level: 60, grade: 0, initialEnergy: 40, maxEnergy: 100, soulessence: null, equipmentSlots: [] },
+        ],
+      },
+    });
+    await nextTick();
+
+    const labels = wrapper.findAll('[data-testid="workbench-timeline-lane-label"][data-lane-kind="actor-action"]');
+    labels[0].element.getBoundingClientRect = () => ({ top: 100, bottom: 194, left: 24, right: 222, width: 198, height: 94 });
+    labels[1].element.getBoundingClientRect = () => ({ top: 230, bottom: 324, left: 24, right: 222, width: 198, height: 94 });
+
+    const handle1 = labels[1].get('[data-testid="cn-lane-reorder-handle"]').element;
+    const dispatchPtr = (target, type, clientY, pointerId = 31) => {
+      const evt = new MouseEvent(type, { bubbles: true, button: 0, clientY });
+      Object.defineProperty(evt, 'pointerId', { value: pointerId });
+      target.dispatchEvent(evt);
+    };
+
+    // 1. Sub-threshold move (< 4px) does NOT show ghost or mark dragging
+    dispatchPtr(handle1, 'pointerdown', 260, 31);
+    dispatchPtr(window, 'pointermove', 258, 31);
+    await nextTick();
+    expect(document.body.querySelector('[data-testid="cn-slot-reorder-ghost"]')).toBeNull();
+    expect(labels[1].classes()).not.toContain('is-reorder-dragging');
+
+    // 2. Move >= 4px immediately renders teleported ghost aligned to source left/size and follows clientY
+    dispatchPtr(window, 'pointermove', 240, 31);
+    await nextTick();
+    const ghost1 = document.body.querySelector('[data-testid="cn-slot-reorder-ghost"]');
+    expect(ghost1).not.toBeNull();
+    expect(ghost1.style.width).toBe('198px');
+    expect(ghost1.style.height).toBe('94px');
+    expect(ghost1.textContent).toContain('夏儿');
+    expect(ghost1.textContent).toContain('Lv.60');
+    expect(ghost1.textContent).toContain('40/100');
+    expect(ghost1.textContent).toContain('正在调序 · 松手放置');
+    expect(labels[1].classes()).toContain('is-reorder-dragging');
+    const transformAt240 = ghost1.style.transform;
+    expect(transformAt240).toContain('translate3d(24px,');
+
+    dispatchPtr(window, 'pointermove', 135, 31);
+    await nextTick();
+    const transformAt135 = document.body.querySelector('[data-testid="cn-slot-reorder-ghost"]').style.transform;
+    expect(transformAt135).not.toBe(transformAt240);
+    expect(labels[0].classes()).toContain('is-reorder-drop-before');
+
+    // 3. Pressing Escape cancels cleanly without emitting reorder
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    await nextTick();
+    expect(document.body.querySelector('[data-testid="cn-slot-reorder-ghost"]')).toBeNull();
+    expect(labels[1].classes()).not.toContain('is-reorder-dragging');
+    expect(wrapper.emitted('reorder-cn-team-slot')).toBeUndefined();
+
+    // 4. Drag again and drop over slot 0 emits reorder and removes ghost
+    dispatchPtr(handle1, 'pointerdown', 260, 32);
+    dispatchPtr(window, 'pointermove', 130, 32);
+    await nextTick();
+    expect(document.body.querySelector('[data-testid="cn-slot-reorder-ghost"]')).not.toBeNull();
+    dispatchPtr(window, 'pointerup', 130, 32);
+    await nextTick();
+    expect(document.body.querySelector('[data-testid="cn-slot-reorder-ghost"]')).toBeNull();
+    expect(wrapper.emitted('reorder-cn-team-slot')?.[0]?.[0]).toEqual({ fromIndex: 1, toIndex: 0 });
+
+    // 5. CSS contracts: source attenuation 0.35, unclipped top:0 / bottom:0 2px vermilion line, fixed GPU ghost
+    const timelineSrc = fs.readFileSync(
+      path.resolve(process.cwd(), 'src/features/workbench/TimelineGridPreview.vue'),
+      'utf8',
+    );
+    expect(timelineSrc).toMatch(/\.lane-label\.is-reorder-dragging[\s\S]*?opacity:\s*0\.35/);
+    expect(timelineSrc).toMatch(/\.lane-label\.is-reorder-drop-before::before[\s\S]*?top:\s*0;/);
+    expect(timelineSrc).toMatch(/\.lane-label\.is-reorder-drop-after::before[\s\S]*?bottom:\s*0;/);
+    expect(timelineSrc).toMatch(/\.cn-slot-reorder-ghost\s*\{[^}]*position:\s*fixed[^}]*pointer-events:\s*none[^}]*will-change:\s*transform/s);
+    wrapper.unmount();
   });
 });

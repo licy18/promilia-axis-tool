@@ -26,6 +26,10 @@ import {
   createWorkbenchDraftSnapshot,
 } from '../../domain/workbenchDraftStorage';
 import {
+  createCnPlanningActionDraft,
+  createCnPlanningSwitchDraft,
+} from '../../domain/cnPlanningDraft';
+import {
   createWorkbenchActionDraft,
   getSkillActionCatalog,
   normalizeWorkbenchActorConfigs,
@@ -52,7 +56,7 @@ import {
   installProjectSimulationSkillDiagnostics,
   resetProjectSimulationSkillDiagnostics,
 } from '../../simulation/projection/projectSimulationResult';
-import Workbench from '../../views/Workbench.vue';
+import Workbench, { projectCnDefaultTimelineHits } from '../../views/Workbench.vue';
 
 enableAutoUnmount(afterEach);
 
@@ -326,6 +330,490 @@ describe('Workbench view', () => {
     await wrapper.get('[data-testid="cn-workbench-target"]').trigger('click');
     expect(wrapper.get('[data-testid="cn-workbench-inspector"]').text()).toContain('敌人配置');
     expect(wrapper.find('[data-testid="cn-boss-release"]').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="cn-nav-presets"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="cn-strip-open-target"]').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="cn-strip-target-pill"]').exists()).toBe(false);
+  });
+
+  it('shows floating drag ghost after 4px, projects magnetically onto the single legal lane with 0 Worker calls, and drops cleanly (DragUXAndTopBarCleanup)', async () => {
+    const workers = [];
+    vi.stubGlobal(
+      'Worker',
+      class {
+        constructor() {
+          this.postMessage = vi.fn();
+          this.terminate = vi.fn();
+          workers.push(this);
+        }
+      }
+    );
+    const prevElementFromPoint = document.elementFromPoint;
+    let wrapper;
+    try {
+      const draft = createWorkbenchDraftSnapshot({
+        cnPlanning: { mode: 'cn-current-source-planning', source: publicPlanningCatalog },
+        selection: { characterId: 101010, skillId: 10101012 },
+        teamSlots: [{ characterId: 101010 }, { characterId: 109002 }, { characterId: 101008 }],
+        actionDrafts: [],
+      });
+      window.localStorage.setItem(WORKBENCH_DRAFT_STORAGE_KEY, JSON.stringify(draft));
+      wrapper = mount(Workbench, {
+        attachTo: document.body,
+        global: { stubs: { RouterLink: true } },
+      });
+      await settleWorkbenchAsyncPanels();
+
+      const skillEntry = wrapper.get('[data-testid="workbench-skill-entry"][data-skill-id="10101012"]');
+      expect(skillEntry.find('[data-testid="cn-skill-duration-chip"]').exists()).toBe(true);
+
+      const viewport = wrapper.get('[data-testid="workbench-timeline-viewport"]').element;
+      viewport.getBoundingClientRect = () => ({
+        left: 200,
+        right: 1000,
+        top: 100,
+        bottom: 600,
+        width: 800,
+        height: 500,
+        x: 200,
+        y: 100,
+        toJSON: () => {},
+      });
+      for (const lane of wrapper.findAll('[data-testid="workbench-timeline-lane"]')) {
+        lane.element.getBoundingClientRect = () => ({
+          left: 200,
+          right: 1000,
+          top: 100,
+          bottom: 194,
+          width: 800,
+          height: 94,
+          x: 200,
+          y: 100,
+          toJSON: () => {},
+        });
+      }
+      stubLaneRow(wrapper, 'actor-101010', 100, 194);
+      stubLaneRow(wrapper, 'actor-109002', 252, 346);
+      stubLaneRow(wrapper, 'actor-101008', 404, 498);
+
+      const otherHeroRowEl = wrapper.get('[data-testid="workbench-timeline-row"][data-lane-id="actor-109002"]').element;
+      const thirdHeroRowEl = wrapper.get('[data-testid="workbench-timeline-row"][data-lane-id="actor-101008"]').element;
+      document.elementFromPoint = (x, y) => {
+        if (x >= 200 && x <= 1000 && y >= 252 && y <= 346) return otherHeroRowEl;
+        if (x >= 200 && x <= 1000 && y >= 404 && y <= 498) return thirdHeroRowEl;
+        return null;
+      };
+
+      const countWorkerCalls = () =>
+        workers.reduce((sum, w) => sum + w.postMessage.mock.calls.length, 0);
+
+      const dispatchPointer = (target, type, coords) => {
+        const evt = new MouseEvent(type, {
+          bubbles: true,
+          cancelable: true,
+          button: 0,
+          ...coords,
+        });
+        Object.defineProperty(evt, 'pointerId', { value: 11 });
+        target.dispatchEvent(evt);
+      };
+
+      // Start pointer drag on 101010's skill
+      dispatchPointer(skillEntry.element, 'pointerdown', { clientX: 40, clientY: 60 });
+      await nextTick();
+
+      // Move 4px -> floating ghost activates outside timeline
+      dispatchPointer(window, 'pointermove', { clientX: 44, clientY: 60 });
+      await nextTick();
+      const ghostOutside = document.body.querySelector('[data-testid="cn-library-drag-ghost"]');
+      expect(ghostOutside).not.toBeNull();
+      expect(ghostOutside.getAttribute('data-in-timeline')).toBe('false');
+
+      const workerCallsBeforeDrag = countWorkerCalls();
+
+      // Drag into timeline over a DIFFERENT hero's row (actor-109002 at y=300)
+      dispatchPointer(window, 'pointermove', { clientX: 440, clientY: 300 });
+      await nextTick();
+
+      // Magnetic projection snaps to single legal owner lane (actor-101010) with 0ms instant ghost & 0 Worker calls
+      const ghostInside = document.body.querySelector('[data-testid="cn-library-drag-ghost"]');
+      expect(ghostInside.getAttribute('data-in-timeline')).toBe('true');
+      expect(ghostInside.textContent).toContain('小玉');
+      expect(wrapper.find('[data-testid="cn-library-align-line"]').exists()).toBe(true);
+      const ownerRow = wrapper.get('[data-testid="workbench-timeline-row"][data-lane-id="actor-101010"]');
+      expect(ownerRow.find('[data-testid="cn-library-instant-ghost"]').exists()).toBe(true);
+      expect(wrapper.find('[data-testid="cn-drag-feedback"]').attributes('data-status')).not.toBe('wrong-lane');
+      expect(countWorkerCalls()).toBe(workerCallsBeforeDrag);
+
+      // Move outside timeline -> hides on-lane ghost while keeping floating ghost
+      dispatchPointer(window, 'pointermove', { clientX: 30, clientY: 60 });
+      await nextTick();
+      expect(wrapper.find('[data-testid="cn-library-instant-ghost"]').exists()).toBe(false);
+      expect(document.body.querySelector('[data-testid="cn-library-drag-ghost"]')?.getAttribute('data-in-timeline')).toBe('false');
+
+      // Move back over slot 2 (actor-101008 at y=440) and release -> drops onto actor-101010
+      dispatchPointer(window, 'pointermove', { clientX: 440, clientY: 440 });
+      await nextTick();
+      expect(countWorkerCalls()).toBe(workerCallsBeforeDrag);
+      dispatchPointer(window, 'pointerup', { clientX: 440, clientY: 440 });
+      await flushPromises();
+      await nextTick();
+
+      expect(document.body.querySelector('[data-testid="cn-library-drag-ghost"]')).toBeNull();
+      await wrapper.get('[data-testid="workbench-save-draft"]').trigger('click');
+      await nextTick();
+      const saved = JSON.parse(window.localStorage.getItem(WORKBENCH_DRAFT_STORAGE_KEY));
+      expect(saved.actionDrafts).toHaveLength(1);
+      expect(saved.actionDrafts[0].actorCharacterId).toBe(101010);
+      expect(saved.actionDrafts[0].skillId).toBe(10101012);
+    } finally {
+      if (typeof prevElementFromPoint === 'function') {
+        document.elementFromPoint = prevElementFromPoint;
+      } else {
+        delete document.elementFromPoint;
+      }
+      wrapper?.unmount();
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('reorders empty-axis team slots while preserving baselines/pets and syncing slot-0 opening hero with undo (AxisUXPolish-Ne)', async () => {
+    const draft = createWorkbenchDraftSnapshot({
+      cnPlanning: { mode: 'cn-current-source-planning', source: publicPlanningCatalog },
+      teamSlots: [{ characterId: 101010 }, { characterId: 109002 }, { characterId: 101008 }],
+      actionDrafts: [],
+      projectTransport: {
+        cnPlanningReferenceBaseline: { initialEnergy: 80 },
+        cnPlanningBaselinesByCharacter: {
+          101010: { initialEnergy: 80 },
+          109002: { initialEnergy: 45 },
+          101008: { initialEnergy: 20 },
+        },
+        cnPlanningPetByCharacter: {
+          109002: { petId: 500537, petLevel: 70 },
+        },
+        cnPlayerSwitchPlan: {
+          initialCharacterId: 101010,
+          switches: [],
+        },
+      },
+    });
+    window.localStorage.setItem(WORKBENCH_DRAFT_STORAGE_KEY, JSON.stringify(draft));
+    const wrapper = mount(Workbench, {
+      attachTo: document.body,
+      global: { stubs: { RouterLink: true } },
+    });
+    await settleWorkbenchAsyncPanels();
+
+    expect(wrapper.vm.reorderCnTeamSlots(1, 0)).toBe(true);
+    await nextTick();
+
+    expect(wrapper.get('[data-testid="workbench-cn-character"]').element.value).toBe('hero:109002');
+    expect(wrapper.get('[data-testid="workbench-cn-character-1"]').element.value).toBe('hero:101010');
+    expect(wrapper.get('[data-testid="workbench-cn-character-2"]').element.value).toBe('hero:101008');
+
+    await wrapper.get('[data-testid="workbench-save-draft"]').trigger('click');
+    await nextTick();
+    const savedAfterReorder = JSON.parse(window.localStorage.getItem(WORKBENCH_DRAFT_STORAGE_KEY));
+    expect(savedAfterReorder.teamSlots.map(s => s.characterId)).toEqual([109002, 101010, 101008]);
+    expect(savedAfterReorder.projectTransport.cnPlayerSwitchPlan.initialCharacterId).toBe(109002);
+    expect(savedAfterReorder.projectTransport.cnPlanningBaselinesByCharacter[101010].initialEnergy).toBe(80);
+    expect(savedAfterReorder.projectTransport.cnPlanningBaselinesByCharacter[109002].initialEnergy).toBe(45);
+    expect(savedAfterReorder.projectTransport.cnPlanningBaselinesByCharacter[101008].initialEnergy).toBe(20);
+    expect(savedAfterReorder.projectTransport.cnPlanningPetByCharacter[109002].petId).toBe(500537);
+
+    // Undo restores previous team order and initial front hero
+    dispatchWorkbenchKeyboardShortcut('z', { ctrlKey: true });
+    await nextTick();
+    expect(wrapper.get('[data-testid="workbench-cn-character"]').element.value).toBe('hero:101010');
+    await wrapper.get('[data-testid="workbench-save-draft"]').trigger('click');
+    await nextTick();
+    const savedAfterUndo = JSON.parse(window.localStorage.getItem(WORKBENCH_DRAFT_STORAGE_KEY));
+    expect(savedAfterUndo.projectTransport.cnPlayerSwitchPlan.initialCharacterId).toBe(101010);
+  });
+
+  it('preserves original opening front hero when reordering a non-empty axis with switches so no self-switch conflict occurs (AxisUXPolish-Ne)', async () => {
+    const draft = createWorkbenchDraftSnapshot({
+      cnPlanning: { mode: 'cn-current-source-planning', source: publicPlanningCatalog },
+      teamSlots: [{ characterId: 112002 }, { characterId: 101010 }, { characterId: 101008 }],
+      actionDrafts: [
+        createCnPlanningActionDraft({
+          id: 'act-112002-e',
+          characterId: 112002,
+          skillId: 11200212,
+          startMs: 0,
+          catalog: publicPlanningCatalog,
+        }),
+        createCnPlanningSwitchDraft({
+          id: 'act-switch-101010',
+          actorCharacterId: 112002,
+          targetCharacterId: 101010,
+          startMs: 2600,
+          catalog: publicPlanningCatalog,
+        }),
+        createCnPlanningActionDraft({
+          id: 'act-101010-e',
+          characterId: 101010,
+          skillId: 10101012,
+          startMs: 2800,
+          catalog: publicPlanningCatalog,
+        }),
+      ],
+      projectTransport: {
+        cnPlanningReferenceBaseline: { initialEnergy: 100 },
+        cnPlanningBaselinesByCharacter: {
+          112002: { initialEnergy: 100 },
+          101010: { initialEnergy: 80 },
+          101008: { initialEnergy: 50 },
+        },
+        cnPlanningPetByCharacter: {
+          101010: { petId: 500537, petLevel: 70 },
+        },
+        cnPlayerSwitchPlan: {
+          initialCharacterId: 112002,
+          switches: [],
+        },
+      },
+    });
+    window.localStorage.setItem(WORKBENCH_DRAFT_STORAGE_KEY, JSON.stringify(draft));
+    const wrapper = mount(Workbench, {
+      attachTo: document.body,
+      global: { stubs: { RouterLink: true } },
+    });
+    await settleWorkbenchAsyncPanels();
+
+    // Before reorder: TimelineGridPreview receives openingCharacterId = 112002
+    expect(wrapper.findComponent(TimelineGridPreview).props('openingCharacterId')).toBe(112002);
+
+    // Drag slot 1 (101010) to slot 0 on a non-empty axis with a 2600ms switch to 101010
+    expect(wrapper.vm.reorderCnTeamSlots(1, 0)).toBe(true);
+    await nextTick();
+
+    // Visual lane order swapped, but opening front hero stays 112002 (no self-switch!)
+    expect(wrapper.get('[data-testid="workbench-cn-character"]').element.value).toBe('hero:101010');
+    expect(wrapper.get('[data-testid="workbench-cn-character-1"]').element.value).toBe('hero:112002');
+    expect(wrapper.findComponent(TimelineGridPreview).props('openingCharacterId')).toBe(112002);
+    expect(wrapper.get('[data-testid="workbench-draft-status"]').text()).toContain(
+      '已调整队伍轨道顺位；因轴上已有动作，保留原开场前台「艾妮丝」'
+    );
+
+    await wrapper.get('[data-testid="workbench-save-draft"]').trigger('click');
+    await nextTick();
+    const saved = JSON.parse(window.localStorage.getItem(WORKBENCH_DRAFT_STORAGE_KEY));
+    expect(saved.teamSlots.map(s => s.characterId)).toEqual([101010, 112002, 101008]);
+    expect(saved.projectTransport.cnPlayerSwitchPlan.initialCharacterId).toBe(112002);
+    expect(saved.projectTransport.cnPlanningBaselinesByCharacter[112002].initialEnergy).toBe(100);
+    expect(saved.projectTransport.cnPlanningBaselinesByCharacter[101010].initialEnergy).toBe(80);
+    expect(saved.projectTransport.cnPlanningPetByCharacter[101010].petId).toBe(500537);
+    expect(saved.actionDrafts).toHaveLength(3);
+  });
+
+  it('updates per-character initialEnergy independently with [0, 100] clamping without leaking across heroes (DragUXAndTopBarCleanup)', async () => {
+    const draft = createWorkbenchDraftSnapshot({
+      cnPlanning: { mode: 'cn-current-source-planning', source: publicPlanningCatalog },
+      teamSlots: [{ characterId: 101010 }, { characterId: 109002 }, { characterId: null }],
+      actionDrafts: [],
+    });
+    window.localStorage.setItem(WORKBENCH_DRAFT_STORAGE_KEY, JSON.stringify(draft));
+    const wrapper = mount(Workbench, {
+      attachTo: document.body,
+      global: { stubs: { RouterLink: true } },
+    });
+    await settleWorkbenchAsyncPanels();
+
+    // Update non-active hero (109002) initialEnergy -> does not alter active slot 0 (101010)
+    expect(wrapper.vm.updateCnPlanningCharacterBaseline(109002, { key: 'initialEnergy', value: 65 })).toBe(true);
+    await nextTick();
+    await wrapper.get('[data-testid="workbench-save-draft"]').trigger('click');
+    await nextTick();
+    let saved = JSON.parse(window.localStorage.getItem(WORKBENCH_DRAFT_STORAGE_KEY));
+    expect(saved.projectTransport.cnPlanningBaselinesByCharacter[109002].initialEnergy).toBe(65);
+    expect(saved.projectTransport.cnPlanningBaselinesByCharacter[101010].initialEnergy).toBe(0);
+    expect(saved.projectTransport.cnPlanningReferenceBaseline.initialEnergy).toBe(0);
+
+    // Clamp > 100 and < 0 on slot 0 (101010) without mutating 109002
+    expect(wrapper.vm.updateCnPlanningCharacterBaseline(101010, { key: 'initialEnergy', value: 150 })).toBe(true);
+    await nextTick();
+    await wrapper.get('[data-testid="workbench-save-draft"]').trigger('click');
+    await nextTick();
+    saved = JSON.parse(window.localStorage.getItem(WORKBENCH_DRAFT_STORAGE_KEY));
+    expect(saved.projectTransport.cnPlanningBaselinesByCharacter[101010].initialEnergy).toBe(100);
+    expect(saved.projectTransport.cnPlanningBaselinesByCharacter[109002].initialEnergy).toBe(65);
+
+    expect(wrapper.vm.updateCnPlanningCharacterBaseline(101010, { key: 'initialEnergy', value: -10 })).toBe(true);
+    await nextTick();
+    await wrapper.get('[data-testid="workbench-save-draft"]').trigger('click');
+    await nextTick();
+    saved = JSON.parse(window.localStorage.getItem(WORKBENCH_DRAFT_STORAGE_KEY));
+    expect(saved.projectTransport.cnPlanningBaselinesByCharacter[101010].initialEnergy).toBe(0);
+    expect(saved.projectTransport.cnPlanningReferenceBaseline.initialEnergy).toBe(0);
+    expect(saved.projectTransport.cnPlanningBaselinesByCharacter[109002].initialEnergy).toBe(65);
+  });
+
+  it('wires CnLaneHeaderControls (energy popover, equipment deep-link, reorder) and bottom-left CnEnemySummaryCard (WireAxisHeaderAndEnemyCard)', async () => {
+    const draft = createWorkbenchDraftSnapshot({
+      cnPlanning: { mode: 'cn-current-source-planning', source: publicPlanningCatalog },
+      selection: { characterId: 101010, skillId: 10101012 },
+      teamSlots: [{ characterId: 101010 }, { characterId: 109002 }, { characterId: null }],
+      actionDrafts: [],
+      projectTransport: {
+        cnPlanningReferenceBaseline: { nativePanel: 1, nativeLoadout: 0, initialEnergy: 100 },
+        cnPlanningBaselinesByCharacter: {
+          101010: { nativePanel: 1, nativeLoadout: 0, initialEnergy: 100 },
+          109002: { nativePanel: 1, nativeLoadout: 0, initialEnergy: 25 },
+        },
+        cnPlayerSwitchPlan: { initialCharacterId: 101010, switches: [] },
+      },
+    });
+    window.localStorage.setItem(WORKBENCH_DRAFT_STORAGE_KEY, JSON.stringify(draft));
+    const wrapper = mount(Workbench, {
+      attachTo: document.body,
+      global: { stubs: { RouterLink: true } },
+    });
+    await settleWorkbenchAsyncPanels();
+
+    // Exactly one visible bottom-left enemy summary card
+    const targetCards = wrapper.findAll('[data-testid="cn-workbench-target"]');
+    expect(targetCards).toHaveLength(1);
+    expect(targetCards[0].classes()).toContain('cn-enemy-summary-card');
+    expect(targetCards[0].text()).toContain('生命');
+    expect(targetCards[0].text()).toContain('韧性');
+
+    // Edit non-active hero (109002) initial energy via lane header popover
+    const heroLabels = wrapper.findAll('[data-testid="workbench-timeline-lane-label"][data-lane-kind="actor-action"]');
+    expect(heroLabels[1].get('[data-testid="cn-lane-initial-energy"]').text()).toContain('25/100');
+    await heroLabels[1].get('[data-testid="cn-lane-initial-energy"]').trigger('click');
+    await nextTick();
+    const pop = document.body.querySelector('[data-testid="cn-lane-energy-popover"]');
+    expect(pop).not.toBeNull();
+    const preset50 = [...pop.querySelectorAll('button')].find(b => b.textContent?.trim() === '50');
+    preset50.click();
+    await nextTick();
+    expect(heroLabels[1].get('[data-testid="cn-lane-initial-energy"]').text()).toContain('50/100');
+    expect(heroLabels[0].get('[data-testid="cn-lane-initial-energy"]').text()).toContain('100/100');
+
+    // Click equip slot 4 on 109002 -> directly opens centered CnDirectLoadoutModal on slot 4 (NOT right drawer), loads catalog & one-click equips
+    await heroLabels[1].get('[data-testid="cn-lane-slot-equip-4"]').trigger('click');
+    await vi.waitFor(() => {
+      const modal = document.body.querySelector('[data-testid="cn-direct-loadout-modal"]');
+      expect(modal).not.toBeNull();
+      expect(modal.querySelectorAll('[data-testid="cn-modal-item-card"]').length).toBeGreaterThan(0);
+    }, { timeout: 10000 });
+    expect(wrapper.find('[data-testid="cn-char-panel-equipment"]').exists()).toBe(false);
+    const modal = document.body.querySelector('[data-testid="cn-direct-loadout-modal"]');
+    expect(modal.querySelector('[data-testid="cn-modal-mode-equipment"]').getAttribute('aria-selected')).toBe('true');
+    expect(modal.querySelector('[data-testid="cn-modal-equip-tab-4"]').getAttribute('aria-selected')).toBe('true');
+    // One-click equip first item card and verify lane header slot 4 reflects equipped state
+    modal.querySelector('[data-testid="cn-modal-item-card"]').click();
+    await nextTick();
+    expect(heroLabels[1].get('[data-testid="cn-lane-slot-equip-4"]').classes()).toContain('is-equipped');
+    // Close modal
+    modal.querySelector('[data-testid="cn-modal-close"]').click();
+    await nextTick();
+    expect(document.body.querySelector('[data-testid="cn-direct-loadout-modal"]')).toBeNull();
+
+    // Click soulessence tile -> directly opens centered modal in soulessence mode & one-click equips
+    await heroLabels[1].get('[data-testid="cn-lane-slot-soulessence"]').trigger('click');
+    await nextTick();
+    const soulModal = document.body.querySelector('[data-testid="cn-direct-loadout-modal"]');
+    expect(soulModal).not.toBeNull();
+    expect(soulModal.querySelector('[data-testid="cn-modal-mode-soulessence"]').getAttribute('aria-selected')).toBe('true');
+    soulModal.querySelector('[data-testid="cn-modal-item-card"]').click();
+    await nextTick();
+    expect(heroLabels[1].get('[data-testid="cn-lane-slot-soulessence"]').classes()).toContain('is-equipped');
+    soulModal.querySelector('[data-testid="cn-modal-close"]').click();
+    await nextTick();
+
+    // Clicking ⚙ (cn-lane-build) still opens the right-side 4-tab character drawer
+    await heroLabels[1].get('[data-testid="cn-lane-build"]').trigger('click');
+    await nextTick();
+    expect(wrapper.find('[data-testid="cn-workbench-inspector"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="cn-char-panel-role"]').exists()).toBe(true);
+
+    // Keyboard ArrowUp on slot 1 reorder handle moves 109002 to slot 0 & updates initial front hero
+    await heroLabels[1].get('[data-testid="cn-lane-reorder-handle"]').trigger('keydown.up');
+    await nextTick();
+    expect(wrapper.get('[data-testid="workbench-cn-character"]').element.value).toBe('hero:109002');
+    expect(wrapper.get('[data-testid="workbench-cn-character-1"]').element.value).toBe('hero:101010');
+  });
+
+  it('projects default hero/kibo damage hit diamonds without review, routes hit focus & layer toggle, and mounts full-height flex shells (FullHeightFillAndDefaultHitDiamonds)', async () => {
+    // 1. Pure report -> default timeline hits extraction (hero + kibo + high-damage highlight)
+    const projected = projectCnDefaultTimelineHits({
+      report: {
+        actions: [
+          { id: 'act-hero-1', actorId: 'actor-101010', type: 'skill', skillId: 10101012, name: '落花影', startMs: 0, endMs: 1200 },
+          { id: 'act-kibo-1', actorId: 'actor-101010', type: 'kiboEvent', petId: 500537, skillId: 5005371, name: '寒潮冲击', startMs: 600, endMs: 1100 },
+        ],
+        nativePets: {
+          instances: [{ instanceId: 'pet:actor-101010:500537', ownerActorId: 'actor-101010', petId: 500537, name: '柯瑞夏' }],
+          casts: [],
+        },
+        deltas: [
+          { trackKey: 'enemyHpDamage', hitKey: 'hk-hero-1', actionId: 'act-hero-1', actorId: 'actor-101010', skillId: 10101012, timeMs: 420, delta: 4800, critical: false },
+          { trackKey: 'enemyHpDamage', hitKey: 'hk-kibo-1', actionId: 'act-kibo-1', actorId: 'actor-101010', skillId: 5005371, timeMs: 860, delta: 6200, critical: false, sourceIdentity: { nativePetInstanceId: 'pet:actor-101010:500537' } },
+          { trackKey: 'enemyHpDamage', hitKey: 'hk-hero-burst', actionId: 'act-hero-1', actorId: 'actor-101010', skillId: 10101012, timeMs: 1100, delta: 19500, critical: true },
+        ],
+        snapshots: [
+          { trackKey: 'enemyHpDamage', hitKey: 'hk-hero-1', actionId: 'act-hero-1', actorId: 'actor-101010', skillId: 10101012, timeMs: 420, critical: false },
+          { trackKey: 'enemyHpDamage', hitKey: 'hk-kibo-1', actionId: 'act-kibo-1', actorId: 'actor-101010', skillId: 5005371, timeMs: 860, critical: false, sourceIdentity: { nativePetInstanceId: 'pet:actor-101010:500537' } },
+          { trackKey: 'enemyHpDamage', hitKey: 'hk-hero-burst', actionId: 'act-hero-1', actorId: 'actor-101010', skillId: 10101012, timeMs: 1100, critical: true },
+        ],
+        damageAttribution: {
+          hits: [
+            { hitKey: 'hk-hero-1', actionId: 'act-hero-1', final: 4800 },
+            { hitKey: 'hk-kibo-1', actionId: 'act-kibo-1', final: 6200 },
+            { hitKey: 'hk-hero-burst', actionId: 'act-hero-1', final: 19500 },
+          ],
+        },
+      },
+      actors: [{ id: 'actor-101010', characterId: 101010, name: '小玉' }],
+      pets: [{ id: 500537, name: '柯瑞夏' }],
+    });
+    expect(projected).toHaveLength(3);
+    expect(projected[0]).toMatchObject({ hitKey: 'hk-hero-1', ownerKind: 'actor', actorId: 'actor-101010', ownerName: '小玉', skillName: '落花影', damage: 4800, isHighDamage: false });
+    expect(projected[1]).toMatchObject({ hitKey: 'hk-kibo-1', ownerKind: 'kibo', actorId: 'actor-101010', ownerName: '柯瑞夏', skillName: '寒潮冲击', damage: 6200, isHighDamage: false });
+    expect(projected[2]).toMatchObject({ hitKey: 'hk-hero-burst', ownerKind: 'actor', critical: true, isHighDamage: true, damage: 19500 });
+
+    // 2. Live compact Workbench wiring: full-height shells, review OFF + hits layer ON by default, toggle & hit focus routing
+    const draft = createWorkbenchDraftSnapshot({
+      cnPlanning: { mode: 'cn-current-source-planning', source: publicPlanningCatalog },
+      selection: { characterId: 101010, skillId: 10101012 },
+      teamSlots: [{ characterId: 101010 }, { characterId: null }, { characterId: null }],
+      actionDrafts: [],
+    });
+    window.localStorage.setItem(WORKBENCH_DRAFT_STORAGE_KEY, JSON.stringify(draft));
+    const wrapper = mount(Workbench, {
+      attachTo: document.body,
+      global: { stubs: { RouterLink: true } },
+    });
+    await settleWorkbenchAsyncPanels();
+
+    // Left column flex scroll body + pinned bottom enemy summary card; timeline shell grows when no curves exist
+    expect(wrapper.find('.compact-planning-library .library-scroll-body').exists()).toBe(true);
+    expect(wrapper.find('.compact-planning-library .library-footer-slot [data-testid="cn-workbench-target"]').exists()).toBe(true);
+    expect(wrapper.get('.timeline-shell').classes()).toContain('is-shell-grow');
+
+    // Review OFF by default, hits overlay ON by default, cnDefaultHits prop wired as Array
+    expect(wrapper.get('[data-testid="cn-timeline-review-toggle"]').attributes('aria-pressed')).toBe('false');
+    const timeline = wrapper.findComponent(TimelineGridPreview);
+    expect(Array.isArray(timeline.props('cnDefaultHits'))).toBe(true);
+    expect(timeline.props('cnOverlayLayers')?.hits).toBe(true);
+
+    // Hit focus event from timeline updates cnFocusItem prop routed back to timeline
+    timeline.vm.$emit('select-focus-item', { kind: 'hit', id: 'hk-hero-burst', data: { hitKey: 'hk-hero-burst', actionId: 'act-hero-1' } });
+    await nextTick();
+    expect(timeline.props('cnFocusItem')).toMatchObject({ kind: 'hit', id: 'hk-hero-burst' });
+
+    // Toggling 图层 -> 命中点 propagates cnOverlayLayers.hits = false and back to true
+    const hitsCheckbox = wrapper.get('[data-testid="cn-layer-toggle-hits"]');
+    expect(hitsCheckbox.element.checked).toBe(true);
+    await hitsCheckbox.setValue(false);
+    await nextTick();
+    expect(timeline.props('cnOverlayLayers')?.hits).toBe(false);
+    await hitsCheckbox.setValue(true);
+    await nextTick();
+    expect(timeline.props('cnOverlayLayers')?.hits).toBe(true);
+    wrapper.unmount();
   });
 
   it('preserves the committed source worker when a drag preview is canceled', async () => {

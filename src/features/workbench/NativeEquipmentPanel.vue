@@ -1,5 +1,10 @@
 <template>
-  <details class="native-equipment" :open="defaultOpen || undefined" @toggle="loadCatalog">
+  <details
+    ref="detailsEl"
+    class="native-equipment"
+    :open="detailsOpen || undefined"
+    @toggle="onDetailsToggle"
+  >
     <summary>装备强化与品质</summary>
     <p>{{ participating ? '当前客户端装配属性参与参考计算；未支持的触发效果会显示缺口。' : '装备属性预览；暂不计入当前工作台模拟。' }}</p>
     <p v-if="loadError" role="alert">{{ loadError }}</p>
@@ -9,7 +14,10 @@
           v-for="slot in slots"
           :key="slot.id"
           class="equipment-card"
-          :class="{ 'is-equipped': Boolean(selected(slot.id)) }"
+          :class="{
+            'is-equipped': Boolean(selected(slot.id)),
+            'is-slot-focused': highlightedSlotId === slot.id,
+          }"
           :data-testid="`cn-equip-card-${slot.id}`"
         >
           <header class="equipment-card-head">
@@ -51,37 +59,15 @@
               >
                 <option v-for="level in levels(selected(slot.id).id)" :key="level" :value="level">+{{ level }}</option>
               </select>
-              <div class="equip-level-bar">
-                <button
-                  type="button"
-                  class="equip-step-btn"
-                  :disabled="!canStepLevel(slot.id, -1)"
-                  @click="stepLevel(slot.id, -1)"
-                >
-                  −
-                </button>
-                <strong class="equip-level-val">+{{ selected(slot.id).level }}</strong>
-                <button
-                  type="button"
-                  class="equip-step-btn"
-                  :disabled="!canStepLevel(slot.id, 1)"
-                  @click="stepLevel(slot.id, 1)"
-                >
-                  +
-                </button>
-                <div class="equip-presets">
-                  <button
-                    v-for="lv in levelPresets(selected(slot.id).id)"
-                    :key="lv"
-                    type="button"
-                    class="equip-chip"
-                    :class="{ active: selected(slot.id).level === lv }"
-                    @click="change(slot.id, 'level', lv)"
-                  >
-                    +{{ lv }}
-                  </button>
-                </div>
-              </div>
+              <CnLevelSliderInput
+                class="equip-level-slider"
+                :model-value="selected(slot.id).level"
+                :allowed-values="levels(selected(slot.id).id)"
+                :input-aria-label="`${slot.name}强化等级`"
+                :slider-aria-label="`${slot.name}强化滑条`"
+                :presets="levelPresets(selected(slot.id).id).map(lv => ({ label: `+${lv}`, value: lv }))"
+                @update:model-value="change(slot.id, 'level', $event)"
+              />
             </div>
 
             <div class="equip-ctrl-row">
@@ -123,7 +109,7 @@
             </div>
 
             <div class="equip-ctrl-row">
-              <span class="equip-ctrl-label">品阶</span>
+              <span class="equip-ctrl-label">星级</span>
               <select
                 class="cn-sr-only"
                 :value="selected(slot.id).grade"
@@ -132,7 +118,7 @@
               >
                 <option v-for="grade in grades(selected(slot.id).id)" :key="grade" :value="grade">{{ grade }}</option>
               </select>
-              <div class="equip-chip-group" role="group" :aria-label="`${slot.name}品阶选择`">
+              <div class="equip-chip-group" role="group" :aria-label="`${slot.name}星级选择`">
                 <button
                   v-for="grade in grades(selected(slot.id).id)"
                   :key="grade"
@@ -141,7 +127,7 @@
                   :class="{ active: selected(slot.id).grade === grade }"
                   @click="change(slot.id, 'grade', grade)"
                 >
-                  {{ grade }}阶
+                  {{ grade }}星
                 </button>
               </div>
             </div>
@@ -154,7 +140,7 @@
         <span v-for="attribute in preview.attributes" :key="attribute.id">{{ attributeName(attribute.id) }}：{{ displayValue(attribute) }}</span>
         <div v-for="item in preview.items" :key="item.item.id">
           <small v-for="entry in item.skillEntries" :key="entry.subAttrId">
-            {{ entry.skill.displayName }} Lv.{{ entry.skill.skillLv }} · {{ entry.locked ? `品阶 ${entry.star} 解锁` : '已解锁，按合并等级计算' }}
+            {{ entry.skill.displayName }} Lv.{{ entry.skill.skillLv }} · {{ entry.locked ? `${entry.star}星解锁` : '已解锁，按合并等级计算' }}
           </small>
         </div>
         <small v-for="entry in preview.mergedSkillEntries" :key="entry.skillEntryId">
@@ -169,11 +155,12 @@
 </template>
 
 <script setup>
-import { computed, shallowRef, ref } from 'vue';
+import { computed, nextTick, onBeforeUnmount, shallowRef, ref, watch } from 'vue';
 import { resolveNativeEquipment } from '../../domain/nativeEquipment';
 import { CN_MARK_ELEMENT_NAMES, CN_MARK_LABELS } from '../../domain/cnCommonMarks';
 import eventEffects from '../../data/generated/cn-equipment-event-effects.json';
 import CnDrawerPicker from './CnDrawerPicker.vue';
+import CnLevelSliderInput from './CnLevelSliderInput.vue';
 
 const supportedSets = new Set(eventEffects.sets.filter(s => s.supported).map(s => s.setId));
 
@@ -184,9 +171,15 @@ const props = defineProps({
   characterId: { type: Number, default: 101010 },
   participating: Boolean,
   defaultOpen: Boolean,
+  focusSlotId: { type: Number, default: null },
+  focusNonce: { type: Number, default: 0 },
 });
 
 const emit = defineEmits(['change']);
+const detailsEl = ref(null);
+const detailsOpen = ref(Boolean(props.defaultOpen || props.focusSlotId != null));
+const highlightedSlotId = ref(null);
+let focusTimer = null;
 const fallbackCatalog = shallowRef(null);
 const loadError = ref('');
 const catalog = computed(() => props.sourceCatalog ?? fallbackCatalog.value);
@@ -204,13 +197,52 @@ const setActive = set =>
   props.resolvedEffects.some(e => e.origin === 'equipment-set' && e.setId === set.setId && e.skillId === set.skillId);
 
 async function loadCatalog(event) {
-  if (!event.target.open || catalog.value) return;
+  if (!event?.target?.open || catalog.value) return;
   try {
     fallbackCatalog.value = (await import('../../data/generated/cn-equipment-catalog.json')).default;
   } catch {
     loadError.value = '三测装备数据加载失败，请重新展开重试。';
   }
 }
+
+function onDetailsToggle(event) {
+  detailsOpen.value = Boolean(event?.target?.open);
+  loadCatalog(event);
+}
+
+async function focusRequestedSlot(slotId) {
+  if (slotId == null) return;
+  const numericId = Number(slotId);
+  if (!Number.isSafeInteger(numericId)) return;
+  detailsOpen.value = true;
+  if (detailsEl.value) detailsEl.value.open = true;
+  if (!catalog.value) {
+    await loadCatalog({ target: { open: true } });
+  }
+  highlightedSlotId.value = numericId;
+  if (focusTimer) clearTimeout(focusTimer);
+  focusTimer = setTimeout(() => {
+    highlightedSlotId.value = null;
+    focusTimer = null;
+  }, 1500);
+  await nextTick();
+  const card = detailsEl.value?.querySelector?.(`[data-testid="cn-equip-card-${numericId}"]`);
+  if (card && typeof card.scrollIntoView === 'function') {
+    card.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  }
+}
+
+watch(
+  [() => props.focusSlotId, () => props.focusNonce],
+  ([slotId]) => {
+    if (slotId != null) focusRequestedSlot(slotId);
+  },
+  { immediate: true },
+);
+
+onBeforeUnmount(() => {
+  if (focusTimer) clearTimeout(focusTimer);
+});
 
 const setMap = computed(() => new Map((catalog.value?.tables.accessory_set ?? []).map(s => [s.id, s])));
 const heroRow = computed(() => catalog.value?.tables.hero?.find(h => h.id === props.characterId) ?? null);
@@ -562,5 +594,11 @@ small {
 
 [role='alert'] {
   color: var(--mark-deep);
+}
+
+.equipment-card.is-slot-focused {
+  border-color: var(--mark);
+  border-left: 3px solid var(--mark);
+  box-shadow: 0 0 0 2px var(--mark-soft);
 }
 </style>

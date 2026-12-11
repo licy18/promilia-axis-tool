@@ -8,7 +8,7 @@
     <p>E／Q与普攻、重击现可按来源窗口连续混排，核心区分连续桥接、直接派生与恢复输入许可，再选择真实技能和形态。Q起手需初始能量100；轴中获得的能量由核心连续结算。站立、无额外控制、20ms网格参考，移动和完整长循环仍待验收。</p>
     <p>前闪／后闪按有方向／无方向的地面点按参考选择。闪避中按普攻会选择闪避攻击，主技能停止后恢复普通起手；两种闪避共用连续使用限制，次数与冷却记录在报告中。初始按已闲置可用处理，无来袭、完美闪避、魔女时间、长按冲刺及空中派生尚未接入。</p>
     <p>普通五段、结缘增强普攻与重击使用真实续接窗口。A3采用固定球形目标接触参考，A4父弹默认接触；A5尾段保留创建时属性和自身时钟，获风按无额外免疫准入。主技能按来源配置帧数停止，随后可待机再次释放；使用20ms网格和显式实体顺序的共享参考调度。</p>
-    <p>目前支持小玉单角色，默认不暴击参考。手填面板采用50级、削韧基础375；等级与星赋面板按当前客户端来源计算属性及技能加级，开放零至六弦。可统一或分别配置各技能基础等级，星赋按各自槽位加级，最终等级逐项核对来源上限。定弦静态属性按已解锁条目累计，六弦初始元素按来源声明预载，服务端模块及初始回执尚未对照；四弦结缘回能使用静止、不变速参考时钟。目标韧性可调整，默认10000；含终结技时初始能量须为100，参考轴短于40秒。装备静态属性已接入；灵子、品阶及四件套的未支持触发效果会明确阻止计算。</p>
+    <p>目前支持小玉单角色，默认不暴击参考。手填面板采用50级、削韧基础375；等级与星赋面板按当前客户端来源计算属性及技能加级，开放零至六弦。可统一或分别配置各技能基础等级，星赋按各自槽位加级，最终等级逐项核对来源上限。定弦静态属性按已解锁条目累计，六弦初始元素按来源声明预载，服务端模块及初始回执尚未对照；四弦结缘回能使用静止、不变速参考时钟。目标韧性可调整，默认10000；含终结技时初始能量须为100，参考轴短于40秒。装备静态属性已接入；灵子、星级及四件套的未支持触发效果会明确阻止计算。</p>
     <p>未开启切人状态计算时，入场技作为首个动作并显式假定前置满足；开启后可安排切出及再次入场，核心检查主控、冷却、能量与离场完成状态。二弦的四层攻击Buff与额外风印记持续参与后续结算，已创建的独立尾击保留自身时钟。外部队员动作与完整队伍尚未计算。</p>
     <p>技能镜头使用按来源指令即时接管的逻辑参考；镜头期间仍需通过来源输入屏蔽检查。可切换为跳过技能镜头，比较两种设置下的输入时点。实际镜头异步加载与接管时点尚未实测。</p>
     <p>战技或终结技后的重击由真实窗口派生普通或增强特殊重击，结缘获得的风继续参与结算。初始风为空，自身注入按无额外免疫的参考场景准入；资源监听使用不变速参考时钟，完整长循环仍待验收。</p>
@@ -126,28 +126,23 @@
               @update:model-value="selectEnemyPack($event)"
             />
           </div>
-          <div v-if="enemyLevels.length" class="picker-field">
+          <div v-if="enemyLevels.length" class="picker-field span-full">
             <div class="field-head">
               <span>敌人等级</span>
               <select class="cn-sr-only" data-testid="cn-target-enemy-level" :value="baseline.targetEnemyPreset.level" @change="selectEnemyLevel($event.target.value)">
                 <option v-for="level in enemyLevels" :key="level" :value="level">{{ level }} 级</option>
               </select>
             </div>
-            <div class="cn-stepper-inline">
-              <button type="button" class="cn-step-btn" aria-label="降低敌人等级" :disabled="Number(baseline.targetEnemyPreset.level) <= enemyLevels[0]" @click="stepEnemyLevel(-1)">−</button>
-              <span class="cn-step-val">{{ baseline.targetEnemyPreset.level }} 级</span>
-              <button type="button" class="cn-step-btn" aria-label="提高敌人等级" :disabled="Number(baseline.targetEnemyPreset.level) >= enemyLevels.at(-1)" @click="stepEnemyLevel(1)">+</button>
-              <div class="cn-step-presets">
-                <button
-                  v-for="lv in quickEnemyLevels"
-                  :key="lv"
-                  type="button"
-                  class="cn-preset-chip"
-                  :class="{ active: Number(baseline.targetEnemyPreset.level) === lv }"
-                  @click="selectEnemyLevel(lv)"
-                >{{ lv }}</button>
-              </div>
-            </div>
+            <CnLevelSliderInput
+              :model-value="baseline.targetEnemyPreset.level"
+              :allowed-values="enemyLevels"
+              unit="级"
+              input-test-id="cn-target-enemy-level-input"
+              input-aria-label="敌人等级"
+              slider-aria-label="敌人等级滑条"
+              :presets="quickEnemyLevels.map(lv => ({ label: String(lv), value: lv }))"
+              @update:model-value="selectEnemyLevel($event)"
+            />
           </div>
         </template>
       </div>
@@ -217,10 +212,26 @@
     <label class="check"><input type="checkbox" data-testid="cn-use-cultivation" :checked="Boolean(baseline.nativePanel)" @change="update('nativePanel', $event.target.checked ? 1 : 0)" />使用等级与星赋面板</label>
     <label class="check"><input type="checkbox" data-testid="cn-first-passive-startup" :checked="baseline.firstPassiveStartup === 1" @change="update('firstPassiveStartup', $event.target.checked ? 1 : 0)" />开场第一被动</label>
     <div v-if="baseline.nativePanel" class="fields">
-      <label>角色等级<input type="number" min="1" :max="talentRank?.levelLimit ?? 100" data-testid="cn-character-level" :value="baseline.characterLevel" @input="update('characterLevel', $event.target.value)" /></label>
       <div class="picker-field span-full">
         <div class="field-head">
-          <span>星赋阶段</span>
+          <span>角色等级</span>
+          <small>上限 Lv.{{ publicSource ? 100 : (talentRank?.levelLimit ?? 100) }}</small>
+        </div>
+        <CnLevelSliderInput
+          :model-value="baseline.characterLevel"
+          :min="1"
+          :max="publicSource ? 100 : (talentRank?.levelLimit ?? 100)"
+          unit="级"
+          input-test-id="cn-character-level"
+          input-aria-label="角色等级"
+          slider-aria-label="角色等级滑条"
+          :presets="[{ label: `上限 ${publicSource ? 100 : (talentRank?.levelLimit ?? 100)}`, value: publicSource ? 100 : (talentRank?.levelLimit ?? 100) }]"
+          @update:model-value="update('characterLevel', $event)"
+        />
+      </div>
+      <div class="picker-field span-full">
+        <div class="field-head">
+          <span>星赋阶段（临阶）</span>
           <small v-if="talentRank?.levelLimit != null">等级上限 {{ talentRank.levelLimit }}</small>
           <select class="cn-sr-only" data-testid="cn-talent-rank" :value="baseline.talentRank" @change="update('talentRank', $event.target.value)">
             <option v-for="rank in talentRanks" :key="rank.rank" :value="rank.rank">阶段{{ rank.rank }}{{ rank.levelLimit == null ? '' : ` · 等级上限${rank.levelLimit}` }}</option>
@@ -239,7 +250,7 @@
         </div>
       </div>
     </div>
-    <fieldset v-if="baseline.nativePanel && support.cultivation" class="runes"><legend>当前阶段已点亮节点（此前阶段按已完成计入）</legend>
+    <fieldset v-if="baseline.nativePanel && support.cultivation" class="runes"><legend>当前阶段星赐节点（此前阶段按已完成计入）</legend>
       <label v-for="rune in support.cultivation.runeOptions" :key="rune.id" class="check">
         <template v-if="rune.count > 1">{{ rune.label }} · 已点亮数量
           <input type="number" min="0" :max="rune.count" :data-testid="`cn-talent-rune-count-${rune.id}`" :value="baseline.talentRunes?.filter(id=>id===rune.id).length ?? 0" @change="setRuneCount(rune.id, $event.target.value, rune.count)" /> / {{ rune.count }}
@@ -249,23 +260,37 @@
     </fieldset>
     <p v-if="support.cultivation" data-testid="cn-cultivation-preview">培养攻击 {{ support.cultivation.attack }} · 防御 {{ support.cultivation.defense }} · 精通 {{ support.cultivation.mastery }} · 削韧基础 {{ support.cultivation.breakValue }}；技能实际等级 {{ skillSlots.map(slot => `${slot.label}${support.cultivation.levels[slot.skillId]}级`).join('／') }}</p>
     <CnPlanningLoadoutPanel v-if="baseline.nativePanel" :character-id="support.characterId??101010" :baseline="baseline" :catalog="loadoutCatalog" :selection="support.cultivation?.panel.loadout??null" :load-error="loadoutError" @update-baseline="emit('update-baseline',$event)" @load-catalog="emit('load-catalog')" />
-    <label class="check"><input type="checkbox" data-testid="cn-use-individual-skill-levels" :checked="Boolean(support.skillPlan?.independent)" @change="toggleIndependent($event.target.checked)" />分别设置各技能基础等级</label>
-    <div v-if="support.skillPlan?.independent" class="fields" data-testid="cn-individual-skill-levels">
-      <div v-for="slot in skillSlots" :key="slot.skillId" class="picker-field">
-        <div class="field-head">
-          <span>{{ slot.label }}基础等级</span>
-          <small>星赋 +{{ support.skillPlan.bonusesBySkill[slot.skillId] }} · 实际 {{ support.skillPlan.levels[slot.skillId] }}级</small>
-          <select class="cn-sr-only" :data-testid="`cn-skill-base-level-${slot.skillId}`" :value="baseline.skillBaseLevels?.[slot.skillId] ?? baseline.skillLevel" @change="updateSkill(slot.skillId,$event.target.value)">
-            <option v-for="level in support.skillPlan.optionsBySkill[slot.skillId]" :key="level" :value="level">{{ level }}级</option>
-          </select>
-        </div>
-        <div class="cn-stepper-inline">
-          <button type="button" class="cn-step-btn" :disabled="(baseline.skillBaseLevels?.[slot.skillId] ?? baseline.skillLevel) <= (support.skillPlan.optionsBySkill[slot.skillId]?.[0] ?? 1)" @click="stepSkill(slot.skillId, -1)">−</button>
-          <span class="cn-step-val">Lv.{{ baseline.skillBaseLevels?.[slot.skillId] ?? baseline.skillLevel }}</span>
-          <button type="button" class="cn-step-btn" :disabled="(baseline.skillBaseLevels?.[slot.skillId] ?? baseline.skillLevel) >= (support.skillPlan.optionsBySkill[slot.skillId]?.at(-1) ?? 10)" @click="stepSkill(slot.skillId, 1)">+</button>
+    <section v-if="baseline.nativePanel" class="cn-auto-skills-box" data-testid="cn-auto-skill-levels">
+      <div class="field-head"><span>当前技能等级（由临阶与星赐自动计算）</span></div>
+      <div class="cn-auto-skills-grid">
+        <div v-for="slot in skillSlots" :key="slot.skillId" class="cn-auto-skill-card">
+          <div class="cn-auto-skill-top">
+            <strong>{{ slot.label }}</strong>
+            <span class="cn-auto-skill-lv">Lv.{{ support.skillPlan?.levels?.[slot.skillId] ?? 1 }}</span>
+          </div>
+          <small>基础 {{ support.skillPlan?.baseLevels?.[slot.skillId] ?? 1 }} + 星赐 +{{ support.skillPlan?.bonusesBySkill?.[slot.skillId] ?? 0 }}</small>
         </div>
       </div>
-    </div>
+    </section>
+    <template v-else>
+      <label class="check"><input type="checkbox" data-testid="cn-use-individual-skill-levels" :checked="Boolean(support.skillPlan?.independent)" @change="toggleIndependent($event.target.checked)" />分别设置各技能基础等级</label>
+      <div v-if="support.skillPlan?.independent" class="fields" data-testid="cn-individual-skill-levels">
+        <div v-for="slot in skillSlots" :key="slot.skillId" class="picker-field">
+          <div class="field-head">
+            <span>{{ slot.label }}基础等级</span>
+            <small>实际 {{ support.skillPlan.levels[slot.skillId] }}级</small>
+            <select class="cn-sr-only" :data-testid="`cn-skill-base-level-${slot.skillId}`" :value="baseline.skillBaseLevels?.[slot.skillId] ?? baseline.skillLevel" @change="updateSkill(slot.skillId,$event.target.value)">
+              <option v-for="level in support.skillPlan.optionsBySkill[slot.skillId]" :key="level" :value="level">{{ level }}级</option>
+            </select>
+          </div>
+          <div class="cn-stepper-inline">
+            <button type="button" class="cn-step-btn" :disabled="(baseline.skillBaseLevels?.[slot.skillId] ?? baseline.skillLevel) <= (support.skillPlan.optionsBySkill[slot.skillId]?.[0] ?? 1)" @click="stepSkill(slot.skillId, -1)">−</button>
+            <span class="cn-step-val">Lv.{{ baseline.skillBaseLevels?.[slot.skillId] ?? baseline.skillLevel }}</span>
+            <button type="button" class="cn-step-btn" :disabled="(baseline.skillBaseLevels?.[slot.skillId] ?? baseline.skillLevel) >= (support.skillPlan.optionsBySkill[slot.skillId]?.at(-1) ?? 10)" @click="stepSkill(slot.skillId, 1)">+</button>
+          </div>
+        </div>
+      </div>
+    </template>
     <div class="fields">
       <div class="picker-field span-full">
         <div class="field-head">
@@ -293,9 +318,9 @@
           @update:seed="update('ordinaryCriticalSeed', $event)"
         />
       </div>
-      <div v-if="!support.skillPlan?.independent" class="picker-field span-full">
+      <div v-if="!baseline.nativePanel && !support.skillPlan?.independent" class="picker-field span-full">
         <div class="field-head">
-          <span>{{ baseline.nativePanel ? '统一基础技能等级（星赋另加）' : '统一技能等级' }}</span>
+          <span>统一技能等级</span>
           <select class="cn-sr-only" data-testid="cn-reference-skill-level" :value="baseline.skillLevel" @change="update('skillLevel', $event.target.value)">
             <option v-for="level in support.skillLevels" :key="level" :value="level">{{ level }}级</option>
           </select>
@@ -322,6 +347,7 @@ import {CN_PUBLIC_BETA_SOURCE_ID} from '../../simulation/compiler/cnSourceSnapsh
 import { formatInputNumber } from './cnDisplayFormat';
 import CnCritModeControl from './CnCritModeControl.vue';
 import CnDrawerPicker from './CnDrawerPicker.vue';
+import CnLevelSliderInput from './CnLevelSliderInput.vue';
 import CnPlanningLoadoutPanel from './CnPlanningLoadoutPanel.vue';
 const props=defineProps({ baseline: { type: Object, required: true }, support: { type: Object, required: true }, running: Boolean, publicSource: Boolean,
   section: { type: String, default: 'all' },
@@ -385,15 +411,31 @@ function selectEnemyLevel(value){
 const skillSlots=computed(()=>props.support.skillPlan?.slots??CN_PLANNING_SKILL_LEVEL_SLOTS);
 const talentRanks=computed(()=>props.support.talentRanks??CN_PLANNING_TALENT_RANKS);
 const talentRank=computed(()=>talentRanks.value.find(rank=>rank.rank===props.baseline.talentRank));
-const update = (key, value) => emit('update-baseline', { key, value: value === '' ? null : Number(value) });
+const normalizeNativeBaseSkillLevels = () => {
+  if (Number(props.baseline.skillLevel) !== 1) emit('update-baseline', { key: 'skillLevel', value: 1 });
+  if (props.baseline.skillBaseLevels && Object.keys(props.baseline.skillBaseLevels).length > 0) {
+    emit('update-baseline', { key: 'skillBaseLevels', value: {} });
+  }
+};
+const update = (key, value) => {
+  const numVal = value === '' ? null : Number(value);
+  emit('update-baseline', { key, value: numVal });
+  if ((key === 'nativePanel' && Number(numVal) === 1) || (key === 'talentRank' && props.baseline.nativePanel)) {
+    normalizeNativeBaseSkillLevels();
+  }
+};
 const toggleIndependent=enabled=>emit('update-baseline',{key:'skillBaseLevels',value:enabled?
   Object.fromEntries(skillSlots.value.map(s=>[s.skillId,props.baseline.skillBaseLevels?.[s.skillId]??props.baseline.skillLevel])):{}});
 const updateSkill=(id,value)=>emit('update-baseline',{key:'skillBaseLevels',value:{...(props.baseline.skillBaseLevels??{}),[id]:Number(value)}});
-const toggleRune=(id,enabled)=>emit('update-baseline',{key:'talentRunes',value:enabled?
-  [...(props.baseline.talentRunes??[]),id]:(props.baseline.talentRunes??[]).filter(n=>n!==id)});
+const toggleRune=(id,enabled)=>{
+  emit('update-baseline',{key:'talentRunes',value:enabled?
+    [...(props.baseline.talentRunes??[]),id]:(props.baseline.talentRunes??[]).filter(n=>n!==id)});
+  if (props.baseline.nativePanel) normalizeNativeBaseSkillLevels();
+};
 const setRuneCount=(id,raw,maximum)=>{
   const count=Number(raw);if(!Number.isSafeInteger(count)||count<0||count>maximum)return;
   emit('update-baseline',{key:'talentRunes',value:[...(props.baseline.talentRunes??[]).filter(value=>value!==id),...Array(count).fill(id)]});
+  if (props.baseline.nativePanel) normalizeNativeBaseSkillLevels();
 };
 function abyssModeLabel(room) {
   const name = String(room?.name ?? '');
@@ -524,4 +566,10 @@ button:disabled { opacity: .55; cursor: default; }
 .cn-step-presets { display: inline-flex; gap: 3px; margin-left: auto; }
 .cn-preset-chip { margin-top: 0; padding: 2px 6px; border: 1px solid var(--line); border-radius: var(--r-btn); background: var(--surface); color: var(--body); font-size: 11px; font-variant-numeric: tabular-nums; cursor: pointer; }
 .cn-preset-chip.active { background: var(--sel); border-color: var(--sel); color: var(--on-sel); font-weight: 600; }
+.cn-auto-skills-box { display: grid; gap: 6px; margin: 8px 0; }
+.cn-auto-skills-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+.cn-auto-skill-card { display: grid; gap: 3px; padding: 6px 8px; border: 1px solid var(--line); border-radius: var(--r-card); background: var(--panel); }
+.cn-auto-skill-top { display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: 12px; color: var(--ink); }
+.cn-auto-skill-lv { font-family: var(--f-mono); font-weight: 700; color: var(--focus); font-variant-numeric: tabular-nums; }
+.cn-auto-skill-card small { font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
 </style>

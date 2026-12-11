@@ -806,4 +806,269 @@ describe('W2-B CnRightAnalysisPanel & 3-Layer CnCombatReportDialog', () => {
     await hitList.setProps({ actors: [{ id: 'actor-112002', characterId: 112002, name: '艾妮丝·队长' }] });
     expect(hitList.findAll('[data-testid="cn-hit-row"]')[0].text()).toContain('艾妮丝·队长');
   });
+
+  it('FocusSourceDetails-B: shows full source dossiers for Buff/Debuff/zero-dmg/derived actions, resolves catalog Chinese names without actors prop, and links action <-> overlay focus', async () => {
+    const base = buildSampleReport();
+    const zeroDmgReport = {
+      ...base,
+      actions: [
+        { id: 'act-utility', actorId: 'actor-112002', skillId: 11200212, startMs: 1000, durationMs: 800 },
+        { id: 'act-entry', actorId: 'actor-101010', skillId: 10101021, startMs: 2000, durationMs: 500 },
+      ],
+      planningAdapter: {
+        actionPresentations: {
+          11200212: { standardName: '星潮涌动', name: '潮汐赞歌' },
+          10101021: { standardName: '入场星携', name: '狐火踏月' },
+        },
+      },
+      playerSwitchState: { roster: [] },
+      nativePets: { instances: [{ instanceId: 'pet:actor-112002:500537', ownerActorId: 'actor-112002', petId: 500537 }] },
+      deltas: [
+        ...base.deltas,
+        { hitKey: 'h-util-tough', actionId: 'act-utility', actorId: 'actor-112002', timeMs: 1200, trackKey: 'enemyToughnessDamage', delta: -120 },
+        { hitKey: 'h-util-sp', actionId: 'act-utility', actorId: 'actor-112002', timeMs: 1300, trackKey: 'selfEnergyChange', delta: 24 },
+      ],
+      timelineOverlays: {
+        buffBars: [
+          {
+            id: 'buff:util-1',
+            instanceId: 'util-1',
+            effectId: 'cn-pet-passive:500537',
+            providerKey: 'kibo:500537',
+            category: 'kibo',
+            sourceKind: 'kibo-passive',
+            sourceKindLabel: '奇波被动',
+            sourceSkillId: 5101218,
+            sourceItemName: '柯瑞夏护盾',
+            targetKind: 'hero',
+            targetId: 'actor-112002',
+            sourceActorId: 'actor-112002',
+            actionId: 'act-utility',
+            label: '免伤屏障',
+            effectSummary: '免伤屏障 · 无直接属性修正的功能／控制状态',
+            hasDirectAttributeModifiers: false,
+            isDebuff: false,
+            startMs: 1100,
+            endMs: 5100,
+            durationMs: 4000,
+            stacks: 1,
+            refreshTimesMs: [],
+            endReason: 'expiry',
+          },
+        ],
+        enemyDebuffs: [
+          {
+            id: 'buff:deb-1',
+            instanceId: 'deb-1',
+            effectId: 'cn-debuff:freeze',
+            providerKey: 'hero:112002',
+            category: 'debuff',
+            sourceKind: 'skill',
+            sourceKindLabel: '角色技能',
+            sourceSkillId: 11200212,
+            sourceItemName: '星潮涌动',
+            targetKind: 'enemy',
+            targetId: 'enemy-1',
+            sourceActorId: 'actor-112002',
+            actionId: 'act-utility',
+            label: '冰霜冻结',
+            effectSummary: '冰霜冻结 · 无直接属性修正的功能／控制状态',
+            hasDirectAttributeModifiers: false,
+            isDebuff: true,
+            startMs: 1200,
+            endMs: 3200,
+            durationMs: 2000,
+            stacks: 1,
+            refreshTimesMs: [],
+            endReason: 'expiry',
+          },
+        ],
+        markTracks: [
+          {
+            elementId: 850,
+            element: 'water',
+            maxStacks: 5,
+            segments: [
+              {
+                id: 'mark:850:0:1200',
+                elementId: 850,
+                element: 'water',
+                startMs: 1200,
+                endMs: 6000,
+                stacks: 2,
+                applierActorId: 'actor-112002',
+                providerKey: 'hero:112002',
+                actionId: 'act-utility',
+                endKind: 'end',
+              },
+            ],
+            events: [],
+          },
+        ],
+        cooldownBars: [],
+      },
+    };
+    // Ensure damageAttribution exists but act-utility has 0 damage (zero-damage utility action)
+    zeroDmgReport.damageAttribution = {
+      ...base.damageAttribution,
+      byAction: base.damageAttribution.byAction.filter(a => a.actionId !== 'act-utility'),
+    };
+
+    const panel = mount(CnRightAnalysisPanel, {
+      props: {
+        report: zeroDmgReport,
+        theme: 'light',
+        actors: [],
+        actions: zeroDmgReport.actions,
+        focusItem: { kind: 'action', id: 'act-utility' },
+      },
+    });
+
+    // 1. Zero-damage utility action displays resolved catalog names, 0 / 0.0% / 0 段, resource deltas & linked overlay pills
+    const actionCard = panel.get('[data-testid="cn-detail-action"]');
+    expect(actionCard.text()).toContain('艾妮丝');
+    expect(actionCard.text()).toContain('手动输入');
+    expect(actionCard.text()).toContain('1.000 秒 – 1.800 秒');
+    expect(panel.get('[data-testid="cn-detail-action-total"]').text()).toBe('0');
+    expect(panel.get('[data-testid="cn-detail-action-share"]').text()).toBe('0.0%');
+    expect(panel.get('[data-testid="cn-detail-action-hits"]').text()).toBe('0 段');
+    expect(panel.get('[data-testid="cn-detail-action-zero-dmg-note"]').text()).toContain('未产生直接敌方扣血');
+    const resText = panel.get('[data-testid="cn-detail-action-effects"]').text();
+    expect(resText).toContain('敌方削韧 120');
+    expect(resText).toContain('艾妮丝 SP +24');
+    const effectPills = panel.findAll('[data-testid="cn-detail-action-effect-pill"]');
+    expect(effectPills.map(p => p.text())).toEqual(
+      expect.arrayContaining([
+        expect.stringContaining('免伤屏障'),
+        expect.stringContaining('冰霜冻结'),
+        expect.stringContaining('水印记 ×2'),
+      ]),
+    );
+
+    // Clicking linked Debuff pill emits focus change to that Debuff
+    const debuffPill = effectPills.find(p => p.text().includes('冰霜冻结'));
+    await debuffPill.trigger('click');
+    expect(panel.emitted('update:focusItem').at(-1)).toEqual([
+      expect.objectContaining({ kind: 'buff', id: 'buff:deb-1' }),
+    ]);
+
+    // 2. Focus on Debuff -> verifies Debuff badge, source grid, Chinese catalog name, functional notice, and jump back to action
+    await panel.setProps({ focusItem: { kind: 'buff', id: 'buff:deb-1' } });
+    const debuffCard = panel.get('[data-testid="cn-detail-buff"]');
+    expect(debuffCard.text()).toContain('敌方减益（Debuff）详情');
+    expect(panel.get('[data-testid="cn-detail-buff-kind-badge"]').classes()).toContain('is-debuff');
+    const debuffGrid = panel.get('[data-testid="cn-detail-buff-source-grid"]').text();
+    expect(debuffGrid).toContain('角色技能');
+    expect(debuffGrid).toContain('艾妮丝');
+    expect(debuffGrid).toContain('技能 #11200212');
+    expect(debuffGrid).toContain('星潮涌动');
+    expect(panel.get('[data-testid="cn-detail-buff-functional-note"]').text()).toContain('不直接计入伤害乘区');
+
+    // Focus on kibo Buff -> verifies kibo catalog name 柯瑞夏 even without actors prop & focus-flash pulse
+    await panel.setProps({ focusItem: { kind: 'buff', id: 'buff:util-1' } });
+    expect(panel.get('.panel-section.is-detail').classes()).toContain('is-focus-flash');
+    const buffGrid = panel.get('[data-testid="cn-detail-buff-source-grid"]').text();
+    expect(buffGrid).toContain('奇波被动');
+    expect(buffGrid).toContain('柯瑞夏');
+    expect(buffGrid).toContain('艾妮丝');
+    await panel.get('[data-testid="cn-detail-jump-action"]').trigger('click');
+    expect(panel.emitted('select-action').at(-1)).toEqual(['act-utility']);
+    expect(panel.emitted('update:focusItem').at(-1)).toEqual([{ kind: 'action', id: 'act-utility' }]);
+    expect(panel.emitted('seek-ms').at(-1)).toEqual([1000]);
+
+    // 3. Entry switch action classification (切人入场星携)
+    await panel.setProps({ focusItem: { kind: 'action', id: 'act-entry' } });
+    expect(panel.get('[data-testid="cn-detail-action-origin"]').text()).toBe('切人入场星携');
+  });
+
+  it('handles object-shaped playerSwitchExits ({ exits: [...] }) from real worker reports without throwing', async () => {
+    const base = buildSampleReport();
+    const report = {
+      ...base,
+      actions: [
+        ...base.actions,
+        { id: 'act-exit', actorId: 'actor-101010', skillId: 10101022, name: '退场星携', startMs: 1800, endMs: 2600 },
+      ],
+      playerSwitchExits: {
+        policy: 'source-player-switch-exit-reference',
+        exits: [{ requestId: 'sw-1', actionId: 'act-exit', actorId: 'actor-101010' }],
+      },
+    };
+    const panel = mount(CnRightAnalysisPanel, {
+      props: {
+        report,
+        theme: 'light',
+        actions: report.actions,
+        actors: report.playerSwitchState.roster,
+        focusItem: { kind: 'action', id: 'act-exit' },
+      },
+    });
+    expect(panel.get('[data-testid="cn-detail-action-origin"]').text()).toBe('切人退场星携');
+  });
+
+  it('AxisUXPolish-H: deduplicates repeated action overlay pills (×N) and collapses internal control/immunity states behind toggle', async () => {
+    const base = buildSampleReport();
+    const report = {
+      ...base,
+      actions: [
+        { id: 'act-dup', actorId: 'actor-112002', skillId: 11200212, startMs: 1000, durationMs: 800 },
+      ],
+      timelineOverlays: {
+        buffBars: [
+          {
+            id: 'buff:atk-1', instanceId: 'atk-1', effectId: 'cn-prop:atk', providerKey: 'hero:112002',
+            category: 'self', sourceKind: 'skill', sourceKindLabel: '角色技能', targetKind: 'hero', targetId: 'actor-112002',
+            actionId: 'act-dup', label: '攻击 +8%', effectSummary: '攻击 +8%', hasDirectAttributeModifiers: true,
+            isDebuff: false, startMs: 1000, endMs: 5000, durationMs: 4000, stacks: 1,
+          },
+          {
+            id: 'buff:atk-2', instanceId: 'atk-2', effectId: 'cn-prop:atk2', providerKey: 'hero:112002',
+            category: 'self', sourceKind: 'skill', sourceKindLabel: '角色技能', targetKind: 'hero', targetId: 'actor-101010',
+            actionId: 'act-dup', label: '攻击 +8%', effectSummary: '攻击 +8%', hasDirectAttributeModifiers: true,
+            isDebuff: false, startMs: 1000, endMs: 5000, durationMs: 4000, stacks: 1,
+          },
+          {
+            id: 'buff:ctrl-1', instanceId: 'ctrl-1', effectId: 'cn-ctrl:1', providerKey: 'hero:112002',
+            category: 'self', sourceKind: 'skill', sourceKindLabel: '角色技能', targetKind: 'hero', targetId: 'actor-112002',
+            actionId: 'act-dup', label: '打断优先级提升', effectSummary: '打断优先级提升 · 无直接属性修正的功能／控制状态',
+            hasDirectAttributeModifiers: false, isDebuff: false, startMs: 1000, endMs: 1800, durationMs: 800, stacks: 1,
+          },
+          {
+            id: 'buff:ctrl-2', instanceId: 'ctrl-2', effectId: 'cn-ctrl:2', providerKey: 'hero:112002',
+            category: 'self', sourceKind: 'skill', sourceKindLabel: '角色技能', targetKind: 'hero', targetId: 'actor-112002',
+            actionId: 'act-dup', label: '霸体免疫控制', effectSummary: '霸体免疫控制 · 无直接属性修正的功能／控制状态',
+            hasDirectAttributeModifiers: false, isDebuff: false, startMs: 1000, endMs: 1800, durationMs: 800, stacks: 1,
+          },
+        ],
+        enemyDebuffs: [],
+        markTracks: [],
+        cooldownBars: [],
+      },
+    };
+
+    const panel = mount(CnRightAnalysisPanel, {
+      props: {
+        report,
+        theme: 'light',
+        actions: report.actions,
+        actors: report.playerSwitchState.roster,
+        focusItem: { kind: 'action', id: 'act-dup' },
+      },
+    });
+
+    // Primary pills merged to 1 with ×2; 2 internal states collapsed behind toggle
+    const initialPills = panel.findAll('[data-testid="cn-detail-action-effect-pill"]');
+    expect(initialPills).toHaveLength(1);
+    expect(initialPills[0].text()).toContain('攻击 +8%');
+    expect(initialPills[0].text()).toContain('×2');
+    const toggleBtn = panel.get('[data-testid="cn-detail-action-internal-toggle"]');
+    expect(toggleBtn.text()).toContain('+2 项控制/免疫态');
+
+    // Expanding toggle reveals internal states while keeping them clickable
+    await toggleBtn.trigger('click');
+    const expandedPills = panel.findAll('[data-testid="cn-detail-action-effect-pill"]');
+    expect(expandedPills).toHaveLength(3);
+    expect(expandedPills.map(p => p.text()).join('\n')).toContain('打断优先级提升');
+    expect(expandedPills.map(p => p.text()).join('\n')).toContain('霸体免疫控制');
+  });
 });

@@ -2896,6 +2896,38 @@ describe('TimelineGridPreview', () => {
 
     wrapper.unmount();
   });
+
+  it('emits select-focus-item when clicking a read-only derived action block in compactPlanning', async () => {
+    const derivedKiboAuto = {
+      id: 'kibo-auto-1',
+      name: '奇波普攻',
+      actorId: 'actor-a',
+      type: 'kiboEvent',
+      startMs: 1200,
+      durationMs: 600,
+      sourceTriggeredFragment: true,
+    };
+    const wrapper = mount(TimelineGridPreview, {
+      attachTo: document.body,
+      props: {
+        ...createTimelineProps({
+          actions: [derivedKiboAuto],
+        }),
+        compactPlanning: true,
+        planningMode: true,
+        durationMs: 10000,
+      },
+    });
+    await nextTick();
+    const block = wrapper.get('[data-testid="workbench-timeline-action"][data-action-id="kibo-auto-1"]');
+    await block.trigger('click');
+    expect(wrapper.emitted('select-focus-item')?.at(-1)?.[0]).toMatchObject({
+      kind: 'action',
+      id: 'kibo-auto-1',
+      fromTimelineClick: true,
+    });
+    wrapper.unmount();
+  });
 });
 
 function createTimelineProps(overrides = {}) {
