@@ -58,7 +58,8 @@ export async function runCnPetFixedCoreFixture({
     modifiers: report.effects.petModifiers, targets: report.effects.targetElements,
     hits: report.deltas.filter(row => row.trackKey === 'enemyHpDamage' && row.sourceIdentity?.nativePetCastId),
     healing: report.effects.actorHealing,
-    critical:report.ordinaryCriticalHits,pet:report.nativePets.instances[0],starts:report.nativePets.receipts,
+    critical:report.ordinaryCriticalHits,nonCriticalReference:report.nonCriticalReference,
+    pet:report.nativePets.instances[0],starts:report.nativePets.receipts,
     deltas:report.deltas,
   };
 }

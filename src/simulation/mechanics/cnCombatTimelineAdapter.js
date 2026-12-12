@@ -14,7 +14,6 @@ import { compileCnBuffSkillIndices } from './cnBuffSkillIndices';
 import { calculateCnDamage,calculateCnWeakness,calculateCnSp,settleCnHitSp,integerizeCnCombatValue,calculateCnHealing,CN_NATIVE_MISCELLANEOUS_BLOCKED_FORMULA_IDS } from './cnCombatCalculations';
 import { CN_MARK_LABELS, resolveCnCommonMarkHolding } from '../../domain/cnCommonMarks';
 import { createEffectRuntimeTimeline,resolveActiveEffectsAt } from '../runtime/effectRuntimeTimeline';
-import {createDeterministicCriticalRandomSource} from '../runtime/criticalRandomSource';
 import {compileCnNativeLayerState} from './cnNativeLayerState';
 import {createCnActorTimeTriggerRuntime} from './cnActorTimeTriggers';
 import {createCnWeakBreakRuntime} from './cnWeakBreakRuntime';
@@ -1022,24 +1021,11 @@ function createCnCombatTimelineBinding({scenario,contract,actionExecutionPlan=nu
     delete weakness.breakValueSource;
     return {...packet,damage,weakness};
   };
-  const criticalListenerPets=new Set([...(petCommands?.casts.values()??[])].filter(cast=>
-    cast.passive&&cast.skillId===5101206).map(cast=>cast.instanceId));
   const registerPacket=packet=>{
     const pet=resolveCnTargetInjectionPetOutput(packet,petCommands);
     const petItem=petItemsById.get(packet.sourceIdentity?.summonedItemInstanceId);
     if(pet&&petPacketIdentities.get(packet.hitKey)!==packet.sourceIdentity)
       throw new Error('奇波命中必须由原生行为与目标准入生成');
-    if(pet&&packet.damage?.mode==='normal'&&(
-        packet.sourceIdentity.nativeFixedPetPassive?.skillId===5101204||
-        criticalListenerPets.has(pet.instance.id))){
-      const seed=scenario.actors.find(actor=>actor.id===packet.actorId)?.ordinaryCriticalSeed??12345;
-      const random=createDeterministicCriticalRandomSource({seed:`${seed}|${packet.hitKey}`});
-      const sample=random.nextSample(10000,{actionId:packet.actionId,hitIdentity:packet.hitKey});
-      packet={...packet,damage:{...packet.damage,criticalPolicy:'native-random-sample',criticalRandom:sample.value/10000,
-        ordinaryCriticalChanceRaw:pet.instance.panel.get(7),ordinaryCriticalDamageRaw:pet.instance.panel.get(8),
-        ordinaryCriticalSample:{seed,randomRaw:sample.value,sampleKey:packet.hitKey,algorithm:random.algorithm,
-          reference:'seeded-hit-identity-reference',clientRandomObserved:false}}};
-    }
     if(packet.damage?.useNativeSkillLevel&&!scenario.actors.some(a=>a.id===packet.actorId&&
         `hero:${a.characterId}`===(contract.nativeSkillBindings?.catalog?.ownerKeysByActorId?.[a.id]??contract.nativeSkillBindings?.catalog?.ownerKey)))
       throw new Error('CN automatic skill level must match its hero owner');

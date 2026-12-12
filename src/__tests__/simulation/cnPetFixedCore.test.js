@@ -172,6 +172,63 @@ describe('public-beta fixed Pet passives in the Workbench Worker', () => {
     expect(matchingTarget(result, 'target-dot-apply', 14003).map(row => row.after)).toContain(3);
   }, 90000);
 
+  it('keeps Steel Tail tied to discrete criticals and recalculates the Worker non-critical reference', async () => {
+    const options = { windowMs: 12000, criticalSeed: 1 };
+    const normal = await report(500129, { ...options, ordinaryCritical: 0 });
+    const sampled = await report(500129, { ...options, ordinaryCritical: 1 });
+    const expected = await report(500129, { ...options, ordinaryCritical: 2 });
+    const petCriticals = result => result.critical.filter(row => row.receiverEntityId === 'pet:actor-199008:500129');
+    const bleed = result => result.hits.filter(row => row.sourceIdentity.elementConfigId === 14003);
+    const callbacks = result => result.layers.filter(row =>
+      row.kind === 'native-owner-event-trigger' && row.elementId === 510120601 && row.eventType === 25,
+    );
+
+    expect(petCriticals(normal)).toEqual([]);
+    expect(callbacks(normal)).toEqual([]);
+    expect(bleed(normal)).toEqual([]);
+    expect(petCriticals(sampled).filter(row => row.seed === 1 && row.critical)).toHaveLength(5);
+    expect(petCriticals(sampled).some(row => row.critical && row.event25Dispatched)).toBe(true);
+    expect(callbacks(sampled).length).toBeGreaterThan(0);
+    expect(bleed(sampled)).toHaveLength(7);
+    expect(petCriticals(expected).length).toBeGreaterThan(0);
+    for (const row of petCriticals(expected)) {
+      expect(row).toMatchObject({ policy: 'expected-critical-reference', critical: false, event25Dispatched: false });
+      expect(row.randomRaw).toBeUndefined();
+      expect(row.expectedMultiplier).toBeGreaterThan(1);
+    }
+    expect(expected.damage).toBeGreaterThan(normal.damage);
+    expect(callbacks(expected)).toEqual([]);
+    expect(bleed(expected)).toEqual([]);
+    expect(sampled.nonCriticalReference).toEqual(normal.nonCriticalReference);
+    expect(expected.nonCriticalReference).toEqual(normal.nonCriticalReference);
+    expect(normal.nonCriticalReference.total).toBe(normal.damage);
+  }, 90000);
+
+  it('keeps Ripping Claw admission independent of the ordinary critical policy', async () => {
+    const options = { windowMs: 12000, criticalSeed: 1 };
+    const normal = await report(500354, { ...options, ordinaryCritical: 0 });
+    const sampled = await report(500354, { ...options, ordinaryCritical: 1 });
+    const expected = await report(500354, { ...options, ordinaryCritical: 2 });
+    const extras = result => result.hits.filter(row => row.sourceIdentity.elementConfigId === 510120402);
+    const extraCriticals = result => {
+      const extraIds = new Set(extras(result).map(row => row.hitKey));
+      return result.critical.filter(row => extraIds.has(row.hitKey));
+    };
+
+    expect(extras(normal).length).toBeGreaterThan(0);
+    expect(extraCriticals(normal)).toEqual([]);
+    expect(extraCriticals(sampled).some(row => row.seed === 1 && row.critical)).toBe(true);
+    expect(extras(expected).map(row => row.hitKey)).toEqual(extras(normal).map(row => row.hitKey));
+    expect(extraCriticals(expected)).toHaveLength(extras(expected).length);
+    for (const row of extraCriticals(expected)) {
+      expect(row).toMatchObject({ policy: 'expected-critical-reference', critical: false, event25Dispatched: false });
+      expect(row.randomRaw).toBeUndefined();
+      expect(row.expectedMultiplier).toBeGreaterThan(1);
+    }
+    expect(sampled.nonCriticalReference).toEqual(normal.nonCriticalReference);
+    expect(expected.nonCriticalReference).toEqual(normal.nonCriticalReference);
+  }, 90000);
+
   it('executes the original paralysis tick and caps its mercy damage at one remaining HP', async () => {
     const preparePet = source => {
       const pet = structuredClone(source);
