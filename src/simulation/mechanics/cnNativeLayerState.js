@@ -1983,6 +1983,16 @@ export function compileCnNativeLayerState({scenario,binding,bound,baseCommands=[
         effectName:origin.element.data.fields.elementNameVS?.value,
         causedByConsumptionId:consumption.id,consumingActorId:consumption.actorId,consumingActionId:consumption.actionId,
         controlledActorId:controlled,element:consumption.element,...result});
+      if(profile.rubyGradeBuff){
+        for(let index=0;index<(result.triggerCount??0);index++){
+          const element=profile.children[0];
+          enqueue({...origin,kind:'buff',element,id:`${origin.id}:consume:${consumption.id}:${index}`,
+            actionId:consumption.actionId,timeMs:consumption.timeMs,
+            sourceSequencePath:[...consumption.sourceSequencePath,index],randomSample:eventSample(),
+            propertyChildSamples:sampleBuffChildren(element),rubyGradeConsume:consumption});
+        }
+        continue;
+      }
       if(result.triggered)for(const [index,element]of profile.children.entries()){
         const target=profile.effectTargets[index],party=target===15,player=party||target===100?requireSourcePlayer(origin.actorId):null,
           receivers=party?livingHeroRecipients(player):[origin.actorId];
@@ -4538,6 +4548,7 @@ export function compileCnNativeLayerState({scenario,binding,bound,baseCommands=[
           life.targetId!==scenario.enemy.id||!life.sourceActorIds?.includes(event.actorId)||fixedScene?.enemyAttacks!==false))
         throw new Error('累计消耗装配需要当前不攻击的固定目标战斗');
       const profile=createCnAccumulatedConsumeProfile({element:event.element,objects,
+        sourceSnapshotId:event.id.startsWith('grade-initial:')?scenario.sourceSnapshot?.id:undefined,
         allHeroReference:event.loadoutActivation?.profile.nativeAccumulatedConsume?.policy==='source-controlled-hero-shared-consume-reference',
         battleLifetime}),
         f=event.element.data.fields,p=f.formulaParams.fields,s=event.element.source;
@@ -5184,6 +5195,14 @@ export function compileCnNativeLayerState({scenario,binding,bound,baseCommands=[
         }
         journal.push({id:`${event.id}:mark-admission:${listIndex}:${index}`,kind:'native-buff-common-child',actorId:event.actorId,
           actionId:event.actionId,timeMs:event.timeMs,elementId:commonChild.elementId,parentElementId:field.elementConfigId,admission});continue;
+      }
+      if(event.rubyGradeConsume&&!owned&&child?.source.type==='ConfigTSwitchSkillIndexElementParams'){
+        const consume=event.rubyGradeConsume;
+        enqueue({...event,id:`${event.id}:independent-skill:${listIndex}:${index}`,kind:'skill-index-injection',
+          actorId:consume.actorId,selfEntityId:event.actorId,targetEntityId:event.actorId,receiverPolicy:'source-ruby-grade-consume',
+          element:child,sourceSequencePath:[...event.sourceSequencePath,listIndex,index],
+          skillAvailable:binding.skillAvailabilityByActor?.[event.actorId]?.[cf.skillID],randomSample:sample});
+        continue;
       }
       if(owned&&child?.source.type==='ConfigTSwitchSkillIndexElementParams'&&params&&event.actionId!=null){
         const randomSample=sample??eventSample?.();

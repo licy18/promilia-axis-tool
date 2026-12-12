@@ -6,8 +6,6 @@ import { buildCnAgentSearch } from '../../../scripts/run-cn-agent-search.mjs';
 
 const execute = promisify(execFile);
 const root = fileURLToPath(new URL('../../../', import.meta.url));
-const rubyGradeDiagnostic = '定弦初始化元素尚未接入：ConfigTAccumulatedConsumeElementParams ' +
-  'Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_103002422.asset|0';
 let built;
 
 beforeAll(async () => {
@@ -29,7 +27,7 @@ it('replays all four equipped Xiaoyu inputs through the public Workbench Worker'
   expect(Object.values(damage).every(value => value > 0)).toBe(true);
 }, 120000);
 
-it('simulates each public hero and grade or returns the specific known source diagnostic', async () => {
+it('simulates all 966 public hero, grade and input combinations', async () => {
   const roster = await run('roster', 30000);
   expect(new Set(roster).size).toBe(23);
   const results = new Map();
@@ -44,10 +42,7 @@ it('simulates each public hero and grade or returns the specific known source di
         const rows = await run(characterId, 180000);
         results.set(characterId, rows);
         for (const row of rows) {
-          if (characterId === 103002 && row.grade >= 1) {
-            if (row.legal !== false || row.issues?.length !== 1 || row.issues[0] !== rubyGradeDiagnostic)
-              errors.push({ characterId, ...row });
-          } else if (!row.legal || row.issues.length) errors.push({ characterId, ...row });
+          if (row.legal !== true || row.issues?.length !== 0) errors.push({ characterId, ...row });
         }
       } catch (error) {
         errors.push({ characterId, error: error.stderr || error.message });

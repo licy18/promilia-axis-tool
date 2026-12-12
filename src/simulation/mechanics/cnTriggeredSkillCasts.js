@@ -143,14 +143,18 @@ export function resolveCnZeroElementInjectionProfile({element,objects,targetRefe
 // triggerParam2 milliseconds. EventTriggerHandler does not use that operand.
 export function resolveCnOwnerEventSkillCastProfile(element){
   const f=element?.data.fields,e=f?.triggerEffectList?.[0]?.fields;
+  const rubyConsume=f?.elementConfigId===103002459&&element.source.assetPath.endsWith('/ast_103002459.asset')&&
+    String(element.source.localId)==='0'&&f.triggerParam1===10&&f.triggerFrequency===0&&f.deleteChildElement===true&&
+    f.triggerConditionType?.rawValue===0&&f.triggerConditionList?.length===1&&
+    f.triggerConditionList[0].fields.conditionParam2===103002460&&e?.param1===10300203;
   if(element?.source.type!=='ConfigTTriggerElementParams'||f.triggerType?.rawValue!==1||![10,12].includes(f.triggerParam1)||
     !Number.isSafeInteger(f.triggerParam2)||f.triggerParam2<0||f.triggerTargetType?.rawValue!==0||
     f.triggerTargetParam1!==0||f.triggerTargetParam2!==0||![1,3].includes(f.combineType?.rawValue)||
     f.clearType?.rawValue!==0||f.inheritType?.rawValue!==0||f.executeTargetType?.rawValue!==0||f.snapshot!==false||
-    f.sustainElement!==0||f.deleteChildElement!==false||!Number.isSafeInteger(f.duration)||f.duration<=0||
-    f.triggerCounter!==1||f.triggerFrequency!==1||f.triggerIntervalTimes!==1||f.triggerInv!==0||
+    f.sustainElement!==0||!rubyConsume&&(f.deleteChildElement!==false||f.triggerFrequency!==1)||
+    !Number.isSafeInteger(f.duration)||f.duration<=0||f.triggerCounter!==1||f.triggerIntervalTimes!==1||f.triggerInv!==0||
     ![0,2].includes(f.triggerConditionType?.rawValue)||!Array.isArray(f.triggerConditionList)||f.triggerConditionList.some(condition=>{
-      const c=condition.fields;return c.conditionParam1!==7||!Number.isSafeInteger(c.conditionParam2)||c.conditionParam2<=0||
+      const c=condition.fields;return c.conditionParam1!==(rubyConsume?13:7)||!Number.isSafeInteger(c.conditionParam2)||c.conditionParam2<=0||
         c.conditionParam3!==0||c.conditionParam4!==0||c.conditionParamList?.length;})||
     ['zeroEffectList','finishEffectList'].some(key=>!Array.isArray(f[key])||f[key].length)||
     f.triggerEffectList?.length!==1||e.effectType?.rawValue!==1||e.targetType?.rawValue!==0||e.targetElementUID?.null!==true||
@@ -159,6 +163,7 @@ export function resolveCnOwnerEventSkillCastProfile(element){
     ['param2','param4','param5','fParam1'].some(key=>e[key]!==0))return null;
   return {eventType:f.triggerParam1,conditionMode:f.triggerConditionType.rawValue,
     conditionElementIds:f.triggerConditionList.map(condition=>condition.fields.conditionParam2),
+    ...(rubyConsume?{matchEventElement:true}:{}),
     skillId:e.param1,formIndex:e.param3,durationMs:f.duration,considerInterrupt:false,costHint:e.bParam1,
     triggerPhase:'event',policy:'source-owner-element-event-main-skill-cast-reference'};
 }

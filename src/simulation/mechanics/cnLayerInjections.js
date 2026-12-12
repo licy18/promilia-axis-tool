@@ -1044,7 +1044,8 @@ export function bindCnActionLayerInjections({scenario,binding}) {
             recovery:{id,battleTimeSeconds,intervalMs:0,lockGetTimerSeconds:binding.ownSpRecovery.lockGetTimerSeconds}});
           continue;
         }
-        if(binding.nativeLayerState&&createCnAccumulatedConsumeProfile({element,objects})){
+        if(binding.nativeLayerState&&createCnAccumulatedConsumeProfile({element,objects,
+          sourceSnapshotId:initialGrade?scenario.sourceSnapshot?.id:undefined})){
           nativeAccumulatedApplications.push({...controlPhase,id:`${receipt.id}:accumulated-consume:${index}`,actorId:receipt.actorId,actionId:receipt.actionId,
             timeMs:receipt.timeMs,sourceSequencePath:[...receipt.sourceSequencePath,index],element,
             randomSample:randomSource?sample():randomSamples?.[receipt.id]?.[index],

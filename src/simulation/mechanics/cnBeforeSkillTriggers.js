@@ -395,9 +395,10 @@ export function createCnActorSourceTrigger({element,objects,skillLogicRows=[],fo
   if(ownerDamagePropertyReference)return createCnOwnerDamagePropertyTrigger({element,objects,formulas,sourceExitPropertyReference});
   const f=element?.data.fields,eventType=f?.triggerParam1;
   const ownerCast=ownerStateReference&&resolveCnOwnerEventSkillCastProfile(element);
-  if(ownerCast){
+  if(ownerCast&&(!ownerCast.matchEventElement||sourceBuild===CN_PUBLIC_BETA_BUILD)){
     const matches=event=>{
       if(event.eventType!==ownerCast.eventType)return false;
+      if(ownerCast.matchEventElement)return ownerCast.conditionElementIds.every(id=>id===event.elementId);
       if(typeof event.hasSelfElement!=='function')throw new Error('元素事件施放需要实际自身元素状态');
       const checks=ownerCast.conditionElementIds.map(event.hasSelfElement);
       return ownerCast.conditionMode===0?checks.every(Boolean):checks.every(value=>!value);
