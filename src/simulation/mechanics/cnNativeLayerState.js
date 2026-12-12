@@ -3701,7 +3701,9 @@ export function compileCnNativeLayerState({scenario,binding,bound,baseCommands=[
             const parameters=Array(26).fill(0);parameters[12]=id;
             return resolveProperty({item:{elementType:1,targetType:1,typeInt:-1,customInt:-12,prefix:1,isFilter:0},event:{...sourceEvent,sourceSequencePath:event.sourceSequencePath},parameters})>0;}},origin);
         if(runtime.nativeFixedPetGet){
-          for(const child of result.injections??[])enqueuePetBattleChild(origin,child,child.id,event.timeMs,child.sourceSequencePath,sourceEvent);
+          // The same acquisition can notify multiple listeners with identical local counters.
+          for(const [index,child]of (result.injections??[]).entries())
+            enqueuePetBattleChild(origin,child,`${event.id}:${index}`,event.timeMs,child.sourceSequencePath,sourceEvent);
           if(result.finished)enqueue({kind:'source-listener-finished',id:`${origin.id}:finished:${event.id}`,actorId:origin.actorId,
             timeMs:event.timeMs,sourceSequencePath:[...event.sourceSequencePath,result.injections.length],listener:callback.entry});
           continue;
@@ -5164,10 +5166,6 @@ export function compileCnNativeLayerState({scenario,binding,bound,baseCommands=[
     commands.push(admitted);buffCommands.push(admitted);buffJournal.push({id:event.id,admitted:true,condition,
       ...(lifetime.reference?{lifetime:lifetime.reference}: {}),
       ...(field.frequency>0?{frequency:field.frequency,frequencyType:0,countEventPolicy:'native-combat-events-only-reference'}:{})});timeline=null;
-    if(field.elementConfigId>=520174004&&field.elementConfigId<=520174012&&elementGetOwners.has(command.targetId))
-      enqueue({...event,id:`${event.id}:after-get`,kind:'actor-element-event',eventType:10,actorId:command.targetId,
-        selfEntityId:command.targetId,elementSourceActorId:event.sourceEntityId??event.actorId,
-        elementId:field.elementConfigId,sourceSequencePath:[...event.sourceSequencePath,Number.MAX_SAFE_INTEGER]});
     if(event.teamBuff){
       const layers=event.independentTeamProperties&&command.stackMode==='replace'&&command.stackDelta===1?1:
         resolveActiveEffectsAt(effects(),event.timeMs,{targetKind:'actor',targetId:command.targetId,calculatorOnly:true,
@@ -5414,9 +5412,10 @@ export function compileCnNativeLayerState({scenario,binding,bound,baseCommands=[
       unhandled.push({id:event.id,actorId:event.actorId,actionId:event.actionId,timeMs:event.timeMs,elementId:field.elementConfigId,
         sourceSequencePath:event.sourceSequencePath,type:event.element.source.type,reason:'native-buff-child-effects-unimplemented',lifecycleApplied:true});
     }
+    const fixedBondBuff=event.nativeFixedPetPassive&&field.elementConfigId>=520174004&&field.elementConfigId<=520174012;
     enqueue({...event,id:`${event.id}:after-get`,kind:'actor-element-event',
       actorId:event.receiverKind==='player'?event.actorId:event.targetEntityId??event.actorId,
-      ...(event.teamBuff?{elementSourceActorId:event.actorId}:{}),
+      ...(event.teamBuff?{elementSourceActorId:event.actorId}:fixedBondBuff?{elementSourceActorId:event.sourceEntityId??event.actorId}:{}),
       selfEntityId:event.targetEntityId??event.actorId,sourceEntityId:event.sourceEntityId??event.actorId,
       selfHeroGrade:binding.gradeByActor?.[event.targetEntityId??event.actorId],
       eventType:10,elementId:field.elementConfigId,

@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
+import { compareSourceSequencePaths } from '../../domain/actionSourceSequence';
 import { compileCnNativeLayerState } from '../../simulation/mechanics/cnNativeLayerState';
 import { evaluateCnNativeFormula } from '../../simulation/mechanics/cnNativeFormula';
 import fixedPassives from './fixtures/cn3217420FixedPetPassiveSources.json';
@@ -344,21 +345,73 @@ function compileOrderedPetReceipts(petId, skillId, { starts = 0, stop = false, s
 }
 
 describe('Bond stage transitions on an ordered Pet receipt stream', () => {
+  it('reports each Bond acquisition once on the real 500609 Worker axis', async () => {
+    const result = await report(500609, { windowMs: 24000, ordinaryCritical: 0 });
+    const acquisitions = result.layers.filter(row => row.kind === 'native-element-get-event');
+    expect(new Set(acquisitions.map(row => row.id)).size).toBe(acquisitions.length);
+    expect(acquisitions.filter(row => row.timeMs === 0 && row.holderEntityId === 'pet:actor-199008:500609')
+      .map(row => row.elementId)).toEqual([520174004, 520174009]);
+  }, 90000);
+
   it.each([[500609, 520190, 50060901], [500610, 520189, 50061001], [500611, 520174, 50061101], [500640, 520174, 50061101]])(
     'resolves %i stage markers and retains the real form skill %i → %i', (petId, skillId, targetSkillId) => {
       const state = compileOrderedPetReceipts(petId, skillId, { starts: 10 });
       expect(state.unhandled).toEqual([]);
       const requests = state.journal.filter(row => row.kind === 'native-pet-skill-form-request');
-      expect(requests[0], JSON.stringify(state.journal.filter(row => row.elementId === 520174012 || row.elementId === 520174020)))
-        .toMatchObject({ targetSkillId, formIndex: 1, durationMs: 16000, nativePetInstanceId: 'pet:owner' });
-      expect(state.journal.filter(row => [520174015, 520174016].includes(row.elementId) && row.removedLayers > 0)
-        .map(row => row.elementId)).toEqual(expect.arrayContaining([520174015, 520174016]));
+      const bondBuffIds = [520174004, 520174009, 520174010, 520174011, 520174012];
+      const acquisitions = state.journal.filter(row =>
+        row.kind === 'native-element-get-event' && bondBuffIds.includes(row.elementId),
+      );
+      const applications = state.buffCommands.filter(command => command.operation === 'apply' &&
+        bondBuffIds.some(id => command.sourceIdentity.asset.endsWith(`/ast_${id}.asset`)),
+      );
+      const acquisitionsById = new Map(acquisitions.map(receipt => [receipt.id, receipt]));
+      expect(acquisitionsById.size).toBe(acquisitions.length);
+      expect(acquisitionsById.size).toBe(applications.length);
+      for (const command of applications) {
+        const receipt = acquisitionsById.get(`${command.id}:after-get`);
+        expect(receipt).toMatchObject({
+          timeMs: command.timeMs, holderEntityId: command.targetId, sourceActorId: 'pet:owner',
+        });
+        expect(receipt.sourceSequencePath.slice(0, -1)).toEqual(command.sourceSequencePath);
+      }
+
+      for (const holder of ['pet:owner', 'owner']) {
+        const forHolder = acquisitions.filter(receipt => receipt.holderEntityId === holder);
+        expect(forHolder.filter(receipt => receipt.elementId === 520174004).map(receipt => receipt.timeMs))
+          .toEqual(Array.from({ length: 10 }, (_, index) => 1000 + index * 400));
+        const oldLayers = state.commands.filter(command => command.targetId === holder &&
+          command.operation === 'remove' && command.sourceIdentity.dispelAsset);
+        const removalOf = (elementId, dispelId) => oldLayers.filter(command =>
+          command.sourceIdentity.asset.endsWith(`/ast_${elementId}.asset`) &&
+          command.sourceIdentity.dispelAsset.endsWith(`/ast_${dispelId}.asset`),
+        );
+        expect(removalOf(520174009, 520174015).map(command => command.timeMs)).toEqual([2200, 2600, 3000, 3400]);
+        const previousStageRemovals = removalOf(520174010, 520174016);
+        expect(previousStageRemovals.map(command => command.timeMs)).toEqual([3400]);
+        const thirdStage = forHolder.find(receipt => receipt.elementId === 520174011);
+        expect(thirdStage.timeMs).toBe(3400);
+        expect(compareSourceSequencePaths(previousStageRemovals[0].sourceSequencePath, thirdStage.sourceSequencePath))
+          .toBeLessThan(0);
+      }
+
+      const finalStage = acquisitions.filter(receipt => receipt.elementId === 520174012);
+      expect(finalStage.map(receipt => [receipt.timeMs, receipt.holderEntityId]))
+        .toEqual([[4200, 'pet:owner'], [4200, 'owner']]);
+      expect(requests).toMatchObject([{ targetSkillId, formIndex: 1, durationMs: 16000, nativePetInstanceId: 'pet:owner' }]);
+      const request = requests[0];
+      if (petId === 500609) {
+        expect(request).toMatchObject({ elementId: 520174027, timeMs: 4200, causeEventId: finalStage[0].id });
+        expect(compareSourceSequencePaths(finalStage[0].sourceSequencePath, request.sourceSequencePath)).toBeLessThan(0);
+      } else {
+        expect(request.timeMs).toBe(4600);
+      }
       if (petId === 500640) {
-        expect(requests[0]).toMatchObject({ targetSlot: null, formAvailable: false });
+        expect(request).toMatchObject({ targetSlot: null, formAvailable: false });
         expect(state.petSkillIndexRequests).toEqual([]);
       } else {
-        expect(requests[0]).toMatchObject({ targetSlot: 206, formAvailable: true });
-        expect(state.petSkillIndexRequests[0]).toEqual(requests[0]);
+        expect(request).toMatchObject({ targetSlot: 206, formAvailable: true });
+        expect(state.petSkillIndexRequests).toEqual(requests);
       }
     },
   );
