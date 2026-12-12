@@ -785,8 +785,13 @@ def export_pet_sources(args, intake, roster, config, reader, root_index, node_at
                 try:
                     [level] = [row for row in level_index[skill_id] if row['level'] == 1]
                     logic = logic_index[level['subSkillId']]
-                    if logic['skillLogicType'] == 6 and logic['skillValidityCondition'] == '3':
-                        compile_linked_skill(skill_id, slot, True)
+                    if logic['skillLogicType'] != 6:
+                        continue
+                    validity = logic['skillValidityCondition']
+                    conditions = validity.split('|') if isinstance(validity, str) else []
+                    if not conditions or len(conditions) != len(set(conditions)) or not set(conditions) <= {'2', '3', '4'}:
+                        raise ValueError(f'Unsupported Pet passive validity: {validity}')
+                    compile_linked_skill(skill_id, slot, True)
                 except (ValueError, KeyError, TypeError) as error:
                     unresolved_linked_skills.append({'skillId': skill_id, 'slot': slot, 'issue': str(error)})
 

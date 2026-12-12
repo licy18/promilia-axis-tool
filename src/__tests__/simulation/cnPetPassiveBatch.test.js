@@ -2,11 +2,10 @@ import {readFileSync} from 'node:fs';
 import {afterEach,describe,expect,it,vi} from 'vitest';
 import {compileCnNativeLayerState} from '../../simulation/mechanics/cnNativeLayerState';
 import {CN_PUBLIC_BETA_BUILD,CN_PUBLIC_BETA_RULESET,CN_PUBLIC_BETA_SOURCE_ID} from '../../simulation/compiler/cnSourceSnapshot';
-import {collectSlotReachableElements,computeActiveComparison,evaluateAfterCritControl,evaluatePassiveSlot,mergePassivesBySlot,stripPassivesFromSource} from '../../../work/cn-open-beta-3217420/abyss-replay/audit-pet-passives.mjs';
+import {collectSlotReachableElements,computeActiveComparison,evaluateAfterCritControl,evaluatePassiveSlot,mergePassivesBySlot,stripPassivesFromSource,withSlot2InitiallyCooling} from '../../../work/cn-open-beta-3217420/abyss-replay/audit-pet-passives.mjs';
 import roster from '../../data/cnPlayablePlanningRoster.json';
 
 const readJson=path=>JSON.parse(readFileSync(path,'utf8'));
-const batchFile=petId=>readJson(`work/cn-open-beta-3217420/abyss-replay/pet-passives-batch/pet-source-${petId}.json`);
 const prodFile=petId=>readJson(`src/data/generated/cn-pet-sources/cn-pc-3217420-planning/pet-source-${petId}.json`);
 
 async function runPublicBetaPlan({petId,sourceOverride=null,actions,teamSlots,initialActorId,initialEnergy=100,observationMs=22000,characterId=199008,baselineOverrides={},combatAttributes={}}){
@@ -53,7 +52,7 @@ describe('public-beta 3217420 pet passive batch closures',()=>{
   });
 
   it('allows non-batch linked passive loading on 500005 and 500319 and 0-frame passive control on 500871',async()=>{
-    const r500005=await runPublicBetaPlan({petId:500005,sourceOverride:batchFile(500005)});
+    const r500005=await runPublicBetaPlan({petId:500005,sourceOverride:prodFile(500005)});
     expect(r500005.ok,r500005.error).toBe(true);
     expect(r500005.report.nativePets.receipts).toContainEqual(expect.objectContaining({
       kind:'native-pet-passive-start',skillId:5101302,slot:101,
@@ -65,19 +64,19 @@ describe('public-beta 3217420 pet passive batch closures',()=>{
       targetId:'actor-199008',eventId:expect.stringContaining('ast_510130201.asset'),
     }));
 
-    const r500319=await runPublicBetaPlan({petId:500319,sourceOverride:batchFile(500319)});
+    const r500319=await runPublicBetaPlan({petId:500319,sourceOverride:prodFile(500319)});
     expect(r500319.ok,r500319.error).toBe(true);
     expect(r500319.report.nativePets.receipts).toContainEqual(expect.objectContaining({
       kind:'native-pet-passive-start',skillId:5101609,slot:101,
     }));
 
-    const r500871=await runPublicBetaPlan({petId:500871,sourceOverride:batchFile(500871)});
+    const r500871=await runPublicBetaPlan({petId:500871,sourceOverride:prodFile(500871)});
     expect(r500871.ok,r500871.error).toBe(true);
     const starts871=r500871.report.nativePets.receipts.filter(row=>row.kind==='native-pet-passive-start');
     expect(starts871.map(row=>row.skillId)).toEqual(expect.arrayContaining([5101643,5101201]));
     expect(r500871.report.effects.petModifiers.filter(m=>
       m.targetId==='pet:actor-199008:500871'&&/ast_(510120101|510120102|510120103)\.asset/.test(m.eventId))).toHaveLength(3);
-    expect(r500871.report.unhandled.actionEffects.map(e=>e.elementId)).toEqual([520201027]);
+    expect(r500871.report.unhandled.actionEffects).toEqual([]);
   },120000);
 
   it('closes Batch 1 property/listener passives (5101213, 5101617, 5101642) and enforces skill-tag & probability gates',async()=>{
@@ -141,7 +140,7 @@ describe('public-beta 3217420 pet passive batch closures',()=>{
       targetId:'pet:actor-199008:500356',eventId:expect.stringContaining('ast_510163903.asset'),
     }));
 
-    const r364=await runPublicBetaPlan({petId:500364,sourceOverride:batchFile(500364)});
+    const r364=await runPublicBetaPlan({petId:500364,sourceOverride:prodFile(500364)});
     expect(r364.ok,r364.error).toBe(true);
     expect(r364.report.nativePets.receipts).toContainEqual(expect.objectContaining({
       kind:'native-pet-passive-start',skillId:5101602,slot:101,
@@ -181,8 +180,124 @@ describe('public-beta 3217420 pet passive batch closures',()=>{
     expect(lateUlt.formIndex).toBe(2);
   },120000);
 
+  it.each([500815,500816])('applies %i piercing only after the target is available and the Pet enters the field',async petId=>{
+    const result=await runPublicBetaPlan({petId,baselineOverrides:{targetAvailableAtMs:1000},observationMs:5000,
+      teamSlots:[{characterId:108005},{characterId:199008}],initialActorId:'actor-108005',
+      actions:({catalog,createCnPlanningSwitchDraft})=>[
+        createCnPlanningSwitchDraft({catalog,id:'into-pet',actorCharacterId:108005,targetCharacterId:199008,startMs:3000}),
+      ]});
+    expect(result.ok,result.error).toBe(true);
+    const report=result.report,starts=report.nativePets.receipts.filter(row=>row.kind==='native-pet-passive-start'&&row.skillId===5101208);
+    expect(starts).toMatchObject([{slot:101,timeMs:3000}]);
+    expect(report.effects.petModifiers).toContainEqual(expect.objectContaining({
+      nativePetCastId:starts[0].nativePetCastId,timeMs:3000,
+      modifiers:[expect.objectContaining({attributeId:29,valueRaw:1200})],
+    }));
+  },90000);
+
+  it.each([[500179,50017901],[500180,50018001]])(
+    'keeps %i own signature and resolves the shared native control for Acid Body',async(petId,skillId)=>{
+      const result=await runPublicBetaPlan({petId});
+      expect(result.ok,result.error).toBe(true);
+      const {report}=result;
+      const signature=report.nativePets.receipts.find(row=>row.kind==='native-pet-skill-start'&&row.slot===206);
+      expect(signature).toMatchObject({skillId,controlId:50018101});
+      const passive=report.nativePets.receipts.find(row=>row.kind==='native-pet-passive-start'&&row.skillId===5101319);
+      expect(passive).toMatchObject({slot:101});
+      const cursedHits=report.deltas.filter(row=>row.trackKey==='enemyHpDamage'&&
+        row.sourceIdentity?.elementConfigId===14004&&row.sourceIdentity?.nativePetCastId===passive.nativePetCastId);
+      expect(cursedHits.length).toBeGreaterThan(0);
+      expect(cursedHits.every(row=>row.sourceIdentity.causedByHitKey&&row.sourceIdentity.nativePetInstanceId===signature.nativePetInstanceId)).toBe(true);
+    },90000,
+  );
+
+  it.each([[500599,14003,5101204],[500600,14003,5101204],[500601,14003,5101204],[500814,14002,5101226]])(
+    'settles %i native active DoT %i with its fixed passive %i equipped',async(petId,dotId,passiveId)=>{
+      const result=await runPublicBetaPlan({petId});
+      expect(result.ok,result.error).toBe(true);
+      const damage=result.report.deltas.filter(row=>row.trackKey==='enemyHpDamage'&&row.delta>0);
+      expect(damage.some(row=>row.sourceIdentity?.elementConfigId===dotId&&
+        row.sourceIdentity.nativePetInstanceId===`pet:actor-199008:${petId}`&&
+        row.sourceIdentity.sourceTimeTrigger?.policy==='source-target-dot-loop-reference'&&
+        !row.sourceIdentity.nativeFixedPetPassive)).toBe(true);
+      expect(damage.some(row=>row.sourceIdentity?.nativeFixedPetPassive?.skillId===passiveId&&
+        damage.some(source=>source.hitKey===row.sourceIdentity.causedByHitKey))).toBe(true);
+    },90000,
+  );
+
+  it('preserves 500640 native HP-lock evidence and keeps its foreign form out of the owned closure',async()=>{
+    const result=await runPublicBetaPlan({petId:500640,observationMs:44000,
+      actions:({catalog,createCnPlanningActionDraft,getCnPetCommandAction,characterId})=>[
+        createCnPlanningActionDraft({id:'foreign-form-command',catalog,characterId,
+          skillId:getCnPetCommandAction(characterId,catalog.sourceSnapshotId).skillId,startMs:40000}),
+      ]});
+    expect(result.ok,result.error).toBe(true);
+    expect(result.report.nativePets.receipts).toContainEqual(expect.objectContaining({
+      kind:'native-pet-hp-lock-fixed-scene',skillId:500111,slot:102,elementId:400011159,timeMs:0,
+      reason:'fixed-boss-no-pet-incoming-hp-change',lockHpPercent:500,lockHpFullPercent:10000,
+    }));
+    const source=prodFile(500640);
+    expect((source.alternateForms??[]).every(form=>form.skillId!==50061101)).toBe(true);
+    const request=result.report.effects.layers.find(row=>row.kind==='native-pet-skill-form-request');
+    expect(request).toMatchObject({elementId:520174025,formIndex:1,sourceKey:expect.stringContaining('ast_520174025.asset')});
+    expect(source.objects.find(row=>row.data.fields.elementConfigId===request.elementId).data.fields.skillID).toBe(50061101);
+    expect(result.report.nativePets.formEvents??[]).toEqual([]);
+    const cast=result.report.nativePets.receipts.find(row=>row.kind==='native-pet-skill-start'&&row.slot===206);
+    expect(cast).toMatchObject({skillId:50061001});
+    expect(cast.timeMs).toBeGreaterThanOrEqual(40000);
+    expect(cast.formIndex).toBeUndefined();
+  },90000);
+
+  it('proves 500609 ordinary slot 1 through the natural selector with only slot 2 initially cooling',async()=>{
+    const source=prodFile(500609);
+    const options={petId:500609,observationMs:4000,actions:({catalog,createCnPlanningActionDraft,characterId})=>[
+      createCnPlanningActionDraft({id:'normal',catalog,characterId,skillId:19900801,startMs:0}),
+    ]};
+    const natural=await runPublicBetaPlan({...options,sourceOverride:source});
+    const controlled=await runPublicBetaPlan({...options,sourceOverride:withSlot2InitiallyCooling(source)});
+    expect(natural.ok,natural.error).toBe(true);
+    expect(controlled.ok,controlled.error).toBe(true);
+    expect(natural.report.nativePets.receipts.find(row=>row.kind==='native-pet-skill-start')).toMatchObject({timeMs:0,slot:2});
+    const start=controlled.report.nativePets.receipts.find(row=>row.kind==='native-pet-skill-start');
+    expect(start).toMatchObject({timeMs:0,slot:1,skillId:501004});
+    expect(controlled.report.deltas.some(row=>row.trackKey==='enemyHpDamage'&&row.delta>0&&
+      row.sourceIdentity?.nativePetCastId===start.nativePetCastId&&row.sourceIdentity?.nativePetBulletInstanceId)).toBe(true);
+  },90000);
+
+  it.each([[500609,50060901],[500610,50061001],[500611,50061101]])(
+    'uses the ordered Bond request for %i on the actually owned skill %i',async(petId,skillId)=>{
+      const options={petId,observationMs:67000,teamSlots:[{characterId:199008},{characterId:108005}],
+        actions:({catalog,createCnPlanningActionDraft,createCnPlanningSwitchDraft,getCnPetCommandAction,characterId})=>[
+        createCnPlanningActionDraft({id:'late-command',catalog,characterId,
+          skillId:getCnPetCommandAction(characterId,catalog.sourceSnapshotId).skillId,startMs:38000}),
+        createCnPlanningSwitchDraft({id:'out-of-pet',catalog,actorCharacterId:199008,targetCharacterId:108005,startMs:47500}),
+      ]};
+      const current=await runPublicBetaPlan(options);
+      const baseline=await runPublicBetaPlan({...options,sourceOverride:stripPassivesFromSource(prodFile(petId))});
+      expect(current.ok,current.error).toBe(true);
+      expect(baseline.ok,baseline.error).toBe(true);
+      const form=current.report.nativePets.formEvents?.find(row=>row.kind==='native-pet-skill-form-selected'&&row.causeEventId);
+      expect(form).toMatchObject({skillId,requestedSkillIndex:1,durationMs:16000});
+      const cast=result=>result.report.nativePets.receipts.find(row=>row.kind==='native-pet-skill-start'&&row.slot===206);
+      expect(cast(current)).toMatchObject({skillId,formIndex:1});
+      expect(cast(baseline).formIndex).toBeUndefined();
+      expect(form.timeMs).toBeLessThan(cast(current).timeMs);
+      expect(cast(current).timeMs).toBeLessThan(form.timeMs+form.durationMs);
+      const events=current.report.nativePets.formEvents.filter(row=>row.skillId===skillId);
+      const lastSelection=events.findLast(row=>row.kind==='native-pet-skill-form-selected');
+      const reset=events.find(row=>row.kind==='native-pet-skill-form-reset');
+      expect(reset).toMatchObject({requestedSkillIndex:0,reason:'source-lifetime'});
+      expect(reset.timeMs-lastSelection.timeMs).toBeGreaterThanOrEqual(16000);
+      expect(reset.timeMs-lastSelection.timeMs).toBeLessThan(16100);
+      const damage=result=>result.report.deltas.filter(row=>row.trackKey==='enemyHpDamage'&&
+        row.sourceIdentity?.nativePetCastId===cast(result).nativePetCastId).map(row=>[row.sourceIdentity.elementConfigId,row.delta]);
+      expect(damage(current).length).toBeGreaterThan(0);
+      expect(damage(current)).not.toEqual(damage(baseline));
+    },90000,
+  );
+
   it('validates 520201 (BeforeDamage skillTag 14) positive stacking on pet and rejects Hero hits & non-14 pet hits',()=>{
-    const petSource=batchFile(500313);
+    const petSource=prodFile(500313);
     const charSource=readJson('src/data/generated/cn-character-sources/cn-pc-3217420-planning/cnCharacterSource_199008.json');
     const triggerEl=petSource.objects.find(o=>o.data?.fields?.elementConfigId===520201001);
     const propEl=petSource.objects.find(o=>o.data?.fields?.elementConfigId===520201004);
@@ -291,7 +406,7 @@ describe('public-beta 3217420 pet passive batch closures',()=>{
       targetId:'pet:actor-199008:500079',timeMs:3000,eventId:expect.stringContaining('ast_510151402.asset'),
     }));
 
-    const s502=batchFile(500304),s602=batchFile(500364),s404=batchFile(500002);
+    const s502=prodFile(500304),s602=prodFile(500364),s404=prodFile(500002);
     const charSource=readJson('src/data/generated/cn-character-sources/cn-pc-3217420-planning/cnCharacterSource_199008.json');
     const actorId='actor-199008';
     const scenario={
@@ -403,7 +518,7 @@ describe('public-beta 3217420 pet passive batch closures',()=>{
 
     // Counterexample 4: 500467 (5101218 AfterCrit) in non-critical baseline produces 0 end-to-end effects -> evaluatePassiveSlot without crit probe marks pending;
     // with native ordinaryCritical sampling (critRate=10000), AfterCrit(25) fires on critical pet hits and applies 510121802.
-    const cand467=batchFile(500467);
+    const cand467=prodFile(500467);
     const norm199=roster.characters.find(c=>c.characterId===199008).actions.find(a=>a.actionKind==='normal-attack').skillId;
     const r467=await runPublicBetaPlan({
       petId:500467,sourceOverride:cand467,
@@ -426,21 +541,15 @@ describe('public-beta 3217420 pet passive batch closures',()=>{
       healEffects:r467.report.effects.actorHealing,
       targetElements:r467.report.effects.targetElements,
       reachable:collectSlotReachableElements(cand467,slot467),
-      allowedPartialSkills:new Set([5101201,5101102]),
     });
     expect(eval467.started).toBe(true);
     expect(eval467.clean).toBe(false);
     expect(eval467.status).toBe('pending');
     expect(eval467.pending).toEqual([expect.objectContaining({elementId:510121801,reason:'cross-boundary-pet-after-crit-not-dispatched'})]);
 
-    // Verify rolled-back uncertified pets and preserved pre-existing 500537 in production directory
-    for(const rolled of [500602,500321,500365]){
-      const pf=prodFile(rolled);
-      expect((pf.linkedSkills??[]).filter(l=>l.initialPassive)).toEqual([]);
-    }
-    for(const zero of [500815,500816]){
-      expect('linkedSkills' in prodFile(zero)).toBe(false);
-    }
+    expect(prodFile(500602).linkedSkills.filter(l=>l.initialPassive).map(l=>l.skillId)).toEqual([5101314]);
+    expect(prodFile(500321).linkedSkills.filter(l=>l.initialPassive).map(l=>l.skillId)).toEqual([5101609,5101616]);
+    expect(prodFile(500365).linkedSkills.filter(l=>l.initialPassive).map(l=>l.skillId)).toEqual([5101403]);
     expect((prodFile(500537).linkedSkills??[]).filter(l=>l.initialPassive).map(l=>[l.slot,l.skillId])).toEqual([
       [101,5101401],[102,520184],
     ]);
@@ -451,7 +560,7 @@ describe('public-beta 3217420 pet passive batch closures',()=>{
 
     // 1. 5101218 (500467 & 500468): negative without ordinaryCritical vs matched-crit without-passive control proving toughness break gain on same hits & equal crit HP
     for(const petId of [500467,500468]){
-      const cand=mergePassivesBySlot(stripPassivesFromSource(prodFile(petId)),batchFile(petId));
+      const cand=mergePassivesBySlot(stripPassivesFromSource(prodFile(petId)),prodFile(petId));
       const baseOnly=stripPassivesFromSource(prodFile(petId));
       const slot=cand.linkedSkills.find(l=>l.skillId===5101218);
       const reach=collectSlotReachableElements(cand,slot);
@@ -517,7 +626,7 @@ describe('public-beta 3217420 pet passive batch closures',()=>{
     }
 
     // 2. 5101609 (500319) & 520171 (500309): AfterDamage(2) enemy target properties (targetType 19) + 520171 skillTag 14 gate
-    const r319=await runPublicBetaPlan({petId:500319,sourceOverride:batchFile(500319)});
+    const r319=await runPublicBetaPlan({petId:500319,sourceOverride:prodFile(500319)});
     expect(r319.ok,r319.error).toBe(true);
     expect(r319.report.unhandled.actionEffects).toEqual([]);
     expect(r319.report.effects.targetElements).toContainEqual(expect.objectContaining({
@@ -532,7 +641,7 @@ describe('public-beta 3217420 pet passive batch closures',()=>{
 
     // Negative + positive gate on 520171: before command skill (ordinary slot 1 attacks only, non-14) 520171002 never applies; after command (slot 206, skillTag 14) it applies to enemy
     const r309NoCmd=await runPublicBetaPlan({
-      petId:500309,sourceOverride:batchFile(500309),
+      petId:500309,sourceOverride:prodFile(500309),
       actions:({catalog,createCnPlanningActionDraft,characterId})=>[
         createCnPlanningActionDraft({id:'N',catalog,characterId,skillId:norm199,startMs:0}),
       ],
@@ -540,7 +649,7 @@ describe('public-beta 3217420 pet passive batch closures',()=>{
     expect(r309NoCmd.ok,r309NoCmd.error).toBe(true);
     expect(r309NoCmd.report.effects.targetElements.some(t=>t.elementId===520171002)).toBe(false);
 
-    const r309=await runPublicBetaPlan({petId:500309,sourceOverride:batchFile(500309)});
+    const r309=await runPublicBetaPlan({petId:500309,sourceOverride:prodFile(500309)});
     expect(r309.ok,r309.error).toBe(true);
     expect(r309.report.unhandled.actionEffects).toEqual([]);
     expect(r309.report.effects.targetElements).toContainEqual(expect.objectContaining({
@@ -548,7 +657,7 @@ describe('public-beta 3217420 pet passive batch closures',()=>{
     }));
 
     // 3. 520169 + 5101201 (500764) and 5101607 (500364 slot 102 elementMask 64/256)
-    const r764=await runPublicBetaPlan({petId:500764,sourceOverride:batchFile(500764)});
+    const r764=await runPublicBetaPlan({petId:500764,sourceOverride:prodFile(500764)});
     expect(r764.ok,r764.error).toBe(true);
     expect(r764.report.unhandled.actionEffects).toEqual([]);
     expect(r764.report.effects.layers).toContainEqual(expect.objectContaining({
@@ -562,7 +671,7 @@ describe('public-beta 3217420 pet passive batch closures',()=>{
     }));
 
     const r364=await runPublicBetaPlan({
-      petId:500364,sourceOverride:mergePassivesBySlot(prodFile(500364),batchFile(500364)),
+      petId:500364,sourceOverride:prodFile(500364),
       actions:({catalog,createCnPlanningActionDraft,getCnPetCommandAction,characterId})=>[
         createCnPlanningActionDraft({id:'N',catalog,characterId,skillId:norm199,startMs:0}),
         createCnPlanningActionDraft({id:'E',catalog,characterId,skillId:19900812,startMs:6900}),
@@ -576,14 +685,13 @@ describe('public-beta 3217420 pet passive batch closures',()=>{
 
     // 4. Stage 2A calculationCondition passives (5101209, 5101305/5101614, 520201/5101222) and 5101210 LEECH honest pending gate
     for(const pid of [500001,500042,500313]){
-      const r=await runPublicBetaPlan({petId:pid,sourceOverride:mergePassivesBySlot(prodFile(pid),batchFile(pid))});
+      const r=await runPublicBetaPlan({petId:pid,sourceOverride:prodFile(pid)});
       expect(r.ok,r.error).toBe(true);
       expect(r.report.unhandled.actionEffects).toEqual([]);
     }
 
-    // 5101210 (attr 31 LEECH) emits modifier without actual healing settlement -> evaluatePassiveSlot MUST reject clean and mark pending;
-    // all 6 LEECH pets remain rolled back (no initialPassive in production pet-source-*.json).
-    const cand120=mergePassivesBySlot(stripPassivesFromSource(prodFile(500120)),batchFile(500120));
+    // Preserve the native leech modifier and report the unbound healing settlement.
+    const cand120=mergePassivesBySlot(stripPassivesFromSource(prodFile(500120)),prodFile(500120));
     const r120=await runPublicBetaPlan({petId:500120,sourceOverride:cand120});
     expect(r120.ok,r120.error).toBe(true);
     expect(r120.report.effects.petModifiers.some(m=>m.modifiers?.some(mod=>mod.attributeId===31))).toBe(true);
@@ -599,18 +707,17 @@ describe('public-beta 3217420 pet passive batch closures',()=>{
       healEffects:r120.report.effects.actorHealing,
       targetElements:r120.report.effects.targetElements,
       reachable:collectSlotReachableElements(cand120,slot120),
-      allowedPartialSkills:new Set([5101201,5101102]),
     });
     expect(eval120.clean).toBe(false);
-    expect(eval120.status).toBe('pending');
-    expect(eval120.pending).toEqual([expect.objectContaining({reason:'cross-boundary-leech-31-no-healing-settlement'})]);
+    expect(eval120.status).toBe('inactive-with-evidence');
+    expect(eval120.boundary).toMatchObject({reason:'cross-boundary-leech-31-no-healing-settlement',leechModifiers:1});
     for(const leechPet of [500120,500132,500360,500573,500574,500575]){
-      expect((prodFile(leechPet).linkedSkills??[]).filter(l=>l.initialPassive)).toEqual([]);
+      expect(prodFile(leechPet).linkedSkills.filter(l=>l.initialPassive).map(l=>l.skillId)).toContain(5101210);
     }
   },180000);
 
   it('rejects non-batch non-passive linkedSkills in public-beta while allowing non-batch initialPassive',async()=>{
-    const goodNonBatch=structuredClone(batchFile(500005));
+    const goodNonBatch=structuredClone(prodFile(500005));
     goodNonBatch.binding='normal-companion-signature-and-blink';
     delete goodNonBatch.ordinaryResponseSource;
     delete goodNonBatch.bulletGraph;

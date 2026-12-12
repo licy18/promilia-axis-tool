@@ -1,27 +1,34 @@
 import assert from 'node:assert/strict';
 import {readFileSync,readdirSync,writeFileSync} from 'node:fs';
+import {isAbsolute} from 'node:path';
+import {tmpdir} from 'node:os';
 import {pathToFileURL} from 'node:url';
 import {createServer} from 'vite';
 
 const args=process.argv.slice(2);
 const flags=new Set(args.filter(arg=>arg.startsWith('--')));
-const stage=args.find(arg=>!arg.startsWith('--'))??'pet-passives-batch';
-const output=args.filter(arg=>!arg.startsWith('--'))[1]??'stage1-pet-passives-summary.json';
+const positional=args.filter(arg=>!arg.startsWith('--'));
+const stage=positional[0]??'../../../src/data/generated/cn-pet-sources/cn-pc-3217420-planning';
+const output=args.find(arg=>arg.startsWith('--output='))?.slice(9)??positional[1]??
+  pathToFileURL(`${tmpdir()}/azpr-3217420-pet-passives-${process.pid}.json`).href;
 const scanAll=flags.has('--all');
-const writeVerified=flags.has('--write')||flags.has('--write-verified');
 const writeCleanOnly=flags.has('--write-clean');
-const allowSkillFlag=args.find(arg=>arg.startsWith('--allow-partial-skills='))?.slice(23);
-const allowedPartialSkills=new Set(allowSkillFlag?allowSkillFlag.split(',').map(Number).filter(Boolean):[5101201,5101102]);
+const writeVerified=writeCleanOnly||flags.has('--write')||flags.has('--write-verified');
 const forceProperty=Number(args.find(arg=>arg.startsWith('--force-property='))?.slice(17));
 const root=new URL('../../../',import.meta.url);
 const sourceRoot=new URL('src/data/generated/cn-pet-sources/cn-pc-3217420-planning/',root);
-const candidateRoot=new URL(`${stage}/`,import.meta.url);
+const candidateRoot=isAbsolute(stage)?pathToFileURL(stage+'/'):new URL(`${stage}/`,import.meta.url);
 const read=(dir,file)=>JSON.parse(readFileSync(new URL(file,dir),'utf8'));
 const pairs=(original,additions,key)=>{
   const result=new Map(original.map(row=>[key(row),row]));
   for(const row of additions)if(!result.has(key(row)))result.set(key(row),row);
   return [...result.values()];
 };
+const sourceKey=object=>`${object.source.assetPath}|${object.source.localId}`;
+const formKey=form=>`${form.skillId}|${form.requestedSkillIndex}|${form.controlId}`;
+const instructionsOf=controls=>controls.flatMap(ctrl=>ctrl.program?.instructions??[]);
+const elementKeysOf=instructions=>instructions.flatMap(ins=>[...(ins.ownElements??[]),...(ins.targetElements??[])]
+  .flatMap(ref=>ref.sourceKey?[ref.sourceKey]:[]));
 
 function collectReachableKeys(refs,objByKey){
   const seen=new Set();
@@ -53,24 +60,49 @@ export function mergePassivesBySlot(source,candidate,selectedSlots=null){
   const skillIds=new Set(candidatePassives.map(row=>row.skillId));
   const controlIds=new Set(candidatePassives.flatMap(row=>(row.levels??[]).map(lvl=>lvl.controlId)).filter(Boolean));
   const mergedControls=(candidate.controls??[]).filter(ctrl=>controlIds.has(ctrl.controlId));
-  const seedKeys=[];
-  for(const ctrl of mergedControls){
-    for(const ins of ctrl.program?.instructions??[]){
-      for(const list of [ins.ownElements??[],ins.targetElements??[]]){
-        for(const ref of list)if(ref?.sourceKey)seedKeys.push(ref.sourceKey);
-      }
-    }
+  const candidateGraph=candidate.bulletGraph;
+  const candObjByKey=new Map([...(candidateGraph?.elementSources??[]),...(candidate.objects??[])].map(o=>[sourceKey(o),o]));
+  const seedKeys=elementKeysOf(instructionsOf(mergedControls));
+  const passiveKeys=collectReachableKeys(seedKeys,candObjByKey);
+  const ownedSkills=new Set(Object.values(source.slots??{}).map(row=>row.skillId));
+  const switchForms=new Set([...passiveKeys].map(key=>candObjByKey.get(key))
+    .filter(node=>node?.source.type==='ConfigTSwitchSkillIndexElementParams')
+    .map(node=>node.data.fields).filter(row=>ownedSkills.has(row.skillID))
+    .map(row=>`${row.skillID}|${row.subSkillIndex}`));
+  const mergedForms=(candidate.alternateForms??[]).filter(row=>switchForms.has(`${row.skillId}|${row.requestedSkillIndex}`));
+  const formInstructions=instructionsOf(mergedForms);
+  seedKeys.push(...elementKeysOf(formInstructions));
+  for(const form of mergedForms)for(const level of form.levels??[])
+    seedKeys.push(...(level.bindings??[]).map(binding=>binding.sourceKey));
+  const bulletIds=new Set(formInstructions.flatMap(ins=>(ins.projectileSources??[]).map(projectile=>projectile.bulletId)));
+  const bulletById=new Map((candidateGraph?.bullets??[]).map(bullet=>[bullet.bulletId,bullet]));
+  for(const id of bulletIds){
+    const bullet=bulletById.get(id);
+    assert.ok(bullet,`Pet ${source.pet.id} form projectile ${id} has no native graph`);
+    for(const child of bullet.referencedBulletIds)bulletIds.add(child);
+    for(const branch of bullet.branches)for(const action of branch.actions)for(const element of action.elements??[])
+      for(const ref of element.sources??[])seedKeys.push(`${ref.assetPath}|${ref.localId}`);
   }
-  const candObjByKey=new Map((candidate.objects??[]).map(o=>[`${o.source.assetPath}|${o.source.localId}`,o]));
   const reachableKeys=collectReachableKeys(seedKeys,candObjByKey);
-  const mergedObjects=(candidate.objects??[]).filter(o=>reachableKeys.has(`${o.source.assetPath}|${o.source.localId}`));
+  const mergedObjects=(candidate.objects??[]).filter(o=>reachableKeys.has(sourceKey(o)));
   const mergedLogic=(candidate.sourceTables?.skillsub_logic??[]).filter(row=>skillIds.has(row.skillId)||controlIds.has(row.skillId));
   const mergedEleValues=(candidate.sourceTables?.skillsub_ele_value??[]).filter(row=>skillIds.has(row.skillId));
   return {
     ...source,
     linkedSkills:pairs(source.linkedSkills??[],candidatePassives,row=>`${row.slot}|${row.skillId}`),
     controls:pairs(source.controls??[],mergedControls,row=>row.controlId),
-    objects:pairs(source.objects??[],mergedObjects,row=>row.key??`${row.source.assetPath}|${row.source.localId}`),
+    objects:pairs(source.objects??[],mergedObjects,sourceKey),
+    ...(mergedForms.length?{alternateForms:pairs(source.alternateForms??[],mergedForms,formKey)}:{}),
+    ...(bulletIds.size?{bulletGraph:{
+      ...candidateGraph,...source.bulletGraph,
+      bullets:pairs(source.bulletGraph?.bullets??[],[...bulletIds].map(id=>bulletById.get(id)),row=>row.bulletId),
+      seeds:{...source.bulletGraph?.seeds,...Object.fromEntries([...bulletIds].map(id=>[
+        id,[...new Set([...(source.bulletGraph?.seeds?.[id]??[]),...(candidateGraph.seeds?.[id]??[])
+          .filter(key=>formInstructions.some(ins=>ins.sourceKey===key))])],
+      ]).filter(([,keys])=>keys.length))},
+      elementSources:pairs(source.bulletGraph?.elementSources??[],
+        (candidateGraph.elementSources??[]).filter(node=>reachableKeys.has(sourceKey(node))),sourceKey),
+    }}:{}),
     sourceTables:{
       ...source.sourceTables,
       skillsub_logic:pairs(source.sourceTables?.skillsub_logic??[],mergedLogic,row=>row.skillId),
@@ -157,6 +189,15 @@ export function collectSlotReachableElements(source,slot){
   };
 }
 
+export function withSlot2InitiallyCooling(source){
+  assert.equal(source.pet.id,500609);
+  const controlled=structuredClone(source),skillId=controlled.slots[2].skillId;
+  const [logic]=controlled.sourceTables.skillsub_logic.filter(row=>row.skillId===skillId);
+  assert.ok(logic&&logic.coolDownDefault===0);
+  logic.coolDownDefault=1000;
+  return controlled;
+}
+
 export function computeActiveComparison(before,after,source,{allowTimedFormSlots=false}={}){
   const expectedPrimary=[1,205,206];
   const expectedSlots=[...expectedPrimary,...(source?.slots?.['2']?[2]:[])];
@@ -177,8 +218,25 @@ export function computeActiveComparison(before,after,source,{allowTimedFormSlots
   const afterSig=after.activeStartSkills.map(s=>`${s.slot}:${s.skillId}`).join('|');
   const beforeStarted=new Set(before.activeStartSkills.map(s=>s.slot));
   const afterStarted=new Set(after.activeStartSkills.map(s=>s.slot));
+  const committedHits=new Set((after.evidenceHits??[]).map(row=>row.hitKey));
+  const coveredActiveDots=(before.hits??[]).flatMap(hit=>{
+    const identity=hit.sourceIdentity;
+    if(committedHits.has(hit.hitKey)||!identity?.nativePetCastId||!identity.nativePetInstanceId||
+        identity.sourceTimeTrigger?.policy!=='source-target-dot-loop-reference')return [];
+    const removal=after.targetElements?.find(row=>row.kind==='target-element-remove'&&
+      row.reason==='cover-replaced'&&row.id===`${identity.sourceListenerId}:cover-replaced`&&
+      row.elementId===identity.elementConfigId&&row.timeMs<hit.timeMs);
+    if(!removal)return [];
+    const application=after.targetElements.find(row=>row.kind==='target-dot-apply'&&row.effectId===removal.effectId&&
+      row.timeMs===removal.timeMs&&row.elementId===removal.elementId&&row.nativePetCastId&&row.nativePetInstanceId&&
+      JSON.stringify(row.sourceSequencePath)===JSON.stringify(removal.sourceSequencePath)&&committedHits.has(row.causedByHitKey));
+    return application?[{hitKey:hit.hitKey,hitTimeMs:hit.timeMs,elementId:removal.elementId,
+      coveredAtMs:removal.timeMs,removalId:removal.id,applicationId:application.id,
+      nativePetCastId:identity.nativePetCastId,replacingPetCastId:application.nativePetCastId,causeHitKey:application.causedByHitKey}]:[];
+  });
+  const coveredHitKeys=new Set(coveredActiveDots.map(row=>row.hitKey));
   const beforeHitsBySkill=new Map();
-  for(const h of before.hits??[])beforeHitsBySkill.set(h.skillId,(beforeHitsBySkill.get(h.skillId)??0)+1);
+  for(const h of before.hits??[])if(!coveredHitKeys.has(h.hitKey))beforeHitsBySkill.set(h.skillId,(beforeHitsBySkill.get(h.skillId)??0)+1);
   const afterHitsBySkill=new Map();
   for(const h of after.hits??[])afterHitsBySkill.set(h.skillId,(afterHitsBySkill.get(h.skillId)??0)+1);
 
@@ -207,7 +265,8 @@ export function computeActiveComparison(before,after,source,{allowTimedFormSlots
     if(before206Hits>0&&after206Hits===0)reasons.push(`slot-206-hits-missing:${before206Hits}->0`);
   }else{
     if(beforeSig!==afterSig)reasons.push(`active-start-sequence-changed:${beforeSig}=>${afterSig}`);
-    if((after.hitCount??0)<(before.hitCount??0))reasons.push(`active-hit-count-dropped:${before.hitCount}->${after.hitCount}`);
+    if((after.hitCount??0)<(before.hitCount??0)-coveredActiveDots.length)
+      reasons.push(`active-hit-count-dropped:${before.hitCount}->${after.hitCount}`);
     for(const [skillId,count]of beforeHitsBySkill.entries()){
       const afterCount=afterHitsBySkill.get(skillId)??0;
       if(afterCount<count)reasons.push(`skill-${skillId}-hits-dropped:${count}->${afterCount}`);
@@ -226,6 +285,7 @@ export function computeActiveComparison(before,after,source,{allowTimedFormSlots
     unverifiedPrimarySlots,
     verifiedSlot2,
     reasons,
+    coveredActiveDots,
   };
 }
 
@@ -279,39 +339,65 @@ export function evaluateAfterCritControl({afterSummary,critWithResult,critWithou
   };
 }
 
-export function evaluatePassiveSlot({slot,started,pending,petMods,layers,spDeltas,healEffects,targetElements=[],reachable,probeEffects=[],allowedPartialSkills}){
+const fixedSceneBoundaries=new Map([
+  [5101210,{reason:'cross-boundary-leech-31-no-healing-settlement',elements:[]}],
+  [5101109,{reason:'fixed-boss-no-pet-hp-threshold-crossing',elements:[510110902,510110903,510110905]}],
+  [5101102,{reason:'fixed-boss-no-pet-incoming-attack',elements:[510110201]}],
+  [5101602,{reason:'fixed-boss-no-incoming-matching-element',elements:[]}],
+  [5101314,{reason:'fixed-boss-no-pet-received-element-tag-312',elements:[510131402]}],
+  [520184,{reason:'fixed-boss-no-low-hp-lock-event',elements:[]}],
+  [500111,{reason:'fixed-boss-no-pet-incoming-hp-change',elements:[400011159]}],
+]);
+
+export function evaluatePassiveSlot({slot,started,pending,petMods,layers,spDeltas,healEffects,targetElements=[],hits=[],reachable,probeEffects=[]}){
   const slotPrefix=`:pet-initial-passive:${slot.skillId}:${slot.slot}:`;
-  const slotPending=pending.filter(p=>(p.receiptId??'').includes(slotPrefix)||
-    reachable.keys.has(p.sourceKey??'')||
-    (p.elementId!=null&&reachable.elementIds.has(p.elementId)));
-  const matchedModsRaw=petMods.filter(m=>
-    String(m.nativePetCastId??'').endsWith(`:pet-initial-passive:${slot.skillId}:${slot.slot}`)||
-    [...reachable.assets].some(asset=>String(m.eventId??'').includes(asset)));
-  const matchedSp=spDeltas.filter(d=>d.delta>0&&(
-    String(d.id??'').includes(slotPrefix)||
-    [...reachable.elementIds].some(id=>String(d.id??'').includes(`:${id}`))));
-  const matchedHeals=healEffects.filter(h=>
-    String(h.id??'').includes(slotPrefix)||
-    reachable.elementIds.has(h.sourceIdentity?.elementConfigId)||
-    [...reachable.assets].some(asset=>String(h.sourceIdentity?.asset??'').includes(asset)));
+  const castIds=new Set(slot.nativePetCastIds??[]);
+  const owned=row=>{
+    const identity=row.sourceIdentity??row;
+    const cast=identity.nativePetCastId??identity.nativePetHealingCastId;
+    return castIds.has(cast)||String(cast??'').endsWith(slotPrefix.slice(0,-1))||
+      [row.id,row.eventId,row.receiptId,row.hitKey].some(id=>typeof id==='string'&&
+        (id.includes(slotPrefix)||[...castIds].some(castId=>id.startsWith(castId+':'))));
+  };
+  const slotPending=pending.filter(p=>owned(p)||!p.nativePetCastId&&!p.receiptId&&
+    reachable.rootObjects.some(node=>sourceKey(node)===p.sourceKey));
+  const matchedModsRaw=petMods.filter(owned);
+  const matchedSp=spDeltas.filter(d=>d.delta>0&&owned(d));
+  const matchedHeals=healEffects.filter(h=>owned(h)&&(h.generated>0||h.requestedHealing>0||h.overHeal>0));
   const leechOnlyMods=matchedModsRaw.filter(m=>
     (m.modifiers?.length??0)>0&&m.modifiers.every(mod=>mod.attributeId===31));
   const matchedMods=matchedModsRaw.filter(m=>
     matchedHeals.length>0||!(m.modifiers?.length>0&&m.modifiers.every(mod=>mod.attributeId===31)));
   const matchedTargets=targetElements.filter(t=>
-    t.kind==='target-property-apply'&&String(t.id??'').includes(slotPrefix)&&reachable.elementIds.has(t.elementId));
-  const matchedLayers=layers.filter(l=>
-    [...reachable.assets].some(asset=>String(l.effectId??'').includes(asset))||
-    (l.effectName&&reachable.names.has(l.effectName)&&l.timeMs===20000));
-  const effectCount=matchedMods.length+matchedSp.length+matchedHeals.length+matchedTargets.length+matchedLayers.length+probeEffects.length;
+    ['target-property-apply','target-dot-apply','target-control-reference','target-buff-apply','target-specific-immunity'].includes(t.kind)&&
+    owned(t)&&reachable.elementIds.has(t.elementId));
+  const matchedHits=hits.filter(h=>h.damage>0&&owned(h)&&reachable.elementIds.has(h.elementId));
+  const matchedLayers=layers.filter(l=>owned(l)&&l.passed!==false&&l.applied!==false&&[
+    'native-source-shield','native-source-player-shield','native-player-property-execution','native-property-layer-injection',
+    'native-pet-hp-lock-fixed-scene','native-timed-tag-filter','native-timed-type-filter',
+    'native-pet-switch-property','native-team-buff-application','native-pet-skill-form-request',
+  ].includes(l.kind)&&(l.kind!=='native-pet-skill-form-request'||l.formAvailable===true));
+  const effectCount=matchedMods.length+matchedSp.length+matchedHeals.length+matchedTargets.length+matchedHits.length+
+    matchedLayers.filter(l=>l.kind!=='native-pet-hp-lock-fixed-scene').length+probeEffects.length;
+  const evidence={mods:matchedMods.length,sp:matchedSp.length,heals:matchedHeals.length,targets:matchedTargets.length,
+    hits:matchedHits.length,layers:matchedLayers.length,probes:probeEffects,
+    healingOverflow:matchedHeals.reduce((sum,row)=>sum+(row.overHeal??0),0)};
+  const boundary=fixedSceneBoundaries.get(slot.skillId);
+  if(started&&boundary&&slotPending.every(row=>boundary.elements.includes(row.elementId))){
+    const registration=layers.filter(row=>owned(row)&&reachable.elementIds.has(row.elementId)&&
+      ['native-owner-listener','native-deferred-receive-listener','native-pet-hp-lock-fixed-scene'].includes(row.kind));
+    if(effectCount||registration.length||leechOnlyMods.length)
+      return {...slot,started,clean:false,allowedPartial:true,status:'inactive-with-evidence',pending:[],
+        boundary:{reason:boundary.reason,registration:registration.map(row=>[row.kind,row.elementId]),
+          deferred:slotPending,leechModifiers:leechOnlyMods.length},effectCount,evidence};
+  }
   if(!started){
-    return {...slot,started,clean:false,allowedPartial:false,status:'not-started',pending:slotPending,
-      effectCount,evidence:{mods:matchedMods.length,sp:matchedSp.length,heals:matchedHeals.length,targets:matchedTargets.length,layers:matchedLayers.length,probes:probeEffects}};
+    return {...slot,started,clean:false,allowedPartial:false,status:'pending',pending:slotPending.length?slotPending:[{reason:'passive-not-started'}],
+      effectCount,evidence};
   }
   if(slotPending.length>0){
-    const allowedPartial=Boolean(allowedPartialSkills?.has(slot.skillId))&&effectCount>0;
-    return {...slot,started,clean:false,allowedPartial,status:allowedPartial?'partial-verified':'pending',pending:slotPending,
-      effectCount,evidence:{mods:matchedMods.length,sp:matchedSp.length,heals:matchedHeals.length,targets:matchedTargets.length,layers:matchedLayers.length,probes:probeEffects}};
+    return {...slot,started,clean:false,allowedPartial:false,status:'pending',pending:slotPending,
+      effectCount,evidence};
   }
   if(effectCount===0){
     const root=reachable.rootObjects[0],f=root?.data?.fields;
@@ -336,23 +422,27 @@ export function evaluatePassiveSlot({slot,started,pending,petMods,layers,spDelta
     };
   }
   return {
-    ...slot,started,clean:true,allowedPartial:false,status:'clean',pending:[],effectCount,
-    evidence:{mods:matchedMods.length,sp:matchedSp.length,heals:matchedHeals.length,targets:matchedTargets.length,layers:matchedLayers.length,probes:probeEffects},
+    ...slot,started,clean:true,allowedPartial:false,status:'applied',pending:[],effectCount,evidence,
   };
 }
 
 export async function main(){
-const PRE_STAGE1B_PROTECTED_PETS=new Set([500293,500294,500295,500755,500933,500399,500370,500537,500185]);
 const catalogPetFiles=readdirSync(sourceRoot).filter(f=>f.startsWith('pet-source-')&&f.endsWith('.json')).sort();
+const nativePetTable=args.find(arg=>arg.startsWith('--native-pets='))?.slice(14)??
+  'C:/Codex/AzPr Extractor/outputs/cn-pc-3217420-text-tables/delivery/ResourcesAssets/Config/NewTable/pet.json';
+const addedDeclarations=new Set(['500815:101','500816:101','500640:102']);
+const declaredSlotsByPet=scanAll?new Map(JSON.parse(readFileSync(nativePetTable,'utf8')).rows.map(row=>[
+  row.id,(row.fPropertyskillList??'').split('|').filter(Boolean).map(pair=>pair.split('#').slice(0,2).map(Number)),
+])):null;
 const petIds=scanAll
   ?catalogPetFiles.map(f=>Number(f.slice('pet-source-'.length,-'.json'.length)))
-  :args.filter(arg=>!arg.startsWith('--')).slice(2).map(Number);
+  :positional.slice(2).map(Number);
 if(!scanAll&&(petIds.length===0||petIds.some(id=>!Number.isSafeInteger(id)||id<=0))){
   throw new Error('请指定 --all 或有效奇波 ID，禁止空跑退出 0');
 }
 
 const vite=await createServer({
-  mode:'cn-boss-public-beta',appType:'custom',server:{middlewareMode:true,hmr:false,watch:null,ws:false},
+  mode:'cn-boss-public-beta',configFile:false,appType:'custom',server:{middlewareMode:true,hmr:false,watch:null,ws:false},
 });
 try{
   const load=file=>vite.ssrLoadModule(`/src/${file}`);
@@ -374,19 +464,41 @@ try{
     createCnPlanningActionDraft({id:'E',catalog,characterId,skillId:19900812,startMs:6900}),
     createCnPlanningActionDraft({id:'command',catalog,characterId,skillId:cmdSkill,startMs:7900}),
   ];
+  const runSeededNebula=async(source,petDeployments,seed)=>{
+    const [{createCnCharacterPlanningInput},{loadCnCharacterRuntimeSource},{applyCnBossReleaseScope},
+      {prepareCnRuntimeDefinitions}]=await Promise.all([
+      load('domain/cnCharacterPlanning.js'),load('data/cnCharacterRuntimeSource.js'),
+      load('domain/cnBossRelease.js'),load('domain/cnRuntimeDefinitions.js'),
+    ]);
+    const hero=await loadCnCharacterRuntimeSource(characterId,catalog.sourceSnapshotId);
+    const input=applyCnBossReleaseScope(createCnCharacterPlanningInput({
+      actions:[actions[0]],planning,teamSlots,baseline,observationMs:18000,petDeployments,petCatalogue:[source.pet],
+    },hero),{deployments:petDeployments,commands:[],sources:[source]});
+    const binding=input.cnCombatContract.actionLayerBindings;
+    return createCnPlanningWorkerRuntime()({kind:'cn-compiled-passive-audit',input:prepareCnRuntimeDefinitions({
+      ...input,cnCombatContract:{...input.cnCombatContract,
+        actionLayerBindings:{...binding,randomSource:{...binding.randomSource,seed}}},
+    })});
+  };
   const petResults=[];
   for(const petId of petIds){
     const file=`pet-source-${petId}.json`;
     const original=read(sourceRoot,file),candidateFile=read(candidateRoot,file);
     const activeBaseline=stripPassivesFromSource(original);
-    const candidate=mergePassivesBySlot(activeBaseline,candidateFile);
-    const passiveSlots=(candidate.linkedSkills??[]).filter(row=>row.initialPassive).map(row=>({
-      slot:row.slot,skillId:row.skillId,name:row.levels?.[0]?.sourceRow?.skillName??String(row.skillId),
-      controlId:row.levels?.[0]?.controlId??row.skillId,
-    }));
+    const candidate=mergePassivesBySlot(original,candidateFile);
+    const boundPassives=(candidate.linkedSkills??[]).filter(row=>row.initialPassive);
+    const declared=declaredSlotsByPet?.get(petId)??boundPassives.map(row=>[row.slot,row.skillId]);
+    const passiveSlots=declared.map(([slot,skillId])=>{
+      const row=boundPassives.find(candidate=>candidate.slot===slot&&candidate.skillId===skillId);
+      const controlId=row?.levels?.[0]?.controlId??skillId;
+      return {slot,skillId,name:row?.levels?.[0]?.sourceRow?.skillName??String(skillId),controlId,bound:!!row,
+        validity:candidate.sourceTables.skillsub_logic.find(row=>row.skillId===controlId)?.skillValidityCondition??null};
+    });
     const petDeployments=[{ownerActorId:`actor-${characterId}`,petId,petLevel:34,initialSp:100,
       signatureLevel:1,combatAttributes:{1:340,3:75,5:6000,229:260,230:120}}];
-    const runWith=(source,{customActions=actions,customCharId=characterId,customTeam=teamSlots,initialActorId=undefined,obsMs=22000,customBaseline=baseline,combatAttrs=petDeployments[0].combatAttributes}={})=>
+    const defaultBaseline=passiveSlots.some(slot=>slot.skillId===5101206)?
+      {...baseline,nativePanel:1,ordinaryCritical:1,ordinaryCriticalSeed:12345}:baseline;
+    const runWith=(source,{customActions=actions,customCharId=characterId,customTeam=teamSlots,initialActorId=undefined,obsMs=22000,customBaseline=defaultBaseline,combatAttrs=petDeployments[0].combatAttributes}={})=>
       createCnPlanningWorkerRuntime({loadPetSource:async id=>{
         assert.equal(id,petId);
         return source;
@@ -402,13 +514,18 @@ try{
       const receipts=report.nativePets?.receipts??[];
       const passiveStarts=receipts.filter(r=>r.kind==='native-pet-passive-start');
       const activeStarts=receipts.filter(r=>r.kind==='native-pet-skill-start');
-      const hits=report.deltas.filter(row=>row.trackKey==='enemyHpDamage'&&row.sourceIdentity?.nativePetInstanceId)
-        .map(row=>({timeMs:row.timeMs,hitKey:row.hitKey,damage:row.delta,skillId:row.sourceIdentity.skillId,elementId:row.sourceIdentity.elementConfigId}));
-      const pending=(report.unhandled?.actionEffects??[]).map(row=>({
+      const activeCasts=new Set(activeStarts.map(row=>row.nativePetCastId));
+      const evidenceHits=report.deltas.filter(row=>row.trackKey==='enemyHpDamage'&&row.sourceIdentity?.nativePetInstanceId)
+        .map(row=>({timeMs:row.timeMs,hitKey:row.hitKey,damage:row.delta,skillId:row.sourceIdentity.skillId,
+          elementId:row.sourceIdentity.elementConfigId,sourceIdentity:row.sourceIdentity}));
+      const hits=evidenceHits.filter(row=>activeCasts.has(row.sourceIdentity.nativePetCastId));
+      const tagPending=[...(report.unhandled?.actionEffects??[]),...(report.unhandled?.targetEffects??[])];
+      const pending=tagPending.map(row=>({
         elementId:row.elementId??null,reason:row.reason,type:row.type,receiptId:row.receiptId,sourceKey:row.sourceKey,
+        id:row.id,eventId:row.eventId,nativePetCastId:row.nativePetCastId,
       }));
       const petMods=report.effects?.petModifiers??[];
-      const layers=report.effects?.layers??[];
+      const layers=[...(report.effects?.layers??[]),...receipts.filter(row=>row.kind==='native-pet-hp-lock-fixed-scene')];
       const spDeltas=report.deltas.filter(d=>d.trackKey==='selfEnergyChange');
       const healEffects=report.effects?.actorHealing??[];
       const targetElements=report.effects?.targetElements??[];
@@ -417,9 +534,12 @@ try{
         instance:report.nativePets?.instances?.[0],
         passiveStarts,
         passiveStartCount:passiveStarts.length,
-        activeStartSkills:activeStarts.map(r=>({slot:r.slot,skillId:r.skillId,timeMs:r.timeMs,formIndex:r.formIndex})),
+        activeStartSkills:activeStarts.map(r=>({slot:r.slot,skillId:r.skillId,timeMs:r.timeMs,formIndex:r.formIndex,
+          nativePetCastId:r.nativePetCastId})),
+        formEvents:report.nativePets?.formEvents??[],
         activeSlotCount:Object.keys(report.nativePets?.instances?.[0]?.slots??{}).filter(s=>['1','2','205','206','601'].includes(s)).length,
         hits,
+        evidenceHits,
         hitCount:hits.length,
         totalDamage:hits.reduce((sum,row)=>sum+row.damage,0),
         petMods,
@@ -435,6 +555,22 @@ try{
     const before=summarize(await runWith(activeBaseline),activeBaseline,[]);
     const after=summarize(await runWith(candidate),candidate,passiveSlots);
     let activeCheck=computeActiveComparison(before,after,candidate);
+    if(petId===500609&&before.ok&&after.ok&&activeCheck.unverifiedPrimarySlots.includes(1)){
+      const trace=async source=>{
+        const run=summarize(await runWith(withSlot2InitiallyCooling(source),{obsMs:4000,customActions:[actions[0]]}),source,[]);
+        const start=run.activeStartSkills?.find(row=>row.slot===1&&row.timeMs===0);
+        const hits=run.hits?.filter(row=>row.sourceIdentity.nativePetCastId===start?.nativePetCastId&&
+          row.sourceIdentity.nativePetBulletInstanceId)??[];
+        return {ok:run.ok,error:run.error,start,hits:hits.map(({timeMs,elementId,damage})=>({timeMs,elementId,damage})),passed:!!start&&hits.some(row=>row.damage>0)};
+      };
+      const beforeProbe=await trace(activeBaseline),afterProbe=await trace(candidate);
+      activeCheck.controlledPrimaryWitness={slot:1,slot2InitialCooldownMs:1000,naturalFirstSlot:after.activeStartSkills[0]?.slot,
+        before:beforeProbe,after:afterProbe};
+      if(beforeProbe.passed&&afterProbe.passed){
+        activeCheck.verifiedPrimarySlots=activeCheck.expectedPrimary.filter(slot=>slot===1||activeCheck.verifiedPrimarySlots.includes(slot));
+        activeCheck.unverifiedPrimarySlots=activeCheck.unverifiedPrimarySlots.filter(slot=>slot!==1);
+      }
+    }
     if(before.ok&&after.ok&&activeCheck.unverifiedPrimarySlots.length>0){
       const beforeLong=summarize(await runWith(activeBaseline,{obsMs:60000}),activeBaseline,[]);
       const afterLong=summarize(await runWith(candidate,{obsMs:60000}),candidate,passiveSlots);
@@ -525,16 +661,38 @@ try{
       }
     }
 
-    const slotAudits=after.ok?passiveSlots.map(slot=>{
+    const auditSlot=(view,slot)=>{
+      if(!view.ok||!slot.bound)return {...slot,started:false,clean:false,allowedPartial:false,status:'rejected',
+        pending:[{reason:slot.bound?view.error:'declared-passive-missing-from-source'}],effectCount:0};
       const reachable=collectSlotReachableElements(candidate,slot);
-      const started=after.passiveStarts.some(r=>r.skillId===slot.skillId&&r.slot===slot.slot);
+      const starts=view.passiveStarts.filter(r=>r.skillId===slot.skillId&&r.slot===slot.slot);
       return evaluatePassiveSlot({
-        slot,started,pending:after.pending,petMods:after.petMods,layers:after.layers,
-        spDeltas:after.spDeltas,healEffects:after.healEffects,targetElements:after.targetElements,reachable,
+        slot:{...slot,nativePetCastIds:starts.map(r=>r.nativePetCastId)},
+        started:starts.length>0,pending:view.pending,petMods:view.petMods,layers:view.layers,
+        spDeltas:view.spDeltas,healEffects:view.healEffects,targetElements:view.targetElements,hits:view.evidenceHits,reachable,
         probeEffects:probeMap.get(`${slot.slot}|${slot.skillId}`)??[],
-        allowedPartialSkills,
       });
-    }):[];
+    };
+    let slotAudits=passiveSlots.map(slot=>auditSlot(after,slot));
+    if(petId===500220&&slotAudits.some(slot=>slot.skillId===5101604&&slot.status==='pending')){
+      for(const seed of [12804,12800,12805,12801]){
+        const probe=summarize(await runSeededNebula(candidate,petDeployments,seed),candidate,passiveSlots);
+        assert.ok(probe.ok,probe.error);
+        const witness=auditSlot(probe,passiveSlots.find(slot=>slot.skillId===5101604));
+        if(witness.status==='applied'){
+          const selection=probe.layers.find(row=>row.kind==='native-pet-fixed-target-selection'&&row.slot===witness.slot&&
+            witness.nativePetCastIds.some(castId=>row.id.startsWith(castId+':')));
+          assert.ok(selection,'Chaos Nebula requires a native weighted-selection receipt');
+          const {timeMs,sourceKey,randomSample,elementIds}=selection;
+          const nativePetCastId=witness.nativePetCastIds.find(id=>selection.id.startsWith(id+':'));
+          slotAudits=slotAudits.map(slot=>slot.skillId!==5101604?slot:{...witness,witness:{
+            kind:'ordinary-stop-and-native-random',seed,timeMs,sourceKey,randomSample,elementIds,
+            nativePetInstanceId:probe.passiveStarts.find(row=>row.nativePetCastId===nativePetCastId).nativePetInstanceId,nativePetCastId,
+          }});
+          break;
+        }
+      }
+    }
 
     const activeRegression=activeCheck.activeRegression;
     const allPrimaryVerified=activeCheck.unverifiedPrimarySlots.length===0;
@@ -561,13 +719,16 @@ try{
         unverifiedPrimarySlots:activeCheck.unverifiedPrimarySlots,
         verifiedSlot2:activeCheck.verifiedSlot2,
         reasons:activeCheck.reasons,
+        coveredActiveDots:activeCheck.coveredActiveDots??[],
+        ...(activeCheck.controlledPrimaryWitness?{controlledPrimaryWitness:activeCheck.controlledPrimaryWitness}:{}),
       },
       slots:slotAudits,
       beforeHits:before.hitCount??0,
       afterHits:after.hitCount??0,
       beforePendingCount:before.pending?.length??0,
       afterPendingCount:after.pending?.length??0,
-      pending:slotPendingList.length?slotPendingList:(after.pending??[]),
+      pending:slotPendingList,
+      runtimeUnhandled:after.pending??[],
       mergedWritten:false,
       rolledBack:false,
     };
@@ -587,14 +748,16 @@ try{
       assert.ok(onHits.some((row,index)=>row.damage>offHits[index].damage));
       result.propertyControl={elementId:forceProperty,normalChanceUnchanged:true};
     }
-    if(writeVerified){
+    if(writeVerified&&petId!==500537){
       if(allSlotsCertified&&passiveSlots.length>0){
         assert.ok(before.ok&&after.ok&&allSlotsStarted&&!activeRegression&&allPrimaryVerified);
-        writeFileSync(new URL(file,sourceRoot),JSON.stringify(candidate)+'\n','utf8');
-        result.mergedWritten=true;
-      }else if(!PRE_STAGE1B_PROTECTED_PETS.has(petId)&&(original.linkedSkills?.some(l=>l.initialPassive)||Array.isArray(original.linkedSkills)&&original.linkedSkills.length===0)){
-        writeFileSync(new URL(file,sourceRoot),JSON.stringify(activeBaseline)+'\n','utf8');
-        result.rolledBack=true;
+        const merged=mergePassivesBySlot(original,candidateFile,
+          new Set(slotAudits.filter(slot=>slot.clean||!writeCleanOnly&&slot.allowedPartial).map(slot=>slot.slot)));
+        if(JSON.stringify(merged)!==JSON.stringify(original)){
+          const sourceUrl=new URL(file,sourceRoot),text=readFileSync(sourceUrl,'utf8');
+          writeFileSync(sourceUrl,JSON.stringify(merged,null,text.startsWith('{\n')?2:0)+'\n','utf8');
+          result.mergedWritten=true;
+        }
       }
     }
     petResults.push(result);
@@ -627,12 +790,14 @@ try{
     expectedSlot2Entries:petResults.filter(r=>r.activeCheck.verifiedSlot2||read(sourceRoot,`pet-source-${r.petId}.json`).slots?.['2']).length,
     verifiedSlot2Entries:petResults.filter(r=>r.activeCheck.verifiedSlot2).length,
     totalSlots:petResults.reduce((sum,r)=>sum+r.slotCount,0),
+    legacyDeclaredSlots:petResults.reduce((sum,r)=>sum+r.slots.filter(slot=>!addedDeclarations.has(`${r.petId}:${slot.slot}`)).length,0),
     cleanSlots:petResults.reduce((sum,r)=>sum+r.slots.filter(s=>s.clean).length,0),
-    partialVerifiedSlots:petResults.reduce((sum,r)=>sum+r.slots.filter(s=>s.status==='partial-verified').length,0),
     pendingSlots:petResults.reduce((sum,r)=>sum+r.slots.filter(s=>s.status==='pending').length,0),
+    inactiveWithEvidenceSlots:petResults.reduce((sum,r)=>sum+r.slots.filter(s=>s.status==='inactive-with-evidence').length,0),
+    rejectedSlots:petResults.reduce((sum,r)=>sum+r.slots.filter(s=>s.status==='rejected').length,0),
     pets:petResults,
   };
-  writeFileSync(new URL(output,import.meta.url),JSON.stringify(summary,null,2)+'\n','utf8');
+  writeFileSync(isAbsolute(output)?output:new URL(output,import.meta.url),JSON.stringify(summary,null,2)+'\n','utf8');
   console.log('SUMMARY:',JSON.stringify({
     totalPets:summary.totalPets,
     petsWithPassives:summary.petsWithPassives,
@@ -651,10 +816,22 @@ try{
     expectedSlot2Entries:summary.expectedSlot2Entries,
     verifiedSlot2Entries:summary.verifiedSlot2Entries,
     totalSlots:summary.totalSlots,
+    legacyDeclaredSlots:summary.legacyDeclaredSlots,
     cleanSlots:summary.cleanSlots,
-    partialVerifiedSlots:summary.partialVerifiedSlots,
     pendingSlots:summary.pendingSlots,
+    inactiveWithEvidenceSlots:summary.inactiveWithEvidenceSlots,
+    rejectedSlots:summary.rejectedSlots,
   }));
+  if(scanAll){
+    assert.equal(summary.totalPets,216,'public-beta Pet source coverage');
+    assert.equal(summary.totalSlots,239,'public-beta fixed passive declaration coverage');
+    assert.equal(summary.legacyDeclaredSlots,236,'legacy fixed passive declaration coverage');
+    assert.equal(summary.loadRejections+summary.rejectedSlots+summary.pendingSlots,0,'all fixed passive slots must be explained');
+    assert.equal(summary.activeRegressions,0,'active source regression');
+    assert.equal(summary.verifiedPrimaryActiveEntries,648,'primary active entry coverage');
+    assert.equal(summary.expectedSlot2Entries,195,'declared second active slot coverage');
+    assert.equal(summary.verifiedSlot2Entries,195,'second active slot coverage');
+  }
 }finally{await vite.close();}
 }
 

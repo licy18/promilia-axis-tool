@@ -25,7 +25,7 @@ import {CN_PUBLIC_BETA_SOURCE_ID} from '../compiler/cnSourceSnapshot';
 function createCnPetTimedFormTreeFallback({source,objects,record}){
   const forms=source.alternateForms??[];
   if(!forms.length)return null;
-  const timers=new Map(),markers=new Map(),active=new Map();
+  const timers=new Map(),markers=new Map(),active=new Map(),finiteRequests=new Map();
   const keyOf=element=>`${element.source.assetPath}|${element.source.localId}`;
   const byRef=ref=>ref&&!ref.null&&objects.get(`${ref.assetPath}|${ref.localId}`);
   const guaranteed=f=>f?.formulaParams?.fields?.function_1===1&&f.formulaParams.fields.formulaParamValues[6]>=10000;
@@ -93,6 +93,7 @@ function createCnPetTimedFormTreeFallback({source,objects,record}){
     if(sel){
       if(isBlocked(sel))return true;
       active.set(sel.skillID,sel.subSkillIndex);
+      finiteRequests.delete(sel.skillID);
       record({...event,kind:'native-pet-skill-form-selected',skillId:sel.skillID,requestedSkillIndex:sel.subSkillIndex,elementId:sel.elementConfigId});
       return true;
     }
@@ -127,8 +128,32 @@ function createCnPetTimedFormTreeFallback({source,objects,record}){
       if(element?.source.type!=='ConfigTBuffElementParams'||!f?.injectElementDataList?.some(ref=>isTimer(byRef(ref))))return false;
       return installNode(element,event);
     },
+    installRequest(request){
+      const element=objects.get(request.sourceKey),f=element?.data.fields;
+      const {targetSkillId,formIndex,durationMs,targetSlot}=request;
+      if(element?.source.type!=='ConfigTSwitchSkillIndexElementParams'||f.elementConfigId!==request.elementId||
+          !guaranteed(f)||f.executeTargetType?.rawValue!==0||f.combineType?.rawValue!==3||
+          f.clearType?.rawValue!==0||f.inheritType?.rawValue!==0||f.snapshot!==false||
+          f.switchOriginalSkill!==false||f.setSkillCDOnFree!==false||f.overrideSkillCDOnExecute!==false||
+          f.skillID!==targetSkillId||f.subSkillIndex!==formIndex||f.duration!==durationMs||durationMs<=0||
+          source.slots[targetSlot]?.skillId!==targetSkillId||
+          !forms.some(row=>row.skillId===targetSkillId&&row.requestedSkillIndex===formIndex))
+        throw new Error('奇波换形请求与实际拥有技能及原生元素不一致');
+      active.set(targetSkillId,formIndex);
+      finiteRequests.set(targetSkillId,{request,elapsedSeconds:0,durationSeconds:qToNumber(qFromFloat(durationMs/1000))});
+      record({...request,kind:'native-pet-skill-form-selected',skillId:targetSkillId,requestedSkillIndex:formIndex});
+    },
     selected:skillId=>active.get(skillId),
     update({timeMs,sourceSequencePath,deltaSeconds}){
+      for(const [skillId,window]of finiteRequests){
+        if(window.request.timeMs>=timeMs)continue;
+        window.elapsedSeconds=Math.fround(window.elapsedSeconds+deltaSeconds);
+        if(window.elapsedSeconds<window.durationSeconds)continue;
+        finiteRequests.delete(skillId);
+        active.delete(skillId);
+        record({...window.request,id:`${window.request.id}:form-expiry`,timeMs,sourceSequencePath,
+          kind:'native-pet-skill-form-reset',skillId,requestedSkillIndex:0,reason:'source-lifetime'});
+      }
       const expiring=[];
       for(const [k,m]of markers){
         if(!m.blockedIds||m.event.timeMs>=timeMs)continue;
@@ -548,16 +573,19 @@ export function prepareCnPetCommands({scenario,binding,stepMs}){
       const row=one(profile.levels,level=>level.level===ownedLevel,'触发施法等级');
       const control=one(source.controls,c=>c.controlId===row.controlId,'触发施法控制');
       const logic=one(source.sourceTables.skillsub_logic,l=>l.skillId===control.controlId,'触发施法逻辑');
+      const validity=initialPassive&&typeof logic.skillValidityCondition==='string'?logic.skillValidityCondition.split('|'):[];
+      const validPassive=validity.length===new Set(validity).size&&validity.length>0&&validity.every(value=>['2','3','4'].includes(value));
       const validFrameCount=Number.isSafeInteger(control.frameCount)&&(control.frameCount>0||
         initialPassive&&control.frameCount===0&&control.program.instructions.length>0&&
         control.program.instructions.every(op=>op.startFrame===0&&op.opcode==='inject-own'&&op.fields?.removeElementOnEnd===false));
       if(!(batch||initialPassive&&source.sourceSnapshotId===CN_PUBLIC_BETA_SOURCE_ID)||linkedSkills.has(skillId)||profile.definition?.id!==skillId||
           !Number.isSafeInteger(slot)||slot<0||
-          (initialPassive?logic.skillLogicType!==6||logic.skillValidityCondition!=='3':logic.skillLogicType!==0)||
+          (initialPassive?logic.skillLogicType!==6||!validPassive:logic.skillLogicType!==0)||
           !validFrameCount||control.program.formIndex!==0||
           !Number.isSafeInteger(logic.spCost)||logic.spCost<0||logic.coolDownCount!==0)
         throw new Error('奇波附属技能缺少当前拥有等级、槽位或原生控制');
-      linkedSkills.set(skillId,{slot,profile,row,control,logic,ownedLevel,initialPassive});
+      linkedSkills.set(skillId,{slot,profile,row,control,logic,ownedLevel,initialPassive,
+        ...(validity.some(value=>value!=='3')?{fieldValidity:{inBattle:validity.includes('2'),onField:validity.includes('4')}}:{})});
     }
     const cultivation=compileCnPetCultivatedPanel({owner,deployment,source,cnPetCodex:binding.cnPetCodex,linkedSkills});
     // An explicit combat attribute replaces the calculated panel value.
@@ -836,6 +864,21 @@ export function createCnPetCommandRuntime({prepared,scenario,contract,world,free
     rows.push(trigger);skillTriggersByTime.set(trigger.timeMs,rows);
   }
   const directSpRecoveries=[],handledOwnSources=new Set(),formStates=new Map(),timedFormStates=new Map(),formEvents=[];
+  const indexRequests=[...(energyContext?.skillIndexRequests??[])].sort(compareCnPetEnergyPositions);
+  if(new Set(indexRequests.map(row=>row.id)).size!==indexRequests.length)
+    throw new Error('奇波换形请求重复');
+  let indexRequestCursor=0;
+  const applyIndexRequestsBefore=(timeMs,sourceSequencePath)=>{
+    while(indexRequestCursor<indexRequests.length&&
+        compareCnPetEnergyPositions(indexRequests[indexRequestCursor],{timeMs,sourceSequencePath})<0){
+      const request=indexRequests[indexRequestCursor++],instance=byId.get(request.nativePetInstanceId);
+      const origin=casts.get(request.nativePetCastId),forms=timedFormStates.get(request.nativePetInstanceId);
+      if(!forms||!origin?.passive||origin.instanceId!==instance?.id||origin.slot!==request.slot||
+          instance.ownerActorId!==request.actorId||!request.formAvailable||!request.causeEventId)
+        throw new Error('奇波换形请求缺少实际被动来源和已拥有形态');
+      forms.installRequest(request);
+    }
+  };
   for(const instance of byId.values()){
     if(observedCooldowns)for(const [slot,endMs]of instance.cooldownUntil){
       setLocalCooldown(instance,slot,instance.slots.get(slot)?.profile.skillId,0,endMs,{kind:'initial'});
@@ -882,6 +925,7 @@ export function createCnPetCommandRuntime({prepared,scenario,contract,world,free
   for(const instance of byId.values()){
     const present=instance.ownerActorId===initialActorId;
     instance.field={visible:present,stay:present,queue:[],ignoredExitRequestId:null};
+    instance.fieldPassives=new Map();
   }
   const switchesAt=new Map();
   for(const request of state?.requests??[])if(request.accepted){
@@ -1009,11 +1053,20 @@ export function createCnPetCommandRuntime({prepared,scenario,contract,world,free
         const forms=formStates.get(instance.id),timedForms=timedFormStates.get(instance.id);
         const instruction=cast.control.program.instructions.find(op=>op.ordinal===receipt.ordinal);
         const refs=instruction?.ownElements??[];
-        if((forms||timedForms)&&receipt.ownInjectionAdmitted&&row.injectionReceiver.entityIds.length===1&&row.injectionReceiver.entityIds[0]===instance.id){
+        if(receipt.ownInjectionAdmitted&&row.injectionReceiver.entityIds.length===1&&row.injectionReceiver.entityIds[0]===instance.id){
           for(const [index,ref] of refs.entries()){
             const element=ref.resolved&&objects.get(ref.sourceKey),event={id:receipt.id,timeMs:receipt.timeMs,nativePetCastId:cast.id,
               sourceSequencePath:[...receipt.sourceSequencePath,index]};
-            if(element&&(forms?.install(element,event)||timedForms?.install(element,event)))
+            const f=element?.data.fields,p=f?.formulaParams?.fields;
+            if(cast.passive&&cast.skillId===500111&&element?.source.type==='ConfigTSpecialElementParams'&&
+                f.specialElementType?.rawValue===5&&f.executeTargetType?.rawValue===0&&f.time===-1&&f.snapshot===false&&
+                p?.function_1===1&&p.formulaParamValues[6]===10000&&
+                scenario.sourceProject?.metadata?.cnBossScenario?.enemyAttacks===false){
+              receipts.push({...receipt,...event,id:`${receipt.id}:hp-lock:${index}`,kind:'native-pet-hp-lock-fixed-scene',
+                slot:cast.slot,elementId:f.elementConfigId,sourceKey:ref.sourceKey,lockHpPercent:f.lockHpPercent,
+                lockHpFullPercent:f.lockHpFullPercent,reason:'fixed-boss-no-pet-incoming-hp-change'});
+              handledOwnSources.add(`${receipt.id}|${ref.sourceKey}`);
+            }else if(element&&(forms?.install(element,event)||timedForms?.install(element,event)))
               handledOwnSources.add(`${receipt.id}|${ref.sourceKey}`);
           }
         }
@@ -1094,6 +1147,7 @@ export function createCnPetCommandRuntime({prepared,scenario,contract,world,free
     const current=selection??instance.slots.get(slot),{logic,profile,ownedLevel,initialPassive:passive}=current;
     if(!passive){
       applyCooldownChangesBefore(timeMs,path);
+      applyIndexRequestsBefore(timeMs,path);
       if(!isOrdinarySlot(slot))recoverBefore(timeMs,path);
     }
     const requestedIndex=timedFormStates.get(instance.id)?.selected(profile.skillId)??
@@ -1165,6 +1219,38 @@ export function createCnPetCommandRuntime({prepared,scenario,contract,world,free
       energyBefore:before,energyAfter:instance.sp,spCost:logic.spCost,maxSp:instance.maxSp}));
     append(instance,cast,session.drain());
   };
+  const advancePassive=(instance,entry,tick,phase,path)=>{
+    const {cast,session}=entry;
+    if(cast.stopAtMs!==null)return;
+    append(instance,cast,session.advance({...tick,sourceSequencePath:path},phase));
+    if(session.snapshot().stopThresholdReached){
+      session.finish();append(instance,cast,session.drain());
+      cast.stopAtMs=tick.timeMs;
+    }
+  };
+  const advanceFieldPassives=(instance,tick,phase,path)=>{
+    const {timeMs}=tick;
+    for(const [order,row]of [...instance.linkedSkills.values()].filter(row=>row.fieldValidity).entries()){
+      const {inBattle,onField}=row.fieldValidity,skillId=row.profile.skillId;
+      const allowed=instance.panel.get(5)>0&&(!inBattle||timeMs>=targetAvailableAtMs)&&
+        (!onField||instance.field.visible&&instance.field.stay);
+      const entry=instance.fieldPassives.get(skillId),position=[...path,order];
+      if(!allowed){
+        if(entry&&entry.cast.stopAtMs===null){
+          entry.session.finish();append(instance,entry.cast,entry.session.drain());
+          entry.cast.stopAtMs=timeMs;
+        }
+        instance.fieldPassives.delete(skillId);
+      }else if(entry){
+        advancePassive(instance,entry,tick,phase,position);
+      }else{
+        // These controls can start again on the next false-to-true transition.
+        const id=timeMs===0?`pet-initial-passive:${skillId}`:`pet-field-passive:${skillId}:${timeMs}`;
+        start(instance,{id},row.slot,timeMs,position,row);
+        instance.fieldPassives.set(skillId,instance.passives.at(-1));
+      }
+    }
+  };
   const stop=(instance,timeMs,path,termination)=>{
     const {cast,session}=instance.active;
     session.finish();append(instance,cast,session.drain());
@@ -1235,12 +1321,13 @@ export function createCnPetCommandRuntime({prepared,scenario,contract,world,free
       }
       if(timeMs>0){
         const seq=[index,4,scenario.actors.length+rank,0],dt=elementDeltaAt(timeMs);
+        applyIndexRequestsBefore(timeMs,seq);
         formStates.get(instance.id)?.update({timeMs,sourceSequencePath:seq,deltaSeconds:dt});
         timedFormStates.get(instance.id)?.update({timeMs,sourceSequencePath:seq,deltaSeconds:dt});
       }
       if(timeMs===0){
         let order=0;
-        for(const row of instance.linkedSkills.values())if(row.initialPassive)
+        for(const row of instance.linkedSkills.values())if(row.initialPassive&&!row.fieldValidity)
           start(instance,{id:`pet-initial-passive:${row.profile.skillId}`},row.slot,timeMs,[index,5,0,rank,order++],row);
         for(const [pendingIdx,pending] of (instance.pendingCapturedModuleSkills??[]).entries())
           output.unhandled.push({kind:'native-pet-captured-module-skill-pending',
@@ -1250,19 +1337,15 @@ export function createCnPetCommandRuntime({prepared,scenario,contract,world,free
             timeMs:0,sourceSequencePath:[index,5,0,rank,order++],reason:pending.reason});
       }else{
         for(const [order,entry] of instance.passives.entries()){
-          if(entry.cast.stopAtMs!==null)continue;
-          const path=[index,5,0,rank,order];
-          append(instance,entry.cast,entry.session.advance({...tick,sourceSequencePath:path},phase));
-          if(entry.session.snapshot().stopThresholdReached){
-            entry.session.finish();append(instance,entry.cast,entry.session.drain());
-            entry.cast.stopAtMs=timeMs;
-          }
+          if(!instance.fieldPassives.has(entry.cast.skillId))
+            advancePassive(instance,entry,tick,phase,[index,5,0,rank,order]);
         }
       }
       const running=instance.active;
       if(!running||isOrdinarySlot(running.cast.slot)){
         advanceField(instance,timeMs,[index,5,1,rank,0]);
       }
+      advanceFieldPassives(instance,tick,phase,[index,5,1,rank,0,2]);
       if(!running||running.cast.startedAtMs>=timeMs)continue;
       const path=[index,5,1,rank,1];
       const {cast,session}=running;
@@ -1320,6 +1403,7 @@ export function createCnPetCommandRuntime({prepared,scenario,contract,world,free
     }
     // Close the frame even when the pet is off field and nobody checks readiness.
     applyCooldownChangesBefore(timeMs,[Infinity]);
+    applyIndexRequestsBefore(timeMs,[Infinity]);
   };
   const receiveHeroCommand=({action,ordinal,path})=>{
     const command={id:`hero-pet-command:${action.id}`,heroActionId:action.id,ownerActorId:action.actorId,timeMs:action.startMs,
@@ -1495,7 +1579,7 @@ export function createCnPetCommandRuntime({prepared,scenario,contract,world,free
           diagnostics:[...pet.panelCultivation.genes.issues,...pet.panelCultivation.genes.pendingSkillGenes]}}:{}),
         ...(pet.capturedModuleSkills?.length?{capturedModuleSkills:pet.capturedModuleSkills}:{})})),
        receipts:receipts.filter(row=>['native-pet-command-receipt','native-pet-skill-start','native-hero-command-keyframe','native-pet-ordinary-response',
-         'native-pet-triggered-cast-receipt','native-pet-passive-start'].includes(row.kind)),stops,fieldEvents,
+         'native-pet-triggered-cast-receipt','native-pet-passive-start','native-pet-hp-lock-fixed-scene'].includes(row.kind)),stops,fieldEvents,
        ...(banishEvents.length?{banishEvents}:{}),
        ...(formEvents.length?{formEvents}:{}),
        ...(friendlyDirectContacts.length?{friendlyDirectContacts}:{}),

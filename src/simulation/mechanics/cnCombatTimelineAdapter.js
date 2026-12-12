@@ -135,8 +135,8 @@ export function validateCnElementGetSpRequest({request,scenarioActors=[]}){
 export function createCnCombatTimelineAdapter(options) {
   if(!options.contract?.nativePetCommands)return createCnCombatTimelineBinding(options);
   const {scenario,contract,actionExecutionPlan}=options;
-  const energy={settledHits:[],settledDirectSp:[],checkedGates:new Set(),through:null,triggeredSkills:[],cooldownPeriods:new Map(),cooldownAdjustments:new Map()};
-  const scheduledSkills=new Set(),cooldownCorrections=new Map();
+  const energy={settledHits:[],settledDirectSp:[],checkedGates:new Set(),through:null,triggeredSkills:[],cooldownPeriods:new Map(),cooldownAdjustments:new Map(),skillIndexRequests:[]};
+  const scheduledSkills=new Set(),cooldownCorrections=new Map(),indexCorrections=new Set();
   const settlePrefix=(binding,before)=>{
     const prefix={...scenario,cnActorHpBaselines:binding.actorHpBaselines};
     const skipped=new Set((actionExecutionPlan?.actions??[]).filter(a=>a.execute===false).map(a=>a.actionId??a.id));
@@ -157,6 +157,16 @@ export function createCnCombatTimelineAdapter(options) {
       settlePrefix(binding,boundary);
       request=nextRequest();
     }
+    const formRequests=binding.readPetSkillIndexRequests().filter(row=>!gate||compareCnPetEnergyPositions(row,gate)<0);
+    const formSignature=JSON.stringify(formRequests);
+    if(formSignature!==JSON.stringify(energy.skillIndexRequests)){
+      const settled=rows=>rows.filter(row=>energy.through&&compareCnPetEnergyPositions(row,energy.through)<0);
+      if(indexCorrections.has(formSignature)||JSON.stringify(settled(formRequests))!==JSON.stringify(settled(energy.skillIndexRequests)))
+        throw new Error('奇波换形请求未收敛或改动已结算的时序');
+      indexCorrections.add(formSignature);
+      energy.skillIndexRequests=formRequests;
+      continue;
+    }
     const period=binding.petGeneCooldownPeriods.find(row=>energy.cooldownPeriods.get(row.key)!==row.durationMs);
     const adjustment=binding.petGeneCooldownAdjustments.find(row=>!energy.cooldownAdjustments.has(row.id));
     const cooldown=period&&(!adjustment||compareCnPetEnergyPositions(period,adjustment)<0)?period:adjustment;
@@ -164,6 +174,7 @@ export function createCnCombatTimelineAdapter(options) {
         (!request||compareCnPetEnergyPositions(cooldown,request)<0)){
       if(cooldown===adjustment){
         energy.cooldownAdjustments.set(adjustment.id,adjustment);
+        indexCorrections.clear();
         continue;
       }
       const observed=cooldownCorrections.get(cooldown.key)??new Set();
@@ -172,6 +183,7 @@ export function createCnCombatTimelineAdapter(options) {
       observed.add(cooldown.durationMs);
       cooldownCorrections.set(cooldown.key,observed);
       energy.cooldownPeriods.set(cooldown.key,cooldown.durationMs);
+      indexCorrections.clear();
       continue;
     }
     if(request&&(!gate||compareCnPetEnergyPositions(request,gate)<0)){
@@ -180,6 +192,7 @@ export function createCnCombatTimelineAdapter(options) {
           energy.through&&compareCnPetEnergyPositions(request,energy.through)<0)
         throw new Error('奇波触发施法需要向前推进的实际元素回执');
       energy.triggeredSkills.push(request);scheduledSkills.add(request.id);
+      indexCorrections.clear();
       continue;
     }
     if(!gate){
@@ -196,6 +209,7 @@ export function createCnCombatTimelineAdapter(options) {
     energy.settledDirectSp=binding.petMarkSpRecoveries.filter(row=>compareCnPetEnergyPositions(row,gate)<0).sort(compareCnPetEnergyPositions);
     energy.checkedGates.add(gate.id);
     energy.through=gate;
+    indexCorrections.clear();
   }
 }
 
@@ -1426,11 +1440,26 @@ function createCnCombatTimelineBinding({scenario,contract,actionExecutionPlan=nu
     const fixedPetDamage=packet=>packet.sourceIdentity?.nativeFixedPetPassive&&settledSource&&
       (packet.timeMs>settledSource.timeMs||packet.timeMs===settledSource.timeMs&&
         compareSourceSequencePaths(packet.sourceSequencePath,sourcePath)>0);
+    const readPetDotCover=packet=>{
+      const identity=packet.sourceIdentity,trigger=identity?.sourceTimeTrigger;
+      if(!settledSource||packet.timeMs<=settledSource.timeMs||!identity.nativePetCastId||!identity.nativePetInstanceId||
+          trigger?.policy!=='source-target-dot-loop-reference'||trigger.elementId!==identity.elementConfigId)return null;
+      const removal=replay.journal.find(row=>row.kind==='target-element-remove'&&row.reason==='cover-replaced'&&
+        row.id===`${identity.sourceListenerId}:cover-replaced`&&row.timeMs===settledSource.timeMs&&row.elementId===trigger.elementId);
+      if(!removal)return null;
+      const application=replay.journal.find(row=>row.kind==='target-dot-apply'&&row.effectId===removal.effectId&&
+        row.timeMs===removal.timeMs&&row.elementId===removal.elementId&&row.causedByHitKey===settledSource.hitKey&&
+        row.nativePetCastId&&row.nativePetInstanceId&&
+        compareSourceSequencePaths(row.sourceSequencePath,removal.sourceSequencePath)===0);
+      return application?{application,removal}:null;
+    };
+    const dotCovers=new Map(removed.map(packet=>[packet.hitKey,readPetDotCover(packet)]).filter(([,cover])=>cover));
     const updatePetDamage=(hitKey,previous,next)=>{
       const pending=settledNativeDamage.petDamageChanges;
-      pending.set(hitKey,{previous:pending.has(hitKey)?pending.get(hitKey).previous:previous,next});
+      pending.set(hitKey,{...pending.get(hitKey),previous:pending.has(hitKey)?pending.get(hitKey).previous:previous,next,
+        ...(dotCovers.has(hitKey)?{dotCover:dotCovers.get(hitKey)}:{})});
     };
-    if(replayIds.size!==replay.packets.length||removed.some(packet=>!fixedPetDamage(packet)))
+    if(replayIds.size!==replay.packets.length||removed.some(packet=>!fixedPetDamage(packet)&&!dotCovers.has(packet.hitKey)))
       throw new Error('Post-damage target effects changed source hit admission and require timeline recompilation');
     if(removed.length){
       const removedIds=new Set(removed.map(packet=>packet.hitKey));
@@ -1686,13 +1715,16 @@ function createCnCombatTimelineBinding({scenario,contract,actionExecutionPlan=nu
     if(!packet.damage||packet.targetId!==scenario.enemy.id||identity?.nativeEnemyInstanceId||
         eventType===25&&instanceId&&!petItemsById.has(instanceId))return null;
     const node=summonNodes.get(`${identity?.asset}|${identity?.localId}`),f=node?.data.fields;
-    if(node?.source.type!=='ConfigTDamageElementParams'||typeof f.ignoreDamageEvent!=='boolean'||f.elementConfigId!==identity.elementConfigId||
+    const petOutput=identity?.nativePetInstanceId?resolveCnTargetInjectionPetOutput(packet,petCommands):null;
+    const petDot=petOutput&&node?.source.type==='ConfigTDotDamageElementParams'&&f.ignoreDamageEvent===false&&
+      identity.sourceTimeTrigger?.policy==='source-target-dot-loop-reference'&&
+      identity.sourceTimeTrigger.elementId===identity.elementConfigId;
+    if(!(node?.source.type==='ConfigTDamageElementParams'||petDot)||typeof f.ignoreDamageEvent!=='boolean'||f.elementConfigId!==identity.elementConfigId||
         !Array.isArray(f.types)||f.types.join('|')!==packet.damage.propertyTags?.join('|'))
       throw new Error('伤害回执需要实际结算的原始伤害元素');
     if(eventType!==25&&f.ignoreDamageEvent)return null;
     if(eventType===25&&(criticalOutcome!==true||packet.damage.mode!=='normal'))throw new Error('会心回执需要已判定的普通会心');
     const action=scenario.actions.find(a=>a.id===packet.actionId);
-    const petOutput=identity?.nativePetInstanceId?resolveCnTargetInjectionPetOutput(packet,petCommands):null;
     const skillId=identity.skillId??petOutput?.cast?.controlId??action?.source?.controlId;
     if(instanceId){
       const item=contract.nativeSkillBindings?.instanceOwnedById?.[instanceId];
@@ -1702,8 +1734,14 @@ function createCnCombatTimelineBinding({scenario,contract,actionExecutionPlan=nu
     // Additional native hits retain SkillInfo zero when their element was
     // acquired without a skill. The authored parent action is not a substitute.
     const skillLogicRows=packetSkillLogicRows(packet);
-    let info=resolveCnNativeSkillInfo({skillId,skillTagsByControlId:petItemsById.has(instanceId)?undefined:contract.automaticLoadoutElements?.catalog?.skillTagsByControlId,
-      skillLogicRows});
+    const skillTagsByControlId=petItemsById.has(instanceId)?undefined:contract.automaticLoadoutElements?.catalog?.skillTagsByControlId;
+    const petControlId=petOutput?.cast?.controlId;
+    // Some owned Pet skills share a control and have no separate SkillInfo row.
+    const sharedPetControl=Number.isSafeInteger(petControlId)&&skillId===petOutput.cast.skillId&&petControlId!==skillId&&
+      !skillLogicRows?.some(row=>row.skillId===skillId)&&skillTagsByControlId?.[skillId]==null;
+    let info=sharedPetControl
+      ?{...resolveCnNativeSkillInfo({skillId:petControlId,skillLogicRows}),skillId}
+      :resolveCnNativeSkillInfo({skillId,skillTagsByControlId,skillLogicRows});
     if(!info.skillTags?.length&&petOutput?.cast?.controlId&&petOutput.cast.controlId!==skillId){
       const petInfo=resolveCnNativeSkillInfo({skillId:petOutput.cast.controlId,skillLogicRows});
       if(petInfo.skillTags?.length)info={...info,skillTags:petInfo.skillTags};
@@ -2245,6 +2283,7 @@ function createCnCombatTimelineBinding({scenario,contract,actionExecutionPlan=nu
       ...(updates.length?{nativePetPassiveDamage:{source:packet,
         additions:updates.flatMap(change=>change.next?[change.next]:[]),
         removals:updates.flatMap(change=>change.previous?[change.previous]:[]),
+        dotCovers:new Map(updates.filter(change=>change.previous&&change.dotCover).map(change=>[change.previous.hitKey,change.dotCover])),
         readSourcePath:hitKey=>packets.get(hitKey)?.sourceSequencePath}}:{}),
     }:undefined;
     const entry=lightReactionCandidates.get(delta.hitKey);
@@ -3377,6 +3416,9 @@ function createCnCombatTimelineBinding({scenario,contract,actionExecutionPlan=nu
       }
       if(pendingAfterEnemyDamage.size)throw new Error('CN damage callback requires its settled weakness result');
        if(petCommands){
+         if(JSON.stringify(petEnergyContext?.skillIndexRequests??[])!==
+             JSON.stringify([...(nativeLayers?.petSkillIndexRequests??[])].sort(compareCnPetEnergyPositions)))
+           throw new Error('奇波换形调度与正式元素结算回执不一致');
          if(JSON.stringify(petEnergyContext?.triggeredSkills??[])!==JSON.stringify(orderedPetSkillRequests()))
            throw new Error('奇波触发施法与正式元素结算回执不一致');
          const through=petEnergyContext?.through;

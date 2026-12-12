@@ -163,7 +163,7 @@ export function createThreeValueRuntimeStateSnapshots({
       }
       const passive=response?.nativePetPassiveDamage;
       if(passive){
-        const {source,additions,removals,readSourcePath}=passive;
+        const {source,additions,removals,readSourcePath,dotCovers}=passive;
         const later=packet=>packet.timeMs>delta.timeMs||packet.timeMs===delta.timeMs&&
           compareSourceSequencePaths(packet.sourceSequencePath,source.sourceSequencePath)>0;
         const valid=packet=>{
@@ -175,8 +175,23 @@ export function createThreeValueRuntimeStateSnapshots({
             (passive.causeHitKey&&passive.causeHitKey===identity.causedByHitKey||
               passive.causeStopId&&passive.causeStopCastId)&&later(packet);
         };
+        const validDotRemoval=packet=>{
+          const cover=dotCovers?.get(packet.hitKey),identity=packet.sourceIdentity;
+          const {application,removal}=cover??{};
+          return packet.actionId===null&&packet.damage&&!packet.healing&&!packet.energy&&!packet.incomingDamage&&
+            packet.targetId===targetEnemyId&&packet.timeMs>delta.timeMs&&identity?.nativePetInstanceId&&identity.nativePetCastId&&
+            identity.sourceTimeTrigger?.policy==='source-target-dot-loop-reference'&&
+            identity.sourceTimeTrigger.elementId===identity.elementConfigId&&
+            removal?.kind==='target-element-remove'&&removal.reason==='cover-replaced'&&
+            removal.id===`${identity.sourceListenerId}:cover-replaced`&&removal.elementId===identity.elementConfigId&&
+            application?.kind==='target-dot-apply'&&application.elementId===removal.elementId&&application.effectId===removal.effectId&&
+            application.nativePetInstanceId&&application.nativePetCastId&&application.causedByHitKey===delta.hitKey&&
+            application.timeMs===delta.timeMs&&removal.timeMs===delta.timeMs&&
+            compareSourceSequencePaths(application.sourceSequencePath,removal.sourceSequencePath)===0&&
+            compareSourceSequencePaths(application.sourceSequencePath,source.sourceSequencePath)>0;
+        };
         if(delta.sourceKind!=='cn-native-packet'||source.hitKey!==delta.hitKey||
-            additions.some(packet=>!valid(packet))||removals.some(packet=>!valid(packet)))
+            additions.some(packet=>!valid(packet))||removals.some(packet=>!valid(packet)&&!validDotRemoval(packet)))
           throw new Error('奇波被动伤害需要真实结算来源及尚未结算的有序位置');
         if(!callbackActions){
           queue=[...queue];callbackActions=new Map(scenario.actions.map(action=>[action.id,action]));
