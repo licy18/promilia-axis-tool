@@ -84,3 +84,40 @@ it('refreshes cover effects on the next real consumption and restores the finite
   expect(bursts(empty)).toEqual([]);
   expect(consumedBuffs(empty, 103002442)).toEqual([]);
 }, 120000);
+
+it.each([
+  ['pet', false],
+  ['pet-loaded', true],
+])('binds a real pet projectile consumption to Ruby without a hero action (%s)', async (variant, loaded) => {
+  const [zero, one, six] = await Promise.all([0, 1, 6].map(grade => run(grade, variant)));
+  expect(bursts(zero)).toEqual([]);
+  expect(consumedBuffs(zero, 103002442)).toEqual([]);
+  expect(zero.actions.find(row => row.id === 'ruby-normal').skillId).toBe(10300201);
+  for (const result of [zero, one, six]) {
+    expect(result.packs).toMatchObject([{ elementId: 500058014, actionId: null, consumedCount: 1, timeMs: 7960,
+      selectedElementId: 150, nativePetCastId: expect.any(String), nativePetBulletInstanceId: expect.any(String) }]);
+    expect(result.actions.some(row => row.id === 'ruby-q')).toBe(false);
+  }
+  for (const result of [one, six]) {
+    const pack = result.packs[0];
+    const provenance = { causedByConsumptionId: `${pack.id}:remove`, nativePetCastId: pack.nativePetCastId,
+      nativePetBulletInstanceId: pack.nativePetBulletInstanceId };
+    expect(bursts(result)).toMatchObject([{ ...provenance, elementId: 103002422, timeMs: 7960,
+      controlledActorId: 'actor-103002', consumingActionId: null, consumedCount: 1, triggerCount: 1 }]);
+    expect(consumedBuffs(result, 103002442)).toMatchObject([{ timeMs: 7960 }]);
+    const attempts = result.indices.filter(row => row.receiverPolicy === 'source-ruby-grade-consume' && row.slot != null);
+    for (const row of attempts) expect(row).toMatchObject({ ...provenance, actionId: null, actorId: 'actor-103002' });
+    expect(attempts.slice(0, 4).map(row => [row.slot, row.applied, row.admission.probability])).toEqual([
+      [1, loaded, Number(loaded)], [204, loaded, Number(loaded)], [101, true, 1], [102, true, 1],
+    ]);
+    if (!loaded) expect(attempts.slice(4).map(row => [row.slot, row.index, row.operation, row.timeMs])).toEqual([
+      [101, 0, 'expire-source', 11980], [102, 0, 'expire-source', 11980],
+    ]);
+    const attack = loaded ? 10300203 : 10300201;
+    expect(result.actions.find(row => row.id === 'ruby-normal').skillId).toBe(attack);
+    expect(result.normalForm).toBe(loaded ? 1 : 0);
+    const hits = result.hits.filter(row => row.actionId === 'ruby-normal');
+    expect(hits).toHaveLength(loaded ? 4 : 1);
+    expect(hits.every(row => row.skillId === attack && row.elementId === (loaded ? 103002139 : 103002000) && row.delta > 0)).toBe(true);
+  }
+}, 120000);

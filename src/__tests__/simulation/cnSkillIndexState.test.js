@@ -3,6 +3,7 @@ import source from '../../../fixtures/client-intake/cn-xiaoyu-skill-index-216002
 import dispel from '../../../fixtures/client-intake/cn-xiaoyu-counter-dispel-2160028.json';
 import selection from '../../../fixtures/client-intake/cn-xiaoyu-heavy-form-selection-2160028.json';
 import {createCnCombatTimelineAdapter} from '../../simulation/mechanics/cnCombatTimelineAdapter';
+import {compileCnSkillIndexState} from '../../simulation/mechanics/cnSkillIndexState';
 
 describe('CN source skill-index mutation and dispel reset',()=>{
   const scenario={actors:[{id:'a',characterId:101010}],actions:[{id:'act',actorId:'a'}],enemy:{id:'e'},time:{durationMs:1000}};
@@ -35,6 +36,15 @@ describe('CN source skill-index mutation and dispel reset',()=>{
     const e=event(101010140,100,1);e.skillAvailable=false;
     const result=createCnCombatTimelineAdapter({scenario,contract:{rulesetId:'cn-pc-0.3.0.6',build:'2160028',shieldPolicy:'none',packets:[],skillIndexEvents:[e]}});
     expect(result.skillIndices.changes).toHaveLength(0);
+  });
+  it('does not accept an actionless skill index carrying only reported pet provenance',()=>{
+    const rubyScenario={...scenario,build:'3217420',sourceSnapshot:{id:'cn-pc-3217420-planning'},
+      actors:[{id:'a',characterId:103002}]};
+    const forged={...event(101010140,100,1),build:rubyScenario.build,actionId:null,targetEntityId:'a',
+      receiverPolicy:'source-ruby-grade-consume',nativePetCastId:'cast',nativePetBulletInstanceId:'bullet',
+      causedByConsumptionId:'pack:remove'};
+    expect(()=>compileCnSkillIndexState({scenario:rubyScenario,events:[forged]}))
+      .toThrow('CN skill-index event requires supported ordered source');
   });
   it('clears source-exit flag on an applied actor switch, but retains unflagged skill indices',()=>{
     const switched={...scenario,actors:[...scenario.actors,{id:'b',characterId:1}],

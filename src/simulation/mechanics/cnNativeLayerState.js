@@ -15,7 +15,7 @@ import {createCnBeforeSkillMarkTrigger,createCnActorSourceTrigger,createCnPetAft
 import {createCnActorTimeTriggerProfile,createCnActorHpTriggerProfile,createCnPlayerReceiveListenerProfile,createCnCompanionTimeTriggerProfile,
   createCnPetHealingTimerProfile,createCnPetElementalTriggerProfile,createCnPetElementAdmissionProfile,
   createCnPetAfterElementProfile,createCnPetBattleTriggerProfile,createCnPetSkillTriggerProfile,createCnPetOnAcquireCastProfile} from './cnActorTimeTriggers';
-import {compileCnSkillIndexState} from './cnSkillIndexState';
+import {bindCnPetGradeConsumeSkillIndex,compileCnSkillIndexState} from './cnSkillIndexState';
 import {resolveCnAfterDamageSkillCastProfile,resolveCnPetAfterDamageCastProfile,resolveCnAfterDamageMarkerProfile,resolveCnImmediateSkillCastProfile,resolveCnTimedSkillCastProfile,resolveCnNativeActionSlot,resolveCnZeroElementInjectionProfile} from './cnTriggeredSkillCasts';
 import {resolveCnShieldCapacity,supportsCnCoverValueShield,supportsCnNativeOverlyingTeamShield} from './cnActorHpReactions';
 import publicBetaRoster from '../../data/cn3217420PlanningCatalog.json';
@@ -1982,6 +1982,7 @@ export function compileCnNativeLayerState({scenario,binding,bound,baseCommands=[
         timeMs:consumption.timeMs,sourceSequencePath:consumption.sourceSequencePath,elementId:origin.element.data.fields.elementConfigId,
         effectName:origin.element.data.fields.elementNameVS?.value,
         causedByConsumptionId:consumption.id,consumingActorId:consumption.actorId,consumingActionId:consumption.actionId,
+        ...(profile.rubyGradeBuff&&consumption.nativePetCastId?pickCnPetOutputIdentity(consumption):{}),
         controlledActorId:controlled,element:consumption.element,...result});
       if(profile.rubyGradeBuff){
         for(let index=0;index<(result.triggerCount??0);index++){
@@ -3745,8 +3746,13 @@ export function compileCnNativeLayerState({scenario,binding,bound,baseCommands=[
       if(typeof skillAvailable!=='boolean')throw new Error('零触发技能槽缺少实际技能拥有状态');
       const filter=event.skillAvailable!=null&&admission.admitted&&skillAvailable&&(bound.nativeInitialFilterApplications??[]).find(filter=>
         filter.actorId===receiver&&filter.profile.targetElementIds.includes(f.elementConfigId)&&!f.types.some(tag=>[10000,501].includes(tag)));
-      skillIndexEvents.push({...event,operation:'apply',build:scenario.build,skillAvailable,admitted:admission.admitted,
-        ...(event.skillAvailable!=null?{admission:{...admission,evaluation:condition}}:{}),...(filter?{filteredBy:filter.profile.elementId}:{})});continue;
+      const application={...event,operation:'apply',build:scenario.build,skillAvailable,admitted:admission.admitted,
+        ...(event.skillAvailable!=null?{admission:{...admission,evaluation:condition}}:{}),...(filter?{filteredBy:filter.profile.elementId}:{})};
+      const consume=event.rubyGradeConsume;
+      // Pet output identity comes only from the checked bullet/pack receipt.
+      skillIndexEvents.push(consume?.actionId===null&&consume.nativePetCastId&&consume.nativePetBulletInstanceId?
+        bindCnPetGradeConsumeSkillIndex(application,consume):application);
+      continue;
     }
     if(event.kind==='pet-gene-selection'){
       const element=event.element,f=element.data.fields,p=f.formulaParams.fields;

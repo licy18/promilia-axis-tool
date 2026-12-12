@@ -1343,6 +1343,18 @@ function createCnCombatTimelineBinding({scenario,contract,actionExecutionPlan=nu
   const actionProperties=compileCnActionPropertyWindows({scenario,windows:generatedProperties.windows.length?generatedProperties.windows:contract.actionPropertyWindows,actionExecutionPlan});
   programRuns.unhandled=generatedProperties.unhandled;
   let skillIndices=compileCnSkillIndexState({scenario,events:[...(contract.skillIndexEvents??[]),...actionLayerBindings.skillIndexEvents,...counterDispels.skillIndexResets,...buffSkillIndices.events,...(nativeLayers?.skillIndexEvents??[])],actionExecutionPlan,playerSwitchExits:programRuns.playerSwitchExits,timers:contract.skillIndexTimers});
+  for(const input of scenario.cnPostCounterInputDerivations??[]){
+    if(!input.petGradeForm||skippedActions.has(input.actionId))continue;
+    const actionIndex=scenario.actions.findIndex(action=>action.id===input.actionId),action=scenario.actions[actionIndex];
+    if(action?.skillId!==10300203||action.actorId!==input.actorId||action.startMs!==input.timeMs)
+      throw new Error('红宝石强化普攻缺少实际输入');
+    const actual=skillIndices.resolveChange({actorId:action.actorId,skillId:action.skillId,timeMs:action.startMs,
+      sourceSequencePath:[action.startMs/contract.independentPrograms.stepMs,1,actionIndex]});
+    const expected=input.petGradeForm;
+    if(actual?.operation!=='apply'||actual.index!==expected.formIndex||actual.nativePetCastId!==expected.nativePetCastId||
+        actual.causedByConsumptionId!==expected.causedByConsumptionId)
+      throw new Error('红宝石强化普攻缺少对应的奇波消费技能槽回执');
+  }
   layerInjections.cooldownModifications=[...(nativeLayers?.cooldownModifications??[]),...skillIndices.cooldownModifications];
   const resolveSkillProgram=({actorId,skillId,timeMs,sourceSequencePath,catalog,ownedSkillControls})=>{
     const actor=scenario.actors.find(a=>a.id===actorId);

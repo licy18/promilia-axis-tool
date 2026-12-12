@@ -78,6 +78,8 @@ const event=value=>({...pick(value,eventKeys),...pick(value,['entityId','charact
   ...pick(value,['targetInSkill','logicalStatePolicy','eventElementId','nativeLossPhase','skillSlot']),
   ...pick(value,['nativeBehaviorWindow','immunityTagIds','dispelExisting','presentationUnitId']),
   ...(value?.kind==='native-timed-type-filter'?pick(value,['nativePetCastId','nativePetInstanceId','immunityElementTypes']):{}),
+  ...(value?.nativePetCastId&&(value.kind==='native-accumulated-consume'||value.receiverPolicy==='source-ruby-grade-consume')?
+    pick(value,['nativePetCastId','nativePetInstanceId','nativePetBulletInstanceId']):{}),
   ...pick(value,['layerTargets']),
   ...(value?.kind==='native-player-heal-execution'?pick(value,['appliedHealing']):{}),
   ...(['native-source-exit-property-clear','native-behavior-element-free','native-owned-property-remove','native-owned-buff-remove'].includes(value?.kind)?

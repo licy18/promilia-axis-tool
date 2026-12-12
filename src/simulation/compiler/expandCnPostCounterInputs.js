@@ -566,11 +566,12 @@ export function expandCnPermissionInput({sourceProject,scenario,gameData,contrac
   const special=input.inputType===7?resolveCnDodgeInputSkill({scenario,contract,input}):
     input.inputType===1?resolveCnDodgeNormalSkill({scenario,contract,parent,sourceStopped:idle}):null;
   const fallbackSkillId=input.inputType===1?hero?.attackSkill:slots.find(v=>v[0]===sourceSlot)?.[1];
-  const target=special?.skillId??state.skillIndices.resolveSlot({actorId:actor.id,slot:sourceSlot,
-    // Ongoing main players update in phase 0; a new input opens in phase 1.
-    // Native element expiry in phase 4 must remain invisible to that input.
-    fallbackSkillId,timeMs:input.timeMs,sourceSequencePath:contract.independentPrograms?.policy==='preloaded-shared-world-reference'?
-      [input.timeMs/contract.independentPrograms.stepMs,1,scenario.actions.length]:[scenario.actions.length,0]});
+  // Ongoing main players update in phase 0; a new input opens in phase 1.
+  // Native element expiry in phase 4 must remain invisible to that input.
+  const position={actorId:actor.id,timeMs:input.timeMs,sourceSequencePath:contract.independentPrograms?.policy==='preloaded-shared-world-reference'?
+    [input.timeMs/contract.independentPrograms.stepMs,1,scenario.actions.length]:[scenario.actions.length,0]};
+  const target=special?.skillId??state.skillIndices.resolveSlot({...position,slot:sourceSlot,fallbackSkillId});
+  const petGradeForm=target===10300203?state.skillIndices.resolveChange({...position,skillId:target}):null;
   if(!Number.isSafeInteger(target))throw new Error('CN input slot source is missing');
   const replacement=(actor.cnCultivationAttributes?.gradeAttributes??actor.cnGradeAttributes)?.skillReplacements?.some(pair=>pair.targetSkillId===target);
   const level=special?.skillLevel??(replacement?resolveCnSkillConfiguration({skill:bundle.skills.find(skill=>skill.skillId===target),owned:actor.nativeOwnedSkills}).configurationLevel:
@@ -607,6 +608,10 @@ export function expandCnPermissionInput({sourceProject,scenario,gameData,contrac
     policy:idle?'standing-main-player-stopped-reference':'standing-source-permission-reference',
     inputDispatch:idle?'source-stopped-idle-release':'first-observed-permission-window-reference',
     stopNormalAttack:true,skillSelection:input.inputType===1?'hero-attackSkill':'hero-skillList-input-slot',
+    ...(petGradeForm?.nativePetCastId&&petGradeForm.operation==='apply'?{petGradeForm:{
+      formIndex:petGradeForm.index,nativePetCastId:petGradeForm.nativePetCastId,
+      causedByConsumptionId:petGradeForm.causedByConsumptionId,
+    }}:{}),
     ...(chargeCooldown?{chargeCooldown}:{}),
     ...(special?{...special}:{}),formSelection:'current-skill-index-state'}];
   return next;

@@ -2,6 +2,7 @@ import { createCnNodeSources, createCnSearchDraft } from '../../cn-search/cnSear
 import { createCnSearchPlanningOptions } from '../../cn-search/cnWorkbenchExport';
 import { CN_CURRENT_PLANNING_CATALOG as catalog } from '../../data/cnCurrentPlanningCatalog';
 import { createCnPlanningActionDraft, createCnPlanningSwitchDraft } from '../../domain/cnPlanningDraft';
+import { getCnPetCommandAction } from '../../domain/cnPetPlanning';
 import { createCnPlanningWorkerRuntime } from '../../features/workbench/cnPlanningWorkerRuntime';
 import { createCnAccumulatedConsumeProfile } from '../../simulation/mechanics/cnAccumulatedConsume';
 
@@ -21,13 +22,17 @@ if (variant === 'threshold') {
 }
 const runtime = createCnPlanningWorkerRuntime({
   loadCharacterSource: async id => (await source({ characterIds: [id], petIds: [] })).characters[0],
+  loadPetSource: async id => (await source({ characterIds: [], petIds: [id] })).pets[0],
 });
 const draft = createCnSearchDraft({ windowMs: 24000, ordinaryCritical: 2 });
 const baseline = draft.projectTransport.cnPlanningReferenceBaseline;
 Object.assign(baseline, { grade: Number(gradeText), initialEnergy: 100 });
 draft.projectTransport.cnPlanningBaselinesByCharacter = { [han]: { grade: 0, initialEnergy: 100 } };
 draft.projectTransport.cnPlayerSwitchPlan = { initialCharacterId: variant === 'empty' ? ruby : han };
-draft.projectTransport.cnPlanningPetByCharacter = {};
+const petConsumption = variant === 'pet' || variant === 'pet-loaded';
+draft.projectTransport.cnPlanningPetByCharacter = petConsumption
+  ? { [ruby]: { petId: 500058, petLevel: 33, initialSp: 100, signatureLevel: 5 } }
+  : {};
 draft.teamSlots = [ruby, han].map(characterId => ({ characterId }));
 const skill = (id, characterId, skillId, startMs, extra = {}) =>
   createCnPlanningActionDraft({ catalog, id, characterId, skillId, startMs, ...extra });
@@ -36,7 +41,11 @@ const axis = [
     skill('han-e', han, 10100312, 0),
     createCnPlanningSwitchDraft({ catalog, id: 'ruby-in', actorCharacterId: han, targetCharacterId: ruby, startMs: 4000 }),
   ]),
-  skill('ruby-e', ruby, 10300212, 6000),
+  ...(petConsumption ? [
+    ...(variant === 'pet-loaded' ? [skill('ruby-reload', ruby, 10300210, 6000)] : []),
+    skill('ruby-q', ruby, getCnPetCommandAction(ruby, catalog.sourceSnapshotId).skillId, 7500),
+    skill('ruby-normal', ruby, 10300201, 10000, { normalInputMode: 'tap' }),
+  ] : [skill('ruby-e', ruby, 10300212, 6000)]),
 ];
 if (variant === 'heavy') axis.push(skill('ruby-heavy', ruby, 10300210, 7600));
 if (variant === 'expired') axis.push(skill('ruby-heavy', ruby, 10300210, 8000));
@@ -54,6 +63,7 @@ if (!response.ok) {
     ok: true,
     damage: report.damageCurve.total,
     actions: report.actions,
+    normalForm: report.mainSkillLifecycles.find(row => row.actionId === 'ruby-normal')?.formIndex,
     hits: report.deltas.filter(row => row.actorId === 'actor-103002' && row.trackKey === 'enemyHpDamage')
       .map(({ actionId, skillId, elementId, timeMs, delta }) => ({ actionId, skillId, elementId, timeMs, delta })),
     criticalHits: report.ordinaryCriticalHits.filter(row => row.actorId === 'actor-103002'),

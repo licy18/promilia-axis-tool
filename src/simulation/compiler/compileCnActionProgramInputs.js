@@ -56,7 +56,8 @@ export function compileCnActionProgramInputs({ scenario, binding, contract={},ac
     const derived=binding.formRouting==='skill-index-state'?scenario.cnBridgeDerivations?.find(d=>d.actionId===action.id):null;
     const counterDerived=scenario.cnCounterDerivations?.find(d=>d.actionId===action.id);
     const triggered=scenario.cnTriggeredSkillDerivations?.find(d=>d.actionId===action.id);
-    const pinnedForm=triggered?.formIndex??counterDerived?.formIndex??derived?.targetSkillIndex;
+    const petGradeForm=scenario.cnPostCounterInputDerivations?.find(d=>d.actionId===action.id)?.petGradeForm;
+    const pinnedForm=triggered?.formIndex??counterDerived?.formIndex??derived?.targetSkillIndex??petGradeForm?.formIndex;
     const sourceTemplates=binding.templates.filter(t=>t.skillId===action.skillId&&t.ownerKey===`hero:${action.actor.characterId}`&&
       (pinnedForm==null||t.program?.formIndex===pinnedForm));
     const deferredSourcePrefix=deferSharedSourcePrefixes&&binding.formRouting==='skill-index-state'&&sourceTemplates.length>0&&
@@ -87,7 +88,10 @@ export function compileCnActionProgramInputs({ scenario, binding, contract={},ac
       if(!contract?.actionLayerBindings) throw new Error('CN state-routed forms require action effect source bindings');
       if(scenario.actions.slice(0,actionIndex).some(a=>!skipped.has(a.id)&&a.actorId===action.actorId&&a.endMs>action.startMs)) throw new Error('CN state-routed forms require ordered nonoverlapping actions');
       const observedForm=observedForms.get(action.id);
-      if(!preparing&&observedForm!=null&&sourceTemplates.every(template=>template.trackGroupSelection!=='prior-bond-lifecycle')&&
+      // Bullet consumption is available in the completed input preview. The
+      // hero-only program prefix does not include that pet projectile receipt.
+      if(!preparing&&petGradeForm)formIndex=petGradeForm.formIndex;
+      else if(!preparing&&observedForm!=null&&sourceTemplates.every(template=>template.trackGroupSelection!=='prior-bond-lifecycle')&&
           sourceTemplates.some(template=>template.program.formIndex===observedForm))formIndex=observedForm;
       else if(!preparing){
       ({receipts:priorReceipts,targetEvents:priorTargetEvents,operations:priorOperations,

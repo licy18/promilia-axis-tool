@@ -4,6 +4,18 @@ import {resolveCnGradeSkillId} from './cnGradeAttributes';
 import {cnElementUpdateDelta,createCnNativeTimeTriggerClock} from './cnElementReferenceLifetime';
 import {createCnEventTriggerController} from './cnBeforeSkillTriggers';
 import {qDiv,qFromInt,qToNumber} from './verifiedCombatFormulaRuntime';
+import {CN_PUBLIC_BETA_SOURCE_ID} from '../compiler/cnSourceSnapshot';
+
+// Only the native consumption dispatcher can bind these ordered applications.
+// The identity stays on internal expiry events and is absent from project input.
+const petGradeConsumption=Symbol('pet-grade-consumption');
+export function bindCnPetGradeConsumeSkillIndex(event,consumption){
+  return {...event,[petGradeConsumption]:{
+    actionId:null,causedByConsumptionId:consumption.id,
+    nativePetCastId:consumption.nativePetCastId,nativePetInstanceId:consumption.nativePetInstanceId,
+    nativePetBulletInstanceId:consumption.nativePetBulletInstanceId,
+  }};
+}
 
 // switchOriginalSkill=false: SwitchSkill writes the configured index;
 // ResetSkill writes zero, not the index of the preceding active element.
@@ -31,6 +43,7 @@ export function compileCnSkillIndexState({scenario,events=[],actionExecutionPlan
       ...(event.targetEntityId?{sourceActorId:event.actorId,targetEntityId:event.targetEntityId,receiverPolicy:event.receiverPolicy}:{}),
       ...(event.fieldExitReference?{fieldExitReference:event.fieldExitReference,sourcePolicy:'source-field-exit-element-update-reference'}:{}),
       sourceSequencePath:event.sourceSequencePath,sourceKey,operation:event.operation,
+      ...event[petGradeConsumption],
       ...(event.admission?{admission:event.admission}:{}),...extra};
     changes.push(change);journal.push({...change,applied:true});return change;
   };
@@ -112,8 +125,13 @@ export function compileCnSkillIndexState({scenario,events=[],actionExecutionPlan
       continue;
     }
     const f=event.element?.data?.fields,s=event.element?.source;
+    const actionExists=scenario.actions.some(a=>a.id===event.actionId&&a.actorId===event.actorId);
+    const petGradeSource=event[petGradeConsumption]&&event.actionId===null&&
+      event.receiverPolicy==='source-ruby-grade-consume'&&
+      scenario.sourceSnapshot?.id===CN_PUBLIC_BETA_SOURCE_ID&&
+      scenario.actors.some(actor=>actor.id===event.targetEntityId&&actor.characterId===103002);
     if(!event.id||seen.has(event.id)||event.build!==(scenario.build??'2160028')||!['apply','remove-source','expire-source','source-field-exit-dispose'].includes(event.operation)||
-        !scenario.actions.some(a=>a.id===event.actionId&&a.actorId===event.actorId)||
+        !(actionExists||petGradeSource)||
         !Number.isInteger(event.timeMs)||event.timeMs<0||event.timeMs>scenario.time.durationMs||
         !Array.isArray(event.sourceSequencePath)||!event.sourceSequencePath.length||
         !event.sourceSequencePath.every(n=>Number.isSafeInteger(n)&&n>=0)||
@@ -124,7 +142,7 @@ export function compileCnSkillIndexState({scenario,events=[],actionExecutionPlan
         !Number.isSafeInteger(f.skillID)||!Number.isInteger(f.subSkillIndex)||f.subSkillIndex<0)
       throw Object.assign(new Error('CN skill-index event requires supported ordered source'),{details:{
         id:event.id,duplicateId:seen.has(event.id),operation:event.operation,actionId:event.actionId,actorId:event.actorId,
-        actionExists:scenario.actions.some(a=>a.id===event.actionId&&a.actorId===event.actorId),timeMs:event.timeMs,
+        actionExists,timeMs:event.timeMs,
         observationEndMs:scenario.time.durationMs,sourceSequencePath:event.sourceSequencePath,sourceType:s?.type,
         elementId:f?.elementConfigId,skillId:f?.skillID,subSkillIndex:f?.subSkillIndex,lookupContext}});
     seen.add(event.id);
@@ -139,6 +157,7 @@ export function compileCnSkillIndexState({scenario,events=[],actionExecutionPlan
           skillId:f.skillID,timeMs:event.timeMs,...(!event.skillAvailable?{reason:'source-owned-skill-unavailable'}:{})}:{}),
         ...(event.filteredBy!=null?{reason:'source-permanent-element-filter',elementId:f.elementConfigId,filteredBy:event.filteredBy,
           actorId:event.actorId,actionId:event.actionId,timeMs:event.timeMs,sourceSequencePath:event.sourceSequencePath}:{}),
+        ...(petGradeSource?{...event[petGradeConsumption],sourceKey,slot:f.skillSlot.rawValue}:{}),
         ...(event.admission?{admission:event.admission,actorId:event.actorId,actionId:event.actionId,
           timeMs:event.timeMs,sourceSequencePath:event.sourceSequencePath,skillId:f.skillID}: {})});continue;}
       let baseSkillId;
@@ -171,16 +190,16 @@ export function compileCnSkillIndexState({scenario,events=[],actionExecutionPlan
       reset(applied,event);active.delete(key);
     }
   }
-  return {journal,changes,slotChanges,cooldownModifications,resolveSlot({actorId,slot,fallbackSkillId,timeMs,sourceSequencePath}){
+  const resolveChange=({actorId,skillId,timeMs,sourceSequencePath})=>changes.findLast(change=>
+    change.actorId===actorId&&change.skillId===skillId&&
+    (change.timeMs<timeMs||change.timeMs===timeMs&&compareSourceSequencePaths(change.sourceSequencePath,sourceSequencePath)<0));
+  return {journal,changes,slotChanges,cooldownModifications,resolveChange,resolveSlot({actorId,slot,fallbackSkillId,timeMs,sourceSequencePath}){
     let skillId=resolveCnGradeSkillId(scenario.actors.find(actor=>actor.id===actorId),fallbackSkillId);
     for(const change of slotChanges)if(change.actorId===actorId&&change.slot===slot&&
         (change.timeMs<timeMs||change.timeMs===timeMs&&compareSourceSequencePaths(change.sourceSequencePath,sourceSequencePath)<0))skillId=change.skillId;
     return skillId;
-  },resolve({actorId,skillId,timeMs,sourceSequencePath}) {
-    let index=0;
-    for(const change of changes) if(change.actorId===actorId&&change.skillId===skillId&&
-        (change.timeMs<timeMs||change.timeMs===timeMs&&compareSourceSequencePaths(change.sourceSequencePath,sourceSequencePath)<0)) index=change.index;
-    return index;
+  },resolve(position) {
+    return resolveChange(position)?.index??0;
   }};
 }
 
