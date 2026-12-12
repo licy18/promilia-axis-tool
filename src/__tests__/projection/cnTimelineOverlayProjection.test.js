@@ -2,6 +2,48 @@ import { describe, expect, it } from 'vitest';
 import { projectCnTimelineOverlays, projectCnResourceCurves } from '../../simulation/projection/cnTimelineOverlayProjection';
 
 describe('cnTimelineOverlayProjection overlays and resourceCurves', () => {
+  it('projects committed pet SP values in frame order, with independent caps and original formation slots', () => {
+    const pet = 'pet:actor-101010:500537';
+    const partner = 'pet:actor-109002:500933';
+    const petCommands = {
+      instances: [
+        { instanceId: pet, petId: 500537, name: '柯瑞夏', ownerActorId: 'actor-101010', initialSp: 50, maxSp: 100,
+          capturedModuleSkills: [{ moduleType: 5, skillId: 532079 }] },
+        { instanceId: partner, petId: 500933, name: '浮云', ownerActorId: 'actor-109002', initialSp: 20, maxSp: 80 },
+      ],
+      hitRecovery: [
+        { nativePetInstanceId: pet, timeMs: 500, sourceSequencePath: [1], before: 50, after: 70, generated: 20, applied: 20 },
+        { nativePetInstanceId: partner, timeMs: 500, sourceSequencePath: [2], before: 20, after: 24, shared: true, applied: 4 },
+      ],
+      directRecovery: [
+        { nativePetInstanceId: pet, nativePetCastId: 'gene-cast', receiverKind: 'pet', timeMs: 1000,
+          sourceSequencePath: [7], before: 70, after: 100, generated: 80, applied: 30 },
+        { receiverKind: 'hero', nativePetInstanceId: pet, timeMs: 1200, before: 0, after: 100, applied: 100 },
+      ],
+      receipts: [
+        { kind: 'native-pet-passive-start', nativePetInstanceId: pet, nativePetCastId: 'gene-cast', skillId: 532079 },
+        { kind: 'native-pet-command-receipt', nativePetInstanceId: pet, timeMs: 900, admitted: false },
+        { kind: 'native-pet-skill-start', nativePetInstanceId: pet, timeMs: 1000, slot: 206,
+          sourceSequencePath: [8], spCost: 100, energyBefore: 100, energyAfter: 0 },
+      ],
+    };
+    const report = { petCommands, playerSwitchState: { roster: [{ actorId: 'actor-109002', slot: 1 }] } };
+    const [lead, sharing] = projectCnResourceCurves(report, {
+      teamSlots: [{ characterId: 101010 }, { characterId: null }, { characterId: 109002 }],
+    }).petSp.series;
+    expect(lead.points).toEqual([{ timeMs: 0, value: 50 }, { timeMs: 500, value: 70 }, { timeMs: 1000, value: 0 }]);
+    expect(lead.events).toEqual([
+      { timeMs: 500, delta: 20, label: '命中回能', valueBefore: 50, valueAfter: 70 },
+      { timeMs: 1000, delta: 30, label: '因子回能', valueBefore: 70, valueAfter: 100 },
+      { timeMs: 1000, delta: -100, label: 'Q 奇波特技耗能', valueBefore: 100, valueAfter: 0 },
+    ]);
+    expect(sharing).toMatchObject({ petInstanceId: partner, slotIndex: 2, initialSp: 20, maxSp: 80,
+      points: [{ timeMs: 0, value: 20 }, { timeMs: 500, value: 24 }],
+      events: [{ label: '分享回能', delta: 4 }],
+    });
+    expect(projectCnResourceCurves({ ...report, petCommands: undefined, nativePets: petCommands }).petSp.series[1].slotIndex).toBe(1);
+    expect(projectCnResourceCurves({}).petSp).toEqual({ series: [] });
+  });
   it('assembles buffBars with greedy subRow packing, refreshes, endReasons, category/providerKey and separates enemyDebuffs', () => {
     const report = {
       observationEndMs: 10000,
@@ -524,5 +566,80 @@ describe('cnTimelineOverlayProjection overlays and resourceCurves', () => {
       isDebuff: true,
     });
     expect(overlays.markTracks[0].segments[0].actionId).toBe('act-skill');
+  });
+
+  it('PrototypeParity-H [P1-1]: cleans mechanical affixes with rawLabel preserved and flags isInternalControl for pure control or attr-113-only states', () => {
+    const report = {
+      observationEndMs: 10000,
+      effects: {
+        buffLifecycles: [
+          {
+            eventId: 'ev-clean',
+            timeMs: 100,
+            operation: 'apply',
+            instanceId: 'clean-1',
+            effectId: 'cn-buff:golden',
+            effectName: '专属特性-黄金丰穗-主控角色BUFF',
+            targetKind: 'actor',
+            targetId: 'actor-101010',
+            stackAfter: 1,
+          },
+          {
+            eventId: 'ev-invul',
+            timeMs: 200,
+            operation: 'apply',
+            instanceId: 'invul-1',
+            effectId: 'cn-buff:invul',
+            effectName: '技能—无敌状态（免疫伤害）',
+            targetKind: 'actor',
+            targetId: 'actor-101010',
+            stackAfter: 1,
+          },
+          {
+            eventId: 'ev-int',
+            timeMs: 300,
+            operation: 'apply',
+            instanceId: 'int-1',
+            effectId: 'cn-buff:interrupt-only',
+            effectName: '霸体强化',
+            targetKind: 'actor',
+            targetId: 'actor-101010',
+            stackAfter: 1,
+            modifiers: [{ attributeId: 113, bucket: 'dynamicFlat', valueRaw: 998 }],
+          },
+          {
+            eventId: 'ev-mixed',
+            timeMs: 400,
+            operation: 'apply',
+            instanceId: 'mix-1',
+            effectId: 'cn-buff:mixed-atk',
+            effectName: '强攻霸体',
+            targetKind: 'actor',
+            targetId: 'actor-101010',
+            stackAfter: 1,
+            modifiers: [
+              { attributeId: 113, bucket: 'dynamicFlat', valueRaw: 98 },
+              { attributeId: 1, bucket: 'dynamicPercent', valueRaw: 1200 },
+            ],
+          },
+        ],
+      },
+    };
+
+    const overlays = projectCnTimelineOverlays(report);
+    const cleanBar = overlays.buffBars.find(b => b.instanceId === 'clean-1');
+    const invulBar = overlays.buffBars.find(b => b.instanceId === 'invul-1');
+    const intOnlyBar = overlays.buffBars.find(b => b.instanceId === 'int-1');
+    const mixedBar = overlays.buffBars.find(b => b.instanceId === 'mix-1');
+
+    expect(cleanBar).toMatchObject({
+      label: '黄金丰穗',
+      rawLabel: '专属特性-黄金丰穗-主控角色BUFF',
+      isInternalControl: false,
+    });
+    expect(invulBar.isInternalControl).toBe(true);
+    expect(intOnlyBar.isInternalControl).toBe(true);
+    expect(intOnlyBar.effectSummary).toContain('基础打断优先级');
+    expect(mixedBar.isInternalControl).toBe(false);
   });
 });

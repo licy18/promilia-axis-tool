@@ -1,7 +1,7 @@
 <template>
   <section
     class="scenario-bar"
-    :class="{ compact }"
+    :class="{ compact, embedded }"
     :data-active-scenario-id="workspace.activeScenarioId"
     :data-scenario-count="workspace.scenarios.length"
     data-testid="workbench-scenario-bar"
@@ -116,6 +116,7 @@ const props = defineProps({
     default: 14,
   },
   compact: Boolean,
+  embedded: Boolean,
 });
 const emit = defineEmits(['switch', 'add', 'duplicate', 'rename', 'delete']);
 
@@ -410,6 +411,28 @@ function cancelRename() {
 }
 .compact .scenario-tab strong { display: block; }
 .compact .scenario-add { flex: 0 0 28px; }
+.scenario-bar.compact.embedded {
+  min-height: 32px;
+  padding: 0;
+  gap: 5px 8px;
+  border-bottom: 0;
+  background: transparent;
+  flex: 0 1 auto;
+  min-width: 0;
+}
+.scenario-bar.compact.embedded .scenario-tabs {
+  flex: 0 1 auto;
+}
+.scenario-bar.compact.embedded .scenario-tab {
+  height: 26px;
+  max-width: 156px;
+  padding: 0 8px;
+}
+.scenario-bar.compact.embedded .scenario-commands button,
+.scenario-bar.compact.embedded .scenario-add {
+  width: 26px;
+  height: 26px;
+}
 @media (max-width: 767px) {
   .scenario-bar.compact {
     gap: 5px 6px;

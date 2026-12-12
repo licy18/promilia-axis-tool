@@ -99,7 +99,9 @@ function externalizeWorkbenchJsonAssets() {
       const fileName = basename(sourcePath);
       if (
         !sourcePath.endsWith('.json') ||
-        !EXTERNALIZED_WORKBENCH_JSON_ASSETS.has(fileName)&&!/^cnCharacterSource_[1-9]\d*\.json$/.test(fileName)
+        (!EXTERNALIZED_WORKBENCH_JSON_ASSETS.has(fileName) &&
+          !/^cnCharacterSource_[1-9]\d*\.json$/.test(fileName) &&
+          !/^pet-source-[1-9]\d*\.json$/.test(fileName))
       ) {
         return null;
       }

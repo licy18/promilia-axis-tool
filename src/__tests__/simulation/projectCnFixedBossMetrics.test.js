@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { CN_PUBLIC_BETA_SOURCE_ID } from '../../simulation/compiler/cnSourceSnapshot';
 import { projectCnFixedBossMetrics } from '../../simulation/projection/projectCnFixedBossMetrics';
+import { createCnClockTrace } from '../../simulation/projection/cnClockBasisProjection';
 
-function project(snapshots, { durationMs = 60_000, initialHp = 100, phaseCount = 1, fixed = true } = {}) {
+function project(snapshots, { durationMs = 60_000, initialHp = 100, phaseCount = 1, fixed = true, clockTrace, requestedWindows } = {}) {
   return projectCnFixedBossMetrics({
     sourceSnapshot: { id: CN_PUBLIC_BETA_SOURCE_ID },
     time: { durationMs },
@@ -12,7 +13,7 @@ function project(snapshots, { durationMs = 60_000, initialHp = 100, phaseCount =
         targetEnemyPreset: { phaseCount },
       },
     },
-  }, { baseline: { enemy: { hp: { initialValue: initialHp } } }, snapshots });
+  }, { baseline: { enemy: { hp: { initialValue: initialHp } } }, snapshots }, { clockTrace, requestedWindows });
 }
 
 function settle(timeMs, trackKey, metric, before, after, source = {}) {
@@ -28,6 +29,24 @@ function settle(timeMs, trackKey, metric, before, after, source = {}) {
 const hp = (timeMs, before, after, source) => settle(timeMs, 'enemyHpDamage', 'enemyHp', before, after, source);
 
 describe('public fixed-Boss scores', () => {
+  it('reports both clocks while keeping the legacy elapsed window and lethal receipt', () => {
+    const clockTrace = createCnClockTrace({ source: 'predicted', scoringStartElapsedMs: 0, coverageEndElapsedMs: 6000,
+      intervals: [{ clock: 'campaign', cause: 'skill', evidence: 'nominal', refs: [],
+        startElapsedMs: 3000, endElapsedMs: 4200 }] });
+    const stats = project([hp(2500, 100, 90), hp(3600, 90, 0, { hitKey: 'lethal', runtimeSequenceIndex: 2 })],
+      { durationMs: 6000, clockTrace, requestedWindows: [4500] });
+    expect(stats.fixedWindowDps.windows.at(-1)).toEqual({ durationMs: 6000, hpDamage: 100, dps: 100 / 6 });
+    expect(stats.singleBarKill.firstLethal.timeMs).toBe(3600);
+    expect(stats.metricsByBasis.campaign).toMatchObject({
+      source: 'predicted', observationMs: 4800, pausedMs: 1200,
+      firstLethal: { elapsedMs: 3600, campaignMs: 3000, hitKey: 'lethal', runtimeSequenceIndex: 2 },
+    });
+    expect(stats.metricsByBasis.campaign.windows.find(row => row.durationMs === 4500))
+      .toMatchObject({ elapsedCutoffMs: 5700, hpDamage: 100, status: 'complete' });
+    expect(stats.metricsByBasis.campaign.windows.find(row => row.durationMs === 6000))
+      .toMatchObject({ elapsedCutoffMs: null, hpDamage: null, dps: null, status: 'incomplete' });
+  });
+
   it('scores [0, T) actual HP loss with the selected denominator and only offers observed windows', () => {
     const ratings = project([
       hp(0, 100, 80), hp(200, 80, 80), hp(29_980, 80, 60), hp(30_000, 60, 50), hp(60_000, 50, 0),

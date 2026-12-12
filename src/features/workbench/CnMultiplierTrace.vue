@@ -76,7 +76,7 @@ const stepSpecs = [
   { key: 'unified-defense', breakdownKey: 'unifiedDefense', label: '防御区' },
   { key: 'element', breakdownKey: 'element', label: '属性区' },
   { key: 'general', breakdownKey: 'general', label: '通用增伤' },
-  { key: 'mastery', breakdownKey: 'mastery', label: '精通区' },
+  { key: 'mastery', breakdownKey: 'mastery', label: '超限强度' },
   { key: 'hit-location', breakdownKey: 'hitLocation', label: '部位区' },
   { key: 'ordinary-critical', breakdownKey: 'ordinaryCritical', label: '暴击区' },
   { key: 'mastery-critical', breakdownKey: null, label: '调谐会心' },

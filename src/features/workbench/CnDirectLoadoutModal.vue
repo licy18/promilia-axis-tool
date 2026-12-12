@@ -1,16 +1,77 @@
 <template>
-  <Teleport to="body">
+  <div v-if="embedded && activePet && petSelection" class="pet-cultivation-controls">
+    <section class="cultivation-section" aria-label="奇波好感度">
+      <strong>奇波好感度</strong>
+      <CnLevelSliderInput
+        :model-value="petFavorability.level" :min="1" :max="10" allow-empty
+        placeholder="未设" unit="级" input-test-id="cn-pet-favorability-level"
+        input-aria-label="奇波好感度" :disabled="cultivationLocked"
+        :presets="[{ label: '满级 10', value: 10 }, { label: '清除', value: '' }]"
+        @update:model-value="updateCultivation('petFavorabilityLevel', $event)"
+      />
+      <small data-testid="cn-pet-favorability-return">
+        返还主人 · {{ formatAttributeVector(petFavorability.heroReturnAttributes) || '未设' }}
+        <span class="cultivation-tag">{{ petReturnScope }}</span>
+      </small>
+      <small>继承主人 · {{ petFavorability.level === null ? '未设' : formatAttributeValue(petFavorability.petInheritRatioBps, true) }}
+        <span class="cultivation-tag" :title="petFavorability.scopeNotice">客户端公式参考</span>
+      </small>
+    </section>
+
+    <section class="cultivation-section" aria-label="奇波潜能">
+      <header class="cultivation-heading">
+        <strong>奇波潜能</strong>
+        <button type="button" class="filter-chip" :disabled="cultivationLocked" @click="maxPotential">一键全满 9 档</button>
+        <button type="button" class="filter-chip" :disabled="cultivationLocked" @click="updateCultivation('potentialLevelsByAttrId', {})">恢复默认模板</button>
+      </header>
+      <div v-for="dimension in petPotential.dimensions" :key="dimension.attrId" class="potential-row">
+        <span>{{ dimension.name }}</span>
+        <CnLevelSliderInput
+          :model-value="dimension.level ?? ''" :min="1" :max="9" allow-empty
+          placeholder="模板" unit="档"
+          :input-test-id="`cn-pet-potential-attr-${dimension.attrId}`"
+          :input-aria-label="`${dimension.name}潜能档位`"
+          :disabled="cultivationLocked || dimension.baseValue === null"
+          @update:model-value="setPotential(dimension.attrId, $event)"
+        />
+        <small class="potential-value">
+          {{ formatAttributeValue(dimension.baseValue, dimension.isRatio) }}
+          <span v-if="dimension.delta !== null">（{{ formatAttributeValue(dimension.delta, dimension.isRatio, true) }}）</span>
+        </small>
+      </div>
+      <small>{{ petPotential.scopeNotice }}</small>
+    </section>
+
+    <section class="cultivation-section" aria-label="奇波因子">
+      <strong>奇波因子</strong>
+      <div class="gene-slot-grid">
+        <button v-for="slot in geneCapacity" :key="slot" type="button" class="gene-slot"
+          :class="{ 'is-equipped': genesBySlot[slot] }" :disabled="cultivationLocked"
+          :data-testid="`cn-pet-gene-slot-${slot}`" :title="genesBySlot[slot]?.name"
+          :aria-label="`因子槽 ${slot}，${genesBySlot[slot]?.name ?? '未装配'}`"
+          @click="openGenePicker(slot, $event.currentTarget)"
+        >
+          <small>{{ slot }} 槽</small>
+          <strong>{{ genesBySlot[slot]?.name ?? '＋' }}</strong>
+        </button>
+      </div>
+    </section>
+    <small v-if="cultivationLocked">沿用实录面板，不重复叠加</small>
+  </div>
+  <Teleport v-if="!embedded" to="body">
     <div
       v-if="visible"
       class="cn-direct-modal-backdrop"
       :data-theme="theme"
       data-testid="cn-direct-loadout-modal"
       @click.self="emit('close')"
-      @keydown.esc.stop.prevent="emit('close')"
     >
       <section
+        ref="loadoutDialog"
         class="cn-direct-modal"
+        :class="{ 'is-pet-cultivation': showPetCultivation }"
         role="dialog"
+        tabindex="-1"
         aria-modal="true"
         :aria-label="`${heroDisplayName} 直接配装浮窗`"
       >
@@ -18,10 +79,18 @@
         <header class="modal-header">
           <div class="modal-title-group">
             <span class="modal-eyebrow">{{ heroDisplayName }}</span>
-            <h3>{{ activeMode === 'soulessence' ? '选择装配灵子' : '选择装配散件 / 套装' }}</h3>
+            <h3>
+              {{
+                activeMode === 'pet'
+                  ? '选择出战奇波'
+                  : activeMode === 'soulessence'
+                    ? '选择装配灵子'
+                    : '选择装配散件 / 套装'
+              }}
+            </h3>
           </div>
 
-          <div class="modal-mode-switch" role="tablist" aria-label="切换灵子与装备">
+          <div class="modal-mode-switch" role="tablist" aria-label="切换装配模式">
             <button
               type="button"
               role="tab"
@@ -44,10 +113,23 @@
             >
               装备（5 槽）
             </button>
+            <button
+              v-if="showPetTab"
+              type="button"
+              role="tab"
+              class="modal-mode-btn"
+              :class="{ active: activeMode === 'pet' }"
+              :aria-selected="activeMode === 'pet'"
+              data-testid="cn-modal-mode-pet"
+              @click="switchMode('pet')"
+            >
+              奇波
+            </button>
           </div>
 
           <button
             type="button"
+            ref="loadoutCloseButton"
             class="modal-close-btn"
             aria-label="关闭选装浮窗"
             data-testid="cn-modal-close"
@@ -82,9 +164,26 @@
           </button>
         </nav>
 
+        <nav v-if="activeMode === 'pet' && panelCultivation && activePetInfo" class="modal-equip-tabs pet-modal-tabs"
+          role="tablist" aria-label="奇波装配分类">
+          <button v-for="tab in petTabs" :key="tab.id" type="button" role="tab" class="equip-slot-tab"
+            :class="{ active: petTab === tab.id }" :aria-selected="petTab === tab.id"
+            :data-testid="`cn-modal-pet-tab-${tab.id}`" @click="petTab = tab.id">
+            {{ tab.label }}
+          </button>
+        </nav>
+
+        <div v-if="showPetCultivation" class="pet-modal-cultivation">
+          <CnDirectLoadoutModal
+            embedded :theme="theme" :baseline="baseline" :active-pet="activePetInfo"
+            :pet-selection="petSelection" :cultivation-locked="cultivationLocked"
+            @update-pet="emit('update-pet', $event)"
+          />
+        </div>
+
         <!-- Error / Loading States -->
-        <p v-if="loadError" class="modal-error" role="alert">{{ loadError }}</p>
-        <div v-else-if="!catalog" class="modal-loading">正在加载公测装配目录…</div>
+        <p v-else-if="activeMode !== 'pet' && loadError" class="modal-error" role="alert">{{ loadError }}</p>
+        <div v-else-if="activeMode !== 'pet' && !catalog" class="modal-loading">正在加载公测装配目录…</div>
 
         <template v-else>
           <!-- Filter & Search Bar -->
@@ -94,7 +193,13 @@
                 v-model="searchQuery"
                 type="search"
                 class="modal-search-input"
-                :placeholder="activeMode === 'soulessence' ? '搜索灵子名称、效果或 ID…' : '搜索装备名称、套装或 ID…'"
+                :placeholder="
+                  activeMode === 'pet'
+                    ? '搜索奇波名称、属性、技能或 ID…'
+                    : activeMode === 'soulessence'
+                      ? '搜索灵子名称、效果或 ID…'
+                      : '搜索装备名称、套装或 ID…'
+                "
                 aria-label="搜索配装条目"
                 data-testid="cn-modal-search"
               />
@@ -105,7 +210,13 @@
                 data-testid="cn-modal-unequip"
                 @click="unequipCurrent"
               >
-                {{ activeMode === 'soulessence' ? '卸下灵子' : '卸下当前槽' }}
+                {{
+                  activeMode === 'pet'
+                    ? '卸下奇波'
+                    : activeMode === 'soulessence'
+                      ? '卸下灵子'
+                      : '卸下当前槽'
+                }}
               </button>
             </div>
 
@@ -122,7 +233,21 @@
                   {{ cat.label }}
                 </button>
               </div>
-              <div v-if="rarityChips.length" class="chip-cluster is-right" role="group" aria-label="稀有度筛选">
+              <div v-if="activeMode === 'pet' && petElementChips.length" class="chip-cluster is-right" role="group" aria-label="奇波属性筛选">
+                <button
+                  v-for="elChip in petElementChips"
+                  :key="elChip.label"
+                  type="button"
+                  class="filter-chip is-sm is-el"
+                  :class="{ active: activePetElement === elChip.label }"
+                  :data-testid="`cn-modal-pet-el-${elChip.label}`"
+                  @click="activePetElement = activePetElement === elChip.label ? null : elChip.label"
+                >
+                  <span class="el-dot" :style="{ background: `var(${elChip.cssVar})` }" aria-hidden="true" />
+                  {{ elChip.label }}
+                </button>
+              </div>
+              <div v-else-if="rarityChips.length" class="chip-cluster is-right" role="group" aria-label="稀有度筛选">
                 <button
                   v-for="rChip in rarityChips"
                   :key="rChip.value"
@@ -161,12 +286,20 @@
                       @focus="hoveredId = card.id"
                       @click="selectCard(card.id)"
                     >
-                      <span class="card-rarity-strip" aria-hidden="true" />
+                      <span class="card-rarity-strip" :style="card.accentCssVar ? { background: `var(${card.accentCssVar})` } : undefined" aria-hidden="true" />
                       <span class="card-top">
-                        <strong class="card-title">{{ card.name }}</strong>
-                        <span class="card-rarity-tag">{{ card.rarityLabel }}</span>
+                        <span class="card-title-row">
+                          <span
+                            v-if="card.avatarInitial"
+                            class="card-pet-avatar"
+                            :style="card.accentCssVar ? { borderColor: `var(${card.accentCssVar})`, color: `var(${card.accentCssVar})` } : undefined"
+                            aria-hidden="true"
+                          >{{ card.avatarInitial }}</span>
+                          <strong class="card-title">{{ card.name }}</strong>
+                        </span>
+                        <span v-if="card.rarityLabel" class="card-rarity-tag">{{ card.rarityLabel }}</span>
                       </span>
-                      <span class="card-tags">
+                      <span v-if="card.badgeText || card.elementToken || (card.elementTokens && card.elementTokens.length)" class="card-tags">
                         <span
                           v-if="card.badgeText"
                           class="card-badge"
@@ -175,11 +308,12 @@
                           {{ card.badgeText }}
                         </span>
                         <span
-                          v-if="card.elementToken"
+                          v-for="elTok in (card.elementTokens && card.elementTokens.length ? card.elementTokens : (card.elementToken ? [card.elementToken] : []))"
+                          :key="elTok.label"
                           class="card-el-tag"
-                          :style="{ color: `var(${card.elementToken.cssVar})`, borderColor: `var(${card.elementToken.cssVar})` }"
+                          :style="{ color: `var(${elTok.cssVar})`, borderColor: `var(${elTok.cssVar})` }"
                         >
-                          {{ card.elementToken.label }}
+                          {{ elTok.label }}
                         </span>
                       </span>
                       <span class="card-sub">{{ card.sublabel }}</span>
@@ -206,17 +340,27 @@
                       @focus="hoveredId = card.id"
                       @click="selectCard(card.id)"
                     >
-                      <span class="card-rarity-strip" aria-hidden="true" />
+                      <span class="card-rarity-strip" :style="card.accentCssVar ? { background: `var(${card.accentCssVar})` } : undefined" aria-hidden="true" />
                       <span class="card-top">
-                        <strong class="card-title">{{ card.name }}</strong>
-                        <span class="card-rarity-tag">{{ card.rarityLabel }}</span>
+                        <span class="card-title-row">
+                          <span
+                            v-if="card.avatarInitial"
+                            class="card-pet-avatar"
+                            :style="card.accentCssVar ? { borderColor: `var(${card.accentCssVar})`, color: `var(${card.accentCssVar})` } : undefined"
+                            aria-hidden="true"
+                          >{{ card.avatarInitial }}</span>
+                          <strong class="card-title">{{ card.name }}</strong>
+                        </span>
+                        <span v-if="card.rarityLabel" class="card-rarity-tag">{{ card.rarityLabel }}</span>
                       </span>
-                      <span v-if="card.elementToken" class="card-tags">
+                      <span v-if="card.elementToken || (card.elementTokens && card.elementTokens.length)" class="card-tags">
                         <span
+                          v-for="elTok in (card.elementTokens && card.elementTokens.length ? card.elementTokens : [card.elementToken])"
+                          :key="elTok.label"
                           class="card-el-tag"
-                          :style="{ color: `var(${card.elementToken.cssVar})`, borderColor: `var(${card.elementToken.cssVar})` }"
+                          :style="{ color: `var(${elTok.cssVar})`, borderColor: `var(${elTok.cssVar})` }"
                         >
-                          {{ card.elementToken.label }}
+                          {{ elTok.label }}
                         </span>
                       </span>
                       <span class="card-sub">{{ card.sublabel }}</span>
@@ -235,15 +379,21 @@
               <template v-else>
                 <div class="detail-head">
                   <span class="detail-mode-tag" :class="hoveredId ? 'is-hover' : 'is-equipped'">
-                    {{ hoveredId ? '悬停预览' : '当前已装' }}
+                    {{ hoveredId ? '悬停预览' : (activeMode === 'pet' ? '当前出战' : '当前已装') }}
                   </span>
-                  <span class="detail-rarity-pill">{{ previewCard.rarityLabel }}</span>
+                  <span v-if="previewCard.rarityLabel" class="detail-rarity-pill">{{ previewCard.rarityLabel }}</span>
                 </div>
                 <h4 class="detail-name">{{ previewCard.name }}</h4>
                 <div class="detail-meta-chips">
                   <span class="meta-chip">#{{ previewCard.id }}</span>
                   <span v-if="previewCard.setName" class="meta-chip is-set">{{ previewCard.setName }}</span>
-                  <span v-if="previewCard.elementToken" class="meta-chip">{{ previewCard.elementToken.label }}属性</span>
+                  <span
+                    v-for="elTok in (previewCard.elementTokens && previewCard.elementTokens.length ? previewCard.elementTokens : (previewCard.elementToken ? [previewCard.elementToken] : []))"
+                    :key="`det-el-${elTok.label}`"
+                    class="meta-chip"
+                  >
+                    {{ elTok.label }}属性
+                  </span>
                   <span v-if="previewCard.badgeText" class="meta-chip is-highlight">{{ previewCard.badgeText }}</span>
                 </div>
                 <p v-if="previewCard.description" class="detail-desc">{{ previewCard.description }}</p>
@@ -281,8 +431,43 @@
           </div>
 
           <!-- Bottom Compact Cultivation Bar -->
-          <footer v-if="equippedRecord" class="modal-tuning-bar" data-testid="cn-modal-tuning-bar">
-            <template v-if="activeMode === 'soulessence'">
+          <footer v-if="equippedRecord" class="modal-tuning-bar" :class="{ 'is-pet': activeMode === 'pet' }" data-testid="cn-modal-tuning-bar">
+            <template v-if="activeMode === 'pet'">
+              <div class="tuning-group is-slider">
+                <span class="tuning-label">奇波等级（上限 Lv.{{ activePetMaxLevel }}）</span>
+                <CnLevelSliderInput
+                  :model-value="currentPetLevel"
+                  :min="1"
+                  :max="activePetMaxLevel"
+                  unit="级"
+                  input-test-id="cn-modal-pet-level"
+                  slider-test-id="cn-modal-pet-level-slider"
+                  input-aria-label="浮窗奇波等级"
+                  slider-aria-label="浮窗奇波等级滑条"
+                  :presets="[{ label: `满级 ${activePetMaxLevel}`, value: activePetMaxLevel }]"
+                  @update:model-value="emit('update-pet', { key: 'petLevel', value: $event })"
+                />
+              </div>
+              <div class="tuning-group is-slider">
+                <span class="tuning-label">特技等级（1–5 · 留空按奇波等级）</span>
+                <CnLevelSliderInput
+                  :model-value="petSelection?.signatureLevel ?? ''"
+                  :min="1"
+                  :max="5"
+                  allow-empty
+                  placeholder="按奇波等级"
+                  unit="级"
+                  input-test-id="cn-modal-pet-signature"
+                  slider-test-id="cn-modal-pet-signature-slider"
+                  input-aria-label="浮窗奇波特技等级"
+                  slider-aria-label="浮窗奇波特技等级滑条"
+                  :presets="[{ label: '满 5 级', value: 5 }]"
+                  @update:model-value="emit('update-pet', { key: 'signatureLevel', value: $event })"
+                />
+              </div>
+            </template>
+
+            <template v-else-if="activeMode === 'soulessence'">
               <div class="tuning-group is-slider">
                 <span class="tuning-label">灵子等级（上限 Lv.{{ soulLevelMax }}）</span>
                 <CnLevelSliderInput
@@ -377,12 +562,201 @@
       </section>
     </div>
   </Teleport>
+  <Teleport to="body">
+    <div v-if="embedded && geneSlot && !cultivationLocked"
+      class="cn-direct-modal-backdrop gene-backdrop" :data-theme="theme"
+      @click.self="closeGenePicker">
+      <section ref="geneDialog" class="cn-direct-modal gene-dialog" role="dialog" aria-modal="true" tabindex="-1"
+        aria-label="奇波因子选择" data-testid="cn-pet-gene-picker">
+        <header class="modal-header">
+          <div class="modal-title-group">
+            <span class="modal-eyebrow">{{ activePet?.name }}</span>
+            <h3>选择奇波因子</h3>
+          </div>
+          <button type="button" class="modal-close-btn" aria-label="关闭因子选择" @click="closeGenePicker">✕</button>
+        </header>
+        <div class="modal-filter-bar gene-filters">
+          <div class="gene-slot-grid" role="group" aria-label="切换因子槽">
+            <button v-for="slot in geneCapacity" :key="slot" type="button" class="gene-slot"
+              :class="{ 'is-equipped': genesBySlot[slot], active: slot === geneSlot }"
+              :aria-pressed="slot === geneSlot" :data-testid="`cn-gene-picker-slot-${slot}`"
+              @click="switchGeneSlot(slot)">
+              <small>{{ slot }} 槽</small>
+              <strong>{{ genesBySlot[slot]?.name ?? '＋' }}</strong>
+            </button>
+          </div>
+          <div class="filter-top-row">
+            <input ref="geneSearchInput" v-model="geneSearch" type="search" class="modal-search-input"
+              aria-label="搜索因子" placeholder="搜索因子名称、效果或 ID" data-testid="cn-gene-search" />
+            <button type="button" class="modal-unequip-btn" data-testid="cn-gene-clear"
+              :disabled="!genesBySlot[geneSlot]" @click="equipGene(null)">清空此槽</button>
+          </div>
+          <div class="filter-chips-row">
+            <div class="chip-cluster" role="group" aria-label="因子类别">
+              <button v-for="type in geneTypes" :key="type.id" type="button" class="filter-chip"
+                :class="{ active: geneType === type.id }" :aria-pressed="geneType === type.id"
+                @click="geneType = geneType === type.id ? null : type.id">{{ type.name }}</button>
+            </div>
+            <div class="chip-cluster" role="group" aria-label="因子稀有度">
+              <button v-for="rarity in geneRarities" :key="rarity" type="button" class="filter-chip"
+                :class="{ active: geneRarity === rarity }" :aria-pressed="geneRarity === rarity"
+                @click="geneRarity = geneRarity === rarity ? null : rarity">R{{ rarity }}</button>
+            </div>
+            <div class="chip-cluster" role="group" aria-label="因子效果类别">
+              <button v-for="filter in geneEffectFilters" :key="filter.id" type="button" class="filter-chip"
+                :class="{ active: geneEffect === filter.id }" :aria-pressed="geneEffect === filter.id"
+                @click="geneEffect = geneEffect === filter.id ? null : filter.id">{{ filter.label }}</button>
+            </div>
+          </div>
+        </div>
+        <div class="modal-body-split gene-body">
+          <div class="modal-grid-scroll">
+            <p v-if="!filteredGenes.length" class="grid-empty">没有符合当前搜索或筛选条件的因子。</p>
+            <div v-else class="cards-grid">
+              <button v-for="card in filteredGenes" :key="card.id" type="button" class="item-card gene-card"
+                :class="{ 'is-selected': genesBySlot[geneSlot]?.id === card.id }"
+                :aria-disabled="geneUsedElsewhere(card.id)"
+                :data-testid="`cn-gene-card-${card.id}`"
+                @pointerenter="previewGeneId = card.id" @focus="previewGeneId = card.id" @click="equipGene(card.id)">
+                <strong>{{ card.name }}</strong>
+                <small>{{ card.typeName }} · R{{ card.rarity }}</small>
+                <small v-if="card.attributeText">{{ card.attributeText }}</small>
+                <small v-if="geneUsedElsewhere(card.id)">已装在其他槽</small>
+                <small v-if="card.effectStatus" class="cultivation-tag" :title="card.effectStatus.reason || undefined">{{ card.effectStatus.label }}</small>
+              </button>
+            </div>
+          </div>
+          <aside class="modal-detail-pane gene-detail-pane" data-testid="cn-gene-detail" aria-label="因子详情">
+            <template v-if="previewGene">
+              <h4>{{ previewGene.name }}</h4>
+              <p>{{ previewGene.typeName }} · R{{ previewGene.rarity }} · #{{ previewGene.id }}</p>
+              <p>{{ previewGene.description || '当前目录缺少原表效果描述' }}</p>
+              <p v-if="previewGene.attributeText">静态属性 · {{ previewGene.attributeText }}</p>
+              <p v-if="previewGene.hasSkillEffect">技能 #{{ previewGene.skillId }} Lv.{{ previewGene.skillLevel }} · {{ previewGene.effectStatus?.label }}</p>
+              <p v-if="previewGene.effectStatus?.reason">{{ previewGene.effectStatus.reason }}</p>
+            </template>
+            <p v-else>悬停或聚焦因子卡片查看详情</p>
+          </aside>
+        </div>
+      </section>
+    </div>
+  </Teleport>
 </template>
 
+
+<script>
+import { nextTick, watch } from 'vue';
+
+const modalStack = [];
+const tabStopSelector = 'button, input, select, textarea, a[href], [tabindex]';
+
+export function useCnLoadoutModalFocus(dialogRef, { initialFocus, opener, close }) {
+  watch(dialogRef, (dialog, _, onCleanup) => {
+    if (!dialog) return;
+
+    const doc = dialog.ownerDocument;
+    const win = doc.defaultView;
+    const previousFocus = opener?.() ?? doc.activeElement;
+    const isTop = () => modalStack.at(-1) === dialog;
+    const tabStops = () => [...dialog.querySelectorAll(tabStopSelector)].filter(node =>
+      node.tabIndex >= 0 && !node.matches(':disabled') && node.getClientRects().length > 0 &&
+      win.getComputedStyle(node).visibility === 'visible',
+    );
+    const focusInside = () => (initialFocus.value ?? tabStops()[0] ?? dialog).focus({ preventScroll: true });
+
+    function keepFocus(event) {
+      if (isTop() && !dialog.contains(event.target)) focusInside();
+    }
+
+    function handleKeydown(event) {
+      if (!isTop() || event.defaultPrevented || event.isComposing) return;
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        close();
+        return;
+      }
+      if (event.key !== 'Tab') return;
+
+      const stops = tabStops();
+      const boundary = event.shiftKey ? stops[0] : stops.at(-1);
+      if (stops.includes(doc.activeElement) && doc.activeElement !== boundary) return;
+      event.preventDefault();
+      (event.shiftKey ? stops.at(-1) : stops[0])?.focus();
+    }
+
+    modalStack.push(dialog);
+    doc.addEventListener('focusin', keepFocus, true);
+    win.addEventListener('keydown', handleKeydown, true);
+    focusInside();
+
+    onCleanup(() => {
+      const wasTop = isTop();
+      modalStack.splice(modalStack.indexOf(dialog), 1);
+      doc.removeEventListener('focusin', keepFocus, true);
+      win.removeEventListener('keydown', handleKeydown, true);
+      if (wasTop && previousFocus?.isConnected) {
+        nextTick(() => {
+          const top = modalStack.at(-1);
+          if (!top || top.contains(previousFocus)) previousFocus.focus({ preventScroll: true });
+        });
+      }
+    });
+  }, { flush: 'post' });
+}
+</script>
+
 <script setup>
-import { computed, onBeforeUnmount, ref, watch } from 'vue';
+import { computed, ref } from 'vue';
+import { azprGeneratedData } from '../../data/azprGenerated';
 import { CN_MARK_ELEMENT_NAMES, CN_MARK_LABELS } from '../../domain/cnCommonMarks';
+import {
+  getCnPanelCultivationCatalog,
+  normalizeCnPetGeneSlots,
+  resolveCnPetFavorabilityEffects,
+  resolveCnPetGeneEffects,
+  resolveCnPetPotentialAttributes,
+} from '../../domain/cnPanelCultivation';
+import { formatStat } from './cnDisplayFormat';
 import CnLevelSliderInput from './CnLevelSliderInput.vue';
+
+const ELEMENT_COLOR_MAP = {
+  火: '--el-fire',
+  风: '--el-wind',
+  地: '--el-earth',
+  木: '--el-wood',
+  冰: '--el-ice',
+  水: '--el-water',
+  雷: '--el-thunder',
+  光: '--el-light',
+  暗: '--el-dark',
+  无: '--el-wu',
+};
+const ELEMENT_ORDER = ['火', '风', '地', '木', '冰', '水', '雷', '光', '暗', '无'];
+const SKILL_KIND_LABELS = {
+  signature: '特技',
+  active: '主动技',
+  'normal-attack': '普攻',
+  break: '合击技',
+};
+const kiboGeneratedById = new Map(
+  (azprGeneratedData?.tables?.kibos?.items ?? []).map(item => [Number(item.id), item]),
+);
+
+function parseElementLabels(raw) {
+  if (raw == null) return [];
+  const text = String(raw).trim();
+  if (!text) return [];
+  const out = [];
+  for (const part of text.split(/[、/|,\s]+/).map(s => s.trim()).filter(Boolean)) {
+    const clean = part.replace(/属性$/u, '');
+    const label = ELEMENT_COLOR_MAP[clean]
+      ? clean
+      : (CN_MARK_LABELS[CN_MARK_ELEMENT_NAMES[Number(clean)]] ?? (Number(clean) === 0 ? '无' : ''));
+    if (label && ELEMENT_COLOR_MAP[label] && !out.includes(label)) out.push(label);
+  }
+  return out;
+}
 
 const EQUIP_SLOTS = [
   { slotId: 1, slotName: '武器', shortLabel: '武' },
@@ -394,6 +768,9 @@ const EQUIP_SLOTS = [
 
 const props = defineProps({
   visible: { type: Boolean, default: false },
+  embedded: Boolean,
+  cultivationLocked: Boolean,
+  panelCultivation: { type: Boolean, default: true },
   theme: { type: String, default: 'light' },
   mode: { type: String, default: 'equipment' },
   initialEquipSlotId: { type: Number, default: 1 },
@@ -403,16 +780,167 @@ const props = defineProps({
   catalog: { type: Object, default: null },
   loadError: { type: String, default: '' },
   resolvedEffects: { type: Array, default: () => [] },
+  pets: { type: Array, default: () => [] },
+  petSelection: { type: Object, default: null },
+  activePet: { type: Object, default: null },
+  heroElement: { type: String, default: '' },
 });
 
-const emit = defineEmits(['close', 'update-baseline']);
+const emit = defineEmits(['close', 'update-baseline', 'update-pet']);
 
-const activeMode = ref(props.mode === 'soulessence' ? 'soulessence' : 'equipment');
+function normalizeMode(raw) {
+  if (raw === 'soulessence' || raw === 'pet') return raw;
+  return 'equipment';
+}
+
+const showPetCultivation = computed(() => activeMode.value === 'pet' && props.panelCultivation && activePetInfo.value && petTab.value === 'cultivation');
+const petTabs = [{ id: 'pick', label: '奇波选择' }, { id: 'cultivation', label: '好感·潜能·因子' }];
+const petTab = ref('pick');
+
+const { petGenes, attributeLabels } = getCnPanelCultivationCatalog();
+const geneCapacity = petGenes.maxSlots;
+const geneTypes = petGenes.types;
+const geneRarities = [...new Set(petGenes.entries.map(gene => gene.rarity))].sort((a, b) => a - b);
+const geneEffectFilters = [
+  { id: 'static', label: '仅静态已生效' },
+  { id: 'skill', label: '含技能触发' },
+];
+
+const loadoutDialog = ref(null);
+const loadoutCloseButton = ref(null);
+const geneDialog = ref(null);
+const geneSlot = ref(null);
+const geneSearchInput = ref(null);
+const geneSearch = ref('');
+const geneType = ref(null);
+const geneRarity = ref(null);
+const geneEffect = ref(null);
+const previewGeneId = ref(null);
+let geneAnchor = null;
+
+function formatAttributeValue(value, isRatio, signed = false) {
+  if (value == null) return '—';
+  const display = formatStat(isRatio ? value / 100 : value, 4);
+  return `${signed && value >= 0 ? '+' : ''}${display}${isRatio ? '%' : ''}`;
+}
+
+function formatAttributeVector(attributes) {
+  return Object.entries(attributes).map(([attrId, value]) => {
+    const label = attributeLabels[attrId];
+    return `${label?.name ?? `属性 ${attrId}`} ${formatAttributeValue(value, label?.isRatio, true)}`;
+  }).join(' · ');
+}
+
+const petFavorability = computed(() => resolveCnPetFavorabilityEffects({
+  petId: props.petSelection?.petId,
+  level: props.petSelection?.petFavorabilityLevel,
+}));
+const petReturnScope = computed(() => {
+  if (props.cultivationLocked || props.baseline.capturedOpeningPanel) return '原表预览 · 沿用实录面板';
+  return props.baseline.nativePanel === 1 ? '计入公测原表' : '预配置 · 仅公测原表计入';
+});
+const petPotential = computed(() => resolveCnPetPotentialAttributes({
+  petId: props.petSelection?.petId,
+  petLevel: props.petSelection?.petLevel,
+  potentialLevelsByAttrId: props.petSelection?.potentialLevelsByAttrId,
+}));
+
+const geneCardsById = computed(() => new Map(petGenes.entries.map(gene => {
+  const effects = resolveCnPetGeneEffects({ geneSlots: [{ slot: 1, geneId: gene.id, geneLevel: 0 }] });
+  return [gene.id, {
+    ...gene,
+    typeName: geneTypes.find(type => type.id === gene.type)?.name ?? '因子',
+    attributeText: formatAttributeVector(effects.staticAttributes),
+    effectStatus: effects.skillStatuses[gene.skillId],
+  }];
+})));
+const selectedGeneSlots = computed(() => normalizeCnPetGeneSlots(props.petSelection?.geneSlots));
+const genesBySlot = computed(() => Object.fromEntries(selectedGeneSlots.value.map(
+  ({ slot, geneId }) => [slot, geneCardsById.value.get(geneId)],
+)));
+const filteredGenes = computed(() => {
+  const query = geneSearch.value.trim().toLowerCase();
+  return [...geneCardsById.value.values()].filter(card => {
+    if (geneType.value !== null && card.type !== geneType.value) return false;
+    if (geneRarity.value !== null && card.rarity !== geneRarity.value) return false;
+    if (geneEffect.value === 'static' && (card.hasSkillEffect || !card.attributeText)) return false;
+    if (geneEffect.value === 'skill' && !card.hasSkillEffect) return false;
+    return !query || [card.name, card.id, card.typeName, card.description, card.attributeText]
+      .some(field => String(field ?? '').toLowerCase().includes(query));
+  });
+});
+const previewGene = computed(() => filteredGenes.value.find(card => card.id === previewGeneId.value)
+  ?? filteredGenes.value.find(card => card.id === genesBySlot.value[geneSlot.value]?.id)
+  ?? filteredGenes.value[0]);
+
+function updateCultivation(key, value) {
+  if (!props.cultivationLocked && props.petSelection?.petId != null) emit('update-pet', { key, value });
+}
+
+function setPotential(attrId, level) {
+  updateCultivation('potentialLevelsByAttrId', { ...props.petSelection?.potentialLevelsByAttrId, [attrId]: level });
+}
+
+function maxPotential() {
+  updateCultivation('potentialLevelsByAttrId', Object.fromEntries(
+    petPotential.value.dimensions.map(({ attrId }) => [attrId, 9]),
+  ));
+}
+
+function geneUsedElsewhere(geneId) {
+  return selectedGeneSlots.value.some(row => row.slot !== geneSlot.value && row.geneId === geneId);
+}
+
+function switchGeneSlot(slot) {
+  geneSlot.value = slot;
+  previewGeneId.value = null;
+}
+
+function openGenePicker(slot, anchor) {
+  if (props.cultivationLocked) return;
+  geneAnchor = anchor;
+  geneSearch.value = '';
+  geneType.value = null;
+  geneRarity.value = null;
+  geneEffect.value = null;
+  switchGeneSlot(slot);
+}
+
+function closeGenePicker() {
+  geneSlot.value = null;
+  geneAnchor = null;
+}
+
+function equipGene(geneId) {
+  if (!geneSlot.value || props.cultivationLocked || geneUsedElsewhere(geneId)) return;
+  const next = selectedGeneSlots.value.filter(row => row.slot !== geneSlot.value);
+  if (geneId !== null) next.push({ slot: geneSlot.value, geneId, geneLevel: 0 });
+  updateCultivation('geneSlots', normalizeCnPetGeneSlots(next));
+  closeGenePicker();
+}
+
+useCnLoadoutModalFocus(loadoutDialog, {
+  initialFocus: loadoutCloseButton,
+  close: () => emit('close'),
+});
+useCnLoadoutModalFocus(geneDialog, {
+  initialFocus: geneSearchInput,
+  opener: () => geneAnchor,
+  close: closeGenePicker,
+});
+watch([() => props.petSelection?.petId, () => props.cultivationLocked], closeGenePicker);
+
+const activeMode = ref(normalizeMode(props.mode));
 const activeSlotId = ref(clampSlot(props.initialEquipSlotId));
 const searchQuery = ref('');
 const activeCategory = ref('all');
 const activeRarity = ref(null);
+const activePetElement = ref(null);
 const hoveredId = ref(null);
+
+const showPetTab = computed(
+  () => (props.pets?.length ?? 0) > 0 || props.mode === 'pet' || activeMode.value === 'pet',
+);
 
 function clampSlot(raw) {
   const n = Number(raw);
@@ -423,44 +951,25 @@ watch(
   [() => props.visible, () => props.mode, () => props.initialEquipSlotId],
   ([vis, nextMode, nextSlot]) => {
     if (!vis) return;
-    activeMode.value = nextMode === 'soulessence' ? 'soulessence' : 'equipment';
+    activeMode.value = normalizeMode(nextMode);
+    petTab.value = 'pick';
     activeSlotId.value = clampSlot(nextSlot);
     searchQuery.value = '';
     activeCategory.value = 'all';
     activeRarity.value = null;
+    activePetElement.value = null;
     hoveredId.value = null;
   },
   { immediate: true },
 );
 
-function onWindowKeydown(event) {
-  if (props.visible && event.key === 'Escape') {
-    event.preventDefault();
-    emit('close');
-  }
-}
-
-watch(
-  () => props.visible,
-  vis => {
-    if (typeof window === 'undefined') return;
-    if (vis) window.addEventListener('keydown', onWindowKeydown);
-    else window.removeEventListener('keydown', onWindowKeydown);
-  },
-  { immediate: true },
-);
-
-onBeforeUnmount(() => {
-  if (typeof window !== 'undefined') {
-    window.removeEventListener('keydown', onWindowKeydown);
-  }
-});
-
 function switchMode(next) {
-  activeMode.value = next;
+  activeMode.value = normalizeMode(next);
+  petTab.value = 'pick';
   searchQuery.value = '';
   activeCategory.value = 'all';
   activeRarity.value = null;
+  activePetElement.value = null;
   hoveredId.value = null;
 }
 
@@ -469,6 +978,7 @@ function selectSlotTab(slotId) {
   searchQuery.value = '';
   activeCategory.value = 'all';
   activeRarity.value = null;
+  activePetElement.value = null;
   hoveredId.value = null;
 }
 
@@ -535,11 +1045,94 @@ const equipSlotSummaries = computed(() =>
 );
 
 const equippedRecord = computed(() => {
+  if (activeMode.value === 'pet') {
+    const pid = props.petSelection?.petId;
+    return pid != null && pid !== '' ? { id: Number(pid) } : null;
+  }
   if (activeMode.value === 'soulessence') {
     const sid = props.baseline?.soulessenceId;
     return sid != null && sid !== '' ? { id: Number(sid) } : null;
   }
   return equipmentSelections.value.find(s => equipById.value.get(s.id)?.type === activeSlotId.value) ?? null;
+});
+
+const heroElementLabelSet = computed(() => {
+  const fromProp = parseElementLabels(props.heroElement);
+  if (fromProp.length) return new Set(fromProp);
+  const fromCatalog = new Set();
+  for (const id of [heroRow.value?.element, heroRow.value?.subElement]) {
+    for (const label of parseElementLabels(id)) fromCatalog.add(label);
+  }
+  return fromCatalog;
+});
+
+const allPetCards = computed(() => {
+  const curId = props.petSelection?.petId != null && props.petSelection.petId !== ''
+    ? Number(props.petSelection.petId)
+    : null;
+  return (props.pets ?? []).map(pet => {
+    const id = Number(pet.id);
+    const gen = kiboGeneratedById.get(id) ?? null;
+    const elLabels = parseElementLabels(pet.element ?? gen?.element ?? '');
+    const elementTokens = elLabels.map(label => ({ label, cssVar: ELEMENT_COLOR_MAP[label] }));
+    const elementMatch = elLabels.some(label => heroElementLabelSet.value.has(label));
+    const isSelected = curId === id;
+    let badgeText = '';
+    let badgeTone = 'focus';
+    if (elementMatch && isSelected) {
+      badgeText = '同元素 · 当前';
+      badgeTone = 'mark';
+    } else if (elementMatch) {
+      badgeText = '同元素';
+      badgeTone = 'focus';
+    } else if (isSelected) {
+      badgeText = '当前出战';
+      badgeTone = 'ok';
+    }
+    const traits = Array.isArray(pet.traits) ? pet.traits : (Array.isArray(gen?.traits) ? gen.traits : []);
+    const skills = Array.isArray(pet.skills) ? pet.skills : (Array.isArray(gen?.skills) ? gen.skills : []);
+    const extraKeywords = [
+      ...traits.map(t => `${t?.name ?? ''} ${t?.description ?? ''}`),
+      ...skills.map(s => s?.name ?? ''),
+      pet.commandSkill ?? '',
+      pet.passive ?? '',
+    ].join(' ');
+    return {
+      id,
+      name: pet.name,
+      avatarInitial: String(pet.name ?? '奇').slice(0, 1),
+      rarity: 0,
+      rarityLabel: elLabels.length ? elLabels.join('/') : '',
+      sublabel: `#${id} · 上限 Lv.${pet.maxLevel ?? 100}${pet.jointStrike ? ' · 合击' : ''}`,
+      description: pet.description ?? gen?.description ?? '',
+      setName: '',
+      setId: 0,
+      elementToken: elementTokens[0] ?? null,
+      elementTokens,
+      accentCssVar: elementTokens[0]?.cssVar ?? '',
+      elementLabels: elLabels,
+      elementMatch,
+      isSelected,
+      pinned: elementMatch || isSelected,
+      badgeText,
+      badgeTone,
+      sortRank: (elementMatch ? 1000 : 0) + (isSelected ? 500 : 0) + (pet.jointStrike ? 50 : 0),
+      searchText: `${id} ${pet.name ?? ''} ${elLabels.join(' ')} ${extraKeywords}`.toLowerCase(),
+      raw: pet,
+      gen,
+    };
+  });
+});
+
+const petElementChips = computed(() => {
+  const present = new Set();
+  for (const card of allPetCards.value) {
+    for (const label of card.elementLabels) present.add(label);
+  }
+  return ELEMENT_ORDER.filter(el => present.has(el)).map(label => ({
+    label,
+    cssVar: ELEMENT_COLOR_MAP[label],
+  }));
 });
 
 const allSoulCards = computed(() => {
@@ -642,11 +1235,18 @@ const allEquipCards = computed(() => {
     });
 });
 
-const activeCardsPool = computed(() =>
-  activeMode.value === 'soulessence' ? allSoulCards.value : allEquipCards.value,
-);
+const activeCardsPool = computed(() => {
+  if (activeMode.value === 'pet') return allPetCards.value;
+  return activeMode.value === 'soulessence' ? allSoulCards.value : allEquipCards.value;
+});
 
 const primaryFilterChips = computed(() => {
+  if (activeMode.value === 'pet') {
+    return [
+      { key: 'all', label: '全部' },
+      { key: 'element', label: '同元素' },
+    ];
+  }
   if (activeMode.value === 'soulessence') {
     return [
       { key: 'all', label: '全部' },
@@ -672,6 +1272,7 @@ const primaryFilterChips = computed(() => {
 });
 
 const rarityChips = computed(() => {
+  if (activeMode.value === 'pet') return [];
   const vals = [...new Set(activeCardsPool.value.map(c => c.rarity))].sort((a, b) => b - a);
   return vals.map(v => ({
     value: v,
@@ -683,9 +1284,15 @@ const filteredCards = computed(() => {
   const q = searchQuery.value.trim().toLowerCase();
   const cat = activeCategory.value;
   const rar = activeRarity.value;
+  const petEl = activePetElement.value;
   return activeCardsPool.value
     .filter(card => {
       if (q && !card.searchText.includes(q)) return false;
+      if (activeMode.value === 'pet') {
+        if (cat === 'element' && !card.elementMatch) return false;
+        if (petEl && !card.elementLabels.includes(petEl)) return false;
+        return true;
+      }
       if (rar != null && card.rarity !== rar) return false;
       if (activeMode.value === 'soulessence') {
         if (cat === 'rec' && !card.isRec) return false;
@@ -725,7 +1332,64 @@ function formatAttrValue(attrId, value) {
 
 const previewDetails = computed(() => {
   const card = previewCard.value;
-  if (!card || !props.catalog) return { attrHeading: '', attributes: [], effectHeading: '', effects: [] };
+  if (!card) return { attrHeading: '', attributes: [], effectHeading: '', effects: [] };
+
+  if (activeMode.value === 'pet') {
+    const pet = card.raw;
+    const gen = card.gen;
+    const maxLv = pet.maxLevel ?? 100;
+    const maxSp = pet.maxSp ?? 100;
+    const attributes = [
+      { name: '满级上限', valueText: `Lv.${maxLv}` },
+      { name: '能量上限', valueText: `${maxSp} SP` },
+      { name: '合击协战', valueText: pet.jointStrike ? '支持' : '无' },
+    ];
+    if (gen?.race || gen?.stage) {
+      attributes.push({ name: '种族 / 阶段', valueText: [gen.race, gen.stage].filter(Boolean).join(' · ') });
+    }
+    const effects = [];
+    const skills = Array.isArray(pet.skills) ? pet.skills : (Array.isArray(gen?.skills) ? gen.skills : []);
+    const sigLv = Number(props.petSelection?.signatureLevel);
+    const preferredLv = Number.isSafeInteger(sigLv) && sigLv >= 1 && sigLv <= 5 ? sigLv : 5;
+    for (const sk of skills) {
+      if (!sk?.name) continue;
+      const lvRows = Array.isArray(sk.descriptionsByLevel) ? sk.descriptionsByLevel : [];
+      const picked = lvRows.find(r => r.level === preferredLv) ?? lvRows.at(-1) ?? lvRows[0];
+      const kindText = SKILL_KIND_LABELS[sk.kind] ?? '技能';
+      effects.push({
+        title: `${kindText} · ${sk.name}`,
+        status: picked?.level ? `Lv.${picked.level}` : '',
+        body: picked?.description ?? sk.description ?? '',
+        active: sk.kind === 'signature' || sk.kind === 'active',
+        locked: false,
+      });
+    }
+    if (!effects.length && pet.commandSkill) {
+      effects.push({ title: '主动指令技', status: '', body: String(pet.commandSkill), active: true, locked: false });
+    }
+    const traits = Array.isArray(pet.traits) ? pet.traits : (Array.isArray(gen?.traits) ? gen.traits : []);
+    for (const tr of traits) {
+      if (!tr?.name) continue;
+      effects.push({
+        title: `被动 · ${tr.name}`,
+        status: '特性',
+        body: tr.description ?? '',
+        active: false,
+        locked: false,
+      });
+    }
+    if (!traits.length && pet.passive) {
+      effects.push({ title: '奇波被动', status: '特性', body: String(pet.passive), active: true, locked: false });
+    }
+    return {
+      attrHeading: '奇波档案',
+      attributes,
+      effectHeading: '主动技能与被动效果',
+      effects,
+    };
+  }
+
+  if (!props.catalog) return { attrHeading: '', attributes: [], effectHeading: '', effects: [] };
   const t = props.catalog.tables;
 
   if (activeMode.value === 'soulessence') {
@@ -891,7 +1555,24 @@ function equipGradesForItem(itemId) {
   ].sort((a, b) => a - b);
 }
 
+const activePetInfo = computed(() => {
+  const curId = equippedRecord.value?.id;
+  if (curId == null) return props.activePet ?? null;
+  if (props.activePet && Number(props.activePet.id) === curId) return props.activePet;
+  return allPetCards.value.find(c => c.id === curId)?.raw ?? null;
+});
+const activePetMaxLevel = computed(() => activePetInfo.value?.maxLevel ?? 100);
+const currentPetLevel = computed(() => {
+  const raw = Number(props.petSelection?.petLevel);
+  if (Number.isFinite(raw) && raw >= 1) return Math.min(activePetMaxLevel.value, Math.round(raw));
+  return activePetMaxLevel.value;
+});
+
 function selectCard(itemId) {
+  if (activeMode.value === 'pet') {
+    emit('update-pet', { key: 'petId', value: itemId });
+    return;
+  }
   if (!props.baseline?.nativeLoadout) {
     emit('update-baseline', { key: 'nativeLoadout', value: 1 });
   }
@@ -924,6 +1605,10 @@ function selectCard(itemId) {
 }
 
 function unequipCurrent() {
+  if (activeMode.value === 'pet') {
+    emit('update-pet', { key: 'petId', value: '' });
+    return;
+  }
   if (activeMode.value === 'soulessence') {
     emit('update-baseline', { key: 'soulessenceId', value: null });
     return;
@@ -968,6 +1653,11 @@ function changeEquipField(slotId, key, rawValue) {
   border-radius: var(--r-dialog);
   box-shadow: 0 18px 44px var(--line-strong);
   overflow: hidden;
+}
+
+.cn-direct-modal.is-pet-cultivation { height: min(80vh, 712px); }
+.cn-direct-modal-backdrop[data-theme='dark'] > .cn-direct-modal {
+  box-shadow: 0 18px 42px -12px rgb(0 0 0 / .65), 0 2px 8px rgb(0 0 0 / .35);
 }
 
 .modal-header {
@@ -1253,6 +1943,41 @@ function changeEquipField(slotId, key, rawValue) {
   gap: 4px;
 }
 
+.card-title-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+}
+
+.card-pet-avatar {
+  width: 20px;
+  height: 20px;
+  border-radius: var(--r-btn);
+  border: 1px solid var(--line-strong);
+  background: var(--panel);
+  font-family: var(--f-display);
+  font-size: 11px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.filter-chip.is-el {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.el-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
 .card-title {
   font-size: 12px;
   line-height: 1.3;
@@ -1524,5 +2249,118 @@ function changeEquipField(slotId, key, rawValue) {
 .mono {
   font-family: var(--f-mono);
   font-variant-numeric: tabular-nums;
+}
+
+.modal-tuning-bar.is-pet .tuning-group.is-slider {
+  flex: 1 1 250px;
+  min-width: 0;
+}
+.modal-tuning-bar.is-pet :deep(.cn-slider-number) { width: 7em; }
+.modal-tuning-bar.is-pet :deep(.cn-slider-main) { flex-wrap: wrap; }
+
+.pet-modal-tabs { display: flex; flex-wrap: wrap; }
+.pet-modal-tabs button[aria-selected="true"],
+.cultivation-heading .filter-chip:not(:disabled):hover,
+.gene-filters .filter-chip.active {
+  border-color: var(--mark);
+  background: var(--mark-soft);
+  color: var(--mark-deep);
+}
+.gene-dialog, .pet-cultivation-controls, .modal-tuning-bar.is-pet {
+  --focus: var(--mark);
+  --focus-soft: var(--mark-soft);
+}
+.pet-modal-tabs button { min-width: 100px; }
+.pet-modal-cultivation { overflow: auto; padding: 12px; }
+.pet-cultivation-controls, .cultivation-section {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+.cultivation-section {
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-btn);
+  background: var(--surface);
+}
+.cultivation-section strong { font-size: 12px; color: var(--ink); }
+.cultivation-section small, .pet-cultivation-controls > small { color: var(--muted); }
+.cultivation-heading { display: flex; gap: 5px; align-items: center; flex-wrap: wrap; }
+.cultivation-heading strong { margin-inline-end: auto; }
+.cultivation-tag {
+  width: fit-content;
+  padding: 1px 4px;
+  border-radius: var(--r-btn);
+  color: var(--mark-deep);
+  background: var(--mark-soft);
+}
+.potential-row {
+  display: grid;
+  gap: 6px;
+  grid-template-columns: 5.5em minmax(0, 1fr) var(--potential-value-width, minmax(7em, auto));
+  align-items: center;
+  font-size: 11px;
+}
+.potential-row :deep(.cn-slider-number) { width: 3.8em; }
+.potential-row :deep(.cn-slider-range) { min-width: 24px; }
+.potential-value { text-align: end; font-variant-numeric: tabular-nums; }
+.gene-slot-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 5px; }
+.gene-slot {
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 3px;
+  min-height: 43px;
+  min-width: 0;
+  padding: 4px;
+  border: 1px dashed var(--line-strong);
+  border-radius: var(--r-btn);
+  background: var(--panel);
+  color: var(--ink);
+  cursor: pointer;
+  text-align: center;
+}
+.gene-slot strong {
+  width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.gene-slot small { font-size: 10px; color: var(--muted); }
+.gene-slot.is-equipped { border-style: solid; background: var(--surface); }
+.gene-slot.active, .gene-slot:hover:not(:disabled) {
+  border-color: var(--mark);
+  color: var(--mark-deep);
+  background: var(--mark-soft);
+}
+.gene-slot:disabled, .cultivation-heading button:disabled { cursor: default; opacity: .65; }
+.gene-backdrop { z-index: 2501; }
+.gene-filters { display: grid; gap: 6px; }
+.gene-filters .gene-slot-grid { grid-template-columns: repeat(8, minmax(0, 1fr)); }
+.gene-card { text-align: start; }
+.gene-card:focus-visible, .gene-slot:focus-visible {
+  outline: 2px solid var(--mark);
+  outline-offset: -2px;
+}
+.gene-card[aria-disabled="true"] { opacity: .6; cursor: default; }
+.gene-detail-pane { overflow-wrap: anywhere; }
+.gene-detail-pane h4, .gene-detail-pane p { margin: 0 0 8px; }
+.gene-detail-pane p { white-space: pre-line; }
+@media (min-width: 780px) {
+  .pet-modal-cultivation { --potential-value-width: 130px; }
+}
+@media (max-width: 620px) {
+  .gene-backdrop { padding: 7px; }
+  .gene-dialog { height: min(92dvh, 760px); }
+  .gene-filters .gene-slot-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .gene-body {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) auto;
+  }
+  .gene-detail-pane { max-height: 24dvh; }
+}
+@media (max-width: 420px) {
+  .potential-row { grid-template-columns: 5em minmax(0, 1fr); }
+  .potential-value { grid-column: 2; }
 }
 </style>

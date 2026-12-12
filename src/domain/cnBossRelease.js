@@ -4,10 +4,11 @@ import playableRoster from '../data/cnPlayablePlanningRoster.json';
 import {IS_CN_PUBLIC_BETA} from './buildProfile';
 import publicBeta from '../data/cn3217420RuntimeSources.json';
 import fixedBossBulletBody from '../data/cn3217420FixedBossBulletBody.json';
-import {CN_PUBLIC_BETA_BUILD} from '../simulation/compiler/cnSourceSnapshot';
+import {CN_PUBLIC_BETA_BUILD,CN_PUBLIC_BETA_SOURCE_ID} from '../simulation/compiler/cnSourceSnapshot';
 import {CN_FIXED_SCENE_LOADOUT_POLICY} from '../simulation/mechanics/cnLoadoutAttributes';
 import {CN_PET_COMMAND_REFERENCE} from '../simulation/mechanics/cnPetCommandRuntime';
-import {CN_JOINT_STRIKE_INPUT,CN_PET_COMMAND_INPUT,getCnJointStrikeAction,getCnPetCommandAction} from './cnPetPlanning';
+import {CN_JOINT_STRIKE_INPUT,CN_PET_COMMAND_INPUT,getCnJointStrikeAction,getCnPetCommandAction,normalizeCnPetCultivationSelection} from './cnPetPlanning';
+import {normalizeCnPetCodex} from './cnPanelCultivation';
 
 export { IS_CN_BOSS_RELEASE } from './buildProfile';
 export const CN_BOSS_RELEASE_SCOPE = Object.freeze({
@@ -62,8 +63,8 @@ export const CN_BOSS_RELEASE_EXAMPLES = Object.freeze(IS_CN_PUBLIC_BETA?[
   },
   { id:'eq',label:'小玉星鸣技参考',description:'单人小玉星鸣技快速验算',inputs:[[10101012,0]],grade:0 },
 ]:[
-  { id: 'eq', label: 'E → Q 快速验算', inputs: [[10101012, 0], [10101013, 20]], grade: 0 },
-  { id: 'mixed', label: 'Q → 增强普攻 → E → 重击', inputs: [[10101013, 0], [10101001, 6000], [10101001, 7300], [10101012, 8480], [10101001, 10800], [10101010, 11300]], grade: 0 },
+  { id: 'eq', label: 'E → R 快速验算', inputs: [[10101012, 0], [10101013, 20]], grade: 0 },
+  { id: 'mixed', label: 'R → 增强普攻 → E → 重击', inputs: [[10101013, 0], [10101001, 6000], [10101001, 7300], [10101012, 8480], [10101001, 10800], [10101010, 11300]], grade: 0 },
   { id: 'reentry', label: '入场 → 切出 → 再入场', inputs: [[10101021, 0], [10101012, 2500], [10101021, 5000], [10101013, 7500]], grade: 2 },
 ]);
 
@@ -199,11 +200,16 @@ export function applyCnBossReleaseScope(input,petReference=null) {
       !Array.isArray(petReference.commands)||!Array.isArray(petReference.sources)))
     throw new Error('固定 Boss 奇波指挥需要搭档、指挥与当前来源');
   const localCooldownReference=localCooldownFor(contract.sourceSnapshotId);
+  const nativePetCommands=petReference&&{...petReference,policy:CN_PET_COMMAND_REFERENCE,sourceSnapshotId:contract.sourceSnapshotId,
+    observationMs:project.time.durationMs,fixedOwnerFrame};
+  if(nativePetCommands&&contract.sourceSnapshotId===CN_PUBLIC_BETA_SOURCE_ID){
+    nativePetCommands.deployments=petReference.deployments.map(row=>({...row,...normalizeCnPetCultivationSelection(row)}));
+    nativePetCommands.cnPetCodex=normalizeCnPetCodex(petReference.cnPetCodex);
+  }
   return { ...input, cnCombatContract:{...contract,targetAvailableAtMs,
     ...(contract.sourceSkillCooldown&&localCooldownReference?
       {sourceSkillCooldown:{...contract.sourceSkillCooldown,localCooldownReference}}:{}),
-    ...(petReference?{nativePetCommands:{...petReference,policy:CN_PET_COMMAND_REFERENCE,sourceSnapshotId:contract.sourceSnapshotId,
-       observationMs:project.time.durationMs,fixedOwnerFrame}}:{}),
+    ...(nativePetCommands?{nativePetCommands}:{}),
     ...(contract.actionLayerBindings?{actionLayerBindings:{...contract.actionLayerBindings,fixedBattleReference:battleLifecycleReference,
       fixedSceneLoadoutReference:{...fixedSceneLoadoutReference,actorIds:project.actors.map(actor=>actor.id),
         petInstanceCount:petReference?.deployments.length??0}}}:{}),

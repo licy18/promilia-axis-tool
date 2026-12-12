@@ -62,7 +62,7 @@
           <strong>{{ formatStat(displayStats.defense, 1) }}</strong>
         </div>
         <div class="cn-stat-cell">
-          <small>精通</small>
+          <small>超限强度</small>
           <strong>{{ formatStat(displayStats.mastery, 1) }}</strong>
         </div>
         <div class="cn-stat-cell">
@@ -117,6 +117,21 @@
           />
           <span>开场第一被动（第二被动统一未接）</span>
         </label>
+
+        <section v-if="publicSource" class="cn-hero-favorability" aria-label="角色好感度">
+          <strong>角色好感度</strong>
+          <CnLevelSliderInput
+            :model-value="heroFavorability.level" :min="0" :max="10" unit="级"
+            input-test-id="cn-hero-favorability-level" input-aria-label="角色好感度"
+            :presets="[{ label: '满级 10', value: 10 }]"
+            :disabled="cultivationLocked || !heroFavorability.supported"
+            @update:model-value="update('heroFavorabilityLevel', $event)"
+          />
+          <small v-if="cultivationLocked">沿用实录面板，不重复叠加</small>
+          <small v-else-if="!heroFavorability.supported">该角色无原表好感加成</small>
+          <small v-else data-testid="cn-hero-favorability-bonus">{{ heroFavorabilitySummary || '当前无加成' }}</small>
+          <small v-if="!cultivationLocked && heroFavorability.supported && !baseline.nativePanel">好感加成在公测原表面板中生效</small>
+        </section>
 
         <div v-if="baseline.nativePanel" class="cn-field-grid">
           <div class="cn-span-full cn-segmented-block">
@@ -531,6 +546,17 @@
           </template>
         </div>
 
+        <CnDirectLoadoutModal
+          v-if="activePet && petSelection && publicSource"
+          embedded
+          :theme="theme"
+          :baseline="baseline"
+          :active-pet="activePet"
+          :pet-selection="petSelection"
+          :cultivation-locked="cultivationLocked"
+          @update-pet="emit('update-pet', $event)"
+        />
+
         <fieldset v-if="activePet && publicSource" class="cn-runes-box">
           <legend>奇波战斗面板覆写</legend>
           <div class="cn-field-grid">
@@ -567,6 +593,8 @@ import { CN_MARK_ELEMENT_NAMES, CN_MARK_LABELS } from '../../domain/cnCommonMark
 import { CN_PLANNING_TALENT_RANKS } from '../../domain/cnPlanningCultivation';
 import { CN_PLANNING_SKILL_LEVEL_SLOTS } from '../../domain/cnPlanningSkillLevels';
 import { formatPercent, formatStat } from './cnDisplayFormat';
+import { resolveCnHeroFavorabilityBonus } from '../../domain/cnPanelCultivation';
+import CnDirectLoadoutModal from './CnDirectLoadoutModal.vue';
 import CnDrawerPicker from './CnDrawerPicker.vue';
 import CnLevelSliderInput from './CnLevelSliderInput.vue';
 import CnPlanningLoadoutPanel from './CnPlanningLoadoutPanel.vue';
@@ -602,7 +630,7 @@ const petPanelFields = [
   { id: 1, label: '攻击' },
   { id: 3, label: '防御' },
   { id: 5, label: '生命' },
-  { id: 229, label: '精通' },
+  { id: 229, label: '超限强度' },
   { id: 230, label: '削韧' },
 ];
 
@@ -612,6 +640,8 @@ const props = defineProps({
   baseline: { type: Object, required: true },
   support: { type: Object, required: true },
   publicSource: { type: Boolean, default: true },
+  theme: { type: String, default: 'light' },
+  cultivationLocked: Boolean,
   loadoutCatalog: { type: Object, default: null },
   loadoutError: { type: String, default: '' },
   pets: { type: Array, default: () => [] },
@@ -623,6 +653,14 @@ const props = defineProps({
 });
 
 const emit = defineEmits(['close', 'select-actor', 'update-baseline', 'load-catalog', 'update-pet']);
+
+const heroFavorability = computed(() => resolveCnHeroFavorabilityBonus({
+  characterId: props.hero?.characterId ?? props.support.characterId,
+  level: props.baseline.heroFavorabilityLevel,
+}));
+const heroFavorabilitySummary = computed(() => heroFavorability.value.displayRows
+  .map(row => `${row.name} +${formatStat(row.value)}`)
+  .join(' · '));
 
 const activeTab = ref(props.focusEquipSlotId != null ? 'equipment' : (props.initialTab || 'role'));
 
@@ -1443,4 +1481,14 @@ function setRuneCount(id, raw, maximum) {
   font-size: 12px;
   color: var(--ok);
 }
+
+.cn-hero-favorability {
+  display: grid;
+  gap: 5px;
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-btn);
+  color: var(--ink);
+}
+.cn-hero-favorability small { color: var(--muted); }
 </style>

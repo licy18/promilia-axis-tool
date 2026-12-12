@@ -1,4 +1,5 @@
 import { createCnPlanningActionDraft, createCnPlanningSwitchDraft } from './cnPlanningDraft';
+import { AZPR_PC_DEFAULT_INPUT_PROFILE } from './azprInputCommandProfile';
 import { getCnPlanningPets } from './cnPetPlanning';
 import { cnRecoveredEventNames, createRecoveredSkillLabel, recoveredUnitId } from './cnRecoveredBattleEvents';
 import { CN_PLANNING_INPUT_STEP_MS, snapCnPlanningInputMs } from './cnPlanningTimeline';
@@ -6,7 +7,9 @@ import { CN_PLANNING_INPUT_STEP_MS, snapCnPlanningInputMs } from './cnPlanningTi
 const eventId = sequence => `capture:${sequence}`;
 const byStart = (a, b) => a.startMs - b.startMs;
 const actorId = characterId => `actor-${characterId}`;
-const shortNames = { 'normal-attack': 'A', 'charged-attack': 'H', 'star-skill': 'E', ultimate: 'Q', dodge: '闪' };
+const { commands } = AZPR_PC_DEFAULT_INPUT_PROFILE;
+const shortNames = { 'normal-attack': 'A', 'charged-attack': 'H',
+  'star-skill': commands['star-skill'].keyLabel, ultimate: commands.ultimate.keyLabel, dodge: '闪' };
 const castIndex = event => recoveredUnitId(event.payload?.verify_info?.battle_index);
 const relatedIndex = event => recoveredUnitId(event.payload?.verify_info?.related_index);
 const CN_CHARGING_RELEASE_GAP_MS = 60;

@@ -6,6 +6,7 @@ import {qFromFloat,qFromInt,qDiv,qToNumber,qAdd,qMul,qMax,Q16_ZERO} from './veri
 import {matchesCnPlanningSourceMetadata} from '../../data/cnPlanningSourceData';
 import {CN_PUBLIC_BETA_SOURCE_ID} from '../compiler/cnSourceSnapshot';
 import {createDeterministicCriticalRandomSource} from '../runtime/criticalRandomSource';
+import {resolveCnHeroFavorabilityBonus,resolveCnHomeTotemBonuses,resolveCnPetFavorabilityEffects} from '../../domain/cnPanelCultivation';
 
 // Source construction mirrors current heroTpl.getHeroConfigAtt and
 // heroManager.getHeroStarGiftByHeroIdAndRank, then uses native bucket units.
@@ -55,16 +56,40 @@ export function compileCnCultivationAttributes({actor,catalog,loadoutCatalog}) {
   components.push(...gradeAttributes.components);
   const loadout=compileCnLoadoutAttributes({actor,catalog:loadoutCatalog,hero});
   if(loadout){components.push(...loadout.components);sources.push(...loadout.sources);}
+  const panelSelection=catalog.sourceSnapshotId===CN_PUBLIC_BETA_SOURCE_ID&&actor.cnReferenceAttributes?.kind!=='captured-opening-panel'
+    ?actor.cnPanelCultivation:null;
+  let heroUpstreamAttributes;
+  if(panelSelection){
+    const add=(kind,moduleType,attributes,propertyId=id=>id)=>{
+      const pairs=Object.entries(attributes).map(([id,value])=>({id:propertyId(Number(id)),value}));
+      if(pairs.length)components.push({kind,moduleType,attributes:pairs});
+    };
+    const heroFavor=resolveCnHeroFavorabilityBonus({characterId:hero.id,level:panelSelection.heroFavorabilityLevel});
+    const totems=resolveCnHomeTotemBonuses(panelSelection.cnHomeTotems);
+    const petFavor=resolveCnPetFavorabilityEffects({petId:panelSelection.petSelection?.petId,
+      level:panelSelection.petSelection?.petFavorabilityLevel});
+    add('native-hero-favorability',0,heroFavor.attributes);
+    // Home totem HP is an additive contribution. The source table and
+    // module 12 identify the property as 5, while the client extra bucket is 2005.
+    add('native-home-totems',12,totems.attributes,id=>id===5?2005:id);
+    if(petFavor.level!==null){
+      heroUpstreamAttributes={};
+      for(const component of components)for(const {id,value} of component.attributes)
+        heroUpstreamAttributes[id]=Math.fround((heroUpstreamAttributes[id]??0)+Math.fround(value));
+      add('native-pet-favorability-return',11,petFavor.heroReturnAttributes);
+    }
+  }
   const binding={kind:'cn-client-attribute-modules',source:{kind:'current-cultivation-sources',sourceSnapshotId:catalog.sourceSnapshotId,
     characterId:actor.characterId,level:actor.level,talentRank:c.rank,grade:c.grade,runeIds:[...c.runeIds]},modules:[0,10].map(moduleType=>({moduleType,
       subModules:components.filter(component=>(component.moduleType??(component.kind==='native-hero-grade'?10:0))===moduleType).map((component,id)=>({
         id,attributes:component.attributes.map(a=>({attrId:a.id,attrVal:a.value})),skills:[]}))}))};
-  for(const moduleType of [1,2])if(components.some(c=>c.moduleType===moduleType))binding.modules.push({moduleType,
+  for(const moduleType of [1,2,11,12])if(components.some(c=>c.moduleType===moduleType))binding.modules.push({moduleType,
     subModules:components.filter(c=>c.moduleType===moduleType).map((component,id)=>({id,
       attributes:component.attributes.map(a=>({attrId:a.id,attrVal:a.value})),skills:[]}))});
   binding.modules.sort((a,b)=>a.moduleType-b.moduleType);
   const panel=compileCnClientAttributeModules({binding,battleInfo:tables.battle_info});
   return {...panel,scope:'source-level-and-talent-cultivation',components,sources,
+    ...(heroUpstreamAttributes?{heroUpstreamAttributes}:{}),
     levelLimit:rankLimitsLevel?rank.rankLevelLimit:Math.max(...tables.hero_level.map(row=>row.lv)),
     ...(loadout?{loadout}:{}),elementPropertyIds:Object.fromEntries(tables.battle_info.filter(r=>r.attrVal>=51&&r.attrVal<=60).map(r=>[r.elementType,r.attrVal])),
     gradeAttributes,unresolvedAttributeIds:base.unresolvedAttributeIds,skillLevelBonuses:Object.fromEntries(bonuses),enabledGrades:[...CN_SUPPORTED_XIAOYU_GRADES],secondPassiveWired:false};

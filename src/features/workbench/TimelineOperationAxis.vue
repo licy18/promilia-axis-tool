@@ -15,15 +15,19 @@
         `command-${markerTone(marker.command)}`,
         {
           hold: marker.mode === 'hold',
+          'has-hold-interval': marker.mode === 'hold' && marker.intervalWidthPx > 0,
           selected: marker.actionId === selectedActionId,
         },
       ]"
       :style="markerStyle(marker)"
       :title="markerTitle(marker)"
       :data-operation-id="marker.id"
-      :data-action-id="marker.actionId"
+      :data-action-id="planningMode ? undefined : marker.actionId"
+      :data-input-action-id="marker.actionId"
       :data-related-action-ids="marker.relatedActionIds.join(',')"
       :data-command="marker.command"
+      :data-actor-slot="marker.actorSlot ?? undefined"
+      :aria-pressed="marker.actionId === selectedActionId"
       :data-mode="marker.mode"
       :data-start-ms="marker.startMs"
       :data-end-ms="marker.endMs ?? ''"
@@ -51,11 +55,13 @@ import {
   projectTimelineOperationInputs,
 } from '../../simulation/projection/projectTimelineOperationInputs';
 
-const ROW_HEIGHT_PX = 27;
-const AXIS_PADDING_PX = 4;
+const ROW_HEIGHT_PX = 22;
+const AXIS_PADDING_PX = 2;
 const DEFAULT_TRACK_WIDTH_PX = 900;
 
 const props = defineProps({
+  planningMode: Boolean,
+  trackWidthPx: { type: Number, default: null },
   actions: {
     type: Array,
     default: () => [],
@@ -76,20 +82,22 @@ const props = defineProps({
 
 const emit = defineEmits(['select-action']);
 const trackRef = ref(null);
-const trackWidthPx = ref(DEFAULT_TRACK_WIDTH_PX);
+const measuredTrackWidthPx = ref(DEFAULT_TRACK_WIDTH_PX);
 const mechanicsRevision = ref(0);
 let resizeObserver = null;
 
 const actorById = computed(
-  () => new Map(props.actors.map(actor => [String(actor.id), actor]))
+  () => new Map(props.actors.filter(Boolean).map(actor => [String(actor.id), actor]))
 );
 const projection = computed(() => {
   mechanicsRevision.value;
   return projectTimelineOperationInputs({
+    planningMode: props.planningMode,
     actions: props.actions,
     actors: props.actors,
     durationMs: props.durationMs,
     resolveActionMapping(action) {
+      if (props.planningMode) return null;
       return getVerifiedCombatActionInputMapping({
         ...action,
         actor: actorById.value.get(String(action.actorId ?? '')) ?? null,
@@ -100,7 +108,9 @@ const projection = computed(() => {
 const layout = computed(() =>
   layoutTimelineOperationMarkers(projection.value.markers, {
     durationMs: props.durationMs,
-    trackWidthPx: trackWidthPx.value,
+    trackWidthPx: props.trackWidthPx ?? measuredTrackWidthPx.value,
+    pressWidthPx: 28,
+    holdLabelMinWidthPx: 70,
   })
 );
 const axisStyle = computed(() => ({
@@ -110,10 +120,11 @@ const axisStyle = computed(() => ({
 onMounted(async () => {
   await nextTick();
   measureTrack();
-  if (typeof ResizeObserver === 'function') {
+  if (trackRef.value && typeof ResizeObserver === 'function') {
     resizeObserver = new ResizeObserver(measureTrack);
     resizeObserver.observe(trackRef.value);
   }
+  if (props.planningMode) return;
   void loadVerifiedCombatMechanicsPackage()
     .then(() => {
       mechanicsRevision.value += 1;
@@ -133,7 +144,7 @@ function measureTrack() {
     element?.getBoundingClientRect?.().width ||
     element?.clientWidth ||
     DEFAULT_TRACK_WIDTH_PX;
-  trackWidthPx.value = Math.max(1, width);
+  measuredTrackWidthPx.value = Math.max(1, width);
 }
 
 function markerStyle(marker) {
@@ -166,9 +177,9 @@ function selectMarker(marker) {
 
 function markerTone(command) {
   if (command === 'switch') return 'switch';
-  if (['skill', 'ultimate', 'kibo-skill', 'joint-attack'].includes(command)) {
-    return 'ability';
-  }
+  if (command === 'joint-attack') return 'combo';
+  if (command === 'kibo-skill' || command === 'kibo-summon') return 'kibo';
+  if (command === 'skill' || command === 'ultimate') return 'ability';
   return 'attack';
 }
 
@@ -180,76 +191,71 @@ function formatMilliseconds(value) {
 <style scoped>
 .timeline-operation-track {
   position: relative;
-  width: 100%;
-  min-width: 100%;
+  box-sizing: border-box;
   overflow: hidden;
-  border-bottom: 1px solid #303941;
-  background: #11171b;
+  border-bottom: 1px solid var(--line);
+  background: var(--panel);
 }
 
 .timeline-operation-marker {
   position: absolute;
   z-index: 1;
-  height: 22px;
+  height: 18px;
   min-width: 1px;
   overflow: hidden;
-  padding: 0 5px;
-  border: 1px solid #7c8790;
-  border-radius: 3px;
-  background: #1a2228;
-  color: #eef2f4;
-  font:
-    600 11px/20px ui-monospace,
-    SFMono-Regular,
-    Consolas,
-    monospace;
-  letter-spacing: 0;
+  padding: 0 3px;
+  border: 1px solid var(--key-border, var(--line-strong));
+  border-radius: var(--r-btn);
+  background: var(--key-surface, var(--surface));
+  color: var(--ink);
+  font: 600 10px/16px var(--f-mono);
   text-align: center;
-  text-overflow: clip;
   white-space: nowrap;
   cursor: pointer;
 }
 
-.timeline-operation-marker.hold {
-  overflow: visible;
-}
+.timeline-operation-marker[data-actor-slot='1'] { --actor-tone: var(--slot-a); --pet-tone: var(--kibo-1); }
+.timeline-operation-marker[data-actor-slot='2'] { --actor-tone: var(--slot-b); --pet-tone: var(--kibo-2); }
+.timeline-operation-marker[data-actor-slot='3'] { --actor-tone: var(--slot-c); --pet-tone: var(--kibo-3); }
+.command-switch, .command-ability { --key-tone: var(--actor-tone, var(--muted)); }
+.command-kibo { --key-tone: var(--pet-tone, var(--kibo-1)); }
+.command-combo { --key-tone: var(--warn); }
 
-.timeline-operation-marker.hold::after {
-  position: absolute;
-  right: auto;
-  bottom: 1px;
-  left: -1px;
-  width: var(--hold-interval-width);
-  height: 2px;
-  background: currentColor;
-  content: '';
+.command-switch, .command-ability, .command-kibo, .command-combo {
+  --key-surface: color-mix(in srgb, var(--key-tone) 12%, var(--surface));
+  --key-border: color-mix(in srgb, var(--key-tone) 62%, var(--line));
 }
 
 .timeline-operation-marker.hold span {
   display: block;
-  overflow: hidden;
-  text-overflow: clip;
+  width: max-content;
 }
 
-.timeline-operation-marker.command-ability {
-  border-color: #72b9aa;
-  color: #bde7de;
+.timeline-operation-marker.has-hold-interval {
+  overflow: visible;
+  text-align: left;
 }
 
-.timeline-operation-marker.command-switch {
-  border-color: #b8a36b;
-  color: #eadba9;
+.timeline-operation-marker.has-hold-interval::after {
+  position: absolute;
+  bottom: -3px;
+  left: -1px;
+  width: var(--hold-interval-width);
+  height: 2px;
+  background: var(--key-tone, var(--muted));
+  content: '';
+}
+
+.timeline-operation-marker:hover {
+  background: var(--wash);
 }
 
 .timeline-operation-marker.selected,
 .timeline-operation-marker:focus-visible {
   z-index: 2;
-  border-color: #f2f5f6;
-  outline: 1px solid #f2f5f6;
+  border-color: var(--mark);
+  outline: 1px solid var(--mark);
   outline-offset: 1px;
-}
-
-.timeline-operation-marker:hover {
-  background: #222c33;
+  background: var(--mark-soft);
 }
 </style>

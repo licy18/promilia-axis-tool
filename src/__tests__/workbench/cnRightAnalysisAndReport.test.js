@@ -521,6 +521,25 @@ describe('W2-B CnRightAnalysisPanel & 3-Layer CnCombatReportDialog', () => {
     expect(hitRows[0].text()).not.toContain('88,888');
   });
 
+  it('adds dashed report pet energy series with slot colors and unscaled values in the tooltip', () => {
+    const id = 'pet:actor-109002:500537';
+    const wrapper = mount(CnReportResourceCurves, { props: { theme: 'dark', resourceCurves: {
+      durationMs: 9000, sp: { max: 100, series: [] },
+      petSp: { series: [{ petInstanceId: id, petName: '柯瑞夏', slotIndex: 2, maxSp: 80, points: [
+        { timeMs: 0, value: 20 }, { timeMs: 3500, value: 80 },
+      ] }] },
+    } } });
+    expect(wrapper.get('[data-testid="cn-resource-legend-pet"]').text()).toContain('柯瑞夏');
+    const option = wrapper.vm.getChartOption();
+    const series = option.series.find(row => row.id === id);
+    expect(series.lineStyle).toMatchObject({ color: '#c49eff', type: 'dashed' });
+    expect(series.data).toEqual([[0, 25, 20], [3500, 100, 80], [9000, 100, 80]]);
+    expect(series.markLine.data[0].label.formatter).toBe('100% 满能');
+    expect(option.tooltip.formatter([{ seriesId: id, seriesName: series.name, value: series.data[0] }]))
+      .toContain('20/80 SP');
+    wrapper.unmount();
+  });
+
   it('integrates end-to-end with real createCnPlanningWorkerRuntime / createCnResultReport core contract (damageCurve + damageAttribution)', async () => {
     vi.stubEnv('MODE', 'cn-boss-public-beta');
     vi.resetModules();
@@ -1039,6 +1058,18 @@ describe('W2-B CnRightAnalysisPanel & 3-Layer CnCombatReportDialog', () => {
             actionId: 'act-dup', label: '霸体免疫控制', effectSummary: '霸体免疫控制 · 无直接属性修正的功能／控制状态',
             hasDirectAttributeModifiers: false, isDebuff: false, startMs: 1000, endMs: 1800, durationMs: 800, stacks: 1,
           },
+          {
+            id: 'buff:int-998', instanceId: 'int-998', effectId: 'cn-ctrl:interrupt', providerKey: 'hero:112002',
+            category: 'self', sourceKind: 'skill', sourceKindLabel: '角色技能', targetKind: 'hero', targetId: 'actor-112002',
+            actionId: 'act-dup', label: '霸体打断', effectSummary: '基础打断优先级 +998',
+            hasDirectAttributeModifiers: true, isInternalControl: true, isDebuff: false, startMs: 1000, endMs: 1800, durationMs: 800, stacks: 1,
+          },
+          {
+            id: 'buff:int-plain', instanceId: 'int-plain', effectId: 'cn-ctrl:interrupt2', providerKey: 'hero:112002',
+            category: 'self', sourceKind: 'skill', sourceKindLabel: '角色技能', targetKind: 'hero', targetId: 'actor-112002',
+            actionId: 'act-dup', label: '基础打断优先级 +98', effectSummary: '基础打断优先级 +98',
+            hasDirectAttributeModifiers: true, isDebuff: false, startMs: 1000, endMs: 1800, durationMs: 800, stacks: 1,
+          },
         ],
         enemyDebuffs: [],
         markTracks: [],
@@ -1056,19 +1087,138 @@ describe('W2-B CnRightAnalysisPanel & 3-Layer CnCombatReportDialog', () => {
       },
     });
 
-    // Primary pills merged to 1 with ×2; 2 internal states collapsed behind toggle
+    // Primary pills merged to 1 with ×2; 4 internal/interrupt states collapsed behind toggle
     const initialPills = panel.findAll('[data-testid="cn-detail-action-effect-pill"]');
     expect(initialPills).toHaveLength(1);
     expect(initialPills[0].text()).toContain('攻击 +8%');
     expect(initialPills[0].text()).toContain('×2');
     const toggleBtn = panel.get('[data-testid="cn-detail-action-internal-toggle"]');
-    expect(toggleBtn.text()).toContain('+2 项控制/免疫态');
+    expect(toggleBtn.text()).toContain('+4 项控制/免疫/打断态');
 
-    // Expanding toggle reveals internal states while keeping them clickable
+    // Expanding toggle reveals internal/interrupt states while keeping them clickable
     await toggleBtn.trigger('click');
     const expandedPills = panel.findAll('[data-testid="cn-detail-action-effect-pill"]');
-    expect(expandedPills).toHaveLength(3);
+    expect(expandedPills).toHaveLength(5);
     expect(expandedPills.map(p => p.text()).join('\n')).toContain('打断优先级提升');
     expect(expandedPills.map(p => p.text()).join('\n')).toContain('霸体免疫控制');
+    expect(expandedPills.map(p => p.text()).join('\n')).toContain('基础打断优先级 +98');
+  });
+
+  it('PrototypeParity-H: places hits/attribution/trace before linked effects, auto-expands trace on hit focus, and pins sticky chrome', async () => {
+    const base = buildSampleReport();
+    const snap1 = base.snapshots[0];
+    const hit2 = {
+      ...snap1,
+      hitKey: 'h-hero-2',
+      timeMs: 600,
+    };
+    const report = {
+      ...base,
+      snapshots: [snap1, hit2, base.snapshots[1]],
+      deltas: [
+        base.deltas[0],
+        { ...base.deltas[0], hitKey: 'h-hero-2', timeMs: 600, delta: 600 },
+        base.deltas[1],
+      ],
+      timelineOverlays: {
+        ...base.timelineOverlays,
+        buffBars: [
+          {
+            ...base.timelineOverlays.buffBars[0],
+            actionId: 'a-1',
+          },
+        ],
+      },
+    };
+    report.damageAttribution = computeCnDamageAttribution(report);
+
+    const panel = mount(CnRightAnalysisPanel, {
+      props: {
+        report,
+        theme: 'light',
+        actions: report.actions,
+        actors: report.playerSwitchState.roster,
+        focusItem: { kind: 'action', id: 'a-1' },
+      },
+    });
+
+    // Sticky top chrome holds title and aDPS/rDPS tabs + conservation badge
+    const stickyHeader = panel.get('[data-testid="cn-analysis-sticky-header"]');
+    expect(stickyHeader.find('[data-testid="cn-lens-adps"]').exists()).toBe(true);
+    expect(stickyHeader.find('[data-testid="cn-lens-rdps"]').exists()).toBe(true);
+    expect(stickyHeader.find('[data-testid="cn-conservation-badge"]').exists()).toBe(true);
+
+    // DOM order: hits -> attribution split -> trace fold -> linked effects
+    const hitsEl = panel.get('[data-testid="cn-detail-action-hits-section"]').element;
+    const splitEl = panel.get('[data-testid="cn-detail-attribution-split"]').element;
+    const traceEl = panel.get('[data-testid="cn-detail-trace-fold"]').element;
+    const effectsEl = panel.get('[data-testid="cn-detail-action-effects"]').element;
+    expect(Boolean(hitsEl.compareDocumentPosition(splitEl) & Node.DOCUMENT_POSITION_FOLLOWING)).toBe(true);
+    expect(Boolean(splitEl.compareDocumentPosition(traceEl) & Node.DOCUMENT_POSITION_FOLLOWING)).toBe(true);
+    expect(Boolean(traceEl.compareDocumentPosition(effectsEl) & Node.DOCUMENT_POSITION_FOLLOWING)).toBe(true);
+
+    // Action focus starts trace fold closed
+    expect(traceEl.hasAttribute('open')).toBe(false);
+
+    // Hit focus (e.g. clicking timeline hit diamond) auto-expands cn-detail-trace-fold
+    await panel.setProps({ focusItem: { kind: 'hit', id: 'h-hero-1' } });
+    expect(panel.get('[data-testid="cn-detail-trace-fold"]').element.hasAttribute('open')).toBe(true);
+
+    // User manually collapses it
+    traceEl.open = false;
+    await panel.get('[data-testid="cn-detail-trace-fold"]').trigger('toggle');
+    expect(panel.get('[data-testid="cn-detail-trace-fold"]').element.hasAttribute('open')).toBe(false);
+
+    // Switching to another hit auto-expands again without second click
+    await panel.setProps({ focusItem: { kind: 'hit', id: 'h-hero-2' } });
+    expect(panel.get('[data-testid="cn-detail-trace-fold"]').element.hasAttribute('open')).toBe(true);
+  });
+
+  it('reads saved opening pet SP in the real Worker and changes Q admission', async () => {
+    vi.stubEnv('MODE', 'cn-boss-public-beta');
+    vi.resetModules();
+    try {
+      const [
+        { createCnPlanningWorkerRuntime },
+        { createCurrentCnPlanning, createCnPlanningActionDraft, resolveCnPlanningSource },
+        { CN_PLANNING_REFERENCE_BASELINE },
+      ] = await Promise.all([
+        import('../../features/workbench/cnPlanningWorkerRuntime'),
+        import('../../domain/cnPlanningDraft'),
+        import('../../domain/cnPlanningCalculation'),
+      ]);
+      const planning = createCurrentCnPlanning();
+      const catalog = resolveCnPlanningSource(planning).catalog;
+      const worker = createCnPlanningWorkerRuntime();
+      const characterId = 101010;
+      const run = async initialSp => {
+        const result = await worker({ kind: 'cn-planning', bossScope: true, resultMode: 'full', options: {
+          planning, teamSlots: [{ characterId: null }, { characterId: null }, { characterId }],
+          observationMs: 11000,
+          projectTransport: { cnPlanningPetByCharacter: {
+            [characterId]: { petId: 500537, petLevel: 72, signatureLevel: 1, initialSp,
+              geneSlots: [{ slot: 1, geneId: 532079, geneLevel: 0 }] },
+          } },
+          baseline: { ...CN_PLANNING_REFERENCE_BASELINE, nativePanel: 1, initialEnergy: 100 },
+          actions: [createCnPlanningActionDraft({ catalog, id: 'hero-skill', characterId, skillId: 10101012, startMs: 0 })],
+          petCommands: [{ id: 'command', ownerActorId: 'actor-101010', timeMs: 3000 }],
+        } });
+        expect(result.ok, result.error).toBe(true);
+        return result.report;
+      };
+      const before = await run(50);
+      const after = await run(100);
+      const command = report => report.nativePets.receipts.find(row => row.kind === 'native-pet-command-receipt');
+      const series = report => report.resourceCurves.petSp.series[0];
+      expect(command(before)).toMatchObject({ admitted: false, reason: 'pet-energy-not-full' });
+      expect(series(before)).toMatchObject({ initialSp: 50, slotIndex: 2 });
+      expect(series(before).events).toContainEqual(expect.objectContaining({ label: '因子回能', delta: 8 }));
+      expect(command(after)).toMatchObject({ admitted: true });
+      expect(series(after)).toMatchObject({ initialSp: 100, slotIndex: 2 });
+      expect(series(after).events).toContainEqual(expect.objectContaining({ label: 'Q 奇波特技耗能', delta: -100 }));
+    } finally {
+      vi.unstubAllEnvs();
+      vi.resetModules();
+    }
   });
 });

@@ -1,3 +1,5 @@
+import { createCnClockTrace } from '../simulation/projection/cnClockBasisProjection.js';
+
 export const cnRecoveredEventNames = {
   damage: '扣血', 'unconfirmed-damage': '仅客户端上报', toughness: '韧性同步',
   'hp-state': '生命／能量同步', 'hp-bar': '换血条', defeat: '击杀',
@@ -58,35 +60,157 @@ export function formatRecoveredSkillLabelText(label) {
   return label.skillId != null ? `${head} #${label.skillId}` : head;
 }
 
-// Campaign pauses are observations over the elapsed axis. Other timers can use different clocks.
-export function createRecoveredBattleClock(timeline, battle) {
+// Pair source packets before interpreting either clock. The legacy action
+// axis retains its original server-start / arrival placement.
+export function createRecoveredBattleClock(timeline, battle, { sourcePackets, enemyIds = new Set() } = {}) {
   const origin = positive(battle.serverStartTimeMs) ? battle.serverStartTimeMs : null;
-  const pauses = [];
-  let open = null;
-  for (const row of timeline) {
-    if (!origin || row?.kind !== 'SCPausableClockSync' || row.source?.direction !== 's2c') continue;
-    const clock = row.data;
-    if (clock?.name !== 'campaign' || !positive(clock.sync_time_ms) || !positive(clock.now_ms) ||
-        !whole(clock.total_paused_ms) || clock.sync_time_ms - clock.now_ms !== clock.total_paused_ms) continue;
-    if (clock.paused === true) open ??= { clock, line: row.source.line };
-    if (clock.paused === false && open) {
-      if (clock.now_ms === open.clock.now_ms && clock.sync_time_ms > open.clock.sync_time_ms &&
-          open.clock.sync_time_ms - origin >= (pauses.at(-1)?.endMs ?? 0)) {
-        pauses.push({ startMs: open.clock.sync_time_ms - origin, endMs: clock.sync_time_ms - origin,
-          startLine: open.line, endLine: row.source.line });
-      }
-      open = null;
+  let finishLine = battle.finishEvidence?.line ?? Infinity;
+  const packets = (sourcePackets?.length ? sourcePackets.map(row => ({ kind: row.schema, data: row.decoded, source: row.source })) : timeline)
+    .filter(row => row.source?.line <= finishLine);
+  const sync = packets.filter(row => row.kind === 'SCPausableClockSync' && row.source.direction === 's2c');
+  const firstAppearanceLine = timeline.find(row => row.kind === 'SCBatchObjAppear' && row.source?.direction === 's2c' &&
+    row.data?.obj?.some(agent => agent.obj?.obj_data?.some(item => item.cli_battle_data?.mon_base_data)))?.source.line;
+  const recordedEntry = timeline.findLast(row => row.kind === 'SCAbyssDungeonInfoSync' &&
+    row.source?.direction === 's2c' && row.data?.dungeon_id === battle.dungeonId &&
+    (firstAppearanceLine == null || row.source.line < firstAppearanceLine));
+  const savedEntry = battle.abyss?.roomEntry;
+  const savedLine = savedEntry?.source?.line;
+  const savedEntryInTimeline = (savedEntry?.dungeonId == null || savedEntry.dungeonId === battle.dungeonId) &&
+    savedLine >= timeline[0]?.source?.line && savedLine <= timeline.at(-1)?.source?.line;
+  const roomEntryLine = recordedEntry?.source.line ?? (savedEntryInTimeline ? savedLine : null);
+  const entryLine = roomEntryLine ?? firstAppearanceLine;
+  const scene = entryLine == null ? null : packets.findLast(row =>
+    row.kind === 'SceneModeChange' && row.source.direction === 's2c' && row.source.line <= entryLine);
+  const roomOrigin = !origin && scene && sync.find(row => row.source.line > scene.source.line && row.source.line <= entryLine &&
+    row.data?.name === 'campaign' && row.data.paused === false && row.data.total_paused_ms === 0 &&
+    positive(row.data.sync_time_ms) && row.data.now_ms === row.data.sync_time_ms);
+  const originProtocolMs = origin ?? roomOrigin?.data.sync_time_ms ?? null;
+  const originKind = origin ? 'server-start' : roomOrigin ? 'room-sync' : 'scenario-start';
+  const anchorLine = origin ? battle.startEvidence?.line ?? 0 : roomOrigin?.source.line ?? Infinity;
+  if (roomOrigin) finishLine = Math.min(finishLine, (packets.find(row => row.kind === 'SceneModeChange' &&
+    row.source.direction === 's2c' && row.source.line > entryLine)?.source.line ?? Infinity) - 1);
+  // The supplied timeline can be one room sliced from a larger packet
+  // collection. Only a settlement receipt inside that slice can end it.
+  const roomSettlement = roomOrigin && timeline.find(row => row.kind === 'SCAbyssDungeonEndSync' &&
+    row.source?.direction === 's2c' && row.source.messageId === 11461 &&
+    row.source.line >= entryLine && row.source.line <= finishLine && whole(row.data?.cost_time));
+  if (roomSettlement) finishLine = roomSettlement.source.line;
+  const issues = [];
+  const intervals = [];
+  const roomDamage = timeline.filter(row => row.kind === 'hurt_info' && row.source?.direction === 's2c' &&
+    row.source.line >= anchorLine && row.source.line <= finishLine &&
+    enemyIds.has(recoveredUnitId(row.expanded?.tar_id)) && row.expanded?.hp_change < 0);
+  let firstEnemy = null;
+  if (roomOrigin) for (const row of timeline) {
+    if (row.kind !== 'SCBatchObjAppear' || row.source?.direction !== 's2c' ||
+        row.source.line <= (roomEntryLine ?? anchorLine) || row.source.line > finishLine) continue;
+    const time = (row.data?.obj ?? []).flatMap(agent => agent.obj?.obj_data ?? [])
+      .map(item => item.cli_battle_data?.mon_base_data?.break_info?.chg_time_p)
+      .find(value => positive(value) && value >= originProtocolMs);
+    if (time) { firstEnemy = { line: row.source.line, time }; break; }
+  }
+  const firstLine = firstEnemy?.line ?? anchorLine;
+  const observations = roomDamage.filter(row => row.source.line >= firstLine && positive(row.packetBaseTimeMs));
+  const lastDefeat = roomDamage.findLast(row => row.source.line >= firstLine && row.expanded.cur_hp === 0);
+  const lastLine = lastDefeat?.source.line ?? finishLine;
+  const scoringStartElapsedMs = origin ? 0 : firstEnemy ? firstEnemy.time - originProtocolMs : null;
+  const coveredMs = positive(lastDefeat?.packetBaseTimeMs) ? lastDefeat.packetBaseTimeMs
+    : observations.findLast(row => row.source.line <= lastLine)?.packetBaseTimeMs;
+  let coverageEndElapsedMs = originProtocolMs && coveredMs ? Math.max(0, coveredMs - originProtocolMs) : 0;
+  const invalidClocks = new Set();
+  let seenCampaign = false;
+  const clockStates = new Map();
+  if (origin) for (const name of ['campaign', 'combat']) {
+    const baseline = sync.findLast(row => row.data?.name === name &&
+      positive(row.data.sync_time_ms) && row.data.sync_time_ms <= origin && whole(row.data.total_paused_ms));
+    if (baseline?.data.paused === true) {
+      invalidClocks.add(name);
+      issues.push(`${name} 在战斗基准前已经暂停，缺少跨起点的配对证据`);
+    }
+    clockStates.set(name, { open: null, total: baseline?.data.total_paused_ms ?? 0, time: 0 });
+  }
+  for (const row of sync) {
+    const data = row.data;
+    if (row.source.line < anchorLine || row.source.line > finishLine || !['campaign', 'combat'].includes(data?.name) ||
+        invalidClocks.has(data.name) || positive(data.sync_time_ms) && data.sync_time_ms < originProtocolMs) continue;
+    if (!positive(data?.sync_time_ms) || !positive(data.now_ms) || !whole(data.total_paused_ms) ||
+        data.sync_time_ms - data.now_ms !== data.total_paused_ms || typeof data.paused !== 'boolean') {
+      invalidClocks.add(data.name);
+      issues.push(`第 ${row.source.line} 行 ${data.name} 停表同步无效`);
+      continue;
+    }
+    if (data.name === 'campaign') seenCampaign = true;
+    const time = data.sync_time_ms - originProtocolMs;
+    const state = clockStates.get(data.name) ?? { open: null, total: 0, time: 0 };
+    clockStates.set(data.name, state);
+    // A different room can reset the counter while preserving the same clock name.
+    if (data.total_paused_ms < state.total || time < state.time) {
+      invalidClocks.add(data.name);
+      issues.push(`第 ${row.source.line} 行 ${data.name} 时钟跨房归零或倒退`);
+      continue;
+    }
+    state.time = time;
+    const refs = [{ line: row.source.line }];
+    if (data.paused && !state.open && data.total_paused_ms === state.total) {
+      state.open = { startElapsedMs: time, endElapsedMs: null, clock: data.name, cause: 'unknown', evidence: 'sync', refs,
+        pausedNowMs: data.now_ms };
+    } else if (!data.paused && state.open && state.open.pausedNowMs === data.now_ms &&
+        time > state.open.startElapsedMs && data.total_paused_ms - state.total === time - state.open.startElapsedMs) {
+      const { pausedNowMs, ...span } = state.open;
+      intervals.push({ ...span, endElapsedMs: time, refs: [...span.refs, ...refs] });
+      state.open = null;
+      state.total = data.total_paused_ms;
+    } else if (!(data.paused && state.open && state.open.pausedNowMs === data.now_ms) &&
+        !(!data.paused && !state.open && data.total_paused_ms === state.total)) {
+      invalidClocks.add(data.name);
+      issues.push(`第 ${row.source.line} 行 ${data.name} 停表累计无法配对`);
     }
   }
-  const pauseDurationMs = pauses.reduce((sum, pause) => sum + pause.endMs - pause.startMs, 0);
+  for (const state of clockStates.values()) if (state.open) {
+    const { pausedNowMs, ...span } = state.open;
+    intervals.push(span);
+  }
+  // The 10786 requests establish a world pause when backed by matching syncs
+  // on both clocks. Campaign-only 9205 does not carry a skill identity.
+  const worldRequests = packets.filter(row => row.kind === 'CSGamePauseReq' && row.source.direction === 'c2s' &&
+    row.source.line >= anchorLine);
+  for (const span of intervals) {
+    const peer = span.endElapsedMs !== null && intervals.find(row => row.clock !== span.clock &&
+      row.startElapsedMs === span.startElapsedMs && row.endElapsedMs === span.endElapsedMs);
+    const request = worldRequests.findLast(row => row.source.line < span.refs[0].line);
+    if (peer && request?.data?.operate === true) {
+      span.cause = 'world-pause';
+      span.refs.push({ line: request.source.line });
+    }
+  }
+  if (!lastDefeat && coverageEndElapsedMs === 0)
+    coverageEndElapsedMs = clockStates.get('campaign')?.time ?? 0;
+  if (scoringStartElapsedMs === null) issues.push('缺少副本计分或首敌观察起点');
+  else if (originKind === 'room-sync') issues.push('副本正式开表未记录，按首敌出场锚定观察窗');
+  if (!seenCampaign) issues.push('当前战斗缺少副本时钟同步');
+  const settlementValue = origin ? battle.serverResultRaw?.clearance_time : battle.serverResultRaw?.cost_time;
+  const settlement = roomSettlement ? { value: roomSettlement.data.cost_time, unit: 's', line: roomSettlement.source.line }
+    : !roomOrigin && whole(settlementValue) && battle.finishEvidence?.direction === 's2c'
+      ? { value: settlementValue, unit: origin ? 'ms' : 's', line: battle.finishEvidence.line } : null;
+  const clockTrace = createCnClockTrace({ source: originProtocolMs !== null && seenCampaign && !invalidClocks.has('campaign')
+    ? 'protocol' : 'unavailable', origin: originKind,
+    originProtocolMs, scoringStartElapsedMs, coverageEndElapsedMs, intervals, settlement, issues });
+  const pauses = clockTrace.intervals.filter(row => row.clock === 'campaign' && row.endElapsedMs !== null).map(row => ({
+    startMs: row.startElapsedMs, endMs: row.endElapsedMs, startLine: row.refs[0].line, endLine: row.refs[1]?.line,
+  }));
+  const pauseDurationMs = pauses.reduce((sum, row) => sum + Math.max(0, row.endMs - Math.max(row.startMs, scoringStartElapsedMs ?? 0)), 0);
 
   function project(captureOffsetMs, protocolMs, precision) {
     const hasProtocolTime = origin != null && positive(protocolMs);
     const elapsed = hasProtocolTime ? protocolMs - origin : captureOffsetMs;
     return { axisMs: Math.max(0, Math.round(elapsed)), protocolMs: hasProtocolTime ? protocolMs : null,
+      ...(originProtocolMs && positive(protocolMs) ? { clockElapsedMs: protocolMs - originProtocolMs } : {}),
       timeSource: hasProtocolTime ? precision : 'arrival' };
   }
-  return { project, pauses, pauseDurationMs };
+  return { project, pauses, pauseDurationMs, clockTrace, clockObservationLines: {
+    firstLine: Number.isFinite(firstLine) ? firstLine : null,
+    lastLine: Number.isFinite(lastLine) ? lastLine : null,
+  } };
 }
 
 function extractVerifyInfo(info) {

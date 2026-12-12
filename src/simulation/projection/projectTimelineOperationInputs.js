@@ -4,15 +4,18 @@ import {
   resolveAzPrSwitchInputBinding,
 } from '../../domain/azprInputCommandProfile';
 import { isVerifiedKiboJointAttack } from '../../domain/verifiedJointAttackContract';
+import { isSwitchTriggeredDerivedAction } from '../generation/switchTriggeredActionGeneration';
 
 export const TIMELINE_OPERATION_INPUT_SCHEMA_VERSION = 1;
 export const TIMELINE_OPERATION_INPUT_CONTRACT_NAME =
   'AzPrTimelineOperationInputProjection';
+const planningDerivedKinds = new Set(['star-carry', 'entry-skill', 'exit-skill', 'pet-response', 'pet-triggered-cast']);
 
 export function projectTimelineOperationInputs({
   actions = [],
   actors = [],
   controlledActorTimeline = null,
+  planningMode = false,
   durationMs = 0,
   resolveActionMapping = () => null,
 } = {}) {
@@ -23,37 +26,36 @@ export function projectTimelineOperationInputs({
       transition,
     ])
   );
-  const jointAttackPairs = createJointAttackPairs(
-    actions,
-    actors,
-    resolveActionMapping
-  );
+  const jointAttackPairs = planningMode ? new Map() : createJointAttackPairs(actions, actors, resolveActionMapping);
   const pairedKiboActionIds = new Set(
     [...jointAttackPairs.values()].map(pair => pair.kiboAction.id)
   );
   const markers = [];
 
   for (const action of actions) {
-    if (isVerifiedKiboJointAttack(action, resolveActionMapping(action))) {
+    if (action.sourceTriggeredFragment || action.derivedReadonly || action.nativePetAi ||
+      planningMode && (action.sourceSwitchTriggerPhase || isSwitchTriggeredDerivedAction(action) || planningDerivedKinds.has(action.actionKind))) {
       continue;
     }
+    const actionMapping = resolveActionMapping(action);
+    if (!planningMode && isVerifiedKiboJointAttack(action, actionMapping)) continue;
     const jointAttackPair = jointAttackPairs.get(action.id) ?? null;
-    if (isActorJointAttack(action) && !jointAttackPair) {
-      continue;
-    }
+    if (!planningMode && isActorJointAttack(action) && !jointAttackPair) continue;
     const marker =
       action?.type === 'switch'
         ? createSwitchMarker({
             action,
             actors,
-            transition: transitionsByActionId.get(String(action.id ?? '')),
+            transition: planningMode ? null : transitionsByActionId.get(String(action.id ?? '')),
             durationMs: normalizedDurationMs,
           })
         : createActionMarker({
             action,
             durationMs: normalizedDurationMs,
-            actionMapping: resolveActionMapping(action),
+            actionMapping,
+            actorSlot: resolveActorSlot(action, actors),
             jointAttackPair,
+            planningMode,
           });
     if (marker) markers.push(marker);
   }
@@ -74,7 +76,7 @@ export function projectTimelineOperationInputs({
       pressCount: markers.filter(marker => marker.mode === 'press').length,
       holdCount: markers.filter(marker => marker.mode === 'hold').length,
       unresolvedCount: markers.filter(marker => !marker.applied).length,
-      jointAttackCount: jointAttackPairs.size,
+      jointAttackCount: planningMode ? markers.filter(marker => marker.command === 'joint-attack').length : jointAttackPairs.size,
       pairedKiboActionCount: pairedKiboActionIds.size,
     },
     applied: true,
@@ -105,13 +107,10 @@ export function layoutTimelineOperationMarkers(
         (clamp(marker.startMs, 0, normalizedDurationMs) /
           normalizedDurationMs) *
         normalizedTrackWidthPx;
-      const intervalWidthPx =
-        marker.mode === 'hold' && marker.endMs != null
-          ? ((clamp(marker.endMs, marker.startMs, normalizedDurationMs) -
-              clamp(marker.startMs, 0, normalizedDurationMs)) /
-              normalizedDurationMs) *
-            normalizedTrackWidthPx
-          : normalizedPressWidthPx;
+      const intervalWidthPx = marker.mode === 'hold'
+        ? (Math.max(0, clamp(marker.endMs ?? marker.startMs, 0, normalizedDurationMs) -
+            clamp(marker.startMs, 0, normalizedDurationMs)) / normalizedDurationMs) * normalizedTrackWidthPx
+        : normalizedPressWidthPx;
       const widthPx = Math.max(
         marker.mode === 'hold'
           ? Math.max(1, finiteNumber(holdLabelMinWidthPx))
@@ -147,18 +146,20 @@ function createActionMarker({
   action,
   durationMs,
   actionMapping,
+  actorSlot,
   jointAttackPair,
+  planningMode,
 }) {
   const binding = resolveAzPrActionInputBinding(action, actionMapping);
   if (!binding) return null;
-  const inputTrigger = resolveActionInputTrigger(action, actionMapping);
-  const mode = inputTrigger?.mode ?? binding.defaultMode ?? 'press';
-  const holdDurationMs =
-    mode === 'hold' && finiteNumber(inputTrigger?.holdTriggerTimeMs) > 0
-      ? finiteNumber(inputTrigger.holdTriggerTimeMs)
-      : null;
-  const contextualInputScheduling = action.contextualInputScheduling ?? null;
-  const physicalInput = action.physicalInput ?? null;
+  const inputTrigger = planningMode ? action.inputTrigger : resolveActionInputTrigger(action, actionMapping);
+  const declaredHoldMs = planningMode ? finiteNumber(action.chargeDurationMs) : 0;
+  const mode = declaredHoldMs > 0 ? 'hold' : inputTrigger?.mode ??
+    (planningMode ? action.inputMode : undefined) ?? binding.defaultMode ?? 'press';
+  const requestedHoldMs = declaredHoldMs || finiteNumber(inputTrigger?.holdTriggerTimeMs);
+  const holdDurationMs = mode === 'hold' && requestedHoldMs > 0 ? requestedHoldMs : null;
+  const contextualInputScheduling = planningMode ? null : action.contextualInputScheduling ?? null;
+  const physicalInput = planningMode ? null : action.physicalInput ?? null;
   const physicalFrameRate =
     finiteNumber(inputTrigger?.physicalInput?.frameRate) || 60;
   const physicalPressMs =
@@ -206,7 +207,8 @@ function createActionMarker({
     actionName: jointAttackPair
       ? `${action.name} + ${jointAttackPair.kiboAction.name}`
       : String(action.name ?? action.actionKind ?? binding.command),
-    actionKind: action.actionKind ?? action.type,
+    actionKind: action.inputActionKind ?? action.actionKind ?? action.type,
+    actorSlot,
     executionStartMs: finiteNumber(
       contextualInputScheduling?.executionStartMs ?? action.startMs
     ),
@@ -231,7 +233,7 @@ function createActionMarker({
 
 function createJointAttackPairs(actions, actors, resolveActionMapping) {
   const actorById = new Map(
-    actors.map(actor => [String(actor.id ?? ''), actor])
+    actors.filter(Boolean).map(actor => [String(actor.id ?? ''), actor])
   );
   const kiboCombos = actions.filter(action =>
     isVerifiedKiboJointAttack(action, resolveActionMapping(action))
@@ -288,6 +290,7 @@ function createSwitchMarker({ action, actors, transition, durationMs }) {
     switchTransitionId: transition?.transitionId ?? null,
     actionName: `切换至 ${targetActor?.name ?? `角色 ${binding.slot}`}`,
     actionKind: 'switch',
+    actorSlot: binding.slot,
     attackSequenceIndex: null,
     sourceKind: binding.sourceKind,
     sourceIdentity: binding.sourceIdentity,
@@ -297,6 +300,14 @@ function createSwitchMarker({ action, actors, transition, durationMs }) {
     status: transition?.status ?? binding.status,
     applied: transition ? transition.applied !== false : true,
   };
+}
+
+function resolveActorSlot(action, actors) {
+  const index = actors.findIndex(actor => actor && (
+    action.actorId != null ? String(actor.id) === String(action.actorId)
+      : action.actorCharacterId != null && Number(actor.characterId) === Number(action.actorCharacterId)
+  ));
+  return index >= 0 && index < 3 ? index + 1 : null;
 }
 
 function resolveActionInputTrigger(action, actionMapping) {

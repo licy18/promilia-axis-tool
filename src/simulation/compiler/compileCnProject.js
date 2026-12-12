@@ -9,22 +9,26 @@ import {compileCnProtocolAttributes} from '../mechanics/cnProtocolAttributes';
 import {compileCnCultivationAttributes} from '../mechanics/cnCultivationAttributes';
 import {compileCnGradeAttributes,resolveCnGradeSkillId} from '../mechanics/cnGradeAttributes';
 import {resolveCnSkillConfiguration} from '../mechanics/cnSkillLevels';
+import {isImmutableRuntimeDefinition} from '../../domain/immutableRuntimeData';
 
-// Compile explicit CN scenario baselines, never read the installed legacy package.
-// Action events remain supplied by the current native contract, not inferred here.
-export function compileCnProject(project, gameData, {cnActionCostPolicy,cnInstantCounterSources=[]}={}) {
-  const sourceSnapshot=resolveCnSourceSnapshot(gameData);
-  const fail = (path, message) => { throw new CompileProjectError([{ code: 'cn-project-invalid', path, message }]); };
-  const finite = (value, min = 0) => Number.isFinite(value) && value >= min;
-  const integer = (value, min = 0) => Number.isSafeInteger(value) && value >= min;
-  if (gameData?.kind !== 'cn-headless-source' || !isCnRuntimeIdentity(gameData) ||
-      !Array.isArray(gameData.heroBundles)) fail('gameData', 'Current CN hero bundles required');
-  const cnDamageProfile=gameData.build===CN_PUBLIC_BETA_BUILD?createCnPublicBetaDamageProfile(gameData.nativeDamageGameTable):null;
+const fail = (path, message) => { throw new CompileProjectError([{ code: 'cn-project-invalid', path, message }]); };
+const finite = (value, min = 0) => Number.isFinite(value) && value >= min;
+const integer = (value, min = 0) => Number.isSafeInteger(value) && value >= min;
+
+function assertProject(project) {
   if (!project?.id || !integer(project.time?.durationMs, 1) || !integer(project.time?.fps, 1) ||
       project.time.unit !== 'ms' || !Array.isArray(project.actors) || !project.actors.length ||
       !Array.isArray(project.actions)) fail('project', 'Explicit project, actors, actions and clock required');
   if (project.initialRuntimeState != null || project.actionRelations?.length || project.cycleBoundaries?.length)
     fail('project', 'CN initial state, relations and cycles require native compilation');
+}
+
+function compileStaticProject(project, gameData) {
+  const sourceSnapshot=resolveCnSourceSnapshot(gameData);
+  if (gameData?.kind !== 'cn-headless-source' || !isCnRuntimeIdentity(gameData) ||
+      !Array.isArray(gameData.heroBundles)) fail('gameData', 'Current CN hero bundles required');
+  const cnDamageProfile=gameData.build===CN_PUBLIC_BETA_BUILD?createCnPublicBetaDamageProfile(gameData.nativeDamageGameTable):null;
+  assertProject(project);
   const bundles = new Map();
   for (const bundle of gameData.heroBundles) {
     if (bundle.kind !== 'cn-hero-intake-bundle' || bundle.build !== gameData.build || bundle.rulesetId !== gameData.rulesetId ||
@@ -107,6 +111,34 @@ export function compileCnProject(project, gameData, {cnActionCostPolicy,cnInstan
       !Number.isSafeInteger(enemy.hpBars.reduce((total, hp) => total + hp, 0))))
     fail('enemy.hpBars', 'Whole positive bar capacities and a matching first bar are required');
   enemy.hpMultiplier = 1;
+  return { sourceSnapshot, cnDamageProfile, bundles, actors, byId, enemy };
+}
+
+// Compile explicit CN scenario baselines, never read the installed legacy package.
+// Action events remain supplied by the current native contract, not inferred here.
+export function compileCnProject(project, gameData, options) {
+  return compileActions(project, gameData, compileStaticProject(project, gameData), options);
+}
+
+// Builds the native static panel once for a privately owned immutable base.
+// Candidate scenarios receive their own actor and target records.
+export function createCnStaticProjectCompiler(project, gameData) {
+  if(![project,gameData].every(isImmutableRuntimeDefinition))
+    throw new TypeError('CN static compilation requires immutable project and source definitions');
+  const prepared = compileStaticProject(project, gameData);
+  const { sourceSnapshot } = prepared;
+  return (candidate, candidateData, options) => {
+    assertProject(candidate);
+    if (candidate.actors !== project.actors || candidate.enemy !== project.enemy || candidateData !== gameData)
+      fail('project', 'CN static compilation requires the prepared actor, enemy and source definitions');
+    const { actors, enemy } = structuredClone({ actors: prepared.actors, enemy: prepared.enemy });
+    const byId = new Map(actors.map(actor => [actor.id, actor]));
+    return compileActions(candidate, gameData, { ...prepared, sourceSnapshot: structuredClone(sourceSnapshot), actors, byId, enemy }, options);
+  };
+}
+
+function compileActions(project, gameData, {sourceSnapshot,cnDamageProfile,bundles,actors,byId,enemy},
+  {cnActionCostPolicy,cnInstantCounterSources=[]}={}) {
   const ids = new Set();
   const actions = project.actions.map((action, index) => {
     const actor = byId.get(action.actorId);

@@ -15,7 +15,7 @@
         <span class="cn-curves-caret" aria-hidden="true">{{ collapsed ? '▸' : '▾' }}</span>
         <strong>韧性 / 能量曲线</strong>
       </button>
-      <output class="cn-curves-readout" data-testid="cn-sync-curves-readout">
+      <output class="cn-curves-readout" :title="playheadReadout" data-testid="cn-sync-curves-readout">
         {{ playheadReadout }}
       </output>
     </header>
@@ -62,7 +62,9 @@
                 v-for="(win, idx) in breakWindowRects"
                 :key="`brk-lbl-${idx}`"
                 class="cn-break-label"
-                :style="{ left: `${win.x / 10}%` }"
+                :class="{ 'is-centered': win.width >= 36 }"
+                :style="{ left: `${(win.width >= 36 ? win.x + win.width / 2 : win.x) / 10}%` }"
+                data-testid="cn-curve-break-label"
               >
                 破韧 Breaking
               </span>
@@ -75,13 +77,13 @@
         <div class="cn-curve-row">
           <div class="cn-curve-head">
             <strong>己方能量 (SP)</strong>
-            <div class="cn-sp-focus-group" role="group" aria-label="能量聚焦角色">
+            <div class="cn-sp-focus-group" role="group" aria-label="能量曲线聚焦">
               <button
                 type="button"
                 class="cn-sp-focus-btn"
-                :class="{ active: focusedActorId === '' }"
+                :class="{ active: focusedSeriesId === '' }"
                 data-testid="cn-sp-focus-all"
-                @click="focusedActorId = ''"
+                @click="focusedSeriesId = ''"
               >
                 全
               </button>
@@ -90,12 +92,21 @@
                 :key="series.actorId"
                 type="button"
                 class="cn-sp-focus-btn"
-                :class="{ active: focusedActorId === series.actorId }"
+                :class="{ active: focusedSeriesId === series.actorId }"
                 :style="{ '--slot-accent': `var(${slotColorVar(idx)})` }"
                 :data-testid="`cn-sp-focus-${series.actorId}`"
-                @click="focusedActorId = focusedActorId === series.actorId ? '' : series.actorId"
+                @click="focusedSeriesId = focusedSeriesId === series.actorId ? '' : series.actorId"
               >
                 {{ actorShortName(series.actorId) }}
+              </button>
+              <button v-for="series in petSpSeries" :key="series.petInstanceId" type="button"
+                class="cn-sp-focus-btn is-pet" :class="{ active: focusedSeriesId === series.petInstanceId }"
+                :style="{ '--slot-accent': petColor(series.slotIndex) }"
+                :aria-pressed="focusedSeriesId === series.petInstanceId"
+                :title="`奇波 · ${series.petName}`" :aria-label="`聚焦奇波 ${series.petName}`"
+                :data-testid="`cn-sp-focus-pet-${series.petInstanceId}`"
+                @click="focusedSeriesId = focusedSeriesId === series.petInstanceId ? '' : series.petInstanceId">
+                奇·{{ series.petName?.slice(0, 1) }}
               </button>
             </div>
           </div>
@@ -115,21 +126,46 @@
                   :key="series.actorId"
                   :points="buildSpStepLine(series.points, spMax, idx)"
                   class="cn-sp-line"
-                  :class="{ dimmed: focusedActorId && focusedActorId !== series.actorId }"
+                  :class="{ dimmed: focusedSeriesId && focusedSeriesId !== series.actorId }"
                   :style="{ stroke: `var(${slotColorVar(idx)})` }"
                 />
+                <polyline v-for="series in petSpSeries" :key="series.petInstanceId"
+                  :points="buildStepLine(series.points, series.maxSp, 58, 13, 7)"
+                  class="cn-sp-line is-pet" :class="{ dimmed: focusedSeriesId && focusedSeriesId !== series.petInstanceId }"
+                  :style="{ stroke: petColor(series.slotIndex) }"
+                  data-testid="cn-pet-sp-line" :data-pet-instance-id="series.petInstanceId">
+                  <title>{{ series.petName }} · {{ petSpAt(series, playheadMs) }}</title>
+                </polyline>
               </svg>
-              <span class="cn-threshold-tag is-full-sp">100 SP · 满能可开星决</span>
+              <span class="cn-threshold-tag is-full-sp">{{ petSpSeries.length ? petFullLabel : '100 SP · 满能可开星决' }}</span>
+              <template v-for="series in petSpSeries" :key="`ev-${series.petInstanceId}`">
+                <span v-for="(ev, index) in series.events" :key="index"
+                  class="cn-sp-event-dot is-pet"
+                  :class="{ dimmed: focusedSeriesId && focusedSeriesId !== series.petInstanceId, 'is-cost': ev.delta < 0 }"
+                  :style="spEventStyle(ev, ev.valueAfter, series.maxSp, 0, petColor(series.slotIndex))"
+                  :title="petEventTitle(series, ev)" data-testid="cn-pet-sp-event"
+                />
+              </template>
               <template v-for="(series, idx) in spSeries" :key="`ev-${series.actorId}`">
                 <span
                   v-for="(ev, eIdx) in series.events || []"
                   :key="`${series.actorId}-${ev.timeMs}-${eIdx}`"
                   class="cn-sp-event-dot"
-                  :class="{ dimmed: focusedActorId && focusedActorId !== series.actorId, 'is-cost': ev.delta < 0 }"
-                  :style="spEventStyle(series, ev, idx)"
+                  :class="{ dimmed: focusedSeriesId && focusedSeriesId !== series.actorId, 'is-cost': ev.delta < 0 }"
+                  :style="spEventStyle(ev, sampleStepValue(series.points, ev.timeMs), spMax, spSeriesYOffset(idx), `var(${slotColorVar(idx)})`)"
                   :title="`${actorShortName(series.actorId)} · ${ev.label} ${ev.delta > 0 ? '+' : ''}${Math.round(ev.delta)} SP (${(ev.timeMs / 1000).toFixed(2)}s)`"
                 />
               </template>
+              <span
+                v-for="tag in visibleSpEventLabels"
+                :key="tag.key"
+                class="cn-sp-event-label"
+                :class="{ 'is-cost': tag.isCost, 'is-full': tag.isFull }"
+                :style="tag.style"
+                data-testid="cn-sp-event-label"
+              >
+                {{ tag.text }}
+              </span>
               <i class="cn-curve-playhead" :style="{ left: `${playheadPercent}%` }" aria-hidden="true" />
             </div>
           </div>
@@ -140,10 +176,13 @@
 </template>
 
 <script setup>
+import { AZPR_PC_DEFAULT_INPUT_PROFILE } from '../../domain/azprInputCommandProfile';
 import { computed, ref } from 'vue';
-import { formatInt, formatSeconds } from './cnDisplayFormat';
+import { formatInt, formatSeconds, formatStat } from './cnDisplayFormat';
 
 const SLOT_VARS = ['--slot-a', '--slot-b', '--slot-c'];
+const { ultimate, 'kibo-skill': petSkill } = AZPR_PC_DEFAULT_INPUT_PROFILE.commands;
+const petFullLabel = `100% 满能 · 角色 ${ultimate.keyLabel} / 奇波 ${petSkill.keyLabel}`;
 
 const props = defineProps({
   resourceCurves: { type: Object, default: null },
@@ -158,7 +197,7 @@ const emit = defineEmits(['update:collapsed', 'scroll-x', 'seek-ms']);
 
 const toughViewportRef = ref(null);
 const spViewportRef = ref(null);
-const focusedActorId = ref('');
+const focusedSeriesId = ref('');
 let syncingScroll = false;
 
 const effectiveDurationMs = computed(() =>
@@ -170,9 +209,10 @@ const toughnessPoints = computed(() => props.resourceCurves?.toughness?.points ?
 const breakWindows = computed(() => props.resourceCurves?.toughness?.breakWindows ?? []);
 const spMax = computed(() => props.resourceCurves?.sp?.max ?? 100);
 const spSeries = computed(() => props.resourceCurves?.sp?.series ?? []);
+const petSpSeries = computed(() => props.resourceCurves?.petSp?.series ?? []);
 
 const hasCurveData = computed(
-  () => toughnessPoints.value.length > 0 || spSeries.value.some(s => (s.points?.length ?? 0) > 0)
+  () => toughnessPoints.value.length > 0 || [...spSeries.value, ...petSpSeries.value].some(s => s.points?.length)
 );
 
 const jointStrikeY = computed(() => {
@@ -193,6 +233,10 @@ function slotColorVar(index) {
   return SLOT_VARS[index % SLOT_VARS.length];
 }
 
+function petColor(slotIndex) {
+  return `var(--kibo-${slotIndex % 3 + 1})`;
+}
+
 function actorShortName(actorId) {
   const actor = (props.actors ?? []).find(a => a.id === actorId || `actor-${a.characterId}` === actorId);
   return actor?.name ? actor.name.slice(0, 1) : String(actorId).replace(/^actor-/, '').slice(0, 2);
@@ -206,6 +250,14 @@ function sampleStepValue(points, timeMs) {
     else break;
   }
   return value;
+}
+
+function petSpAt(series, timeMs) {
+  return `${formatStat(sampleStepValue(series.points, timeMs))}/${formatStat(series.maxSp)} SP`;
+}
+
+function petEventTitle(series, event) {
+  return `${series.petName} · ${event.label} ${event.delta > 0 ? '+' : ''}${formatStat(event.delta)} SP · ${formatStat(event.valueBefore)} → ${formatStat(event.valueAfter)}/${formatStat(series.maxSp)} · ${formatSeconds(event.timeMs)}`;
 }
 
 const playheadReadout = computed(() => {
@@ -222,6 +274,7 @@ const playheadReadout = computed(() => {
       .join(' / ');
     parts.push(spText);
   }
+  for (const series of petSpSeries.value) parts.push(`${series.petName} ${petSpAt(series, t)}`);
   return parts.join(' · ');
 });
 
@@ -245,7 +298,7 @@ function buildStepLine(points, maxValue, height = 60, topPad = 4, bottomPad = 4,
 }
 
 function spSeriesYOffset(idx) {
-  if (focusedActorId.value || spSeries.value.length <= 1) return 0;
+  if (focusedSeriesId.value || spSeries.value.length <= 1) return 0;
   return (idx - (spSeries.value.length - 1) / 2) * 2.0;
 }
 
@@ -269,18 +322,72 @@ const breakWindowRects = computed(() => {
   });
 });
 
-function spEventStyle(series, ev, idx) {
-  const dur = effectiveDurationMs.value;
-  const left = Math.max(0, Math.min(100, (ev.timeMs / dur) * 100));
-  const val = sampleStepValue(series.points, ev.timeMs) ?? 0;
-  const ratio = Math.max(0, Math.min(1, val / Math.max(1, spMax.value)));
-  const topY = Math.max(9, Math.min(53, 13 + (1 - ratio) * 38 + spSeriesYOffset(idx)));
-  return {
-    left: `${left}%`,
-    top: `${(topY / 58) * 100}%`,
-    '--dot-color': `var(${slotColorVar(idx)})`,
-  };
+function spEventStyle(ev, value, max, offset, color) {
+  const left = Math.max(0, Math.min(100, (ev.timeMs / effectiveDurationMs.value) * 100));
+  const ratio = Math.max(0, Math.min(1, (value ?? 0) / Math.max(1, max)));
+  const topY = Math.max(9, Math.min(53, 13 + (1 - ratio) * 38 + offset));
+  return { left: `${left}%`, top: `${(topY / 58) * 100}%`, '--dot-color': color };
 }
+
+const SP_EVENT_LABEL_MIN_GAP_PX = 56;
+const resolvedTrackWidthPx = computed(() => {
+  const raw = Number.parseFloat(String(props.trackStyle?.width ?? ''));
+  return Number.isFinite(raw) && raw > 0 ? raw : 1200;
+});
+const visibleSpEventLabels = computed(() => {
+  const dur = effectiveDurationMs.value;
+  const widthPx = resolvedTrackWidthPx.value;
+  const candidates = [];
+  spSeries.value.forEach((series, idx) => {
+    if (focusedSeriesId.value && focusedSeriesId.value !== series.actorId) return;
+    const shortName = actorShortName(series.actorId);
+    const colorVar = slotColorVar(idx);
+    const events = series.events || [];
+    for (let eIdx = 0; eIdx < events.length; eIdx += 1) {
+      const ev = events[eIdx];
+      const delta = Number(ev?.delta ?? 0);
+      const valAfter = Number(ev?.valueAfter ?? sampleStepValue(series.points, ev.timeMs) ?? 0);
+      const isCost = delta <= -50;
+      const isBigGain = delta >= 12;
+      const isFull = !isCost && delta > 0 && valAfter >= spMax.value;
+      if (!isCost && !isBigGain && !isFull) continue;
+      const leftPct = Math.max(0, Math.min(100, (ev.timeMs / dur) * 100));
+      const xPx = (leftPct / 100) * widthPx;
+      const ratio = Math.max(0, Math.min(1, valAfter / Math.max(1, spMax.value)));
+      const topY = Math.max(9, Math.min(53, 13 + (1 - ratio) * 38 + spSeriesYOffset(idx)));
+      const labelText = isCost
+        ? `${shortName}·星决 ${Math.round(delta)}`
+        : isFull
+          ? `${shortName}·满能可${AZPR_PC_DEFAULT_INPUT_PROFILE.commands.ultimate.keyLabel}`
+          : `${shortName}·+${Math.round(delta)}`;
+      candidates.push({
+        key: `lbl-${series.actorId}-${ev.timeMs}-${eIdx}`,
+        timeMs: ev.timeMs,
+        xPx,
+        priority: isCost ? 3 : isFull ? 2 : 1,
+        isCost,
+        isFull,
+        text: labelText,
+        style: {
+          left: `${Math.min(94, Math.max(2, leftPct))}%`,
+          top: `${Math.max(4, ((topY - 7) / 58) * 100)}%`,
+          '--label-color': `var(${colorVar})`,
+        },
+      });
+    }
+  });
+  candidates.sort((a, b) => a.xPx - b.xPx || b.priority - a.priority);
+  const kept = [];
+  for (const item of candidates) {
+    const prev = kept[kept.length - 1];
+    if (prev && item.xPx - prev.xPx < SP_EVENT_LABEL_MIN_GAP_PX) {
+      if (item.priority > prev.priority) kept[kept.length - 1] = item;
+      continue;
+    }
+    kept.push(item);
+  }
+  return kept;
+});
 
 function onScroll(source) {
   if (syncingScroll) return;
@@ -520,6 +627,9 @@ defineExpose({ setScrollLeft });
   transition: opacity var(--motion-duration) var(--motion-ease);
 }
 
+.cn-sp-line.is-pet { stroke-dasharray: 5 3; }
+.cn-sp-focus-btn.is-pet { border-style: dashed; }
+
 .cn-sp-line.dimmed {
   opacity: 0.2;
 }
@@ -528,10 +638,15 @@ defineExpose({ setScrollLeft });
   position: absolute;
   right: 6px;
   transform: translateY(-50%);
+  padding: 0 4px;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--surface) 84%, transparent);
   font-family: var(--f-mono);
   font-size: 9px;
+  font-weight: 600;
   color: var(--muted);
   pointer-events: none;
+  white-space: nowrap;
 }
 
 .cn-threshold-tag.is-critical {
@@ -551,13 +666,18 @@ defineExpose({ setScrollLeft });
 .cn-break-label {
   position: absolute;
   top: 2px;
-  padding: 0 4px;
+  padding: 0 5px;
   border-radius: 2px;
   background: var(--mark);
   color: var(--on-accent);
   font-size: 9px;
   font-weight: 700;
   pointer-events: none;
+  white-space: nowrap;
+}
+
+.cn-break-label.is-centered {
+  transform: translateX(-50%);
 }
 
 .cn-sp-event-dot {
@@ -571,12 +691,44 @@ defineExpose({ setScrollLeft });
   pointer-events: auto;
 }
 
+.cn-sp-event-dot.is-pet {
+  border-radius: 1px;
+  transform: translate(-50%, -50%) rotate(45deg);
+}
+
 .cn-sp-event-dot.is-cost {
   background: var(--mark);
 }
 
 .cn-sp-event-dot.dimmed {
   opacity: 0.2;
+}
+
+.cn-sp-event-label {
+  position: absolute;
+  transform: translate(-50%, -100%);
+  padding: 0 4px;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--surface) 90%, transparent);
+  border: 1px solid color-mix(in srgb, var(--label-color, var(--slot-a)) 38%, transparent);
+  color: var(--label-color, var(--ink));
+  font-family: var(--f-mono);
+  font-size: 9px;
+  font-weight: 600;
+  line-height: 1.3;
+  white-space: nowrap;
+  pointer-events: none;
+  z-index: 2;
+}
+
+.cn-sp-event-label.is-cost {
+  border-color: color-mix(in srgb, var(--mark) 45%, transparent);
+  color: var(--mark);
+}
+
+.cn-sp-event-label.is-full {
+  border-color: color-mix(in srgb, var(--focus) 45%, transparent);
+  color: var(--focus);
 }
 
 .cn-curve-playhead {

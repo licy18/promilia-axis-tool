@@ -113,7 +113,7 @@ export function findCnPendingSourceMainSkillCast({scenario,state,contract,gameDa
     .sort((a,b)=>a.timeMs-b.timeMs||compareSourceSequencePaths(a.sourceSequencePath,b.sourceSequencePath))[0];
 }
 
-export function expandCnSourceInputSequence({project,scenario,gameData,contract,collectTimelineDisplayFacts=false,prefix=null}) {
+export function expandCnSourceInputSequence({project,scenario,gameData,contract,collectTimelineDisplayFacts=false,prefix=null,compile=compileCnProject}) {
   const binding=contract?.sourceInputSequence;
   if(binding==null)return scenario;
   const root=scenario.actions[0];
@@ -147,13 +147,13 @@ export function expandCnSourceInputSequence({project,scenario,gameData,contract,
   const seed=prefix?{...prefix.scenario,time:scenario.time,cnPostCounterBridgeInputs:[],sourceProject:{...prefix.scenario.sourceProject,time:project.time,metadata:project.metadata}}:scenario;
   const expanded=expandCnLinearInputs({sourceProject:project,scenario:seed,gameData,contract,
     inputs:[previous,...binding.inputs.slice(previousInputs?.length??0)],counterDurationMs:binding.counterDurationMs,general,collectTimelineDisplayFacts,
-    autoNormalChain:binding.autoNormalChain,initialRoutedInputs:prefix?.scenario.cnPostCounterBridgeInputs??[]});
+    autoNormalChain:binding.autoNormalChain,initialRoutedInputs:prefix?.scenario.cnPostCounterBridgeInputs??[],compile});
   if(controlled)bindCnQualifiedInitialEntry({scenario:expanded,contract,root:expanded.actions[0]});
   return expanded;
 }
 
 export function expandCnLinearInputs({sourceProject,scenario,gameData,contract,inputs,counterDurationMs,general=false,collectTimelineDisplayFacts=false,autoNormalChain,
-  initialRoutedInputs=[],beforeMs=Infinity,initialObservation=null}) {
+  initialRoutedInputs=[],beforeMs=Infinity,initialObservation=null,compile=compileCnProject}) {
   let next=scenario;
   // The prefix is already executed to establish input permissions. Retain its
   // observed natural stop for display clipping, without another simulation or
@@ -227,7 +227,7 @@ export function expandCnLinearInputs({sourceProject,scenario,gameData,contract,i
       prefixPreviews.set(state,{contract:working,preview});return preview;
     };
     const hasSourceSkillCasts=working.automaticSkillCasts&&working.actionLayerBindings?.objects?.some(supportsCnTriggeredSkillCast);
-    const projectAt=state=>({...structuredClone(sourceProject),actions:state.actions.map(a=>({id:a.id,type:'skill',actorId:a.actorId,
+    const projectAt=state=>({...copySourceProject(sourceProject,compile),actions:state.actions.map(a=>({id:a.id,type:'skill',actorId:a.actorId,
       targetId:a.targetId,skillId:a.skillId,skillLevel:a.skillLevel,startMs:a.startMs,durationMs:a.endMs-a.startMs}))});
     const recordPressOnly=(expanded,reference,input,predecessor,preview)=>{
       if(!reference)return expanded;
@@ -268,7 +268,7 @@ export function expandCnLinearInputs({sourceProject,scenario,gameData,contract,i
           throw new Error('触发技能的被动执行或资源消耗尚未接入');
         const expanded=projectAt(state),previous=state;
         if(request.triggerPhase==='input-press'){
-          state=expandCnPermissionInput({sourceProject:expanded,scenario:state,gameData,contract:working,state:preview,
+          state=expandCnPermissionInput({sourceProject:expanded,scenario:state,gameData,contract:working,state:preview,compile,
             input:{actionId,actorId:actor.id,inputType:2,timeMs:request.timeMs,durationMs:state.time.durationMs-request.timeMs}});
           state.cnTriggeredSkillDerivations=[...(previous.cnTriggeredSkillDerivations??[]),{...request,actionId,semanticActionId,interruptedSemanticActionId}];
           ids.add(actionId);continue;
@@ -277,7 +277,7 @@ export function expandCnLinearInputs({sourceProject,scenario,gameData,contract,i
         expanded.actions.find(action=>action.id===predecessor.id).durationMs=Math.min(request.timeMs,life?.stoppedAtMs??request.timeMs)-predecessor.startMs;
         expanded.actions.push({id:actionId,type:'skill',actorId:actor.id,targetId:predecessor.targetId,skillId:request.skillId,
           skillLevel:configuration.configurationLevel,startMs:request.timeMs,durationMs:state.time.durationMs-request.timeMs});
-        state=compileCnProject(expanded,gameData,{cnActionCostPolicy:working.actionCosts?.policy,cnInstantCounterSources:state.cnInstantCounterSources});
+        state=compile(expanded,gameData,{cnActionCostPolicy:working.actionCosts?.policy,cnInstantCounterSources:state.cnInstantCounterSources});
         for(const key of ['cnBridgeDerivations','cnCounterDerivations','cnInstantCounterSources','cnPostCounterInputDerivations','cnPostCounterBridgeInputs','cnTeamSwitchState','cnTeamInputIds'])
           if(previous[key])state[key]=structuredClone(previous[key]);
         state.cnTriggeredSkillDerivations=[...(previous.cnTriggeredSkillDerivations??[]),{...request,actionId,
@@ -394,7 +394,7 @@ export function expandCnLinearInputs({sourceProject,scenario,gameData,contract,i
         const state=inputPreviewScenario===next?inputPreviewState:previewPrefix(next);
         collectDisplayFacts(state,next.actions);
         if(switchEntry) {
-          next=expandCnPlayerEntryInput({sourceProject:projectAt(next),scenario:next,gameData,contract:working,input:item,state});
+          next=expandCnPlayerEntryInput({sourceProject:projectAt(next),scenario:next,gameData,contract:working,input:item,state,compile});
           continue;
         }
         const pressOnly=item.inputType===1&&normalTapIds.has(item.actionId)?
@@ -414,7 +414,7 @@ export function expandCnLinearInputs({sourceProject,scenario,gameData,contract,i
         const permission=({1:'allowAttack',2:'allowSkill1',3:'allowSkill2',4:'allowSkill3',7:'allowDodge'})[item.inputType];
         const cast=item.inputType!==7&&observed.some(o=>o.instruction.fields.bridge?.rawValue===3&&o.instruction.fields.interruptBehavior?.rawValue===1&&o.instruction.fields[permission]===true);
         if(!continuous&&!cast) {
-          next=expandCnPermissionInput({sourceProject:projectAt(next),scenario:next,gameData,contract:working,input:item,state});
+          next=expandCnPermissionInput({sourceProject:projectAt(next),scenario:next,gameData,contract:working,input:item,state,compile});
           next=recordPressOnly(next,pressOnly,item,predecessor,state);
           continue;
         }
@@ -457,7 +457,7 @@ export function expandCnLinearInputs({sourceProject,scenario,gameData,contract,i
         const finalized=projectAt(next);
         for(const action of finalized.actions)if(stopped.has(action.id))action.durationMs=stopped.get(action.id)-action.startMs;
         const previous=next;
-        next=compileCnProject(finalized,gameData,{cnActionCostPolicy:working.actionCosts?.policy,cnInstantCounterSources:next.cnInstantCounterSources});
+        next=compile(finalized,gameData,{cnActionCostPolicy:working.actionCosts?.policy,cnInstantCounterSources:next.cnInstantCounterSources});
         for(const key of ['cnBridgeDerivations','cnCounterDerivations','cnInstantCounterSources','cnPostCounterInputDerivations','cnPostCounterBridgeInputs','cnTriggeredSkillDerivations','cnTeamSwitchState','cnTeamInputIds'])
           if(previous[key])next[key]=structuredClone(previous[key]);
       }
@@ -467,7 +467,7 @@ export function expandCnLinearInputs({sourceProject,scenario,gameData,contract,i
   return next;
 }
 
-function expandCnPlayerEntryInput({sourceProject,scenario,gameData,contract,input,state}) {
+function expandCnPlayerEntryInput({sourceProject,scenario,gameData,contract,input,state,compile}) {
   const parent=scenario.actions.at(-1),actor=parent?.actor;
   const release=state.programRuns.playerSwitchState?.releases.find(r=>r.requestId===input.switchRequestId&&
     r.actionId===input.actionId&&r.actorId===actor?.id&&r.timeMs===input.timeMs);
@@ -483,11 +483,11 @@ function expandCnPlayerEntryInput({sourceProject,scenario,gameData,contract,inpu
   if(!row)throw new Error('CN re-entry requires its exact owned skill level');
   const last=scenario.actions.filter(a=>a.actorId===actor.id&&a.skillId===target).at(-1);
   if(last&&input.timeMs-last.startMs<row.coolDown)throw new Error('CN source entry cooldown is not ready');
-  const project={...structuredClone(sourceProject),actions:scenario.actions.map(a=>({id:a.id,type:'skill',actorId:a.actorId,targetId:a.targetId,
+  const project={...copySourceProject(sourceProject,compile),actions:scenario.actions.map(a=>({id:a.id,type:'skill',actorId:a.actorId,targetId:a.targetId,
     skillId:a.skillId,skillLevel:a.skillLevel,startMs:a.startMs,durationMs:Math.min(a.endMs,a.id===parent.id?input.timeMs:Infinity)-a.startMs}))};
   project.actions.push({id:input.actionId,type:'skill',actorId:actor.id,targetId:parent.targetId,skillId:target,skillLevel:level,
     startMs:input.timeMs,durationMs:input.durationMs});
-  const next=compileCnProject(project,gameData,{cnActionCostPolicy:contract.actionCosts?.policy,cnInstantCounterSources:scenario.cnInstantCounterSources});
+  const next=compile(project,gameData,{cnActionCostPolicy:contract.actionCosts?.policy,cnInstantCounterSources:scenario.cnInstantCounterSources});
   for(const key of ['cnBridgeDerivations','cnCounterDerivations','cnInstantCounterSources','cnPostCounterBridgeInputs','cnTriggeredSkillDerivations','cnTeamSwitchState','cnTeamInputIds'])
     if(scenario[key])next[key]=structuredClone(scenario[key]);
   next.cnPostCounterInputDerivations=[...(scenario.cnPostCounterInputDerivations??[]),{actionId:input.actionId,sourceActionId:parent.id,
@@ -499,7 +499,13 @@ function expandCnPlayerEntryInput({sourceProject,scenario,gameData,contract,inpu
 
 // Mode zero grants input permission. Its skillId is a display hint; actual
 // casts come from the hero input slot and still require base release checks.
-export function expandCnPermissionInput({sourceProject,scenario,gameData,contract,input,state}) {
+function copySourceProject(project,compile) {
+  // The bound compiler owns the static actor and enemy inputs. Only actions
+  // are edited and those are rebuilt by each caller.
+  return compile===compileCnProject?structuredClone(project):project;
+}
+
+export function expandCnPermissionInput({sourceProject,scenario,gameData,contract,input,state,compile=compileCnProject}) {
   const parent=input.actorId?scenario.actions.filter(action=>action.actorId===input.actorId).at(-1):scenario.actions.at(-1),permission=({1:'normalAttack',2:'heavy',3:'skill2',4:'skill3',7:'dodge'})[input.inputType];
   const petCommand=input.inputType===CN_PET_COMMAND_INPUT,jointStrike=input.inputType===CN_JOINT_STRIKE_INPUT;
   const sourceSlot=jointStrike?CN_HERO_JOINT_STRIKE_SLOT:petCommand?CN_PET_COMMAND_SLOT:input.inputType;
@@ -585,13 +591,13 @@ export function expandCnPermissionInput({sourceProject,scenario,gameData,contrac
     const last=scenario.actions.filter(a=>a.actorId===actor.id&&a.skillId===target).at(-1);
     if(last&&input.timeMs-last.startMs<row.coolDown)throw new Error(`CN source input cooldown ${row.coolDown}ms is not ready`);
   }
-  const project={...structuredClone(sourceProject),actions:scenario.actions.map(a=>({id:a.id,type:'skill',actorId:a.actorId,targetId:a.targetId,
+  const project={...copySourceProject(sourceProject,compile),actions:scenario.actions.map(a=>({id:a.id,type:'skill',actorId:a.actorId,targetId:a.targetId,
     skillId:a.skillId,skillLevel:a.skillLevel,startMs:a.startMs,durationMs:(a.id===parent?.id?(idle?lifetime.stoppedAtMs:input.timeMs):a.endMs)-a.startMs,
     ...(a.sourceSwitchActionId?{sourceSwitchActionId:a.sourceSwitchActionId,sourceTriggerPhase:a.sourceTriggerPhase,sourceSlot:a.sourceSlot}:{})}))};
   project.actions.push({id:input.actionId,type:'skill',actorId:actor.id,targetId:parent?.targetId??scenario.enemy.id,skillId:target,skillLevel:level,
     startMs:jointRequest?.castAtMs??input.timeMs,durationMs:input.durationMs-((jointRequest?.castAtMs??input.timeMs)-input.timeMs),
     ...(petCommand||jointStrike?{sourceSlot}: {})});
-  const next=compileCnProject(project,gameData,{cnActionCostPolicy:contract.actionCosts?.policy,cnInstantCounterSources:scenario.cnInstantCounterSources});
+  const next=compile(project,gameData,{cnActionCostPolicy:contract.actionCosts?.policy,cnInstantCounterSources:scenario.cnInstantCounterSources});
   for(const key of ['cnBridgeDerivations','cnCounterDerivations','cnInstantCounterSources','cnPostCounterBridgeInputs','cnTriggeredSkillDerivations','cnTeamSwitchState','cnTeamInputIds'])
     if(scenario[key])next[key]=structuredClone(scenario[key]);
   next.cnPostCounterInputDerivations=[...(scenario.cnPostCounterInputDerivations??[]),{actionId:input.actionId,sourceActionId:parent?.id??null,

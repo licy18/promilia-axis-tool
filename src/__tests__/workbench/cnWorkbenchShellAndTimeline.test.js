@@ -97,7 +97,7 @@ describe('W2-A Timeline Overlay & Sync Curve Components', () => {
       {
         id: 'cd-1',
         actionId: 'a-1',
-        skillSlot: 'E',
+        skillSlot: 3,
         startMs: 0,
         baseEndMs: 8000,
         readyMs: 6000,
@@ -109,7 +109,7 @@ describe('W2-A Timeline Overlay & Sync Curve Components', () => {
       {
         id: 'cd-2',
         actionId: 'a-2',
-        skillSlot: 'Q',
+        skillSlot: 4,
         startMs: 5000,
         baseEndMs: 12000,
         readyMs: 12000,
@@ -126,6 +126,7 @@ describe('W2-A Timeline Overlay & Sync Curve Components', () => {
     expect(wrapper.find('[data-testid="cn-cd-saved-tail"]').exists()).toBe(true);
     expect(rendered[0].findAll('[data-testid="cn-cd-mod-dot"]')).toHaveLength(1);
     expect(rendered[1].classes()).toContain('has-conflict');
+    expect(rendered[1].attributes('title')).toContain('R 冷却');
 
     await rendered[0].trigger('click');
     expect(wrapper.emitted('select-cooldown')?.[0]?.[0]?.id).toBe('cd-1');
@@ -211,8 +212,52 @@ describe('W2-A Timeline Overlay & Sync Curve Components', () => {
       marks: true,
     });
 
+    const operations = wrapper.get('[data-testid="cn-layer-toggle-operations"]');
+    expect(operations.element.checked).toBe(true);
+    await operations.setValue(false);
+    expect(wrapper.emitted('update:layers')?.at(-1)?.[0]).toMatchObject({ operations: false });
+
+    const timeStop = wrapper.get('[data-testid="cn-layer-toggle-time-stop"]');
+    expect(timeStop.element.checked).toBe(true);
+    await timeStop.setValue(false);
+    expect(wrapper.emitted('update:layers')?.at(-1)?.[0]).toMatchObject({ timeStop: false });
+
     await wrapper.find('[data-testid="cn-density-compact"]').trigger('click');
     expect(wrapper.emitted('update:density')?.[0]?.[0]).toBe('compact');
+  });
+
+  it('draws per-pet SP against its own ceiling and exposes Q and recovery at the cursor', async () => {
+    const id = 'pet:actor-109002:500537';
+    const wrapper = mount(CnSyncResourceCurves, { props: {
+      playheadMs: 1000,
+      durationMs: 5000,
+      resourceCurves: {
+        sp: { max: 100, series: [{ actorId: 'actor-101010', points: [{ timeMs: 0, value: 50 }], events: [] }] },
+        petSp: { series: [{ petInstanceId: id, petName: '柯瑞夏', slotIndex: 2, maxSp: 80, points: [
+          { timeMs: 0, value: 40 }, { timeMs: 1000, value: 80 }, { timeMs: 2000, value: 0 },
+        ], events: [
+          { timeMs: 1000, delta: 40, valueBefore: 40, valueAfter: 80, label: '分享回能' },
+          { timeMs: 2000, delta: -80, valueBefore: 80, valueAfter: 0, label: 'Q 奇波特技耗能' },
+        ] }] },
+      },
+    } });
+    const line = wrapper.get('[data-testid="cn-pet-sp-line"]');
+    expect(line.attributes('style')).toContain('--kibo-3');
+    expect(line.attributes('points')).toContain('200.0,13.0');
+    expect(wrapper.get('[data-testid="cn-sync-curves-readout"]').text()).toContain('柯瑞夏 80/80 SP');
+    expect(wrapper.text()).toContain('100% 满能 · 角色 R / 奇波 Q');
+    expect(wrapper.findAll('[data-testid="cn-pet-sp-event"]').map(ev => ev.attributes('title'))).toEqual([
+      expect.stringContaining('分享回能 +40 SP · 40 → 80/80'),
+      expect.stringContaining('Q 奇波特技耗能 -80 SP · 80 → 0/80'),
+    ]);
+    const focus = wrapper.get(`[data-testid="cn-sp-focus-pet-${id}"]`);
+    await focus.trigger('click');
+    expect(focus.attributes('aria-pressed')).toBe('true');
+    expect(wrapper.get('.cn-sp-line:not(.is-pet)').classes()).toContain('dimmed');
+    expect(line.classes()).not.toContain('dimmed');
+    await wrapper.setProps({ playheadMs: 2000 });
+    expect(wrapper.get('[data-testid="cn-sync-curves-readout"]').text()).toContain('柯瑞夏 0/80 SP');
+    wrapper.unmount();
   });
 
   it('CnSyncResourceCurves renders toughness/SP SVG curves, break windows, thresholds, and supports actor focus & collapse', async () => {
@@ -427,11 +472,65 @@ describe('W2-A 4-Tab Character Drawer, Panels, Shell Bars & Dialogs', () => {
     expect(equipWrapper.text()).not.toContain('三测装备强化与品质');
   });
 
+  it('reads the selected clock basis and rejects incomplete window DPS', async () => {
+    const firstLethal = { elapsedMs: 9340, campaignMs: 6040 };
+    const report = {
+      kind: 'cn-headless-result-report',
+      damageCurve: { total: 200000, dps: 999 },
+      clockTrace: { source: 'predicted', intervals: [{ clock: 'campaign', startElapsedMs: 2000, endElapsedMs: 5300 }] },
+      fixedBossMetrics: { fixedWindowDps: { defaultWindowMs: 5000 } },
+      metricsByBasis: {
+        elapsed: { observationMs: 10000, pausedMs: 3300, firstLethal, windows: [
+          { durationMs: 5000, status: 'complete', dps: 129 },
+          { durationMs: 10000, status: 'complete', dps: 300 },
+        ] },
+        campaign: { observationMs: 6700, pausedMs: 3300, firstLethal, windows: [
+          { durationMs: 5000, status: 'complete', dps: 253 },
+          { durationMs: 10000, status: 'incomplete', dps: 99999 },
+        ] },
+      },
+    };
+    const wrapper = mount(CnResultStrip, { props: { report } });
+    const get = id => wrapper.get(`[data-testid="${id}"]`);
+    const [elapsed, campaign] = get('cn-clock-basis-toggle').findAll('button');
+    expect(elapsed.attributes('aria-pressed')).toBe('true');
+    expect(campaign.element.disabled).toBe(false);
+    expect(get('cn-strip-dps').text()).toBe('129.000');
+    expect(get('cn-strip-clock-duration').text()).toBe('10s');
+    await campaign.trigger('click');
+    expect(wrapper.emitted('update:clockBasis')).toEqual([['campaign']]);
+    await wrapper.setProps({ clockBasis: 'campaign' });
+    expect(get('cn-strip-dps').text()).toBe('253.000');
+    expect(get('cn-strip-clock-duration').text()).toBe('6.7s');
+    expect(get('cn-strip-first-lethal').text()).toBe('6.04s');
+    expect(get('cn-strip-clock-paused').text()).toBe('停表 3.3s');
+    await wrapper.setProps({ windowMs: 10000 });
+    expect(get('cn-strip-dps').text()).toBe('表显窗不足');
+    expect(wrapper.text()).toContain('10s 窗 DPS');
+    await wrapper.setProps({ report: { ...report, clockTrace: { source: 'unavailable' } } });
+    expect(campaign.element.disabled).toBe(true);
+    expect(elapsed.attributes('aria-pressed')).toBe('true');
+    expect(get('cn-strip-dps').text()).toBe('300.000');
+    await wrapper.setProps({ windowMs: 5000, report: {
+      ...report,
+      clockTrace: { ...report.clockTrace, scoringStartElapsedMs: 0, coverageEndElapsedMs: 10000,
+        intervals: [...report.clockTrace.intervals, { clock: 'campaign', startElapsedMs: 9000, endElapsedMs: null }] },
+      metricsByBasis: { ...report.metricsByBasis, campaign: {
+        ...report.metricsByBasis.campaign, observationMs: null, pausedMs: null, firstLethal: null,
+      } },
+    } });
+    expect(campaign.element.disabled).toBe(false);
+    expect(get('cn-strip-dps').text()).toBe('253.000');
+    expect(get('cn-strip-clock-duration').text()).toBe('—');
+    wrapper.unmount();
+  });
+
   it('CnResultStrip renders total/DPS/delta% vs nonCriticalReference and enforces recovered crit lock', async () => {
     const report = {
       kind: 'cn-headless-result-report',
       observationEndMs: 10000,
       totals: { enemyHpDamage: 120000 },
+      damageCurve: { total: 120000, dps: 12000, windowMs: 10000 },
       nonCriticalReference: { total: 100000, dps: 10000, windowMs: 10000, curve: [] },
     };
     const wrapper = mount(CnResultStrip, {
@@ -1977,7 +2076,7 @@ describe('W2-A 4-Tab Character Drawer, Panels, Shell Bars & Dialogs', () => {
     expect(ghost1.textContent).toContain('正在调序 · 松手放置');
     expect(labels[1].classes()).toContain('is-reorder-dragging');
     const transformAt240 = ghost1.style.transform;
-    expect(transformAt240).toContain('translate3d(24px,');
+    expect(transformAt240).toContain('translate3d(38px,');
 
     dispatchPtr(window, 'pointermove', 135, 31);
     await nextTick();
@@ -2011,6 +2110,159 @@ describe('W2-A 4-Tab Character Drawer, Panels, Shell Bars & Dialogs', () => {
     expect(timelineSrc).toMatch(/\.lane-label\.is-reorder-drop-before::before[\s\S]*?top:\s*0;/);
     expect(timelineSrc).toMatch(/\.lane-label\.is-reorder-drop-after::before[\s\S]*?bottom:\s*0;/);
     expect(timelineSrc).toMatch(/\.cn-slot-reorder-ghost\s*\{[^}]*position:\s*fixed[^}]*pointer-events:\s*none[^}]*will-change:\s*transform/s);
+    expect(timelineSrc).toMatch(/\.cn-slot-reorder-ghost\s*\{[^}]*opacity:\s*0\.86/s);
     wrapper.unmount();
+  });
+
+  it('supports PrototypeParity-Ne upgrades: embedded favorite strip, internalBuffs toggle/filter, adaptive default zoom, curve threshold & SP event labels, and action shortcut badges', async () => {
+    // 1. CnResultStrip embedded + favorite button + serif DPS
+    const strip = mount(CnResultStrip, {
+      props: {
+        embedded: true,
+        report: {
+          kind: 'cn-headless-result-report',
+          damageCurve: { total: 25000, dps: 1666.7 },
+          nonCriticalReference: { total: 20000 },
+        },
+        critMode: 2,
+      },
+    });
+    expect(strip.classes()).toContain('embedded');
+    expect(strip.find('.cn-metric-item.is-dps [data-testid="cn-strip-dps"]').exists()).toBe(true);
+    await strip.get('[data-testid="cn-strip-favorite"]').trigger('click');
+    expect(strip.emitted('favorite')).toHaveLength(1);
+    strip.unmount();
+
+    // 2. CnTimelineLayersMenu internalBuffs toggle defaults off while keeping 图层 4/4
+    const layersMenu = mount(CnTimelineLayersMenu, {
+      props: {
+        layers: { hits: true, buffs: true, cooldowns: true, marks: true, internalBuffs: false },
+        density: 'standard',
+      },
+    });
+    expect(layersMenu.get('[data-testid="cn-timeline-layers-toggle"]').text()).toContain('图层 4/4');
+    const internalToggle = layersMenu.get('[data-testid="cn-layer-toggle-internal-buffs"]');
+    expect(internalToggle.element.checked).toBe(false);
+    await internalToggle.setValue(true);
+    expect(layersMenu.emitted('update:layers')?.[0]?.[0]).toMatchObject({ internalBuffs: true });
+    layersMenu.unmount();
+
+    // 3. TimelineGridPreview: default adaptive zoom (1x, not 4x), respects manual zoom, and filters isInternalControl buffs unless internalBuffs is checked
+    const timeline = mount(TimelineGridPreview, {
+      props: {
+        compactPlanning: true,
+        planningMode: true,
+        durationMs: 15000,
+        actors: [{ id: 'actor-101010', characterId: 101010, name: '小玉', slotIndex: 0 }],
+        kibos: [],
+        characters: [],
+        actions: [],
+        selectedActionId: '',
+        cnOverlayLayers: { hits: true, buffs: true, cooldowns: true, marks: true, internalBuffs: false },
+        cnTimelineOverlays: {
+          buffBars: [
+            { id: 'b-real', targetKind: 'hero', targetId: 'actor-101010', label: '全队增伤', startMs: 0, endMs: 5000, isInternalControl: false },
+            { id: 'b-int', targetKind: 'hero', targetId: 'actor-101010', label: '无敌状态', startMs: 0, endMs: 2000, isInternalControl: true },
+          ],
+          cooldownBars: [],
+          markTracks: [],
+          enemyDebuffs: [],
+        },
+      },
+    });
+    await nextTick();
+    expect(timeline.get('[data-testid="workbench-timeline-zoom-value"]').text()).toBe('1x');
+    await timeline.get('[data-testid="workbench-timeline-zoom-in"]').trigger('click');
+    expect(timeline.get('[data-testid="workbench-timeline-zoom-value"]').text()).toBe('1.25x');
+
+    // Internal control buff hidden by default, shown when internalBuffs = true
+    expect(timeline.findAll('[data-testid="cn-timeline-buff-bar"]')).toHaveLength(1);
+    await timeline.setProps({
+      cnOverlayLayers: { hits: true, buffs: true, cooldowns: true, marks: true, internalBuffs: true },
+    });
+    expect(timeline.findAll('[data-testid="cn-timeline-buff-bar"]')).toHaveLength(2);
+    timeline.unmount();
+
+    // 4. CnSyncResourceCurves threshold tags, break label, and anti-overlap SP event labels
+    const curves = mount(CnSyncResourceCurves, {
+      props: {
+        durationMs: 15000,
+        trackStyle: { width: '900px' },
+        actors: [{ id: 'actor-101010', characterId: 101010, name: '小玉' }],
+        resourceCurves: {
+          durationMs: 15000,
+          toughness: {
+            max: 5000,
+            points: [{ timeMs: 0, value: 5000 }, { timeMs: 5000, value: 0 }],
+            breakWindows: [{ startMs: 5000, endMs: 9000 }],
+            thresholds: { jointStrike: 0.7, critical: 0.25 },
+          },
+          sp: {
+            max: 100,
+            series: [
+              {
+                actorId: 'actor-101010',
+                points: [{ timeMs: 0, value: 60 }, { timeMs: 2000, value: 100 }, { timeMs: 8000, value: 0 }],
+                events: [
+                  { timeMs: 2000, delta: 20, valueAfter: 100, label: '回能' },
+                  { timeMs: 2100, delta: 15, valueAfter: 100, label: '近邻重叠应过滤' },
+                  { timeMs: 8000, delta: -100, valueAfter: 0, label: '星决' },
+                ],
+              },
+            ],
+          },
+        },
+      },
+    });
+    expect(curves.text()).toContain('70% 合击线');
+    expect(curves.text()).toContain('25% 临界');
+    expect(curves.get('[data-testid="cn-curve-break-label"]').text()).toContain('破韧 Breaking');
+    expect(curves.text()).toContain('100 SP · 满能可开星决');
+    const spLabels = curves.findAll('[data-testid="cn-sp-event-label"]');
+    // 2000ms and 2100ms are only 6px apart (< 56px), so deduplicated into 1; plus 8000ms ultimate cost -> 2 labels total
+    expect(spLabels).toHaveLength(2);
+    expect(spLabels[0].text()).toContain('满能可R');
+    expect(spLabels[1].text()).toContain('星决 -100');
+    curves.unmount();
+
+    // 5. ActionLibraryPanel shortcut badges & bottom ops hint
+    const actor = { id: 'actor-101010', characterId: 101010, name: '小玉', loadout: {} };
+    const lib = mount(ActionLibraryPanel, {
+      props: {
+        compactPlanning: true,
+        actor,
+        actors: [actor],
+        skills: [
+          { skillId: 10101011, name: '普攻', kind: 'normal-attack', estimatedDurationMs: 1200 },
+          { skillId: 10101012, name: '星鸣技', kind: 'star-skill', estimatedDurationMs: 1600 },
+          { skillId: 10101013, name: '星决技', kind: 'ultimate', estimatedDurationMs: 2200 },
+        ],
+        actions: [],
+        activeActorCharacterId: 101010,
+        selectedActionId: '',
+        selectedActionIds: [],
+        planningCatalog: {
+          sourceSnapshotId: 'cn-pc-3217420-planning',
+          actions: [
+            { skillId: 10101011, name: '画扇春', standardName: '普攻', actionKind: 'normal-attack', planningDurationFrames: 60 },
+            { skillId: 10101014, name: '重击', standardName: '重击', actionKind: 'charged-attack', planningDurationFrames: 45 },
+            { skillId: 10101012, name: '落花影', standardName: '星鸣技', actionKind: 'star-skill', planningDurationFrames: 72 },
+            { skillId: 10101013, name: '世间缘', standardName: '星决技', actionKind: 'ultimate', planningDurationFrames: 120 },
+            { skillId: 10101015, name: '入场技', standardName: '入场技', actionKind: 'entry-skill', planningDurationFrames: 30 },
+            { skillId: 10101016, name: '奇波特技', actionKind: 'pet-command', timelineEntryType: 'kiboEvent', slot: 206 },
+            { skillId: 10101017, name: '回收奇波', actionKind: 'pet-recall', timelineEntryType: 'kiboEvent', slot: 205 },
+            { skillId: 10101018, name: '星结合击', actionKind: 'joint-attack' },
+          ],
+        },
+      },
+    });
+    const keys = lib.findAll('[data-testid="cn-skill-shortcut-badge"]').map(el => el.text().trim());
+    expect(keys).toEqual(['A', 'H', 'E', 'R', 'Q', 'Z', 'F']);
+    expect(lib.get('[data-skill-id="10101015"]').find('kbd').exists()).toBe(false);
+    const badge = id => lib.get('[data-testid="workbench-skill-entry"][data-skill-id="' + id + '"]').get('kbd').text();
+    expect(badge(10101013)).toBe('R');
+    expect(badge(10101016)).toBe('Q');
+    expect(lib.get('[data-testid="cn-library-ops-hint"]').text()).toContain('点击追加 · 拖入定时 · 20ms 对齐 · Ctrl+滚轮缩放');
+    lib.unmount();
   });
 });

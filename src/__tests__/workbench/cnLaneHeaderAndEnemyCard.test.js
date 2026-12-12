@@ -79,6 +79,11 @@ describe('CnLaneHeaderControls', () => {
     expect(wrapper.get('[data-testid="mock-identity"]').text()).toBe('涂山小玉选择器');
     expect(wrapper.get('[data-testid="cn-lane-initial-energy"]').text()).toContain('40/100');
     expect(wrapper.text()).toContain('Lv.80');
+    const detail = wrapper.get('[data-testid="cn-lane-panel-detail"]');
+    expect(detail.attributes('aria-label')).toBe('查看 涂山小玉 属性详情');
+    expect(detail.element.nextElementSibling.getAttribute('data-testid')).toBe('cn-lane-build');
+    await detail.trigger('click');
+    expect(wrapper.emitted('open-panel-detail')).toEqual([[detail.element]]);
 
     // Quick loadout slots: 1 soulessence + 5 equipment slots
     const soulBtn = wrapper.get('[data-testid="cn-lane-slot-soulessence"]');
@@ -86,18 +91,32 @@ describe('CnLaneHeaderControls', () => {
     expect(soulBtn.attributes('title')).toContain('青羽灵枢');
     expect(wrapper.find('[data-testid="cn-lane-opening-badge"]').exists()).toBe(false);
 
-    // Empty soulessence shows 灵, isOpeningHero shows 首发
+    // Empty soulessence shows 灵 without rarity bar, isOpeningHero shows 首发
     await wrapper.setProps({ soulessence: null, isOpeningHero: true });
     expect(soulBtn.classes()).toContain('is-empty');
+    expect(soulBtn.find('[data-testid="cn-slot-rarity-bar"]').exists()).toBe(false);
     expect(soulBtn.text().trim()).toBe('灵');
     expect(wrapper.get('[data-testid="cn-lane-opening-badge"]').text()).toBe('首发');
 
     await wrapper.setProps({ soulessence: { id: 10122, name: '青羽灵枢', rarity: 4, level: 80, grade: 3 }, isOpeningHero: false });
+    expect(soulBtn.classes()).toContain('is-r-4');
+    expect(soulBtn.find('[data-testid="cn-slot-rarity-bar"]').exists()).toBe(true);
+    expect(soulBtn.attributes('title')).toContain('4★');
     for (let i = 1; i <= 5; i++) {
       expect(wrapper.find(`[data-testid="cn-lane-slot-equip-${i}"]`).exists()).toBe(true);
     }
-    expect(wrapper.get('[data-testid="cn-lane-slot-equip-1"]').attributes('title')).toContain('风华短弓');
-    expect(wrapper.get('[data-testid="cn-lane-slot-equip-3"]').classes()).toContain('is-empty');
+    const eq1 = wrapper.get('[data-testid="cn-lane-slot-equip-1"]');
+    const eq2 = wrapper.get('[data-testid="cn-lane-slot-equip-2"]');
+    const eq3 = wrapper.get('[data-testid="cn-lane-slot-equip-3"]');
+    expect(eq1.attributes('title')).toContain('风华短弓');
+    expect(eq1.attributes('title')).toContain('R5');
+    expect(eq1.attributes('title')).toContain('+20');
+    expect(eq1.attributes('title')).toContain('2星');
+    expect(eq1.classes()).toContain('is-r-5');
+    expect(eq1.find('[data-testid="cn-slot-rarity-bar"]').exists()).toBe(true);
+    expect(eq2.attributes('title')).toContain('套装·流光套');
+    expect(eq3.classes()).toContain('is-empty');
+    expect(eq3.find('[data-testid="cn-slot-rarity-bar"]').exists()).toBe(false);
 
     // Open initial energy popover, use quick chip 100 & number input 75, then Esc closes
     await wrapper.get('[data-testid="cn-lane-initial-energy"]').trigger('click');

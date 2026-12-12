@@ -12,7 +12,7 @@ const preserved=['cnBridgeDerivations','cnCounterDerivations','cnInstantCounterS
 // shared world. Leave-skill starts are discovered from that world's exit wait,
 // rather than assigned the switch timestamp or a copied animation duration.
 export function expandCnTeamInputs({project,scenario,gameData,contract,collectTimelineDisplayFacts=false,prefix=null,batchNormals=false,
-  onSwitchCheckpoint}){
+  onSwitchCheckpoint,compile=compileCnProject}){
   if(!contract.teamSwitches)return scenario;
   const durationMs=scenario.time.durationMs;
   const processed=new Set(prefix?.input.cnCombatContract.teamSwitches.inputs.map(input=>input.id)??[]);
@@ -69,7 +69,7 @@ export function expandCnTeamInputs({project,scenario,gameData,contract,collectTi
     }
     value.actions.push({...action,durationMs:durationMs-action.startMs});
     const previous=next;
-    next=compileCnProject(value,gameData,{cnActionCostPolicy:contract.actionCosts?.policy,cnInstantCounterSources:previous.cnInstantCounterSources});
+    next=compile(value,gameData,{cnActionCostPolicy:contract.actionCosts?.policy,cnInstantCounterSources:previous.cnInstantCounterSources});
     for(const key of preserved)if(previous[key])next[key]=previous[key];
     refresh();
   };
@@ -86,7 +86,7 @@ export function expandCnTeamInputs({project,scenario,gameData,contract,collectTi
         const parent=next.actions.find(action=>action.id===automatic.sourceActionId);
         if(!parent)throw new Error('自动追击没有对应实际主技能');
         next=expandCnLinearInputs({sourceProject:asProject(next),scenario:{...next,cnPostCounterBridgeInputs:[]},gameData,contract:working,
-          inputs:[{actionId:parent.id,timeMs:parent.startMs}],counterDurationMs:durationMs,general:true,
+          inputs:[{actionId:parent.id,timeMs:parent.startMs}],counterDurationMs:durationMs,general:true,compile,
           initialRoutedInputs:next.cnPostCounterBridgeInputs??[],beforeMs:Math.min(untilMs,exit?.leaveSkillReleaseAtMs??Infinity),collectTimelineDisplayFacts});
         refresh();continue;
       }
@@ -141,13 +141,13 @@ export function expandCnTeamInputs({project,scenario,gameData,contract,collectTi
     const inputs=batch.map((item,index)=>({...item,durationMs:durationMs-item.timeMs,
       sourceActionId:index?batch[index-1].actionId:parent?.id}));
     const input=inputs[0];
-    if(!parent)next=expandCnPermissionInput({sourceProject:asProject(next),scenario:next,gameData,contract:working,input,state});
+    if(!parent)next=expandCnPermissionInput({sourceProject:asProject(next),scenario:next,gameData,contract:working,input,state,compile});
     else next=expandCnLinearInputs({sourceProject:asProject(next),scenario:{...next,cnPostCounterBridgeInputs:[]},gameData,contract:working,general:true,
       counterDurationMs:durationMs,collectTimelineDisplayFacts,initialRoutedInputs:next.cnPostCounterBridgeInputs??[],beforeMs:following?.timeMs??Infinity,
-      initialObservation,inputs:[{actionId:parent.id,timeMs:parent.startMs},...inputs]});
+      initialObservation,inputs:[{actionId:parent.id,timeMs:parent.startMs},...inputs],compile});
     if(contract.teamNormalChain?.seedActionId===event.actionId)next=expandCnLinearInputs({sourceProject:asProject(next),scenario:{...next,cnPostCounterBridgeInputs:[]},gameData,contract:working,
       general:true,counterDurationMs:durationMs,collectTimelineDisplayFacts,initialRoutedInputs:next.cnPostCounterBridgeInputs??[],
-      inputs:[{actionId:event.actionId,timeMs:event.timeMs}],autoNormalChain:contract.teamNormalChain});
+      inputs:[{actionId:event.actionId,timeMs:event.timeMs}],autoNormalChain:contract.teamNormalChain,compile});
     refresh();
     eventIndex=lastIndex;
     // The next same-Hero normal input already observes this entire prefix in

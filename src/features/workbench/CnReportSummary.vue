@@ -1,7 +1,7 @@
 <template>
   <section class="cn-report-summary" data-testid="cn-report-summary">
     <p
-      v-if="report.targetEnemyPreset"
+      v-if="!recovered && report.targetEnemyPreset"
       class="summary-target-card"
       data-testid="cn-report-target-enemy"
       :data-enemy-id="report.targetEnemyPreset.enemyId"
@@ -17,7 +17,7 @@
       <span>· 初始韧性 {{ formatLegacy(report.targetEnemyPreset.stats.targetToughness) }}</span>
     </p>
     <p
-      v-else
+      v-else-if="!recovered"
       class="summary-target-card is-dummy"
       data-testid="cn-report-target-enemy"
       data-target-kind="fixed-dummy"
@@ -29,7 +29,7 @@
       <template v-if="dummySummary.maxHp == null && dummySummary.maxToughness == null"> · 按当前基线面板结算</template>
     </p>
 
-    <div class="kpi-strip" data-testid="cn-report-kpi-strip">
+    <div v-if="!recovered" class="kpi-strip" data-testid="cn-report-kpi-strip">
       <div class="kpi-card">
         <span class="kpi-label">观察总伤</span>
         <strong class="kpi-value" data-testid="cn-summary-total-damage">{{ formatInt(totalDamage) }}</strong>
@@ -39,7 +39,7 @@
         <small v-else class="kpi-note">观察窗 {{ formatSeconds(observationMs) }}</small>
       </div>
       <div class="kpi-card">
-        <span class="kpi-label">全队平均 DPS</span>
+        <span class="kpi-label">{{ hasClockMetrics ? '全队平均 DPS · 真实经过' : '全队平均 DPS' }}</span>
         <strong class="kpi-value" data-testid="cn-summary-overall-dps">{{ formatDps(overallDps) }}</strong>
         <small class="kpi-note" data-testid="cn-summary-applied-hp">实扣 {{ formatInt(appliedHpDamage) }}</small>
       </div>
@@ -50,8 +50,71 @@
       </div>
     </div>
 
-    <section v-if="fixedBossMetrics" class="boss-scores" aria-label="固定 Boss 战斗统计">
-      <div class="boss-score">
+    <section v-if="hasClockMetrics" class="clock-comparison" data-testid="cn-report-clock-bases" aria-label="时间口径对照">
+      <header class="clock-comparison-heading">
+        <h3>时间口径对照</h3>
+        <span class="clock-source" data-testid="cn-report-clock-source">{{ clockSourceLabel }}</span>
+        <span v-if="Number.isFinite(report.metricsByBasis.campaign?.pausedMs)" data-testid="cn-report-clock-paused">
+          停表合计 {{ formatSeconds(report.metricsByBasis.campaign.pausedMs) }}
+        </span>
+      </header>
+      <div class="clock-table-scroll">
+        <table class="clock-table">
+          <thead><tr><th scope="col">指标</th><th scope="col">真实经过</th><th scope="col">副本表显（扣停表）</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">有效观察时长</th>
+              <td data-testid="cn-report-elapsed-duration">{{ formatSeconds(report.metricsByBasis.elapsed?.observationMs) }}</td>
+              <td data-testid="cn-report-campaign-duration">{{ formatSeconds(report.metricsByBasis.campaign?.observationMs) }}</td>
+            </tr>
+            <tr v-if="recovered"><th scope="row">观察 DPS</th>
+              <td data-testid="cn-report-elapsed-dps">{{ formatDps(report.metricsByBasis.elapsed?.observedDps) }}</td>
+              <td data-testid="cn-report-campaign-dps">{{ formatDps(report.metricsByBasis.campaign?.observedDps) }}</td>
+            </tr>
+            <tr><th scope="row">首杀</th>
+              <td data-testid="cn-report-elapsed-lethal">{{ formatSeconds(report.metricsByBasis.elapsed?.firstLethal?.elapsedMs) }}</td>
+              <td data-testid="cn-report-campaign-lethal">{{ formatSeconds(report.metricsByBasis.campaign?.firstLethal?.campaignMs) }}</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <p v-if="report.clockTrace?.settlement" class="clock-note" data-testid="cn-report-clock-settlement">
+        {{ report.clockTrace.origin === 'room-sync' && report.clockTrace.settlement.unit === 's'
+          ? '服务端 11461 结算参考' : '服务端结算参考' }} · {{ settlementText }}
+      </p>
+      <p v-else-if="recovered" class="clock-note">本轴缺少可核对的服务端结算回执。</p>
+      <p v-if="report.clockTrace?.origin === 'room-sync'" class="clock-note">
+        观察从首敌出场起算，正式开表时刻未记录。
+      </p>
+      <p v-else-if="report.clockTrace?.source === 'predicted'" class="clock-note">
+        按原表 Cull 估算表显时间。冷却与 Buff 仍走原生时钟。
+      </p>
+      <div v-if="clockWindows.length" class="clock-table-scroll">
+        <table class="clock-table" data-testid="cn-report-clock-windows">
+          <caption>固定窗口 DPS · 点击秒数切换结果条窗口</caption>
+          <thead><tr><th scope="col">计分窗</th><th scope="col">真实经过</th><th scope="col">副本表显（扣停表）</th></tr></thead>
+          <tbody>
+            <tr v-for="row in clockWindows" :key="row.elapsed.durationMs" :data-window-ms="row.elapsed.durationMs"
+              :class="{ 'clock-window-selected': row.elapsed.durationMs === selectedClockWindowMs }">
+              <th scope="row">
+                <button type="button" class="clock-window-btn" :aria-pressed="row.elapsed.durationMs === selectedClockWindowMs"
+                  @click="emit('update:windowMs', row.elapsed.durationMs)">{{ formatLegacy(row.elapsed.durationMs / 1000) }}s</button>
+              </th>
+              <td v-for="basis in clockBases" :key="basis" :data-clock-basis="basis">
+                <template v-if="row[basis]?.status === 'complete'">
+                  {{ formatDps(row[basis].dps) }}
+                  <small v-if="row[basis].hpDamage != null">实扣 {{ formatInt(row[basis].hpDamage) }}</small>
+                </template>
+                <span v-else-if="row[basis]?.status === 'incomplete'">{{ basis === 'campaign' ? '表显窗不足' : '经过窗不足' }}</span>
+                <span v-else>口径待确认</span>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section v-if="fixedBossMetrics && !recovered" class="boss-scores" aria-label="固定 Boss 战斗统计">
+      <div v-if="!hasClockMetrics" class="boss-score">
         <div class="boss-score-heading">
           <h3>固定窗口 DPS</h3>
           <label>窗口
@@ -105,12 +168,34 @@ const props = defineProps({
   killScore: { type: Object, default: null },
   fixedDpsWindow: { type: Object, default: null },
   windowMs: { type: Number, default: null },
+  recovered: { type: Boolean, default: false },
 });
 
 const emit = defineEmits(['update:windowMs', 'show-lethal']);
 
 const legacyNumberFormat = new Intl.NumberFormat('zh-CN', { maximumFractionDigits: 3 });
 const formatLegacy = n => (Number.isFinite(n) ? legacyNumberFormat.format(n) : '—');
+
+const hasClockMetrics = computed(() => Boolean(props.report.metricsByBasis));
+const clockBases = ['elapsed', 'campaign'];
+const clockWindows = computed(() => {
+  const metrics = props.report.metricsByBasis;
+  const campaign = new Map((metrics?.campaign?.windows ?? []).map(row => [row.durationMs, row]));
+  return (metrics?.elapsed?.windows ?? []).map(elapsed => ({
+    elapsed, campaign: campaign.get(elapsed.durationMs),
+  }));
+});
+const selectedClockWindowMs = computed(() => props.fixedDpsWindow?.durationMs ?? clockWindows.value.at(-1)?.elapsed.durationMs);
+const clockSourceLabel = computed(() => {
+  const source = props.report.clockTrace?.source;
+  if (source === 'protocol') return '实录同步';
+  if (source === 'predicted') return '原表估算';
+  return '停表来源待确认';
+});
+const settlementText = computed(() => {
+  const settlement = props.report.clockTrace?.settlement;
+  return settlement?.unit === 's' ? `${formatLegacy(settlement.value)} 秒` : formatSeconds(settlement?.value);
+});
 
 const dummySummary = computed(() => {
   const firstBefore = (props.report.snapshots ?? [])[0]?.before;
@@ -309,6 +394,98 @@ const breakCount = computed(() => {
   color: var(--ink);
   font-size: 12px;
   cursor: pointer;
+}
+
+.clock-comparison {
+  display: grid;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-card);
+  background: var(--panel);
+  color: var(--body);
+}
+
+.clock-comparison-heading {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  font-size: 12px;
+}
+
+.clock-comparison-heading h3 {
+  margin: 0;
+  color: var(--ink);
+  font-size: 14px;
+}
+
+.clock-source {
+  padding: 1px 6px;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--body);
+}
+
+.clock-note {
+  margin: 0;
+  font-size: 12px;
+}
+
+.clock-table-scroll {
+  min-width: 0;
+  overflow-x: auto;
+}
+
+.clock-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+
+.clock-table caption {
+  padding: 4px 0;
+  color: var(--body);
+  text-align: start;
+}
+
+.clock-table th, .clock-table td {
+  padding: 4px 8px;
+  border-top: 1px solid var(--line);
+  white-space: nowrap;
+  text-align: start;
+}
+
+.clock-table th {
+  color: var(--ink);
+}
+
+.clock-table td small {
+  margin-inline-start: 4px;
+  color: var(--muted);
+}
+
+.clock-window-btn {
+  padding: 2px 6px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-btn);
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  cursor: pointer;
+}
+
+.clock-window-selected {
+  background: var(--mark-soft);
+}
+
+.clock-window-btn[aria-pressed='true'] {
+  border-color: var(--mark);
+}
+
+.clock-window-btn:focus-visible {
+  outline: var(--focus-ring);
 }
 
 @media (max-width: 640px) {

@@ -32,7 +32,7 @@ import {createCnCoffinItemAgent} from './cnCoffinItemAgent';
 import {createCnElfItemAgent} from './cnElfItemAgent';
 import {createCnNativeEnemyAgent} from './cnNativeEnemyAgent';
 import {inspectCnEnemyDamageAttributes,resolveCnEnemyAttribute} from './cnEnemyAttributes';
-import {calculateCnHealing,CN_NATIVE_MISCELLANEOUS_BLOCKED_FORMULA_IDS} from './cnCombatCalculations';
+import {calculateCnDamage,calculateCnHealing,roundCnNativeCombatInt,CN_NATIVE_MISCELLANEOUS_BLOCKED_FORMULA_IDS} from './cnCombatCalculations';
 import {createCnKeyFrameSingleTargetInjection} from './cnKeyFrameInjection';
 import {createCnV2SingleTargetInjection} from './cnLayerInjections';
 import {runCnEnemySkillProgram} from './cnEnemySkillProgram';
@@ -78,12 +78,23 @@ function matchesTimedImmunity(element,ids,tagImmunity,elementTypes) {
   return match!==undefined&&(match!==22||element.source.type==='ConfigTDamageElementParams');
 }
 
-function createCnPetExtendedPassiveProfile({element,objects,formulas,battleActive}){
+// Formula 266 reads the receiving companion's resource cap, then multiplies by P1 / 10000.
+function petGeneMaxSpElement(element,formulas){
+  const f=element.data.fields,p=f.formulaParams.fields;
+  return p.function_1===1&&p.function_2===266&&formulas.some(row=>row.id===266)&&
+    f.elementType.rawValue===9&&f.recoverType.rawValue===0&&f.executeTargetType.rawValue===0&&
+    f.combineType.rawValue===3&&f.inheritType.rawValue===0&&f.shareType.rawValue===0&&
+    f.petShareType.rawValue===0&&f.mainPetShareType.rawValue===0&&[-1,0].includes(f.maxCount)&&
+    f.mutuallyExclusiveId===0&&f.stateType===0&&!f.cancelWithTags.length&&
+    f.enhanceable===false&&f.snapshot===false&&f.isLasting===false;
+}
+
+function createCnPetExtendedPassiveProfile({element,objects,formulas,battleActive,geneSource,enemyId}){
   const f=element?.data.fields,p=f?.formulaParams?.fields;
   if(element?.source.type!=='ConfigTTriggerElementParams'||f.inheritType?.rawValue!==0||
-      f.executeTargetType?.rawValue!==0||f.snapshot!==false||f.combineType?.rawValue!==3||
+      f.executeTargetType?.rawValue!==0||f.snapshot!==false||!(f.combineType?.rawValue===3||geneSource&&f.combineType?.rawValue===1)||
       ![0,2,64,66].includes(f.clearType?.rawValue)||f.cancelWithTags?.length||f.finishEffectList?.length||
-      !Number.isSafeInteger(f.duration)||!(f.duration===-1||f.duration>0)||p?.function_1!==1)return null;
+      !Number.isSafeInteger(f.duration)||!(f.duration===-1||f.duration>0||geneSource&&f.duration===0)||p?.function_1!==1)return null;
   const resolveChildren=(list,allowTargets)=>{
     if(!Array.isArray(list)||!list.length)return null;
     const out=[];
@@ -96,11 +107,29 @@ function createCnPetExtendedPassiveProfile({element,objects,formulas,battleActiv
           ['param2','param3','param4','param5','fParam1'].some(key=>e[key]!==0))return null;
       const cf=child.data.fields;
       let kind=null;
-      if(supportsCnNativeActorPropertySource(child,1,null,battleActive&&CN_PET_BATTLE_CLEAR_POLICY,formulas,true))kind='property';
+      if(supportsCnNativeActorPropertySource(child,1,null,battleActive&&CN_PET_BATTLE_CLEAR_POLICY,formulas,true,!!geneSource))kind='property';
       else if(child.source.type==='ConfigTBuffElementParams')kind='buff';
+      else if(geneSource&&[47,50].includes(f.triggerParam1)&&child.source.type==='ConfigTTriggerElementParams'&&
+          cf.triggerType.rawValue===1&&cf.triggerParam1===13)
+        kind='pending-trigger';
+      else if(geneSource&&receiver===0&&child.source.type==='ConfigTImmuneElementParams'&&
+          cf.immuneType.rawValue===1&&cf.elementImmuneType.rawValue===1&&cf.immuneLayerType.rawValue===1&&
+          cf.destroySelf===1&&cf.elementDataList.length)
+        kind='timed-specific-filter';
+      else if(geneSource&&receiver===0&&child.source.type==='ConfigTDamageElementParams'&&
+          cf.damageType.rawValue===6&&cf.damageSourceType.rawValue===1&&cf.formulaParams.fields.function_2===108)
+        kind='pet-gene-self-damage';
+      else if(geneSource&&receiver===19&&child.source.type==='ConfigTConditionalSelectionElementParams'&&
+          cf.conditionalSelectionType.rawValue===1&&cf.executeTargetType.rawValue===0&&cf.snapshot===false)
+        kind='pet-gene-selection';
       else if(child.source.type==='ConfigTSpElementParams'){
+        if(geneSource&&receiver===0&&cf.recoverType.rawValue===3&&cf.cdRecoveryType.rawValue===1&&cf.slot===-1&&
+            cf.stopSharing===true&&cf.shareType.rawValue===0&&cf.executeTargetType.rawValue===0&&cf.isLasting===false&&
+            cf.snapshot===false&&cf.formulaParams.fields.function_1===1&&cf.formulaParams.fields.function_2===3)
+          kind='pet-gene-cooldown';
+        const ratioOfMaxSp=geneSource&&receiver===0&&petGeneMaxSpElement(child,formulas);
         const spNormalized=cf.maxCount===-1?{...child,data:{...child.data,fields:{...cf,maxCount:0}}}:child;
-        if(supportsCnOwnSpSource({element:spNormalized,formulas,soleActorSharingReference:true})||
+        if(ratioOfMaxSp||supportsCnOwnSpSource({element:spNormalized,formulas,soleActorSharingReference:true})||
             cf.shareType?.rawValue===2&&supportsCnOwnSpSource({element:spNormalized,formulas,teamSharingReference:true}))
           kind='actor-sp';
       }
@@ -123,7 +152,7 @@ function createCnPetExtendedPassiveProfile({element,objects,formulas,battleActiv
   if(f.triggerType?.rawValue===0&&[0,1].includes(f.triggerParam1)&&f.triggerTargetType?.rawValue===0&&
       (!f.triggerConditionList?.length||stayCondition!=null)&&!f.zeroEffectList?.length&&
       Number.isSafeInteger(f.triggerParam2)&&f.triggerParam2>=0&&Number.isSafeInteger(f.triggerFrequency)&&f.triggerFrequency>=0){
-    const children=resolveChildren(f.triggerEffectList,[0,8,11,15,16]);
+    const children=resolveChildren(f.triggerEffectList,[0,8,11,15,16,...(geneSource?[19]:[])]);
     if(!children)return null;
     const loop=f.triggerParam1===1;
     const clock=createCnTimeLoopClock({intervalMs:f.triggerParam2,frequency:loop?f.triggerFrequency:1,timeExeFirstFrame:loop&&f.timeExeFirstFrame===true});
@@ -143,9 +172,11 @@ function createCnPetExtendedPassiveProfile({element,objects,formulas,battleActiv
   }
   if(f.triggerType?.rawValue!==1)return null;
   const eventType=f.triggerParam1,mode=f.triggerConditionType?.rawValue;
-  if(eventType===47&&battleActive&&f.triggerTargetType?.rawValue===0&&!f.triggerConditionList?.length&&!f.zeroEffectList?.length){
+  if((eventType===47||geneSource&&eventType===50)&&battleActive&&f.triggerTargetType?.rawValue===0&&
+      !f.triggerConditionList?.length&&!f.zeroEffectList?.length){
     const children=resolveChildren(f.triggerEffectList,[0,8,11,15,16]);
-    return children?{nativePetBattleEntry:true,eventType:47,children,policy:'source-pet-enter-battle-extended-reference'}:null;
+    return children?{nativePetBattleEntry:true,eventType,children,
+      policy:eventType===47?'source-pet-enter-battle-extended-reference':'source-kibo-battle-enter-excluded-in-fixed-boss'}:null;
   }
   if(eventType===34&&f.triggerTargetType?.rawValue===0&&!f.triggerConditionList?.length&&!f.zeroEffectList?.length){
     const children=resolveChildren(f.triggerEffectList,[0,8,11,15,16]);
@@ -155,32 +186,54 @@ function createCnPetExtendedPassiveProfile({element,objects,formulas,battleActiv
   }
   if(![0,1].includes(mode)||!Number.isSafeInteger(f.triggerCounter)||f.triggerCounter< -1||
       !Number.isSafeInteger(f.triggerIntervalTimes)||f.triggerIntervalTimes<0||!Number.isSafeInteger(f.triggerInv)||f.triggerInv<0||
-      f.zeroEffectList?.length)return null;
+      f.zeroEffectList?.length&&!(geneSource&&eventType===13))return null;
   const conditions=f.triggerConditionList??[];
   const evalConds=predicate=>!conditions.length||(mode===0?conditions.every(predicate):conditions.some(predicate));
+  const supportedCondition=c=>geneSource&&c.conditionParam1===10000&&c.conditionParam2===200001;
+  if(geneSource&&eventType===13&&f.triggerTargetType.rawValue===0){
+    const supportsHpConditions=list=>list.every(({fields:c})=>
+      (c.conditionParam1===10||c.conditionParam1===10000&&[211,222,225,226].includes(c.conditionParam2))&&
+      !c.conditionParam3&&!c.conditionParam4&&!c.conditionParamList.length);
+    if(!supportsHpConditions(conditions)||!supportsHpConditions(f.zeroTriggerConditionList))return null;
+    const children=resolveChildren(f.triggerEffectList,[0,15,16,26]);
+    const zeroChildren=f.zeroEffectList.length?resolveChildren(f.zeroEffectList,[0]):[];
+    if(!children||!zeroChildren||f.zeroEffectList.length&&(f.zeroTriggerTargetType.rawValue!==0||f.timeExeFirstFrame))return null;
+    const matches=event=>evalConds(({fields:c})=>event.matchesPetHpCondition(c));
+    return {...createCnEventTriggerController({f,eventType,matches,effects:children}),
+      nativePetHpChange:true,eventType,children,zeroChildren,conditions:f.zeroTriggerConditionList,
+      zeroMode:f.zeroTriggerConditionType.rawValue,policy:'source-pet-hp-change-reference'};
+  }
   if([5,6].includes(eventType)&&f.triggerTargetType?.rawValue===0&&conditions.length&&
-      conditions.every(({fields:c})=>[5,11].includes(c.conditionParam1)&&c.conditionParam2>0&&!c.conditionParam3&&!c.conditionParam4&&!c.conditionParamList?.length)){
-    const children=resolveChildren(f.triggerEffectList,[0,3,8,11,15,16]);
+      conditions.every(({fields:c})=>([5,11].includes(c.conditionParam1)||supportedCondition(c))&&
+        c.conditionParam2>0&&!c.conditionParam3&&!c.conditionParam4&&!c.conditionParamList?.length)){
+    const children=resolveChildren(f.triggerEffectList,[0,3,8,11,15,16,...(geneSource?[19]:[])]);
     if(!children)return null;
-    const matches=event=>evalConds(({fields:c})=>c.conditionParam1===5?event.skillId===c.conditionParam2:event.skillTags.includes(c.conditionParam2));
+    const matches=event=>evalConds(({fields:c})=>supportedCondition(c)?
+      event.testPetGeneRandomFormula(c.conditionParam2,p.formulaParamValues):
+      c.conditionParam1===5?event.skillId===c.conditionParam2:event.skillTags.includes(c.conditionParam2));
     return {...createCnEventTriggerController({f,eventType,matches,effects:children}),
       nativePetSkill:true,eventType,children,policy:'source-pet-skill-extended-injection'};
   }
-  if(eventType===10&&f.triggerTargetType?.rawValue===8&&conditions.length&&
+  if(eventType===10&&[8,...(geneSource?[11]:[])].includes(f.triggerTargetType?.rawValue)&&conditions.length&&
       conditions.every(({fields:c})=>[8,13].includes(c.conditionParam1)&&c.conditionParam2>0&&!c.conditionParam3&&!c.conditionParam4&&!c.conditionParamList?.length)){
     const children=resolveChildren(f.triggerEffectList,[0,8,11,15,16]);
     if(!children)return null;
     const matches=event=>event.nativeElementGet?.holderKind==='hero'&&event.nativeElementGet.id===event.id&&
       evalConds(({fields:c})=>c.conditionParam1===8?event.nativeElementGet.elementTypes.includes(c.conditionParam2):event.nativeElementGet.elementId===c.conditionParam2);
     return {...createCnEventTriggerController({f,eventType:10,matches,effects:children}),
-      nativePetOwnerElementGet:true,eventType:10,children,policy:'source-pet-owner-after-element-get-reference'};
+      nativePetOwnerElementGet:true,nativePetTeamElementGet:f.triggerTargetType.rawValue===11,eventType:10,children,
+      policy:f.triggerTargetType.rawValue===11?'source-pet-team-after-element-get-reference':'source-pet-owner-after-element-get-reference'};
   }
   if([1,2,25].includes(eventType)&&f.triggerTargetType?.rawValue===0&&
-      conditions.every(({fields:c})=>[8,11].includes(c.conditionParam1)&&c.conditionParam2>0&&!c.conditionParam3&&!c.conditionParam4&&!c.conditionParamList?.length)){
-    const children=resolveChildren(f.triggerEffectList,[0,8,11,15,16,...(eventType===2?[19]:[])]);
+      conditions.every(({fields:c})=>([8,11].includes(c.conditionParam1)||geneSource&&c.conditionParam1===2||supportedCondition(c))&&
+        c.conditionParam2>0&&!c.conditionParam3&&!c.conditionParam4&&!c.conditionParamList?.length)){
+    const children=resolveChildren(f.triggerEffectList,[0,8,11,15,16,...(geneSource?[2]:[]),...(eventType===2?[19]:[])]);
     if(!children||children.some(child=>child.effectTargetType===19&&child.kind!=='property'))return null;
-    const matches=event=>Boolean(event.nativePetDamage)&&evalConds(({fields:c})=>c.conditionParam1===11?
-      Array.isArray(event.skillTags)&&event.skillTags.includes(c.conditionParam2):Array.isArray(event.tags)&&event.tags.includes(c.conditionParam2));
+    const matches=event=>Boolean(event.nativePetDamage)&&evalConds(({fields:c})=>{
+      if(supportedCondition(c))return event.testPetGeneRandomFormula(c.conditionParam2,p.formulaParamValues);
+      if(c.conditionParam1===2)return c.conditionParam2===14&&event.nativePetDamage.targetId===enemyId;
+      return c.conditionParam1===11?event.skillTags?.includes(c.conditionParam2):event.tags?.includes(c.conditionParam2);
+    });
     return {...createCnEventTriggerController({f,eventType,matches,effects:children}),
       nativePetDamageListener:true,petDamage:true,actualSettlementOnly:true,damageElementIds:[],eventType,children,
       policy:'source-pet-damage-event-reference'};
@@ -205,6 +258,17 @@ export function compileCnNativeLayerState({scenario,binding,bound,baseCommands=[
       hero?[hero.elementId,hero.subElementId]:null;
     if(elements?.length&&elements.every(id=>Number.isSafeInteger(id)&&id>=0&&id<32))
       return elements.reduce((mask,id)=>mask|1<<id,0);
+  };
+  const lockedPetEnemyAt=(instanceId,event)=>{
+    const cast=[...(petRuntime?.casts.values()??[])].findLast(cast=>cast.instanceId===instanceId&&cast.sourceLockTargetId&&
+      before({timeMs:cast.startedAtMs,sourceSequencePath:cast.startSequencePath},event.timeMs,event.sourceSequencePath));
+    return cast?.sourceLockTargetId??null;
+  };
+  const readActiveSkillTags=(instanceId,event)=>{
+    const current=[...(petRuntime?.casts.values()??[])].find(cast=>!cast.passive&&cast.instanceId===instanceId&&
+      before({timeMs:cast.startedAtMs,sourceSequencePath:cast.startSequencePath},event.timeMs,event.sourceSequencePath)&&
+      (cast.stopAtMs===null||!before({timeMs:cast.stopAtMs,sourceSequencePath:cast.stopSequencePath},event.timeMs,event.sourceSequencePath)));
+    return current?String(current.logic.skillTag).split('|').map(Number):[];
   };
   const petsByOwner=new Map([...petInstances.values()].map(pet=>[pet.ownerActorId,pet]));
   const petElementOrder=new Map([...petInstances.keys()].map((id,index)=>[id,scenario.actors.length+index]));
@@ -296,7 +360,7 @@ export function compileCnNativeLayerState({scenario,binding,bound,baseCommands=[
   const enemyBehaviorSample=eventSample?createCnElementReferenceRandom((binding.randomSource.seed^0x454e4d59)>>>0||1):null;
   let timeline;
   const queryCommands=[];
-  const consumeCounts=new Map(),nativeSpApplications=[],cooldownModifications=[],playerShieldHistory=[],playerShieldInstances=new Map();let shieldOrdinal=0;
+  const consumeCounts=new Map(),nativeSpApplications=[],petGeneSpRecoveries=[],petGeneCooldownAdjustments=[],cooldownModifications=[],playerShieldHistory=[],playerShieldInstances=new Map();let shieldOrdinal=0;
   const timedElementFilters=[],accumulatedListeners=new Map();
   const coffinAgents=new Map(),nativeCoffinCasts=[],coffinCastById=new Map(),coffinDamageListeners=[];
   const nativeEnemyAgents=new Map(),nativeEnemyJournal=[],nativeEnemyCasts=[],nativeEnemySkillSubscriptions=new Map(),nativeEnemyOwnEffects=[],nativeEnemyTargetEvents=[],enemyDamageListeners=[],nativeEnemyBulletRuns=[],nativeEnemyFreezeRequests=[];
@@ -462,6 +526,7 @@ export function compileCnNativeLayerState({scenario,binding,bound,baseCommands=[
       healingUp:healingUp/10000,receivedHealingUp,systemHeal:f.types?.includes(10000)??false,hpProtectionPolicy:'none',miscellaneous:1,
       miscellaneousApplies:!CN_NATIVE_MISCELLANEOUS_BLOCKED_FORMULA_IDS.includes(program.id)});
     const applied=Math.min(calculation.value,state.maxHp-state.currentHp),before=state.currentHp;state.currentHp+=applied;
+    if(pet&&applied>0)publishPetHpChange(event,id,state);
     entityHealingJournal.push({hitKey:event.id,actorId:id,targetEntityId:id,sourceActorId:event.actorId,actionId:event.actionId,
       timeMs:event.timeMs,sourceSequencePath:event.sourceSequencePath,elementId:f.elementConfigId,sourceInstanceId:event.sourceEmitterInstanceId,
       ...(event.nativePetCastId?{nativePetHealingCastId:event.nativePetCastId,nativePetHealingInstanceId:event.nativePetInstanceId}:{}),
@@ -854,6 +919,7 @@ export function compileCnNativeLayerState({scenario,binding,bound,baseCommands=[
   };
   const admit=(command,detail,sourceEvent)=>{
     command=annotateCnNativeLoadoutEffect(command,sourceEvent);
+    if(sourceEvent?.nativePetGene)command={...command,sourceIdentity:{...command.sourceIdentity,petGene:sourceEvent.nativePetGene}};
     if(sourceEvent?.actionId===null&&sourceEvent.timeMs===0&&/^(grade-initial:|passive:)/.test(sourceEvent.id??'')){
       const sourceIdentity={...command.sourceIdentity,initializationPolicy:'preloaded-before-p1-and-actions-reference'};
       delete sourceIdentity.sameFrameVisibility;
@@ -936,7 +1002,7 @@ export function compileCnNativeLayerState({scenario,binding,bound,baseCommands=[
       const result=compileCnNativeActorPropertyInjection({scenario,event:scope,element,layerCount,index:0,
         evaluate:(formula,parameters)=>evaluate(scope,formula,parameters,sourceBaseAttack),clock:policy.updateClock,effectTimeline:sharedPropertyState??effects(),
         ...(event.receiverPolicy==='source-pet-direct-own-reference'&&scenario.sourceSnapshot?.id===publicBetaRoster.sourceSnapshotId?
-          {readElementalMask,formulas:binding.formulas}:{}),
+          {readElementalMask,readActiveSkillTags,formulas:binding.formulas}:{}),
         ...(petBattle?{sourceExitReference:CN_PET_BATTLE_CLEAR_POLICY}:{})});
       const probability=result.journal.admission?.probability;
       if(probability!==0&&probability!==1)throw new Error('共享英雄属性需要已绑定的确定性准入');
@@ -1191,7 +1257,7 @@ export function compileCnNativeLayerState({scenario,binding,bound,baseCommands=[
     (!listener.registeredBreakEntityId||listener.registeredBreakEntityId===event.nativeDealBreak?.attackerEntityId)&&
     (!listener.partyBreakTargetId||listener.partyBreakTargetId===event.nativeTargetBreak?.targetId)&&
     !(listener.runtime.ownerHeal&&event.eventType===44&&['enemy','pet'].includes(event.healerEntityKind))&&
-    (listener.runtime.nativePetOwnerElementGet?event.eventType===10&&listener.origin.actorId===(event.nativeElementGet?.holderEntityId??event.actorId):
+    (listener.runtime.nativePetOwnerElementGet?event.eventType===10&&(listener.runtime.nativePetTeamElementGet||listener.origin.actorId===(event.nativeElementGet?.holderEntityId??event.actorId)):
     listener.runtime.nativePetSwitchEnter?event.eventType===34&&listener.origin.actorId===event.actorId:
     listener.runtime.petAfterGet?event.eventType===10&&listener.command.targetId===event.actorId:
     listener.runtime.partyDamage?scenario.actors.some(actor=>actor.id===event.actorId):
@@ -1201,7 +1267,17 @@ export function compileCnNativeLayerState({scenario,binding,bound,baseCommands=[
         event.nativeElementGet?.holderEntityId:event.actorId));
   const executeSourceTrigger=(runtime,event)=>{
     const clockEvent=policy.updateClock.localTimeAt?{...event,elementTimeSeconds:policy.updateClock.localTimeAt(event.timeMs)}:event;
-    if(!runtime.ownerLayerConditions)return runtime.execute(clockEvent);
+    if(!runtime.ownerLayerConditions)return runtime.execute({...clockEvent,testPetGeneRandomFormula:(id,parameters)=>{
+      const program=binding.formulas.find(row=>row.id===id);
+      if(id!==200001||program?.formula[0]?.elementType!==0||program?.formula[0]?.typeInt!==5)
+        throw new Error('奇波因子条件缺少原生随机公式 200001');
+      // InnerCalculate function 5 draws an integer in [0, 10000).
+      // Substitute that single draw and evaluate the remaining original RPN.
+      const [random,...rest]=program.formula;
+      const sample=eventSample();
+      return evaluateCnNativeFormula({program:{...program,
+        formula:[{...random,elementType:4,customMyFloat:{_serializedValue:sample*65536}},...rest]},parameters}).value>0;
+    }});
     const ownerElementChecks=[],ownerActorId=event.actorId;
     const result=runtime.execute({...clockEvent,evaluateOwnerLayerCondition:(binding,parameters)=>{
       if(!scenario.actors.some(actor=>actor.id===ownerActorId))throw new Error('技能持有条件缺少实际英雄');
@@ -1254,6 +1330,25 @@ export function compileCnNativeLayerState({scenario,binding,bound,baseCommands=[
       targetEntityId:receiver,randomSample:eventSample(),
       ...(child.kind==='buff'?{propertyChildSamples:sampleBuffChildren(child.element)}:{})});
   };
+  const publishPetHpChange=(event,instanceId,state)=>enqueue({
+    id:`${event.id}:pet-hp-change`,kind:'source-pet-hp-change',eventType:13,actorId:event.actorId,
+    eventEntityId:instanceId,timeMs:event.timeMs,sourceSequencePath:[...event.sourceSequencePath,0],
+    hp:state.currentHp,maxHp:state.maxHp,
+  });
+  const petHpConditions=(origin,position)=>c=>{
+    const pet=petInstances.get(origin.targetEntityId),hpState=entityHealingStates.get(origin.targetEntityId);
+    if(c.conditionParam1===10)return hasExecutedElement({entityId:pet.id,elementId:c.conditionParam2,
+      timeMs:position.timeMs,sourceSequencePath:position.sourceSequencePath});
+    const program=binding.formulas.find(row=>row.id===c.conditionParam2);
+    const maximum=position.maxHp??hpState?.maxHp??pet.panel.get(5);
+    const current=position.hp??hpState?.currentHp??maximum;
+    return evaluateCnNativeFormula({program,parameters:origin.element.data.fields.formulaParams.fields.formulaParamValues,
+      resolveProperty:item=>{
+        if(item.targetType!==1||![-2,5].includes(item.typeInt)||item.customInt!==0||item.prefix!==1||item.isFilter!==0)
+          throw new Error('奇波生命条件缺少实际生命属性');
+        return item.typeInt===-2?current:maximum;
+      }}).value>0;
+  };
   const evaluatePetTargetHp=(origin,program)=>{
     const receiver=origin.targetEntityId,pet=petInstances.get(receiver),state=entityHealingStates.get(receiver);
     const maximum=state?.maxHp??pet?.panel.get(5),current=state?.currentHp??maximum;
@@ -1291,21 +1386,27 @@ export function compileCnNativeLayerState({scenario,binding,bound,baseCommands=[
     const sourceKey=`${child.element.source.assetPath}|${child.element.source.localId}`;
     const tgt=child.effectTargetType;
     if(tgt===19){
-      if(child.kind!=='property'||sourceEvent?.nativePetDamage?.targetId!==scenario.enemy.id||!Number.isSafeInteger(origin.nativeSkillId))
-        throw new Error('奇波伤后敌方属性需要实际命中目标与来源技能');
-      enqueue({...origin,id,kind:'triggered-target',element:child.element,actionId:null,timeMs,sourceSequencePath:path,
-        targetId:sourceEvent.nativePetDamage.targetId,selfEntityId:origin.nativePetInstanceId,sourceEntityId:origin.nativePetInstanceId,
-        causedByHitKey:sourceEvent.nativePetDamage.hitKey,nativePetDamage:sourceEvent.nativePetDamage,
+      const targetId=sourceEvent?.nativePetDamage?.targetId??sourceEvent?.nativePetLockTargetId;
+      if(!['property','pet-gene-selection'].includes(child.kind)||!Number.isSafeInteger(origin.nativeSkillId))
+        throw new Error('奇波对敌属性缺少实际来源技能');
+      if(targetId!==scenario.enemy.id)return;
+      enqueue({...origin,id,kind:child.kind==='pet-gene-selection'?child.kind:'triggered-target',element:child.element,actionId:null,timeMs,sourceSequencePath:path,
+        ...(child.kind==='pet-gene-selection'?{randomSample:eventSample()}:{}),
+        targetId,selfEntityId:origin.nativePetInstanceId,sourceEntityId:origin.nativePetInstanceId,
+        ...(sourceEvent.nativePetDamage?{causedByHitKey:sourceEvent.nativePetDamage.hitKey,nativePetDamage:sourceEvent.nativePetDamage}:{}),
         sourceListenerOrigin:{timeMs:origin.timeMs,sourceSequencePath:origin.sourceSequencePath},
         triggerElementId:origin.element.data.fields.elementConfigId,acquisitionActionId:origin.actionId});
       return;
     }
     const controlled=tgt===3?controlledAt({timeMs,sourceSequencePath:path,controlSourceSequencePath:path}):null;
     const receivers=tgt===0?[origin.targetEntityId]:
+      tgt===2?[sourceEvent?.nativePetDamage?.instanceId].filter(Boolean):
       tgt===8?[origin.actorId]:
-      tgt===11?[sourceEvent?.nativeElementGet?.holderEntityId??sourceEvent?.actorId??origin.targetEntityId]:
+      tgt===11?[petRuntime.casts.get(origin.nativePetCastId)?.geneProvenance?origin.targetEntityId:
+        sourceEvent?.nativeElementGet?.holderEntityId??sourceEvent?.actorId??origin.targetEntityId]:
       tgt===3?(controlled?[controlled]:[]):
       tgt===15?livingHeroRecipients(null):
+      // AllyKiBoBattle (26) queries the duel's KiBoCardProperty.State.Battle. This fixed scene has no such entities.
       tgt===16?[...petInstances.keys()]:[];
     for(const [idx,targetEntityId]of receivers.entries()){
       const recId=receivers.length>1?`${id}:tgt:${targetEntityId}`:id;
@@ -1429,8 +1530,10 @@ export function compileCnNativeLayerState({scenario,binding,bound,baseCommands=[
       resolveCnZeroElementInjectionProfile({element:event.element,objects,targetReference:true}):null;
     const petAfterDamage=directPetSource&&event.targetEntityId===event.nativePetInstanceId&&fixedScene?.enemyAttacks===false&&
       battle?.battleActive===true?createCnPetAfterDamageTrigger({element:event.element,objects,formulas:binding.formulas}):null;
+    const geneSource=petRuntime?.casts.get(event.nativePetCastId)?.geneProvenance;
     const petExtended=directPetReceiver&&(event.nativePetPassive||event.nativePetBattleChain)?
-      createCnPetExtendedPassiveProfile({element:event.element,objects,formulas:binding.formulas,battleActive:battle?.battleActive===true}):null;
+      createCnPetExtendedPassiveProfile({element:event.element,objects,formulas:binding.formulas,battleActive:battle?.battleActive===true,
+        geneSource,enemyId:scenario.enemy.id}):null;
     const timed=companionProfile??petHealingTimer??petElementalTrigger??(scenario.actors.some(actor=>actor.id===(event.targetEntityId??event.actorId))?
       createCnActorTimeTriggerProfile({element:event.element,objects,formulas:binding.formulas,resolveDamageListener,sourceBuild:scenario.build,
          ...(breakTimer?{resolveEnemyBreakListener}:{}),
@@ -1554,17 +1657,25 @@ export function compileCnNativeLayerState({scenario,binding,bound,baseCommands=[
     if(runtime.nativeBuffTime)clearOwned(`${event.targetEntityId??event.actorId}|cn-native-counter:${s.assetPath}|${s.localId}`,event);
     const command=markerCommand(event,lifetime,{effectId:`cn-native-counter:${s.assetPath}|${s.localId}${coexistListener?':'+event.id:''}`,
       targetId:runtime.petSkill||runtime.itemSkill||runtime.entityDamage||runtime.playerElement||runtime.timeEvent||runtime.partyDamage||
-        runtime.nativePetElementalTrigger||runtime.nativePetBattleEntry||runtime.nativePetSkill||runtime.nativePetInstant||runtime.petBeforeGet||runtime.petElementMarker||runtime.petHpOnAcquire||runtime.petAfterGet||runtime.petDamage||contactZero?
+        runtime.nativePetElementalTrigger||runtime.nativePetBattleEntry||runtime.nativePetSkill||runtime.nativePetHpChange||runtime.nativePetInstant||runtime.petBeforeGet||runtime.petElementMarker||runtime.petHpOnAcquire||runtime.petAfterGet||runtime.petDamage||contactZero?
         event.targetEntityId??event.actorId:runtime.partyHeal?event.selfEntityId:event.actorId,
       tags:['cn-native-trigger'],identity:{...(event.nativeEnemyInstanceId?{nativeEnemyInstanceId:event.nativeEnemyInstanceId}:{}),...(parent?{ownedParentEffectId:parent.effectId}:{}),
         ...(runtime.petHpOnAcquire&&event.nativeBehaviorWindow?{nativeBehaviorWindow:event.nativeBehaviorWindow}:{})}});
     commands.push(command);buffCommands.push(command);timeline=null;
+    if(runtime.nativePetHpChange&&runtime.zeroChildren.length){
+      const check=petHpConditions(event,event);
+      const passes=runtime.zeroMode===0?runtime.conditions.every(({fields})=>check(fields)):
+        runtime.conditions.some(({fields})=>check(fields));
+      if(passes)runtime.zeroChildren.forEach((child,index)=>enqueuePetBattleChild(event,child,`${event.id}:zero-hp:${index}`,
+        event.timeMs,[...event.sourceSequencePath,index]));
+    }
     if(runtime.nativePetInstant){
       runtime.children.forEach((child,index)=>enqueuePetBattleChild(event,child,`${event.id}:zero:${index}`,
         event.timeMs,[...event.sourceSequencePath,index]));
       return true;
     }
     if(runtime.nativePetBattleEntry){
+      if(runtime.eventType===50)return true;
       // The fixed encounter starts with the passive installed before battle.
       // The first observed combat update supplies the entry edge.
       const stepMs=policy.updateClock.stepMs,timeMs=stepMs;
@@ -1631,7 +1742,8 @@ export function compileCnNativeLayerState({scenario,binding,bound,baseCommands=[
     actorSourceListeners.set(key,listener);if(runtime.itemDamage)coffinDamageListeners.push(listener);
     if(runtime.ownerElementGet){elementGetOwners.add(event.actorId);if(runtime.ownerElementStay)stayCheckedOwners.add(event.actorId);}
     if(runtime.ownerAcquisition)acquisitionEventTypes.add(runtime.eventType);
-    if(runtime.eventType===10&&(runtime.markerPhase||runtime.nativePetOwnerElementGet||runtime.damageChainPhase==='after-get-open-window'))markerGetOwners.add(event.actorId);
+    if(runtime.nativePetTeamElementGet)for(const actorId of livingHeroRecipients(null))markerGetOwners.add(actorId);
+    else if(runtime.eventType===10&&(runtime.markerPhase||runtime.nativePetOwnerElementGet||runtime.damageChainPhase==='after-get-open-window'))markerGetOwners.add(event.actorId);
     if(runtime.markerPhase==='after-get-stack'){markerStayOwners.add(event.actorId);stayCheckedOwners.add(event.actorId);}
     if(nativeTimedUpdate)scheduleActorTime(listener,event.timeMs);
     else if(runtime.timeEvent||runtime.hpEvent)timedActorListeners.push(listener);
@@ -1934,6 +2046,23 @@ export function compileCnNativeLayerState({scenario,binding,bound,baseCommands=[
       passed:result.passed,reason:result.reason,triggerCount:result.count,sourcePolicy:runtime.policy});
   };
   const dispatchActorEvent=event=>{
+    if(event.kind==='source-pet-hp-change'){
+      for(const listener of actorSourceListeners.values()){
+        const {origin,runtime,endMs}=listener;
+        if(!runtime.nativePetHpChange||origin.targetEntityId!==event.eventEntityId||event.timeMs>=endMs||
+            !before(origin,event.timeMs,event.sourceSequencePath))continue;
+        const result=executeSourceTrigger(runtime,{...event,battleTimeSeconds:event.timeMs/1000,
+          matchesPetHpCondition:petHpConditions(origin,event)});
+        journal.push({id:`${origin.id}:hp:${event.id}`,kind:'native-pet-hp-trigger',actorId:origin.actorId,
+          targetEntityId:event.eventEntityId,timeMs:event.timeMs,sourceSequencePath:event.sourceSequencePath,
+          elementId:origin.element.data.fields.elementConfigId,eventType:13,passed:result.passed,hp:event.hp,maxHp:event.maxHp});
+        for(const injection of result.injections??[])
+          enqueuePetBattleChild(origin,injection,`${event.id}:${injection.id}`,event.timeMs,injection.sourceSequencePath,event);
+        if(result.finished)enqueue({kind:'source-listener-finished',id:`${origin.id}:finished:${event.id}`,
+          actorId:origin.actorId,timeMs:event.timeMs,sourceSequencePath:[...event.sourceSequencePath,result.injections.length],listener});
+      }
+      return;
+    }
     if(event.kind==='source-pet-after-skill'||event.kind==='source-pet-before-skill'){
       if(!petInstances.has(event.eventEntityId))throw new Error('奇波施法事件缺少实际搭档实体');
       for(const listener of actorSourceListeners.values()){
@@ -1946,8 +2075,10 @@ export function compileCnNativeLayerState({scenario,binding,bound,baseCommands=[
           journal.push({id,kind:'native-pet-skill-trigger',actorId:origin.actorId,instanceId:event.eventEntityId,
             actionId:null,timeMs:event.timeMs,sourceSequencePath:event.sourceSequencePath,
             elementId:origin.element.data.fields.elementConfigId,eventType:event.eventType,skillId:event.skillId,passed:result.passed,reason:result.reason});
+          const cast=petRuntime.casts.get(event.nativePetCastId);
           for(const injection of result.injections??[])
-            enqueuePetBattleChild(origin,injection,`${id}:${injection.id}`,event.timeMs,injection.sourceSequencePath);
+            enqueuePetBattleChild(origin,injection,`${id}:${injection.id}`,event.timeMs,injection.sourceSequencePath,
+              {...event,nativePetLockTargetId:cast?.sourceLockTargetId??lockedPetEnemyAt(event.eventEntityId,event)});
           continue;
         }
         recordLoadoutSkill(origin,{...event,actorId:origin.actorId},event,result,`${origin.id}:event:${event.id}`);
@@ -2215,7 +2346,8 @@ export function compileCnNativeLayerState({scenario,binding,bound,baseCommands=[
           effectName:origin.element.data.fields.elementNameVS?.value,...result,policy:runtime.policy});
         if(runtime.nativePetElementalTrigger)executePetElementalTrigger(origin,runtime,event);
         if(result.passed&&(runtime.nativePetBattleTimer||runtime.nativePetExtendedTimer))runtime.children.forEach((child,childIndex)=>
-          enqueuePetBattleChild(origin,child,`${id}:battle-timer-child:${childIndex}`,event.timeMs,[...event.sourceSequencePath,childIndex]));
+          enqueuePetBattleChild(origin,child,`${id}:battle-timer-child:${childIndex}`,event.timeMs,[...event.sourceSequencePath,childIndex],
+            child.effectTargetType===19?{...event,nativePetLockTargetId:lockedPetEnemyAt(origin.nativePetInstanceId,event)}:null));
         if(result.passed&&!runtime.nativePetBattleTimer&&!runtime.nativePetExtendedTimer)for(const [childIndex,child]of runtime.children.entries()){
           const buffChild=child.kind==='healing-buff'||child.kind==='buff',listenerChild=['damage-listener','enemy-break-listener'].includes(child.kind),propertyChild=child.kind==='property';
           const ownedLevelParameters=origin.ownedLevelParameters??actionElementLevels(origin);
@@ -3164,7 +3296,7 @@ export function compileCnNativeLayerState({scenario,binding,bound,baseCommands=[
         ...(event.parentCommand?{parentElementId:nodes.get(`${event.parentCommand.sourceIdentity.asset}|${event.parentCommand.sourceIdentity.localId}`)?.data.fields.elementConfigId}:{}),allLayers});
       continue;
     }
-    if(event.element&&['buff','property','pending-trigger','accumulated-consume','shield','common-mark','layers','single-layer-dispel','track-group','actor-heal','actor-damage','actor-sp'].includes(event.kind)){
+    if(event.element&&['buff','property','pending-trigger','accumulated-consume','shield','common-mark','layers','single-layer-dispel','track-group','actor-heal','actor-damage','actor-sp','pet-gene-self-damage','pet-gene-cooldown'].includes(event.kind)){
       const receiver=event.targetEntityId??event.actorId,field=event.element.data.fields;
       const filter=timedElementFilters.find(filter=>filter.receiver===receiver&&filter.remaining!==0&&
         (!filter.controllerKey||expiryApplications.get(filter.controllerKey)===filter.applicationId)&&
@@ -3178,6 +3310,44 @@ export function compileCnNativeLayerState({scenario,binding,bound,baseCommands=[
             ...(filter.tagImmunity?{immunityTagIds:[...filter.tagImmunity.tags]}:{})}:{}),
           filteredByElementId:filter.element.data.fields.elementConfigId,remaining:filter.remaining});continue;
       }
+    }
+    if(event.kind==='pet-gene-self-damage'){
+      const pet=petInstances.get(event.targetEntityId),f=event.element.data.fields,p=f.formulaParams.fields;
+      if(!pet||pet.id!==event.nativePetInstanceId||!event.nativePetGene||!f.mercy||f.snapshot||
+          f.damageMinimunValueType.rawValue!==0||!scenario.cnDamageProfile)throw new Error('奇波因子自耗缺少实际真伤来源');
+      const state=entityHealingStates.get(pet.id)??{
+        maxHp:pet.panel.get(5),currentHp:pet.panel.get(5),
+        attributes:Object.fromEntries([5,23,24].map(id=>[id,pet.panel.get(id)??policy.healingPropertyDefaults?.[id]])),
+      };
+      const condition=evaluate(event,p.function_1,p.formulaParamValues);
+      const admission=evaluateCnElementProbability({probability:condition.value,randomSample:event.randomSample});
+      if(!admission.admitted)continue;
+      const program=binding.formulas.find(row=>row.id===p.function_2);
+      const base=evaluateCnNativeFormula({program,parameters:p.formulaParamValues,resolveProperty:item=>{
+        if(item.targetType!==2||item.typeInt!==5||item.customInt!==0||item.prefix!==1||item.isFilter!==0)
+          throw new Error('奇波因子真伤公式需要实际目标最大生命');
+        return state.maxHp;
+      }});
+      const active=resolveActiveEffectsAt(effects(),event.timeMs,{targetKind:'actor',targetId:pet.id,
+        calculatorOnly:true,settlingSourceSequencePath:event.sourceSequencePath});
+      let percent=0,extra=0;
+      for(const effect of active)for(const m of effect.modifiers){
+        if(m.attributeId===5||m.attributeId===113)throw new Error('奇波因子自耗暂缺动态最大生命或护盾全链路');
+        if(m.attributeId!==229||m.propertyTags?.length||m.calculationCondition)continue;
+        const value=m.valueRaw*(m.scaleWithStacks?effect.stacks:1);
+        if(m.bucket==='dynamicPercent')percent+=value;
+        if(m.bucket==='dynamicExtra')extra+=value;
+      }
+      const mastery=Math.fround(Math.fround(pet.panel.get(229)*Math.fround(1+percent/10000))+extra);
+      const output=calculateCnDamage({mode:'real',baseDamage:base.value,mastery},scenario.cnDamageProfile);
+      const beforeHp=state.currentHp,applied=Math.min(roundCnNativeCombatInt(output.value),Math.abs(beforeHp-1));
+      state.currentHp-=applied;
+      entityHealingStates.set(pet.id,state);
+      journal.push({id:event.id,kind:'native-pet-gene-self-damage',timeMs:event.timeMs,sourceSequencePath:event.sourceSequencePath,
+        actorId:event.actorId,targetEntityId:pet.id,elementId:f.elementConfigId,beforeHp,afterHp:state.currentHp,applied,
+        base,trace:output.trace,provenance:event.nativePetGene});
+      if(applied>0)publishPetHpChange(event,pet.id,state);
+      continue;
     }
     if(event.kind==='actor-damage'){
       unhandled.push({id:event.id,receiptId:event.receiptId,actorId:event.actorId,actionId:event.actionId,timeMs:event.timeMs,
@@ -3223,8 +3393,49 @@ export function compileCnNativeLayerState({scenario,binding,bound,baseCommands=[
       }
       continue;
     }
+    if(event.kind==='pet-gene-cooldown'){
+      const pet=petInstances.get(event.targetEntityId),provenance=petRuntime.casts.get(event.nativePetCastId)?.geneProvenance;
+      if(!pet||!provenance)throw new Error('奇波相对冷却缺少实际接收者或因子来源');
+      const element=event.element,f=element.data.fields,p=f.formulaParams.fields;
+      const condition=evaluate(event,p.function_1,p.formulaParamValues);
+      const admission=evaluateCnElementProbability({probability:condition.value,randomSample:event.randomSample});
+      if(admission.admitted){
+        const amount=evaluate(event,p.function_2,p.formulaParamValues);
+        if(amount.value< -1||amount.value>0)throw new Error('奇波相对冷却超出已绑定的原生范围');
+        const modification={id:event.id,timeMs:event.timeMs,sourceSequencePath:event.sourceSequencePath,
+          nativePetInstanceId:pet.id,elementId:f.elementConfigId,sourceKey:event.sourceKey,ratio:amount.value,provenance};
+        petGeneCooldownAdjustments.push(modification);
+        journal.push({...modification,kind:'native-pet-gene-cooldown',valueRaw:amount.value,amount,admission});
+      }
+      continue;
+    }
     if(event.kind==='actor-sp'){
       const receiver=scenario.actors.find(actor=>actor.id===event.targetEntityId);
+      const petReceiver=petInstances.get(event.targetEntityId);
+      const gene=petRuntime?.casts.get(event.nativePetCastId)?.geneProvenance;
+      if(petReceiver&&gene){
+        const element=event.element,f=element.data.fields,p=f.formulaParams.fields;
+        const normalized=f.maxCount===-1?{...element,data:{...element.data,fields:{...f,maxCount:0}}}:element;
+        const maxSpRatio=petGeneMaxSpElement(element,binding.formulas);
+        if(!(maxSpRatio||supportsCnOwnSpSource({element:normalized,formulas:binding.formulas}))||f.shareType.rawValue!==0||
+            f.petShareType.rawValue!==0||f.mainPetShareType.rawValue!==0)
+          throw new Error('奇波因子回能缺少实际接收者或明确的不共享来源');
+        const condition=evaluate(event,p.function_1,p.formulaParamValues);
+        const admission=evaluateCnElementProbability({probability:condition.value,randomSample:event.randomSample});
+        const amount=!admission.admitted?null:maxSpRatio?evaluateCnNativeFormula({
+          program:binding.formulas.find(row=>row.id===266),parameters:p.formulaParamValues,resolveProperty:item=>{
+            if(item.targetType!==1||item.typeInt!==6||item.prefix!==1||item.customInt!==0||item.isFilter!==0)
+              throw new Error('奇波最大能量公式包含未接入的操作数');
+            return petReceiver.maxSp;
+          }}):evaluate(event,p.function_2,p.formulaParamValues);
+        journal.push({id:event.id,kind:'native-pet-gene-sp',actorId:event.actorId,targetEntityId:petReceiver.id,timeMs:event.timeMs,
+          sourceSequencePath:event.sourceSequencePath,elementId:f.elementConfigId,condition,admission,amount,provenance:gene});
+        if(amount)petGeneSpRecoveries.push({id:event.id,timeMs:event.timeMs,sourceSequencePath:event.sourceSequencePath,
+          receiverKind:'pet',receiverId:petReceiver.id,nativePetInstanceId:petReceiver.id,sourceActorId:event.actorId,
+          sourcePetInstanceId:event.nativePetInstanceId,nativePetCastId:event.nativePetCastId,elementId:f.elementConfigId,
+          source:element.source,generated:amount.value,levelBinding:event.levelBinding,provenance:gene});
+        continue;
+      }
       if(!receiver){
         const p=event.element.data.fields.formulaParams.fields,condition=evaluate(event,p.function_1,p.formulaParamValues),
           admission=evaluateCnElementProbability({probability:condition.value,randomSample:event.randomSample}),
@@ -3527,6 +3738,36 @@ export function compileCnNativeLayerState({scenario,binding,bound,baseCommands=[
       skillIndexEvents.push({...event,operation:'apply',build:scenario.build,skillAvailable,admitted:admission.admitted,
         ...(event.skillAvailable!=null?{admission:{...admission,evaluation:condition}}:{}),...(filter?{filteredBy:filter.profile.elementId}:{})});continue;
     }
+    if(event.kind==='pet-gene-selection'){
+      const element=event.element,f=element.data.fields,p=f.formulaParams.fields;
+      const condition=evaluate(event,p.function_1,p.formulaParamValues);
+      const admission=evaluateCnElementProbability({probability:condition.value,randomSample:event.randomSample});
+      if(!admission.admitted)continue;
+      const branches=f.triggerDataList.map(row=>row.fields);
+      const total=branches.reduce((sum,branch)=>sum+branch.selectionParam1*10000,0);
+      if(!Number.isSafeInteger(total)||total<=0||branches.some(branch=>!Number.isSafeInteger(branch.selectionParam1)||
+          branch.selectionParam1<=0||branch.triggerConditionList.length))
+        throw new Error('奇波对敌随机选择缺少原生权重');
+      const sample=eventSample(total);
+      let remaining=sample;
+      const selected=branches.find(branch=>(remaining-=branch.selectionParam1*10000)<0);
+      const children=selected.triggerEffectList.map(row=>{
+        const ref=row.fields.targetElementUID;
+        const child=nodes.get(`${ref.assetPath}|${ref.localId}`);
+        if(child?.source.type!=='ConfigTChangePropertyElementParams')throw new Error('奇波随机选择属性缺少实际原生来源');
+        return child;
+      });
+      const candidates=branches.map(branch=>({weight:branch.selectionParam1*10000,elementIds:branch.triggerEffectList.map(({fields})=>{
+        const ref=fields.targetElementUID;
+        return nodes.get(`${ref.assetPath}|${ref.localId}`)?.data.fields.elementConfigId;
+      })}));
+      journal.push({id:event.id,kind:'native-pet-gene-target-selection',timeMs:event.timeMs,sourceSequencePath:event.sourceSequencePath,
+        actorId:event.actorId,targetEntityId:event.targetId,elementId:f.elementConfigId,randomSample:sample,candidates,
+        elementIds:children.map(child=>child.data.fields.elementConfigId),admission,provenance:event.nativePetGene});
+      for(const [index,child]of children.entries())enqueue({...event,id:`${event.id}:selection:${index}`,kind:'triggered-target',
+        element:child,sourceSequencePath:[...event.sourceSequencePath,index]});
+      continue;
+    }
     if(event.kind==='triggered-target'){
       if(event.targetId!==scenario.enemy.id||!Number.isSafeInteger(event.nativeSkillId))throw new Error('伤后追加元素需要实际敌方目标与来源技能');
       const s=event.element.source,key=`${s.assetPath}|${s.localId}`,elementId=event.element.data.fields.elementConfigId;
@@ -3579,6 +3820,7 @@ export function compileCnNativeLayerState({scenario,binding,bound,baseCommands=[
         policy:policy.actorSourceEvents.targetAdmissionPolicy});
       continue;
     }
+    if(event.kind==='source-pet-hp-change'){dispatchActorEvent(event);continue;}
     if(event.kind==='actor-element-event'){
       if(event.nativeLossPhase)journal.push({id:event.id,kind:'native-dispel-element-lost',actorId:event.actorId,actionId:event.actionId,
         timeMs:event.timeMs,sourceSequencePath:event.sourceSequencePath,elementId:event.elementId,targetEntityId:event.eventTargetActorId,
@@ -4533,7 +4775,7 @@ export function compileCnNativeLayerState({scenario,binding,bound,baseCommands=[
       const result=compileCnNativeActorPropertyInjection({scenario,element:event.element,layerCount:1,index:0,
         event:{...event,targetRandomSamples:{0:event.randomSample}},evaluate:(id,parameters)=>evaluate(event,id,parameters),clock:policy.updateClock,effectTimeline:effects(),
         ...(event.receiverPolicy==='source-pet-direct-own-reference'&&scenario.sourceSnapshot?.id===publicBetaRoster.sourceSnapshotId?
-          {readElementalMask,formulas:binding.formulas}:{}),
+          {readElementalMask,readActiveSkillTags,formulas:binding.formulas}:{}),
         sourceExitReference:companionTime?CN_COMPANION_EXECUTOR_CLEAR_POLICY:event.nativeSwitchEnter?CN_SWITCH_BATTLE_CLEAR_POLICY:
           event.nativeDamageProperty&&event.element.data.fields.clearType?.rawValue===66?CN_OWNER_DAMAGE_BATTLE_CLEAR_POLICY:
           event.nativeSkillBattleClear?CN_SKILL_BATTLE_CLEAR_POLICY:
@@ -4706,7 +4948,13 @@ export function compileCnNativeLayerState({scenario,binding,bound,baseCommands=[
       return effect.sourceType==='ConfigBuffElementEffect'&&Number.isSafeInteger(f?.unitId)&&f.unitId>=0&&Number.isSafeInteger(f.layer)&&f.layer>=0&&Number.isSafeInteger(f.duration)&&f.duration>=-1&&
         [0,1].includes(f.effectBindTarget?.rawValue)&&f.effectExecutionEnvironment?.rawValue===3&&typeof f.ownDeadRemove==='boolean';
     });
-    if((![3,4].includes(type)&&!exclusive&&!coexist&&!blockMarker)||!Number.isSafeInteger(field.time)||field.time!==-1&&(field.time<0||field.time===0&&!coexist)||!noCountRemoval||
+    // Public grade FX Buffs execute their model effects on acquisition and
+    // expire on the native update clock, even when their configured time is 0.
+    const instantGradePresentation=scenario.sourceSnapshot?.id===publicBetaRoster.sourceSnapshotId&&
+      event.id.startsWith('grade-initial:')&&type===3&&field.time===0&&presentation.length>0&&
+      ['injectElementDataList','notDelElementDataList','conditionElements'].every(key=>Array.isArray(field[key])&&!field[key].length);
+    if((![3,4].includes(type)&&!exclusive&&!coexist&&!blockMarker)||!Number.isSafeInteger(field.time)||
+        field.time!==-1&&(field.time<0||field.time===0&&!coexist&&!instantGradePresentation)||!noCountRemoval||
         field.pauseWhenExecutorLeave!==false||field.executeTargetType?.rawValue!==0||type===4&&(!Number.isSafeInteger(field.combineNumber)||field.combineNumber<1)||
         ['injectElementList','notDelElementList','cancelWithTags'].some(key=>field[key]?.length)||!presentationSupported||!conditionalSupported||!params){
       unknown.push({...event,elementIds:mutationIds(event.element)});
@@ -5147,6 +5395,6 @@ export function compileCnNativeLayerState({scenario,binding,bound,baseCommands=[
   loadoutSkillStop.assertComplete();
   return {commands:layerCommands,journal,nativeLoadoutEvents,commonMarkGains,commonMarkConsumptions,markExecutions,consumePackEvents,sourceDamageEvents,shieldEvents,buffCommands,buffJournal,healingApplications,entityHealingJournal,entityHealingStates,unhandled,resolveProperty,resolveTrackGroups,skillCastListeners,immediateSkillCasts,skillIndexEvents,timedActorListeners,
     nativePassiveCasts,nativePassivePrograms,triggeredTargetEvents,targetBreakSubscriptions,
-    lightAdditionalHits,targetAdmissions,nativeSpApplications,cooldownModifications,nativeCoffinCasts,nativeCoffinPrograms,nativeCoffinBulletRuns,nativeCoffinFreezeRequests,nativeEnemyFreezeRequests,nativeCoffinOutcomes,coffinDamageListeners,
+    lightAdditionalHits,targetAdmissions,nativeSpApplications,petGeneSpRecoveries,petGeneCooldownAdjustments,cooldownModifications,nativeCoffinCasts,nativeCoffinPrograms,nativeCoffinBulletRuns,nativeCoffinFreezeRequests,nativeEnemyFreezeRequests,nativeCoffinOutcomes,coffinDamageListeners,
     nativeEnemyOutcomes,nativeEnemyJournal,nativeEnemyTargetEvents,enemyDamageListeners,actorDamageListeners,actualOwnerListeners,nativeEnemyBulletRuns,hasExecutedElement,requireKnownElementState,readLoadoutOwnerElementCountAt,resolveActorUntaggedAttributeQ16,sourcePlayerElements:playerShieldHistory,petSkillRequests,initialStatePolicy:policy.policy};
 }

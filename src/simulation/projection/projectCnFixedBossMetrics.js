@@ -1,4 +1,5 @@
 import { CN_PUBLIC_BETA_SOURCE_ID } from '../compiler/cnSourceSnapshot';
+import { projectCnClockBasisMetrics, projectCnPredictedClockTrace } from './cnClockBasisProjection';
 
 const DEFAULT_WINDOW_MS = 30_000;
 const FIXED_WINDOWS_MS = [5_000, 10_000, 20_000, 30_000, 60_000, 90_000, 120_000, 180_000];
@@ -27,7 +28,7 @@ export function sumCnAppliedTotals(snapshots) {
   }));
 }
 
-export function projectCnFixedBossMetrics(scenario, states) {
+export function projectCnFixedBossMetrics(scenario, states, { programs, clockTrace, requestedWindows = [] } = {}) {
   const metadata = scenario.sourceProject?.metadata;
   const boss = metadata?.cnBossScenario;
   const observationEndMs = scenario.time?.durationMs;
@@ -47,7 +48,15 @@ export function projectCnFixedBossMetrics(scenario, states) {
   const singleBarKill = multiBar || phaseCount > 1
     ? { status: 'multiple-hp-bars', phaseCount: bars?.length ?? phaseCount }
     : kill;
-  return { observationEndMs, initialHp: initialHp ?? null, fixedWindowDps, singleBarKill,
+  const trace = clockTrace ?? projectCnPredictedClockTrace(scenario, programs);
+  const durations = [...new Set([...fixedWindowDps.windows.map(row => row.durationMs),
+    ...(observationEndMs >= 15000 ? [15000] : []), ...requestedWindows])].sort((a, b) => a - b);
+  const metricsByBasis = projectCnClockBasisMetrics({ trace, durations, lethal: kill?.firstLethal,
+    hits: hpSnapshots.map(row => {
+      const damage = appliedChange(row, 'enemyHp', -1);
+      return { timeMs: row.timeMs, hpDamage: !Number.isFinite(initialHp) || damage === null ? null : Math.max(0, damage) };
+    }) });
+  return { observationEndMs, initialHp: initialHp ?? null, fixedWindowDps, singleBarKill, clockTrace: trace, metricsByBasis,
     ...(multiBar ? { multiBarKill: kill, hpBars: projectHpBars(bars, hpSnapshots) } : {}) };
 }
 

@@ -341,8 +341,11 @@
         planningPreview?.status==='ready' ? '拖动中 · 当前占轴已更新，未发现执行冲突' :
         cnLibraryDrag ? '松开放置 · Esc 取消' : '拖动时实时预览占轴与冲突 · Esc 取消' }}</span>
     </div>
-    <div class="timeline-scale">
-      <span class="scale-spacer">{{ planningMode ? '时间' : '按键' }}</span>
+    <div class="timeline-scale" :style="{ '--timestop-ruler-rows': timeStopRuler.rows }">
+      <div class="scale-spacer">
+        <span v-if="showOperationAxis" class="scale-operation-label">按键</span>
+        <span class="scale-time-label">时间</span>
+      </div>
       <div
         ref="scaleViewportRef"
         class="scale-viewport"
@@ -351,11 +354,12 @@
         @wheel="handleTimelineWheel"
       >
         <TimelineOperationAxis
-          v-if="!planningMode"
-          class="operation-axis-slot"
+          v-if="showOperationAxis"
+          :planning-mode="planningMode"
           :style="timelineTrackStyle"
-          :actions="actions"
-          :actors="actors"
+          :actions="displayedActions"
+          :actors="operationActors"
+          :track-width-px="planningMode ? timelineTrackWidthPx : undefined"
           :duration-ms="durationMs"
           :selected-action-id="selectedActionId"
           @select-action="emit('select-action', $event)"
@@ -372,11 +376,14 @@
             data-testid="workbench-timeline-scale-tick"
             >{{ tick.label }}</span
           >
-          <button v-for="pause in recordedPauseWindows" :key="pause.startMs" type="button"
-            class="cn-recorded-pause-label" :style="recordedPauseStyle(pause)"
-            :title="recordedPauseTitle(pause)" :aria-label="recordedPauseTitle(pause)"
-            :data-start-ms="pause.startMs" :data-end-ms="pause.endMs" data-testid="cn-recorded-pause"
-            @pointerdown.stop @click.stop="selectReviewPoint(pause.reviewIds ?? [], pause.startMs)">停表</button>
+          <button v-for="pause in timeStopRuler.labels" :key="pause.clockStartMs" type="button"
+            class="cn-timestop-ruler" :style="pause.labelStyle"
+            :title="pause.title" :aria-label="pause.title"
+            :data-start-ms="pause.startMs" :data-end-ms="pause.endMs"
+            :data-testid="pause.recorded ? 'cn-recorded-pause' : 'cn-timestop-ruler'"
+            @pointerdown.stop @click.stop="selectReviewPoint(pause.reviewIds ?? [], pause.startMs)">
+            <span data-testid="cn-timestop-duration">{{ pause.duration }}s</span>
+          </button>
           <i
             class="timeline-scale-cursor"
             :style="timelineCursorStyle"
@@ -440,6 +447,7 @@
             <CnLaneHeaderControls
               :slot-index="lane.identity?.slotIndex ?? 0"
               :slot-count="cnActorSlotCount"
+              :compact="cnTrackDensity === 'compact'"
               :character-id="lane.identity?.characterId ?? null"
               :character-name="lane.actorId ? lane.name : ''"
               :level="cnLaneHeaderFor(lane)?.level ?? null"
@@ -453,6 +461,7 @@
               :energy-disabled="cnEnergyDisabled || !lane.actorId"
               @update-initial-energy="emitCnLaneInitialEnergy(lane, $event)"
               @open-drawer="emitCnLaneOpenDrawer(lane, $event)"
+              @open-panel-detail="emit('open-cn-panel-detail', { characterId: Number(lane.identity.characterId), slotIndex: lane.identity.slotIndex }, $event)"
               @reorder-pointerdown="beginCnSlotReorder(lane.identity?.slotIndex ?? 0, $event)"
               @move-slot="emit('reorder-cn-team-slot', $event)"
             >
@@ -610,6 +619,14 @@
                 <small v-if="!compactPlanning || !lane.identity?.kiboId">{{ compactPlanning ? (lane.actorId ? '选择奇波' : '先选角色') : lane.detail }}</small>
               </component>
             </component>
+            <button v-if="compactPlanning && lane.identity?.kiboId && cnLaneHeaderFor(lane)?.petEnergy"
+              type="button" class="cn-pet-energy-pill" data-testid="cn-pet-initial-energy"
+              :disabled="cnEnergyDisabled" aria-haspopup="dialog"
+              :title="cnEnergyDisabled ? '实录锁定 · 奇波初始能量' : '调整奇波初始能量'"
+              :aria-label="`${lane.identity.kiboName} 初始能量 ${petEnergyText(cnLaneHeaderFor(lane).petEnergy)}`"
+              @click.stop="openPetEnergy(lane, $event.currentTarget)">
+              <span aria-hidden="true">⚡</span> {{ petEnergyText(cnLaneHeaderFor(lane).petEnergy) }}
+            </button>
           </template>
           <template v-else-if="lane.curve">
             <i class="lane-curve-mark" aria-hidden="true" />
@@ -674,7 +691,7 @@
       >
         <div
           ref="laneRef"
-          class="timeline-lane"
+          class="timeline-lane timeline-canvas"
           :style="timelineTrackStyle"
           :class="{ 'box-selection-active': boxSelectionMode }"
           data-testid="workbench-timeline-lane"
@@ -682,6 +699,9 @@
           @click="selectTimelineFrameFromPointer"
           @contextmenu.prevent="openTimelineContextMenu"
         >
+          <div v-for="pause in timeStopCurtains" :key="pause.clockStartMs" class="cn-timestop-curtain"
+            :style="pause.style" :data-start-ms="pause.startMs" :data-end-ms="pause.endMs"
+            data-testid="cn-timestop-curtain" aria-hidden="true" />
           <div
             v-if="actionPlacementPreview?.active"
             class="action-placement-guide requested"
@@ -856,8 +876,6 @@
             @dragleave="handleTimelineEntryDragLeave($event, lane)"
             @drop="handleTimelineEntryDrop($event, lane)"
           >
-            <i v-for="pause in recordedPauseWindows" :key="pause.startMs" class="cn-recorded-pause-band"
-              :style="recordedPauseStyle(pause)" aria-hidden="true" />
             <div v-if="lane.id === cnLibraryDrag?.targetLaneId" class="cn-drop-time"
               :class="{ 'label-before': cnDropTimeNearRight }"
               data-testid="cn-library-drop-time" :data-start-ms="cnLibraryDrag.startMs"
@@ -1453,6 +1471,27 @@
     </div>
 
     <Teleport to="body">
+      <div v-if="editedPetEnergy" class="cn-pet-energy-backdrop" :data-theme="petEnergyTarget.theme"
+        @click.self="closePetEnergy">
+        <section ref="petEnergyDialog" class="cn-pet-energy-dialog" role="dialog" aria-modal="true"
+          aria-labelledby="cn-pet-energy-heading" tabindex="-1" data-testid="cn-pet-energy-popover">
+          <header>
+            <h3 id="cn-pet-energy-heading">{{ editedPetEnergy.petName }} · 初始能量</h3>
+            <button ref="petEnergyClose" type="button" aria-label="关闭" @click="closePetEnergy">✕</button>
+          </header>
+          <CnLevelSliderInput :model-value="editedPetEnergy.initialSp"
+            :min="0" :max="editedPetEnergy.maxSp" :step="0.5" unit="SP"
+            input-test-id="cn-pet-energy-input" slider-test-id="cn-pet-energy-slider"
+            input-aria-label="奇波初始能量数值" slider-aria-label="奇波初始能量滑条"
+            :presets="[
+              { label: '0', value: 0 },
+              { label: '50%', value: editedPetEnergy.maxSp / 2 },
+              { label: '满能', value: editedPetEnergy.maxSp },
+            ]"
+            @update:model-value="commitPetEnergy"
+          />
+        </section>
+      </div>
       <div
         v-if="cnSlotReorderGhost"
         class="cn-slot-reorder-ghost"
@@ -1527,6 +1566,9 @@ import {
   resolveTimelineActionLaneId,
 } from './timelineDiagnostics';
 import {projectCnPlanningDragDisplay} from './cnPlanningDragDisplay';
+import { formatStat } from './cnDisplayFormat';
+import CnLevelSliderInput from './CnLevelSliderInput.vue';
+import { useCnLoadoutModalFocus } from './CnDirectLoadoutModal.vue';
 import {
   WORKBENCH_FRAME_MS,
   frameToMs,
@@ -1556,15 +1598,13 @@ import CnTimelineCooldownRail from './CnTimelineCooldownRail.vue';
 import CnTimelineMarksTrack from './CnTimelineMarksTrack.vue';
 import CnSyncResourceCurves from './CnSyncResourceCurves.vue';
 import CnLaneHeaderControls from './CnLaneHeaderControls.vue';
+import TimelineOperationAxis from './TimelineOperationAxis.vue';
 import {
   WORKBENCH_TIMELINE_BASE_PIXELS_PER_SECOND,
   WORKBENCH_TIMELINE_DURATION_OPTIONS_MS,
   createWorkbenchTimelineTicks,
 } from '../../domain/workbenchTimelineDuration';
 
-const TimelineOperationAxis = defineAsyncComponent(
-  () => import('./TimelineOperationAxis.vue')
-);
 const TimelineSwitchEventMarker = defineAsyncComponent(
   () => import('./TimelineSwitchEventMarker.vue')
 );
@@ -1636,7 +1676,7 @@ const props = defineProps({
   cnDefaultHits: { type: Array, default: null },
   cnOverlayLayers: {
     type: Object,
-    default: () => ({ hits: true, buffs: true, cooldowns: true, marks: true }),
+    default: () => ({ hits: true, buffs: true, cooldowns: true, marks: true, internalBuffs: false }),
   },
   cnTrackDensity: { type: String, default: 'standard' },
   cnFocusItem: { type: Object, default: null },
@@ -1865,6 +1905,8 @@ const props = defineProps({
     default: () => ({ actions: [], cooldownWindows: [] }),
   },
   planningReview: { type: Object, default: null },
+  clockTrace: { type: Object, default: null },
+  clockSkillNames: { type: Object, default: null },
   recordedPauseWindows: { type: Array, default: () => [] },
   selectedReviewIds: { type: Array, default: () => [] },
   initialEnergyEditing: {
@@ -1883,6 +1925,7 @@ const props = defineProps({
     type: Boolean,
     default: false,
   },
+  cnPetEnergyContextKey: { type: String, default: '' },
   cnEnergyDisabled: {
     type: Boolean,
     default: false,
@@ -1911,7 +1954,9 @@ const emit = defineEmits([
   'select-focus-item',
   'update:cnCurvesCollapsed',
   'update-cn-initial-energy',
+  'update-cn-pet-initial-energy',
   'open-cn-drawer',
+  'open-cn-panel-detail',
   'reorder-cn-team-slot',
   'open-action-relation-context-menu',
   'select-cycle-boundary',
@@ -1979,6 +2024,11 @@ const displayedActions=computed(()=>{
   return props.planningPreview?.active||dragState.value||actions.some(a=>a.timing?.status==='stale')?
     projectCnPlanningDragDisplay(actions,{confirmed:props.planningPreview?.status==='ready'&&actions.every(a=>a.startMs===projected.get(a.id)?.startMs)}):actions;
 });
+const showOperationAxis = computed(() => props.cnOverlayLayers?.operations !== false);
+const operationActors = computed(() => {
+  const teamSlots = props.planningMode && props.timelineTopology?.teamSlots;
+  return teamSlots ? teamSlots.map(slot => props.actors.find(actor => actor.characterId === slot.characterId) ?? null) : props.actors;
+});
 const planningConflictIds=computed(()=>{
   const preview=props.planningPreview;
   return new Set(preview?.status==='blocked'?[...(preview.actionIds??[]),
@@ -1997,8 +2047,36 @@ const boxSelectionState = ref(null);
 const cycleBoundaryDragState = ref(null);
 const timelineCursorDragState = ref(null);
 const suppressClickActionId = ref('');
-const timelineZoom = ref(props.compactPlanning && globalThis.matchMedia?.('(max-width: 640px)').matches
-  ? 2.5 : props.planningMode ? 4 : 1);
+function computeCompactFitZoom(durationMs, viewWidthPx) {
+  const safeDurationMs = Math.max(1000, Number(durationMs) || 15000);
+  const safeWidth = Number(viewWidthPx) || 0;
+  if (safeWidth <= 120) return 1;
+  const baseWidthPx = (safeDurationMs / 1000) * WORKBENCH_TIMELINE_BASE_PIXELS_PER_SECOND;
+  if (!(baseWidthPx > 0)) return 1;
+  const raw = (safeWidth * 0.96) / baseWidthPx;
+  const stepped = Math.floor(raw / ZOOM_STEP) * ZOOM_STEP;
+  return clampNumber(stepped, 0.5, 4);
+}
+const userCustomizedZoom = ref(false);
+const timelineZoom = ref(
+  props.compactPlanning
+    ? computeCompactFitZoom(props.durationMs, viewportClientWidth.value)
+    : props.planningMode ? 4 : 1
+);
+watch(
+  [() => props.compactPlanning, () => props.planningContextKey, () => props.durationMs],
+  ([compact], [prevCompact, prevCtx, prevDur]) => {
+    if (!compact) return;
+    if (compact !== prevCompact || props.planningContextKey !== prevCtx || props.durationMs !== prevDur) {
+      userCustomizedZoom.value = false;
+      timelineZoom.value = computeCompactFitZoom(props.durationMs, viewportClientWidth.value);
+    }
+  },
+);
+watch(viewportClientWidth, width => {
+  if (!props.compactPlanning || userCustomizedZoom.value || !(width > 120)) return;
+  timelineZoom.value = computeCompactFitZoom(props.durationMs, width);
+});
 const mainFlowActionSurface = computed(() =>
   createWorkbenchMainFlowActionSurface({
     mainFlowCommandSurface: props.mainFlowCommandSurface,
@@ -2095,6 +2173,43 @@ function cnLaneHeaderFor(lane) {
   }
   return null;
 }
+
+const petEnergyTarget = ref(null);
+const petEnergyDialog = ref(null);
+const petEnergyClose = ref(null);
+let petEnergyOpener = null;
+const editedPetEnergy = computed(() => {
+  const target = petEnergyTarget.value;
+  if (!target || props.cnEnergyDisabled) return null;
+  const current = props.cnLaneHeaders?.find(row => row.characterId === target.characterId)?.petEnergy;
+  return current?.petId === target.petId ? current : null;
+});
+
+function petEnergyText(selection) {
+  return `${formatStat(selection.initialSp)}/${formatStat(selection.maxSp)}`;
+}
+
+function openPetEnergy(lane, button) {
+  const header = cnLaneHeaderFor(lane);
+  if (!header?.petEnergy || props.cnEnergyDisabled) return;
+  petEnergyOpener = button;
+  petEnergyTarget.value = { characterId: header.characterId, petId: header.petEnergy.petId,
+    theme: button.closest('[data-theme]')?.dataset.theme ?? 'light' };
+}
+
+function closePetEnergy() {
+  petEnergyTarget.value = null;
+}
+
+function commitPetEnergy(value) {
+  if (!editedPetEnergy.value) return;
+  const { characterId, petId } = petEnergyTarget.value;
+  emit('update-cn-pet-initial-energy', { characterId, petId, value });
+}
+
+watch(() => props.cnPetEnergyContextKey, closePetEnergy);
+watch(editedPetEnergy, current => { if (!current) closePetEnergy(); });
+useCnLoadoutModalFocus(petEnergyDialog, { initialFocus: petEnergyClose, opener: () => petEnergyOpener, close: closePetEnergy });
 
 function emitCnLaneInitialEnergy(lane, value) {
   const characterId = lane?.identity?.characterId;
@@ -2292,7 +2407,7 @@ const cnSlotReorderGhost = computed(() => {
     style: {
       width: `${state.width}px`,
       height: `${state.height}px`,
-      transform: `translate3d(${Math.round(state.left)}px, ${Math.round(clampedY)}px, 0)`,
+      transform: `translate3d(${Math.round(state.left) + 14}px, ${Math.round(clampedY)}px, 0)`,
       '--ghost-accent': `var(${accentVar})`,
     },
   };
@@ -3551,13 +3666,16 @@ function cnLaneColorVar(lane) {
 function cnBuffBarsForLane(lane) {
   const bars = props.cnTimelineOverlays?.buffBars ?? [];
   if (!lane?.actorId) return [];
+  const showInternal = Boolean(props.cnOverlayLayers?.internalBuffs);
+  const visibleFilter = b => showInternal || b?.isInternalControl !== true;
   if (lane.kind === 'actor-action') {
-    return bars.filter(b => b.targetKind === 'hero' && b.targetId === lane.actorId);
+    return bars.filter(b => b.targetKind === 'hero' && b.targetId === lane.actorId && visibleFilter(b));
   }
   if (lane.kind === 'actor-kibo') {
     const kiboId = lane.identity?.kiboId;
     return bars.filter(b =>
       b.targetKind === 'kibo' &&
+      visibleFilter(b) &&
       (b.ownerActorId === lane.actorId || (kiboId != null && b.targetId === `pet:${lane.actorId}:${kiboId}`))
     );
   }
@@ -4554,14 +4672,60 @@ function groupRecordedReviewHits(hits) {
   return groups;
 }
 
-function recordedPauseStyle(pause) {
-  const left = timeToTimelinePercent(pause.startMs), right = timeToTimelinePercent(pause.endMs);
-  return { left: `${left}%`, width: `${Math.max(0, right - left)}%` };
-}
+const timeStopCurtains = computed(() => {
+  if (props.cnOverlayLayers?.timeStop === false) return [];
+  const trace = props.clockTrace;
+  const recorded = trace?.source !== 'predicted';
+  const recordedByClockStart = new Map(props.recordedPauseWindows.map(pause => [pause.startMs, pause]));
+  const intervals = trace?.intervals ?? props.recordedPauseWindows.map(pause => ({
+    clock: 'campaign', startElapsedMs: pause.startMs, endElapsedMs: pause.endMs,
+  }));
+  const names = new Map(props.timelineEntryCatalog.map(entry => [String(entry.skillId), entry.label]));
+  return intervals.flatMap(interval => {
+    const { clock, startElapsedMs, endElapsedMs } = interval;
+    if (clock !== 'campaign' || !Number.isFinite(startElapsedMs) ||
+        !Number.isFinite(endElapsedMs) || endElapsedMs <= startElapsedMs) return [];
+    const recordedWindow = recorded ? recordedByClockStart.get(startElapsedMs) : null;
+    const startMs = recordedWindow?.axisStartMs ?? startElapsedMs;
+    const endMs = recordedWindow?.axisEndMs ?? endElapsedMs;
+    const left = timeToTimelinePercent(startMs);
+    const width = timeToTimelinePercent(endMs) - left;
+    if (width <= 0) return [];
+    const skills = new Set((interval.refs ?? []).flatMap(ref => {
+      if (ref.skillId == null) return [];
+      const name = props.clockSkillNames?.[ref.skillId] ?? names.get(String(ref.skillId));
+      return [name || `技能 #${ref.skillId}`];
+    }));
+    const cause = skills.size ? [...skills].join('、')
+      : interval.cause === 'world-pause' ? '战斗暂停' : '触发技能未记录';
+    const source = recorded ? '实录同步停表' : '按原表 Cull 估算';
+    const duration = formatStat((endElapsedMs - startElapsedMs) / 1000, 2);
+    const anchor = recordedWindow?.axisStartMs != null ? ' · 按到包时刻对齐' : '';
+    const title = `${source} · ${cause} · ${formatStat(startMs / 1000)}–${formatStat(endMs / 1000)}s · 停表 ${duration}s${anchor}`;
+    return [{ clockStartMs: startElapsedMs, startMs, endMs, duration, title, recorded, reviewIds: recordedWindow?.reviewIds,
+      centerPercent: left + width / 2, style: { left: `${left}%`, width: `${width}%` } }];
+  });
+});
 
-function recordedPauseTitle(pause) {
-  return `副本停表 ${pause.startMs / 1000}–${pause.endMs / 1000} 秒 · 持续 ${(pause.endMs - pause.startMs) / 1000} 秒`;
-}
+const timeStopRuler = computed(() => {
+  const trackWidth = props.planningMode ? timelineTrackWidthPx.value
+    : Math.max(timelineTrackWidthPx.value, viewportClientWidth.value);
+  const rowEnds = [];
+  const gap = 3;
+  const labels = timeStopCurtains.value.toSorted((a, b) => a.centerPercent - b.centerPercent).map(pause => {
+    const width = Math.min(trackWidth, Math.max(32, 9 + (pause.duration.length + 1) * 7));
+    const centered = trackWidth * pause.centerPercent / 100 - width / 2;
+    const rightmost = trackWidth - width;
+    const left = Math.max(0, Math.min(rightmost, centered));
+    const shiftLimit = Math.min(rightmost, left + 6);
+    const openRow = rowEnds.findIndex(end => end + gap <= shiftLimit);
+    const row = openRow < 0 ? rowEnds.length : openRow;
+    const aligned = openRow < 0 ? left : Math.max(left, rowEnds[row] + gap);
+    rowEnds[row] = aligned + width;
+    return { ...pause, labelStyle: { left: `${aligned}px`, width: `${width}px`, '--timestop-row': row } };
+  });
+  return { rows: rowEnds.length, labels };
+});
 
 function selectReviewPoint(ids, timeMs) {
   emit('select-timeline-review', { ids, timeMs });
@@ -5397,6 +5561,7 @@ function endResize() {
 }
 
 async function setTimelineZoom(value,anchorClientX) {
+  userCustomizedZoom.value = true;
   const next=clampNumber(Number(value),props.planningMode?0.5:MIN_ZOOM,props.planningMode?12:MAX_ZOOM);
   if(next===timelineZoom.value)return;
   const viewport=timelineViewportRef.value,track=laneRef.value,sequence=++zoomSequence;
@@ -6146,6 +6311,9 @@ h2 {
   overflow-y: scroll;
   scrollbar-color: transparent transparent;
   scrollbar-gutter: stable;
+  --timeline-tick-height: 18px;
+  --timestop-row-height: 16px;
+  --timeline-ruler-height: calc(var(--timeline-tick-height) + var(--timestop-ruler-rows) * var(--timestop-row-height));
   color: #8f9aa3;
   font-size: 12px;
 }
@@ -6157,14 +6325,24 @@ h2 {
 
 .scale-spacer {
   display: flex;
-  align-items: flex-start;
-  justify-content: flex-end;
-  padding: 10px 12px 0 0;
-  border-bottom: 1px solid #303941;
-  color: #aab3ba;
+  flex-direction: column;
+  color: var(--muted);
   font-size: 11px;
   font-weight: 600;
 }
+.scale-operation-label, .scale-time-label {
+  display: grid;
+  align-items: center;
+  justify-items: end;
+  padding-inline-end: 12px;
+}
+.scale-operation-label {
+  flex: 1;
+  background: var(--panel);
+  border-bottom: 1px solid var(--line);
+}
+.scale-time-label { height: var(--timeline-ruler-height); }
+
 
 .scale-viewport,
 .timeline-viewport {
@@ -6185,16 +6363,9 @@ h2 {
   display: none;
 }
 
-.operation-axis-slot {
-  position: relative;
-  width: 100%;
-  min-width: 100%;
-  min-height: 35px;
-}
-
 .scale-track {
   position: relative;
-  height: 18px;
+  height: var(--timeline-ruler-height);
   min-width: 100%;
 }
 
@@ -6209,31 +6380,60 @@ h2 {
   transform: translateX(-0.5px);
 }
 
-.scale-track span {
+.scale-track > span {
   position: absolute;
   top: 0;
   white-space: nowrap;
   transform: translateX(-50%);
 }
 
-.scale-track span:first-child {
+.scale-track > span:first-child {
   transform: none;
 }
 
-.scale-track span:last-of-type {
+.scale-track > span:last-of-type {
   transform: translateX(-100%);
 }
 
-.cn-recorded-pause-label,.cn-recorded-pause-band{
-  position:absolute;top:0;bottom:0;box-sizing:border-box;
-  border-inline:1px solid #e5bb6673;
-  background:repeating-linear-gradient(135deg,#c0933a30 0 3px,#c0933a12 3px 7px);
+.cn-timestop-curtain {
+  position: absolute;
+  inset-block: 0;
+  z-index: 1;
+  box-sizing: border-box;
+  border-inline: 1px dashed var(--timestop-line, #5c58506b);
+  background: var(--timestop-wash, rgba(42, 40, 37, 0.08));
+  pointer-events: none;
+  box-shadow: inset 5px 0 8px -6px var(--timestop-line, #5c58506b),
+    inset -5px 0 8px -6px var(--timestop-line, #5c58506b);
 }
-.cn-recorded-pause-label{
-  overflow:hidden;z-index:1;padding:0;border-block:0;color:#ffdf99;font:inherit;font-size:11px;
-  white-space:nowrap;cursor:pointer;
+
+.cn-timestop-ruler {
+  position: absolute;
+  top: calc(var(--timeline-tick-height) + var(--timestop-row) * var(--timestop-row-height));
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  height: 14px;
+  padding: 0;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--body);
+  font: 600 10px/1 var(--f-mono, monospace);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  cursor: pointer;
 }
-.cn-recorded-pause-band{pointer-events:none}
+.cn-timestop-ruler:hover, .cn-timestop-ruler:focus-visible {
+  color: var(--mark);
+  outline: 1px solid var(--mark);
+  outline-offset: -1px;
+}
+:global([data-theme='dark'] .timeline-panel) {
+  --timestop-wash: rgba(0, 0, 0, 0.42);
+  --timestop-line: #c5bdb278;
+}
 
 .timeline-shell {
   display: grid;
@@ -7854,12 +8054,11 @@ h2 {
   border: 1px solid var(--warn);
   color: var(--warn);
 }
-.compact-planning .cn-recorded-pause-label { color: var(--warn); }
 .compact-planning .timeline-scale,
 .compact-planning .timeline-shell { grid-template-columns: var(--timeline-label-width) minmax(0, 1fr); }
 .compact-planning .timeline-scale { padding: 3px 0 0; background: var(--panel); border-bottom: 1px solid var(--line); color: var(--muted); }
-.compact-planning .scale-track { height: 20px; }
-.compact-planning .scale-spacer { padding-top: 2px; color: var(--muted); border-right: 1px solid var(--line); border-bottom-color: var(--line); }
+.compact-planning .timeline-scale { --timeline-tick-height: 20px; }
+.compact-planning .scale-spacer { border-right: 1px solid var(--line); }
 .compact-planning .timeline-scale-cursor { background: var(--mark); box-shadow: none; }
 .compact-planning .timeline-shell {
   flex: 0 1 auto;
@@ -7949,8 +8148,13 @@ h2 {
 }
 .compact-planning .lane-label[data-lane-kind='actor-action'] {
   padding: 0;
+  border-inline-width: 0;
   align-items: stretch;
   overflow: hidden;
+  box-shadow: inset -1px 0 0 var(--line);
+}
+.compact-planning .lane-label[data-lane-kind='actor-action'] :deep(.lane-reorder-rail) {
+  border-inline-start: 3px solid var(--lane-accent, var(--line));
 }
 .compact-planning .cn-lane-identity-inline {
   display: flex;
@@ -7986,27 +8190,11 @@ h2 {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.compact-planning[data-cn-density='compact'] .lane-label[data-lane-kind='actor-action'] :deep(.cn-lane-header-controls) {
-  max-height: 74px;
-  padding: 0;
-  gap: 0;
-}
-.compact-planning[data-cn-density='compact'] .lane-label[data-lane-kind='actor-action'] :deep(.lane-header-main) {
-  padding: 2px 4px;
-  gap: 1px;
-}
-.compact-planning[data-cn-density='compact'] .cn-lane-identity-inline .lane-avatar {
+.compact-planning[data-cn-track-density='compact'] .cn-lane-identity-inline .lane-avatar {
   width: 24px;
   height: 24px;
   flex: 0 0 24px;
   font-size: 11px;
-}
-.compact-planning[data-cn-density='compact'] .lane-label[data-lane-kind='actor-action'] :deep(.lane-quick-slots) {
-  height: 18px;
-}
-.compact-planning[data-cn-density='compact'] .lane-label[data-lane-kind='actor-action'] :deep(.lane-slot-btn) {
-  height: 18px;
-  font-size: 9px;
 }
 .compact-planning .lane-label.is-reorder-dragging,
 .compact-planning .lane-row.is-reorder-dragging {
@@ -8092,7 +8280,7 @@ h2 {
   border-radius: 6px;
   background: var(--surface, #fbf8f1);
   color: var(--ink, #1e1915);
-  opacity: 0.88;
+  opacity: 0.86;
   box-shadow: 0 10px 26px rgba(24, 20, 16, 0.22), 0 2px 6px rgba(24, 20, 16, 0.12);
   font-family: var(--f-sans, inherit);
   overflow: hidden;
@@ -8217,7 +8405,6 @@ h2 {
   background: var(--surface);
   color: var(--ink);
 }
-.compact-planning .lane-label[data-lane-kind='actor-action'] { align-items: center; padding: 6px 8px; }
 .compact-planning .lane-avatar-command { width: 34px; height: 34px; flex-basis: 34px; }
 .compact-planning .lane-slot-index { display: none; }
 .compact-planning .lane-identity-content { display: grid; justify-items: start; gap: 4px; }
@@ -8240,7 +8427,62 @@ h2 {
   opacity: 0;
   cursor: pointer;
 }
-.compact-planning .lane-kibo-command { cursor: default; }
+.compact-planning .lane-kibo-command { flex: 1 1 auto; cursor: default; }
+.cn-pet-energy-pill {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  min-height: 20px;
+  padding: 1px 4px;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--ink);
+  font: 600 10px var(--f-mono);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.cn-pet-energy-pill span { color: var(--warn); }
+.cn-pet-energy-pill:enabled:hover { border-color: var(--mark); color: var(--mark); }
+.cn-pet-energy-pill:disabled { color: var(--muted); cursor: default; }
+.cn-pet-energy-pill:focus-visible, .cn-pet-energy-dialog button:focus-visible { outline: var(--focus-ring); }
+.cn-pet-energy-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 3200;
+  display: grid;
+  place-items: center;
+  background: var(--overlay-backdrop);
+}
+.cn-pet-energy-dialog {
+  box-sizing: border-box;
+  width: min(340px, calc(100vw - 24px));
+  padding: 14px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-dialog);
+  background: var(--surface);
+  color: var(--ink);
+  font-family: var(--f-sans);
+  box-shadow: 0 18px 42px -12px rgb(0 0 0 / .45);
+}
+.cn-pet-energy-dialog header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.cn-pet-energy-dialog h3 { margin: 0; font-size: 14px; }
+.cn-pet-energy-dialog header button {
+  padding: 2px 6px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-btn);
+  background: var(--panel);
+  color: var(--body);
+  cursor: pointer;
+}
 .compact-planning .lane-kibo-icon { width: 30px; height: 30px; flex: 0 0 30px; font-size: 12px; }
 .compact-planning .lane-kibo-command:hover { outline: none; }
 .compact-planning .lane-kibo-icon:has(select:enabled):hover,
@@ -8658,15 +8900,6 @@ h2 {
 .compact-planning .cn-switch-marker {
   border-left-color: var(--warn);
 }
-.compact-planning .cn-recorded-pause-band,
-.compact-planning .cn-recorded-pause-label {
-  border-inline-color: color-mix(in srgb, var(--warn) 55%, transparent);
-  background: repeating-linear-gradient(
-    135deg,
-    color-mix(in srgb, var(--warn) 18%, transparent) 0 3px,
-    color-mix(in srgb, var(--warn) 7%, transparent) 3px 7px
-  );
-}
 .compact-planning .timeline-entry-palette[open] summary {
   border-color: var(--focus);
   background: var(--focus-soft);
@@ -8774,6 +9007,8 @@ h2 {
   .compact-planning .cn-toolbar-pill { padding: 0 6px; }
   .compact-planning .lane-label[data-lane-kind='actor-action'] { gap: 0; padding: 0; }
   .compact-planning .lane-label[data-lane-kind='actor-action'] .lane-avatar { width: 24px; height: 24px; flex-basis: 24px; }
+  .compact-planning .lane-label[data-lane-kind='actor-action'] :deep(.lane-micro-bar) { flex-wrap: wrap; }
+  .compact-planning .lane-label[data-lane-kind='actor-action'] :deep(.lane-micro-actions) { margin-inline-start: auto; }
   .compact-planning .lane-label[data-lane-kind='actor-action'] :deep(.lane-lv-chip) { display: none; }
   .compact-planning .lane-label[data-lane-kind='actor-action'] :deep(.lane-quick-slots) { display: none; }
   .compact-planning .lane-label.kibo { padding-left: 4px; }

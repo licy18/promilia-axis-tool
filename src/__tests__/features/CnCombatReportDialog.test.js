@@ -1,6 +1,61 @@
 import {it,expect,vi} from 'vitest';
 import {mount} from '@vue/test-utils';
 import CnCombatReportDialog from '../../features/workbench/CnCombatReportDialog.vue';
+it('compares current fixed-window values beside the cutscene-adjusted values', async () => {
+  const firstLethal = { elapsedMs: 16420, campaignMs: 9230 };
+  const report = {
+    identity: { dataBuild: '3217420' }, actions: [], snapshots: [], unhandled: {}, effects: {},
+    fixedBossMetrics: { fixedWindowDps: { defaultWindowMs: 15000 } },
+    clockTrace: { source: 'predicted' },
+    metricsByBasis: {
+      elapsed: { observationMs: 20000, firstLethal, windows: [
+        { durationMs: 5000, status: 'complete', hpDamage: 900, dps: 82 },
+        { durationMs: 15000, status: 'complete', hpDamage: 2300, dps: 105 },
+      ] },
+      campaign: { observationMs: 12810, firstLethal, pausedMs: 7190, windows: [
+        { durationMs: 5000, status: 'complete', hpDamage: 1700, dps: 152 },
+        { durationMs: 15000, status: 'incomplete', hpDamage: null, dps: null },
+      ] },
+    },
+  };
+  const wrapper = mount(CnCombatReportDialog, { props: { report }, global: { stubs: { Teleport: true } } });
+  const get = id => wrapper.get(`[data-testid="${id}"]`);
+  expect(get('cn-report-clock-source').text()).toBe('原表估算');
+  expect(get('cn-report-clock-paused').text()).toContain('7.190');
+  expect(get('cn-report-elapsed-lethal').text()).toBe('16.420 秒');
+  expect(get('cn-report-campaign-lethal').text()).toBe('9.230 秒');
+  const windows = get('cn-report-clock-windows');
+  expect(windows.get('[data-window-ms="5000"] [data-clock-basis="elapsed"]').text()).toContain('82.000');
+  expect(windows.get('[data-window-ms="5000"] [data-clock-basis="campaign"]').text()).toContain('152.000');
+  expect(windows.get('[data-window-ms="15000"] [data-clock-basis="campaign"]').text()).toBe('表显窗不足');
+  expect(windows.get('[aria-pressed="true"]').text()).toBe('15s');
+  await windows.get('[data-window-ms="5000"] button').trigger('click');
+  expect(wrapper.emitted('update:windowMs')).toEqual([[5000]]);
+  expect(get('cn-report-summary').find('select').exists()).toBe(false);
+  wrapper.unmount();
+});
+
+it('shows captured observed metrics and the independent 11461 settlement without needing a simulation report', async () => {
+  const report = {
+    battle: { name: '深渊实录' },
+    clockTrace: { source: 'protocol', origin: 'room-sync', settlement: { value: 35, unit: 's' } },
+    metricsByBasis: {
+      elapsed: { observationMs: 38750, observedDps: 213 },
+      campaign: { observationMs: 30680, observedDps: 272, pausedMs: 8070 },
+    },
+  };
+  const wrapper = mount(CnCombatReportDialog, { props: { report, recovered: true }, global: { stubs: { Teleport: true } } });
+  const get = id => wrapper.get(`[data-testid="${id}"]`);
+  expect(get('cn-report-clock-source').text()).toBe('实录同步');
+  expect(get('cn-report-campaign-dps').text()).toBe('272.000');
+  expect(get('cn-report-clock-settlement').text()).toContain('11461 结算参考 · 35 秒');
+  expect(wrapper.text()).toContain('正式开表时刻未记录');
+  expect(wrapper.find('[data-testid="cn-report-layer2"]').exists()).toBe(false);
+  await get('cn-report-open-raw-replay').trigger('click');
+  expect(wrapper.emitted('open-replay-log')).toHaveLength(1);
+  wrapper.unmount();
+});
+
 it('shows a pet return and the rejected enemy element as two separate events',()=>{
  const contact={policy:'source-pet-owner-capsule-probe',type:18,passed:true,timeMs:2760,bulletInstanceId:'returning',
   branchIndex:1,index:1,targetIds:['pet:1']};

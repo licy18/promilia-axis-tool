@@ -126,7 +126,7 @@
                 >
               </div>
               <div class="stat-item">
-                <span class="stat-label">元素精通</span>
+                <span class="stat-label">超限强度</span>
                 <span class="stat-value">{{
                   selectedCharacter.stats.elementalMastery
                 }}</span>

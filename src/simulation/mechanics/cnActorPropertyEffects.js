@@ -46,20 +46,35 @@ export function resolveCnDamagePropertyCondition(element){
     return {policy:'source-target-monster-type-on-damage',targetType,monsterTypeMask:c.targetMonsterTypeMask};
   return null;
 }
-function nativePropertyEntries(element,formulas,allowElementalCondition){
+function nativePropertyEntries(element,formulas,allowElementalCondition,allowPetGene=false){
   const f=element?.data?.fields,p=f?.formulaParams?.fields;
   const calculationCondition=resolveCnDamagePropertyCondition(element);
   const condition=allowElementalCondition&&f?.defaultConditions?.length===1?f.defaultConditions[0].fields:null;
   const elementalCondition=condition?.conditionType?.rawValue===1&&f.checkType?.rawValue===0&&[3,4].includes(f.combineType?.rawValue)&&
     [0,1].includes(condition.targetType?.rawValue)&&Number.isSafeInteger(condition.entityElementalType?.rawValue)&&condition.entityElementalType.rawValue>0?
     {targetType:condition.targetType.rawValue,elementMask:condition.entityElementalType.rawValue}:null;
-  if(!p||!Array.isArray(f.defaultPropertyTags)||f.defaultConditions?.length&&!calculationCondition&&!elementalCondition)return null;
+  // checkType=0 evaluates these conditions while acquiring the element.
+  const targetTypeCondition=f?.defaultConditions?.length===1?f.defaultConditions[0].fields:null;
+  const unfilteredTarget=allowPetGene&&f?.checkType?.rawValue===0&&(
+    targetTypeCondition?.conditionType?.rawValue===0||
+    targetTypeCondition?.conditionType?.rawValue===6&&targetTypeCondition.targetType?.rawValue===1&&
+      String(targetTypeCondition.targetEntityTypeFilter)==='0');
+  const conditionalSkillTag=allowPetGene&&condition?.conditionType?.rawValue===5&&f.checkType?.rawValue===0&&
+    condition.targetType?.rawValue===0&&condition.skillTag?.rawValue>0?condition.skillTag.rawValue:null;
+  if(!p||!Array.isArray(f.defaultPropertyTags)||f.defaultConditions?.length&&
+      !calculationCondition&&!elementalCondition&&!unfilteredTarget&&!conditionalSkillTag)return null;
   const arrays=f.changePeopertyConditionArrayDatas??[];
   const entries=[{attributeID:f.attributeID,calculateType:f.calculateType,changeType:f.changeType,checkType:f.checkType,
     specialPropertyType:f.specialPropertyType,frequency:f.frequency,frequencyType:f.frequencyType,
     propertyTags:f.defaultPropertyTags,functionId:p.function_2,functionParams:p.formulaParamValues,
     defaultNone:f.attributeID?.rawValue===0&&arrays.length>0,...(calculationCondition?{calculationCondition}:{}),
-    ...(elementalCondition?{elementalCondition}:{})}];
+    ...(elementalCondition?{elementalCondition}:{}),...(conditionalSkillTag?{conditionalSkillTag}:{})}];
+  if(allowPetGene&&f.changeType?.rawValue===2&&f.specialPropertyType?.rawValue===2&&f.calculateType?.rawValue===1&&
+      f.checkType?.rawValue===0&&!f.defaultConditions?.length&&!arrays.length){
+    const [row]=entries;
+    // Native ALL_PROPERTY_DEFENSE expands to the ten 61..70 resistance attributes.
+    return Array.from({length:10},(_,index)=>({...row,changeType:{rawValue:0},attributeID:{rawValue:61+index}}));
+  }
   for(const array of arrays){
     const row=array?.fields,property=row?.changeProperty?.fields;
     if(!row||!Array.isArray(row.conditions)||row.conditions.length||row.conditionOperate?.rawValue!==0||!property)return null;
@@ -74,7 +89,8 @@ function nativePropertyEntries(element,formulas,allowElementalCondition){
   const frequencySupported=row=>Number.isSafeInteger(row.frequency)&&
     (row.frequency<=0||row.frequencyType?.rawValue===0||row.checkType?.rawValue===2);
   return entries.every(row=>[0,1,2].includes(row.calculateType?.rawValue)&&
-    (row.defaultNone||propertyAttributes[row.calculateType.rawValue].includes(row.attributeID?.rawValue))&&
+    (row.defaultNone||propertyAttributes[row.calculateType.rawValue].includes(row.attributeID?.rawValue)||
+      allowPetGene&&row!==entries[0]&&row.calculateType.rawValue===0&&row.attributeID?.rawValue===21)&&
     row.changeType?.rawValue===0&&(row.checkType?.rawValue===0||continuousStatic(row)||
       row.checkType?.rawValue===1&&row.calculationCondition?.policy==='source-continuous-active-skill-tag'||
       row.checkType?.rawValue===2&&row.calculationCondition)&&
@@ -152,13 +168,13 @@ function ownedPropertyClearPolicy(element,parent,sourceExitReference=false){
   return sourceExitReference&&(p.inheritType?.rawValue===2||
     p.inheritType?.rawValue===0&&[(2|4|8|16),(2|8|64)].includes(p.clearType?.rawValue))?'owned-source-field-exit-reference':null;
 }
-export function supportsCnNativeActorPropertySource(element,layerCount=1,ownedParent=null,sourceExitReference=false,formulas,allowElementalCondition=false) {
+export function supportsCnNativeActorPropertySource(element,layerCount=1,ownedParent=null,sourceExitReference=false,formulas,allowElementalCondition=false,allowPetGene=false) {
   const f=element?.data?.fields,s=element?.source,params=f?.formulaParams?.fields,combine=f?.combineType?.rawValue;
-  return !(s?.type!=='ConfigTChangePropertyElementParams'||!nativePropertyEntries(element,formulas,allowElementalCondition)||
+  return !(s?.type!=='ConfigTChangePropertyElementParams'||!nativePropertyEntries(element,formulas,allowElementalCondition,allowPetGene)||
       f.clearType?.rawValue!==0&&!ownedPropertyClearPolicy(element,ownedParent,sourceExitReference)||f.mutuallyExclusiveId!==0||
       ![1,3,4,5].includes(combine)||combine===4&&(!Number.isSafeInteger(f.combineNumber)||f.combineNumber<0)||combine!==4&&layerCount!==1||
       f.calculateType?.rawValue===0&&![3,5].includes(combine)||
-      !Number.isSafeInteger(f.time)||!(f.time>0||f.time===-1)||!Number.isSafeInteger(f.frequency)||
+      !Number.isSafeInteger(f.time)||!(f.time>0||f.time===-1||allowPetGene&&f.time===0)||!Number.isSafeInteger(f.frequency)||
       !(f.frequency<=0||f.frequencyType?.rawValue===0||f.checkType?.rawValue===2)||
       f.executeTargetType?.rawValue!==0||
       f.cancelWithTags?.length||
@@ -166,10 +182,10 @@ export function supportsCnNativeActorPropertySource(element,layerCount=1,ownedPa
       !Number.isSafeInteger(layerCount)||layerCount<1);
 }
 export function compileCnNativeActorPropertyInjection({scenario,event,element,layerCount,index,evaluate,clock,effectTimeline,ownedParent=null,sourceExitReference=false,
-  formulas,readElementalMask,existingBlockProperty}) {
-  if(!supportsCnNativeActorPropertySource(element,layerCount,ownedParent,sourceExitReference,formulas,!!readElementalMask))
+  formulas,readElementalMask,readActiveSkillTags,existingBlockProperty}) {
+  if(!supportsCnNativeActorPropertySource(element,layerCount,ownedParent,sourceExitReference,formulas,!!readElementalMask,!!event.nativePetGene))
     throw new Error('CN native property layers require a supported unconditional additive actor property source');
-  const f=element.data.fields,s=element.source,params=f.formulaParams.fields,entries=nativePropertyEntries(element,formulas,!!readElementalMask);
+  const f=element.data.fields,s=element.source,params=f.formulaParams.fields,entries=nativePropertyEntries(element,formulas,!!readElementalMask,!!event.nativePetGene);
   const clearPolicy=ownedPropertyClearPolicy(element,ownedParent,sourceExitReference),clearSourceActorId=event.sourceEntityId??event.actorId;
   if(clearPolicy==='owned-parent-superset-self-source-reference'&&((event.targetEntityId??event.actorId)!==event.actorId||clearSourceActorId!==event.actorId))
     throw new Error('属性清除委托需要同源自身的真实owned父元素');
@@ -230,6 +246,13 @@ export function compileCnNativeActorPropertyInjection({scenario,event,element,la
     ...(entries[0].calculationCondition?{calculationCondition:entries[0].calculationCondition}:{})};
   if(!journal.applied)return {journal};
   const outputs=entries.map((row,index)=>{
+    if(row.conditionalSkillTag){
+      if(!readActiveSkillTags)throw new Error('奇波获取属性缺少当前原生技能标签');
+      const passed=readActiveSkillTags(clearSourceActorId,event).includes(row.conditionalSkillTag);
+      journal.acquisitionSkillTag={entityId:clearSourceActorId,requiredTag:row.conditionalSkillTag,passed};
+      if(!passed)return {index,attributeId:row.attributeID.rawValue,calculateType:row.calculateType.rawValue,valueRaw:0,
+        propertyTags:[...row.propertyTags],ignored:true,reason:'source-acquisition-skill-tag-unmet'};
+    }
     const required=row.elementalCondition;
     if(required){
       const entityId=required.targetType===0?clearSourceActorId:event.targetEntityId??event.actorId;
@@ -250,6 +273,7 @@ export function compileCnNativeActorPropertyInjection({scenario,event,element,la
       ...(row.defaultNone?{ignored:true,reason:'native-none-property-unregistered'}:{})};
   });
   const {evaluation,valueRaw}=outputs[0],properties=outputs.filter(output=>!output.ignored);
+  if(!properties.length&&journal.acquisitionSkillTag)return {journal};
   const lifetime=resolveCnElementReferenceLifetime({scenario,timeMs:event.timeMs,totalMs:f.time,clock});
   const effectName=entries.length===1?describeCnNativeProperty({attributeId,calculateType:calculation,valueRaw,propertyTags:f.defaultPropertyTags}):
     f.elementNameVS?.value??properties.map(output=>describeCnNativeProperty(output)).join('；');

@@ -48,6 +48,7 @@
 </template>
 
 <script setup>
+import { AZPR_PC_DEFAULT_INPUT_PROFILE } from '../../domain/azprInputCommandProfile';
 import { formatSeconds } from './cnDisplayFormat';
 
 const props = defineProps({
@@ -96,8 +97,8 @@ function modDotStyle(bar, timeMs) {
 
 function slotPrefix(bar) {
   if (bar.petId != null) return '技';
-  if (bar.skillSlot === 3) return 'E';
-  if (bar.skillSlot === 4) return 'Q';
+  if (bar.skillSlot === 3) return AZPR_PC_DEFAULT_INPUT_PROFILE.commands['star-skill'].keyLabel;
+  if (bar.skillSlot === 4) return AZPR_PC_DEFAULT_INPUT_PROFILE.commands.ultimate.keyLabel;
   if (bar.skillSlot === 203 || bar.skillSlot === 201) return '携';
   return 'CD';
 }

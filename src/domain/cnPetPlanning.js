@@ -1,5 +1,6 @@
 import previousSource from '../data/generated/cnHeroPetCommandActions.json';
 import publicBetaSource from '../data/generated/cn3217420HeroPetCommandActions.json';
+import {normalizeCnPetPotentialLevels,normalizeCnPetGeneSlots,normalizeCnPetFavorabilityLevel} from './cnPanelCultivation';
 
 export const CN_PET_COMMAND_INPUT=8;
 export const CN_PET_COMMAND_SLOT=5;
@@ -43,13 +44,26 @@ export function withCnPetActions(hero,sourceSnapshotId){
   return additions.length?{...hero,actions:[...hero.actions,...additions]}:hero;
 }
 
+export function normalizeCnPetCultivationSelection(selection={}){
+  return {
+    potentialLevelsByAttrId:normalizeCnPetPotentialLevels(selection.potentialLevelsByAttrId),
+    geneSlots:normalizeCnPetGeneSlots(selection.geneSlots),
+    petFavorabilityLevel:normalizeCnPetFavorabilityLevel(selection.petFavorabilityLevel),
+  };
+}
+
+export function resolveCnPlanningPetMaxSp(pet, selection) {
+  return selection?.combatAttributes?.[6] ?? pet?.maxSp ?? null;
+}
+
 export function collectCnPetDeployments(teamSlots,byCharacter={}){
   return teamSlots.flatMap(slot=>{
     const row=byCharacter[slot.characterId];
     return slot.characterId&&row?.petId!=null?[{ownerActorId:`actor-${slot.characterId}`,petId:row.petId,
-      petLevel:row.petLevel,initialSp:row.initialSp,
+      petLevel:row.petLevel,initialSp:row.initialSp??0,
       ...(row.signatureLevel!=null?{signatureLevel:row.signatureLevel}:{}),
-      ...(row.combatAttributes?{combatAttributes:row.combatAttributes}:{})}]:[];
+      ...(row.combatAttributes?{combatAttributes:row.combatAttributes}:{}),
+      ...normalizeCnPetCultivationSelection(row)}]:[];
   });
 }
 
@@ -66,9 +80,10 @@ export function inspectCnPetPlanning({actions,teamSlots,petDeployments=[],source
   for(const deployment of petDeployments){
     if(!selected.has(deployment.ownerActorId))continue;
     const pet=petCatalogue.find(row=>row.id===deployment.petId);
+    const maxSp=resolveCnPlanningPetMaxSp(pet,deployment);
     if(!pet||owners.has(deployment.ownerActorId)||
         !Number.isSafeInteger(deployment.petLevel)||deployment.petLevel<1||deployment.petLevel>pet.maxLevel||
-        !Number.isFinite(deployment.initialSp)||deployment.initialSp<0||Number.isFinite(pet.maxSp)&&deployment.initialSp>pet.maxSp){
+        !Number.isFinite(deployment.initialSp)||deployment.initialSp<0||Number.isFinite(maxSp)&&deployment.initialSp>maxSp){
       issues.push('出战奇波、等级或初始能量无效');continue;
     }
     const panelIssue=inspectCnPetPanel(deployment);

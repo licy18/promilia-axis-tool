@@ -78,6 +78,13 @@ export const AZPR_PC_DEFAULT_INPUT_PROFILE = Object.freeze({
       sourceIdentity:
         'ResourcesLang/chs/Table/lang_words.json[id=-269864882337931080].value',
     }),
+    'kibo-summon': createBinding({
+      command: 'kibo-summon',
+      keyCode: 'KeyZ',
+      keyLabel: 'Z',
+      sourceIdentity: 'project-default/pc/companion-summon-recall',
+      source: PROJECT_DEFAULT_SOURCE,
+    }),
     'limit-counter': createBinding({
       command: 'limit-counter',
       keyCode: 'Mouse0',
@@ -105,36 +112,62 @@ export const AZPR_PC_DEFAULT_INPUT_PROFILE = Object.freeze({
   }),
 });
 
+const actionKindCommands = Object.freeze({
+  normal: 'normal-attack',
+  heavy: 'charged-attack',
+  skill: 'star-skill',
+  'joint-attack': 'star-combo',
+  'pet-command': 'kibo-skill',
+  'pet-summon': 'kibo-summon',
+  'pet-recall': 'kibo-summon',
+  'kibo-recall': 'kibo-summon',
+  signature: 'kibo-skill',
+  summon: 'kibo-summon',
+  recall: 'kibo-summon',
+  blink: 'kibo-summon',
+});
+const petSlotCommands = { 205: 'kibo-summon', 206: 'kibo-skill', 601: 'star-combo' };
+const petCommands = new Set(Object.values(petSlotCommands));
+
 export function resolveAzPrActionInputBinding(
   action = {},
-  actionMapping = null
+  actionMapping = null,
+  { actors = [] } = {}
 ) {
-  if (
-    action.type === 'kiboEvent' &&
-    Number.isInteger(Number(action.skillId)) &&
-    Number(action.skillId) > 0
-  ) {
-    if (isVerifiedKiboJointAttack(action, actionMapping)) {
-      return AZPR_PC_DEFAULT_INPUT_PROFILE.commands['star-combo'];
+  if (action.sourceTriggeredFragment || action.derivedReadonly || action.nativePetAi) return null;
+  if (action.type === 'switch') return resolveAzPrSwitchInputBinding({ action, actors });
+
+  const commands = AZPR_PC_DEFAULT_INPUT_PROFILE.commands;
+  const kind = action.inputActionKind ?? action.actionKind ?? action.eventType ?? actionMapping?.actionKind;
+  const command = actionKindCommands[kind] ?? kind;
+  if (action.type === 'kiboEvent') {
+    if (action.jointStrike || action.isVerifiedKiboJointAttack === true) {
+      return commands['star-combo'];
     }
-    if (Number(actionMapping?.controlLogic?.spCost) > 0) {
-      return AZPR_PC_DEFAULT_INPUT_PROFILE.commands['kibo-skill'];
+    const slotCommand = petSlotCommands[action.slot ?? action.skillSlot];
+    if (slotCommand) return commands[slotCommand];
+    const eventCommand = actionKindCommands[action.eventType] ?? action.eventType;
+    if (petCommands.has(eventCommand)) return commands[eventCommand];
+    if (petCommands.has(command)) return commands[command];
+    if (isVerifiedKiboJointAttack(action, actionMapping)) return commands['star-combo'];
+    if (Number(action.skillId) > 0 && Number(actionMapping?.controlLogic?.spCost) > 0) {
+      return commands['kibo-skill'];
     }
     return null;
   }
-  if (action.type !== 'skill') return null;
-  return AZPR_PC_DEFAULT_INPUT_PROFILE.commands[action.actionKind] ?? null;
+  if (action.type !== 'skill' || command === 'switch') return null;
+  return commands[command] ?? null;
 }
 
 export function resolveAzPrSwitchInputBinding({
   action = {},
   actors = [],
 } = {}) {
-  const slotIndex = actors.findIndex(
-    actor =>
-      String(actor?.id ?? '') === String(action.targetActorId ?? '') ||
-      Number(actor?.characterId) === Number(action.targetCharacterId)
-  );
+  const targetCharacterId = Number(action.targetCharacterId);
+  const slotIndex = actors.findIndex(actor => actor && (
+    targetCharacterId > 0 ? Number(actor.characterId) === targetCharacterId
+      : action.targetActorId != null && String(actor.id) === String(action.targetActorId)
+  ));
   if (slotIndex < 0 || slotIndex > 2) return null;
   const slot = slotIndex + 1;
   const binding = AZPR_PC_DEFAULT_INPUT_PROFILE.commands.switch;

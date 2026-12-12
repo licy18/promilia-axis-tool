@@ -8,7 +8,7 @@ import {projectCnFullReportActionCompletions} from '../../simulation/projection/
 import {createCnCharacterSourceInput,CN_DEFAULT_SOURCE_OBSERVATION_MS} from '../../domain/cnCharacterSourceInput';
 import {createCnCharacterPlanningInput,sanitizeCnCapturedOpeningPanel} from '../../domain/cnCharacterPlanning';
 import {createCnTeamPlanningInput} from '../../domain/cnTeamPlanning';
-import {isCnPlanningPetCommand} from '../../domain/cnPetPlanning';
+import {collectCnPetDeployments,isCnPlanningPetCommand} from '../../domain/cnPetPlanning';
 import {validateCnPlanningActions} from '../../domain/cnPlanningDraft';
 import {CN_PUBLIC_BETA_SOURCE_ID} from '../../simulation/compiler/cnSourceSnapshot';
 
@@ -116,7 +116,10 @@ export function createCnPlanningWorkerRuntime({loadTemplate=defaultTemplate,load
         if(hasLoadout&&!loadoutBySource.has(sourceSnapshotId))loadoutBySource.set(sourceSnapshotId,
           Promise.resolve().then(()=>loadLoadout(sourceSnapshotId)).catch(error=>{loadoutBySource.delete(sourceSnapshotId);throw error;}));
         const loaded=hasLoadout?await loadoutBySource.get(sourceSnapshotId):null;
-        const {petDeployments,petCommands=[],targetAvailableAtMs}=data.options;
+        const {petCommands=[],targetAvailableAtMs,projectTransport}=data.options;
+        const savedDeployments=data.bossScope&&projectTransport?.cnPlanningPetByCharacter
+          ?collectCnPetDeployments(data.options.teamSlots,projectTransport.cnPlanningPetByCharacter):[];
+        const petDeployments=data.options.petDeployments??(savedDeployments.length?savedDeployments:undefined);
         if(targetAvailableAtMs!=null&&(typeof targetAvailableAtMs!=='number'||!Number.isFinite(targetAvailableAtMs)||targetAvailableAtMs<0))
           throw new Error('目标可攻击出场时刻必须为非负有限数');
         let petReference=null;
@@ -138,6 +141,7 @@ export function createCnPlanningWorkerRuntime({loadTemplate=defaultTemplate,load
             };
           });
           petReference={deployments:normalizedPetDeployments,commands:petCommands,
+            cnPetCodex:data.options.cnPetCodex??projectTransport?.cnPetCodex,
             sources:await Promise.all([...new Set(normalizedPetDeployments.map(row=>row.petId))].map(id=>loadPetSource(id,sourceSnapshotId)))};
         }
         const loadoutCatalog=data.bossScope===true?withCnBossLoadoutReference(loaded,petReference?.deployments.length??0):loaded;
@@ -262,7 +266,8 @@ export function createCnPlanningWorkerRuntime({loadTemplate=defaultTemplate,load
         nonCriticalReference=projectCnNonCriticalReference(nonCritResult);
       }
       const criticalConfiguration=resolveCnWorkerCriticalConfiguration(input,data);
-      const report=createCnResultReport(result,data.fileName,{nonCriticalReference,criticalConfiguration});
+      const requestedWindowMs=data.kind==='cn-planning'?data.options.baseline?.requestedClockWindowMs:undefined;
+      const report=createCnResultReport(result,data.fileName,{nonCriticalReference,criticalConfiguration,requestedWindowMs,teamSlots:data.options?.teamSlots});
       if(input.project.metadata?.recoveredAbyssCalculation)
         report.recoveredAbyssCalculation=input.project.metadata.recoveredAbyssCalculation;
       if(captureCnTimelineReview)report.timelineReview=projectCnTimelineReview(result,report);

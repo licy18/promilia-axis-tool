@@ -24,6 +24,7 @@ import {
   WORKBENCH_DRAFT_SCHEMA_VERSION,
   WORKBENCH_DRAFT_STORAGE_KEY,
   createWorkbenchDraftSnapshot,
+  createWorkbenchProjectFileSnapshot,
 } from '../../domain/workbenchDraftStorage';
 import {
   createCnPlanningActionDraft,
@@ -333,6 +334,208 @@ describe('Workbench view', () => {
     expect(wrapper.find('[data-testid="cn-nav-presets"]').exists()).toBe(true);
     expect(wrapper.find('[data-testid="cn-strip-open-target"]').exists()).toBe(false);
     expect(wrapper.find('[data-testid="cn-strip-target-pill"]').exists()).toBe(false);
+  });
+
+  it('labels totems as configuration for mixed, custom and captured panels', async () => {
+    const draft = createWorkbenchDraftSnapshot({
+      cnPlanning: { mode: 'cn-current-source-planning', source: publicPlanningCatalog },
+      teamSlots: [{ characterId: 101010 }, { characterId: 109002 }, { characterId: 101008 }],
+      actionDrafts: [],
+      projectTransport: {
+        cnPlanningBaselinesByCharacter: {
+          101010: { nativePanel: 1 },
+          109002: { nativePanel: 0 },
+          101008: { nativePanel: 1, capturedOpeningPanel: {
+            kind: 'captured-opening-panel', attributes: [{ id: 1, effectiveValue: 1000 }],
+          } },
+        },
+        cnHomeTotems: { levelsByBuildId: { 140001: 15 } },
+      },
+    });
+    window.localStorage.setItem(WORKBENCH_DRAFT_STORAGE_KEY, JSON.stringify(draft));
+    const wrapper = mount(Workbench, { attachTo: document.body, global: { stubs: { RouterLink: true } } });
+    await settleWorkbenchAsyncPanels();
+    const opener = wrapper.get('[data-testid="cn-open-team-bonus"]');
+    await opener.trigger('click');
+    const modal = document.body.querySelector('[data-testid="cn-team-bonus-modal"]');
+    const scope = modal.querySelector('[data-testid="cn-totem-scope"]');
+    expect(scope.textContent).toContain('1 / 3');
+    expect(scope.textContent).toContain('仅计入未锁定的公测原表角色');
+    expect(modal.textContent).toContain('图腾配置预览');
+    expect(modal.textContent).not.toContain('全队生效');
+    expect(opener.get('small').attributes('aria-label')).toBe('1 项已配置');
+
+    expect(wrapper.vm.updateCnPlanningCharacterBaseline(101010, { key: 'nativePanel', value: 0 })).toBe(true);
+    await flushPromises();
+    expect(scope.textContent).toContain('0 / 3');
+    const max = modal.querySelector('[data-testid="cn-totem-max-all"]');
+    expect(max.disabled).toBe(false);
+    max.click();
+    await flushPromises();
+    expect(opener.get('small').attributes('aria-label')).toBe('10 项已配置');
+    dispatchWorkbenchKeyboardShortcut('Escape');
+    await flushPromises();
+    expect(document.activeElement).toBe(opener.element);
+  });
+
+  it('keeps the six cultivation settings through batch undo, save, cold load and project import', async () => {
+    const draft = createWorkbenchDraftSnapshot({
+      cnPlanning: { mode: 'cn-current-source-planning', source: publicPlanningCatalog },
+      selection: { characterId: 101010, skillId: 10101012 },
+      teamSlots: [{ characterId: 101010 }, { characterId: 109002 }, { characterId: null }],
+      actionDrafts: [],
+      projectTransport: {
+        cnPlanningReferenceBaseline: { nativePanel: 1, characterLevel: 60, talentRank: 5 },
+        cnPlanningPetByCharacter: {
+          101010: { petId: 500537, petLevel: 70, initialSp: 100 },
+        },
+      },
+    });
+    window.localStorage.setItem(WORKBENCH_DRAFT_STORAGE_KEY, JSON.stringify(draft));
+    const mountWorkbench = () => mount(Workbench, { attachTo: document.body, global: { stubs: { RouterLink: true } } });
+    const get = id => document.body.querySelector(`[data-testid="${id}"]`);
+    const click = async id => {
+      expect(get(id), id).toBeTruthy();
+      get(id).click();
+      await flushPromises();
+    };
+    const history = () => Number(get('workbench-undo-edit').dataset.historyCount);
+    const wrapper = mountWorkbench();
+    await settleWorkbenchAsyncPanels();
+    await wrapper.findAll('[data-testid="cn-lane-build"]')[0].trigger('click');
+    await wrapper.get('[data-testid="cn-hero-favorability-level"]').setValue('5');
+    await click('cn-char-tab-pet');
+    await wrapper.get('[data-testid="cn-pet-favorability-level"]').setValue('8');
+    const beforePotential = history();
+    await wrapper.findAll('button').find(button => button.text() === '一键全满 9 档').trigger('click');
+    expect(history()).toBe(beforePotential + 1);
+    dispatchWorkbenchKeyboardShortcut('z', { ctrlKey: true });
+    await flushPromises();
+    expect(get('cn-pet-potential-attr-1').value).toBe('');
+    dispatchWorkbenchKeyboardShortcut('z', { ctrlKey: true, shiftKey: true });
+    await flushPromises();
+    expect(get('cn-pet-potential-attr-1').value).toBe('9');
+    await click('cn-pet-gene-slot-8');
+    await click('cn-gene-card-533001');
+    await click('cn-workbench-close-inspector');
+
+    await click('cn-open-team-bonus');
+    expect(get('cn-totem-scope').textContent).toContain('2 / 2');
+    const beforeTotems = history();
+    await click('cn-totem-max-all');
+    expect(history()).toBe(beforeTotems + 1);
+    await click('cn-team-bonus-tab-codex');
+    await click('cn-codex-max-team');
+    expect(history()).toBe(beforeTotems + 2);
+    dispatchWorkbenchKeyboardShortcut('z', { ctrlKey: true });
+    await flushPromises();
+    expect(get('cn-codex-species-500537').querySelectorAll('[aria-pressed="true"]')).toHaveLength(0);
+    expect(get('cn-open-team-bonus').textContent).toContain('10');
+    expect(get('cn-open-team-bonus').querySelector('small').getAttribute('aria-label')).toBe('10 项已配置');
+    await click('cn-codex-max-team');
+    dispatchWorkbenchKeyboardShortcut('Escape');
+    await flushPromises();
+    expect(get('cn-team-bonus-modal')).toBeNull();
+    await click('workbench-save-draft');
+
+    const saved = JSON.parse(window.localStorage.getItem(WORKBENCH_DRAFT_STORAGE_KEY));
+    const transport = saved.projectTransport;
+    expect(transport.cnPlanningBaselinesByCharacter[101010].heroFavorabilityLevel).toBe(5);
+    expect(transport.cnPlanningPetByCharacter[101010]).toMatchObject({
+      petId: 500537,
+      petFavorabilityLevel: 8,
+      potentialLevelsByAttrId: { 1: 9, 3: 9, 5: 9, 7: 9, 229: 9, 230: 9 },
+      geneSlots: [{ slot: 8, geneId: 533001, geneLevel: 0 }],
+    });
+    expect(Object.values(transport.cnHomeTotems.levelsByBuildId)).toEqual(Array(10).fill(15));
+    expect(transport.cnPetCodex.claimedRewardIdsBySpeciesId[500537]).toHaveLength(5);
+
+    wrapper.unmount();
+    const reloaded = mountWorkbench();
+    await settleWorkbenchAsyncPanels();
+    await reloaded.findAll('[data-testid="cn-lane-build"]')[0].trigger('click');
+    expect(get('cn-hero-favorability-level').value).toBe('5');
+    await click('cn-char-tab-pet');
+    expect(get('cn-pet-favorability-level').value).toBe('8');
+    expect(get('cn-pet-potential-attr-229').value).toBe('9');
+    expect(get('cn-pet-gene-slot-8').textContent).toContain('机敏·普通');
+    await click('cn-workbench-close-inspector');
+    await click('cn-open-team-bonus');
+    expect(get('cn-totem-level-140010').value).toBe('15');
+    await click('cn-team-bonus-tab-codex');
+    expect(get('cn-codex-species-500537').querySelectorAll('[aria-pressed="true"]')).toHaveLength(5);
+
+    const exported = createWorkbenchProjectFileSnapshot(saved);
+    reloaded.unmount();
+    window.localStorage.clear();
+    const fresh = mountWorkbench();
+    const input = fresh.get('[data-testid="workbench-import-project-file"]');
+    Object.defineProperty(input.element, 'files', {
+      configurable: true,
+      value: [new File([JSON.stringify(exported)], 'cultivation.json', { type: 'application/json' })],
+    });
+    await input.trigger('change');
+    await vi.waitFor(() => expect(get('cn-open-team-bonus')).toBeTruthy());
+    await click('workbench-save-draft');
+    const imported = JSON.parse(window.localStorage.getItem(WORKBENCH_DRAFT_STORAGE_KEY)).projectTransport;
+    expect(imported).toMatchObject({
+      cnPlanningBaselinesByCharacter: { 101010: { heroFavorabilityLevel: 5 } },
+      cnPlanningPetByCharacter: transport.cnPlanningPetByCharacter,
+      cnHomeTotems: transport.cnHomeTotems,
+      cnPetCodex: transport.cnPetCodex,
+    });
+  });
+
+  it('saves, exports and cold-restores a pet lane initial SP edit', async () => {
+    const characterId = 101010;
+    const teamSlots = [{ characterId: null }, { characterId: null }, { characterId }];
+    const draft = createWorkbenchDraftSnapshot({
+      cnPlanning: { mode: 'cn-current-source-planning', source: publicPlanningCatalog },
+      selection: { characterId, skillId: 10101012 },
+      durationMs: 11000,
+      teamSlots,
+      actionDrafts: [],
+      projectTransport: { cnPlanningPetByCharacter: {
+        [characterId]: { petId: 500537, petLevel: 72, signatureLevel: 1, initialSp: 0,
+          geneSlots: [{ slot: 1, geneId: 532079, geneLevel: 0 }] },
+      } },
+    });
+    window.localStorage.setItem(WORKBENCH_DRAFT_STORAGE_KEY, JSON.stringify(draft));
+    const mountWorkbench = () => mount(Workbench, { attachTo: document.body, global: { stubs: { RouterLink: true } } });
+    const pill = wrapper => wrapper.get('[data-testid="cn-pet-initial-energy"]');
+    const saved = () => JSON.parse(window.localStorage.getItem(WORKBENCH_DRAFT_STORAGE_KEY));
+    const dialog = () => document.body.querySelector('[data-testid="cn-pet-energy-popover"]');
+    const choose = async (wrapper, label, text) => {
+      await pill(wrapper).trigger('click');
+      const popup = dialog();
+      expect(popup.querySelector('input[type=range]').max).toBe('100');
+      const button = [...popup.querySelectorAll('.cn-slider-preset')].find(element => element.textContent.trim() === label);
+      button.click();
+      await nextTick();
+      expect(pill(wrapper).text()).toContain(text);
+      dispatchWorkbenchKeyboardShortcut('Escape');
+      await flushPromises();
+      expect(dialog()).toBeNull();
+      expect(document.activeElement).toBe(pill(wrapper).element);
+      await wrapper.get('[data-testid="workbench-save-draft"]').trigger('click');
+    };
+    const first = mountWorkbench();
+    await settleWorkbenchAsyncPanels();
+    expect(pill(first).text()).toContain('0/100');
+    expect(pill(first).element.closest('[data-team-slot-id]').dataset.teamSlotId).toBe('slot-3');
+    await choose(first, '50%', '50/100');
+    const half = saved();
+    expect(half.projectTransport.cnPlanningPetByCharacter[characterId].initialSp).toBe(50);
+    first.unmount();
+    const reloaded = mountWorkbench();
+    await settleWorkbenchAsyncPanels();
+    expect(pill(reloaded).text()).toContain('50/100');
+    await choose(reloaded, '满能', '100/100');
+    const full = saved();
+    reloaded.unmount();
+
+    expect(full.projectTransport.cnPlanningPetByCharacter[characterId].initialSp).toBe(100);
+    expect(createWorkbenchProjectFileSnapshot(half).projectTransport.cnPlanningPetByCharacter[characterId].initialSp).toBe(50);
   });
 
   it('shows floating drag ghost after 4px, projects magnetically onto the single legal lane with 0 Worker calls, and drops cleanly (DragUXAndTopBarCleanup)', async () => {
@@ -813,6 +1016,56 @@ describe('Workbench view', () => {
     await hitsCheckbox.setValue(true);
     await nextTick();
     expect(timeline.props('cnOverlayLayers')?.hits).toBe(true);
+    wrapper.unmount();
+  });
+
+  it('merges scenario bar and result strip into 2-row top chrome with version badge/favorite and routes kibo lane to CnDirectLoadoutModal mode=pet (PrototypeParity-Ne)', async () => {
+    const draft = createWorkbenchDraftSnapshot({
+      cnPlanning: { mode: 'cn-current-source-planning', source: publicPlanningCatalog },
+      selection: { characterId: 101010, skillId: 10101012 },
+      teamSlots: [{ characterId: 101010 }, { characterId: 109002 }, { characterId: null }],
+      actionDrafts: [],
+    });
+    window.localStorage.setItem(WORKBENCH_DRAFT_STORAGE_KEY, JSON.stringify(draft));
+    const wrapper = mount(Workbench, {
+      attachTo: document.body,
+      global: { stubs: { RouterLink: true } },
+    });
+    await settleWorkbenchAsyncPanels();
+
+    // 1. Version badge in top nav + unified subbar hosting both scenario bar and result strip
+    expect(wrapper.get('[data-testid="cn-nav-version-badge"]').text()).toContain('公测 3217420');
+    const subbar = wrapper.get('[data-testid="cn-unified-subbar"]');
+    expect(subbar.find('[data-testid="workbench-scenario-bar"]').exists()).toBe(true);
+    expect(subbar.find('[data-testid="cn-result-strip"]').exists()).toBe(true);
+
+    // Clicking favorite button opens preset library dialog
+    await subbar.get('[data-testid="cn-strip-favorite"]').trigger('click');
+    await vi.waitFor(() => {
+      expect(document.body.querySelector('[data-testid="workbench-preset-library"]')).not.toBeNull();
+    });
+    document.body.querySelector('[data-testid="workbench-preset-library-close"], [data-testid="workbench-preset-close"]')?.click();
+    await nextTick();
+
+    // 2. internalBuffs defaults to false and toggles cleanly via layers menu
+    const timeline = wrapper.findComponent(TimelineGridPreview);
+    expect(timeline.props('cnOverlayLayers')?.internalBuffs).toBe(false);
+    await wrapper.get('[data-testid="cn-layer-toggle-internal-buffs"]').setValue(true);
+    await nextTick();
+    expect(timeline.props('cnOverlayLayers')?.internalBuffs).toBe(true);
+
+    // 3. Clicking kibo lane picker opens centered CnDirectLoadoutModal with mode='pet' & pet props wired
+    timeline.vm.$emit('open-loadout-picker', { kind: 'kibo', characterId: 109002 });
+    await nextTick();
+    const modalComp = wrapper.findComponent({ name: 'CnDirectLoadoutModal' });
+    expect(document.body.querySelector('[data-testid="cn-direct-loadout-modal"]')).not.toBeNull();
+    expect(wrapper.find('[data-testid="cn-pet-configuration"]').exists()).toBe(false);
+    if (modalComp.exists()) {
+      expect(modalComp.props('mode')).toBe('pet');
+      expect(modalComp.props('characterId')).toBe(109002);
+      expect(typeof modalComp.props('heroElement')).toBe('string');
+      expect(Array.isArray(modalComp.props('pets'))).toBe(true);
+    }
     wrapper.unmount();
   });
 

@@ -23,11 +23,11 @@ function result(mode,value,trace,extra={},profile=null) {
 
 export function createCnPublicBetaDamageProfile(gameTable) {
   if(gameTable?.source?.build!==CN_PUBLIC_BETA_BUILD||gameTable.source.directory!=='native-table-data'||!Array.isArray(gameTable.rows))
-    throw new Error('公测伤害精通系数需要 3217420 原生 game 表');
+    throw new Error('公测伤害超限强度系数需要 3217420 原生 game 表');
   const divisor=title=>{
     const rows=gameTable.rows.filter(row=>row.title===title);
     const value=Math.fround(rows.length===1?Number(rows[0].value):NaN);
-    if(!Number.isFinite(value)||value<=0)throw new Error(`公测精通系数缺失或无效：${title}`);
+    if(!Number.isFinite(value)||value<=0)throw new Error(`公测超限强度系数缺失或无效：${title}`);
     return value;
   };
   return Object.freeze({rulesetId:CN_PUBLIC_BETA_RULESET,build:CN_PUBLIC_BETA_BUILD,

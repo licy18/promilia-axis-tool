@@ -442,7 +442,7 @@ export function createCnTargetElementState({scenario,binding,objects,formulas,re
     let property;
     if(!isBuff&&!controlImmunity&&!dot){
       const sourceExitReference=(sourceDeathClear||battleExitClear)&&CN_TARGET_BATTLE_CLEAR_POLICY;
-      if(!supportsCnNativeActorPropertySource(element,1,null,sourceExitReference))return unresolved(event,element,'target-element-opcode-unimplemented');
+      if(!supportsCnNativeActorPropertySource(element,1,null,sourceExitReference,formulas,false,!!event.nativePetGene))return unresolved(event,element,'target-element-opcode-unimplemented');
       property=compileCnNativeActorPropertyInjection({scenario,event:{...event,targetEntityId:scenario.enemy.id,targetRandomSamples:{0:admission.randomSample},
         ...(sourceDeathClear||battleExitClear?{fixedBattleReference:life}:{})},
         element,layerCount:1,index:0,evaluate:(id,parameters)=>evaluate(event,id,parameters),clock:binding.updateClock,sourceExitReference,

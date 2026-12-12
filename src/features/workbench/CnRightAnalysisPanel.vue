@@ -5,21 +5,67 @@
     aria-label="实时伤害分析"
     data-testid="cn-right-analysis-panel"
   >
-    <header class="panel-header">
-      <div class="panel-title-wrap">
-        <span class="panel-accent-bar" aria-hidden="true" />
-        <h3>实时伤害分析</h3>
+    <div class="panel-sticky-chrome" data-testid="cn-analysis-sticky-header">
+      <header class="panel-header">
+        <div class="panel-title-wrap">
+          <span class="panel-accent-bar" aria-hidden="true" />
+          <h3>实时伤害分析</h3>
+        </div>
+        <button
+          type="button"
+          class="panel-open-report-btn"
+          :disabled="!report"
+          data-testid="cn-analysis-open-report"
+          @click="emit('open-report', { lens })"
+        >
+          展开完整战报 ↗
+        </button>
+      </header>
+
+      <div v-if="report && !loading" class="donut-toolbar">
+        <div class="donut-lens-tabs" role="tablist" aria-label="伤害口径切换">
+          <button
+            type="button"
+            role="tab"
+            class="donut-lens-btn"
+            :class="{ 'is-active': effectiveLens === 'source' }"
+            :aria-selected="effectiveLens === 'source'"
+            data-testid="cn-lens-adps"
+            @click="selectLens('source')"
+          >
+            出伤口径 aDPS
+          </button>
+          <button
+            type="button"
+            role="tab"
+            class="donut-lens-btn"
+            :class="{ 'is-active': effectiveLens === 'attribution' }"
+            :aria-selected="effectiveLens === 'attribution'"
+            :disabled="!hasAttribution"
+            data-testid="cn-lens-rdps"
+            @click="selectLens('attribution')"
+          >
+            贡献口径 rDPS
+          </button>
+        </div>
+
+        <span
+          v-if="!hasAttribution"
+          class="donut-pending-badge"
+          data-testid="cn-rdps-disabled-hint"
+        >贡献口径待核心接入</span>
+        <span
+          v-else-if="effectiveLens === 'attribution' && conservation"
+          class="donut-conservation-badge"
+          :class="conservation.ok ? 'is-ok' : 'is-warn'"
+          data-testid="cn-conservation-badge"
+        >
+          {{ conservation.ok
+            ? `✓ 守恒 ${formatInt(conservation.providerSum)} = ${formatInt(conservation.total)}`
+            : `! 守恒差 ${formatInt(conservation.providerSum)} ≠ ${formatInt(conservation.total)}` }}
+        </span>
       </div>
-      <button
-        type="button"
-        class="panel-open-report-btn"
-        :disabled="!report"
-        data-testid="cn-analysis-open-report"
-        @click="emit('open-report', { lens })"
-      >
-        展开完整战报 ↗
-      </button>
-    </header>
+    </div>
 
     <div v-if="loading" class="panel-skeleton" role="status" data-testid="cn-analysis-loading">
       <div class="skeleton-bar" />
@@ -40,6 +86,7 @@
           :theme="theme"
           :actors="actors"
           :active-provider-key="linkedProviderKey"
+          :show-toolbar="false"
           size="compact"
         />
       </section>
@@ -69,6 +116,7 @@
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
 import CnDamageDonutPanel from './CnDamageDonutPanel.vue';
 import CnSelectionDamageDetail from './CnSelectionDamageDetail.vue';
+import { formatInt } from './cnDisplayFormat';
 
 const props = defineProps({
   report: { type: Object, default: null },
@@ -88,6 +136,16 @@ const lens = ref('attribution');
 const detailSectionEl = ref(null);
 const detailFocusPulse = ref(false);
 let focusPulseTimer = null;
+
+const attribution = computed(() => props.report?.damageAttribution ?? null);
+const hasAttribution = computed(() => Boolean(attribution.value?.byProvider?.length));
+const effectiveLens = computed(() => (!hasAttribution.value ? 'source' : lens.value === 'source' ? 'source' : 'attribution'));
+const conservation = computed(() => attribution.value?.conservation ?? null);
+
+function selectLens(targetLens) {
+  if (targetLens === 'attribution' && !hasAttribution.value) return;
+  lens.value = targetLens;
+}
 
 watch(
   [() => props.focusItem, () => props.selectedActionId],
@@ -183,8 +241,8 @@ const linkedProviderKey = computed(() => {
   max-width: 100%;
   display: flex;
   flex-direction: column;
-  gap: 12px;
-  padding: 12px;
+  gap: 10px;
+  padding: 0 12px 12px;
   background: var(--surface);
   color: var(--ink);
   border: 1px solid var(--line);
@@ -193,13 +251,96 @@ const linkedProviderKey = computed(() => {
   font-variant-numeric: tabular-nums;
 }
 
+.panel-sticky-chrome {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--surface);
+  margin: 0 -12px;
+  padding: 10px 12px 8px;
+  border-bottom: 1px solid var(--line);
+  border-top-left-radius: var(--r-card);
+  border-top-right-radius: var(--r-card);
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
 .panel-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding-bottom: 8px;
-  border-bottom: 1px solid var(--line);
+}
+
+.donut-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.donut-lens-tabs {
+  display: inline-flex;
+  padding: 2px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--r-btn);
+  gap: 2px;
+}
+
+.donut-lens-btn {
+  min-height: 24px;
+  padding: 2px 8px;
+  border: 1px solid transparent;
+  border-radius: var(--r-btn);
+  background: transparent;
+  color: var(--body);
+  font-family: var(--f-sans);
+  font-size: 11.5px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.donut-lens-btn.is-active {
+  background: var(--sel);
+  color: var(--on-sel);
+  font-weight: 600;
+}
+
+.donut-lens-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.donut-lens-btn:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.donut-conservation-badge,
+.donut-pending-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 6px;
+  border-radius: var(--r-btn);
+  font-family: var(--f-mono);
+  font-size: 10.5px;
+  white-space: nowrap;
+}
+
+.donut-conservation-badge.is-ok {
+  background: var(--ok-soft);
+  color: var(--ok);
+  border: 1px solid var(--ok);
+}
+
+.donut-conservation-badge.is-warn,
+.donut-pending-badge {
+  background: var(--warn-soft);
+  color: var(--warn);
+  border: 1px solid var(--warn);
 }
 
 .panel-title-wrap {

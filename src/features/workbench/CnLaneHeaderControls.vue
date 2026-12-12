@@ -1,5 +1,5 @@
 <template>
-  <div class="cn-lane-header-controls">
+  <div class="cn-lane-header-controls" :class="{ 'is-compact': compact }">
     <!-- Left Full-Height Reorder Grip Rail (18px wide) -->
     <div
       class="lane-reorder-rail"
@@ -93,6 +93,22 @@
             Lv.{{ level }}
           </span>
           <button
+            v-if="characterId != null"
+            type="button"
+            class="lane-micro-btn lane-detail-btn"
+            data-testid="cn-lane-panel-detail"
+            :title="`查看 ${characterName || '角色'} 属性详情`"
+            :aria-label="`查看 ${characterName || '角色'} 属性详情`"
+            aria-haspopup="dialog"
+            @click.stop="emit('open-panel-detail', $event.currentTarget)"
+          >
+            <svg width="13" height="13" viewBox="0 0 13 13" fill="currentColor" aria-hidden="true">
+              <rect x="1" y="7" width="3" height="5" rx=".6" />
+              <rect x="5" y="4" width="3" height="8" rx=".6" />
+              <rect x="9" y="1" width="3" height="11" rx=".6" />
+            </svg>
+          </button>
+          <button
             type="button"
             class="lane-micro-btn"
             data-testid="cn-lane-build"
@@ -100,7 +116,11 @@
             :aria-label="`打开${characterName || '角色'}配装抽屉`"
             @click.stop="emit('open-drawer', { tab: 'role' })"
           >
-            ⚙
+            <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"
+              stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M6.6 2h2.8l.4 1.6 1.1.6 1.6-.5 1.4 2.4-1.2 1.1v1.6l1.2 1.1-1.4 2.4-1.6-.5-1.1.6-.4 1.6H6.6l-.4-1.6-1.1-.6-1.6.5-1.4-2.4 1.2-1.1V7.2L2.1 6.1l1.4-2.4 1.6.5 1.1-.6z" />
+              <circle cx="8" cy="8" r="2" />
+            </svg>
           </button>
         </div>
       </div>
@@ -126,9 +146,10 @@
         >
           <template v-if="soulessence?.name">
             <span class="slot-char">{{ soulessence.name.slice(0, 1) }}</span>
-            <span v-if="soulessence.grade != null && soulessence.grade > 0" class="slot-corner">
-              {{ soulessence.grade }}
+            <span v-if="soulCornerText" class="slot-corner">
+              {{ soulCornerText }}
             </span>
+            <span class="slot-rarity-bar" data-testid="cn-slot-rarity-bar" aria-hidden="true" />
           </template>
           <span v-else class="slot-char">灵</span>
         </button>
@@ -151,9 +172,10 @@
             @click.stop="emit('open-drawer', { tab: 'equipment', equipSlotId: slot.slotId })"
           >
             <span class="slot-char">{{ slot.shortLabel }}</span>
-            <span v-if="slot.equipped && slot.grade != null && slot.grade > 0" class="slot-corner">
-              {{ slot.grade }}
+            <span v-if="equipCornerText(slot)" class="slot-corner">
+              {{ equipCornerText(slot) }}
             </span>
+            <span v-if="slot.equipped" class="slot-rarity-bar" data-testid="cn-slot-rarity-bar" aria-hidden="true" />
           </button>
         </div>
       </div>
@@ -213,6 +235,7 @@ const DEFAULT_EQUIP_SLOTS = [
 const props = defineProps({
   slotIndex: { type: Number, default: 0 },
   slotCount: { type: Number, default: 3 },
+  compact: { type: Boolean, default: false },
   characterId: { type: Number, default: null },
   characterName: { type: String, default: '' },
   level: { type: Number, default: null },
@@ -226,7 +249,7 @@ const props = defineProps({
   isOpeningHero: { type: Boolean, default: false },
 });
 
-const emit = defineEmits(['update-initial-energy', 'open-drawer', 'reorder-pointerdown', 'move-slot']);
+const emit = defineEmits(['update-initial-energy', 'open-drawer', 'open-panel-detail', 'reorder-pointerdown', 'move-slot']);
 
 const energyBtnEl = ref(null);
 const popoverEl = ref(null);
@@ -245,10 +268,25 @@ const soulessenceTitle = computed(() => {
   const s = props.soulessence;
   if (!s?.name) return '未装备灵子（点击配置）';
   const parts = [s.name];
+  if (s.rarity != null && s.rarity > 0) parts.push(`${s.rarity}★`);
   if (s.level != null) parts.push(`Lv.${s.level}`);
   if (s.grade != null) parts.push(`${s.grade}星`);
   return parts.join(' · ');
 });
+
+const soulCornerText = computed(() => {
+  const s = props.soulessence;
+  if (!s?.name) return '';
+  if (s.grade != null && s.grade > 0) return String(s.grade);
+  return '';
+});
+
+function equipCornerText(slot) {
+  if (!slot.equipped) return '';
+  if (slot.grade != null && slot.grade > 0) return String(slot.grade);
+  if (slot.level != null && slot.level > 0) return `+${slot.level}`;
+  return '';
+}
 
 const normalizedEquipSlots = computed(() => {
   const byId = new Map((props.equipmentSlots ?? []).map(s => [Number(s.slotId), s]));
@@ -271,6 +309,7 @@ const normalizedEquipSlots = computed(() => {
 function equipSlotTitle(slot) {
   if (!slot.equipped) return `未装备${slot.slotName}（点击装配）`;
   const parts = [slot.itemName || slot.slotName];
+  if (slot.rarity != null && slot.rarity > 0) parts.push(`R${slot.rarity}`);
   if (slot.setName) parts.push(`套装·${slot.setName}`);
   if (slot.level != null) parts.push(`+${slot.level}`);
   if (slot.grade != null) parts.push(`${slot.grade}星`);
@@ -462,22 +501,24 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 4px;
+  gap: 2px;
   min-height: 20px;
+  white-space: nowrap;
 }
 
 .lane-energy-pill {
   display: inline-flex;
   align-items: center;
-  gap: 2px;
+  flex: none;
+  gap: 1px;
   height: 18px;
-  padding: 0 5px;
+  padding: 0 3px;
   border: 1px solid var(--line-strong);
   border-radius: var(--r-btn);
   background: var(--surface);
   color: var(--ink);
   font-family: var(--f-mono);
-  font-size: 10px;
+  font-size: 9px;
   font-weight: 600;
   line-height: 1;
   cursor: pointer;
@@ -507,17 +548,18 @@ onBeforeUnmount(() => {
 .lane-micro-actions {
   display: inline-flex;
   align-items: center;
-  gap: 3px;
+  flex: none;
+  gap: 2px;
 }
 
 .lane-lv-chip {
-  padding: 1px 4px;
+  padding: 1px 2px;
   border: 1px solid var(--line);
   border-radius: 2px;
   background: var(--panel);
   color: var(--muted);
   font-family: var(--f-mono);
-  font-size: 10px;
+  font-size: 9px;
   line-height: 1.2;
 }
 
@@ -541,6 +583,13 @@ onBeforeUnmount(() => {
   border-color: var(--focus);
   background: var(--wash);
   color: var(--ink);
+}
+
+.lane-detail-btn { color: var(--warn); }
+.lane-detail-btn:hover:not(:disabled), .lane-detail-btn:focus-visible {
+  border-color: var(--mark);
+  background: var(--mark-soft);
+  color: var(--mark);
 }
 
 .lane-micro-btn:disabled {
@@ -579,9 +628,10 @@ onBeforeUnmount(() => {
 
 .lane-slot-btn {
   position: relative;
+  overflow: hidden;
   width: 22px;
   height: 20px;
-  padding: 0;
+  padding: 0 0 1px;
   border-radius: var(--r-btn);
   font-size: 10px;
   font-weight: 600;
@@ -593,11 +643,40 @@ onBeforeUnmount(() => {
   flex-shrink: 0;
 }
 
+.cn-lane-header-controls.is-compact {
+  max-height: 74px;
+}
+
+.is-compact .lane-header-main {
+  padding: 2px 4px;
+  gap: 1px;
+}
+
+.is-compact .lane-identity-row {
+  min-height: 24px;
+  max-height: 26px;
+}
+
+.is-compact .lane-quick-slots {
+  gap: 2px;
+  min-height: 18px;
+}
+
+.is-compact .lane-equip-strip {
+  gap: 2px;
+}
+
+.is-compact .lane-slot-btn {
+  box-sizing: border-box;
+  height: 18px;
+  font-size: 9px;
+}
+
 .lane-opening-badge {
   display: inline-flex;
   align-items: center;
   height: 16px;
-  padding: 0 4px;
+  padding: 0 2px;
   border: 1px solid var(--mark);
   border-radius: 2px;
   background: var(--mark-soft);
@@ -620,17 +699,39 @@ onBeforeUnmount(() => {
   color: var(--ink);
 }
 
+.slot-rarity-bar {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 2px;
+  background: var(--focus);
+  pointer-events: none;
+}
+
 .lane-slot-btn.is-equipped.is-r-3 {
   border-color: var(--sec01);
+}
+
+.lane-slot-btn.is-equipped.is-r-3 .slot-rarity-bar {
+  background: var(--sec01);
 }
 
 .lane-slot-btn.is-equipped.is-r-4 {
   border-color: var(--kibo-3);
 }
 
+.lane-slot-btn.is-equipped.is-r-4 .slot-rarity-bar {
+  background: var(--kibo-3);
+}
+
 .lane-slot-btn.is-equipped.is-r-5 {
   border-color: var(--sec04);
   background: var(--warn-soft);
+}
+
+.lane-slot-btn.is-equipped.is-r-5 .slot-rarity-bar {
+  background: var(--sec04);
 }
 
 .lane-slot-btn:hover {
@@ -640,9 +741,10 @@ onBeforeUnmount(() => {
 .slot-corner {
   position: absolute;
   right: 1px;
-  bottom: 0;
+  bottom: 2px;
   font-family: var(--f-mono);
-  font-size: 8px;
+  font-size: 7.5px;
+  font-weight: 700;
   line-height: 1;
   color: var(--mark-deep);
 }

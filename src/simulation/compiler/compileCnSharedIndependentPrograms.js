@@ -234,6 +234,16 @@ export function compileCnSharedIndependentPrograms({runs,scenario,contract,petEn
       child.session=createCnFeedbackProgramSession(child.run,undefined,{freezeWorld:world});
       children.push(child);active.push(child);
       Object.assign(request,{instancePending:false,instanceId:prepared.instanceId,creationPanel:structuredClone(prepared.context)});
+      if(request.skillId===11200213){
+        // The protocol observes a separate cast for this summon. Its scoring
+        // candidate does not select any extra instructions in the child.
+        for(const track of original.program.instructions.filter(row=>row.behaviorType==='ConfigCullEntityTimeScaleData'&&
+          row.fields.independentUse===false&&row.fields.frameCount>0)){
+          output.journal.push({kind:'cn-independent-clock-candidate',timeMs:request.timeMs+track.startFrame*1000/60,
+            frames:track.fields.frameCount,reference:{skillId:request.skillId,castId:request.id,
+              executionEntityId:prepared.instanceId,sourceKey:track.sourceKey,ordinal:track.ordinal}});
+        }
+      }
       output.unhandled=output.unhandled.filter(o=>o.requestId!==request.id);
       append(child,child.session.drain());
     }

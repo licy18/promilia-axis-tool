@@ -1,6 +1,6 @@
 <template>
   <section class="cn-donut-panel" :class="{ 'is-report': size === 'report' }" data-testid="cn-damage-donut-panel">
-    <div class="donut-toolbar">
+    <div v-if="showToolbar" class="donut-toolbar">
       <div class="donut-lens-tabs" role="tablist" aria-label="伤害口径切换">
         <button
           type="button"
@@ -84,7 +84,7 @@
         v-for="row in sourceRows"
         :key="row.key"
         class="legend-item"
-        :class="{ 'is-highlighted': activeKey === row.key }"
+        :class="{ 'is-highlighted': activeKey === row.key, 'is-expanded': Boolean(expandedKeys[row.key]) }"
         data-testid="cn-donut-adps-row"
         :data-provider-key="row.key"
         @mouseenter="hoverKey = row.key"
@@ -129,7 +129,7 @@
         v-for="row in providerRows"
         :key="row.providerKey"
         class="legend-item"
-        :class="{ 'is-highlighted': activeKey === row.providerKey }"
+        :class="{ 'is-highlighted': activeKey === row.providerKey, 'is-expanded': Boolean(expandedKeys[row.providerKey]) }"
         data-testid="cn-donut-rdps-row"
         :data-provider-key="row.providerKey"
         :data-provider-kind="row.kind"
@@ -188,6 +188,7 @@ const props = defineProps({
   actors: { type: Array, default: () => [] },
   activeProviderKey: { type: String, default: null },
   size: { type: String, default: 'compact' },
+  showToolbar: { type: Boolean, default: true },
 });
 
 const emit = defineEmits(['update:lens', 'hover-provider', 'select-provider']);
@@ -558,7 +559,7 @@ defineExpose({
 .cn-donut-panel {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 8px;
   font-family: var(--f-sans);
   font-variant-numeric: tabular-nums;
 }
@@ -729,26 +730,38 @@ defineExpose({
   padding: 0;
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 0;
+  border-top: 1px solid var(--line);
 }
 
 .legend-item {
-  border: 1px solid var(--line);
-  border-radius: var(--r-card);
-  background: var(--surface);
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+  background: transparent;
+  transition: background-color 0.12s ease;
+}
+
+.legend-item:hover {
+  background: var(--wash);
+}
+
+.legend-item.is-expanded {
+  background: color-mix(in srgb, var(--panel) 55%, var(--surface));
 }
 
 .legend-item.is-highlighted {
-  border-color: var(--mark);
   background: var(--wash);
+  box-shadow: inset 2px 0 0 var(--mark);
 }
 
 .legend-row-btn {
   width: 100%;
+  min-height: 38px;
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 7px 9px;
+  gap: 7px;
+  padding: 4px 6px;
   border: 0;
   background: transparent;
   color: var(--ink);
@@ -757,9 +770,14 @@ defineExpose({
   cursor: pointer;
 }
 
+.cn-donut-panel.is-report .legend-row-btn {
+  min-height: 42px;
+  padding: 6px 8px;
+}
+
 .legend-swatch {
-  width: 10px;
-  height: 10px;
+  width: 9px;
+  height: 9px;
   border-radius: 2px;
   flex-shrink: 0;
 }
@@ -769,26 +787,28 @@ defineExpose({
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 1px;
 }
 
 .legend-title {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 5px;
-  font-size: 13px;
+  gap: 4px;
+  font-size: 12px;
+  line-height: 1.25;
   font-weight: 600;
   color: var(--ink);
 }
 
 .legend-role-tag {
-  padding: 1px 5px;
+  padding: 0 4px;
   border: 1px solid var(--line);
   border-radius: var(--r-btn);
   background: var(--panel);
   color: var(--body);
   font-size: 10px;
+  line-height: 1.3;
   font-weight: 500;
 }
 
@@ -797,7 +817,8 @@ defineExpose({
 }
 
 .legend-sub {
-  font-size: 11px;
+  font-size: 10.5px;
+  line-height: 1.2;
   color: var(--muted);
 }
 
@@ -806,12 +827,13 @@ defineExpose({
   flex-direction: column;
   align-items: flex-end;
   font-family: var(--f-mono);
-  font-size: 12px;
+  font-size: 11.5px;
+  line-height: 1.2;
 }
 
 .legend-figures small {
   color: var(--muted);
-  font-size: 11px;
+  font-size: 10px;
 }
 
 .legend-caret {

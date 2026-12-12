@@ -11,10 +11,16 @@ import {getCnJointStrikeAction} from './cnPetPlanning';
 // Combine current source definitions and actor configurations for ONE canonical
 // execution. No separately simulated damage, resources or Buffs are combined.
 export function createCnTeamPlanningInput(options,sources,loadoutCatalog=options.loadoutCatalog,sceneReference=null){
+  const skills=options.actions.filter(action=>action.type==='skill');
+  return bindCnTeamPlanningActions(options,prepareCnTeamPlanningBase(options,sources,loadoutCatalog,sceneReference,skills),sources);
+}
+
+// The idle preparation seeds are discarded. The team controls below are
+// bound from the actual candidate, with the same compiler as Workbench.
+export function prepareCnTeamPlanningBase(options,sources,loadoutCatalog=options.loadoutCatalog,sceneReference=null,skills=[]){
   const selected=options.teamSlots.filter(slot=>slot.characterId!=null),current=resolveCnPlanningSource(options.planning);
   if(selected.length<2||selected.length>3||current.historical||new Set(selected.map(slot=>slot.characterId)).size!==selected.length)
     throw new Error('队伍参考计算需要当前客户端的二至三位不同角色');
-  const skills=options.actions.filter(action=>action.type==='skill');
   const issues=validateCnPlanningActions(options.planning,skills,options.teamSlots);
   if(issues.length)throw new Error(issues.join('；'));
   // Actor preparation uses the existing controlled capability; the combined
@@ -34,7 +40,8 @@ export function createCnTeamPlanningInput(options,sources,loadoutCatalog=options
     const first=skills.find(action=>action.actorCharacterId===Number(slot.characterId)&&action.skillId!==jointStrike?.skillId)??
       createCnPlanningActionDraft({catalog:current.catalog,id:`prepare-${slot.characterId}`,characterId:Number(slot.characterId),
         skillId:hero.normalChain.entrySkillId,startMs:0});
-    const local={...options,baseline,teamSlots:[slot],actions:[first],playerSwitches:undefined,normalChainAuto:undefined};
+    const local={...options,baseline,teamSlots:[slot],actions:[first],playerSwitches:undefined,normalChainAuto:undefined,
+      petDeployments:options.petDeployments?.filter(row=>row.ownerActorId===`actor-${slot.characterId}`)};
     const support=inspectCnCharacterPlanning({...local,loadoutCatalog},actorContext);
     if(!support.supported)throw new Error(`${hero.name}：${support.issues.join('；')}`);
     const piece=createCnCharacterPlanningInput(local,source,loadoutCatalog,sceneReference,actorContext);
@@ -107,7 +114,7 @@ export function createCnTeamPlanningInput(options,sources,loadoutCatalog=options
   const gameData=merge(pieces.map(piece=>({...piece.gameData,heroBundles:undefined})));
   gameData.heroBundles=pieces.flatMap(piece=>piece.gameData.heroBundles);
   gameData.sourceSnapshot={...gameData.sourceSnapshot,characterIds:selected.map(slot=>Number(slot.characterId))};
-  const actors=pieces.flatMap(piece=>piece.project.actors),byCharacter=new Map(actors.map(actor=>[actor.characterId,actor]));
+  const actors=pieces.flatMap(piece=>piece.project.actors);
   for(const actor of actors){
     const baseline=options.baselinesByCharacter?.[actor.characterId]??options.baseline;
     const openingMaxHp=actor.cnReferenceAttributes?.kind==='captured-opening-panel'
@@ -117,8 +124,6 @@ export function createCnTeamPlanningInput(options,sources,loadoutCatalog=options
       (contract.actorHpBaselines??={})[actor.id]??={initialHp:maxHp,maxHp,
         source:Number.isFinite(openingMaxHp)&&openingMaxHp>0?'captured-opening-panel':'declared-manual-actor-hp-reference'};
   }
-  const roster=actors.map((actor,slot)=>({slot,actorId:actor.id,entityId:`hero-${actor.characterId}`,characterId:actor.characterId,
-    displayName:current.heroes.find(hero=>hero.characterId===actor.characterId)?.name}));
   const initialActorId=options.initialActorId??actors[0].id;
   if(contract.automaticLoadoutElements)contract.automaticLoadoutElements={...contract.automaticLoadoutElements,
     eventSource:'source-actions-damage-and-player-switch',switchEventPolicy:'source-player-switch-lifecycle-reference'};
@@ -136,6 +141,44 @@ export function createCnTeamPlanningInput(options,sources,loadoutCatalog=options
   if(contract.actionLayerBindings.gradeInitialization)contract.actionLayerBindings.gradeInitialization.controlPolicy='source-team-switch-state-reference';
   if(contract.initialHeroGradeElements)contract.initialHeroGradeElements.controlPolicy='source-player-switch-state-reference';
   contract.inputControls.controllingActorPolicy='team-switch-windows-reference';
+  if(contract.automaticRecoveryBalls)contract.automaticRecoveryBalls.teamReference={
+    policy:'source-team-active-standing-capsules-reference',
+    collidersByActorId:Object.fromEntries(pieces.map(piece=>[piece.project.actors[0].id,piece.gameData.heroBundles[0].unitBinding.collider])),
+  };
+  if(contract.actionLayerBindings.nativeLayerState.sourcePlayer){
+    const player={...contract.actionLayerBindings.nativeLayerState.sourcePlayer,
+      policy:'source-team-controlled-player-no-incoming-reference',actorIds:actors.map(actor=>actor.id)};
+    contract.actionLayerBindings.nativeLayerState.sourcePlayer=player;
+    contract.automaticActionPrograms.sourcePlayerReceiver=player;
+    if(contract.actionLayerBindings.ownSpRecovery)
+      contract.actionLayerBindings.ownSpRecovery.sharingPolicy='source-player-observed-team-heroes-reference';
+  }
+  if(contract.actionLayerBindings.nativeLayerState?.sourceLight)
+    contract.actionLayerBindings.nativeLayerState.sourceLight.controlPolicy='source-team-controlled-actions-reference';
+  for(const piece of pieces){
+    const actorId=piece.project.actors[0].id,hero=piece.gameData.heroBundles[0].hero;
+    for(const token of String(hero.skillList).split('|')){
+      const [slot,skillId]=token.split('#').map(Number);
+      if([201,203].includes(slot)&&Number.isSafeInteger(skillId))contract.actionLayerBindings.skillAvailabilityByActor[actorId][skillId]=true;
+    }
+  }
+  const project={...pieces[0].project,id:'cn-team-fixed-boss',name:'三测队伍固定Boss参考',actors,actions:[],
+    metadata:{...pieces[0].project.metadata,teamSourcePolicy:'one-canonical-core-current-client',initialControlledActorId:initialActorId,
+      planningAdapter:{...pieces[0].project.metadata.planningAdapter,genericTeam:true,
+        scope:'多角色前台窗口与星携派生；仍按固定地面默认命中参考，完整队伍机制验收中',
+        actions:[],
+        actionPresentations:Object.assign({},...pieces.map(piece=>piece.project.metadata.planningAdapter.actionPresentations)),
+        inputSkillNames:Object.assign({},...pieces.map(piece=>piece.project.metadata.planningAdapter.inputSkillNames))}}};
+  return {project,gameData,cnCombatContract:contract};
+}
+
+export function bindCnTeamPlanningActions(options,base,sources,compile=compileCnProject){
+  const {gameData}=base,current=resolveCnPlanningSource(options.planning),actors=base.project.actors;
+  const contract={...base.cnCombatContract};
+  const byCharacter=new Map(actors.map(actor=>[actor.characterId,actor]));
+  const initialActorId=base.project.metadata.initialControlledActorId;
+  const roster=actors.map((actor,slot)=>({slot,actorId:actor.id,entityId:`hero-${actor.characterId}`,characterId:actor.characterId,
+    displayName:current.heroes.find(hero=>hero.characterId===actor.characterId)?.name}));
   contract.teamSwitches=createCnTeamSwitchBinding({sourceSnapshotId:current.catalog.sourceSnapshotId,roster,initialActorId,actions:options.actions});
   contract.teamInputs=options.actions.filter(action=>action.type==='skill').map(action=>({
     actionId:action.id,actorId:byCharacter.get(action.actorCharacterId)?.id,skillId:action.skillId,timeMs:action.startMs,
@@ -159,14 +202,9 @@ export function createCnTeamPlanningInput(options,sources,loadoutCatalog=options
       normalSkillIds:definition.normalSkillIds,counterElementIds:[...new Set(counters.map(counter=>counter.elementId))],
       dispelSourceKeys:[...new Set(counters.map(counter=>counter.dispelSourceKey))]};
   }
-  const project={...pieces[0].project,id:'cn-team-fixed-boss',name:'三测队伍固定Boss参考',actors,actions:[],
-    metadata:{...pieces[0].project.metadata,teamSourcePolicy:'one-canonical-core-current-client',initialControlledActorId:initialActorId,
-      planningAdapter:{...pieces[0].project.metadata.planningAdapter,genericTeam:true,
-        scope:'多角色前台窗口与星携派生；仍按固定地面默认命中参考，完整队伍机制验收中',
-        actions:options.actions.map(action=>({actionId:action.id,skillId:action.skillId,sourceIdentity:action.timingSourceIdentity})),
-        actionPresentations:Object.assign({},...pieces.map(piece=>piece.project.metadata.planningAdapter.actionPresentations)),
-        inputSkillNames:Object.assign({},...pieces.map(piece=>piece.project.metadata.planningAdapter.inputSkillNames))}}};
-  const prepared=compileCnProject(project,gameData);
+  const project={...base.project,metadata:{...base.project.metadata,planningAdapter:{...base.project.metadata.planningAdapter,
+    actions:options.actions.map(action=>({actionId:action.id,skillId:action.skillId,sourceIdentity:action.timingSourceIdentity}))}}};
+  const prepared=compile(project,gameData);
   const manual=contract.teamInputs.map(input=>{
     const actor=prepared.actors.find(actor=>actor.id===input.actorId),bundle=gameData.heroBundles.find(bundle=>bundle.hero.id===actor.characterId);
     const skillId=resolveCnGradeSkillId(actor,input.skillId);
@@ -178,34 +216,13 @@ export function createCnTeamPlanningInput(options,sources,loadoutCatalog=options
   const switches=compileCnTeamSwitches({scenario:{...prepared,actions:manual},contract,gameData});
   assertCnTeamForegroundInputs({scenario:prepared,switches,actions:manual});
   contract.teamSwitchState=switches;
-  if(contract.automaticRecoveryBalls)contract.automaticRecoveryBalls.teamReference={
-    policy:'source-team-active-standing-capsules-reference',
-    collidersByActorId:Object.fromEntries(pieces.map(piece=>[piece.project.actors[0].id,piece.gameData.heroBundles[0].unitBinding.collider])),
-  };
-  if(contract.actionLayerBindings.nativeLayerState.sourcePlayer){
-    const player={...contract.actionLayerBindings.nativeLayerState.sourcePlayer,
-      policy:'source-team-controlled-player-no-incoming-reference',actorIds:actors.map(actor=>actor.id)};
-    contract.actionLayerBindings.nativeLayerState.sourcePlayer=player;
-    contract.automaticActionPrograms.sourcePlayerReceiver=player;
-    if(contract.actionLayerBindings.ownSpRecovery)
-      contract.actionLayerBindings.ownSpRecovery.sharingPolicy='source-player-observed-team-heroes-reference';
-  }
-  if(contract.passiveStartup)contract.passiveStartup.foregroundWindows=switches.controlTimeline.intervals;
-  if(contract.actionLayerBindings.nativeLayerState?.sourceLight)
-    contract.actionLayerBindings.nativeLayerState.sourceLight.controlPolicy='source-team-controlled-actions-reference';
+  if(contract.passiveStartup)contract.passiveStartup={...contract.passiveStartup,foregroundWindows:switches.controlTimeline.intervals};
   project.actions=[...manual,...switches.generated].sort((a,b)=>a.startMs-b.startMs||
     (a.sourceSwitchActionId?0:1)-(b.sourceSwitchActionId?0:1));
   for(const [index,action]of project.actions.entries()){
     const next=project.actions.slice(index+1).find(next=>next.actorId===action.actorId);
     if(next)action.durationMs=next.startMs-action.startMs;
     if(action.durationMs<=0)throw new Error('同一角色的普通输入不能与其派生星携技同刻释放');
-  }
-  for(const piece of pieces){
-    const actorId=piece.project.actors[0].id,hero=piece.gameData.heroBundles[0].hero;
-    for(const token of String(hero.skillList).split('|')){
-      const [slot,skillId]=token.split('#').map(Number);
-      if([201,203].includes(slot)&&Number.isSafeInteger(skillId))contract.actionLayerBindings.skillAvailabilityByActor[actorId][skillId]=true;
-    }
   }
   return {project,gameData,cnCombatContract:contract};
 }

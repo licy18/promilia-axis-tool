@@ -343,13 +343,19 @@ describe('CnPlanningCalculationPanel & CnPlanningSwitchPanel anti-dropdown', () 
       props: {
         publicSource: true,
         baseline: { ...CN_PLANNING_REFERENCE_BASELINE, nativePanel: 1, talentRank: 0, ordinaryCritical: 0 },
-        support: { genericCharacter: true, supported: true, issues: [], skillLevels: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10] },
+        support: { characterId: 101010, genericCharacter: true, supported: true, issues: [], skillLevels: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10] },
       },
     });
 
     expect(visibleSelects(wrapper)).toHaveLength(0);
     expect(wrapper.find('[data-testid="cn-auto-skill-levels"]').exists()).toBe(true);
     expect(wrapper.find('[data-testid="cn-ordinary-critical"]').exists()).toBe(true);
+    const favorability = wrapper.get('[data-testid="cn-hero-favorability-level"]');
+    expect(favorability.element.disabled).toBe(false);
+    await favorability.setValue('5');
+    expect(wrapper.emitted('update-baseline').at(-1)).toEqual([{ key: 'heroFavorabilityLevel', value: 5 }]);
+    await wrapper.setProps({ cultivationLocked: true });
+    expect(favorability.element.disabled).toBe(true);
 
     await wrapper.get('[data-testid="cn-target-abyss-room-trigger"]').trigger('click');
     const abyssText = wrapper.get('.cn-picker-panel').text();

@@ -8,6 +8,7 @@ import {resolveCnPlanningSkillLevels} from './cnPlanningSkillLevels';
 import {cloneCnPlanningSourceData,getCnPlanningSourceProfile} from '../data/cnPlanningSourceData';
 import {CN_CONTROLLED_HERO_ACTION_POLICY} from '../simulation/mechanics/cnPlayerSwitchState';
 import {inspectCnCharacterPlanning,inspectCnTeamPlanning,CN_NEW_SCENARIO_DEFAULT_ORDINARY_CRITICAL} from './cnCharacterPlanning';
+import {CN_PANEL_CULTIVATION_DEFAULTS} from './cnPanelCultivation';
 
 export {CN_NEW_SCENARIO_DEFAULT_ORDINARY_CRITICAL};
 
@@ -15,14 +16,16 @@ export const CN_PLANNING_REFERENCE_BASELINE = Object.freeze({ attack: 1000, acto
   targetJointStrikeEnemyId:null,targetEnemyPreset:null,maxHp: 100000, skillLevel: 1, initialEnergy:0,
   nativePanel:0,characterLevel:50,talentRank:5,talentRunes:[],grade:0,skillBaseLevels:Object.freeze({}),skillTimelineEnabled:1,npcCombatFrame:1,firstPassiveStartup:0,
   nativeLoadout:0,nativeEquipment:Object.freeze([]),soulessenceId:null,soulessenceLevel:1,soulessenceRank:1,soulessenceGrade:0,
-  ordinaryCritical:0,ordinaryCriticalSeed:12345 });
+  ordinaryCritical:0,ordinaryCriticalSeed:12345,...CN_PANEL_CULTIVATION_DEFAULTS.baseline });
 const profiles=CN_CURRENT_PLANNING_CATALOG.calculationSupport.skillProfiles;
 
-export function inspectCnPlanningCalculation({ planning, actions = [], teamSlots = [], baseline = {},loadoutCatalog,inputPolicy='auto',playerSwitches,baselinesByCharacter,initialActorId,activeCharacterId,observationMs } = {}) {
-  if(teamSlots.filter(slot=>slot.characterId!=null).length>1)return inspectCnTeamPlanning({planning,actions,teamSlots,baseline,loadoutCatalog,baselinesByCharacter,initialActorId,activeCharacterId,observationMs});
+export function inspectCnPlanningCalculation({ planning, actions = [], teamSlots = [], baseline = {},loadoutCatalog,inputPolicy='auto',playerSwitches,baselinesByCharacter,initialActorId,activeCharacterId,observationMs,
+  petDeployments,petCommands,petCatalogue,projectTransport,cnHomeTotems } = {}) {
+  const panelOptions={petDeployments,petCommands,petCatalogue,projectTransport,cnHomeTotems};
+  if(teamSlots.filter(slot=>slot.characterId!=null).length>1)return inspectCnTeamPlanning({planning,actions,teamSlots,baseline,loadoutCatalog,baselinesByCharacter,initialActorId,activeCharacterId,observationMs,...panelOptions});
   if(planning?.source?.mechanicsBuild===CN_PUBLIC_BETA_BUILD||
       teamSlots.some(slot=>slot.characterId!=null&&Number(slot.characterId)!==101010))
-    return inspectCnCharacterPlanning({planning,actions,teamSlots,baseline,playerSwitches,loadoutCatalog});
+    return inspectCnCharacterPlanning({planning,actions,teamSlots,baseline,playerSwitches,loadoutCatalog,...panelOptions});
   const issues = validateCnPlanningActions(planning, actions, teamSlots);
   if(baseline.firstPassiveStartup===1&&playerSwitches)issues.push('开场第一被动当前按固定主控参考，切人时序尚未接入');
   const source = resolveCnPlanningSource(planning);

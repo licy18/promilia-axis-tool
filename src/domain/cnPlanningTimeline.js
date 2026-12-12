@@ -1,4 +1,5 @@
 import presentation from '../data/cnPlanningActionPresentation.json';
+import { AZPR_PC_DEFAULT_INPUT_PROFILE } from './azprInputCommandProfile';
 import { resolveCnPlanningSource, CN_PLANNING_MODE } from './cnPlanningDraft';
 import legacySwitchSource from '../data/cnPlayerSwitchSource.json';
 import {getCnPlayerSwitchSource} from '../simulation/mechanics/cnPlayerSwitchState';
@@ -6,7 +7,14 @@ import {CN_PUBLIC_BETA_SOURCE_ID} from '../simulation/compiler/cnSourceSnapshot'
 import {CN_PET_COMMAND_REJECTION_TEXT,CN_PET_JOINT_STRIKE_SLOT} from './cnPetPlanning';
 
 export const CN_PLANNING_INPUT_STEP_MS=20;
-const ACTION_SHORT_NAMES={'normal-attack':'A','charged-attack':'H','star-skill':'E','ultimate':'Q','pet-command':'指','joint-attack':'合','entry':'入','dodge':'闪','dodge-attack':'闪A','plunging-attack':'D'};
+const { commands } = AZPR_PC_DEFAULT_INPUT_PROFILE;
+const ACTION_SHORT_NAMES = {
+  'normal-attack': 'A', 'charged-attack': 'H', 'star-skill': commands['star-skill'].keyLabel,
+  ultimate: commands.ultimate.keyLabel, 'pet-command': commands['kibo-skill'].keyLabel,
+  'pet-summon': commands['kibo-summon'].keyLabel, 'pet-recall': commands['kibo-summon'].keyLabel,
+  'joint-attack': commands['star-combo'].keyLabel, 'star-combo': commands['star-combo'].keyLabel,
+  entry: '入', dodge: '闪', 'dodge-attack': '闪A', 'plunging-attack': 'D',
+};
 export const snapCnPlanningInputMs=value=>Math.round(Number(value)/CN_PLANNING_INPUT_STEP_MS)*CN_PLANNING_INPUT_STEP_MS;
 export function resolveCnPlanningMovedStarts(actions,offsetMs,{exact=false}={}){
   if(!Number.isFinite(offsetMs)||actions.some(action=>!Number.isFinite(action.startMs)||action.startMs+offsetMs<0))return null;
@@ -128,6 +136,8 @@ export function projectCnPlanningTimeline({planning,actions=[],report=null,curre
       status==='damage-interrupted'?`打断 · 少${completion.missingHitKeys.length}次伤害`:'衔接结果待确认';
     return {id:action.id,type:'skill',actorId:`actor-${action.actorCharacterId}`,skillId:canDisplay?output.skillId:action.skillId,
       inputSkillId:action.skillId,name,flavorName:item.name??sourceAction?.name,actionKind:item.actionKind,icon:item.icon,
+      inputActionKind:sourceAction?.actionKind,
+      ...(action.chargeDurationMs != null ? { chargeDurationMs: action.chargeDurationMs } : {}),
       timelineName:action.sourceSwitchTriggerPhase?item.standardName:action.sourceTriggeredFragment?`${item.standardName??item.name}追击`:sequence!=null?`${presentationFormIndex===1?'强化':''}普攻${sequence}`:item.standardName??item.name,
       shortName:action.sourceSwitchTriggerPhase?(action.sourceSwitchTriggerPhase==='on-enter'?'入':'退'):action.sourceTriggeredFragment?'追':`${ACTION_SHORT_NAMES[item.actionKind]??item.standardName??item.name}${sequence??''}`,
       sourceTriggeredFragment:action.sourceTriggeredFragment===true,sourceInputActionId:action.sourceInputActionId??null,
@@ -187,7 +197,7 @@ function projectCnPetActionLanes(actions,outputs,report,current){
     if(action.actionKind==='pet-command'){
       const receipt=commandReceipts.get(action.id);
       const cast=signatures.get(action.id)??preparations.get(action.id);
-      Object.assign(action,{type:'kiboEvent',name:'奇波特技',timelineName:'奇波特技',shortName:'特',
+      Object.assign(action,{type:'kiboEvent',name:'奇波特技',timelineName:'奇波特技',shortName:commands['kibo-skill'].keyLabel,
         note:'奇波特技占轴包含闪现准备与特技施放。'});
       if(current&&receipt?.admitted===false){
         action.timingWarningReason=CN_PET_COMMAND_REJECTION_TEXT[receipt.reason]??receipt.reason;

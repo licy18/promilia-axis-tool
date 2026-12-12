@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { frameToMs } from '../../domain/timebase';
+import { resolveAzPrActionInputBinding } from '../../domain/azprInputCommandProfile';
 import mechanicsPackage from '../../data/generated/verified-combat-mechanics-package.json';
 import { installVerifiedCombatMechanicsPackage } from '../../data/verifiedCombatMechanicsPackage';
 import {
@@ -290,6 +291,43 @@ describe('projectTimelineOperationInputs', () => {
     expect(
       projection.markers.some(marker => marker.actionId === 'kibo-combo')
     ).toBe(false);
+  });
+
+  it('projects only planned manual keys, including hold windows, pet slots and a single joint strike', () => {
+    const actors = [{ id: 'hero', characterId: 101010 }, null, { id: 'next', characterId: 109002, name: '夏儿' }];
+    const pet = { type: 'kiboEvent', actorId: 'hero', actionKind: 'pet-command' };
+    const actions = [
+      { id: 'normal', type: 'skill', actionKind: 'normal-attack', actorId: 'hero', startMs: 0 },
+      { id: 'hold', type: 'skill', actionKind: 'charged-attack', chargeDurationMs: 420, startMs: 100 },
+      { id: 'skill', type: 'skill', actionKind: 'star-skill', startMs: 620 },
+      { id: 'ultimate', type: 'skill', actionKind: 'ultimate', startMs: 700 },
+      { id: 'summon', ...pet, slot: 205, startMs: 1000 },
+      { id: 'manual-signature', ...pet, slot: 206, startMs: 1200 },
+      { id: 'combo', type: 'skill', actionKind: 'joint-attack', startMs: 1400 },
+      { id: 'companion-combo', ...pet, slot: 601, sourceTriggeredFragment: true, startMs: 1400 },
+      { id: 'switch', type: 'switch', actorId: 'hero', targetCharacterId: 109002, startMs: 1600 },
+      { id: 'enter', type: 'skill', actionKind: 'ultimate', sourceSwitchTriggerPhase: 'on-enter', startMs: 1600 },
+      { id: 'exit', type: 'skill', actionKind: 'star-carry', startMs: 1600 },
+      { id: 'derived-binding', type: 'skill', actionKind: 'star-skill', startMs: 1650,
+        derivedAction: { kind: 'switch-triggered-star-carry' } },
+      { id: 'ai', ...pet, slot: 206, nativePetAi: true, startMs: 1700 },
+      { id: 'readonly', ...pet, slot: 205, derivedReadonly: true, startMs: 1800 },
+    ];
+    const { markers, summary } = projectTimelineOperationInputs({ planningMode: true, actors, actions, durationMs: 2000 });
+    expect(markers.map(({ actionId, displayLabel }) => [actionId, displayLabel])).toEqual([
+      ['normal', 'LMB'], ['hold', 'LMB (Hold)'], ['skill', 'E'], ['ultimate', 'R'],
+      ['summon', 'Z'], ['manual-signature', 'Q'], ['combo', 'F'], ['switch', '3'],
+    ]);
+    expect(summary.jointAttackCount).toBe(1);
+    expect(markers.find(row => row.actionId === 'hold')).toMatchObject({ startMs: 100, endMs: 520, applied: true });
+    const layout = layoutTimelineOperationMarkers(markers, { durationMs: 2000, trackWidthPx: 1000 });
+    expect(layout.markers.find(row => row.actionId === 'hold').intervalWidthPx).toBe(210);
+    expect(resolveAzPrActionInputBinding({ ...pet, eventType: 'recall' })).toMatchObject({ keyCode: 'KeyZ' });
+    expect(resolveAzPrActionInputBinding({ ...pet, slot: 601 })).toMatchObject({ keyCode: 'KeyF' });
+    expect(resolveAzPrActionInputBinding({ ...pet, jointStrike: true })).toMatchObject({ keyCode: 'KeyF' });
+    expect(resolveAzPrActionInputBinding({ ...pet, isVerifiedKiboJointAttack: true })).toMatchObject({ keyCode: 'KeyF' });
+    expect(resolveAzPrActionInputBinding(actions.find(action => action.id === 'switch'), null, { actors: [actors[2], actors[0]] }))
+      .toMatchObject({ keyCode: 'Digit1' });
   });
 
   it('layers nearby inputs without changing their exact timeline starts', () => {

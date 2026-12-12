@@ -148,6 +148,147 @@ describe('CnDirectLoadoutModal', () => {
 
     wrapper.unmount();
   });
+
+  it('PrototypeParity-H [P1-5]: supports mode="pet" with element chips, hover preview, immediate deploy, unequip, and level/signature sliders without requiring catalog', async () => {
+    const pets = [
+      { id: 500001, name: '迅狼', element: '风', initialLevel: 1, maxLevel: 100, maxSp: 100, jointStrike: true },
+      { id: 500537, name: '柯瑞夏', element: '水', initialLevel: 1, maxLevel: 80, maxSp: 100, jointStrike: true },
+      { id: 500933, name: '浮云', element: '火', initialLevel: 1, maxLevel: 100, maxSp: 100, jointStrike: false },
+    ];
+    const wrapper = mount(CnDirectLoadoutModal, {
+      props: {
+        visible: true,
+        theme: 'light',
+        mode: 'pet',
+        characterId: 101010,
+        characterName: '涂山小玉',
+        heroElement: '风',
+        baseline: { ...CN_PLANNING_REFERENCE_BASELINE },
+        catalog: null,
+        pets,
+        petSelection: { petId: 500537, petLevel: 60, signatureLevel: 3, initialSp: 100 },
+        activePet: pets[1],
+      },
+    });
+
+    const modalEl = document.body.querySelector('[data-testid="cn-direct-loadout-modal"]');
+    expect(modalEl).toBeTruthy();
+    expect(modalEl.querySelectorAll('select')).toHaveLength(0);
+    expect(modalEl.querySelector('[data-testid="cn-modal-mode-pet"]').classList.contains('active')).toBe(true);
+
+    // 同元素 chip pins 风-element 迅狼
+    const cards = [...modalEl.querySelectorAll('[data-testid="cn-modal-item-card"]')];
+    expect(cards).toHaveLength(3);
+    const wolfCard = modalEl.querySelector('[data-testid="cn-modal-item-card"][data-item-id="500001"]');
+    expect(wolfCard.textContent).toContain('同元素');
+
+    // Filter by element chip (火 -> only 浮云)
+    modalEl.querySelector('[data-testid="cn-modal-pet-el-火"]').click();
+    await flushPromises();
+    const fireCards = [...modalEl.querySelectorAll('[data-testid="cn-modal-item-card"]')];
+    expect(fireCards.map(c => Number(c.dataset.itemId))).toEqual([500933]);
+    modalEl.querySelector('[data-testid="cn-modal-pet-el-火"]').click();
+    await flushPromises();
+
+    // Hover preview updates right detail pane with skills/traits
+    wolfCard.dispatchEvent(new MouseEvent('mouseenter', { bubbles: true }));
+    await flushPromises();
+    const detailText = modalEl.querySelector('[data-testid="cn-modal-detail-pane"]').textContent;
+    expect(detailText).toContain('悬停预览');
+    expect(detailText).toContain('迅狼');
+    expect(detailText).toContain('合击协战');
+
+    // Click card immediately emits update-pet { key: 'petId', value: 500001 }
+    wolfCard.click();
+    await flushPromises();
+    expect(wrapper.emitted('update-pet').some(e => e[0].key === 'petId' && e[0].value === 500001)).toBe(true);
+
+    // Bottom sliders edit petLevel & signatureLevel
+    const petLvInput = modalEl.querySelector('[data-testid="cn-modal-pet-level"]');
+    petLvInput.value = '75';
+    petLvInput.dispatchEvent(new Event('input', { bubbles: true }));
+    await flushPromises();
+    expect(wrapper.emitted('update-pet').some(e => e[0].key === 'petLevel' && e[0].value === 75)).toBe(true);
+
+    const sigInput = modalEl.querySelector('[data-testid="cn-modal-pet-signature"]');
+    sigInput.value = '5';
+    sigInput.dispatchEvent(new Event('input', { bubbles: true }));
+    await flushPromises();
+    expect(wrapper.emitted('update-pet').some(e => e[0].key === 'signatureLevel' && e[0].value === 5)).toBe(true);
+
+    // Unequip clears petId to ''
+    modalEl.querySelector('[data-testid="cn-modal-unequip"]').click();
+    await flushPromises();
+    expect(wrapper.emitted('update-pet').at(-1)).toEqual([{ key: 'petId', value: '' }]);
+
+    wrapper.unmount();
+  });
+  it('opens the eight-slot gene picker inside pet cultivation, with mutually exclusive IDs', async () => {
+    const pet = { id: 500537, name: '柯瑞夏', initialLevel: 1, maxLevel: 100, maxSp: 100 };
+    const selection = { petId: pet.id, petLevel: 70, initialSp: 100, geneSlots: [{ slot: 1, geneId: 533001, geneLevel: 0 }] };
+    const wrapper = mount(CnDirectLoadoutModal, {
+      props: {
+        visible: true, mode: 'pet', theme: 'dark', activePet: pet, pets: [pet],
+        petSelection: selection, baseline: CN_PLANNING_REFERENCE_BASELINE,
+      },
+    });
+    const get = id => document.body.querySelector(`[data-testid="${id}"]`);
+    const click = async id => {
+      expect(get(id), id).toBeTruthy();
+      get(id).click();
+      await flushPromises();
+    };
+    const loadout = get('cn-direct-loadout-modal').querySelector('[role=dialog]');
+    expect(loadout.classList.contains('is-pet-cultivation')).toBe(false);
+    await click('cn-modal-pet-tab-cultivation');
+    expect(loadout.classList.contains('is-pet-cultivation')).toBe(true);
+    expect(get('cn-direct-loadout-modal').querySelectorAll('[data-testid^="cn-pet-gene-slot-"]')).toHaveLength(8);
+    await click('cn-pet-gene-slot-8');
+    const picker = get('cn-pet-gene-picker');
+    expect(picker.classList.contains('is-pet-cultivation')).toBe(false);
+    expect(picker.querySelectorAll('select')).toHaveLength(0);
+    expect(document.activeElement).toBe(get('cn-gene-search'));
+    get('cn-modal-close').focus();
+    expect(document.activeElement).toBe(get('cn-gene-search'));
+    expect(get('cn-gene-card-533001').getAttribute('aria-disabled')).toBe('true');
+    await click('cn-gene-card-533001');
+    expect(wrapper.emitted('update-pet')).toBeUndefined();
+    expect(get('cn-pet-gene-picker')).toBe(picker);
+
+    const staticFilter = [...picker.querySelectorAll('button')].find(b => b.textContent === '仅静态已生效');
+    staticFilter.click();
+    await flushPromises();
+    expect(get('cn-gene-card-533001')).toBeTruthy();
+    expect(get('cn-gene-card-532091')).toBeNull();
+    staticFilter.click();
+    const search = get('cn-gene-search');
+    search.value = '532091';
+    search.dispatchEvent(new Event('input', { bubbles: true }));
+    await flushPromises();
+    const dynamic = get('cn-gene-card-532091');
+    expect(dynamic.textContent).toContain('固定木桩不触发');
+    dynamic.dispatchEvent(new Event('pointerenter'));
+    await flushPromises();
+    expect(get('cn-gene-detail').textContent).toContain('自身生命值低于50%时，友方全体恢复6.6%生命值上限的生命值。每场战斗仅可触发1次。');
+    expect(get('cn-gene-detail').textContent).toContain('技能 #532091 Lv.1');
+    await click('cn-gene-card-532091');
+    expect(wrapper.emitted('update-pet').at(-1)).toEqual([{
+      key: 'geneSlots', value: [...selection.geneSlots, { slot: 8, geneId: 532091, geneLevel: 0 }],
+    }]);
+    expect(get('cn-pet-gene-picker')).toBeNull();
+    expect(document.activeElement).toBe(get('cn-pet-gene-slot-8'));
+
+    await click('cn-pet-gene-slot-1');
+    await click('cn-gene-clear');
+    expect(wrapper.emitted('update-pet').at(-1)).toEqual([{ key: 'geneSlots', value: [] }]);
+    await click('cn-pet-gene-slot-2');
+    get('cn-gene-search').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    await flushPromises();
+    expect(get('cn-pet-gene-picker')).toBeNull();
+    expect(wrapper.emitted('close')).toBeUndefined();
+    expect(get('cn-direct-loadout-modal')).toBeTruthy();
+    expect(document.activeElement).toBe(get('cn-pet-gene-slot-2'));
+  });
 });
 
 describe('CnTimelineBuffBand refresh tick throttling', () => {

@@ -3,16 +3,25 @@ import {projectCnPlanningSourceData} from '../data/cnPlanningSourceData';
 import {resolveCnPlanningSkillLevels,CN_PLANNING_SKILL_LEVEL_SLOTS} from './cnPlanningSkillLevels';
 import {compileCnCultivationAttributes} from '../simulation/mechanics/cnCultivationAttributes';
 import {CN_SUPPORTED_XIAOYU_GRADES,compileCnGradeAttributes} from '../simulation/mechanics/cnGradeAttributes';
+import {CN_PUBLIC_BETA_SOURCE_ID} from '../simulation/compiler/cnSourceSnapshot';
+import {normalizeCnHeroFavorabilityLevel,normalizeCnPetFavorabilityLevel,normalizeCnHomeTotems} from './cnPanelCultivation';
 
 export const CN_PLANNING_TALENT_RANKS=cultivationCache.tables.talent_rank.map(r=>({rank:r.rank,levelLimit:r.rankLevelLimit}));
 export function inspectCnPlanningCultivation(baseline,loadoutCatalog,sourceSnapshotId=cultivationCache.sourceSnapshotId,playerSwitchPolicy=null,
-  {characterId=101010,sourceCatalog=cultivationCache,skillSlots=CN_PLANNING_SKILL_LEVEL_SLOTS}={}) {
+  {characterId=101010,sourceCatalog=cultivationCache,skillSlots=CN_PLANNING_SKILL_LEVEL_SLOTS,petSelection,cnHomeTotems}={}) {
   const catalog=projectCnPlanningSourceData(sourceCatalog,sourceSnapshotId);
   if(loadoutCatalog)loadoutCatalog=projectCnPlanningSourceData(loadoutCatalog,sourceSnapshotId);
   if(!Number.isSafeInteger(baseline.characterLevel)||baseline.characterLevel<1||baseline.characterLevel>100)
     throw new Error('角色等级需在当前来源的1至100级之间');
   const actor={characterId,level:baseline.characterLevel,
     cultivation:{rank:baseline.talentRank,grade:baseline.grade??0,breakLevel:0,runeIds:baseline.talentRunes??[]}};
+  if(baseline.nativePanel===1&&sourceSnapshotId===CN_PUBLIC_BETA_SOURCE_ID&&!baseline.capturedOpeningPanel){
+    const heroFavorabilityLevel=normalizeCnHeroFavorabilityLevel(characterId,baseline.heroFavorabilityLevel);
+    const petFavorabilityLevel=normalizeCnPetFavorabilityLevel(petSelection?.petFavorabilityLevel);
+    const totems=normalizeCnHomeTotems(cnHomeTotems);
+    if(heroFavorabilityLevel||petFavorabilityLevel!==null||Object.values(totems.levelsByBuildId).some(Boolean))
+      actor.cnPanelCultivation={heroFavorabilityLevel,petSelection:{petId:petSelection?.petId,petFavorabilityLevel},cnHomeTotems:totems};
+  }
   if(playerSwitchPolicy!=null)actor.playerSwitchPolicy=playerSwitchPolicy;
   if(![0,1,2].includes(baseline.ordinaryCritical??0))throw new Error('普通暴击模式无效');
   if(baseline.ordinaryCritical===1){
@@ -50,14 +59,14 @@ export function inspectCnPlanningCultivation(baseline,loadoutCatalog,sourceSnaps
   return {actor,panel,...skillPlan,skillPlan,attack:value(1),defense:value(3),mastery:value(229),breakValue:value(230),maxHp:value(5),
     runeOptions:[...new Set(runeIds)].map(id=>{const row=catalog.tables.talent_rune.find(r=>r.id===id);
       const nodes=runeIds.flatMap((value,index)=>value===id?[index+1]:[]);
-      const names={1:'攻击',3:'防御',5:'生命',229:'精通'};
+      const names={1:'攻击',3:'防御',5:'生命',229:'超限强度'};
       const attrs=row.runeAttribute.split('|').filter(Boolean).map(pair=>{const [id,value]=pair.split('#').map(Number);return `${names[id]??'属性'}+${value}`;});
       const skills=row.runeSkill.split('|').filter(Boolean).map(pair=>{const [slot,value]=pair.split('#').map(Number);return `${['普攻','战技','终结技','入场技'][slot]??'技能'}等级+${value}`;});
       return {id,count:nodes.length,attributes:row.runeAttribute,skill:row.runeSkill,label:`节点${nodes.join('／')}：${[...attrs,...skills].join('，')}`};})};
 }
 
 export function applyCnPlanningCultivation(input,baseline,loadoutCatalog,
-  {characterId=101010,sourceCatalog=cultivationCache,skillSlots=CN_PLANNING_SKILL_LEVEL_SLOTS,playerSwitchPolicy=null}={}) {
+  {characterId=101010,sourceCatalog=cultivationCache,skillSlots=CN_PLANNING_SKILL_LEVEL_SLOTS,playerSwitchPolicy=null,petSelection,cnHomeTotems}={}) {
   const sourceSnapshotId=input.gameData.sourceSnapshot?.id;
   const catalog=projectCnPlanningSourceData(sourceCatalog,sourceSnapshotId);
   if(loadoutCatalog)loadoutCatalog=projectCnPlanningSourceData(loadoutCatalog,sourceSnapshotId);
@@ -92,7 +101,7 @@ export function applyCnPlanningCultivation(input,baseline,loadoutCatalog,
     }
   }
   const selection=baseline.nativePanel?inspectCnPlanningCultivation(baseline,loadoutCatalog,sourceSnapshotId,playerSwitchPolicy??c.playerSwitches?.actionPolicy,
-    {characterId,sourceCatalog,skillSlots}):null;
+    {characterId,sourceCatalog,skillSlots,petSelection,cnHomeTotems}):null;
   const hpPercent=baseline.actorInitialHpPercent??100;
   if(!Number.isSafeInteger(hpPercent)||hpPercent<1||hpPercent>100)throw new Error('初始自身生命比例需为1至100的整数');
   if(hpPercent!==100){
@@ -114,6 +123,7 @@ export function applyCnPlanningCultivation(input,baseline,loadoutCatalog,
   if(!selection)return input;
   if(input.gameData.sourceSnapshot?.id!==catalog.sourceSnapshotId)throw new Error('培养目录与当前规划来源不匹配');
   actor.level=selection.actor.level;actor.staticScope='native-cultivation';actor.cultivation=structuredClone(selection.actor.cultivation);
+  if(selection.actor.cnPanelCultivation)actor.cnPanelCultivation=selection.actor.cnPanelCultivation;
   if(selection.actor.loadoutCriticalPolicy)actor.loadoutCriticalPolicy=selection.actor.loadoutCriticalPolicy;
   if(selection.actor.ordinaryCriticalSeed!=null)actor.ordinaryCriticalSeed=selection.actor.ordinaryCriticalSeed;
   if(selection.actor.loadout) {

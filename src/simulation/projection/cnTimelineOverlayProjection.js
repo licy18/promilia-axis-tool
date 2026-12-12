@@ -1,3 +1,4 @@
+import { AZPR_PC_DEFAULT_INPUT_PROFILE } from '../../domain/azprInputCommandProfile';
 import { compareSourceSequencePaths } from '../../domain/actionSourceSequence';
 import { describeCnNativeProperty, formatCnNativePropertyDelta } from '../../data/cnBattlePropertyDisplay';
 import { normalizeCnHeroId, parseCnPetInstanceId } from './cnDamageAttribution';
@@ -10,19 +11,42 @@ const isMarkProxy = effectId =>
   /^cn-mark:[^:]+:(?:holding|consumed(?::|$))/.test(String(effectId ?? ''));
 
 const PRESENTATION_NOISE_RE = /(?:手柄震动|震动反馈|受击震动|屏幕震动|震动|镜头|相机|特效表现|表现特效|画面反馈|受击表现|音效)/u;
-const GENERIC_PREFIX_RE = /^【通用】\s*/u;
+const MECHANICAL_PREFIX_RE = /^(?:【通用】\s*|(?:专属特性|固有特性|被动特性)[-_—:\s]+)+/u;
+const MECHANICAL_SUFFIX_RE = /(?:[-_—:\s]*(?:主控角色BUFF|主控角色Buff|主控角色|全队BUFF|奇波BUFF|角色BUFF|固定位置参考)|（(?:固定位置参考|主控角色BUFF|主控角色)）|\((?:固定位置参考|主控角色BUFF|主控角色)\))+$/iu;
+const LEADING_INTERNAL_CODE_RE = /^(?:\[\d+\]|\d{4,}[-_:\s]+)(?=\D)/u;
 const INTERNAL_PLACEHOLDER_LABEL_RE = /^(?:未命名状态|受击标记|命中标记|受击反馈|触发占位|cn-[a-z0-9_:-]+|\d+)$/iu;
 const INTERNAL_ENEMY_DISPLACEMENT_RE = /(?:目标位移|固定位置参考)/u;
+const INTERNAL_CONTROL_STATE_RE = /(?:无敌状态|免疫伤害|免疫控制|霸体|打断优先级|受击硬直|手柄震动)/u;
+const INTERRUPT_PRIORITY_ATTR_ID = 113;
 
 function cleanOverlayLabel(raw) {
   const text = String(raw ?? '').trim();
   if (!text) return '未命名状态';
-  const cleaned = text.replace(GENERIC_PREFIX_RE, '').trim();
+  if (INTERNAL_PLACEHOLDER_LABEL_RE.test(text)) return text;
+  let cleaned = text.replace(MECHANICAL_PREFIX_RE, '').trim();
+  cleaned = cleaned.replace(LEADING_INTERNAL_CODE_RE, '').trim();
+  cleaned = cleaned.replace(MECHANICAL_SUFFIX_RE, '').trim();
+  cleaned = cleaned.replace(/^[-_—:\s]+|[-_—:\s]+$/g, '').trim();
   return cleaned || text;
 }
 
+function getNonZeroModifiers(modifiers) {
+  return Array.isArray(modifiers)
+    ? modifiers.filter(m => Number.isFinite(m?.valueRaw) && m.valueRaw !== 0)
+    : [];
+}
+
 function hasNonZeroModifiers(modifiers) {
-  return Array.isArray(modifiers) && modifiers.some(m => Number.isFinite(m?.valueRaw) && m.valueRaw !== 0);
+  return getNonZeroModifiers(modifiers).length > 0;
+}
+
+function isInternalControlState({ rawLabel, cleanedLabel, effectSummary, modifiers }) {
+  const nonZero = getNonZeroModifiers(modifiers);
+  if (nonZero.length > 0) {
+    return nonZero.every(m => Number(m?.attributeId) === INTERRUPT_PRIORITY_ATTR_ID);
+  }
+  const combined = `${rawLabel ?? ''} ${cleanedLabel ?? ''} ${effectSummary ?? ''}`;
+  return INTERNAL_CONTROL_STATE_RE.test(combined);
 }
 
 function isNonCombatPresentationNoise({ rawLabel, effectId, modifiers }) {
@@ -88,6 +112,8 @@ function mergeAdjacentEnemyDebuffs(bars, maxGapMs = 200) {
         prev.sourceKindLabel = bar.sourceKindLabel;
       }
       prev.isDebuff = Boolean(prev.isDebuff || bar.isDebuff);
+      prev.isInternalControl = Boolean(prev.isInternalControl && bar.isInternalControl);
+      if (!prev.rawLabel && bar.rawLabel) prev.rawLabel = bar.rawLabel;
       continue;
     }
     merged.push({ ...bar, refreshTimesMs: [...(bar.refreshTimesMs ?? [])] });
@@ -506,6 +532,12 @@ function projectBuffAndDebuffBars(report, observationEndMs, extra = {}) {
     const effectSummary = hasDirectAttributeModifiers
       ? formatModifiersSummary(modifiers, label)
       : (label ? `${label} · 无直接属性修正的功能／控制状态` : '无直接属性修正的功能／控制状态');
+    const isInternalControl = isInternalControlState({
+      rawLabel,
+      cleanedLabel: label,
+      effectSummary,
+      modifiers,
+    });
     const bar = {
       id: `buff:${instanceId}`,
       instanceId,
@@ -525,7 +557,9 @@ function projectBuffAndDebuffBars(report, observationEndMs, extra = {}) {
       sourceSkillId,
       sourceItemName,
       isDebuff,
+      isInternalControl,
       hasDirectAttributeModifiers,
+      rawLabel: String(rawLabel ?? '').trim(),
       label,
       effectSummary,
       startMs,
@@ -911,6 +945,54 @@ function appendCurvePoint(points, timeMs, value) {
   points.push({ timeMs, value });
 }
 
+function projectPetSp(report, rawStates, teamSlots = []) {
+  const pets = report?.petCommands ?? report?.nativePets ?? rawStates?.pets;
+  const instances = pets?.instances ?? [];
+  const receipts = pets?.receipts ?? [];
+  const ownerSlots = new Map((rawStates?.baseline?.selfEnergyByActor ?? []).map((row, index) => [row.actorId, index]));
+  for (const member of report?.playerSwitchState?.roster ?? []) {
+    if (Number.isInteger(member.slot)) ownerSlots.set(member.actorId, member.slot);
+  }
+  teamSlots.forEach((slot, index) => {
+    if (slot?.characterId != null) ownerSlots.set(`actor-${slot.characterId}`, index);
+  });
+
+  const moduleSkills = new Map(instances.map(pet => [pet.instanceId, new Set(
+    (pet.capturedModuleSkills ?? []).filter(skill => skill.moduleType === 5).map(skill => skill.skillId)
+  )]));
+  const geneCasts = new Set(receipts.filter(row => row.kind === 'native-pet-passive-start' &&
+    row.nativePetCastId != null && moduleSkills.get(row.nativePetInstanceId)?.has(row.skillId)).map(row => row.nativePetCastId));
+  const petKey = AZPR_PC_DEFAULT_INPUT_PROFILE.commands['kibo-skill'].keyLabel;
+  const transitions = [
+    ...(pets?.hitRecovery ?? []).map(row => ({
+      ...row, label: row.shared ? '分享回能' : '命中回能',
+    })),
+    ...(pets?.directRecovery ?? []).filter(row => row.receiverKind === 'pet').map(row => ({
+      ...row, label: row.provenance?.geneId != null || geneCasts.has(row.nativePetCastId) ? '因子回能' : '奇波回能',
+    })),
+    ...receipts.filter(row => row.kind === 'native-pet-skill-start' && row.spCost > 0).map(row => ({
+      ...row, before: row.energyBefore, after: row.energyAfter,
+      label: row.slot === 206 ? `${petKey} 奇波特技耗能` : '奇波技能耗能',
+    })),
+  ].sort(compareEventOrder);
+
+  const byId = new Map(instances.filter(pet => Number.isFinite(pet.initialSp) && pet.maxSp > 0)
+    .map((pet, index) => [pet.instanceId, {
+      petInstanceId: pet.instanceId, petId: pet.petId, petName: pet.name ?? pet.petName,
+      ownerActorId: pet.ownerActorId, slotIndex: ownerSlots.get(pet.ownerActorId) ?? pet.slotIndex ?? index,
+      initialSp: pet.initialSp, maxSp: pet.maxSp, points: [{ timeMs: 0, value: pet.initialSp }], events: [],
+    }]));
+  for (const row of transitions) {
+    const series = byId.get(row.nativePetInstanceId);
+    if (!series || !Number.isFinite(row.timeMs) || !Number.isFinite(row.before) || !Number.isFinite(row.after)) continue;
+    const delta = row.applied ?? row.after - row.before;
+    if (delta === 0) continue;
+    appendCurvePoint(series.points, row.timeMs, row.after);
+    series.events.push({ timeMs: row.timeMs, delta, label: row.label, valueBefore: row.before, valueAfter: row.after });
+  }
+  return { series: [...byId.values()] };
+}
+
 export function projectCnResourceCurves(report, extra = {}) {
   const durationMs = report?.observationEndMs ?? 0;
   const rawStates = extra?.runtimeStateSnapshots ?? null;
@@ -1050,5 +1132,6 @@ export function projectCnResourceCurves(report, extra = {}) {
       max: spMax,
       series: [...spMap.values()],
     },
+    petSp: projectPetSp(report, rawStates, extra?.teamSlots),
   };
 }

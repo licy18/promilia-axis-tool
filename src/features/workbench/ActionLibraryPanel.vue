@@ -228,12 +228,21 @@
           <span class="skill-entry-copy">
             <span class="skill-entry-head">
               <span class="skill-entry-name">{{ entry.label }}</span>
-              <span
-                v-if="compactPlanning && formatCompactDurationChip(entry)"
-                class="skill-duration-chip"
-                data-testid="cn-skill-duration-chip"
-              >
-                {{ formatCompactDurationChip(entry) }}
+              <span v-if="compactPlanning" class="skill-head-meta">
+                <span
+                  v-if="formatCompactDurationChip(entry)"
+                  class="skill-duration-chip"
+                  data-testid="cn-skill-duration-chip"
+                >
+                  {{ formatCompactDurationChip(entry) }}
+                </span>
+                <kbd
+                  v-if="resolveCompactShortcutKey(entry)"
+                  class="skill-shortcut-badge"
+                  data-testid="cn-skill-shortcut-badge"
+                >
+                  {{ resolveCompactShortcutKey(entry) }}
+                </kbd>
               </span>
             </span>
             <span v-if="entry.flavorName && entry.flavorName !== entry.label && (!compactPlanning || !/^Skill\d+\s*-/i.test(entry.flavorName))"
@@ -566,6 +575,13 @@
     </div>
     </component>
     </div>
+    <p
+      v-if="compactPlanning"
+      class="library-ops-hint"
+      data-testid="cn-library-ops-hint"
+    >
+      点击追加 · 拖入定时 · 20ms 对齐 · Ctrl+滚轮缩放
+    </p>
     <div v-if="$slots.footer" class="library-footer-slot">
       <slot name="footer" />
     </div>
@@ -573,6 +589,7 @@
 </template>
 
 <script setup>
+import { resolveAzPrActionInputBinding } from '../../domain/azprInputCommandProfile';
 import { computed, reactive, ref } from 'vue';
 import { Collection, EditPen } from '@element-plus/icons-vue';
 import WorkbenchTimelineFragmentLibrary from './WorkbenchTimelineFragmentLibrary.vue';
@@ -724,6 +741,7 @@ const actionEntries = computed(() => {
       flavorName:action.name,
       icon: action.icon,
       kind: action.actionKind??'source-semantic',
+       slot: action.slot ?? action.skillSlot,
       timelineEntryType: action.timelineEntryType,
       planningDurationFrames: action.planningDurationFrames ?? null,
       estimatedDurationMs: action.estimatedDurationMs ?? null,
@@ -750,6 +768,19 @@ const defaultTimelineSkillEntry = computed(
 function planningKindOrder(kind){
   const index=['normal-attack','charged-attack','star-skill','ultimate','entry-skill','dodge','dodge-attack','plunging-attack'].indexOf(kind);
   return index<0?99:index;
+}
+function resolveCompactShortcutKey(entry) {
+  const action = {
+    type: entry.timelineEntryType ?? entry.type ?? 'skill',
+    actionKind: entry.kind,
+    eventType: entry.eventType,
+    slot: entry.slot,
+  };
+  if ([205, 206, 601].includes(Number(action.slot))) action.type = 'kiboEvent';
+  const binding = resolveAzPrActionInputBinding(action);
+  if (binding?.command === 'normal-attack') return 'A';
+  if (binding?.command === 'charged-attack') return 'H';
+  return binding?.keyLabel ?? '';
 }
 function formatCompactDurationChip(entry) {
   const observed = (props.actions ?? []).find(
@@ -2276,12 +2307,34 @@ dd {
   gap: 4px;
   min-width: 0;
 }
+.compact-planning-library .skill-head-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: 0 0 auto;
+}
 .compact-planning-library .skill-duration-chip {
   flex: 0 0 auto;
   font-family: var(--f-mono);
   font-size: 10px;
   color: var(--muted);
   font-variant-numeric: tabular-nums;
+}
+.compact-planning-library .skill-shortcut-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 15px;
+  height: 15px;
+  padding: 0 3px;
+  border: 1px solid var(--line-strong);
+  border-radius: 3px;
+  background: var(--surface);
+  color: var(--muted);
+  font-family: var(--f-mono);
+  font-size: 9px;
+  font-weight: 700;
+  line-height: 1;
 }
 .compact-planning-library .skill-entry[data-drag-enabled='true'],
 .compact-planning-library .single-normal-entry,
@@ -2295,6 +2348,20 @@ dd {
 .compact-planning-library .single-normal-entry:active,
 .compact-planning-library .toolbox .icon-button[data-drag-enabled='true']:active {
   cursor: grabbing;
+}
+.compact-planning-library .library-ops-hint {
+  flex: 0 0 auto;
+  margin: 0;
+  padding: 4px 8px;
+  border-top: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--muted);
+  font-size: 10px;
+  line-height: 1.3;
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .compact-planning-library .library-footer-slot {
   flex: 0 0 auto;
@@ -2381,6 +2448,7 @@ dd {
   .compact-planning-library .scheduled-actions {
     display: none;
   }
+  .compact-planning-library .library-ops-hint,
   .compact-planning-library .library-footer-slot {
     display: none;
   }

@@ -97,7 +97,8 @@ export function inspectCnTeamPlanning(options){
     scope:'队伍按各角色前台窗口释放普通动作，切人自动派生可用星携；仍为2米静止默认命中与20ms时钟参考，完整队伍机制验收中'};
 }
 
-export function inspectCnCharacterPlanning({planning,actions=[],teamSlots=[],baseline={},contactAdmission=null,targetAvailableAtMs,playerSwitches,loadoutCatalog,petDeployments,petCommands=[],petCatalogue}={},
+export function inspectCnCharacterPlanning({planning,actions=[],teamSlots=[],baseline={},contactAdmission=null,targetAvailableAtMs,playerSwitches,loadoutCatalog,
+  petDeployments,petCommands=[],petCatalogue,projectTransport,cnHomeTotems=projectTransport?.cnHomeTotems}={},
   {playerSwitchPolicy=null}={}){
   const source=resolveCnPlanningSource(planning),issues=validateCnPlanningActions(planning,actions,teamSlots);
   const cultivationCatalog=cultivationForSource(source.catalog?.sourceSnapshotId);
@@ -161,7 +162,8 @@ export function inspectCnCharacterPlanning({planning,actions=[],teamSlots=[],bas
     const cultivationBaseline=resolveOpeningPanelCultivationBaseline(baseline,cultivationCatalog,hero.characterId,hasOpeningPanel);
     if(cultivationBaseline.nativePanel&&(!baseline.nativeLoadout||loadoutCatalog))cultivation=inspectCnPlanningCultivation(cultivationBaseline,loadoutCatalog,source.catalog.sourceSnapshotId,
       playerSwitchPolicy??(alreadyInField?CN_ALREADY_IN_FIELD_LOADOUT_POLICY:null),
-      {characterId:hero.characterId,sourceCatalog:cultivationCatalog,skillSlots:hero.skillLevelSlots});
+      {characterId:hero.characterId,sourceCatalog:cultivationCatalog,skillSlots:hero.skillLevelSlots,
+        petSelection:petDeployments?.find(row=>row.ownerActorId===`actor-${hero.characterId}`),cnHomeTotems});
     skillPlan=cultivation?.skillPlan??resolveCnPlanningSkillLevels(baseline,{},hero.skillLevelSlots);issues.push(...skillPlan.issues);
   }catch(error){issues.push(error.message);}
   if(!hero?.skillLevelSlots)issues.push('角色技能等级来源尚未接入');
@@ -244,7 +246,9 @@ export function createCnCharacterPlanningInput(options,source,loadoutCatalog=opt
   const capturedOpeningPanel=sanitizeCnCapturedOpeningPanel(baseline.capturedOpeningPanel??null);
   const cultivationBaseline=resolveOpeningPanelCultivationBaseline(baseline,cultivationCatalog,support.characterId,capturedOpeningPanel!==null);
   const result=applyCnPlanningCultivation(input,cultivationBaseline,loadoutCatalog,{characterId:support.characterId,sourceCatalog,
-    skillSlots:support.skillPlan.slots,playerSwitchPolicy:support.cultivation?.actor.playerSwitchPolicy});
+    skillSlots:support.skillPlan.slots,playerSwitchPolicy:support.cultivation?.actor.playerSwitchPolicy,
+    petSelection:options.petDeployments?.find(row=>row.ownerActorId===`actor-${support.characterId}`),
+    cnHomeTotems:options.cnHomeTotems??options.projectTransport?.cnHomeTotems});
   if(capturedOpeningPanel){
     const actor=result.project.actors[0];
     actor.cnReferenceAttributes=structuredClone(capturedOpeningPanel);

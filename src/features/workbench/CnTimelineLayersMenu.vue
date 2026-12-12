@@ -19,6 +19,31 @@
         />
         <span>{{ item.label }}</span>
       </label>
+      <label class="cn-layer-item">
+        <input type="checkbox" :checked="layers.operations !== false" :disabled="disabled"
+          data-testid="cn-layer-toggle-operations" @change="toggleLayer('operations', $event.target.checked)" />
+        <span>按键操作轴</span>
+      </label>
+
+      <label class="cn-layer-item">
+        <input type="checkbox" :checked="layers.timeStop !== false" :disabled="disabled"
+          data-testid="cn-layer-toggle-time-stop" @change="toggleLayer('timeStop', $event.target.checked)" />
+        <span>动画停表幕布</span>
+      </label>
+
+      <div class="cn-layers-divider" />
+
+      <div class="cn-layers-section-title">高级过滤</div>
+      <label class="cn-layer-item cn-layer-advanced">
+        <input
+          type="checkbox"
+          :checked="Boolean(layers.internalBuffs)"
+          :disabled="disabled"
+          data-testid="cn-layer-toggle-internal-buffs"
+          @change="toggleLayer('internalBuffs', $event.target.checked)"
+        />
+        <span>显示底层控制/无敌状态</span>
+      </label>
 
       <div class="cn-layers-divider" />
 
@@ -62,7 +87,7 @@ const layerOptions = [
 const props = defineProps({
   layers: {
     type: Object,
-    default: () => ({ hits: true, buffs: true, cooldowns: true, marks: true }),
+    default: () => ({ hits: true, buffs: true, cooldowns: true, marks: true, operations: true, timeStop: true, internalBuffs: false }),
   },
   density: {
     type: String,

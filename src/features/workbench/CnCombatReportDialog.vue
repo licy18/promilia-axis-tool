@@ -4,12 +4,13 @@
       <section class="cn-report" :data-theme="theme" role="dialog" aria-modal="true" aria-labelledby="cn-report-title" data-testid="cn-combat-report">
         <header class="cn-report-header">
           <div>
-            <h2 id="cn-report-title">{{ reportVersion }}战斗报告</h2>
-            <p>数据 {{ report.identity.dataBuild || '未标注' }} · 机制实现 {{ report.identity.mechanicsBuild || report.identity.build }}</p>
+            <h2 id="cn-report-title">{{ recovered ? '实录' : reportVersion }}战斗报告</h2>
+            <p v-if="recovered">{{ report.battle?.name || '实战还原轴' }} · 服务器回执</p>
+            <p v-else>数据 {{ report.identity.dataBuild || '未标注' }} · 机制实现 {{ report.identity.mechanicsBuild || report.identity.build }}</p>
           </div>
-          <button type="button" :aria-label="`关闭${reportVersion}报告`" @click="emit('close')">关闭</button>
+          <button ref="closeButton" type="button" :aria-label="`关闭${recovered ? '实录' : reportVersion}报告`" @click="emit('close')">关闭</button>
         </header>
-        <div class="cn-report-crit-bar">
+        <div v-if="!recovered" class="cn-report-crit-bar">
           <span class="cn-report-crit-label">暴击口径</span>
           <CnCritModeControl
             :model-value="effectiveCritMode"
@@ -22,7 +23,7 @@
             @update:seed="emit('update:critSeed', $event)"
           />
         </div>
-        <p class="notice">{{ recomputed ? `本结果已由当前核心根据${inputOrigin}重新计算，仍不代表完成角色验收。` : '仅查看导入的计算结果，不代表已重新计算或完成角色验收。' }}当前工作台项目不会被覆盖。</p>
+        <p v-if="!recovered" class="notice">{{ recomputed ? `本结果已由当前核心根据${inputOrigin}重新计算，仍不代表完成角色验收。` : '仅查看导入的计算结果，不代表已重新计算或完成角色验收。' }}当前工作台项目不会被覆盖。</p>
         <p v-if="report.sourceContentReuse" data-testid="cn-report-source-reuse">当前数据清单 {{ report.identity.dataBuild }}，内容缓存 {{ report.sourceContentReuse.baselineDataBuild }}；四个核心容器逐字节一致，原始解析来源保留。</p>
 
         <CnReportSummary
@@ -31,10 +32,17 @@
           :kill-score="killScore"
           :fixed-dps-window="fixedDpsWindow"
           :window-ms="windowMs"
+          :recovered="recovered"
           @update:window-ms="emit('update:windowMs', $event)"
           @show-lethal="showFirstLethal"
         />
 
+        <div v-if="recovered">
+          <button type="button" class="cn-raw-replay-button" data-testid="cn-report-open-raw-replay" @click="emit('open-replay-log')">
+            查看原始战报
+          </button>
+        </div>
+        <template v-else>
         <div class="cn-report-layer2" data-testid="cn-report-layer2">
           <div class="cn-report-donut-card">
             <CnDamageDonutPanel
@@ -869,12 +877,13 @@
         <details v-if="report.postCounterInputs?.length"><summary>爆发后输入与普攻起手来源</summary><pre v-memo="[report]">{{ JSON.stringify(report.postCounterInputs,null,2) }}</pre></details>
         <details><summary>未选择的指令</summary><pre v-memo="[report]">{{ JSON.stringify(report.instructionCoverage || [],null,2) }}</pre></details>
         </details>
+        </template>
       </section>
     </div>
   </Teleport>
 </template>
 <script setup>
-import {computed,ref,watch} from 'vue';
+import {computed,onMounted,ref,watch} from 'vue';
 import {describeCnNativeProperty} from '../../data/cnBattlePropertyDisplay';
 import {compareSourceSequencePaths} from '../../domain/actionSourceSequence';
 import {CN_MARK_ELEMENT_NAMES,CN_MARK_LABELS as markNames} from '../../domain/cnCommonMarks';
@@ -889,6 +898,7 @@ import CnHitList from './CnHitList.vue';
 const props=defineProps({
   report:{type:Object,required:true},
   recomputed:{type:Boolean,default:false},
+  recovered:{type:Boolean,default:false},
   inputOrigin:{type:String,default:'导入输入'},
   windowMs:{type:Number,default:null},
   theme:{type:String,default:'light'},
@@ -899,7 +909,9 @@ const props=defineProps({
   initialLens:{type:String,default:'attribution'},
   actors:{type:Array,default:()=>[]},
 });
-const emit=defineEmits(['close','update:windowMs','update:critMode','update:critSeed']);
+const emit=defineEmits(['close','open-replay-log','update:windowMs','update:critMode','update:critSeed']);
+const closeButton=ref(null);
+onMounted(()=>{if(props.recovered)closeButton.value?.focus();});
 const lens=ref(props.initialLens==='source'?'source':'attribution');
 watch(()=>props.initialLens,next=>{lens.value=next==='source'?'source':'attribution';});
 const effectiveCritMode=computed(()=>{
@@ -920,7 +932,8 @@ const fixedBossMetrics=computed(()=>props.report.fixedBossMetrics);
 const killScore=computed(()=>fixedBossMetrics.value?.multiBarKill??fixedBossMetrics.value?.singleBarKill);
 const fixedDpsWindow=computed(()=>{
   const dps=fixedBossMetrics.value?.fixedWindowDps;
-  return dps?.windows.find(row=>row.durationMs===props.windowMs)??dps?.windows.find(row=>row.durationMs===dps.defaultWindowMs);
+  const windows=props.report.metricsByBasis?.elapsed?.windows??dps?.windows;
+  return windows?.find(row=>row.durationMs===props.windowMs)??windows?.find(row=>row.durationMs===dps?.defaultWindowMs);
 });
 const petContactsByInstance=computed(()=>{
   const pets=props.report.nativePets,byInstance=new Map();
@@ -1122,7 +1135,7 @@ const propertyRecipient=event=>{
 };
 watch(()=>props.report,()=>{cursor.value=0;});
 const trackLabels={enemyHpDamage:'敌方生命结算',enemyToughnessDamage:'敌方韧性结算',selfEnergyChange:'角色能量结算',actorHpDamage:'角色生命结算'};
-const gradeAttributeLabels={21:'通用增伤',53:'风增伤',59:'光增伤',229:'精通',231:'超限会心率'};
+const gradeAttributeLabels={21:'通用增伤',53:'风增伤',59:'光增伤',229:'超限强度',231:'超限会心率'};
 const markEventLabels={gain:'获得',consume:'消耗','consume-request':'消耗','refund-injection':'返还','decay-update':'衰减'};
 const counterName=name=>String(name??'状态').replace(/^buff(?:资源|显示)\s*[-－]?/,'').split(/\s+pre_/)[0].trim();
 const nativeMarkName=id=>({150:'火',250:'雷',350:'冰',450:'暗',550:'木',650:'地',750:'风',850:'水',950:'光'})[id]??'无';
@@ -1244,6 +1257,17 @@ function curve(key) {
 const curvePaths=computed(()=>Object.fromEntries(metrics.map(metric=>[metric.key,curve(metric.key)])));
 </script>
 <style scoped>
+.cn-raw-replay-button {
+  padding: 4px 9px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-btn);
+  background: var(--panel);
+  color: var(--ink);
+  font: inherit;
+  cursor: pointer;
+}
+.cn-raw-replay-button:hover { color: var(--mark); }
+.cn-raw-replay-button:focus-visible { outline: var(--focus-ring); }
 .cn-report-header{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px}
 .cn-report-crit-bar{display:flex;align-items:center;flex-wrap:wrap;gap:8px;padding:6px 10px;background:var(--panel);border:1px solid var(--line);border-radius:var(--r-card)}
 .cn-report-crit-label{font-size:12px;color:var(--muted)}

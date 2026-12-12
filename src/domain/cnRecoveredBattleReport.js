@@ -1,4 +1,5 @@
 import { createRecoveredBattleClock, createRecoveredBattleEventDetails, recoveredUnitId as unitId } from './cnRecoveredBattleEvents.js';
+import { projectCnClockBasisMetrics } from '../simulation/projection/cnClockBasisProjection.js';
 
 export const CN_RECOVERED_BATTLE_FORMAT = 'promilia-battle-recovery';
 
@@ -52,7 +53,7 @@ export function parseCnRecoveredBattleReport(report) {
     }
   }
   const enemyIds = new Set(targets.map(target => target.unitId));
-  const clock = createRecoveredBattleClock(timeline, battle);
+  const clock = createRecoveredBattleClock(timeline, battle, { sourcePackets: report.sourcePackets, enemyIds });
   const clearMs = battle.serverResultRaw?.clearance_time;
   const verifiedClearMs = battle.finishEvidence?.direction === 's2c' && positive(clearMs) && clearMs === battle.serverClearanceTimeMs
     ? clearMs : null;
@@ -165,8 +166,42 @@ export function parseCnRecoveredBattleReport(report) {
       serverDamage,
     },
     participants, targets, events, roster, skillNames, pauseWindows: clock.pauses,
+    clockTrace: clock.clockTrace, clockObservationLines: clock.clockObservationLines,
+    metricsByBasis: recoveredClockMetrics(clock.clockTrace, events, enemyIds, clock.clockObservationLines),
     initialControlId: unitId(configurationSnapshot.selectedFormation?.control),
   };
+}
+
+function recoveredClockMetrics(trace, events, enemyIds, lines) {
+  const observed = events.filter(row => row.type === 'damage' && enemyIds.has(row.targetId) &&
+    row.sourceLine >= (lines?.firstLine ?? 0) && row.sourceLine <= (lines?.lastLine ?? Infinity));
+  const missingLines = [...new Set(observed.filter(row => row.hpDamage > 0 && !Number.isFinite(row.clockElapsedMs))
+    .map(row => row.sourceLine))];
+  const hits = observed.filter(row => Number.isFinite(row.clockElapsedMs))
+    .map(row => ({ timeMs: row.clockElapsedMs, hpDamage: row.hpDamage, hpAfter: row.hpAfter,
+      hitKey: `${row.sourceLine}:${row.entryIndex}`, runtimeSequenceIndex: row.sequence }));
+  const singleBar = enemyIds.size === 1 && !events.some(row => row.type === 'hp-bar' && enemyIds.has(row.targetId));
+  const lethal = singleBar ? hits.find(row => row.hpDamage > 0 && row.hpAfter === 0) : null;
+  const observationMs = trace.coverageEndElapsedMs - trace.scoringStartElapsedMs;
+  const metrics = projectCnClockBasisMetrics({ trace, hits, durations: [], lethal });
+  if (missingLines.length) {
+    for (const basis of Object.values(metrics)) Object.assign(basis, {
+      observedHpDamage: null, observedDps: null, observedScoreStatus: 'unavailable',
+      issues: [`观察段已确认实扣缺少包内计分时刻，来源行 ${missingLines.join('、')}`],
+    });
+    return metrics;
+  }
+  // Full observed damage includes the final receipt. Fixed windows remain
+  // half-open, independent of the protocol's separately reported settlement.
+  if (trace.scoringStartElapsedMs !== null && observationMs >= 0) {
+    const hpDamage = hits.filter(row => row.timeMs >= trace.scoringStartElapsedMs &&
+      row.timeMs <= trace.coverageEndElapsedMs).reduce((total, row) => total + row.hpDamage, 0);
+    for (const basis of Object.values(metrics)) {
+      basis.observedHpDamage = hpDamage;
+      basis.observedDps = basis.observationMs > 0 ? hpDamage / (basis.observationMs / 1000) : null;
+    }
+  }
+  return metrics;
 }
 
 export function summarizeCnRecoveredBattleReport(log, targetId = '') {
@@ -192,5 +227,8 @@ export function summarizeCnRecoveredBattleReport(log, targetId = '') {
   const damageMatchesServer = !targetId && hpDamage != null && serverDamage != null ? hpDamage === serverDamage : null;
   return { hpDamage, confirmed, unconfirmed, toughnessSamples, phaseChanges, firstBreakMs, firstLethalMs,
     defeated: defeated.size, damageMatchesServer,
+    ...(log.clockTrace ? { clockTrace: log.clockTrace,
+      metricsByBasis: targetId ? recoveredClockMetrics(log.clockTrace, log.events, new Set([targetId]), log.clockObservationLines)
+        : log.metricsByBasis } : {}),
     averageDps: !targetId && hpDamage != null && clearMs != null ? hpDamage * 1000 / clearMs : null };
 }

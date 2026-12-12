@@ -1,7 +1,7 @@
 <template>
   <section
     class="cn-result-strip"
-    :class="{ 'is-loading': loading, blocked, 'is-empty': empty }"
+    :class="{ 'is-loading': loading, blocked, 'is-empty': empty, embedded }"
     data-testid="cn-result-strip"
   >
     <div v-if="loading" class="cn-strip-skeleton" role="status" data-testid="cn-result-strip-loading">
@@ -11,14 +11,25 @@
 
     <template v-else>
       <div class="cn-strip-metrics" :class="{ 'is-preserved-stale': usingPreservedReport }">
+        <div class="cn-metric-item is-dps">
+          <small>{{ dpsLabel }}</small>
+          <strong data-testid="cn-strip-dps">{{ dpsText }}</strong>
+        </div>
         <div class="cn-metric-item">
           <small>总伤害</small>
           <strong data-testid="cn-strip-total-damage">{{ totalDamageText }}</strong>
         </div>
-        <div class="cn-metric-item">
-          <small>DPS</small>
-          <strong data-testid="cn-strip-dps">{{ dpsText }}</strong>
+        <div v-if="basisMetrics" class="cn-metric-item">
+          <small>有效时长</small>
+          <strong data-testid="cn-strip-clock-duration">{{ compactSeconds(basisMetrics.observationMs) }}</strong>
         </div>
+        <div v-if="basisMetrics?.firstLethal" class="cn-metric-item">
+          <small>首杀</small>
+          <strong data-testid="cn-strip-first-lethal">{{ compactSeconds(basisMetrics.firstLethal[lethalTimeKey]) }}</strong>
+        </div>
+        <span v-if="basisMetrics?.pausedMs > 0" class="cn-strip-pause" data-testid="cn-strip-clock-paused">
+          停表 {{ compactSeconds(basisMetrics.pausedMs) }}
+        </span>
         <div v-if="deltaPercentText" class="cn-metric-item is-delta" data-testid="cn-strip-crit-delta">
           <small>较非暴击</small>
           <strong>{{ deltaPercentText }}</strong>
@@ -57,6 +68,12 @@
       </div>
 
       <div class="cn-strip-controls">
+        <div class="cn-clock-basis-toggle" role="group" aria-label="DPS 时间口径" data-testid="cn-clock-basis-toggle">
+          <button type="button" :aria-pressed="activeClockBasis === 'elapsed'"
+            @click="emit('update:clockBasis', 'elapsed')">真实时间</button>
+          <button type="button" :aria-pressed="activeClockBasis === 'campaign'" :disabled="!canUseCampaign"
+            :title="campaignTitle" @click="emit('update:clockBasis', 'campaign')">扣停表</button>
+        </div>
         <CnCritModeControl
           compact
           :model-value="critMode"
@@ -84,6 +101,18 @@
 
         <button
           type="button"
+          class="cn-strip-btn cn-favorite-btn"
+          title="收藏当前方案到预设库"
+          aria-label="收藏当前方案"
+          data-testid="cn-strip-favorite"
+          @click="emit('favorite')"
+        >
+          <span aria-hidden="true">★</span>
+          <span>收藏</span>
+        </button>
+
+        <button
+          type="button"
           class="cn-strip-btn is-primary"
           :disabled="disabled"
           :title="hasReport ? '打开完整战报' : '立即计算（Ctrl+Enter / ⌘+Enter）'"
@@ -100,11 +129,14 @@
 <script setup>
 import { computed } from 'vue';
 import CnCritModeControl from './CnCritModeControl.vue';
-import { formatDps, formatInt, formatPercent } from './cnDisplayFormat';
+import { formatDps, formatInt, formatPercent, formatStat } from './cnDisplayFormat';
 
 const props = defineProps({
   report: { type: Object, default: null },
   preservedReport: { type: Object, default: null },
+  recoveredReport: { type: Object, default: null },
+  clockBasis: { type: String, default: 'elapsed' },
+  windowMs: { type: Number, default: null },
   autoCalc: { type: Boolean, default: false },
   critMode: { type: Number, default: 2 },
   critSeed: { type: [Number, String], default: 12345 },
@@ -116,12 +148,14 @@ const props = defineProps({
   empty: { type: Boolean, default: false },
   disabled: { type: Boolean, default: false },
   statusReason: { type: String, default: '' },
+  embedded: { type: Boolean, default: false },
 });
 
-const emit = defineEmits(['update:critMode', 'update:critSeed', 'update:autoCalc', 'calculate']);
+const emit = defineEmits(['update:critMode', 'update:critSeed', 'update:autoCalc', 'update:clockBasis', 'calculate', 'favorite']);
 
 const hasReport = computed(() =>
-  Boolean(!props.stale && !props.blocked && !props.errorMessage && props.report?.kind === 'cn-headless-result-report')
+  Boolean(props.recoveredReport || (!props.stale && !props.blocked && !props.errorMessage &&
+    props.report?.kind === 'cn-headless-result-report'))
 );
 
 const usingPreservedReport = computed(() =>
@@ -135,29 +169,52 @@ const usingPreservedReport = computed(() =>
 );
 
 const displayReport = computed(() =>
-  hasReport.value ? props.report : usingPreservedReport.value ? props.preservedReport : null
+  props.recoveredReport ?? (hasReport.value ? props.report : usingPreservedReport.value ? props.preservedReport : null)
 );
 
-const totalDamage = computed(() => {
-  if (!displayReport.value) return null;
-  if (Number.isFinite(displayReport.value?.damageCurve?.total)) return displayReport.value.damageCurve.total;
-  return Number.isFinite(displayReport.value?.totals?.enemyHpDamage) ? displayReport.value.totals.enemyHpDamage : null;
+const campaignMetrics = computed(() => displayReport.value?.metricsByBasis?.campaign);
+const canUseCampaign = computed(() => {
+  const trace = displayReport.value?.clockTrace;
+  if (!trace || trace.source === 'unavailable' || !campaignMetrics.value) return false;
+  const { scoringStartElapsedMs: start, coverageEndElapsedMs: end } = trace;
+  const hasObservation = Number.isFinite(start) && Number.isFinite(end) && end > start;
+  return Boolean(trace.intervals?.some(row => row.clock === 'campaign' && Number.isFinite(row.endElapsedMs) &&
+    row.endElapsedMs > row.startElapsedMs && (hasObservation
+      ? row.endElapsedMs > start && row.startElapsedMs < end
+      : campaignMetrics.value.pausedMs > 0)));
 });
+const activeClockBasis = computed(() => props.clockBasis === 'campaign' && canUseCampaign.value ? 'campaign' : 'elapsed');
+const basisMetrics = computed(() => displayReport.value?.metricsByBasis?.[activeClockBasis.value]);
+const lethalTimeKey = computed(() => activeClockBasis.value === 'campaign' ? 'campaignMs' : 'elapsedMs');
+const campaignTitle = computed(() => props.recoveredReport
+  ? '副本表显时间（实录同步停表）。冷却与 Buff 仍走原生时钟。'
+  : '副本／深渊表显时间（按原表 Cull 估算扣停表）。冷却与 Buff 仍走原生时钟。');
 
-const dpsValue = computed(() => {
-  if (!displayReport.value) return null;
-  if (Number.isFinite(displayReport.value?.damageCurve?.dps)) return displayReport.value.damageCurve.dps;
-  const windowMs = displayReport.value?.observationEndMs ?? 0;
-  return Number.isFinite(totalDamage.value) && windowMs > 0 ? totalDamage.value / (windowMs / 1000) : null;
+const basisWindow = computed(() => {
+  const windows = basisMetrics.value?.windows;
+  const defaultMs = displayReport.value?.fixedBossMetrics?.fixedWindowDps?.defaultWindowMs;
+  return windows?.find(row => row.durationMs === props.windowMs)
+    ?? windows?.find(row => row.durationMs === defaultMs)
+    ?? windows?.at(-1);
 });
+const compactSeconds = ms => Number.isFinite(ms) ? `${formatStat(ms / 1000, 3)}s` : '—';
+const dpsLabel = computed(() => basisWindow.value ? `${compactSeconds(basisWindow.value.durationMs)} 窗 DPS` : 'DPS');
+
+const totalDamage = computed(() => displayReport.value?.damageCurve?.total ??
+  basisMetrics.value?.observedHpDamage ?? displayReport.value?.totals?.enemyHpDamage ?? null);
 
 const totalDamageText = computed(() =>
   Number.isFinite(totalDamage.value) ? formatInt(totalDamage.value) : '—'
 );
 
-const dpsText = computed(() =>
-  Number.isFinite(dpsValue.value) ? formatDps(dpsValue.value) : '—'
-);
+const dpsText = computed(() => {
+  if (basisWindow.value?.status === 'incomplete') {
+    return activeClockBasis.value === 'campaign' ? '表显窗不足' : '经过窗不足';
+  }
+  if (basisWindow.value) return formatDps(basisWindow.value.status === 'complete' ? basisWindow.value.dps : null);
+  if (basisMetrics.value) return formatDps(basisMetrics.value.observedDps);
+  return formatDps(displayReport.value?.damageCurve?.dps);
+});
 
 const deltaPercentText = computed(() => {
   if (!displayReport.value || props.critMode === 0 || props.recoveredLocked) return '';
@@ -181,6 +238,16 @@ const deltaPercentText = computed(() => {
   background: var(--surface);
   color: var(--ink);
   font-family: var(--f-sans);
+}
+
+.cn-result-strip.embedded {
+  flex: 1 1 auto;
+  justify-content: flex-end;
+  min-height: 32px;
+  padding: 0;
+  gap: 8px 12px;
+  border-bottom: 0;
+  background: transparent;
 }
 
 .cn-strip-skeleton {
@@ -250,14 +317,33 @@ const deltaPercentText = computed(() => {
 
 .cn-metric-item strong {
   font-family: var(--f-mono);
-  font-size: 15px;
+  font-size: 14px;
   font-variant-numeric: tabular-nums;
   color: var(--ink);
 }
 
+.cn-metric-item.is-dps strong {
+  font-family: var(--f-display);
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 1.1;
+  letter-spacing: -0.01em;
+}
+
+.cn-metric-item.is-delta {
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: var(--warn-soft);
+  border: 1px solid color-mix(in srgb, var(--warn) 34%, transparent);
+}
+
+.cn-metric-item.is-delta small {
+  color: var(--warn);
+}
+
 .cn-metric-item.is-delta strong {
-  font-size: 13px;
-  color: var(--ok);
+  font-size: 12px;
+  color: var(--warn);
 }
 
 .cn-strip-badge {
@@ -298,6 +384,50 @@ const deltaPercentText = computed(() => {
   flex-wrap: wrap;
 }
 
+.cn-clock-basis-toggle {
+  display: inline-flex;
+  gap: 1px;
+  padding: 2px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-btn);
+  background: var(--panel);
+  white-space: nowrap;
+}
+
+.cn-clock-basis-toggle button {
+  min-height: 21px;
+  padding: 1px 6px;
+  border: 0;
+  border-radius: 2px;
+  background: transparent;
+  color: var(--body);
+  font: 600 11px var(--f-sans);
+  cursor: pointer;
+}
+
+.cn-clock-basis-toggle button[aria-pressed='true'] {
+  background: var(--sel);
+  color: var(--on-sel);
+}
+
+.cn-clock-basis-toggle button:disabled {
+  color: var(--muted);
+  cursor: default;
+  opacity: 0.65;
+}
+
+.cn-clock-basis-toggle button:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: -1px;
+}
+
+.cn-strip-pause {
+  color: var(--warn);
+  font: 600 11px var(--f-sans);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
 .cn-strip-btn {
   min-height: 28px;
   padding: 3px 10px;
@@ -314,6 +444,23 @@ const deltaPercentText = computed(() => {
 .cn-strip-btn:hover:not(:disabled) {
   border-color: var(--focus);
   color: var(--focus);
+}
+
+.cn-strip-btn.cn-favorite-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  color: var(--warn);
+  border-color: color-mix(in srgb, var(--warn) 38%, var(--line-strong));
+  background: var(--warn-soft);
+  font-weight: 600;
+}
+
+.cn-strip-btn.cn-favorite-btn:hover:not(:disabled) {
+  border-color: var(--warn);
+  color: var(--warn);
+  filter: brightness(0.97);
 }
 
 .cn-strip-btn.is-primary {

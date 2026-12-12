@@ -42,7 +42,7 @@ import { compileCnActionBridges, bindCnProgramBridges, projectCnInterruptWindows
 import {projectCnInputControls,assertCnSourceInputAllowed} from './cnInputControls';
 import {compileCnGroundDodge} from './cnGroundDodge';
 import {bindCnQualifiedInitialEntry,resolveCnLocalHeroRecipients,resolveCnPlayerControlAt} from './cnPlayerSwitchState';
-import {projectCnSkillCooldownReadiness,projectCnSkillCooldownWindows} from './cnSkillCooldown';
+import {applyCnCooldownPropertyModifiers,projectCnSkillCooldownReadiness,projectCnSkillCooldownWindows} from './cnSkillCooldown';
 import { bindCnSkillDamagePacket, compileCnScenarioSkillBindings,resolveCnNativeSkillInfo } from './cnSkillLevels';
 import {createCnActionProgramLifecycle,createCnV2ProgramRunner,compileCnV2ProgramRuns} from './cnActionProgramLifecycle';
 import {compileCnTargetInjectionPackets,isCnAutonomousItemOutput} from './cnTargetInjectionPackets';
@@ -135,8 +135,8 @@ export function validateCnElementGetSpRequest({request,scenarioActors=[]}){
 export function createCnCombatTimelineAdapter(options) {
   if(!options.contract?.nativePetCommands)return createCnCombatTimelineBinding(options);
   const {scenario,contract,actionExecutionPlan}=options;
-  const energy={settledHits:[],settledDirectSp:[],checkedGates:new Set(),through:null,triggeredSkills:[]};
-  const scheduledSkills=new Set();
+  const energy={settledHits:[],settledDirectSp:[],checkedGates:new Set(),through:null,triggeredSkills:[],cooldownPeriods:new Map(),cooldownAdjustments:new Map()};
+  const scheduledSkills=new Set(),cooldownCorrections=new Map();
   const settlePrefix=(binding,before)=>{
     const prefix={...scenario,cnActorHpBaselines:binding.actorHpBaselines};
     const skipped=new Set((actionExecutionPlan?.actions??[]).filter(a=>a.execute===false).map(a=>a.actionId??a.id));
@@ -156,6 +156,23 @@ export function createCnCombatTimelineAdapter(options) {
       const boundary=request&&(!gate||compareCnPetEnergyPositions(request,gate)<0)?request:gate;
       settlePrefix(binding,boundary);
       request=nextRequest();
+    }
+    const period=binding.petGeneCooldownPeriods.find(row=>energy.cooldownPeriods.get(row.key)!==row.durationMs);
+    const adjustment=binding.petGeneCooldownAdjustments.find(row=>!energy.cooldownAdjustments.has(row.id));
+    const cooldown=period&&(!adjustment||compareCnPetEnergyPositions(period,adjustment)<0)?period:adjustment;
+    if(cooldown&&(!gate||compareCnPetEnergyPositions(cooldown,gate)<0)&&
+        (!request||compareCnPetEnergyPositions(cooldown,request)<0)){
+      if(cooldown===adjustment){
+        energy.cooldownAdjustments.set(adjustment.id,adjustment);
+        continue;
+      }
+      const observed=cooldownCorrections.get(cooldown.key)??new Set();
+      if(observed.has(cooldown.durationMs))
+        throw new Error('奇波因子冷却依赖未能稳定收敛');
+      observed.add(cooldown.durationMs);
+      cooldownCorrections.set(cooldown.key,observed);
+      energy.cooldownPeriods.set(cooldown.key,cooldown.durationMs);
+      continue;
     }
     if(request&&(!gate||compareCnPetEnergyPositions(request,gate)<0)){
       const last=energy.triggeredSkills.at(-1);
@@ -285,6 +302,7 @@ function createCnCombatTimelineBinding({scenario,contract,actionExecutionPlan=nu
     ? compileCnActionProgramInputs({ scenario, binding: contract.automaticActionPrograms,contract,actionExecutionPlan,
       deferSharedSourcePrefixes:contract.independentPrograms?.policy==='preloaded-shared-world-reference',observedProgramPrefix,petEnergyContext }) : executedInputs(contract.actionProgramRuns,'runs')});
   const petCommands=programRuns.nativePetCommands;
+  const hasPetGenes=petCommands&&[...petCommands.casts.values()].some(cast=>cast.geneProvenance);
   const petHitRecoveries=[];
   programRuns.skippedSourceInputs=skippedSourceInputs;
   const worldClock=bindCnWorldElementClock({scenario,binding:contract.actionLayerBindings,operations:programRuns.unhandled,
@@ -306,8 +324,10 @@ function createCnCombatTimelineBinding({scenario,contract,actionExecutionPlan=nu
       sources:worldClock.worldTimeScale.journal.filter(op=>op.phase==='start').map(op=>{
         const ended=worldClock.worldTimeScale.journal.find(end=>end.phase==='end'&&end.actionId===op.actionId&&
           end.executionEntityId===op.executionEntityId&&end.sourceKey===op.sourceKey&&end.ordinal===op.ordinal&&end.formIndex===op.formIndex);
+        const cast=programRuns.unhandled.find(row=>row.phase==='start'&&row.nativePetCastId&&row.actionId===op.actionId&&
+          row.executionEntityId===op.executionEntityId&&row.ordinal===op.ordinal&&row.instruction?.sourceKey===op.sourceKey);
         return {actionId:op.actionId,actorId:op.actorId,executionEntityId:op.executionEntityId,
-          skillId:scenario.actions.find(action=>action.id===op.actionId)?.skillId,sourceKey:op.sourceKey,
+          skillId:cast?.skillId??scenario.actions.find(action=>action.id===op.actionId)?.skillId,sourceKey:op.sourceKey,
           startMs:op.timeMs,endMs:ended?.timeMs??null,campMask:op.campMask,entityMask:op.entityMask,priority:op.priority,ignoreSelf:op.ignoreSelf};
       }),localScaleChanges:worldClock.worldTimeScale.snapshots.filter((sample,index,rows)=>index===0||sample.localScale!==rows[index-1].localScale)
         .map(({timeMs,localScale})=>({timeMs,localScale}))};
@@ -729,7 +749,8 @@ function createCnCombatTimelineBinding({scenario,contract,actionExecutionPlan=nu
     elementClock:ownBinding?.nativeLayerState?.updateClock?{...ownBinding.nativeLayerState.updateClock,
       entityOrderIndex:contract.targetInjections?.elementState?.updateClock?.entityOrderIndex??scenario.actors.length}:undefined});
   lightConsumes.additionalHitSchedules=markEvents.lightAdditionalHitSchedules;
-  if(petCommands)petCommands.directSpRecoveries.push(...markEvents.petSpRecoveries);
+  const petFeedbackSp=[...markEvents.petSpRecoveries,...(nativeLayers?.petGeneSpRecoveries??[])];
+  if(petCommands)petCommands.directSpRecoveries.push(...petFeedbackSp);
   if(programRuns.events.length&&!contract.targetInjections||programRuns.receipts.length&&!contract.actionLayerBindings)
     throw new Error('CN program output requires target and own effect bindings');
   if(bulletRuns.events.length&&!contract.targetInjections) throw new Error('CN bullet output requires target effect binding');
@@ -3177,9 +3198,19 @@ function createCnCombatTimelineBinding({scenario,contract,actionExecutionPlan=nu
             !scenario.actors.some(a=>a.id===packet.actorId&&a.initialHp!==0))
           throw new Error('奇波普通回能需要实际命中与英雄来源');
         const petDelta=calculateCnSp({mode:'hit',intervalAllowed:true,recoverSp:petRaw,...hitBonuses}).value;
+        const recoveryPath=[...packet.sourceSequencePath,2,Number.MAX_SAFE_INTEGER];
+        const petGeneRecoveryBonus={};
+        if(hasPetGenes)for(const pet of petCommands.instances.values()){
+          const effects=resolveActiveEffectsAt(effectTimeline,timeMs,{targetKind:'actor',targetId:pet.id,calculatorOnly:true,
+            settlingSourceSequencePath:recoveryPath}).filter(effect=>petCommands.casts.get(effect.sourceIdentity?.nativePetCastId)?.geneProvenance);
+          const bonuses=effects.flatMap(effect=>effect.modifiers.flatMap(m=>
+            [105,228].includes(m.attributeId)&&m.bucket==='dynamicExtra'&&!m.propertyTags?.length&&!m.calculationCondition
+              ?[m.valueRaw*(m.scaleWithStacks?effect.stacks:1)]:[]));
+          if(bonuses.length)petGeneRecoveryBonus[pet.id]=Math.fround(bonuses.reduce((sum,bonus)=>sum+bonus,0)/10000);
+        }
         petHitRecoveries.push({hitKey:packet.hitKey,actorId:packet.actorId,timeMs,
-          sourceSequencePath:[...packet.sourceSequencePath,2,Number.MAX_SAFE_INTEGER],recoveryId:packet.energy.nativeRecovery.id,
-          petRecoverSp:petRaw,petDelta});
+          sourceSequencePath:recoveryPath,recoveryId:packet.energy.nativeRecovery.id,petRecoverSp:petRaw,petDelta,
+          ...(Object.keys(petGeneRecoveryBonus).length?{petGeneRecoveryBonus}:{})});
       }
       value=calculated.value;trace=[...(ownSp?[{name:'native-own-sp-condition',...ownSp}]:[]),...(admission?[{name:'native-sp-admission',...admission}]:[]),...calculated.trace];
       if(ownSpRecord&&!admission.allowed)ownSpRecord.reason=admission.reason;
@@ -3230,6 +3261,20 @@ function createCnCombatTimelineBinding({scenario,contract,actionExecutionPlan=nu
   if(!allowPendingSkillCasts&&contract.recoveredAbyssCasts?.policy!=='observed-native-casts'&&
     triggeredSkillCasts.some(request=>request.executionStatus==='pending-main-skill-cast'))
     throw new Error('命中触发的主技能尚未编译为实际后继动作');
+  const petGeneCooldownPeriods=hasPetGenes?
+    [...petCommands.casts.values()].flatMap(cast=>{
+      if(cast.passive||!cast.logic.coolDown||!Number.isSafeInteger(contract.sourceSkillCooldown?.minimumCooldownBasisPoints))return [];
+      const effects=resolveActiveEffectsAt(effectTimeline,cast.startedAtMs,{targetKind:'actor',targetId:cast.instanceId,
+        calculatorOnly:true,settlingSourceSequencePath:cast.startSequencePath});
+      const hasGeneProperty=effects.some(effect=>petCommands.casts.get(effect.sourceIdentity?.nativePetCastId)?.geneProvenance&&
+        effect.modifiers.some(modifier=>[115,158].includes(modifier.attributeId)));
+      if(!hasGeneProperty&&!petEnergyContext?.cooldownPeriods?.has(cast.cooldownKey))return [];
+      if(!hasGeneProperty)return [{key:cast.cooldownKey,timeMs:cast.startedAtMs,
+        sourceSequencePath:cast.startSequencePath,durationMs:cast.logic.coolDown}];
+      const period=applyCnCooldownPropertyModifiers({basePeriod:qDiv(qFromInt(cast.logic.coolDown),qFromInt(1000)),
+        minimumCooldownBasisPoints:contract.sourceSkillCooldown.minimumCooldownBasisPoints,slot:cast.slot,effects});
+      return [{key:cast.cooldownKey,timeMs:cast.startedAtMs,sourceSequencePath:cast.startSequencePath,durationMs:qToNumber(period)*1000}];
+    }).sort(compareCnPetEnergyPositions):[];
   const orderedPetSkillRequests=()=>[...(nativeLayers?.petSkillRequests??[])].sort(compareCnPetEnergyPositions);
   const registration={key:'cn-native-timeline',version:1,failurePolicy:'reject',calculate};
   return {get constantBeforeDamagePlanStatistics(){const plan=plannedOwnerDamage;
@@ -3239,7 +3284,8 @@ function createCnCombatTimelineBinding({scenario,contract,actionExecutionPlan=nu
       ...(weakBreak?{numericPrecision:'exact',advanceState:weakBreak.advance}:{})},
     selfEnergyChange:{...registration,numericPrecision:'exact'},actorHpDamage:{...registration,numericPrecision:'exact',afterApply:afterActorHp}}),weakBreak,commands,effectTimeline,shieldSettlement,windGains,lightConsumes,actorPropertyEffects,buffSkillIndices,counterTriggers,passiveStartup,nativeGradeStartup,
      actorHpBaselines,actorShieldSettlements,independentAttributeSnapshots,gradeElementRuntime,simpleCommonMarks,nativeCounters,pendingDamageActions,summonTriggerJournal,ownSpRecoveryJournal,healingJournal,recoveryBalls,petHitRecoveries,
-     petMarkSpRecoveries:markEvents.petSpRecoveries,
+     petMarkSpRecoveries:petFeedbackSp,petGeneCooldownPeriods,
+     petGeneCooldownAdjustments:[...(nativeLayers?.petGeneCooldownAdjustments??[])].sort(compareCnPetEnergyPositions),
     supersededDamageHits:markEvents.supersededDamageHits,
     packets:allPackets,generatedPackets:[...collisionGeneration.packets,...markEvents.packets,...targetInjections.packets,...equipmentGeneration.packets,...ownSpPackets,...healingPackets],equipmentPanels,equipmentGeneration,collisionGeneration,actionBridges,layerInjections,counterDispels,skillIndices,resolveSkillProgram,targetInjections,programRuns,bulletRuns,evaluateCounterCondition,createCounterTrigger,resolveTriggeredProgram,startTriggeredProgram,createOwnInjectionPhase:createCnV2OwnInjectionPhase,createSingleTargetInjection:createCnV2SingleTargetInjection,createV2ProgramRunner:createCnV2ProgramRunner,evaluateBulletBranch:evaluateCnBulletBranch,createBulletActionScheduler:createCnBulletActionScheduler,createBulletLogicRuntime:createCnBulletLogicRuntime,
     triggeredSkillCasts,sourceDamageEvents:nativeLayers?.sourceDamageEvents??[],
@@ -3271,7 +3317,7 @@ function createCnCombatTimelineBinding({scenario,contract,actionExecutionPlan=nu
          if(through&&JSON.stringify(petHitRecoveries.filter(row=>compareCnPetEnergyPositions(row,through)<0).sort(compareCnPetEnergyPositions))!==
              JSON.stringify(petEnergyContext.settledHits))
            throw new Error('奇波指挥前缀与正式命中回能回执不一致');
-         if(through&&JSON.stringify(markEvents.petSpRecoveries.filter(row=>compareCnPetEnergyPositions(row,through)<0).sort(compareCnPetEnergyPositions))!==
+         if(through&&JSON.stringify(petFeedbackSp.filter(row=>compareCnPetEnergyPositions(row,through)<0).sort(compareCnPetEnergyPositions))!==
              JSON.stringify(petEnergyContext.settledDirectSp))
            throw new Error('奇波指挥前缀与印记直接回能回执不一致');
          finalizeCnPetHitRecovery(petCommands,petHitRecoveries);

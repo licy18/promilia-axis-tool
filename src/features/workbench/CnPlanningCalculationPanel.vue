@@ -209,6 +209,20 @@
     </div>
     </template>
     <template v-if="section !== 'target'">
+    <section v-if="publicSource" class="cn-hero-favorability" aria-label="角色好感度">
+          <strong>角色好感度</strong>
+          <CnLevelSliderInput
+            :model-value="heroFavorability.level" :min="0" :max="10" unit="级"
+            input-test-id="cn-hero-favorability-level" input-aria-label="角色好感度"
+            :presets="[{ label: '满级 10', value: 10 }]"
+            :disabled="cultivationLocked || !heroFavorability.supported"
+            @update:model-value="update('heroFavorabilityLevel', $event)"
+          />
+          <small v-if="cultivationLocked">沿用实录面板，不重复叠加</small>
+          <small v-else-if="!heroFavorability.supported">该角色无原表好感加成</small>
+          <small v-else data-testid="cn-hero-favorability-bonus">{{ heroFavorabilitySummary || '当前无加成' }}</small>
+          <small v-if="!cultivationLocked && heroFavorability.supported && !baseline.nativePanel">好感加成在公测原表面板中生效</small>
+        </section>
     <label class="check"><input type="checkbox" data-testid="cn-use-cultivation" :checked="Boolean(baseline.nativePanel)" @change="update('nativePanel', $event.target.checked ? 1 : 0)" />使用等级与星赋面板</label>
     <label class="check"><input type="checkbox" data-testid="cn-first-passive-startup" :checked="baseline.firstPassiveStartup === 1" @change="update('firstPassiveStartup', $event.target.checked ? 1 : 0)" />开场第一被动</label>
     <div v-if="baseline.nativePanel" class="fields">
@@ -258,7 +272,7 @@
         <template v-else><input type="checkbox" :data-testid="`cn-talent-rune-${rune.id}`" :checked="baseline.talentRunes?.includes(rune.id)" @change="toggleRune(rune.id, $event.target.checked)" />{{ rune.label }}</template>
       </label>
     </fieldset>
-    <p v-if="support.cultivation" data-testid="cn-cultivation-preview">培养攻击 {{ support.cultivation.attack }} · 防御 {{ support.cultivation.defense }} · 精通 {{ support.cultivation.mastery }} · 削韧基础 {{ support.cultivation.breakValue }}；技能实际等级 {{ skillSlots.map(slot => `${slot.label}${support.cultivation.levels[slot.skillId]}级`).join('／') }}</p>
+    <p v-if="support.cultivation" data-testid="cn-cultivation-preview">培养攻击 {{ support.cultivation.attack }} · 防御 {{ support.cultivation.defense }} · 超限强度 {{ support.cultivation.mastery }} · 削韧基础 {{ support.cultivation.breakValue }}；技能实际等级 {{ skillSlots.map(slot => `${slot.label}${support.cultivation.levels[slot.skillId]}级`).join('／') }}</p>
     <CnPlanningLoadoutPanel v-if="baseline.nativePanel" :character-id="support.characterId??101010" :baseline="baseline" :catalog="loadoutCatalog" :selection="support.cultivation?.panel.loadout??null" :load-error="loadoutError" @update-baseline="emit('update-baseline',$event)" @load-catalog="emit('load-catalog')" />
     <section v-if="baseline.nativePanel" class="cn-auto-skills-box" data-testid="cn-auto-skill-levels">
       <div class="field-head"><span>当前技能等级（由临阶与星赐自动计算）</span></div>
@@ -344,15 +358,24 @@ import {CN_PLANNING_SKILL_LEVEL_SLOTS} from '../../domain/cnPlanningSkillLevels'
 import {getCnJointStrikeTargetSource} from '../../data/cnPlanningSourceData';
 import {getCnAbyssRooms,getCnEnemyPresets,getCnEnemyPresetLevels} from '../../data/cnEnemyPresets';
 import {CN_PUBLIC_BETA_SOURCE_ID} from '../../simulation/compiler/cnSourceSnapshot';
-import { formatInputNumber } from './cnDisplayFormat';
+import { resolveCnHeroFavorabilityBonus } from '../../domain/cnPanelCultivation';
+import { formatInputNumber, formatStat } from './cnDisplayFormat';
 import CnCritModeControl from './CnCritModeControl.vue';
 import CnDrawerPicker from './CnDrawerPicker.vue';
 import CnLevelSliderInput from './CnLevelSliderInput.vue';
 import CnPlanningLoadoutPanel from './CnPlanningLoadoutPanel.vue';
-const props=defineProps({ baseline: { type: Object, required: true }, support: { type: Object, required: true }, running: Boolean, publicSource: Boolean,
+const props=defineProps({ baseline: { type: Object, required: true }, support: { type: Object, required: true }, running: Boolean, publicSource: Boolean, cultivationLocked: Boolean,
   section: { type: String, default: 'all' },
   loadoutCatalog:{type:Object,default:null},loadoutError:{type:String,default:''} });
 const emit = defineEmits(['update-baseline', 'calculate','load-catalog']);
+const heroFavorability = computed(() => resolveCnHeroFavorabilityBonus({
+  characterId: props.support.characterId,
+  level: props.baseline.heroFavorabilityLevel,
+}));
+const heroFavorabilitySummary = computed(() => heroFavorability.value.displayRows
+  .map(row => `${row.name} +${formatStat(row.value)}`)
+  .join(' · '));
+
 const jointStrikeTargets=getCnJointStrikeTargetSource(CN_PUBLIC_BETA_SOURCE_ID)?.targets??[];
 const enemyPresets=getCnEnemyPresets(CN_PUBLIC_BETA_SOURCE_ID);
 const abyssRooms=getCnAbyssRooms(CN_PUBLIC_BETA_SOURCE_ID);
@@ -572,4 +595,14 @@ button:disabled { opacity: .55; cursor: default; }
 .cn-auto-skill-top { display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: 12px; color: var(--ink); }
 .cn-auto-skill-lv { font-family: var(--f-mono); font-weight: 700; color: var(--focus); font-variant-numeric: tabular-nums; }
 .cn-auto-skill-card small { font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
+
+.cn-hero-favorability {
+  display: grid;
+  gap: 5px;
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-btn);
+  color: var(--ink);
+}
+.cn-hero-favorability small { color: var(--muted); }
 </style>

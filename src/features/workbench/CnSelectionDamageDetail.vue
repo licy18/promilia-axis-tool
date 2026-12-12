@@ -279,6 +279,57 @@
         本动作为功能／增益／切人动作，未产生直接敌方扣血
       </p>
 
+      <div v-if="actionSummary.hits.length" class="detail-section" data-testid="cn-detail-action-hits-section">
+        <span class="detail-section-title">命中段（点击联动游标）</span>
+        <div class="detail-hit-pills">
+          <button
+            v-for="(hit, idx) in actionSummary.hits"
+            :key="hit.hitKey"
+            type="button"
+            class="hit-pill"
+            :class="{ 'is-active': selectedHit?.hitKey === hit.hitKey }"
+            data-testid="cn-detail-hit-pill"
+            @click="selectHit(hit)"
+          >
+            <span v-if="hit.critical" class="crit-dot" title="普通暴击" data-testid="cn-detail-hit-crit-dot" />
+            <span>#{{ idx + 1 }} · {{ formatSeconds(hit.timeMs) }}</span>
+            <strong class="mono">{{ formatInt(hit.damage) }}</strong>
+          </button>
+        </div>
+      </div>
+
+      <div class="detail-section" data-testid="cn-detail-attribution-split">
+        <span class="detail-section-title">外部增益贡献拆分</span>
+        <p v-if="!attributionSplit.available" class="detail-muted">当前战报缺少归因分账（damageAttribution），不重算自身与外部增伤。</p>
+        <div v-else class="detail-list">
+          <div class="detail-list-row">
+            <span>自身裸伤 + 自拐</span>
+            <strong class="mono">{{ formatInt(attributionSplit.selfDamage) }}</strong>
+          </div>
+          <div v-for="(ext, idx) in attributionSplit.external" :key="idx" class="detail-list-row">
+            <span>{{ providerName(ext.providerKey) }} · {{ ext.label }}</span>
+            <strong class="mono is-gain">+{{ formatInt(ext.value) }}</strong>
+          </div>
+          <p v-if="!attributionSplit.external.length" class="detail-muted">无外部提供者增伤贡献。</p>
+        </div>
+      </div>
+
+      <details
+        v-if="selectedHit?.snapshot"
+        class="detail-trace-fold"
+        data-testid="cn-detail-trace-fold"
+        :open="traceFoldOpen"
+        @toggle="onTraceFoldToggle"
+      >
+        <summary>乘区溯源（当前命中 #{{ selectedHitIndex + 1 }} · {{ formatInt(selectedHit.damage) }}）</summary>
+        <CnMultiplierTrace
+          :hit="selectedHit.snapshot"
+          :attribution-hit="selectedHitAttribution"
+          :report="report"
+          :actors="actors"
+        />
+      </details>
+
       <div
         v-if="actionLinkedEffects.hasAny"
         class="detail-section"
@@ -318,7 +369,7 @@
             :aria-expanded="showInternalActionEffects"
             @click="showInternalActionEffects = !showInternalActionEffects"
           >
-            {{ showInternalActionEffects ? '收起控制/免疫态' : `+${actionLinkedEffects.internalTotalCount} 项控制/免疫态` }}
+            {{ showInternalActionEffects ? '收起控制/免疫/打断态' : `+${actionLinkedEffects.internalTotalCount} 项控制/免疫/打断态` }}
           </button>
           <template v-if="showInternalActionEffects">
             <button
@@ -338,51 +389,6 @@
           </template>
         </div>
       </div>
-
-      <div v-if="actionSummary.hits.length" class="detail-section">
-        <span class="detail-section-title">命中段（点击联动游标）</span>
-        <div class="detail-hit-pills">
-          <button
-            v-for="(hit, idx) in actionSummary.hits"
-            :key="hit.hitKey"
-            type="button"
-            class="hit-pill"
-            :class="{ 'is-active': selectedHit?.hitKey === hit.hitKey }"
-            data-testid="cn-detail-hit-pill"
-            @click="selectHit(hit)"
-          >
-            <span v-if="hit.critical" class="crit-dot" title="普通暴击" data-testid="cn-detail-hit-crit-dot" />
-            <span>#{{ idx + 1 }} · {{ formatSeconds(hit.timeMs) }}</span>
-            <strong class="mono">{{ formatInt(hit.damage) }}</strong>
-          </button>
-        </div>
-      </div>
-
-      <div class="detail-section" data-testid="cn-detail-attribution-split">
-        <span class="detail-section-title">外部增益贡献拆分</span>
-        <p v-if="!attributionSplit.available" class="detail-muted">当前战报缺少归因分账（damageAttribution），不重算自身与外部增伤。</p>
-        <div v-else class="detail-list">
-          <div class="detail-list-row">
-            <span>自身裸伤 + 自拐</span>
-            <strong class="mono">{{ formatInt(attributionSplit.selfDamage) }}</strong>
-          </div>
-          <div v-for="(ext, idx) in attributionSplit.external" :key="idx" class="detail-list-row">
-            <span>{{ providerName(ext.providerKey) }} · {{ ext.label }}</span>
-            <strong class="mono is-gain">+{{ formatInt(ext.value) }}</strong>
-          </div>
-          <p v-if="!attributionSplit.external.length" class="detail-muted">无外部提供者增伤贡献。</p>
-        </div>
-      </div>
-
-      <details v-if="selectedHit?.snapshot" class="detail-trace-fold" data-testid="cn-detail-trace-fold">
-        <summary>乘区溯源（当前命中 #{{ selectedHitIndex + 1 }} · {{ formatInt(selectedHit.damage) }}）</summary>
-        <CnMultiplierTrace
-          :hit="selectedHit.snapshot"
-          :attribution-hit="selectedHitAttribution"
-          :report="report"
-          :actors="actors"
-        />
-      </details>
     </article>
 
     <!-- Default Mode: Top 6 Skills + Key Status Summary -->
@@ -863,11 +869,23 @@ const actionSummary = computed(() => {
   };
 });
 
-const INTERNAL_CONTROL_OVERLAY_RE = /(?:打断优先级|免疫控制|无敌状态|免疫伤害|霸体免疫|霸体)/u;
+const INTERNAL_CONTROL_OVERLAY_RE = /(?:打断优先级|免疫控制|无敌状态|免疫伤害|霸体免疫|霸体|受击硬直)/u;
 const showInternalActionEffects = ref(false);
 
+function isInterruptPriorityOnly(bar) {
+  const text = `${bar?.label ?? ''} ${bar?.effectSummary ?? ''}`.trim();
+  if (!/打断优先级/u.test(text)) return false;
+  const summary = String(bar?.effectSummary ?? '').trim();
+  if (!summary) return true;
+  const segments = summary.split(/[·|]/u).map(s => s.trim()).filter(Boolean);
+  return segments.length > 0 && segments.every(seg => /打断优先级|无直接属性修正/u.test(seg));
+}
+
 function isInternalControlOverlay(bar) {
-  if (!bar || bar.hasDirectAttributeModifiers === true) return false;
+  if (!bar) return false;
+  if (bar.isInternalControl === true) return true;
+  if (isInterruptPriorityOnly(bar)) return true;
+  if (bar.hasDirectAttributeModifiers === true) return false;
   const text = `${bar.label ?? ''} ${bar.effectSummary ?? ''}`;
   if (!INTERNAL_CONTROL_OVERLAY_RE.test(text)) return false;
   if (bar.hasDirectAttributeModifiers === false) return true;
@@ -1000,6 +1018,25 @@ watch(
     showInternalActionEffects.value = false;
   },
 );
+
+const traceFoldOpen = ref(props.focusItem?.kind === 'hit');
+watch(
+  () => (
+    props.focusItem?.kind === 'hit'
+      ? `hit:${props.focusItem.id}`
+      : `other:${props.focusItem?.kind ?? ''}:${props.focusItem?.id ?? ''}:${props.selectedActionId ?? ''}`
+  ),
+  (nextKey, prevKey) => {
+    if (props.focusItem?.kind === 'hit') {
+      traceFoldOpen.value = true;
+    } else if (nextKey !== prevKey) {
+      traceFoldOpen.value = false;
+    }
+  },
+);
+function onTraceFoldToggle(event) {
+  traceFoldOpen.value = Boolean(event?.target?.open);
+}
 
 const selectedHit = computed(() => {
   const hits = actionSummary.value?.hits ?? [];

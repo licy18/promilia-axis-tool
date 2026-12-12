@@ -42,9 +42,19 @@ it('shows the actual heavy branch while preserving its normal-button semantic in
     planningAdapter:{actionPresentations:han.actionPresentations,actions:[{actionId:'attack',skillId:10100301}]},
     mainSkillLifecycles:[{actionId:'attack',skillId:10100341,stoppedAtMs:6580,formIndex:0,termination:'configured-frame-count'}]};
   const before=JSON.stringify(actions),[view]=projectCnPlanningTimeline({planning,actions,report,current:true});
-  expect(view).toMatchObject({skillId:10100341,inputSkillId:10100301,actionKind:'charged-attack',timelineName:'重击',shortName:'H'});
+  expect(view).toMatchObject({skillId:10100341,inputSkillId:10100301,actionKind:'charged-attack',inputActionKind:'normal-attack',timelineName:'重击',shortName:'H'});
   expect(han.actionPresentations[10100341]).toMatchObject({nativeTags:['2'],matchedPublicSkillId:10100310});
   expect(JSON.stringify(actions)).toBe(before);
+});
+it('retains the explicit charged input duration and uses the PC ultimate short key',()=>{
+  const planning=createCurrentCnPlanning();
+  const actions=[
+    createCnPlanningActionDraft({id:'heavy',skillId:10101010,startMs:1000,chargeDurationMs:640}),
+    createCnPlanningActionDraft({id:'ultimate',skillId:10101013,startMs:2300}),
+  ];
+  const [heavy,ultimate]=projectCnPlanningTimeline({planning,actions});
+  expect(heavy).toMatchObject({startMs:1000,chargeDurationMs:640,inputActionKind:'charged-attack'});
+  expect(ultimate).toMatchObject({shortName:'R',inputActionKind:'ultimate'});
 });
 it('aligns a legacy off-grid start rather than rounding only the drag offset',()=>{
   expect(resolveCnPlanningMovedStarts([{id:'old',startMs:1000/60}],200)).toEqual([{id:'old',startMs:220}]);

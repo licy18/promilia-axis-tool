@@ -36,6 +36,17 @@ export function createCnSkillCooldownPool({cooldownMs,maximum=0,resolvePeriod}){
       remainingRawQ16:remaining.toString(),cooldownMs,mode:charge?'charge':'default'})};
 }
 
+export function applyCnCooldownPropertyModifiers({basePeriod,minimumCooldownBasisPoints,slot,effects}){
+  const ids=[115,...(slot===206?[158]:slot>0&&slot+115<=120?[slot+115]:[])];
+  let percent=0n;
+  for(const effect of effects)for(const modifier of effect.modifiers??[])if(ids.includes(modifier.attributeId)){
+    if(modifier.propertyTags?.length)throw new Error('有条件冷却属性尚未接入');
+    const value=modifier.valueRaw*(modifier.scaleWithStacks?effect.stacks:1);
+    percent=qAdd(percent,modifier.bucket==='dynamicPercent'?qDiv(qFromFloat(value),qFromInt(10000)):qFromFloat(value));
+  }
+  return qMax(qMul(basePeriod,qAdd(qFromInt(1),percent)),qMul(basePeriod,qDiv(qFromInt(minimumCooldownBasisPoints),qFromInt(10000))));
+}
+
 // SkillUtility.GetSkill / CoolDown.Charge, with an explicit idle-recovered
 // initial reference. Server SkillCDManager state is not inferred from defaults.
 export function resolveCnSkillCooldown({scenario,contract,actor,skillId,timeMs,controlId,modifications=[],requireCharge=false,effectTimeline,slot,findReadyUntilMs=null,onTransition=null}){
@@ -62,14 +73,8 @@ export function resolveCnSkillCooldown({scenario,contract,actor,skillId,timeMs,c
         binding.minimumCooldownBasisPoints>10000||!Number.isSafeInteger(slot))throw new Error('冷却动态上限需要原生属性、槽位与最小比例');
     // The source getter reads dynamic extra and percent fields. Equipment
     // attributes stay in the external fields of the actor panel.
-    const ids=[115,...(slot===206?[158]:slot>0&&slot+115<=120?[slot+115]:[])];let percent=0n;
-    for(const effect of resolveActiveEffectsAt(effectTimeline,gridMs,{targetKind:'actor',targetId:actor.id,calculatorOnly:true,settlingSourceSequencePath:settlingPath}))
-      for(const modifier of effect.modifiers??[])if(ids.includes(modifier.attributeId)){
-        if(modifier.propertyTags?.length)throw new Error('有条件冷却属性尚未接入');
-        const value=modifier.valueRaw*(modifier.scaleWithStacks?effect.stacks:1);
-        percent=qAdd(percent,modifier.bucket==='dynamicPercent'?qDiv(qFromFloat(value),qFromInt(10000)):qFromFloat(value));
-      }
-    return qMax(qMul(basePeriod,qAdd(qFromInt(1),percent)),qMul(basePeriod,qDiv(qFromInt(binding.minimumCooldownBasisPoints),qFromInt(10000))));
+    const effects=resolveActiveEffectsAt(effectTimeline,gridMs,{targetKind:'actor',targetId:actor.id,calculatorOnly:true,settlingSourceSequencePath:settlingPath});
+    return applyCnCooldownPropertyModifiers({basePeriod,minimumCooldownBasisPoints:binding.minimumCooldownBasisPoints,slot,effects});
   };
   const maximum=row.coolDownCount,pool=createCnSkillCooldownPool({cooldownMs:row.coolDown,maximum,resolvePeriod});
   const applyModification=event=>{

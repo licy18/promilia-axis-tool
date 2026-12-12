@@ -61,7 +61,14 @@
     <nav class="top-nav">
       <div class="workbench-brand" aria-label="蓝色星原排轴工作台">
         <Aim class="nav-icon" />
-        <span>蓝色星原排轴</span>
+        <span class="workbench-brand-title">蓝色星原排轴</span>
+        <span
+          v-if="cnCompactWorkbench"
+          class="cn-nav-version-badge"
+          data-testid="cn-nav-version-badge"
+        >
+          公测 {{ cnPlanning.source?.dataBuild || '3217420' }}
+        </span>
       </div>
       <div class="nav-side">
         <button v-if="cnCalculationRunning" type="button" class="nav-button" data-testid="cancel-cn-calculation" @click="cancelCnCalculation">取消计算</button>
@@ -112,7 +119,7 @@
             type="button"
             :disabled="isCnPlanning ? (!cnRecoveredReplay && (!cnPlanningCalculationSupport.supported || cnCalculationRunning)) : !mainFlowCommandSurface.openRuntimeResults.view.enabled"
             @click="
-              cnRecoveredReplay ? openCnRecoveredLog() : isCnPlanning ? runCnPlanningCalculation() : dispatchWorkbenchFlowAction(
+              cnRecoveredReplay ? openCnRecoveredClockReport() : isCnPlanning ? runCnPlanningCalculation() : dispatchWorkbenchFlowAction(
                 mainFlowCommandSurface.openRuntimeResults.action
               )
             "
@@ -142,6 +149,11 @@
             title="示例轴、预设与工作区方案" aria-label="示例与预设" data-testid="cn-nav-presets" @click="openWorkbenchPresetLibrary">
             <FolderOpened class="button-icon" />
             <span>预设</span>
+          </button>
+          <button v-if="cnCompactWorkbench" ref="cnTeamBonusButton" class="nav-button secondary cn-team-bonus-button"
+            type="button" data-testid="cn-open-team-bonus" @click="cnTeamBonusOpen = true">
+            <span>图腾·图鉴</span>
+            <small v-if="cnTeamBonusConfiguredCount" class="cn-team-bonus-count" :aria-label="`${cnTeamBonusConfiguredCount} 项已配置`" :title="`${cnTeamBonusConfiguredCount} 项已配置`">{{ cnTeamBonusConfiguredCount }}</small>
           </button>
           <button
             v-if="!cnCompactWorkbench"
@@ -255,36 +267,54 @@
       <button v-if="!isCnPlanning" type="button" data-testid="workbench-enter-cn-planning" :disabled="actionDrafts.length > 0" :title="actionDrafts.length ? '请先新建空方案，避免覆盖当前动作' : '进入当前来源规划'" @click="enterCnPlanning">进入当前来源规划（空方案）</button>
       <button v-else-if="!IS_CN_BOSS_RELEASE" type="button" data-testid="workbench-leave-cn-planning" @click="leaveCnPlanning">返回二测预览（清空本方案）</button>
     </div>
+    <div v-if="cnCompactWorkbench" class="cn-unified-subbar" data-testid="cn-unified-subbar">
+      <WorkbenchScenarioBar
+        :workspace="scenarioWorkspace"
+        :max-scenarios="MAX_WORKBENCH_SCENARIOS"
+        :compact="true"
+        :embedded="true"
+        @switch="switchWorkspaceScenario"
+        @add="addWorkspaceScenario"
+        @duplicate="duplicateWorkspaceScenario"
+        @rename="renameWorkspaceScenario"
+        @delete="deleteWorkspaceScenario"
+      />
+      <CnResultStrip
+        :report="cnFullReportViewState.displayReport"
+        :preserved-report="cnPreservedStaleReport"
+        :recovered-report="cnRecoveredClockReport"
+        :clock-basis="cnClockBasis"
+        :window-ms="cnScoreWindowMs"
+        :crit-mode="cnCritMode"
+        :crit-seed="cnCritSeed"
+        :recovered-locked="Boolean(cnRecoveredReplay)"
+        :loading="cnCalculationRunning || cnFullReportRefreshing"
+        :blocked="cnFullReportViewState.blocked"
+        :stale="cnFullReportViewState.stale"
+        :error-message="cnFullReportViewState.errorMessage"
+        :empty="cnFullReportViewState.status === 'empty'"
+        :auto-calc="cnAutoCalc"
+        :embedded="true"
+        :disabled="!cnRecoveredReplay && (!cnPlanningCalculationSupport.supported || cnCalculationRunning)"
+        :status-reason="cnFullReportViewState.errorMessage || cnUnlocatedIssue"
+        @update:crit-mode="updateCnCritMode"
+        @update:crit-seed="updateCnCritSeed"
+        @update:auto-calc="cnAutoCalc = $event"
+        @update:clock-basis="cnClockBasis = $event"
+        @calculate="handleCnStripCalculate"
+        @favorite="openWorkbenchPresetLibrary"
+      />
+    </div>
     <WorkbenchScenarioBar
+      v-else
       :workspace="scenarioWorkspace"
       :max-scenarios="MAX_WORKBENCH_SCENARIOS"
-      :compact="cnCompactWorkbench"
+      :compact="false"
       @switch="switchWorkspaceScenario"
       @add="addWorkspaceScenario"
       @duplicate="duplicateWorkspaceScenario"
       @rename="renameWorkspaceScenario"
       @delete="deleteWorkspaceScenario"
-    />
-
-    <CnResultStrip
-      v-if="cnCompactWorkbench"
-      :report="cnFullReportViewState.displayReport"
-      :preserved-report="cnPreservedStaleReport"
-      :crit-mode="cnCritMode"
-      :crit-seed="cnCritSeed"
-      :recovered-locked="Boolean(cnRecoveredReplay)"
-      :loading="cnCalculationRunning || cnFullReportRefreshing"
-      :blocked="cnFullReportViewState.blocked"
-      :stale="cnFullReportViewState.stale"
-      :error-message="cnFullReportViewState.errorMessage"
-      :empty="cnFullReportViewState.status === 'empty'"
-      :auto-calc="cnAutoCalc"
-      :disabled="!cnRecoveredReplay && (!cnPlanningCalculationSupport.supported || cnCalculationRunning)"
-      :status-reason="cnFullReportViewState.errorMessage || cnUnlocatedIssue"
-      @update:crit-mode="updateCnCritMode"
-      @update:crit-seed="updateCnCritSeed"
-      @update:auto-calc="cnAutoCalc = $event"
-      @calculate="handleCnStripCalculate"
     />
 
     <WorkbenchLoadoutPicker
@@ -348,9 +378,10 @@
     />
 
     <CnCombatReportDialog
-      v-if="cnCombatReport"
+      v-if="cnActiveCombatReport"
       v-model:window-ms="cnScoreWindowMs"
-      :report="cnCombatReport"
+      :report="cnActiveCombatReport"
+      :recovered="cnShowingRecoveredClockReport"
       :recomputed="cnReportRecomputed"
       :input-origin="cnReportInputOrigin"
       :theme="cnCompactWorkbench ? cnWorkbenchTheme : 'dark'"
@@ -361,7 +392,31 @@
       :initial-lens="cnReportInitialLens"
       @update:crit-mode="handleCnReportDialogCritMode"
       @update:crit-seed="handleCnReportDialogCritSeed"
+      @open-replay-log="openRawCnReplayReport"
       @close="closeCnCombatReport"
+    />
+    <CnActorPanelDetailModal
+      v-if="cnActorPanelDetail"
+      :detail="cnActorPanelDetail"
+      :theme="cnWorkbenchTheme"
+      :opener="cnPanelDetailOpener"
+      @close="closeCnActorPanelDetail"
+    />
+    <CnTeamBonusModal
+      v-if="cnCompactWorkbench"
+      :visible="cnTeamBonusOpen"
+      :opener="cnTeamBonusButton"
+      :theme="cnWorkbenchTheme"
+      :locked="Boolean(cnRecoveredReplay)"
+      :totem-recipient-count="cnTotemRecipientCount"
+      :team-member-count="cnPlanningActors.length"
+      :pet-deployments="cnCurrentPetDeployments"
+      :pets="cnPlanningPets"
+      :cn-home-totems="cnHomeTotems"
+      :cn-pet-codex="cnPetCodex"
+      @update-totems="updateCnTeamBonus('cnHomeTotems', $event)"
+      @update-codex="updateCnTeamBonus('cnPetCodex', $event)"
+      @close="closeCnTeamBonus"
     />
     <CnDirectLoadoutModal
       v-if="cnCompactWorkbench"
@@ -375,8 +430,15 @@
       :catalog="cnPlanningLoadoutCatalog"
       :load-error="cnPlanningLoadoutError"
       :resolved-effects="cnDirectLoadoutModalResolvedEffects"
+      :pets="cnPlanningPets"
+      :pet-selection="cnDirectLoadoutPetSelection"
+      :active-pet="cnDirectLoadoutActivePet"
+      :hero-element="cnDirectLoadoutHeroElement"
+      :panel-cultivation="isPublicCnPlanning"
+      :cultivation-locked="Boolean(cnRecoveredReplay || cnDirectLoadoutModalBaseline.capturedOpeningPanel)"
       @close="closeCnDirectLoadoutModal"
       @update-baseline="handleCnDirectLoadoutUpdateBaseline"
+      @update-pet="handleCnDirectLoadoutUpdatePet"
     />
     <Teleport to="body">
       <div
@@ -537,7 +599,9 @@
             :planning-preview="cnMovePreviewDisplay"
             :planning-conflicts="cnConflictActions"
             :planning-review="cnTimelineReviewPresentation" :selected-review-ids="cnTimelineReviewIds"
-            :recorded-pause-windows="cnRecoveredReview?.pauseWindows ?? cnRecoveredReplay?.pauseWindows"
+            :clock-trace="cnTimelineClockTrace"
+            :clock-skill-names="cnTimelineClockSkillNames"
+            :recorded-pause-windows="cnTimelineRecordedPauses"
             :enemy="cnVisibleTimelineReview?.enemy"
             :effect-intervals="cnTimelineReviewLayers.effects ? cnVisibleTimelineReview?.effectIntervals : undefined"
             :runtime-state-curves="cnTimelineReviewLayers.curves ? cnVisibleTimelineReview?.runtimeStateCurves : undefined"
@@ -552,6 +616,7 @@
             :cn-lane-headers="cnCompactWorkbench ? cnLaneHeaderSummaries : null"
             :cn-reorder-disabled="Boolean(cnRecoveredReplay)"
             :cn-energy-disabled="Boolean(cnRecoveredReplay)"
+            :cn-pet-energy-context-key="scenarioWorkspace.activeScenarioId"
             :opening-character-id="cnPlanningSwitchPlan.initialCharacterId ?? cnPlanningActors[0]?.characterId ?? null"
             :planning-context-key="`${scenarioWorkspace.activeScenarioId}:${cnTimelineInputKey}`"
             :snap-ms="CN_PLANNING_INPUT_STEP_MS"
@@ -581,7 +646,9 @@
             @select-focus-item="selectCnFocusItem"
             @update:cn-curves-collapsed="cnCurvesCollapsed = $event"
             @update-cn-initial-energy="handleCnLaneUpdateInitialEnergy"
+            @update-cn-pet-initial-energy="handleCnLaneUpdatePetInitialEnergy"
             @open-cn-drawer="handleCnLaneOpenDrawer"
+            @open-cn-panel-detail="openCnActorPanelDetail"
             @reorder-cn-team-slot="handleCnLaneReorderSlot"
           >
             <template v-if="cnCompactWorkbench" #character-picker="{ lane }">
@@ -596,9 +663,9 @@
                   :disabled="!lane.actorId"
                   :aria-label="`队伍位置 ${lane.identity.slotIndex + 1}奇波${lane.identity.kiboName ? `（当前：${lane.identity.kiboName}）` : ''}`"
                   aria-haspopup="dialog"
-                  :aria-expanded="cnKiboPickerState.open && cnKiboPickerState.slotIndex === lane.identity.slotIndex"
+                  :aria-expanded="cnDirectLoadoutModal.open && cnDirectLoadoutModal.mode === 'pet' && Number(cnDirectLoadoutModal.characterId) === Number(lane.identity.characterId)"
                   :data-testid="`cn-kibo-picker-trigger-${lane.identity.slotIndex}`"
-                  @click.stop="openCnKiboPicker(lane, $event.currentTarget)"
+                  @click.stop="openCnKiboDirectModal(lane.identity.characterId)"
                 />
                 <select
                   class="cn-sr-only"
@@ -649,22 +716,6 @@
               </div>
             </template>
           </TimelineGridPreview>
-          <CnEntityPickerPopover
-            v-if="cnCompactWorkbench && IS_CN_BOSS_RELEASE"
-            :open="cnKiboPickerState.open"
-            :anchor-el="cnKiboPickerState.anchorEl"
-            :title="cnKiboPickerTitle"
-            :items="cnKiboPickerItems"
-            :selected-value="cnKiboPickerSelectedValue"
-            clear-label="不出战"
-            :preferred-element-ids="cnKiboPickerPreferredElements"
-            :show-same-element-chip="cnKiboPickerPreferredElements.length > 0"
-            search-placeholder="搜索奇波名称、元素或编号…"
-            empty-text="没有符合条件的奇波"
-            test-id="cn-kibo-picker-popover"
-            @select="handleCnKiboPickerSelect"
-            @close="closeCnKiboPicker"
-          />
           <CnLibraryDragGhost
             v-if="cnCompactWorkbench"
             :active="Boolean(cnLibraryDragGhost.active)"
@@ -774,6 +825,8 @@
           <CnPlanningCharacterCard
             v-if="cnPlanningActiveHero && !cnInspectorMode"
             :hero="cnPlanningActiveHero"
+            :theme="cnWorkbenchTheme"
+            :cultivation-locked="Boolean(cnRecoveredReplay || cnPlanningReferenceBaseline.capturedOpeningPanel)"
             :team-actors="cnPlanningActors"
             :baseline="cnPlanningReferenceBaseline"
             :support="cnPlanningCalculationSupport"
@@ -829,6 +882,8 @@
           <CnPlanningCharacterCard
             v-if="cnCompactWorkbench && (cnInspectorMode === 'build' || cnInspectorMode === 'pet') && cnPlanningActiveHero"
             :hero="cnPlanningActiveHero"
+            :theme="cnWorkbenchTheme"
+            :cultivation-locked="Boolean(cnRecoveredReplay || cnPlanningReferenceBaseline.capturedOpeningPanel)"
             :team-actors="cnPlanningActors"
             :baseline="cnPlanningReferenceBaseline"
             :support="cnPlanningCalculationSupport"
@@ -898,6 +953,7 @@
             <CnPlanningCalculationPanel v-if="!cnCompactWorkbench || cnInspectorMode === 'target' || cnInspectorMode === 'build'"
               :section="cnCompactWorkbench ? cnInspectorMode : 'all'" :baseline="cnPlanningReferenceBaseline"
               :support="cnPlanningCalculationSupport" :public-source="isPublicCnPlanning" :running="cnCalculationRunning"
+              :cultivation-locked="Boolean(cnRecoveredReplay || cnPlanningReferenceBaseline.capturedOpeningPanel)"
               :loadout-catalog="cnPlanningLoadoutCatalog" :loadout-error="cnPlanningLoadoutError"
               @load-catalog="loadCnPlanningLoadoutCatalog" @update-baseline="updateCnPlanningReferenceBaseline" @calculate="runCnPlanningCalculation" />
             <CnTimelineReviewDetail v-if="cnCompactWorkbench && cnInspectorMode === 'review' && cnTimelineReviewEntries.length"
@@ -2162,12 +2218,11 @@ import CnPlanningSwitchPanel from '../features/workbench/CnPlanningSwitchPanel.v
 import CnBossReleasePanel from '../features/workbench/CnBossReleasePanel.vue';
 import CnPlanningTeamSlots from '../features/workbench/CnPlanningTeamSlots.vue';
 import CnPlanningCharacterSelect from '../features/workbench/CnPlanningCharacterSelect.vue';
-import CnEntityPickerPopover, {
-  resolveCnKiboPortraitUrl,
-  resolveCnPetElementIds,
-} from '../features/workbench/CnEntityPickerPopover.vue';
 import CnLibraryDragGhost from '../features/workbench/CnLibraryDragGhost.vue';
 import CnDirectLoadoutModal from '../features/workbench/CnDirectLoadoutModal.vue';
+import CnActorPanelDetailModal from '../features/workbench/CnActorPanelDetailModal.vue';
+import { buildCnActorPanelDetail } from '../domain/cnPanelDetailProjection';
+import CnTeamBonusModal from '../features/workbench/CnTeamBonusModal.vue';
 import { IS_CN_PUBLIC_BETA } from '../domain/buildProfile';
 import { IS_CN_BOSS_RELEASE, CN_BOSS_RELEASE_SCOPE, CN_BOSS_RELEASE_EXAMPLES, CN_PUBLIC_BETA_QUICK_START_EXAMPLE_ID, createCnBossReleaseDraft, inspectCnBossReleaseActions, applyCnBossReleaseScope,isCnBossReleaseActionAllowed,withCnBossLoadoutReference } from '../domain/cnBossRelease';
 import {
@@ -2177,7 +2232,17 @@ import {
   shouldApplyReportToOpenDialog,
   summarizeCnActionCounts,
 } from '../features/workbench/cnWorkbenchStateHelpers';
-import {getCnPlanningPets,collectCnPetDeployments,CN_PET_COMBAT_PANEL_FIELDS} from '../domain/cnPetPlanning';
+import {getCnPlanningPets,collectCnPetDeployments,resolveCnPlanningPetMaxSp,CN_PET_COMBAT_PANEL_FIELDS} from '../domain/cnPetPlanning';
+import {
+  normalizeCnHeroFavorabilityLevel,
+  normalizeCnHomeTotems,
+  normalizeCnPetCodex,
+  normalizeCnPetFavorabilityLevel,
+  normalizeCnPetGeneSlots,
+  normalizeCnPetPotentialLevels,
+  resolveCnHomeTotemBonuses,
+  resolveCnPetCodexBonus,
+} from '../domain/cnPanelCultivation';
 import {projectCnPlanningTimeline,getCnPlanningActionPresentation,CN_PLANNING_INPUT_STEP_MS,snapCnPlanningInputMs,resolveCnPlanningMovedStarts,suggestCnPlanningAppendStart,suggestCnPlanningSwitchStart} from '../domain/cnPlanningTimeline';
 import { createCnRecoveredBattleAxis, loadCnRecoveredChargingPrograms, projectCnRecoveredActionBlocks, projectCnRecoveredBattleReview, selectCnRecoveredReplay } from '../domain/cnRecoveredBattleAxis';
 import {createCnTimelineGesturePreview} from '../features/workbench/cnTimelineGesturePreview';
@@ -2403,7 +2468,7 @@ function readStoredCnTrackDensity() {
 }
 const cnWorkbenchTheme = ref(readStoredCnWorkbenchTheme());
 const cnTrackDensity = ref(readStoredCnTrackDensity());
-const cnOverlayLayers = ref({ hits: true, buffs: true, cooldowns: true, marks: true });
+const cnOverlayLayers = ref({ hits: true, buffs: true, cooldowns: true, marks: true, operations: true, timeStop: true, internalBuffs: false });
 const cnFocusItem = ref(null);
 const cnCurvesCollapsed = ref(
   typeof window !== 'undefined' &&
@@ -2481,6 +2546,19 @@ const cnRecoveredLog = computed(() => cnRecoveredRecord.value?.id === cnRecovere
   ? cnRecoveredRecord.value?.log ?? null : null);
 const cnRecoveredReview = computed(() => cnRecoveredLog.value
   ? projectCnRecoveredBattleReview(cnRecoveredLog.value, cnRecoveredReplay.value) : null);
+const cnRecoveredClockReport = computed(() => cnRecoveredLog.value?.metricsByBasis ? cnRecoveredLog.value : null);
+const cnTimelineRecordedPauses = computed(() => {
+  const windows = cnRecoveredReview.value?.pauseWindows ?? cnRecoveredReplay.value?.pauseWindows;
+  const log = cnRecoveredLog.value;
+  if (!windows || log?.clockTrace?.origin !== 'room-sync') return windows;
+  const syncAt = new Map(log.events.filter(event => event.type === 'pause')
+    .map(event => [event.sourceLine, event.axisMs]));
+  return windows.map(window => {
+    const axisStartMs = syncAt.get(window.startLine);
+    const axisEndMs = syncAt.get(window.endLine);
+    return Number.isFinite(axisStartMs) && axisEndMs > axisStartMs ? { ...window, axisStartMs, axisEndMs } : window;
+  });
+});
 const cnCapturedLayers = ref({ hit: true, buff: false, process: false });
 const cnCapturedLayerOptions = [
   { id: 'hit', label: '逐击回执' }, { id: 'buff', label: 'Buff 回执' }, { id: 'process', label: '过程回执' },
@@ -2604,9 +2682,36 @@ const cnPlanningTimelineTopology=computed(()=>isPublicCnPlanning.value?{
     kiboLane:{laneId:`kibo-${actor.id}`,kiboId:cnPlanningPetByCharacter.value[actor.characterId]?.petId??null},
   })),
 }:null);
-const cnPlanningPetDeployments=computed(()=>IS_CN_BOSS_RELEASE&&cnPlanningPets.value.length?
-  collectCnPetDeployments(teamSlots.value,cnPlanningPetByCharacter.value):[]);
-const cnPetPlanningOptions=()=>cnPlanningPetDeployments.value.length?{petDeployments:cnPlanningPetDeployments.value}:{};
+const cnCurrentPetDeployments = computed(() => cnPlanningPets.value.length
+  ? collectCnPetDeployments(teamSlots.value, cnPlanningPetByCharacter.value) : []);
+const cnPlanningPetDeployments = computed(() => IS_CN_BOSS_RELEASE ? cnCurrentPetDeployments.value : []);
+const cnHomeTotems = computed(() => normalizeCnHomeTotems(projectTransport.value?.cnHomeTotems));
+const cnPetCodex = computed(() => normalizeCnPetCodex(projectTransport.value?.cnPetCodex));
+const cnTeamBonusOpen = ref(false);
+const cnTeamBonusButton = ref(null);
+const cnTeamBonusConfiguredCount = computed(() => {
+  const species = new Set(cnCurrentPetDeployments.value.map(row => row.petId));
+  const rewardCount = [...species].reduce((total, petId) =>
+    total + resolveCnPetCodexBonus({ petId, cnPetCodex: cnPetCodex.value }).claimedRewardIds.length, 0);
+  return resolveCnHomeTotemBonuses(cnHomeTotems.value).totalActiveCount + rewardCount;
+});
+const cnCultivationPlanningOptions = () => ({
+  ...(cnPlanningPetDeployments.value.length ? { petDeployments: cnPlanningPetDeployments.value } : {}),
+  ...(isPublicCnPlanning.value ? { cnHomeTotems: cnHomeTotems.value, cnPetCodex: cnPetCodex.value } : {}),
+});
+
+function updateCnTeamBonus(key, value) {
+  if (!isPublicCnPlanning.value || cnRecoveredReplay.value) return;
+  const current = key === 'cnHomeTotems' ? cnHomeTotems.value : cnPetCodex.value;
+  if (JSON.stringify(current) === JSON.stringify(value)) return;
+  recordWorkbenchHistorySnapshot();
+  projectTransport.value = { ...projectTransport.value, [key]: value };
+  markDraftDirty();
+}
+
+function closeCnTeamBonus() {
+  cnTeamBonusOpen.value = false;
+}
 const cnPlanningGlobalBaseline = computed(() => ({ ...CN_PLANNING_REFERENCE_BASELINE, ...projectTransport.value?.cnPlanningReferenceBaseline }));
 const cnPlanningBaselinesByCharacter=computed(()=>Object.fromEntries(teamSlots.value.filter(slot=>slot.characterId!=null).map((slot,index)=>{
   const global=cnPlanningGlobalBaseline.value;
@@ -2617,6 +2722,13 @@ const cnPlanningBaselinesByCharacter=computed(()=>Object.fromEntries(teamSlots.v
     maxHp:global.maxHp,skillTimelineEnabled:global.skillTimelineEnabled,npcCombatFrame:global.npcCombatFrame,
     ordinaryCritical:global.ordinaryCritical,ordinaryCriticalSeed:global.ordinaryCriticalSeed}];
 })));
+const cnTotemRecipientCount = computed(() => {
+  if (!isPublicCnPlanning.value || cnRecoveredReplay.value) return 0;
+  return cnPlanningActors.value.filter(({ characterId }) => {
+    const baseline = cnPlanningBaselinesByCharacter.value[characterId];
+    return baseline?.nativePanel === 1 && !baseline.capturedOpeningPanel;
+  }).length;
+});
 const cnCritMode = computed(() => {
   const mode = Number(cnPlanningGlobalBaseline.value.ordinaryCritical ?? 0);
   return mode === 1 || mode === 2 ? mode : 0;
@@ -2675,22 +2787,111 @@ const cnPlanningSwitchEntryName=computed(()=>cnPlanningSource.value.heroes?.find
   .find(a=>a.skillId===cnPlanningSource.value.catalog?.calculationSupport?.entryReference?.skillId)?.name??'入场技');
 const inspectCnWorkbenchPlanning=options=>options.teamSlots.filter(slot=>slot.characterId!=null).length>1?
   inspectCnTeamPlanning(options):inspectCnCharacterPlanning(options);
-const cnPlanningCalculationSupport = computed(() => {
-  const support=inspectCnWorkbenchPlanning({
+const cnPlanningInspectionOptions = computed(() => ({
   planning: cnPlanning.value, actions: actionDrafts.value, teamSlots: teamSlots.value, baseline: cnPlanningReferenceBaseline.value,
   observationMs:timelineDurationMs.value,
   loadoutCatalog:cnPlanningLoadoutCatalog.value,
-  ...cnPetPlanningOptions(),
+  ...cnCultivationPlanningOptions(),
   baselinesByCharacter:cnPlanningBaselinesByCharacter.value,initialActorId:cnPlanningSwitchState.value.initialActorId,activeCharacterId:cnPlanningActiveHero.value?.characterId,
   inputPolicy:'source-windows',playerSwitches:cnPlanningSwitchState.value.playerSwitches,
-  });
+}));
+const cnPlanningCalculationSupport = computed(() => {
+  const support = inspectCnWorkbenchPlanning(cnPlanningInspectionOptions.value);
   const releaseIssues=IS_CN_BOSS_RELEASE ? inspectCnBossReleaseActions({planning:cnPlanning.value,actions:actionDrafts.value,teamSlots:teamSlots.value}) : [];
   const issues=[...new Set([...releaseIssues,...cnPlanningSwitchState.value.issues,...support.issues])];
   return {...support,issues,supported:issues.length===0};
 });
+const cnPanelDetailCharacterId = ref(null);
+const cnPanelDetailOpener = shallowRef(null);
+const cnPanelDetailSource = shallowRef(null);
+const cnPanelDetailDeployment = computed(() => {
+  const id = cnPanelDetailCharacterId.value;
+  return cnPlanningPetByCharacter.value[id] ?? null;
+});
+const cnActorPanelDetail = computed(() => {
+  const characterId = cnPanelDetailCharacterId.value;
+  const hero = cnPlanningSource.value.heroes?.find(row => row.characterId === characterId);
+  const baseline = cnPlanningBaselinesByCharacter.value[characterId];
+  if (!hero || !baseline) return null;
+
+  const support = cnPlanningCalculationSupport.value;
+  const recovered = cnRecoveredReplay.value;
+  const cultivation = recovered ? null : support.members?.find(row => row.characterId === characterId)?.cultivation
+    ?? (support.characterId === characterId ? support.cultivation : inspectCnWorkbenchPlanning({
+      ...cnPlanningInspectionOptions.value, activeCharacterId: characterId,
+    }).cultivation);
+  const details = cnPanelDetailSource.value;
+  const petDeployment = cnPanelDetailDeployment.value;
+  const pet = cnPlanningPets.value.find(row => row.id === petDeployment?.petId);
+  return buildCnActorPanelDetail({
+    characterId, characterName: hero.name, hero, baseline: details?.baseline ?? baseline, cultivation,
+    loadoutCatalog: cnPlanningLoadoutCatalog.value, petDeployment,
+    petBaseline: { name: pet?.name, ...details?.petBaseline },
+    cnHomeTotems: cnHomeTotems.value, cnPetCodex: cnPetCodex.value, isRecoveredReplay: Boolean(recovered),
+  });
+});
+
+watch([
+  cnPanelDetailCharacterId,
+  () => cnPanelDetailDeployment.value?.petId,
+  () => cnPlanningSource.value.catalog?.sourceSnapshotId,
+  cnRecoveredLog, cnPlanningLoadoutCatalog,
+], async ([characterId, petId, snapshotId, log, loadoutCatalog], _, onCleanup) => {
+  cnPanelDetailSource.value = null;
+  if (characterId == null || !isPublicCnPlanning.value) return;
+  let current = true;
+  onCleanup(() => { current = false; });
+  if (cnRecoveredReplay.value) {
+    if (!log?.recoveredAbyss?.enemies?.length || !loadoutCatalog) return;
+    try {
+      const [{ prepareCnRecoveredAbyssOptions }, { default: cultivation }] = await Promise.all([
+        import('../domain/cnRecoveredAbyssCalculation'), import('../data/cn3217420CultivationCatalog.json'),
+      ]);
+      if (!current) return;
+      const options = prepareCnRecoveredAbyssOptions({
+        round: { log, ...log.recoveredAbyss }, catalog: cnPlanningSource.value.catalog,
+        cultivation, skillEntries: loadoutCatalog.tables.skill_entry, includeObservedProperties: false,
+      });
+      const capturedPet = options.recoveredAbyssCasts.companions.find(row => row?.ownerCharacterId === characterId);
+      cnPanelDetailSource.value = {
+        baseline: options.baselinesByCharacter[characterId] && {
+          ...options.baselinesByCharacter[characterId],
+          capturedGrade: options.recoveredAbyssCasts.actors[characterId]?.grade,
+        },
+        petBaseline: { capturedOpeningPanel: capturedPet?.panel },
+      };
+    } catch {
+      // Incomplete capture data stays unavailable in the locked view.
+    }
+    return;
+  }
+  if (petId == null) return;
+  cnPanelDetailSource.value = { petBaseline: { notice: '正在加载奇波面板…' } };
+  try {
+    const { default: source } = await import(`../data/generated/cn-pet-sources/cn-pc-3217420-planning/pet-source-${petId}.json`);
+    if (current) cnPanelDetailSource.value = source.pet.id === petId && source.sourceSnapshotId === snapshotId
+      ? { petBaseline: { source } }
+      : { petBaseline: { notice: '当前奇波面板来源不足' } };
+  } catch {
+    if (current) cnPanelDetailSource.value = { petBaseline: { notice: '当前奇波面板来源不足' } };
+  }
+});
+
+function openCnActorPanelDetail({ characterId }, opener) {
+  if (!isPublicCnPlanning.value || !cnPlanningBaselinesByCharacter.value[characterId]) return;
+  cnPanelDetailOpener.value = opener ?? document.activeElement;
+  cnPanelDetailCharacterId.value = characterId;
+  if (!cnPlanningLoadoutCatalog.value) void loadCnPlanningLoadoutCatalog();
+}
+
+function closeCnActorPanelDetail() {
+  cnPanelDetailCharacterId.value = null;
+  cnPanelDetailOpener.value = null;
+}
+
 const cnTimelineInputKey=computed(()=>JSON.stringify({planning:cnPlanning.value,actions:actionDrafts.value.map(a=>({id:a.id,type:a.type,skillId:a.skillId,actorCharacterId:a.actorCharacterId,targetCharacterId:a.targetCharacterId,startMs:a.startMs,chargeDurationMs:a.chargeDurationMs,normalInputMode:a.normalInputMode,source:a.timingSourceIdentity})),
   teamSlots:teamSlots.value,baseline:cnPlanningExecutionBaseline.value,baselinesByCharacter:cnPlanningBaselinesByCharacter.value,switches:cnPlanningSwitchPlan.value,
-  ...cnPetPlanningOptions(),observationMs:timelineDurationMs.value}));
+  ...cnCultivationPlanningOptions(),observationMs:timelineDurationMs.value}));
 const cnVisibleTimelineReview = computed(() => {
   if (!cnReviewEnabled.value || !isPublicCnPlanning.value) return null;
   if (cnRecoveredReplay.value) return cnRecoveredReview.value;
@@ -2768,6 +2969,12 @@ const cnLaneHeaderSummaries = computed(() => {
       : Number(baseline.referenceCharacterLevel ?? 50);
     const grade = Number(baseline.grade ?? 0);
     const initialEnergy = Number(baseline.initialEnergy ?? 0);
+    const petSelection = cnPlanningPetByCharacter.value[charId];
+    const pet = cnPlanningPets.value.find(row => row.id === petSelection?.petId);
+    const maxPetSp = resolveCnPlanningPetMaxSp(pet, petSelection);
+    const petEnergy = pet && Number.isFinite(maxPetSp) && maxPetSp > 0
+      ? { petId: pet.id, petName: pet.name, initialSp: petSelection.initialSp ?? 0, maxSp: maxPetSp }
+      : null;
     const soulId = baseline.soulessenceId ? Number(baseline.soulessenceId) : null;
     const soulRow = soulId != null ? soulsById.get(soulId) ?? null : null;
     const soulessence = soulId != null
@@ -2808,6 +3015,7 @@ const cnLaneHeaderSummaries = computed(() => {
       grade,
       initialEnergy,
       maxEnergy: 100,
+      petEnergy,
       soulessence,
       equipmentSlots,
     };
@@ -2895,6 +3103,11 @@ const importedAnalysisReport = ref(null);
 const cnCombatReport=shallowRef(null);
 const cnLabButton=ref(null),cnLabStarted=ref(false),cnLabOpen=ref(false),cnLabOpenLog=ref(false);
 const cnScoreWindowMs=ref(null);
+const cnClockBasis = ref('elapsed');
+const cnOpenRecoveredClockCaptureId = ref(null);
+const cnShowingRecoveredClockReport = computed(() => !cnCombatReport.value &&
+  cnOpenRecoveredClockCaptureId.value === cnRecoveredReplay.value?.captureId && Boolean(cnRecoveredClockReport.value));
+const cnActiveCombatReport = computed(() => cnShowingRecoveredClockReport.value ? cnRecoveredClockReport.value : cnCombatReport.value);
 const cnReportRecomputed=ref(false);
 const cnReportInputOrigin=ref('导入输入');
 const cnCalculationRunning=ref(false);
@@ -2940,6 +3153,12 @@ const cnPreservedStaleReport = computed(() => {
   return cnLastFullResultReport.value;
 });
 const cnSettledDisplayReport = shallowRef(null);
+const cnTimelineClockTrace = computed(() => cnRecoveredReplay.value
+  ? cnRecoveredLog.value?.clockTrace ?? null
+  : cnDisplayFullReport.value?.clockTrace ?? null);
+const cnTimelineClockSkillNames = computed(() => cnRecoveredReplay.value
+  ? Object.fromEntries(cnRecoveredLog.value?.skillNames ?? [])
+  : cnDisplayFullReport.value?.planningAdapter?.inputSkillNames ?? null);
 const cnDefaultTimelineHits = computed(() =>
   cnCompactWorkbench.value
     ? projectCnDefaultTimelineHits({
@@ -2950,70 +3169,6 @@ const cnDefaultTimelineHits = computed(() =>
       })
     : [],
 );
-const workbenchSeedKiboById = computed(
-  () => new Map((workbenchSeed.gameData?.kibos ?? []).map(kibo => [Number(kibo.id), kibo]))
-);
-const cnKiboPickerState = ref({ open: false, slotIndex: -1, characterId: null, anchorEl: null });
-const cnKiboPickerHero = computed(() =>
-  cnKiboPickerState.value.characterId != null
-    ? cnAvailableHeroes.value.find(
-        hero => Number(hero.characterId) === Number(cnKiboPickerState.value.characterId)
-      ) ?? null
-    : null
-);
-const cnKiboPickerTitle = computed(() =>
-  cnKiboPickerHero.value
-    ? `${cnKiboPickerHero.value.name} · 选择出战奇波`
-    : `队伍位置 ${Math.max(0, cnKiboPickerState.value.slotIndex) + 1} · 选择奇波`
-);
-const cnKiboPickerSelectedValue = computed(() => {
-  const charId = cnKiboPickerState.value.characterId;
-  return charId != null ? cnPlanningPetByCharacter.value[charId]?.petId ?? '' : '';
-});
-const cnKiboPickerPreferredElements = computed(() => {
-  const hero = cnKiboPickerHero.value;
-  if (!hero) return [];
-  return [hero.elementId, hero.subElementId]
-    .map(Number)
-    .filter(id => Number.isInteger(id) && id > 0);
-});
-const cnKiboPickerItems = computed(() =>
-  cnPlanningPets.value.map(pet => {
-    const seedKibo = workbenchSeedKiboById.value.get(Number(pet.id));
-    return {
-      value: pet.id,
-      id: pet.id,
-      name: pet.name,
-      elementIds: resolveCnPetElementIds(pet.id, seedKibo?.element),
-      avatarUrl: resolveCnKiboPortraitUrl(pet.id),
-      subtitle: seedKibo?.stage || '',
-    };
-  })
-);
-function openCnKiboPicker(lane, anchorEl) {
-  if (!lane?.actorId) return;
-  const slotIndex = lane.identity?.slotIndex ?? -1;
-  if (cnKiboPickerState.value.open && cnKiboPickerState.value.slotIndex === slotIndex) {
-    closeCnKiboPicker();
-    return;
-  }
-  cnKiboPickerState.value = {
-    open: true,
-    slotIndex,
-    characterId: lane.identity?.characterId ?? null,
-    anchorEl,
-  };
-}
-function closeCnKiboPicker() {
-  cnKiboPickerState.value = { open: false, slotIndex: -1, characterId: null, anchorEl: null };
-}
-function handleCnKiboPickerSelect(value) {
-  const characterId = cnKiboPickerState.value.characterId;
-  closeCnKiboPicker();
-  if (characterId != null) {
-    changeCnLanePet(characterId, value ?? '');
-  }
-}
 const cnDirectLoadoutModal = ref({
   open: false,
   mode: 'equipment',
@@ -3024,13 +3179,26 @@ const cnDirectLoadoutModalCharacterId = computed(() => {
   const id = Number(cnDirectLoadoutModal.value.characterId ?? cnPlanningActiveHero.value?.characterId ?? 101010);
   return Number.isSafeInteger(id) && id > 0 ? id : 101010;
 });
-const cnDirectLoadoutModalCharacterName = computed(() => {
+const cnDirectLoadoutModalHero = computed(() => {
   const targetId = cnDirectLoadoutModalCharacterId.value;
-  return (
-    cnPlanningSource.value.heroes?.find(h => Number(h.characterId) === targetId)?.name ??
-    cnPlanningActiveHero.value?.name ??
-    ''
-  );
+  return cnPlanningSource.value.heroes?.find(h => Number(h.characterId) === targetId) ?? cnPlanningActiveHero.value ?? null;
+});
+const cnDirectLoadoutModalCharacterName = computed(() => cnDirectLoadoutModalHero.value?.name ?? '');
+const cnDirectLoadoutHeroElement = computed(() => {
+  const hero = cnDirectLoadoutModalHero.value;
+  if (!hero) return '';
+  return [hero.elementId, hero.subElementId]
+    .map(Number)
+    .filter(id => Number.isInteger(id) && id > 0)
+    .map(String)
+    .join('/');
+});
+const cnDirectLoadoutPetSelection = computed(
+  () => cnPlanningPetByCharacter.value[cnDirectLoadoutModalCharacterId.value] ?? null
+);
+const cnDirectLoadoutActivePet = computed(() => {
+  const petId = cnDirectLoadoutPetSelection.value?.petId;
+  return petId != null ? cnPlanningPets.value.find(pet => Number(pet.id) === Number(petId)) ?? null : null;
 });
 const cnDirectLoadoutModalBaseline = computed(() => {
   const targetId = cnDirectLoadoutModalCharacterId.value;
@@ -3050,6 +3218,18 @@ const cnDirectLoadoutModalResolvedEffects = computed(() => {
     []
   );
 });
+function openCnKiboDirectModal(characterId) {
+  const resolvedCharId =
+    characterId != null ? Number(characterId) : (cnPlanningActiveHero.value?.characterId ?? null);
+  if (!resolvedCharId) return;
+  selectCnPlanningActor(resolvedCharId);
+  cnDirectLoadoutModal.value = {
+    open: true,
+    mode: 'pet',
+    initialEquipSlotId: 1,
+    characterId: resolvedCharId,
+  };
+}
 function closeCnDirectLoadoutModal() {
   cnDirectLoadoutModal.value = {
     ...cnDirectLoadoutModal.value,
@@ -3064,6 +3244,12 @@ function handleCnDirectLoadoutUpdateBaseline(payload) {
   } else {
     updateCnPlanningReferenceBaseline(payload);
   }
+}
+function handleCnDirectLoadoutUpdatePet(payload) {
+  if (!payload || typeof payload !== 'object') return;
+  const targetId = cnDirectLoadoutModal.value.characterId ?? cnPlanningActiveHero.value?.characterId;
+  if (targetId == null) return;
+  updateCnPlanningCharacterPet(targetId, payload.key, payload.value);
 }
 const cnCombatReportSyncState = computed(() =>
   resolveCnCombatReportSyncState({
@@ -4805,7 +4991,6 @@ watch(() => scenarioWorkspace.value.activeScenarioId, () => {
   cnFocusItem.value = null;
   cnLastFullResultReport.value = null;
   cnLastFullResultCritKey.value = '';
-  closeCnKiboPicker();
   closeCnDirectLoadoutModal();
   closeCnInspector({ restoreFocus: false });
 });
@@ -7618,7 +7803,7 @@ async function addCnNormalChain({startMs}={}){
   const characterId=cnPlanningActiveHero.value.characterId,limit=cnPlanningNormalChainDefinition.value.maxInputs;
   const used=new Set(actionDrafts.value.map(a=>a.id)),ids=Array.from({length:limit},()=>createNextActionIdFromUsedIds(used));
   const options=JSON.parse(JSON.stringify({planning:cnPlanning.value,actions:actionDrafts.value,teamSlots:teamSlots.value,observationMs:timelineDurationMs.value,
-    ...cnPetPlanningOptions(),
+    ...cnCultivationPlanningOptions(),
     baseline:cnPlanningExecutionBaseline.value,baselinesByCharacter:cnPlanningBaselinesByCharacter.value,initialActorId:cnPlanningSwitchState.value.initialActorId,playerSwitches:cnPlanningSwitchState.value.playerSwitches,
     normalChain:{ids,characterId,startMs:startMs??suggestCnPlanningAppendStart({actions:actionDrafts.value,projectedActions:cnPlanningActions.value})}}));
   cnNormalChainRunning.value=true;
@@ -7678,7 +7863,7 @@ function previewCnPlanningMove(payload={}) {
   } else return;
   const switchState=inspectCnPlanningSwitchPlan({plan:cnPlanningSwitchPlan.value,planning:cnPlanning.value,actions,teamSlots:teamSlots.value});
   const options=JSON.parse(JSON.stringify({planning:cnPlanning.value,actions,teamSlots:teamSlots.value,observationMs:timelineDurationMs.value,
-    ...cnPetPlanningOptions(),
+    ...cnCultivationPlanningOptions(),
     baseline:cnPlanningExecutionBaseline.value,baselinesByCharacter:cnPlanningBaselinesByCharacter.value,initialActorId:switchState.initialActorId,playerSwitches:switchState.playerSwitches}));
   const support=inspectCnWorkbenchPlanning({...options,loadoutCatalog:cnPlanningLoadoutCatalog.value,inputPolicy:'source-windows'});
   const issues=[...switchState.issues,...support.issues,...(IS_CN_BOSS_RELEASE?inspectCnBossReleaseActions(options):[])];
@@ -9249,6 +9434,10 @@ async function openCnPlanningLaneControl({ kind, characterId }) {
     return;
   }
   if (kind === 'enemy' && cnCompactWorkbench.value) return toggleCnInspector('target');
+  if (kind === 'kibo' && cnCompactWorkbench.value) {
+    openCnKiboDirectModal(characterId);
+    return;
+  }
   if (kind !== 'kibo' && kind !== 'build') return;
   if (!selectCnPlanningActor(characterId)) return;
   if (cnCompactWorkbench.value) showCnInspector(kind === 'kibo' ? 'pet' : 'build');
@@ -9258,28 +9447,56 @@ async function openCnPlanningLaneControl({ kind, characterId }) {
 }
 
 function changeCnLanePet(characterId, value) {
-  if (selectCnPlanningActor(characterId)) updateCnPlanningPet('petId', value);
+  if (selectCnPlanningActor(characterId)) updateCnPlanningCharacterPet(characterId, 'petId', value);
 }
 
-function updateCnPlanningPet(key,value) {
-  const characterId=cnPlanningActiveHero.value?.characterId;
-  if(!IS_CN_BOSS_RELEASE||!characterId||!['petId','petLevel','initialSp','signatureLevel','combatAttributes'].includes(key))return;
-  const byCharacter={...cnPlanningPetByCharacter.value};
-  if(key==='petId'){
-    const pet=cnPlanningPets.value.find(row=>row.id===Number(value));
-    if(pet)byCharacter[characterId]={petId:pet.id,petLevel:pet.initialLevel,initialSp:pet.maxSp};
-    else delete byCharacter[characterId];
-  }else if(key==='combatAttributes'&&byCharacter[characterId]){
-    const combatAttributes={...byCharacter[characterId].combatAttributes};
-    if(value.value==='')delete combatAttributes[value.id];
-    else combatAttributes[value.id]=Number(value.value);
-    byCharacter[characterId]={...byCharacter[characterId],combatAttributes};
-  }else if(byCharacter[characterId]){
-    byCharacter[characterId]={...byCharacter[characterId],[key]:value===''?null:Number(value)};
+const cnPetCultivationNormalizers = {
+  petFavorabilityLevel: normalizeCnPetFavorabilityLevel,
+  potentialLevelsByAttrId: normalizeCnPetPotentialLevels,
+  geneSlots: normalizeCnPetGeneSlots,
+};
+
+function updateCnPlanningCharacterPet(characterId, key, value) {
+  const targetCharId = Number(characterId);
+  const isCultivationField = Object.hasOwn(cnPetCultivationNormalizers, key);
+  if (
+    (!IS_CN_BOSS_RELEASE && !isPublicCnPlanning.value) ||
+    !Number.isSafeInteger(targetCharId) ||
+    targetCharId <= 0 ||
+    (!isCultivationField && !['petId', 'petLevel', 'initialSp', 'signatureLevel', 'combatAttributes'].includes(key))
+  ) {
+    return;
+  }
+  const byCharacter = { ...cnPlanningPetByCharacter.value };
+  const current = byCharacter[targetCharId];
+  if (isCultivationField) {
+    if (!current || !isPublicCnPlanning.value || cnRecoveredReplay.value ||
+        cnPlanningBaselinesByCharacter.value[targetCharId]?.capturedOpeningPanel) return;
+    const normalize = cnPetCultivationNormalizers[key];
+    const next = normalize(value);
+    if (JSON.stringify(next) === JSON.stringify(normalize(current[key]))) return;
+    byCharacter[targetCharId] = { ...current, [key]: next };
+  } else if (key === 'petId') {
+    const pet = cnPlanningPets.value.find(row => row.id === Number(value));
+    if (pet?.id === current?.petId) return;
+    if (pet) byCharacter[targetCharId] = { petId: pet.id, petLevel: pet.initialLevel, initialSp: pet.maxSp };
+    else delete byCharacter[targetCharId];
+  } else if (key === 'combatAttributes' && byCharacter[targetCharId]) {
+    const combatAttributes = { ...byCharacter[targetCharId].combatAttributes };
+    if (value.value === '') delete combatAttributes[value.id];
+    else combatAttributes[value.id] = Number(value.value);
+    byCharacter[targetCharId] = { ...byCharacter[targetCharId], combatAttributes };
+  } else if (byCharacter[targetCharId]) {
+    byCharacter[targetCharId] = { ...byCharacter[targetCharId], [key]: value === '' ? null : Number(value) };
   }
   recordWorkbenchHistorySnapshot();
-  projectTransport.value={...projectTransport.value,cnPlanningPetByCharacter:byCharacter};
+  projectTransport.value = { ...projectTransport.value, cnPlanningPetByCharacter: byCharacter };
   markDraftDirty();
+}
+
+function updateCnPlanningPet(key, value) {
+  const characterId = cnPlanningActiveHero.value?.characterId;
+  if (characterId != null) updateCnPlanningCharacterPet(characterId, key, value);
 }
 
 function handleCnLaneUpdateInitialEnergy({ characterId, value } = {}) {
@@ -9287,13 +9504,23 @@ function handleCnLaneUpdateInitialEnergy({ characterId, value } = {}) {
   updateCnPlanningCharacterBaseline(characterId, { key: 'initialEnergy', value });
 }
 
+function handleCnLaneUpdatePetInitialEnergy({ characterId, petId, value } = {}) {
+  if (cnRecoveredReplay.value || !Number.isFinite(value)) return;
+  const header = cnLaneHeaderSummaries.value.find(row => row.characterId === characterId);
+  const selection = header?.petEnergy;
+  if (!selection || selection.petId !== petId || value < 0 || value > selection.maxSp || value === selection.initialSp) return;
+  updateCnPlanningCharacterPet(characterId, 'initialSp', value);
+}
+
 function handleCnLaneOpenDrawer({ characterId, tab = 'role', equipSlotId = null } = {}) {
   if (characterId != null) {
     selectCnPlanningActor(characterId);
   }
   const normalizedTab = ['role', 'soulessence', 'equipment', 'pet'].includes(tab) ? tab : 'role';
-  if (normalizedTab === 'soulessence' || normalizedTab === 'equipment') {
-    void loadCnPlanningLoadoutCatalog();
+  if (normalizedTab === 'soulessence' || normalizedTab === 'equipment' || normalizedTab === 'pet') {
+    if (normalizedTab !== 'pet') {
+      void loadCnPlanningLoadoutCatalog();
+    }
     const slotNum = Number(equipSlotId);
     const resolvedSlot = Number.isSafeInteger(slotNum) && slotNum >= 1 && slotNum <= 5 ? slotNum : 1;
     const resolvedCharId =
@@ -9339,7 +9566,7 @@ function handleCnQuickStart() {
 
 function handleCnStripCalculate() {
   if (cnRecoveredReplay.value) {
-    openCnRecoveredLog();
+    openCnRecoveredClockReport();
     return;
   }
   if (cnFullReportViewState.value.status === 'ready') {
@@ -9369,13 +9596,14 @@ function seekCnPlayheadMs(timeMs) {
 function openCnCombatReportWithLens({ lens = 'attribution' } = {}) {
   cnReportInitialLens.value = lens === 'source' ? 'source' : 'attribution';
   if (cnRecoveredReplay.value) {
-    openCnRecoveredLog();
+    openCnRecoveredClockReport();
     return;
   }
   void runCnPlanningCalculation({ openReport: true });
 }
 
 function closeCnCombatReport() {
+  cnOpenRecoveredClockCaptureId.value = null;
   cnCombatReport.value = null;
   cnCombatReportKey.value = '';
   cnCombatReportSessionId.value += 1;
@@ -9429,15 +9657,20 @@ function updateCnPlanningCharacterBaseline(characterId, { key, value }) {
   if (!Object.hasOwn(CN_PLANNING_REFERENCE_BASELINE, key)) return false;
   const targetCharId = Number(characterId);
   if (!Number.isSafeInteger(targetCharId) || targetCharId <= 0) return false;
+  const baseForCharacter =
+    cnPlanningBaselinesByCharacter.value[targetCharId] ?? cnPlanningGlobalBaseline.value;
   let normalizedValue = value;
+  if (key === 'heroFavorabilityLevel') {
+    if (!isPublicCnPlanning.value || cnRecoveredReplay.value || baseForCharacter.capturedOpeningPanel) return false;
+    normalizedValue = normalizeCnHeroFavorabilityLevel(targetCharId, value);
+    if (normalizedValue === normalizeCnHeroFavorabilityLevel(targetCharId, baseForCharacter.heroFavorabilityLevel)) return false;
+  }
   if (key === 'initialEnergy') {
     const num = Number(value);
     if (!Number.isFinite(num)) return false;
     normalizedValue = clampNumber(Math.round(num), 0, 100);
   }
   recordWorkbenchHistorySnapshot();
-  const baseForCharacter =
-    cnPlanningBaselinesByCharacter.value[targetCharId] ?? cnPlanningGlobalBaseline.value;
   const next = { ...baseForCharacter, [key]: normalizedValue };
   if (key === 'talentRank') {
     next.talentRunes = [];
@@ -9537,7 +9770,7 @@ function prepareCnPlanningInputSnapshot(){
   if(!cnPlanningCalculationSupport.value.supported)throw new Error(cnPlanningCalculationSupport.value.issues.join('；'));
   const key=cnTimelineInputKey.value;
   const options=JSON.parse(JSON.stringify({planning:cnPlanning.value,actions:actionDrafts.value,teamSlots:teamSlots.value,observationMs:timelineDurationMs.value,
-    ...cnPetPlanningOptions(),
+    ...cnCultivationPlanningOptions(),
     baseline:cnPlanningExecutionBaseline.value,baselinesByCharacter:cnPlanningBaselinesByCharacter.value,initialActorId:cnPlanningSwitchState.value.initialActorId,playerSwitches:cnPlanningSwitchState.value.playerSwitches}));
   return {key,options};
 }
@@ -9545,6 +9778,17 @@ function openCnBattleLab() {
   cnLabOpenLog.value = false;
   cnLabStarted.value = true;
   cnLabOpen.value = true;
+}
+function openCnRecoveredClockReport() {
+  if (!cnRecoveredClockReport.value) {
+    openCnRecoveredLog();
+    return;
+  }
+  cnOpenRecoveredClockCaptureId.value = cnRecoveredReplay.value.captureId;
+}
+function openRawCnReplayReport() {
+  closeCnCombatReport();
+  openCnRecoveredLog();
 }
 function openCnRecoveredLog() {
   cnLabOpenLog.value = true;
@@ -10131,7 +10375,7 @@ function redoWorkbenchEdit() {
 
 function handleWorkbenchKeyboardShortcut(event) {
   if(event.key==='Escape'&&actionLibraryEntryPointerState?.active){event.preventDefault();cancelActionLibraryEntryPointerDrag();return;}
-  if(cnCombatReport.value) {
+  if(cnActiveCombatReport.value) {
     if(event.key==='Escape') {event.preventDefault();closeCnCombatReport();}
     return;
   }
@@ -10168,6 +10412,12 @@ function handleWorkbenchKeyboardShortcut(event) {
   if (editable) return;
 
   if (key === 'escape') {
+    if (cnTeamBonusOpen.value) {
+      event.preventDefault();
+      closeCnTeamBonus();
+      return;
+    }
+    if (document.querySelector('[data-testid="cn-pet-gene-picker"]') || cnDirectLoadoutModal.value.open) return;
     if (cnInspectorMode.value && !cnMovePreview.value?.active) {
       event.preventDefault();
       closeCnInspector();
@@ -12842,6 +13092,14 @@ function getLocalStorage() {
 </script>
 
 <style scoped>
+.cn-team-bonus-button { gap: 4px; white-space: nowrap; }
+.cn-team-bonus-count {
+  padding: 0 4px;
+  border-radius: var(--r-btn);
+  color: var(--mark-deep);
+  background: var(--mark-soft);
+  font-variant-numeric: tabular-nums;
+}
 .cn-review-control {
   padding: 3px 7px;
   border: 1px solid #648e8d;
@@ -13628,6 +13886,55 @@ function getLocalStorage() {
 .cn-compact-workbench .workbench-brand {
   font-family: var(--f-display);
   color: var(--ink);
+  gap: 8px;
+}
+.cn-compact-workbench .workbench-brand-title {
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+.cn-compact-workbench .cn-nav-version-badge {
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  padding: 0 7px;
+  border: 1px solid color-mix(in srgb, var(--mark) 36%, var(--line-strong));
+  border-radius: 999px;
+  background: var(--mark-soft);
+  color: var(--mark);
+  font-family: var(--f-mono);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+}
+.cn-unified-subbar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  min-height: 40px;
+  padding: 4px 12px;
+  border-bottom: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--ink);
+}
+@media (max-width: 1279px) {
+  .cn-unified-subbar {
+    gap: 5px 8px;
+    padding: 4px 10px;
+  }
+}
+@media (max-width: 767px) {
+  .cn-unified-subbar {
+    padding: 4px 8px;
+    gap: 4px 6px;
+  }
+  .cn-compact-workbench .cn-nav-version-badge {
+    display: none;
+  }
 }
 .cn-compact-workbench .nav-icon {
   color: var(--mark);

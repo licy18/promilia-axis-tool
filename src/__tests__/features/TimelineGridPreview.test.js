@@ -33,15 +33,19 @@ describe('TimelineGridPreview', () => {
   });
   it('renders live whole-lane durations without applying pointer displacement twice and cancels on blur',async()=>{
     const props=createTimelineProps({planningMode:true,snapMs:20});
+    props.actions = props.actions.map(action => ({ ...action, actionKind: 'star-skill' }));
     const wrapper=mount(TimelineGridPreview,{attachTo:document.body,props});
     wrapper.get('[data-testid="workbench-timeline-lane"]').element.getBoundingClientRect=()=>createRect(0,0,600,240);
     const action=wrapper.get('[data-testid="workbench-timeline-action"][data-action-id="action-a"]');
     action.element.dispatchEvent(new MouseEvent('pointerdown',{bubbles:true,button:0,clientX:20}));
     window.dispatchEvent(new MouseEvent('pointermove',{clientX:60}));await nextTick();
     const starts=Number(action.attributes('data-start-ms'));
+    const key = wrapper.get('[data-testid="workbench-timeline-operation-marker"][data-input-action-id="action-a"]');
+    expect(Number(key.attributes('data-start-ms'))).toBe(starts);
     await wrapper.setProps({planningPreview:{active:true,status:'ready',kind:'move',actionIds:['action-a'],actions:props.actions.map(a=>({...a,
       startMs:a.startMs+200,durationMs:a.id==='action-a'?200:900,timing:{status:'computed'}}))}});
     expect(Number(action.attributes('data-start-ms'))).toBe(starts);
+    expect(Number(key.attributes('data-start-ms'))).toBe(starts);
     expect(action.attributes('data-duration-ms')).toBe('200');
     expect(wrapper.get('[data-action-id="action-b"][data-testid="workbench-timeline-action"]').attributes('data-duration-ms')).toBe('900');
     await wrapper.setProps({planningPreview:{...wrapper.props('planningPreview'),status:'blocked',error:'窗口尚未开放'}});
@@ -51,13 +55,129 @@ describe('TimelineGridPreview', () => {
     expect(wrapper.emitted('move-selected-actions')).toBeUndefined();expect(wrapper.emitted('clear-action-placement-preview')).toHaveLength(1);
     wrapper.unmount();
   });
-  it('does not mount the legacy key mapping loader for a current-source planning lane',async()=>{
-    const planning=mount(TimelineGridPreview,{props:createTimelineProps({planningMode:true})});
-    expect(planning.findComponent(TimelineOperationAxis).exists()).toBe(false);planning.unmount();
-    const legacy=mount(TimelineGridPreview,{props:createTimelineProps()});
-    await flushPromises();await nextTick();
-    expect(legacy.findComponent(TimelineOperationAxis).exists()).toBe(true);legacy.unmount();
+  it('shows the planning operation axis by default, updates switch keys by team slot and toggles the layer', async () => {
+    const actors = [
+      { id: 'actor-a', characterId: 101010, name: '小玉' },
+      { id: 'actor-b', characterId: 109002, name: '夏儿' },
+    ];
+    const first = { slotId: 'slot-a', characterId: 101010 };
+    const empty = { slotId: 'slot-b', characterId: null };
+    const third = { slotId: 'slot-c', characterId: 109002 };
+    const actions = [
+      { id: 'skill', type: 'skill', actionKind: 'ultimate', name: '星决技', actorId: 'actor-a', startMs: 0, durationMs: 200 },
+      { id: 'switch', type: 'switch', name: '切人', actorId: 'actor-a', targetCharacterId: 109002, startMs: 1000, durationMs: 0 },
+      { id: 'auto-pet', type: 'kiboEvent', actionKind: 'pet-command', name: '自动奇波', actorId: 'actor-a', slot: 206,
+        sourceTriggeredFragment: true, startMs: 1200, durationMs: 100 },
+    ];
+    const wrapper = mount(TimelineGridPreview, { props: createTimelineProps({
+      planningMode: true, compactPlanning: true, actors, actions, timelineTopology: { teamSlots: [first, empty, third] },
+    }) });
+    const markers = () => wrapper.findAll('[data-testid="workbench-timeline-operation-marker"]').map(marker => marker.text());
+    expect(wrapper.getComponent(TimelineOperationAxis).props('planningMode')).toBe(true);
+    expect(wrapper.get('.scale-operation-label').text()).toBe('按键');
+    expect(wrapper.get('.scale-time-label').text()).toBe('时间');
+    expect(markers()).toEqual(['R', '3']);
+    await wrapper.setProps({ timelineTopology: { teamSlots: [third, empty, first] }, actors: actors.toReversed() });
+    expect(markers()).toEqual(['R', '1']);
+    await wrapper.get('[data-testid="workbench-timeline-operation-marker"][data-input-action-id="switch"]').trigger('click');
+    expect(wrapper.emitted('select-action')?.at(-1)).toEqual(['switch']);
+    await wrapper.setProps({ cnOverlayLayers: { operations: false } });
+    expect(wrapper.findComponent(TimelineOperationAxis).exists()).toBe(false);
+    expect(wrapper.get('.scale-spacer').text()).toBe('时间');
+    await wrapper.setProps({ cnOverlayLayers: { operations: true } });
+    expect(markers()).toEqual(['R', '1']);
+    wrapper.unmount();
   });
+  it('uses one noninteractive canvas curtain per closed campaign interval and keeps ruler review selection', async () => {
+    const intervals = [
+      { clock: 'campaign', startElapsedMs: 500, endElapsedMs: 2600, refs: [{ skillId: 10101013 }] },
+      { clock: 'combat', startElapsedMs: 500, endElapsedMs: 2600 },
+      { clock: 'campaign', startElapsedMs: 5000, endElapsedMs: null },
+    ];
+    const recordedPauseWindows = [
+      { startMs: 500, endMs: 2600, axisStartMs: 620, axisEndMs: 2740, reviewIds: ['start', 'end'] },
+    ];
+    const wrapper = mount(TimelineGridPreview, { props: createTimelineProps({
+      compactPlanning: true, planningMode: true, durationMs: 10000,
+      clockTrace: { source: 'predicted', intervals }, clockSkillNames: { 10101013: '星决演出' }, recordedPauseWindows,
+    }) });
+    const curtains = () => wrapper.findAll('[data-testid="cn-timestop-curtain"]');
+    expect(curtains()).toHaveLength(1);
+    expect(curtains()[0].element.parentElement.classList.contains('timeline-canvas')).toBe(true);
+    expect(curtains()[0].attributes('style')).toContain('left: 5%');
+    expect(curtains()[0].attributes('aria-hidden')).toBe('true');
+    expect(curtains()[0].text()).toBe('');
+    expect(curtains()[0].find('[data-testid="cn-timestop-duration"]').exists()).toBe(false);
+    const scale = wrapper.get('[data-testid="workbench-timeline-scale-track"]');
+    const ruler = scale.get('[data-testid="cn-timestop-ruler"]');
+    expect(ruler.get('[data-testid="cn-timestop-duration"]').text()).toBe('2.1s');
+    expect(ruler.attributes('title')).toContain('按原表 Cull 估算 · 星决演出 · 0.5–2.6s');
+    const action = wrapper.get('[data-testid="workbench-timeline-action"][data-action-id="action-a"]');
+    await action.trigger('click');
+    expect(wrapper.emitted('select-action').at(-1)?.[0]).toMatchObject({ actionId: 'action-a' });
+
+    await wrapper.setProps({ clockTrace: { source: 'protocol', origin: 'room-sync', intervals } });
+    expect(curtains()).toHaveLength(1);
+    const recorded = wrapper.get('[data-testid="cn-recorded-pause"]');
+    expect(recorded.attributes('title')).toContain('实录同步停表');
+    expect(recorded.attributes('title')).toContain('按到包时刻对齐');
+    expect(recorded.attributes('data-start-ms')).toBe('620');
+    await recorded.trigger('click');
+    expect(wrapper.emitted('select-timeline-review').at(-1)?.[0]).toEqual({ ids: ['start', 'end'], timeMs: 620 });
+
+    await wrapper.setProps({ cnOverlayLayers: { timeStop: false } });
+    expect(curtains()).toHaveLength(0);
+    expect(wrapper.find('[data-testid="cn-recorded-pause"]').exists()).toBe(false);
+    expect(scale.find('[data-testid="cn-timestop-duration"]').exists()).toBe(false);
+    await wrapper.setProps({ clockTrace: null, cnOverlayLayers: {} });
+    expect(curtains()).toHaveLength(1);
+    wrapper.unmount();
+  });
+
+  it('packs neighboring duration chips into separate ruler rows without stretching the curtains', async () => {
+    const intervals = [
+      { clock: 'campaign', startElapsedMs: 0, endElapsedMs: 1000 },
+      { clock: 'campaign', startElapsedMs: 1020, endElapsedMs: 1870 },
+      { clock: 'campaign', startElapsedMs: 1890, endElapsedMs: 3540 },
+      { clock: 'campaign', startElapsedMs: 29900, endElapsedMs: 30000 },
+    ];
+    const wrapper = mount(TimelineGridPreview, { props: createTimelineProps({
+      planningMode: true, compactPlanning: true, durationMs: 30000,
+      clockTrace: { source: 'predicted', intervals },
+    }) });
+    const scale = wrapper.get('[data-testid="workbench-timeline-scale-track"]');
+    const chips = scale.findAll('[data-testid="cn-timestop-ruler"]');
+    expect(chips.map(chip => chip.text())).toEqual(['1s', '0.85s', '1.65s', '0.1s']);
+    const rows = chips.map(chip => Number(chip.element.style.getPropertyValue('--timestop-row')));
+    expect(new Set(rows.slice(0, 3)).size).toBeGreaterThan(1);
+    const width = parseFloat(scale.element.style.width);
+    chips.forEach((chip, i) => {
+      const { left, width: chipWidth } = chip.element.style;
+      expect(parseFloat(left)).toBeGreaterThanOrEqual(0);
+      expect(parseFloat(left) + parseFloat(chipWidth)).toBeLessThanOrEqual(width);
+      const prior = chips.slice(0, i).filter((_, index) => rows[index] === rows[i]).at(-1);
+      if (prior) expect(parseFloat(left)).toBeGreaterThanOrEqual(
+        parseFloat(prior.element.style.left) + parseFloat(prior.element.style.width) + 3);
+    });
+    expect(wrapper.findAll('[data-testid="cn-timestop-curtain"]').every(curtain =>
+      curtain.element.style.width.endsWith('%') && !curtain.text())).toBe(true);
+    wrapper.unmount();
+  });
+
+  it('passes actual compact track density into every lane header', async () => {
+    const wrapper = mount(TimelineGridPreview, { props: createTimelineProps({
+      compactPlanning: true, planningMode: true, cnTrackDensity: 'compact',
+    }) });
+    const headers = () => wrapper.findAll('.cn-lane-header-controls');
+    expect(wrapper.attributes('data-cn-track-density')).toBe('compact');
+    expect(headers().length).toBeGreaterThan(0);
+    expect(headers().every(header => header.classes().includes('is-compact'))).toBe(true);
+    await wrapper.setProps({ cnTrackDensity: 'standard' });
+    expect(wrapper.attributes('data-cn-track-density')).toBe('standard');
+    expect(headers().every(header => !header.classes().includes('is-compact'))).toBe(true);
+    wrapper.unmount();
+  });
+
   it('moves keyboard focus to the newly clicked action without scrolling the lane',async()=>{
     const wrapper=mount(TimelineGridPreview,{attachTo:document.body,props:createTimelineProps()});
     wrapper.get('[data-testid="workbench-timeline-lane"]').element.getBoundingClientRect=()=>createRect(0,0,600,240);

@@ -1,5 +1,6 @@
 import {evaluateCnNativeFormula} from './cnNativeFormula';
 import {resolveCnPlayerControlAt} from './cnPlayerSwitchState';
+import {CN_PUBLIC_BETA_SOURCE_ID} from '../compiler/cnSourceSnapshot';
 
 // Initial elements are an explicit table-declared reference, not a replay of a
 // captured server response. BeforeDamage observes an already computed output:
@@ -30,13 +31,19 @@ export function createCnHeroGradeElementRuntime({scenario,binding,objects=[],onC
     const nodes=new Map(grade.initialElementObjects.map(o=>[o.data.fields.elementConfigId,o]));
     const trigger=nodes.get(101010222),property=nodes.get(101010223),presentation=nodes.get(101010226);
     const f=trigger?.data?.fields,p=property?.data?.fields,c=f?.triggerConditionList?.map(c=>c.fields),effect=f?.triggerEffectList?.[0]?.fields;
+    // Native ConditionFactory treats 8 as event element type and 14 as
+    // Self stay type. The public source retains only the first check.
+    const publicBeta=binding.sourceSnapshotId===CN_PUBLIC_BETA_SOURCE_ID;
+    const expectedConditions=publicBeta?[[8,43]]:[[14,0],[8,43]];
     if(trigger?.source.type!=='ConfigTTriggerElementParams'||trigger.source.localId!=='0'||
         trigger.source.assetPath!=='Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_101010222.asset'||
         f.triggerType?.rawValue!==1||f.triggerParam1!==1||f.triggerConditionType?.rawValue!==0||f.combineType?.rawValue!==3||
         f.formulaParams?.fields?.function_1!==1||f.formulaParams.fields.function_2!==0||f.formulaParams.fields.formulaParamValues[6]!==10000||
         f.triggerCounter!==-1||f.triggerFrequency!==0||f.triggerInv!==0||f.triggerIntervalTimes!==1||f.duration!==-1||
-        f.timeExeFirstFrame!==false||c?.length!==2||c[0].conditionParam1!==14||c[0].conditionParam2!==0||
-        c[1].conditionParam1!==8||c[1].conditionParam2!==43||c.some(c=>c.conditionParam3!==0||c.conditionParam4!==0||c.conditionParamList?.length)||
+        f.timeExeFirstFrame!==false||c?.length!==expectedConditions.length||
+        c.some((condition,index)=>condition.conditionParam1!==expectedConditions[index][0]||
+          condition.conditionParam2!==expectedConditions[index][1]||condition.conditionParam3!==0||
+          condition.conditionParam4!==0||condition.conditionParamList?.length)||
         f.triggerEffectList?.length!==1||effect?.effectType?.rawValue!==0||effect.targetType?.rawValue!==0||
         effect.targetElementUID?.assetPath!==property?.source.assetPath||effect.targetElementUID?.localId!=='0'||
         property?.source.type!=='ConfigTChangePropertyElementParams'||property.source.assetPath!=='Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_101010223.asset'||p.elementConfigId!==101010223||
@@ -53,7 +60,8 @@ export function createCnHeroGradeElementRuntime({scenario,binding,objects=[],onC
       throw new Error('CN grade listener condition formula source missing or unsupported');
     const evaluation=evaluateCnNativeFormula({program:programs[0],parameters:p.formulaParams.fields.formulaParamValues});
     if(evaluation.value!==1500)throw new Error('CN grade mastery critical source amount unsupported');
-    profiles.set(actor.id,{actor,admission,trigger,property,evaluation});
+    const requiresControl=c.some(row=>row.conditionParam1===14);
+    profiles.set(actor.id,{actor,admission,trigger,property,evaluation,requiresControl});
     journal.push({id:`grade-initial:${actor.id}`,actorId:actor.id,timeMs:0,operation:'reference-initialization',elementIds:[...admission.elementIds],
       admitted:true,serverReceiptObserved:false,policy:binding.policy});
     unhandled.push({actorId:actor.id,elementId:101010226,type:'grade-presentation-effect',sourceKey:`${presentation.source.assetPath}|0`,
@@ -71,7 +79,7 @@ export function createCnHeroGradeElementRuntime({scenario,binding,objects=[],onC
       throw new Error('CN grade BeforeDamage requires the actual linked-damage element source');
     const control=binding.controlPolicy==='source-player-switch-state-reference'?
       resolveCnPlayerControlAt(playerSwitchState,packet.timeMs,packet.sourceSequencePath):null;
-    const admitted=(control?control.actorId===packet.actorId:profile.admission.controlled)&&!f.ignoreDamageEvent;
+    const admitted=(!profile.requiresControl||(control?control.actorId===packet.actorId:profile.admission.controlled))&&!f.ignoreDamageEvent;
     const event={id:`grade-before-hp:${packet.hitKey}`,hitKey:packet.hitKey,actorId:packet.actorId,actionId:packet.actionId,
       timeMs:packet.timeMs,sourceSequencePath:[...packet.sourceSequencePath,0,1],operation:'before-damage',admitted,
       triggerElementId:101010222,elementId:101010223,calculationPhase:'before-output',affectsTriggeringOutput:true};

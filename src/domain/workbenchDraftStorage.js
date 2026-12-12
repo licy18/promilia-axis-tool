@@ -36,6 +36,8 @@ import {
 } from './spUnitContract';
 import { normalizeWorkbenchTimelineDuration } from './workbenchTimelineDuration';
 import { CN_PLANNING_MODE, normalizeCnPlanning, normalizeCnPlanningTeamSlots, normalizeCnPlanningSelection, normalizeCnPlanningActionDrafts } from './cnPlanningDraft';
+import {getCnPanelCultivationCatalog,normalizeCnHeroFavorabilityLevel,normalizeCnPetCodex,normalizeCnHomeTotems} from './cnPanelCultivation';
+import {normalizeCnPetCultivationSelection} from './cnPetPlanning';
 
 export const WORKBENCH_DRAFT_SCHEMA_VERSION = 19;
 export const WORKBENCH_DRAFT_STORAGE_KEY =
@@ -372,7 +374,35 @@ function normalizeWorkbenchProjectIdentity(value) {
 
 function normalizeWorkbenchProjectTransport(value) {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return {};
-  return JSON.parse(JSON.stringify(value));
+  const transport=JSON.parse(JSON.stringify(value));
+  const isRecord=row=>row&&typeof row==='object'&&!Array.isArray(row);
+  if(Object.hasOwn(transport,'cnPetCodex'))transport.cnPetCodex=normalizeCnPetCodex(transport.cnPetCodex);
+  if(Object.hasOwn(transport,'cnHomeTotems'))transport.cnHomeTotems=normalizeCnHomeTotems(transport.cnHomeTotems);
+  if(isRecord(transport.cnPlanningBaselinesByCharacter)){
+    transport.cnPlanningBaselinesByCharacter=Object.fromEntries(Object.entries(transport.cnPlanningBaselinesByCharacter)
+      .filter(([,row])=>isRecord(row)).map(([characterId,row])=>[characterId,{
+        ...row,heroFavorabilityLevel:normalizeCnHeroFavorabilityLevel(characterId,row.heroFavorabilityLevel),
+      }]));
+  }
+  const baseline=transport.cnPlanningReferenceBaseline;
+  if(isRecord(baseline)&&Object.hasOwn(baseline,'heroFavorabilityLevel')){
+    const heroId=Object.keys(getCnPanelCultivationCatalog().heroFavorability)
+      .find(id=>getCnPanelCultivationCatalog().heroFavorability[id].maxLevel>0);
+    baseline.heroFavorabilityLevel=normalizeCnHeroFavorabilityLevel(heroId,baseline.heroFavorabilityLevel);
+  }
+  const clock=transport.cnSearchClock;
+  if(clock?.basisVersion===1&&Number.isSafeInteger(clock.clockWindowMs)&&clock.clockWindowMs>0){
+    // Workbench's planning DTO already carries the saved baseline. Promote
+    // only the requested duration, never an exported trace or score.
+    transport.cnPlanningReferenceBaseline={...(isRecord(baseline)?baseline:{}),requestedClockWindowMs:clock.clockWindowMs};
+  }
+  if(isRecord(transport.cnPlanningPetByCharacter)){
+    transport.cnPlanningPetByCharacter=Object.fromEntries(Object.entries(transport.cnPlanningPetByCharacter)
+      .filter(([,row])=>isRecord(row)).map(([characterId,row])=>[characterId,{
+        ...row,...normalizeCnPetCultivationSelection(row),
+      }]));
+  }
+  return transport;
 }
 
 export function createWorkbenchProjectFileSnapshot(

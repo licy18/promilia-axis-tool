@@ -497,12 +497,14 @@ export function createCnResultReport(result,inputPath,options={}) {
     scope:'已按声明玩家状态核对切人资格、两套CD和资源；外部控制/空间为参考，完整队伍与实战尚未验收'};
   const targetEnemyPreset=result.compilation.scenario.sourceProject?.metadata?.targetEnemyPreset;
   const contactAdmissionMeta=result.compilation.scenario.sourceProject?.metadata?.contactAdmission;
-  const fixedBossMetrics=projectCnFixedBossMetrics(result.compilation.scenario,states);
+  const windowMs=options?.requestedWindowMs;
+  const fixedBossMetrics=projectCnFixedBossMetrics(result.compilation.scenario,states,{programs:cn.cnActionProgramRuns,
+    requestedWindows:Number.isSafeInteger(windowMs)&&windowMs>0?[windowMs]:[]});
   const criticalConfiguration=resolveCnCriticalConfiguration(result,options);
   const report={schemaVersion:1,kind:'cn-headless-result-report',inputPath,identity:cn.identity,observationEndMs:result.compilation.scenario.time?.durationMs,
     ...(targetEnemyPreset?{targetEnemyPreset:structuredClone(targetEnemyPreset)}:{}),
     ...(contactAdmissionMeta?{contactAdmission:structuredClone(contactAdmissionMeta)}:{}),
-    ...(fixedBossMetrics?{fixedBossMetrics}:{}),
+    ...(fixedBossMetrics?{fixedBossMetrics,clockTrace:fixedBossMetrics.clockTrace,metricsByBasis:fixedBossMetrics.metricsByBasis}:{}),
     ...(criticalConfiguration?{criticalConfiguration}:{}),
     ordinaryCriticalHits:states.snapshots.filter(s=>s.trackKey==='enemyHpDamage').flatMap(s=>{
       const decision=s.runtimeCalculatorInvocation?.output?.calculationTrace?.find(t=>t.name==='source-ordinary-critical');
@@ -745,6 +747,7 @@ export function createCnResultReport(result,inputPath,options={}) {
   });
   report.resourceCurves=projectCnResourceCurves(report,{
     runtimeStateSnapshots:result.simulation?.threeValueRuntimeProjection?.runtimeStateSnapshots,
+    teamSlots:options.teamSlots,
   });
   report.damageCurve=projectCnDamageCurve(report);
   report.nonCriticalReference=options?.nonCriticalReference

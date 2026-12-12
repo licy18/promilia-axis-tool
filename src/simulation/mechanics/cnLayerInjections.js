@@ -330,7 +330,7 @@ export function evaluateCnCounterCondition({effectTimeline,timeMs,sourceSequence
 export function createCnElementReferenceRandom(seed) {
   if(!Number.isSafeInteger(seed)||seed<1||seed>0xffffffff)throw new Error('CN reference random requires a nonzero uint32 seed');
   let state=seed;
-  return ()=>{state^=state<<13;state^=state>>>17;state^=state<<5;state>>>=0;return Math.floor(state/4294967296*10000);};
+  return (maxExclusive=10000)=>{state^=state<<13;state^=state>>>17;state^=state<<5;state>>>=0;return Math.floor(state/4294967296*maxExclusive);};
 }
 
 export function resolveCnPermanentSpecificFilter(element,nodes){
@@ -482,6 +482,7 @@ export function bindCnActionLayerInjections({scenario,binding}) {
             nativePetInstanceId:pet.id,nativePetCastId:cast.id,
             ...(cast.command?.id?{nativePetCommandId:cast.command.id}:{}),
             ...(cast.passive?{nativePetPassive:true}:{}),
+            ...(cast.geneProvenance?{nativePetGene:cast.geneProvenance}:{}),
             fixedBattleReference:binding.fixedBattleReference,
             ...(window?{nativeBehaviorWindow:window}:{}),
             targetEntityId,executorEntityId:targetEntityId,selfEntityId:receiver.attackerEntityId,sourceEntityId:receiver.sourceEntityId,
@@ -528,7 +529,7 @@ export function bindCnActionLayerInjections({scenario,binding}) {
               (fields[name]??[]).map((_,childIndex)=>[`${name}:${childIndex}`,sample?.()])));
             nativeBuffApplications.push({...event,propertyChildSamples:children});
           }else if(supportsCnNativeActorPropertySource(element,1,null,binding.fixedBattleReference?.battleActive===true&&CN_PET_BATTLE_CLEAR_POLICY,
-            formulas,scenario.sourceSnapshot?.id===CN_PUBLIC_BETA_SOURCE_ID))
+            formulas,scenario.sourceSnapshot?.id===CN_PUBLIC_BETA_SOURCE_ID,!!cast.geneProvenance))
             nativePropertyApplications.push(event);
           else if(ref.type==='ConfigTTriggerElementParams'&&(!window||fields.triggerParam1===1000&&fields.zeroEffectList?.length))
             nativeTriggerApplications.push(event);

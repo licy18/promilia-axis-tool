@@ -6431,3 +6431,23 @@ AFTER_COMMON_CORE_PROGRESS.md／after-common-core-review.json记录本批24参�
   - 默认常显动作块下缘菱形伤害帧标记 `♦`（英雄与奇波轨均直读已算报告，无需先开「轴上复盘」）；补齐动作/Buff/Debuff/印记/CD 全量结构化来源溯源、动作详情关联效果去重与内部控制态折叠；过滤 `目标位移（固定位置参考）` 噪音并将 Buff/Debuff 刷新刻痕改为像素节流 4px 底部短刻。
 - **全线验证通过**：
   - 受影响全套件 12 文件 **248/248** 通过、`audit:production-imports:check` **0/0**（423 可达）、`audit:workbench-data:check` **7/7**、四场深渊逐击零回归重验全过（`648/648`、`2,476/2,483`、`862/862`、`1,768/1,768`）、全新 `dist-cn-development` 构建通过；Inspector r7 双分辨率双主题实测（0 `pageerror` / 0 外部请求）与 Designer r6 视觉终审通过。角色第二被动（P2）继续保持 `uniformly-unwired`。
+
+## 2026-12-12：六项培养面板、104 动态奇波因子、属性详情浮窗、双时间口径与停表幕布、奇波 SP 追踪、键位/操作轴及 Agent 自动搜轴
+
+- **六项培养面板完整闭环与「超限强度」统一**：
+  - 新增 `src/domain/cnPanelCultivation.js` 与确定性目录 `src/data/generated/cn3217420PanelCultivation.json`（含 234/234 冻结简中 L1 奇波因子说明，生成器 `work/cn-open-beta-3217420/build-panel-cultivation-catalog.mjs`），全链路打通角色好感（`mod=0`）、奇波双向好感（`mod=11` 返还主人 + 18% 客户端公式继承）、奇波 6 维潜能（double→float 精度核对）、8 槽因子居中直选、家园图腾（`mod=12`，10 座 Lv 0–15）与奇波图鉴（`CnTeamBonusModal.vue`），全局属性 `229/2229` 统一改称「超限强度」。
+- **104 个固定 Boss 动态/混合/特殊奇波因子接入**：
+  - `work/cn-open-beta-3217420/build-pet-gene-skill-graphs.py` 确定性生成完整技能图 `src/data/generated/cn3217420PetGeneSkills.json` 与轻量摘要 `cn3217420PetGeneSkillStatus.json`，闭合 A96 + 混合 3 + 特殊 5 共 104 个动态因子（另有 B11 诚实标注「固定木桩不触发」，全 234 因子清零盲区），实证周期回能、分享回能与属性 `115` 冷却缩减真实参与调度并完成 `533814` 静态/动态去重。
+- **原型对齐 r8、轴头属性详情浮窗、键位统一与按键操作轴**：
+  - 完成 2 行合体顶栏、自适应缩放、曲线标尺、Buff 内部名清洗、奇波直选浮窗与 6 槽稀有度色条；
+  - 新增纯领域投影 `src/domain/cnPanelDetailProjection.js` 与星原档案室双栏浮窗 `CnActorPanelDetailModal.vue`（角色/奇波双页签、生效技能、654 条冻结原表简中文案参数展开、可折叠来源明细与计算口径），并在 `vite.config.js` 将 216 份奇波 JSON 纳入外置资产加载；
+  - 全局统一蓝色星原 PC 键位规范（`R` 星决技 / `E` 星鸣技 / `Q` 奇波特技 / `Z` 召唤回收 / `F` 合击 / `1/2/3` 切人），在公测模式恢复双主题顶部「按键操作轴」（`TimelineOperationAxis.vue`）并支持 `(Hold)` 长按区间线与拖动/换位 0ms 同步。
+- **副本停表实证、双时间口径、Endaxis 全高停表幕布与奇波 SP 追踪**：
+  - 新增 `src/simulation/projection/cnClockBasisProjection.js` 实现版本化 `ClockTrace` 与 `metricsByBasis.{elapsed, campaign}`（保留原生动作/CD/Buff/破韧时钟不变）；修复 `cnRecoveredBattleEvents.js` 实战还轴 `0 段停表` Bug，五场 75 段协议停表逐毫秒对齐（`32051` 及 `34870/34880/34890/34900`）；核对柯瑞夏 `206` 世界缩放与艾妮丝 `11200213` 独立计分候选；
+  - 时间轴落地 Endaxis 风格全高半透明停表幕布（`pointer-events: none`、`1px dashed` 虚线边界、时间尺独立时长标注带零 CD 遮挡、图层开关），结果条与战报一键切换「真实时间 / 扣停表」；修复 1920 紧凑密度 `data-cn-track-density` 接线使 18 快捷槽零裁切；
+  - 投影与展示出战奇波 SP 轨迹（`CnSyncResourceCurves.vue` / `CnReportResourceCurves.vue`），奇波轨头新增 `⚡` 初始能量快捷浮层与冷刷新持久化。
+- **P0 小玉 6 弦修复与 23×7×6 扫雷 + 3217420 Agent 自动搜轴 CLI**：
+  - 修复公测 3217420 涂山小玉 6 弦 `101010222` 原生条件布局与米砂/末音/姬瑟贝露 6 弦 0ms 纯特效 Cover 崩溃，新增 23 角色 × 0–6 弦扫雷回归（930/966 模拟通过，红宝石 `103002` 1–6 弦 7 个调谐子效果保留清晰中文诊断）；
+  - 新增 `src/cn-search/**` 与 `scripts/run-cn-agent-search.mjs`（`npm run search:cn-agent`），支持 `fixed-window-dps` / `fastest-kill` / `steady-state-cyclic-dps` × `--clock-basis elapsed|campaign`、静态编译上下文复用、多核 Worker 池与 `.promilia-workbench.json` 0 误差回读。
+- **全线验证通过**：
+  - 受影响全套件 20 文件 **419/419** 闭环（最新前端回归 10 文件 **257/257**、并行 `cn-search + cnAllHeroesGradeSmoke` **28/28**）、`audit:production-imports:check` **0/0**（437 可达）、`audit:workbench-data:check` **7/7**、四场深渊 `5,761` 逐击零回归（`648/648`、`2,476/2,483`、`862/862`、`1,768/1,768`）、全新 `dist-cn-development`（`index-sQyGxLVJ.js`）构建并热更新 `5186` 预览；Reviewer-1 / Reviewer-2 / Tester / Inspector（0 nit `ready`）/ Designer-Astra（0 nit `ready`）全线签核。角色第二被动（P2）继续保持 `uniformly-unwired`。

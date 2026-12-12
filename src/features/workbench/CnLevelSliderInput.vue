@@ -224,8 +224,8 @@ function onNumberCommit(event) {
   border-radius: 999px;
   background: linear-gradient(
     to right,
-    var(--focus) 0%,
-    var(--focus) var(--slider-pct, 0%),
+    var(--mark) 0%,
+    var(--mark) var(--slider-pct, 0%),
     var(--wash) var(--slider-pct, 0%),
     var(--wash) 100%
   );
@@ -239,7 +239,7 @@ function onNumberCommit(event) {
   height: 14px;
   border-radius: 50%;
   background: var(--surface);
-  border: 2px solid var(--focus);
+  border: 2px solid var(--mark);
   box-shadow: 0 1px 2px var(--line-strong);
   cursor: pointer;
 }
@@ -249,12 +249,13 @@ function onNumberCommit(event) {
   height: 14px;
   border-radius: 50%;
   background: var(--surface);
-  border: 2px solid var(--focus);
+  border: 2px solid var(--mark);
   cursor: pointer;
 }
 
-.cn-slider-range:focus-visible::-webkit-slider-thumb {
-  border-color: var(--mark);
+.cn-slider-range:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: 3px;
 }
 
 .cn-slider-num-wrap {
