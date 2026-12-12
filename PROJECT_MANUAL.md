@@ -6451,3 +6451,15 @@ AFTER_COMMON_CORE_PROGRESS.md／after-common-core-review.json记录本批24参�
   - 新增 `src/cn-search/**` 与 `scripts/run-cn-agent-search.mjs`（`npm run search:cn-agent`），支持 `fixed-window-dps` / `fastest-kill` / `steady-state-cyclic-dps` × `--clock-basis elapsed|campaign`、静态编译上下文复用、多核 Worker 池与 `.promilia-workbench.json` 0 误差回读。
 - **全线验证通过**：
   - 受影响全套件 20 文件 **419/419** 闭环（最新前端回归 10 文件 **257/257**、并行 `cn-search + cnAllHeroesGradeSmoke` **28/28**）、`audit:production-imports:check` **0/0**（437 可达）、`audit:workbench-data:check` **7/7**、四场深渊 `5,761` 逐击零回归（`648/648`、`2,476/2,483`、`862/862`、`1,768/1,768`）、全新 `dist-cn-development`（`index-sQyGxLVJ.js`）构建并热更新 `5186` 预览；Reviewer-1 / Reviewer-2 / Tester / Inspector（0 nit `ready`）/ Designer-Astra（0 nit `ready`）全线签核。角色第二被动（P2）继续保持 `uniformly-unwired`。
+
+## 2026-12-13：红宝石 1–6 弦 966/966 满贯、216 奇波 239 槽固定被动全量收官、灵子路由修复与网页端「一键自动搜轴」
+
+- **红宝石（`103002`）1–6 弦战斗子机制接入（23×7×6 达成 966/966 满贯）**：
+  - 接入 `ast_103002422.asset|0`（`ConfigTAccumulatedConsumeElementParams`）调谐消耗监听及 `103002442` 下全部 7 个原生战斗子效果，并修复焰翎龙 `500058014` 消费（`actionId:null`）及编译形态丢失；同轴 0/1/6 弦实扣 `5,112 → 5,603 → 7,278`，移除 `cnAllHeroesGradeSmoke.test.js` 唯一例外分支，23 角色 × 7 弦 × 6 类 = **966/966** 全部合法零诊断。
+- **全 216 只奇波 / 239 槽固定被动全量认证收官 & 奇波联动灵子路由修复**：
+  - 修复生产奇波导电螳 `500069`/电锯螳 `500070` 玩家容器掩码抛错（`+1,400` 正常生效）、狱鬼面 `500321:102` 幽剑共享印记 `150…950` 账本、以及灵子「星之种 `1900760` (`19007606`)」奇波停技监听与效果收件人路由（严格按 `SelfPet=9` 与 `Self=0 / ControllingHero=3` 路由至停技奇波与当时前台英雄，无自宠切人不误拒；星之种与「安睡吧，宝贝 `1900770`」10 档归零对照 `26 → 28..30 / 30..34` 均已验证）。
+  - 开放 13 种 Bucket A 奇波固定被动核心原语，补齐 3 个旧导出漏槽（`500815/816` 锋芒毕露 `2|4` 在战驻场防穿 `12%`、`500640:102` 锁血）、`alternateForms` 闭包及 `500609/610/611` 16s `formIndex=1` 换形消费，无损补齐 49 份奇波源共 60 条被动闭包；全量 `audit-pet-passives.mjs --all` 达成 **216/216 奇波 · 239/239 槽 = 223 `applied` + 16 `inactive-with-evidence` + 0 `pending` + 0 `rejected` + 0 主动回归**（主动入口 `648/648`、2 号槽 `195/195`）。
+- **网页端「一键自动搜轴」面板与浏览器 Web Worker（含 4 项精修收口）**：
+  - 新增 `src/features/workbench/cnAutoSearchWorker.js`、`cnAutoSearchWorkerRuntime.js` 与 `CnAutoSearchModal.vue`，直接复用 `src/cn-search/` 纯核心及 `cnPlanningWorkerRuntime.js` 三个本地外置 JSON 加载器（Worker 入口 `3.3 KB`，0 外部网络请求）；支持 3 目标 × 双时间口径、后台实时进度与中途停止、Top-N 重复轴合并与同分首差提示、一键应用到时间轴（与完整战报全字段逐值一致）及撤销/重做自动重算恢复原基线 DPS、快捷键防穿透、双主题投影与蓝原 `R/E/Q/Z/F/1-3` 键帽规范。
+- **全线验证通过**：
+  - 静默树最终整合验证（Tester `ready`，0 nit）：11 套件 **278/278** 全绿（独立计数 **966/966**、`cnAgentSearch.test.js` 默认超时调宽至 `55000ms` 最坏仅占 60.9%）、`audit:production-imports:check` **0/0**（440 可达）、`audit:workbench-data:check` **7/7**、四场深渊 **5,761** 逐击与基线递归逐字段全等、默认 Node 堆 34.42s 构建 `dist-cn-development`（`index-FtChzajx.js`，49/49 新奇波 JSON 全外置）并热切换 `5186` 预览；Reviewer-1 / Reviewer-2 / Inspector / Designer-Astra 全线签核。角色第二被动（P2）继续保持 `uniformly-unwired`。

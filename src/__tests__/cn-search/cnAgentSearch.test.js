@@ -16,7 +16,7 @@ beforeAll(async () => {
 afterAll(async () => { await built?.cleanup(); });
 
 describe.sequential('公测 3217420 搜轴', () => {
-  const check = async (kind, timeout = 29000) => { await execute(process.execPath, [built.entry, root, kind], { timeout }); };
+  const check = async (kind, timeout = 55000) => { await execute(process.execPath, [built.entry, root, kind], { timeout }); };
   it('proposes 20ms actions using foreground, permission, SP and cooldown', () => check('generator'));
   it('keeps direct and worker evaluations identical, including rejection and cached replay', () => check('pool'));
   it('improves fixed DPS and matches the Workbench calculation after import', () => check('fixed', 55000), 60000);

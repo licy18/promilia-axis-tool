@@ -13,8 +13,8 @@ import {validateCnPlanningActions} from '../../domain/cnPlanningDraft';
 import {CN_PUBLIC_BETA_SOURCE_ID} from '../../simulation/compiler/cnSourceSnapshot';
 
 const defaultTemplate=async()=>(await import('../../data/cnPlanningSupportedFreeInput.json')).default;
-const defaultCharacterSource=async (id,sourceSnapshotId)=>(await import('../../data/cnCharacterRuntimeSource')).loadCnCharacterRuntimeSource(id,sourceSnapshotId);
-const defaultPetSource=async (id,sourceSnapshotId)=>{
+export const defaultCharacterSource=async (id,sourceSnapshotId)=>(await import('../../data/cnCharacterRuntimeSource')).loadCnCharacterRuntimeSource(id,sourceSnapshotId);
+export const defaultPetSource=async (id,sourceSnapshotId)=>{
   const source=(sourceSnapshotId==='cn-pc-3217420-planning'?
     await import(`../../data/generated/cn-pet-sources/cn-pc-3217420-planning/pet-source-${id}.json`):
     await import('../../data/generated/cnPetSignatureReference.json')).default;
@@ -60,7 +60,7 @@ function resolveCnWorkerCriticalConfiguration(input,data){
   }
   return null;
 }
-const defaultLoadout=async sourceSnapshotId=>(await import('../../data/cnPlanningSourceData')).loadCnPlanningSourceLoadout(sourceSnapshotId);
+export const defaultLoadout=async sourceSnapshotId=>(await import('../../data/cnPlanningSourceData')).loadCnPlanningSourceLoadout(sourceSnapshotId);
 
 // This worker owns the source template, adapter, canonical core and full report.
 // Only the small semantic draft crosses the UI thread on ordinary edits.

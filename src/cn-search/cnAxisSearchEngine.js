@@ -8,7 +8,7 @@ const actionKey = actions => JSON.stringify(actions.map(row => [row.type, row.ac
 const cycleRank = { closed: 3, 'finite-window': 2, unclosed: 1 };
 
 export async function searchCnAxis({ draft, pool, objective = 'fixed-window-dps', budget = 100, beamWidth = 5,
-  topN = 5, seedAxes = [], guidance = {} }) {
+  topN = 5, seedAxes = [], guidance = {}, onProgress, signal }) {
   if (!['fixed-window-dps', 'fastest-kill', CN_CYCLIC_OBJECTIVE].includes(objective)) throw new Error(`未知搜索目标：${objective}`);
   const cycle = draft.searchCycle;
   const clockBasis = draft.clockBasis ?? 'elapsed';
@@ -65,11 +65,12 @@ export async function searchCnAxis({ draft, pool, objective = 'fixed-window-dps'
       ? (row.scoreWindow?.status === 'incomplete' ? 'incomplete' : 'unavailable') : 'complete';
   }
   const ranked = row => row.scoreStatus === 'complete';
+  let bestSoFar = null;
   async function evaluate(candidates, max, stage) {
     const evaluated = [];
     const limit = Math.min(stats.evaluations + max, budget);
     let position = 0;
-    while (position < candidates.length && stats.evaluations < limit) {
+    while (!signal?.aborted && position < candidates.length && stats.evaluations < limit) {
       const next = [];
       const pending = new Set();
       while (position < candidates.length && stats.evaluations + next.length < limit) {
@@ -110,7 +111,10 @@ export async function searchCnAxis({ draft, pool, objective = 'fixed-window-dps'
         if (row.legal) admitted.add(actionKey(row.actions));
         all.push(row);
         evaluated.push(row);
+        if (onProgress && ranked(row) && (!bestSoFar || compare(row, bestSoFar) < 0)) bestSoFar = row;
       }
+      onProgress?.({ stage, evaluations: stats.evaluations, budget, elapsedMs: performance.now() - started,
+        best: summarize(bestSoFar) });
     }
     return evaluated;
   }
@@ -121,13 +125,13 @@ export async function searchCnAxis({ draft, pool, objective = 'fixed-window-dps'
     throw new Error('最速击杀需要单段血条目标');
   }
   let beam = seeds.filter(ranked);
-  while (beam.length && stats.evaluations < macroBudget) {
+  while (!signal?.aborted && beam.length && stats.evaluations < macroBudget) {
     const candidateAxes = beam.flatMap(row => generator.extend(row)).sort((a, b) => prefer(b) - prefer(a));
     const batch = await evaluate(candidateAxes, Math.min(macroBudget - stats.evaluations, Math.max(beamWidth, beam.length * 3)), 'beam');
     beam = batch.filter(ranked).sort(compare).slice(0, beamWidth);
   }
   const finalists = all.filter(ranked).sort(compare).slice(0, beamWidth);
-  await evaluate(finalists.flatMap(row => generator.refine(row)), budget - stats.evaluations, 'refinement');
+  if (!signal?.aborted) await evaluate(finalists.flatMap(row => generator.refine(row)), budget - stats.evaluations, 'refinement');
   function summarize(row) {
     if (!row) return null;
     const { order, extensionState, ...rest } = row;

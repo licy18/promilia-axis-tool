@@ -127,6 +127,9 @@
             <TrendCharts class="button-icon" />
             <span>{{ cnCompactWorkbench ? '战报' : isCnPlanning ? '参考计算' : '运行' }}</span>
           </button>
+          <button v-if="IS_CN_PUBLIC_BETA && cnCompactWorkbench" ref="cnAutoSearchButton"
+            type="button" class="nav-button secondary" aria-haspopup="dialog" data-testid="cn-open-auto-search"
+            @click="openCnAutoSearch">自动搜轴</button>
           <button
             v-if="cnCompactWorkbench"
             class="nav-button secondary cn-theme-toggle"
@@ -377,6 +380,16 @@
       @export-report="exportScenarioComparisonAnalysisReport"
     />
 
+    <CnAutoSearchModal v-if="cnAutoSearchSession"
+      :seed-project="cnAutoSearchSession.project"
+      :blocked-reason="cnAutoSearchSession.blockedReason"
+      :team-label="cnAutoSearchSession.teamLabel"
+      :enemy-label="cnAutoSearchSession.enemyLabel"
+      :crit-label="cnAutoSearchSession.critLabel"
+      :theme="cnWorkbenchTheme" :opener="cnAutoSearchButton"
+      @close="cnAutoSearchSession = null"
+      @apply="applyCnAutoSearchCandidate" @export="downloadCnAutoSearchCandidate"
+    />
     <CnCombatReportDialog
       v-if="cnActiveCombatReport"
       v-model:window-ms="cnScoreWindowMs"
@@ -2297,6 +2310,7 @@ const WorkbenchScenarioComparisonDialog = defineAsyncComponent(
 const WorkbenchAnalysisReportDialog = defineAsyncComponent(
   () => import('../features/workbench/WorkbenchAnalysisReportDialog.vue')
 );
+const CnAutoSearchModal = defineAsyncComponent(() => import('../features/workbench/CnAutoSearchModal.vue'));
 const CnCombatReportDialog=defineAsyncComponent(()=>import('../features/workbench/CnCombatReportDialog.vue'));
 const CnBattleLabDialog=defineAsyncComponent(()=>import('../features/workbench/CnBattleLabDialog.vue'));
 const CnTimelineReviewDetail=defineAsyncComponent(()=>import('../features/workbench/CnTimelineReviewDetail.vue'));
@@ -3102,6 +3116,8 @@ const analysisReportDialogVisible = ref(false);
 const importedAnalysisReport = ref(null);
 const cnCombatReport=shallowRef(null);
 const cnLabButton=ref(null),cnLabStarted=ref(false),cnLabOpen=ref(false),cnLabOpenLog=ref(false);
+const cnAutoSearchButton = ref(null);
+const cnAutoSearchSession = shallowRef(null);
 const cnScoreWindowMs=ref(null);
 const cnClockBasis = ref('elapsed');
 const cnOpenRecoveredClockCaptureId = ref(null);
@@ -9564,6 +9580,72 @@ function handleCnQuickStart() {
   }
 }
 
+function openCnAutoSearch() {
+  const blockedReason = cnRecoveredReplay.value
+    ? '实录轴已锁定。请新建自由规划方案后搜索，保留原实录。'
+    : !cnPlanningActors.value.length ? '请先在时间轴选择至少一名出战角色。'
+    : cnAppendQueue.value.length || cnNormalChainRunning.value ? '请等待动作追加完成，再打开自动搜轴。' : '';
+  const teamLabel = cnPlanningActors.value.map(actor => {
+    const petId = cnPlanningPetByCharacter.value[actor.characterId]?.petId;
+    const pet = cnPlanningPets.value.find(row => row.id === petId);
+    return pet ? `${actor.name}（${pet.name}）` : actor.name;
+  }).join(' / ');
+  const critLabel = ['非暴击', `固定种子 ${cnCritSeed.value}`, '暴击期望'][cnCritMode.value];
+  // Keep keys on the opener while the lazy dialog is still mounting.
+  cnAutoSearchButton.value?.focus({ preventScroll: true });
+  cnAutoSearchSession.value = {
+    project: blockedReason ? null : createWorkbenchProjectFileSnapshot({
+      ...getCurrentWorkbenchScenarioState(),
+      projectTransport: { ...projectTransport.value, cnPlanningReferenceBaseline: cnPlanningGlobalBaseline.value },
+    }),
+    key: cnTimelineInputKey.value, scenarioId: scenarioWorkspace.value.activeScenarioId,
+    blockedReason, teamLabel, critLabel, enemyLabel: cnEnemySummary.value.name,
+  };
+}
+
+watch([cnTimelineInputKey, () => scenarioWorkspace.value.activeScenarioId], ([key, scenarioId]) => {
+  const session = cnAutoSearchSession.value;
+  if (session && (session.key !== key || session.scenarioId !== scenarioId)) cnAutoSearchSession.value = null;
+});
+
+async function applyCnAutoSearchCandidate({ row, basis, windowMs }) {
+  const session = cnAutoSearchSession.value;
+  if (!session?.project || cnRecoveredReplay.value || session.key !== cnTimelineInputKey.value ||
+      session.scenarioId !== scenarioWorkspace.value.activeScenarioId) return;
+  const candidate = JSON.parse(row.projectText);
+  const actions = normalizeCnPlanningActionDrafts(candidate.actionDrafts);
+  const issues = validateCnPlanningActions(cnPlanning.value, actions, teamSlots.value);
+  if (!actions.length || issues.length) {
+    draftStatus.value = issues[0] ?? '候选轴没有可应用的动作';
+    return;
+  }
+
+  cnAutoSearchSession.value = null;
+  recordWorkbenchHistorySnapshot({ includeCnScoreView: true });
+  actionDrafts.value = actions;
+  actionRelations.value = [];
+  cycleBoundaries.value = [];
+  timelineDurationMs.value = normalizeWorkbenchTimelineDuration(candidate.durationMs);
+  selectedActionId.value = actions[0].id;
+  selectedActionIds.value = [actions[0].id];
+  cnFocusItem.value = null;
+  cnScoreWindowMs.value = windowMs;
+  cnClockBasis.value = basis;
+  projectTransport.value = {
+    ...projectTransport.value,
+    cnSearchClock: candidate.projectTransport.cnSearchClock,
+    cnPlanningReferenceBaseline: { ...projectTransport.value.cnPlanningReferenceBaseline, requestedClockWindowMs: windowMs },
+  };
+  clearWorkbenchProjectTransientState();
+  markDraftDirty();
+  await nextTick();
+  await runCnPlanningCalculation({ openReport: true });
+}
+
+function downloadCnAutoSearchCandidate({ row, rank }) {
+  downloadWorkbenchBlob(new Blob([row.projectText], { type: 'application/json' }), `自动搜轴-候选-${rank}.promilia-workbench.json`);
+}
+
 function handleCnStripCalculate() {
   if (cnRecoveredReplay.value) {
     openCnRecoveredClockReport();
@@ -10329,8 +10411,8 @@ function invalidateMachineAxisCanonicalRun() {
   };
 }
 
-function recordWorkbenchHistorySnapshot() {
-  const snapshot = createWorkbenchHistorySnapshot();
+function recordWorkbenchHistorySnapshot({ includeCnScoreView = false } = {}) {
+  const snapshot = createWorkbenchHistorySnapshot(includeCnScoreView);
   const previousSnapshot =
     undoHistoryStack.value[undoHistoryStack.value.length - 1] ?? null;
   if (areWorkbenchHistorySnapshotsEqual(previousSnapshot, snapshot)) {
@@ -10347,9 +10429,9 @@ function undoWorkbenchEdit() {
   if (!undoHistoryStack.value.length) {
     return;
   }
-  const currentSnapshot = createWorkbenchHistorySnapshot();
   const previousSnapshot =
     undoHistoryStack.value[undoHistoryStack.value.length - 1];
+  const currentSnapshot = createWorkbenchHistorySnapshot(Boolean(previousSnapshot.cnScoreView));
   undoHistoryStack.value = undoHistoryStack.value.slice(0, -1);
   redoHistoryStack.value = [
     ...redoHistoryStack.value.slice(1 - WORKBENCH_HISTORY_LIMIT),
@@ -10362,9 +10444,9 @@ function redoWorkbenchEdit() {
   if (!redoHistoryStack.value.length) {
     return;
   }
-  const currentSnapshot = createWorkbenchHistorySnapshot();
   const nextSnapshot =
     redoHistoryStack.value[redoHistoryStack.value.length - 1];
+  const currentSnapshot = createWorkbenchHistorySnapshot(Boolean(nextSnapshot.cnScoreView));
   redoHistoryStack.value = redoHistoryStack.value.slice(0, -1);
   undoHistoryStack.value = [
     ...undoHistoryStack.value.slice(1 - WORKBENCH_HISTORY_LIMIT),
@@ -10374,6 +10456,14 @@ function redoWorkbenchEdit() {
 }
 
 function handleWorkbenchKeyboardShortcut(event) {
+  if (cnAutoSearchSession.value) {
+    // The mounted dialog handles Escape in capture. Cover the lazy mount here.
+    if (event.key === 'Escape' && !event.defaultPrevented && !event.isComposing) {
+      event.preventDefault();
+      cnAutoSearchSession.value = null;
+    }
+    return;
+  }
   if(event.key==='Escape'&&actionLibraryEntryPointerState?.active){event.preventDefault();cancelActionLibraryEntryPointerDrag();return;}
   if(cnActiveCombatReport.value) {
     if(event.key==='Escape') {event.preventDefault();closeCnCombatReport();}
@@ -10560,7 +10650,7 @@ function isWorkbenchKeyboardShortcutTargetEditable(target) {
   );
 }
 
-function createWorkbenchHistorySnapshot() {
+function createWorkbenchHistorySnapshot(includeCnScoreView = false) {
   const draftSnapshot = createWorkbenchDraftSnapshot(
     {
       durationMs: timelineDurationMs.value,
@@ -10605,6 +10695,7 @@ function createWorkbenchHistorySnapshot() {
     projectTransport: draftSnapshot.projectTransport,
     runtimeSampleCaptures: draftSnapshot.runtimeSampleCaptures,
     selectedActionId: draftSnapshot.selectedActionId,
+    ...(includeCnScoreView ? { cnScoreView: { windowMs: cnScoreWindowMs.value, basis: cnClockBasis.value } } : {}),
     selectedActionIds: selectedActionIds.value,
     actionSelectionAnchorId: actionSelectionAnchorId.value,
     selectedActionRelationId: selectedActionRelationId.value,
@@ -10630,6 +10721,11 @@ function applyWorkbenchHistorySnapshot(snapshot, status) {
     return;
   }
   cancelCnPlanningAppends();
+  // Only a history entry that changed the score view restores those controls.
+  if (snapshot.cnScoreView) {
+    cnScoreWindowMs.value = snapshot.cnScoreView.windowMs;
+    cnClockBasis.value = snapshot.cnScoreView.basis;
+  }
   timelineDurationMs.value = normalizeWorkbenchTimelineDuration(
     snapshot.durationMs
   );
@@ -10741,6 +10837,12 @@ function applyWorkbenchHistorySnapshot(snapshot, status) {
   );
   projectShareUrl.value = '';
   draftStatus.value = status;
+  if (snapshot.cnScoreView && !cnRecoveredReplay.value && typeof Worker === 'function') {
+    cancelCnCalculation();
+    if (actionDrafts.value.length && cnPlanningCalculationSupport.value.supported) {
+      void runCnPlanningCalculation({ openReport: false });
+    }
+  }
 }
 
 function areWorkbenchHistorySnapshotsEqual(left, right) {

@@ -56,7 +56,7 @@
           :title="statusReason || '轴已改动，点击「立即计算」或按 Ctrl+Enter 更新结果'"
           data-testid="cn-strip-stale-badge"
         >
-          {{ usingPreservedReport ? '轴已改动 · 点击计算更新' : '待重算' }}
+          {{ usingPreservedReport ? '上次计算 · 轴已改动 · 点击计算更新' : '待重算' }}
         </span>
         <span
           v-else-if="recoveredLocked"
