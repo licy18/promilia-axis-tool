@@ -1,6 +1,6 @@
 import {expect,it,vi} from 'vitest';
 import {readFileSync} from 'node:fs';
-import {createCnPlanningWorkerRuntime} from '../../features/workbench/CnPlanningWorkerRuntime';
+import {createCnPlanningWorkerRuntime} from '../../features/workbench/cnPlanningWorkerRuntime';
 import {CN_PLANNING_REFERENCE_BASELINE} from '../../domain/cnPlanningCalculation';
 import {createCnPlanningActionDraft,createCnPlanningSwitchDraft,CN_PLANNING_MODE,normalizeCnPlanning,resolveCnPlanningSource} from '../../domain/cnPlanningDraft';
 import {CN_2451868_PLANNING_CATALOG} from '../../data/cnCurrentPlanningCatalog';
@@ -118,17 +118,17 @@ it('uses the actual companion blink and signature, with separate SP, hit identit
   expect(r.totals.selfEnergyChange).toBe(without.totals.selfEnergyChange);
 },90000);
 
-async function switchDuringPet(soulessenceId,returnAtMs=null,caster=han){
+async function switchDuringPet(soulessenceId,returnAtMs=null,caster=han,commandAtMs=0){
   const yu=101010,other=data(`generated/cn-character-sources/cnCharacterSource_${yu}`);
   const incoming=caster===han?yu:han,castActorId=`actor-${caster}`;
   const worker=createCnPlanningWorkerRuntime({loadCharacterSource:id=>id===han?source:other});
   const ownerBaseline={...base,nativePanel:1,nativeLoadout:1,soulessenceId,soulessenceLevel:50,soulessenceRank:2,soulessenceGrade:4};
-  const switchMs=520;
-  return result(await worker({kind:'cn-planning',resultMode:'full',bossScope:true,options:{planning,observationMs:8000,baseline:base,
+  const switchMs=commandAtMs+520;
+  return result(await worker({kind:'cn-planning',resultMode:'full',bossScope:true,options:{planning,observationMs:commandAtMs+8000,baseline:base,
     teamSlots:[{characterId:caster},{characterId:incoming}],initialActorId:castActorId,
     baselinesByCharacter:{[caster]:ownerBaseline,[incoming]:base},
     actions:[
-      createCnPlanningActionDraft({catalog,id:'hero-command',characterId:caster,skillId:caster===han?10100316:10101016,startMs:0}),
+      createCnPlanningActionDraft({catalog,id:'hero-command',characterId:caster,skillId:caster===han?10100316:10101016,startMs:commandAtMs}),
       createCnPlanningSwitchDraft({catalog,id:'switch',actorCharacterId:caster,targetCharacterId:incoming,startMs:switchMs}),
       ...(returnAtMs==null?[]:[createCnPlanningSwitchDraft({catalog,id:'switch-back',actorCharacterId:incoming,targetCharacterId:caster,startMs:returnAtMs})])],
     petDeployments:[{ownerActorId:castActorId,petId,petLevel:1,initialSp:100}]}}));
@@ -157,13 +157,34 @@ it('retains the Pet after the Hero stops, then runs its own deferred exit withou
   expect(refresh.sourceIdentity.timeTrigger.elapsedSeconds).toBeCloseTo(2.02,4);
 },90000);
 
-it('routes Starseed from the retained Pet stop to the wearer and actual new foreground',async()=>{
-  const r=await switchDuringPet(10198);
+it('routes Starseed from the retained Pet stop to the stopping Pet and actual foreground',async()=>{
+  const r=await switchDuringPet(10198,null,han,5000);
   const pet=r.nativePets.stops.find(row=>row.slot===206);
+  expect(pet.timeMs).toBe(6800);
   const layers=r.effects.loadoutLifecycle.filter(row=>row.sourceIdentity.elementConfigId===19007602&&
-    row.sourceIdentity.nativeAfterSkillEffectsEventId===pet.id);
-  expect(layers.map(row=>row.targetId).sort()).toEqual(['actor-101003','actor-101010']);
+    row.sourceIdentity.nativeAfterSkillEffectsEventId===pet.id&&['EFFECT_APPLIED','EFFECT_REFRESHED'].includes(row.type));
+  expect(layers.map(row=>row.targetId).sort()).toEqual(['actor-101010',instanceId].sort());
   expect(layers.every(row=>row.timeMs===pet.timeMs)).toBe(true);
+},90000);
+
+it('does not borrow the foreground pet for a Starseed wearer with no companion',async()=>{
+  const yu=101010,other=data(`generated/cn-character-sources/cnCharacterSource_${yu}`);
+  const worker=createCnPlanningWorkerRuntime({loadCharacterSource:id=>id===han?source:other});
+  const r=result(await worker({kind:'cn-planning',resultMode:'full',bossScope:true,options:{
+    planning,observationMs:19000,baseline:base,teamSlots:[{characterId:han},{characterId:yu}],initialActorId:ownerActorId,
+    baselinesByCharacter:{[han]:{...base,nativePanel:1,nativeLoadout:1,soulessenceId:10198,
+      soulessenceLevel:50,soulessenceRank:2,soulessenceGrade:4}},
+    actions:[
+      ...actions,
+      createCnPlanningSwitchDraft({catalog,id:'switch',actorCharacterId:han,targetCharacterId:yu,startMs:5520}),
+      createCnPlanningActionDraft({catalog,id:'command',characterId:yu,skillId:10101016,startMs:11000}),
+    ],
+    petDeployments:[{ownerActorId:`actor-${yu}`,petId,petLevel:1,initialSp:100}],
+  }}));
+  const pet=r.nativePets.stops.find(row=>row.slot===206);
+  expect(pet).toBeDefined();
+  expect(r.effects.loadoutLifecycle.some(row=>row.sourceIdentity.elementConfigId===19007602&&
+    row.sourceIdentity.nativeAfterSkillEffectsEventId===pet.id)).toBe(false);
 },90000);
 
 it('keeps the companion visible when its original Hero returns before PetUltimateFinish',async()=>{
@@ -218,6 +239,40 @@ it('repeats the equipped SelfPet modifier and keeps its permanent Block marker s
   expect(active.totals.selfEnergyChange).toBe(control.totals.selfEnergyChange);
 },90000);
 
+it('matches all ten frozen Starseed and Sleep Well grades against zeroed native overrides',async()=>{
+  vi.stubEnv('MODE','cn-boss-public-beta');
+  vi.resetModules();
+  try{
+    const {CN_CURRENT_PLANNING_CATALOG}=await import('../../data/cnCurrentPlanningCatalog');
+    const {createCnPlanningWorkerRuntime:createWorker}=await import('../../features/workbench/cnPlanningWorkerRuntime');
+    const current=normalizeCnPlanning({mode:CN_PLANNING_MODE,source:CN_CURRENT_PLANNING_CATALOG});
+    const team=[han,101010,199008],attributes=data('cn3217420LoadoutCatalog'),effects=data('cn3217420LoadoutEffects');
+    const neutral=structuredClone(effects);
+    for(const profile of neutral.gradeSkills){
+      if(![1900760,1900770].includes(profile.skillEntryId))continue;
+      for(const row of profile.overrides.filter(row=>[19007602,19007702].includes(row.elementId)))
+        row.valueParam=row.valueParam.replace(/^1#[^|]*/,'1#0');
+    }
+    const activeWorker=createWorker({loadLoadout:()=>({...attributes,effects})});
+    const neutralWorker=createWorker({loadLoadout:()=>({...attributes,effects:neutral})});
+    const setup={planning:current,observationMs:14000,baseline:base,
+      teamSlots:team.map(characterId=>({characterId})),initialActorId:ownerActorId,
+      petDeployments:team.map(characterId=>({ownerActorId:`actor-${characterId}`,petId,petLevel:1,initialSp:100})),
+      actions:[createCnPlanningActionDraft({catalog:CN_CURRENT_PLANNING_CATALOG,id:'hero-E',characterId:han,skillId:10100312,startMs:0}),
+        createCnPlanningActionDraft({catalog:CN_CURRENT_PLANNING_CATALOG,id:'hero-Q',characterId:han,skillId:10100316,startMs:5000})]};
+    for(const [soulessenceId,damage] of [[10198,[28,29,29,30,30]],[10197,[30,31,32,33,34]]]){
+      for(const [soulessenceGrade,expected] of damage.entries()){
+        const request={kind:'cn-planning',resultMode:'full',bossScope:true,options:{...setup,
+          baselinesByCharacter:{[han]:{...base,nativePanel:1,nativeLoadout:1,soulessenceId,
+            soulessenceLevel:50,soulessenceRank:2,soulessenceGrade}}}};
+        const hits=async worker=>petHits(result(await worker(request))).filter(row=>row.timeMs>=5000).map(row=>row.delta);
+        expect(await hits(activeWorker),`灵子 ${soulessenceId} 品阶 ${soulessenceGrade}`).toEqual([expected,expected,expected]);
+        expect(await hits(neutralWorker)).toEqual([26,26,26]);
+      }
+    }
+  }finally{vi.unstubAllEnvs();vi.resetModules();}
+},180000);
+
 it('keeps two matching Pet species separate when Starseed and Sleep Well run on different owners',async()=>{
   const yu=101010,yuActor=`actor-${yu}`,yuPet=`pet:${yuActor}:${petId}`,other=data(`generated/cn-character-sources/cnCharacterSource_${yu}`);
   const gear=soulessenceId=>({...base,nativePanel:1,nativeLoadout:1,soulessenceId,soulessenceLevel:50,soulessenceRank:2,soulessenceGrade:4});
@@ -249,7 +304,7 @@ it('keeps two matching Pet species separate when Starseed and Sleep Well run on 
   expect(star.some(e=>e.targetId===instanceId)).toBe(true);
   expect(star.every(e=>e.targetId!==yuPet)).toBe(true);
   expect(star.filter(e=>e.timeMs===hanStop.timeMs&&['EFFECT_APPLIED','EFFECT_REFRESHED'].includes(e.type)&&
-    e.sourceIdentity.nativeAfterSkillEffectsEventId===hanStop.id).map(e=>e.targetId).sort()).toEqual([yuActor,ownerActorId].sort());
+    e.sourceIdentity.nativeAfterSkillEffectsEventId===hanStop.id).map(e=>e.targetId).sort()).toEqual([yuActor,instanceId].sort());
   expect(sleep.some(e=>e.type==='EFFECT_APPLIED')).toBe(true);
   expect(sleep.every(e=>e.targetId===yuPet&&e.sourceIdentity.clearExecutorEntityId===yuPet)).toBe(true);
   expect(hits(actual,instanceId)).toHaveLength(3);expect(hits(actual,yuPet)).toHaveLength(3);

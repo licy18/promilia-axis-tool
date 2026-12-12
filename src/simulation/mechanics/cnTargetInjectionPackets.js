@@ -73,7 +73,7 @@ export function compileCnTargetInjectionPackets({scenario,binding,skillBindings,
         event.targetElements[0].type!=='ConfigTChangePropertyElementParams'))
       throw new Error('敌方属性请求与本次实际伤后回执不一致');
     const attacker=damageTarget?{...event,skillId:event.nativeDamageProperty.damageSkillId}:event;
-    const pet=resolveCnPetOutput(event,binding.nativePetCommands);
+    const pet=resolveCnTargetInjectionPetOutput(event,binding.nativePetCommands);
     const autonomous=isCnAutonomousItemOutput(attacker,skillBindings)||pet;
     if(event.sourceTimeTrigger?.controllerOrigin||event.sourceTimeTrigger?.dotSnapshot||
         !event.id||seen.has(event.id)||!actor||`hero:${actor.characterId}`!==
@@ -143,6 +143,8 @@ export function compileCnTargetInjectionPackets({scenario,binding,skillBindings,
     if(item.kind==='target-time-update'){
       const result=targetState.updateTime(item.timer,item.event);
       if(result.children?.length)enqueueTimeChildren(item,result);
+      if(result.terminalChildren?.length)enqueueTimeChildren({...item,sourceSequencePath:[...item.sourceSequencePath,1]},
+        {...result,children:result.terminalChildren},'source-lifetime');
       if(result.finished){
         const clock=binding.elementState.updateClock,order=clock.entityOrderIndex??scenario.actors.length;
         const event={id:`${result.origin.id}:timer-free`,timeMs:item.timeMs,
@@ -179,13 +181,16 @@ export function compileCnTargetInjectionPackets({scenario,binding,skillBindings,
         if(presentation){presentationJournal.push(presentation);continue;}
         unhandled.push({eventId:event.id,index,sourceKey:ref.sourceKey,type:object.source.type});continue;
       }
-      const fp=f.formulaParams?.fields,programs=formulas.filter(p=>p.id===fp?.function_2);
+      const terminalDot=dot&&event.sourceTimeTrigger.endReason!=null;
+      const fp=f.formulaParams?.fields,formulaId=terminalDot?f.endDamageFunctionId:fp?.function_2;
+      const programs=formulas.filter(p=>p.id===formulaId);
       // EDamageType 6 takes GetOutputRealDamage; keep its separate existing
       // formula/HP path rather than applying ordinary defense/crit buckets.
       const real=f.damageType?.rawValue===6;
       const zero=f.damageType?.rawValue===12&&event.sourceControlRelease&&f.recoverSP===0&&f.petRecoverSP===0&&
         f.knockBackParams?.fields?.active===false&&f.isLasting===false&&f.useCountermeasures===false;
-      if(![1,2,3,4,6].includes(f.damageType?.rawValue)&&!([0,7].includes(f.damageType?.rawValue)&&event.sourceTimeTrigger)&&!dot&&!zero||
+      const fixedPetExtra=event.nativeFixedPetPassive&&event.causedByHitKey&&f.damageType?.rawValue===9;
+      if(![1,2,3,4,6].includes(f.damageType?.rawValue)&&!([0,7].includes(f.damageType?.rawValue)&&event.sourceTimeTrigger)&&!dot&&!zero&&!fixedPetExtra||
           f.snapshot!==Boolean(dot)||f.minimunHpValue!==0||
           !targetState&&fp?.function_1!==1||programs.length!==1)
         throw new Error('CN target damage source mode or condition is not supported');
@@ -216,6 +221,7 @@ export function compileCnTargetInjectionPackets({scenario,binding,skillBindings,
         sourceDamageEventsEnabled:f.ignoreDamageEvent===false,
         targetId:scenario.enemy.id,timeMs:event.timeMs,sourceSequencePath:[...event.sourceSequencePath,index],
         sourceIdentity:{asset:object.source.assetPath,localId:object.source.localId,skillId:event.skillId,
+          ...(event.nativeFixedPetPassive?{nativeFixedPetPassive:event.nativeFixedPetPassive,causedByHitKey:event.causedByHitKey}:{}),
           ...(event.sourceTimeTrigger?{sourceTimeTrigger:event.sourceTimeTrigger}:{}),
           ...(event.sourceControlRelease?{sourceControlRelease:event.sourceControlRelease}:{}),
           ...(event.sourceListenerId?{sourceListenerId:event.sourceListenerId,triggerElementId:event.triggerElementId,
@@ -242,7 +248,8 @@ export function compileCnTargetInjectionPackets({scenario,binding,skillBindings,
             causedByHitKey:event.causedByHitKey}:{}),
           ...(sourceTags?{propertyTagSource:'element-types'}:{})},
         damage:{...context.damage,...elementProperties,...(sourceTags?{propertyTags:sourceTags}:{}),
-          ...(event.nativePetInstanceId&&event.sourceTimeTrigger?.controllerOrigin?{armerPenetration:f.armerPenetration}:{}),
+          ...(event.nativePetInstanceId&&(event.sourceTimeTrigger?.controllerOrigin||fixedPetExtra)?{armerPenetration:f.armerPenetration}:{}),
+          ...(event.nativeFixedPetPassive&&f.mercy===true?{mercy:true}:{}),
           ...(Number.isInteger(f.damageElementalType?.rawValue)?{elementType:f.damageElementalType.rawValue}:{}),
           mode:zero?'zero':real?'real':'normal',
           ...(real||zero?{critical:false,criticalPolicy:'non-critical-reference',criticalStatsSource:undefined,masterySource:undefined}:{}),
@@ -252,10 +259,15 @@ export function compileCnTargetInjectionPackets({scenario,binding,skillBindings,
            ...(f.petRecoverSP==null?{}:{petRecoverSp:f.petRecoverSP}),nativeRecovery:{
           id:event.recoveryIdsBySource?.[ref.sourceKey],battleTimeSeconds:event.battleTimeSeconds,
           intervalMs:f.recoverInterval,lockGetTimerSeconds:context.lockGetTimerSeconds}}}:{})};
-      const pet=resolveCnPetOutput(event,binding.nativePetCommands);
+      const pet=resolveCnTargetInjectionPetOutput(event,binding.nativePetCommands);
       packet=pet?bindCnPetDamagePacket({packet,execution:pet,sourceKey:ref.sourceKey,element:object}):bindCnSkillDamagePacket(packet,skillBindings);
-      if(petOrigin)delete packet.energy;
-      if(packet.damage.formulaParameters[6]!==10000) throw new Error('CN target damage probability requires native random binding');
+      if(terminalDot)packet={...packet,damage:{...packet.damage,formulaParameters:[...f.endDamageFunctionParams]}};
+      if(petOrigin||event.nativeFixedPetPassive){
+        if(event.nativeFixedPetPassive&&!zero&&(f.recoverSP!==0||(f.petRecoverSP??0)!==0))
+          throw new Error('固定奇波被动伤害夹带未经绑定的回能');
+        delete packet.energy;
+      }
+      if(!terminalDot&&packet.damage.formulaParameters[6]!==10000) throw new Error('CN target damage probability requires native random binding');
       if(targetState&&!dot){
         const admission=targetState.admit({...event,id:packet.hitKey,elementIndex:index,sourceSequencePath:packet.sourceSequencePath},object,packet.damage.formulaParameters);
         if(!admission.admitted){
@@ -274,6 +286,9 @@ export function compileCnTargetInjectionPackets({scenario,binding,skillBindings,
         elapsedSeconds:event.sourceTimeTrigger.elapsedSeconds,skillId:packet.sourceIdentity.skillId,
         skillLevel:packet.sourceIdentity.skillLevel,levelSourceSkillId:packet.sourceIdentity.levelSourceSkillId,
         sourceKey:ref.sourceKey,sourceListenerId:event.sourceListenerId,policy:event.sourceTimeTrigger.policy,
+        ...(event.nativeFixedPetPassive?{nativePetInstanceId:event.nativePetInstanceId,nativePetCastId:event.nativePetCastId,
+          slot:event.nativeFixedPetPassive.slot,causedByHitKey:event.nativeFixedPetPassive.causeHitKey,
+          nativePetStopEventId:event.nativeFixedPetPassive.causeStopId}:{}),
         ...(event.sourceTimeTrigger.endReason?{endReason:event.sourceTimeTrigger.endReason}:{}),
         ...(event.sourceTimeTrigger.dotSnapshot?{dotSnapshot:event.sourceTimeTrigger.dotSnapshot}:{})});
   }
@@ -281,4 +296,19 @@ export function compileCnTargetInjectionPackets({scenario,binding,skillBindings,
   return {packets,unhandled:[...unhandled,...(targetState?.pending??[])],journal:[...presentationJournal,...(targetState?.journal??[])],
     ...(targetState?{commands:targetState.commands,rejectedDamageHits:targetState.rejectedDamageHits,
       readElementCountAt:targetState.readElementCountAt}: {})};
+}
+export function resolveCnTargetInjectionPetOutput(output,petCommands){
+  const identity=output.sourceIdentity??output,passive=identity.nativeFixedPetPassive;
+  if(!passive)return resolveCnPetOutput(output,petCommands);
+  const origin=passive.listenerOrigin,cast=petCommands?.casts.get(identity.nativePetCastId);
+  if(!cast?.passive||cast.skillId!==passive.skillId||cast.slot!==passive.slot||
+      !passive.causeHitKey&&!petCommands.stops.some(stop=>stop.id===passive.causeStopId&&
+        stop.nativePetCastId===passive.causeStopCastId&&stop.eventEntityId===identity.nativePetInstanceId)||
+      !Number.isSafeInteger(origin?.timeMs)||!Array.isArray(origin.sourceSequencePath)||
+      output.timeMs<origin.timeMs||output.timeMs===origin.timeMs&&
+        compareSourceSequencePaths(output.sourceSequencePath,origin.sourceSequencePath)<=0)
+    throw new Error('固定奇波被动输出缺少有序监听来源');
+  return resolveCnPetOutput({...output,timeMs:origin.timeMs,sourceSequencePath:origin.sourceSequencePath,
+    sourceListenerOrigin:undefined,nativePetDamage:undefined,
+    sourceIdentity:{...identity,sourceTimeTrigger:undefined,sourceControlRelease:undefined}},petCommands);
 }

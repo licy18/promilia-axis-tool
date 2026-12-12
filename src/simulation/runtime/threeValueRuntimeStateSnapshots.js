@@ -141,7 +141,8 @@ export function createThreeValueRuntimeStateSnapshots({
     if (before.enemyHpBar) after.enemyHpBar = readHpBar(enemyHpState.currentValue);
     const afterApply=threeValueMechanicsAdapterRegistry?.adaptersByTrack?.[delta.trackKey]?.afterApply;
     if(stateEffectProposal.ready&&typeof afterApply==='function'){
-      const emitted=afterApply({delta:runtimeDelta,before,after})?.nativeCallbackPackets;
+      const response=afterApply({delta:runtimeDelta,before,after});
+      const emitted=response?.nativeCallbackPackets;
       if(emitted?.length){
         if(delta.sourceKind!=='cn-native-packet'||emitted.some(p=>{
           if(p.timeMs!==delta.timeMs||p.sourceIdentity?.causedByHitKey!==delta.hitKey||p.damage||p.weakness||p.incomingDamage)return true;
@@ -159,6 +160,36 @@ export function createThreeValueRuntimeStateSnapshots({
         // Native callbacks execute after the committed HP/weakness, before
         // the next scheduled phase of the original hit.
         queue.splice(index+1,0,...added);
+      }
+      const passive=response?.nativePetPassiveDamage;
+      if(passive){
+        const {source,additions,removals,readSourcePath}=passive;
+        const later=packet=>packet.timeMs>delta.timeMs||packet.timeMs===delta.timeMs&&
+          compareSourceSequencePaths(packet.sourceSequencePath,source.sourceSequencePath)>0;
+        const valid=packet=>{
+          const identity=packet.sourceIdentity,passive=identity?.nativeFixedPetPassive;
+          return packet.actionId===null&&packet.damage&&!packet.healing&&!packet.energy&&!packet.incomingDamage&&
+            packet.targetId===targetEnemyId&&identity?.nativePetInstanceId&&identity.nativePetCastId&&
+            Array.isArray(passive?.lineage)&&passive.lineage.at(-1)===passive.skillId&&
+            new Set(passive.lineage).size===passive.lineage.length&&
+            (passive.causeHitKey&&passive.causeHitKey===identity.causedByHitKey||
+              passive.causeStopId&&passive.causeStopCastId)&&later(packet);
+        };
+        if(delta.sourceKind!=='cn-native-packet'||source.hitKey!==delta.hitKey||
+            additions.some(packet=>!valid(packet))||removals.some(packet=>!valid(packet)))
+          throw new Error('奇波被动伤害需要真实结算来源及尚未结算的有序位置');
+        if(!callbackActions){
+          queue=[...queue];callbackActions=new Map(scenario.actions.map(action=>[action.id,action]));
+        }
+        const removed=new Set(removals.map(packet=>packet.hitKey));
+        for(let next=queue.length-1;next>index;next--)if(removed.has(queue[next].hitKey))queue.splice(next,1);
+        for(const packet of additions){
+          let next=index+1;
+          while(next<queue.length&&(queue[next].timeMs<packet.timeMs||queue[next].timeMs===packet.timeMs&&
+            compareSourceSequencePaths(readSourcePath(queue[next].hitKey)??[],packet.sourceSequencePath)<=0))next++;
+          const added=createCnNativePacketDeltas({scenario,actionsById:callbackActions,packet,index:callbackOrdinal++});
+          queue.splice(next,0,...added);
+        }
       }
     }
     const primaryState = before[primaryMetricKey] ?? null;

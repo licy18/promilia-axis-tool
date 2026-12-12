@@ -22,7 +22,7 @@ import publicBetaRoster from '../../data/cn3217420PlanningCatalog.json';
 import {resolveCnCommonStackSource,resolveCnSelfStackOperandId} from '../../domain/cnCommonMarks';
 import {CN_MARK_ELEMENT_NAMES} from '../../domain/cnCommonMarks';
 import {createCnAccumulatedConsumeProfile} from './cnAccumulatedConsume';
-import {bindCnOwnedElementLevelParameters,supportsCnOwnSpSource,supportsCnOwnCooldownSource,resolveCnOwnSpSharingActors} from './cnSpRecovery';
+import {bindCnOwnedElementLevelParameters,resolveCnPetElementLevelParameters,supportsCnOwnSpSource,supportsCnOwnCooldownSource,resolveCnOwnSpSharingActors} from './cnSpRecovery';
 import {CN_PUBLIC_BETA_BUILD} from '../compiler/cnSourceSnapshot';
 import {resolveCnNativeSkillInfo} from './cnSkillLevels';
 import {qFromFloat,qFromInt,qDiv,qToNumber,qAdd,qMul,qMax} from './verifiedCombatFormulaRuntime';
@@ -89,7 +89,7 @@ function petGeneMaxSpElement(element,formulas){
     f.enhanceable===false&&f.snapshot===false&&f.isLasting===false;
 }
 
-function createCnPetExtendedPassiveProfile({element,objects,formulas,battleActive,geneSource,enemyId}){
+function createCnPetExtendedPassiveProfile({element,objects,formulas,battleActive,geneSource,fixedPassive,fixedBond,enemyId}){
   const f=element?.data.fields,p=f?.formulaParams?.fields;
   if(element?.source.type!=='ConfigTTriggerElementParams'||f.inheritType?.rawValue!==0||
       f.executeTargetType?.rawValue!==0||f.snapshot!==false||!(f.combineType?.rawValue===3||geneSource&&f.combineType?.rawValue===1)||
@@ -122,6 +122,20 @@ function createCnPetExtendedPassiveProfile({element,objects,formulas,battleActiv
       else if(geneSource&&receiver===19&&child.source.type==='ConfigTConditionalSelectionElementParams'&&
           cf.conditionalSelectionType.rawValue===1&&cf.executeTargetType.rawValue===0&&cf.snapshot===false)
         kind='pet-gene-selection';
+      else if(fixedPassive&&[1,19].includes(receiver)&&child.source.type==='ConfigTConditionalSelectionElementParams'&&
+          cf.conditionalSelectionType?.rawValue===1&&cf.executeTargetType?.rawValue===0&&cf.snapshot===false)
+        kind='pet-fixed-selection';
+      else if(fixedPassive&&[1,19].includes(receiver)&&(
+          ['ConfigTDotDamageElementParams','ConfigTControlElementParams','ConfigTTriggerElementParams'].includes(child.source.type)||
+          child.source.type==='ConfigTDamageElementParams'&&cf.damageType?.rawValue===9&&cf.damageSourceType?.rawValue===0&&
+            cf.snapshot===false&&cf.recoverSP===0&&cf.petRecoverSP===0))
+        kind='pet-fixed-target';
+      else if(fixedBond&&child.source.type==='ConfigTTriggerElementParams'&&cf.triggerParam1===10&&
+          cf.triggerTargetType?.rawValue===0&&cf.elementConfigId>=520174005&&cf.elementConfigId<=520174008)
+        kind='pending-trigger';
+      else if(fixedBond&&receiver===0&&child.source.type==='ConfigTSwitchSkillIndexElementParams'&&
+          cf.subSkillIndex===1&&cf.duration>0&&cf.switchOriginalSkill===false)
+        kind='fixed-pet-form-request';
       else if(child.source.type==='ConfigTSpElementParams'){
         if(geneSource&&receiver===0&&cf.recoverType.rawValue===3&&cf.cdRecoveryType.rawValue===1&&cf.slot===-1&&
             cf.stopSharing===true&&cf.shareType.rawValue===0&&cf.executeTargetType.rawValue===0&&cf.isLasting===false&&
@@ -136,8 +150,10 @@ function createCnPetExtendedPassiveProfile({element,objects,formulas,battleActiv
       else if(child.source.type==='ConfigTImmuneElementParams'&&cf.elementImmuneType?.rawValue===4&&
           cf.immuneType?.rawValue===1&&cf.immuneLayerType?.rawValue===1&&cf.immuneCampType?.rawValue===0&&
           cf.destroySelf===-1&&cf.immuneElementTypes?.length)kind='timed-type-filter';
-      else if(child.source.type==='ConfigTDamageElementParams'&&cf.damageType?.rawValue===5&&
-          supportsCnOwnHealingSource({element:child,formulas,recipientMaxHpReference:cf.formulaParams?.fields?.function_2===108}))kind='actor-heal';
+      else if(child.source.type==='ConfigTDamageElementParams'&&cf.damageType?.rawValue===5&&(
+          fixedPassive&&cf.elementConfigId===510140302&&[15,16].includes(receiver)&&cf.snapshot===false&&
+          cf.minimunHpValue===0&&cf.formulaParams?.fields?.function_1===1&&cf.formulaParams.fields.function_2===2&&cf.function_3===201||
+          supportsCnOwnHealingSource({element:child,formulas,recipientMaxHpReference:cf.formulaParams?.fields?.function_2===108})))kind='actor-heal';
       if(!kind)return null;
       out.push({element:child,kind,effectTargetType:receiver});
     }
@@ -189,7 +205,17 @@ function createCnPetExtendedPassiveProfile({element,objects,formulas,battleActiv
       f.zeroEffectList?.length&&!(geneSource&&eventType===13))return null;
   const conditions=f.triggerConditionList??[];
   const evalConds=predicate=>!conditions.length||(mode===0?conditions.every(predicate):conditions.some(predicate));
-  const supportedCondition=c=>geneSource&&c.conditionParam1===10000&&c.conditionParam2===200001;
+  const supportedCondition=c=>(geneSource||fixedPassive)&&c.conditionParam1===10000&&c.conditionParam2===200001;
+  const bondCondition=c=>fixedBond&&([7,13].includes(c.conditionParam1)||c.conditionParam1===10000&&c.conditionParam2===1007);
+  if(fixedBond&&eventType===10&&f.triggerTargetType?.rawValue===0&&conditions.length&&
+      conditions.every(({fields:c})=>bondCondition(c)&&!c.conditionParam3&&!c.conditionParam4&&!c.conditionParamList?.length)){
+    const children=resolveChildren(f.triggerEffectList,[0]);
+    if(!children)return null;
+    const matches=event=>evalConds(({fields:c})=>c.conditionParam1===13?
+      event.nativeElementGet?.elementId===c.conditionParam2:event.testFixedBondCondition(c,p.formulaParamValues));
+    return {...createCnEventTriggerController({f,eventType,matches,effects:children}),
+      nativeFixedPetGet:true,eventType,children,policy:'source-fixed-pet-bond-after-get-reference'};
+  }
   if(geneSource&&eventType===13&&f.triggerTargetType.rawValue===0){
     const supportsHpConditions=list=>list.every(({fields:c})=>
       (c.conditionParam1===10||c.conditionParam1===10000&&[211,222,225,226].includes(c.conditionParam2))&&
@@ -203,13 +229,14 @@ function createCnPetExtendedPassiveProfile({element,objects,formulas,battleActiv
       nativePetHpChange:true,eventType,children,zeroChildren,conditions:f.zeroTriggerConditionList,
       zeroMode:f.zeroTriggerConditionType.rawValue,policy:'source-pet-hp-change-reference'};
   }
-  if([5,6].includes(eventType)&&f.triggerTargetType?.rawValue===0&&conditions.length&&
-      conditions.every(({fields:c})=>([5,11].includes(c.conditionParam1)||supportedCondition(c))&&
+  if([5,6].includes(eventType)&&f.triggerTargetType?.rawValue===0&&(conditions.length||fixedBond)&&
+      conditions.every(({fields:c})=>([5,11].includes(c.conditionParam1)||supportedCondition(c)||bondCondition(c))&&
         c.conditionParam2>0&&!c.conditionParam3&&!c.conditionParam4&&!c.conditionParamList?.length)){
-    const children=resolveChildren(f.triggerEffectList,[0,3,8,11,15,16,...(geneSource?[19]:[])]);
+    const children=resolveChildren(f.triggerEffectList,[0,3,8,11,15,16,...(geneSource||fixedPassive?[19]:[])]);
     if(!children)return null;
     const matches=event=>evalConds(({fields:c})=>supportedCondition(c)?
-      event.testPetGeneRandomFormula(c.conditionParam2,p.formulaParamValues):
+      event.testPetRandomCondition(c.conditionParam2,p.formulaParamValues):
+      bondCondition(c)?event.testFixedBondCondition(c,p.formulaParamValues):
       c.conditionParam1===5?event.skillId===c.conditionParam2:event.skillTags.includes(c.conditionParam2));
     return {...createCnEventTriggerController({f,eventType,matches,effects:children}),
       nativePetSkill:true,eventType,children,policy:'source-pet-skill-extended-injection'};
@@ -227,10 +254,11 @@ function createCnPetExtendedPassiveProfile({element,objects,formulas,battleActiv
   if([1,2,25].includes(eventType)&&f.triggerTargetType?.rawValue===0&&
       conditions.every(({fields:c})=>([8,11].includes(c.conditionParam1)||geneSource&&c.conditionParam1===2||supportedCondition(c))&&
         c.conditionParam2>0&&!c.conditionParam3&&!c.conditionParam4&&!c.conditionParamList?.length)){
-    const children=resolveChildren(f.triggerEffectList,[0,8,11,15,16,...(geneSource?[2]:[]),...(eventType===2?[19]:[])]);
-    if(!children||children.some(child=>child.effectTargetType===19&&child.kind!=='property'))return null;
+    const children=resolveChildren(f.triggerEffectList,[0,8,11,15,16,...(geneSource?[2]:[]),
+      ...(fixedPassive?[1,19]:eventType===2?[19]:[])]);
+    if(!children||children.some(child=>!fixedPassive&&child.effectTargetType===19&&child.kind!=='property'))return null;
     const matches=event=>Boolean(event.nativePetDamage)&&evalConds(({fields:c})=>{
-      if(supportedCondition(c))return event.testPetGeneRandomFormula(c.conditionParam2,p.formulaParamValues);
+      if(supportedCondition(c))return event.testPetRandomCondition(c.conditionParam2,p.formulaParamValues);
       if(c.conditionParam1===2)return c.conditionParam2===14&&event.nativePetDamage.targetId===enemyId;
       return c.conditionParam1===11?event.skillTags?.includes(c.conditionParam2):event.tags?.includes(c.conditionParam2);
     });
@@ -251,11 +279,14 @@ export function compileCnNativeLayerState({scenario,binding,bound,baseCommands=[
   const petRuntime=binding.nativePetCommands,petInstances=petRuntime?.instances??new Map();
   const petBattleProperty=event=>event.fixedBattleReference?.battleActive===true&&petRuntime?.casts.has(event.nativePetCastId);
   const readElementalMask=entityId=>{
+    // Player's ElementProperty starts with no bits. Local copies check each
+    // Hero or Pet's own mask, independently of the owning Player container.
+    if(sourcePlayer&&entityId===sourcePlayer.id)return 0;
     const pet=petInstances.get(entityId),actor=scenario.actors.find(row=>row.id===entityId);
     const hero=publicBetaRoster.characters.find(row=>row.characterId===actor?.characterId);
     const packed=pet?.source.pet.element;
     const elements=typeof packed==='string'&&/^\d+(?:\|\d+)*$/.test(packed)?packed.split('|').map(Number):
-      hero?[hero.elementId,hero.subElementId]:null;
+      hero?[hero.elementId,...(hero.subElementId==null?[]:[hero.subElementId])]:null;
     if(elements?.length&&elements.every(id=>Number.isSafeInteger(id)&&id>=0&&id<32))
       return elements.reduce((mask,id)=>mask|1<<id,0);
   };
@@ -515,7 +546,7 @@ export function compileCnNativeLayerState({scenario,binding,bound,baseCommands=[
       }
       if(pet&&petInstances.has(event.sourceEntityId)&&item.targetType===3&&item.typeInt===-19&&
         item.prefix===1&&item.customInt===0&&!item.isFilter){
-        const grade=event.sourceHeroGrade;
+        const grade=event.healingExecutionPolicy==='source-fixed-pet-attack-heal-reference'?0:event.sourceHeroGrade;
         if(!Number.isInteger(grade)||grade<0||grade>6)throw new Error('奇波治疗缺少实际来源的弦阶操作数');
         return grade;
       }
@@ -537,6 +568,33 @@ export function compileCnNativeLayerState({scenario,binding,bound,baseCommands=[
     if(event.levelBinding)entityHealingJournal.at(-1).levelBinding=event.levelBinding;
     return true;
   };
+  const commonMarkById={150:'fire',250:'thunder',350:'ice',450:'dark',550:'wood',650:'earth',750:'wind',850:'water',950:'light'};
+  const readSharedMarkCount=(element,timeMs,sourceSequencePath)=>{
+    if(element==='wind'){
+      if(policy.initialWindCount!==0||binding.commonMarkAcquisition!==true)
+        throw new Error('CN native wind layer query requires declared shared empty mark state');
+      const gains=[...(bound.commonMarkGains??[]),...commonMarkGains].filter(gain=>gain.element==='wind'&&before(gain,timeMs,sourceSequencePath)&&
+        !actionExecutionPlan?.actions?.some(action=>(action.actionId??action.id)===gain.actionId&&action.execute===false));
+      const clock=policy.sharedMarkClock,scope=clock?{...scenario,time:{...scenario.time,durationMs:timeMs}}:scenario;
+      const wind=compileCnWindMarkGains({scenario:scope,gains,petRuntime,binding:{policy:clock?'source-admitted-with-stack-decay-reference':'admitted-acquisition-before-first-decay',
+        ...(clock?{clock,endSourceSequencePath:sourceSequencePath}:{}),initialWindCount:0,
+        storageScope:'team',admissionById:Object.fromEntries(gains.map(gain=>[gain.id,true]))},
+        playerSwitchState:binding.playerControlState,
+        requests:(bound.windConsumeRequests??[]).filter(event=>!skipped.has(event.actionId)&&before(event,timeMs,sourceSequencePath)),
+        consumptions:commonMarkConsumptions.filter(event=>event.element==='wind'&&before(event,timeMs,sourceSequencePath))});
+      return wind.transitions.at(-1)?.count??0;
+    }
+    const initial=policy.initialCommonCounts?.[element]??(element==='fire'?policy.initialFireCount:element==='thunder'?policy.sourceConsumePacks?.initialThunderCount:undefined);
+    if(initial!==0||!(binding.simpleCommonAcquisition||element==='thunder'&&binding.commonMarkAcquisition))
+      throw new Error('通用共鸣层数查询需要声明共享空初态');
+    const gains=[...(bound.commonMarkGains??[]),...commonMarkGains].filter(event=>event.element===element&&before(event,timeMs,sourceSequencePath));
+    const clock=policy.sharedMarkClock,scope=clock?{...scenario,time:{...scenario.time,durationMs:timeMs}}:scenario;
+    const state=compileCnSimpleMarkAcquisitions({scenario:scope,gains,petRuntime,binding:{policy:clock?'source-admitted-with-stack-decay-reference':'source-admitted-before-first-decay-reference',
+      ...(clock?{clock,endSourceSequencePath:sourceSequencePath}:{}),initialFireCount:0,
+      initialThunderCount:0,initialCounts:policy.initialCommonCounts},
+      consumptions:commonMarkConsumptions.filter(event=>event.element===element&&before(event,timeMs,sourceSequencePath))});
+    return state.transitions.at(-1)?.count??0;
+  };
   const resolveProperty=({item,event,parameters,timeMs=event?.timeMs,sourceSequencePath=event?.sourceSequencePath,actorId=event?.actorId,effectTimeline:queryTimeline})=>{
     if(isSourceBaseAttributeOperand(item)||item.elementType===1&&item.targetType===1&&
         [1,3,5,7,229,230].includes(item.typeInt)&&item.customInt===4&&item.prefix===1&&item.isFilter===0){
@@ -548,7 +606,13 @@ export function compileCnNativeLayerState({scenario,binding,bound,baseCommands=[
       return value;
     }
     if(item.targetType===4){
-      const player=requireSourcePlayer(event?.sourceEntityId??actorId),elementId=parameters[-item.customInt];
+      const sourceId=event?.sourceEntityId??actorId;
+      const player=requireSourcePlayer(petInstances.get(sourceId)?.ownerActorId??sourceId);
+      if(item.elementType===1&&item.typeInt===-1&&item.prefix===1&&item.isFilter===0&&
+          Number.isSafeInteger(item.customInt)&&Number.isSafeInteger(timeMs)&&Array.isArray(sourceSequencePath)&&
+          Object.hasOwn(commonMarkById,item.customInt))
+        return readSharedMarkCount(commonMarkById[item.customInt],timeMs,sourceSequencePath);
+      const elementId=parameters[-item.customInt];
       const sources=elementsById.get(elementId)??[];
       if(item.elementType!==1||item.typeInt!==-1||item.prefix!==1||item.isFilter!==0||!Number.isSafeInteger(item.customInt)||item.customInt>=0||
           !Number.isSafeInteger(timeMs)||!Array.isArray(sourceSequencePath)||!sources.length||
@@ -587,35 +651,10 @@ export function compileCnNativeLayerState({scenario,binding,bound,baseCommands=[
     if(pending)throw new Error(`CN native layer ${elementId} depends on unimplemented Buff effects (${pending.element?.data?.fields?.elementConfigId??pending.sourceElementId??pending.id})`);
     const keys=new Set(candidates.map(object=>`${object.source.assetPath}|${object.source.localId}`));
     const effectIds=new Set([...keys].map(key=>`cn-native-counter:${key}`));
-    let resourceCount=0;
-    if(elementId===750&&candidates.some(object=>object.source.type==='ConfigTStackElementParams')){
-      if(policy.initialWindCount!==0||binding.commonMarkAcquisition!==true)
-        throw new Error('CN native wind layer query requires declared shared empty mark state');
-      const gains=[...(bound.commonMarkGains??[]),...commonMarkGains].filter(gain=>gain.element==='wind'&&before(gain,timeMs,sourceSequencePath)&&
-        !actionExecutionPlan?.actions?.some(action=>(action.actionId??action.id)===gain.actionId&&action.execute===false));
-      const clock=policy.sharedMarkClock,scope=clock?{...scenario,time:{...scenario.time,durationMs:timeMs}}:scenario;
-      const wind=compileCnWindMarkGains({scenario:scope,gains,petRuntime,binding:{policy:clock?'source-admitted-with-stack-decay-reference':'admitted-acquisition-before-first-decay',
-        ...(clock?{clock,endSourceSequencePath:sourceSequencePath}:{}),initialWindCount:0,
-        storageScope:'team',admissionById:Object.fromEntries(gains.map(gain=>[gain.id,true]))},
-        playerSwitchState:binding.playerControlState,
-        requests:(bound.windConsumeRequests??[]).filter(event=>!skipped.has(event.actionId)&&before(event,timeMs,sourceSequencePath)),
-        consumptions:commonMarkConsumptions.filter(event=>event.element==='wind'&&before(event,timeMs,sourceSequencePath))});
-      resourceCount=wind.transitions.at(-1)?.count??0;
-    }
     const stack=candidates.map(resolveCnCommonStackSource).find(Boolean);
-    const simple=elementId===150?'fire':elementId===250?'thunder':stack?.element;
-    if(simple&&simple!=='wind'&&candidates.some(object=>object.source.type==='ConfigTStackElementParams')){
-      const initial=policy.initialCommonCounts?.[simple]??(simple==='fire'?policy.initialFireCount:simple==='thunder'?policy.sourceConsumePacks?.initialThunderCount:undefined);
-      if(initial!==0||!(binding.simpleCommonAcquisition||simple==='thunder'&&binding.commonMarkAcquisition))
-        throw new Error('通用共鸣层数查询需要声明共享空初态');
-      const gains=[...(bound.commonMarkGains??[]),...commonMarkGains].filter(event=>event.element===simple&&before(event,timeMs,sourceSequencePath));
-      const clock=policy.sharedMarkClock,scope=clock?{...scenario,time:{...scenario.time,durationMs:timeMs}}:scenario;
-      const state=compileCnSimpleMarkAcquisitions({scenario:scope,gains,petRuntime,binding:{policy:clock?'source-admitted-with-stack-decay-reference':'source-admitted-before-first-decay-reference',
-        ...(clock?{clock,endSourceSequencePath:sourceSequencePath}:{}),initialFireCount:0,
-        initialThunderCount:0,initialCounts:policy.initialCommonCounts},
-        consumptions:commonMarkConsumptions.filter(event=>event.element===simple&&before(event,timeMs,sourceSequencePath))});
-      resourceCount=state.transitions.at(-1)?.count??0;
-    }
+    const mark=elementId===150?'fire':elementId===250?'thunder':elementId===750?'wind':stack?.element;
+    const resourceCount=mark&&candidates.some(object=>object.source.type==='ConfigTStackElementParams')?
+      readSharedMarkCount(mark,timeMs,sourceSequencePath):0;
     const active=resolveActiveEffectsAt(queryTimeline??effects(),timeMs,{targetKind:'actor',targetId:actorId,calculatorOnly:true,settlingSourceSequencePath:sourceSequencePath});
     const activeIds=new Set(active.map(effect=>effect.effectId));
     return resourceCount+active
@@ -697,7 +736,7 @@ export function compileCnNativeLayerState({scenario,binding,bound,baseCommands=[
   }
   const skipped=new Set((actionExecutionPlan?.actions??[]).filter(action=>action.execute===false).map(action=>action.actionId??action.id));
   const beforeSkillListeners=new Map(),skillCastListeners=[],immediateSkillCasts=[],afterDamageListeners=new Map(),actorSourceListeners=new Map(),ownedSourceListeners=new Map(),timedActorListeners=[];
-  const petSkillRequests=[];
+  const petSkillRequests=[],petSkillIndexRequests=[];
   const actorDamageListeners=[],actualOwnerListeners=[],targetBreakSubscriptions=[];
   const endActorSourceListener=(listener,event)=>{
     listener.endMs=event.timeMs;listener.endSourceSequencePath=[...event.sourceSequencePath];
@@ -901,7 +940,9 @@ export function compileCnNativeLayerState({scenario,binding,bound,baseCommands=[
   };
   const admitTargetDamage=(event,ref,index)=>{
     const element=nodes.get(ref.sourceKey),f=element?.data.fields,p=f?.formulaParams?.fields;
-    if(!ref.resolved||f?.elementConfigId!==ref.elementId||![1,2,3,4,6].includes(f.damageType?.rawValue)||f.snapshot!==false||
+    const fixedExtra=event.nativeFixedPetPassive?.skillId===5101204&&event.causedByHitKey&&
+      ref.elementId===510120402&&f?.damageType?.rawValue===9;
+    if(!ref.resolved||f?.elementConfigId!==ref.elementId||!([1,2,3,4,6].includes(f.damageType?.rawValue)||fixedExtra)||f.snapshot!==false||
         typeof f.ignoreDamageEvent!=='boolean'||!Array.isArray(f.types))
       throw new Error('普通伤害的条件事件仍需来源准入绑定');
     const enemyOperand=targetConditionFormulas.has(p.function_1);
@@ -1252,6 +1293,7 @@ export function compileCnNativeLayerState({scenario,binding,bound,baseCommands=[
       actorId:listener.origin.actorId,actionId:listener.origin.actionId,sourceSequencePath,controlSourceSequencePath:sourceSequencePath});
   };
   const listensToActor=(listener,event)=>!listener.runtime.petSkill&&!listener.runtime.nativePetSkill&&!listener.runtime.petBeforeGet&&
+    !event.nativePetDamage?.fixedPassiveLineage?.includes(listener.origin.nativeFixedPetPassive?.skillId)&&
     !!listener.runtime.actualSettlementOnly===!!event.actualOwnerReceipt&&
     (listener.runtime.petDamage?listener.command.targetId===event.nativePetDamage?.instanceId:!event.nativePetDamage)&&
     (!listener.registeredBreakEntityId||listener.registeredBreakEntityId===event.nativeDealBreak?.attackerEntityId)&&
@@ -1260,17 +1302,25 @@ export function compileCnNativeLayerState({scenario,binding,bound,baseCommands=[
     (listener.runtime.nativePetOwnerElementGet?event.eventType===10&&(listener.runtime.nativePetTeamElementGet||listener.origin.actorId===(event.nativeElementGet?.holderEntityId??event.actorId)):
     listener.runtime.nativePetSwitchEnter?event.eventType===34&&listener.origin.actorId===event.actorId:
     listener.runtime.petAfterGet?event.eventType===10&&listener.command.targetId===event.actorId:
+    listener.runtime.nativeFixedPetGet?event.eventType===10&&listener.command.targetId===event.nativeElementGet?.holderEntityId:
     listener.runtime.partyDamage?scenario.actors.some(actor=>actor.id===event.actorId):
     listener.runtime.ownerAcquisition?listener.origin.actorId===event.nativeAcquisition?.holderActorId&&listener.runtime.eventType===event.eventType&&
       (!listener.runtime.acquisitionElementIds.length||listener.runtime.acquisitionElementIds.includes(event.elementId)):
       listener.origin.actorId===(listener.runtime.ownerElementGet||listener.runtime.markerPhase&&listener.runtime.eventType===10?
         event.nativeElementGet?.holderEntityId:event.actorId));
-  const executeSourceTrigger=(runtime,event)=>{
+  const executeSourceTrigger=(runtime,event,origin)=>{
+    if(runtime.nativeFixedPetGet||origin?.nativeFixedPetPassive)event={...event,testFixedBondCondition:(condition,parameters)=>{
+      const holder=origin.targetEntityId;
+      if(condition.conditionParam1===7)return hasExecutedElement({entityId:holder,elementId:condition.conditionParam2,
+        timeMs:event.timeMs,sourceSequencePath:event.sourceSequencePath});
+      return evaluate({...origin,timeMs:event.timeMs,sourceSequencePath:event.sourceSequencePath,
+        selfEntityId:holder,targetEntityId:holder,sourceEntityId:origin.nativePetInstanceId},condition.conditionParam2,parameters).value>0;
+    }};
     const clockEvent=policy.updateClock.localTimeAt?{...event,elementTimeSeconds:policy.updateClock.localTimeAt(event.timeMs)}:event;
-    if(!runtime.ownerLayerConditions)return runtime.execute({...clockEvent,testPetGeneRandomFormula:(id,parameters)=>{
+    if(!runtime.ownerLayerConditions)return runtime.execute({...clockEvent,testPetRandomCondition:(id,parameters)=>{
       const program=binding.formulas.find(row=>row.id===id);
       if(id!==200001||program?.formula[0]?.elementType!==0||program?.formula[0]?.typeInt!==5)
-        throw new Error('奇波因子条件缺少原生随机公式 200001');
+        throw new Error('奇波随机条件缺少原生公式 200001');
       // InnerCalculate function 5 draws an integer in [0, 10000).
       // Substitute that single draw and evaluate the remaining original RPN.
       const [random,...rest]=program.formula;
@@ -1385,16 +1435,26 @@ export function compileCnNativeLayerState({scenario,binding,bound,baseCommands=[
   const enqueuePetBattleChild=(origin,child,id,timeMs,path,sourceEvent=null)=>{
     const sourceKey=`${child.element.source.assetPath}|${child.element.source.localId}`;
     const tgt=child.effectTargetType;
-    if(tgt===19){
-      const targetId=sourceEvent?.nativePetDamage?.targetId??sourceEvent?.nativePetLockTargetId;
-      if(!['property','pet-gene-selection'].includes(child.kind)||!Number.isSafeInteger(origin.nativeSkillId))
+    if(tgt===19||tgt===1&&origin.nativeFixedPetPassive){
+      const targetId=origin.nativeFixedPetPassive?
+        (tgt===1?sourceEvent?.nativePetDamage?.targetId:
+          sourceEvent?.nativePetLockTargetId??petRuntime.casts.get(sourceEvent?.nativePetDamage?.castId)?.sourceLockTargetId??
+            lockedPetEnemyAt(origin.nativePetInstanceId,sourceEvent??origin)):
+        sourceEvent?.nativePetDamage?.targetId??sourceEvent?.nativePetLockTargetId;
+      if(!['property','pet-gene-selection','pet-fixed-selection','pet-fixed-target'].includes(child.kind)||!Number.isSafeInteger(origin.nativeSkillId))
         throw new Error('奇波对敌属性缺少实际来源技能');
       if(targetId!==scenario.enemy.id)return;
-      enqueue({...origin,id,kind:child.kind==='pet-gene-selection'?child.kind:'triggered-target',element:child.element,actionId:null,timeMs,sourceSequencePath:path,
-        ...(child.kind==='pet-gene-selection'?{randomSample:eventSample()}:{}),
+      const selection=['pet-gene-selection','pet-fixed-selection'].includes(child.kind);
+      const listenerOrigin={timeMs:origin.timeMs,sourceSequencePath:origin.sourceSequencePath};
+      enqueue({...origin,id,kind:selection?child.kind:'triggered-target',element:child.element,actionId:null,timeMs,sourceSequencePath:path,
+        ...(selection?{randomSample:eventSample()}:{}),
+        ...(origin.nativeFixedPetPassive?{nativeFixedPetPassive:{...origin.nativeFixedPetPassive,listenerOrigin,
+          ...(sourceEvent?.nativePetDamage?{causeHitKey:sourceEvent.nativePetDamage.hitKey}:
+            {causeStopId:sourceEvent?.id,causeStopCastId:sourceEvent?.nativePetCastId}),
+          lineage:[...(sourceEvent?.nativePetDamage?.fixedPassiveLineage??[]),origin.nativeFixedPetPassive.skillId]}}:{}),
         targetId,selfEntityId:origin.nativePetInstanceId,sourceEntityId:origin.nativePetInstanceId,
-        ...(sourceEvent.nativePetDamage?{causedByHitKey:sourceEvent.nativePetDamage.hitKey,nativePetDamage:sourceEvent.nativePetDamage}:{}),
-        sourceListenerOrigin:{timeMs:origin.timeMs,sourceSequencePath:origin.sourceSequencePath},
+        ...(sourceEvent?.nativePetDamage?{causedByHitKey:sourceEvent.nativePetDamage.hitKey,nativePetDamage:sourceEvent.nativePetDamage}:{}),
+        sourceListenerOrigin:listenerOrigin,
         triggerElementId:origin.element.data.fields.elementConfigId,acquisitionActionId:origin.actionId});
       return;
     }
@@ -1425,11 +1485,16 @@ export function compileCnNativeLayerState({scenario,binding,bound,baseCommands=[
       enqueue({...origin,id:recId,kind:child.kind,element:child.element,timeMs,sourceSequencePath:recPath,sourceKey,
         nativePetBattleChain:true,randomSample:eventSample(),targetEntityId,selfEntityId:targetEntityId,executorEntityId:targetEntityId,
         sourceEntityId:origin.nativePetInstanceId,
+        ...(origin.nativeFixedPetPassive?{fixedPetTriggerEventId:sourceEvent?.id??null}:{}),
         ...(order>=0?{receiverElementUpdateOrder:order}:{}),
         ...(child.kind==='buff'?{propertyChildSamples:sampleBuffChildren(child.element)}:{}),
         ...(child.kind==='timed-specific-filter'?{ownedLevelParameters:null,nativePetDirectImmunity:true,dispelOnly:true}:{}),
         ...(child.kind==='timed-type-filter'?{ownedLevelParameters:null,nativePetDirectImmunity:true,dispelOnly:true}:{}),
         ...(child.kind==='actor-heal'&&isHero&&healFn2===108?{healingExecutionPolicy:'source-after-skill-party-recipient-heal-reference'}:{}),
+        ...(child.kind==='actor-heal'&&healFn2===2&&origin.nativeFixedPetPassive?
+          {selfEntityId:origin.nativePetInstanceId,healingExecutionPolicy:'source-fixed-pet-attack-heal-reference',
+            ownedLevelParameters:resolveCnPetElementLevelParameters({instance:petInstances.get(origin.nativePetInstanceId),
+              cast:petRuntime.casts.get(origin.nativePetCastId)})}:{}),
         ...spContext});
     }
   };
@@ -1444,11 +1509,9 @@ export function compileCnNativeLayerState({scenario,binding,bound,baseCommands=[
     if(scopeExclusion){
       const element=event.element,fields=element.data.fields;
       if(scopeExclusion.reason==='pet-listener-without-receiver'){
-        if(!petInstances.size)return true;
-        if(!petsByOwner.has(event.actorId)&&fields.triggerTargetType.rawValue===9&&
-            binding.playerControlState?.requests.some(request=>request.accepted))
-          throw new Error('无自有搭档的奇波监听需要实际切换后的动态收件人');
-        petSkillReceiver=companionAt(event.actorId,fields.triggerTargetType.rawValue,event);
+        // Listener enum 9 is SelfPet, unlike effect enum 9 (Pet).
+        if(fields.triggerTargetType.rawValue!==9)throw new Error('奇波停技监听必须使用来源 SelfPet');
+        petSkillReceiver=petsByOwner.get(event.actorId);
         if(!petSkillReceiver)return true;
         if(fields.triggerParam1!==6)throw new Error('当前仅绑定奇波实际停技监听');
         companionSkillReference=true;
@@ -1530,10 +1593,14 @@ export function compileCnNativeLayerState({scenario,binding,bound,baseCommands=[
       resolveCnZeroElementInjectionProfile({element:event.element,objects,targetReference:true}):null;
     const petAfterDamage=directPetSource&&event.targetEntityId===event.nativePetInstanceId&&fixedScene?.enemyAttacks===false&&
       battle?.battleActive===true?createCnPetAfterDamageTrigger({element:event.element,objects,formulas:binding.formulas}):null;
-    const geneSource=petRuntime?.casts.get(event.nativePetCastId)?.geneProvenance;
-    const petExtended=directPetReceiver&&(event.nativePetPassive||event.nativePetBattleChain)?
+    const petCast=petRuntime?.casts.get(event.nativePetCastId),geneSource=petCast?.geneProvenance;
+    const fixedPassive=!geneSource&&scenario.sourceSnapshot?.id===publicBetaRoster.sourceSnapshotId&&event.nativePetPassive===true&&petCast?.passive===true;
+    if(fixedPassive)event={...event,nativeFixedPetPassive:{skillId:petCast.skillId,slot:petCast.slot,sourceKey:event.sourceKey}};
+    const fixedBond=fixedPassive&&[520174,520189,520190].includes(petCast.skillId)&&
+      event.element.data.fields.elementConfigId>=520174001&&event.element.data.fields.elementConfigId<=520174027;
+    const petExtended=(directPetReceiver||fixedBond&&event.nativePetBattleChain)&&(event.nativePetPassive||event.nativePetBattleChain)?
       createCnPetExtendedPassiveProfile({element:event.element,objects,formulas:binding.formulas,battleActive:battle?.battleActive===true,
-        geneSource,enemyId:scenario.enemy.id}):null;
+        geneSource,fixedPassive,fixedBond,enemyId:scenario.enemy.id}):null;
     const timed=companionProfile??petHealingTimer??petElementalTrigger??(scenario.actors.some(actor=>actor.id===(event.targetEntityId??event.actorId))?
       createCnActorTimeTriggerProfile({element:event.element,objects,formulas:binding.formulas,resolveDamageListener,sourceBuild:scenario.build,
          ...(breakTimer?{resolveEnemyBreakListener}:{}),
@@ -1657,7 +1724,7 @@ export function compileCnNativeLayerState({scenario,binding,bound,baseCommands=[
     if(runtime.nativeBuffTime)clearOwned(`${event.targetEntityId??event.actorId}|cn-native-counter:${s.assetPath}|${s.localId}`,event);
     const command=markerCommand(event,lifetime,{effectId:`cn-native-counter:${s.assetPath}|${s.localId}${coexistListener?':'+event.id:''}`,
       targetId:runtime.petSkill||runtime.itemSkill||runtime.entityDamage||runtime.playerElement||runtime.timeEvent||runtime.partyDamage||
-        runtime.nativePetElementalTrigger||runtime.nativePetBattleEntry||runtime.nativePetSkill||runtime.nativePetHpChange||runtime.nativePetInstant||runtime.petBeforeGet||runtime.petElementMarker||runtime.petHpOnAcquire||runtime.petAfterGet||runtime.petDamage||contactZero?
+        runtime.nativePetElementalTrigger||runtime.nativePetBattleEntry||runtime.nativePetSkill||runtime.nativeFixedPetGet||runtime.nativePetHpChange||runtime.nativePetInstant||runtime.petBeforeGet||runtime.petElementMarker||runtime.petHpOnAcquire||runtime.petAfterGet||runtime.petDamage||contactZero?
         event.targetEntityId??event.actorId:runtime.partyHeal?event.selfEntityId:event.actorId,
       tags:['cn-native-trigger'],identity:{...(event.nativeEnemyInstanceId?{nativeEnemyInstanceId:event.nativeEnemyInstanceId}:{}),...(parent?{ownedParentEffectId:parent.effectId}:{}),
         ...(runtime.petHpOnAcquire&&event.nativeBehaviorWindow?{nativeBehaviorWindow:event.nativeBehaviorWindow}:{})}});
@@ -1741,6 +1808,7 @@ export function compileCnNativeLayerState({scenario,binding,bound,baseCommands=[
     }
     actorSourceListeners.set(key,listener);if(runtime.itemDamage)coffinDamageListeners.push(listener);
     if(runtime.ownerElementGet){elementGetOwners.add(event.actorId);if(runtime.ownerElementStay)stayCheckedOwners.add(event.actorId);}
+    if(runtime.nativeFixedPetGet)elementGetOwners.add(event.targetEntityId);
     if(runtime.ownerAcquisition)acquisitionEventTypes.add(runtime.eventType);
     if(runtime.nativePetTeamElementGet)for(const actorId of livingHeroRecipients(null))markerGetOwners.add(actorId);
     else if(runtime.eventType===10&&(runtime.markerPhase||runtime.nativePetOwnerElementGet||runtime.damageChainPhase==='after-get-open-window'))markerGetOwners.add(event.actorId);
@@ -1891,7 +1959,7 @@ export function compileCnNativeLayerState({scenario,binding,bound,baseCommands=[
     const receipt=runtime.ownerHeal&&healReceipt||switchReceipt||propertyGet||damageProperty||damageBuff;
     const injectionId=receipt?`${receipt.id}:effect:${origin.id}:${injection.sourceSequencePath.at(-1)}`:injection.id;
     if(runtime.ownerHeal&&targetType===1&&!healTarget)throw new Error('治疗后效果缺少实际受疗目标');
-    const companionRecipient=companionRouting?(targetType===0?origin.actorId:targetType===3?controlledAt(sourceEvent):
+    const companionRecipient=companionRouting?(targetType===0?(runtime.petSkill?sourceEvent.eventEntityId:origin.actorId):targetType===3?controlledAt(sourceEvent):
       [9,13].includes(targetType)?companionAt(origin.actorId,targetType,sourceEvent)?.id:null):null;
     const markRecipient=runtime.ownerElementMark?controlledAt(sourceEvent):null;
     const breakLevelParameters=runtime.partyEnemyBreak?(origin.ownedLevelParameters??actionElementLevels(origin)):null;
@@ -2080,11 +2148,12 @@ export function compileCnNativeLayerState({scenario,binding,bound,baseCommands=[
         const {origin,runtime,endMs}=listener;
         if(!(runtime.petSkill||runtime.nativePetSkill)||runtime.eventType!==event.eventType||origin.targetEntityId!==event.eventEntityId||
             !before(origin,event.timeMs,event.sourceSequencePath)||event.timeMs>=endMs)continue;
-        const result=executeSourceTrigger(runtime,{...event,battleTimeSeconds:event.timeMs/1000});
+        const result=executeSourceTrigger(runtime,{...event,battleTimeSeconds:event.timeMs/1000},origin);
         const id=`${origin.id}:event:${event.id}`;
         if(runtime.nativePetSkill){
           journal.push({id,kind:'native-pet-skill-trigger',actorId:origin.actorId,instanceId:event.eventEntityId,
             actionId:null,timeMs:event.timeMs,sourceSequencePath:event.sourceSequencePath,
+            ...(origin.nativeFixedPetPassive?{...pickCnPetOutputIdentity(origin),slot:origin.nativeFixedPetPassive.slot,sourceKey:origin.sourceKey}:{}),
             elementId:origin.element.data.fields.elementConfigId,eventType:event.eventType,skillId:event.skillId,passed:result.passed,reason:result.reason});
           const cast=petRuntime.casts.get(event.nativePetCastId);
           for(const injection of result.injections??[])
@@ -2103,7 +2172,8 @@ export function compileCnNativeLayerState({scenario,binding,bound,baseCommands=[
     if(event.eventType===10){
       if(parryExcluded&&event.elementId===62)throw new Error('当前装配的固定场景声明不允许实际弹反成功回执');
       const receipt=observeElementGet(event);
-      if(receipt.holderKind==='hero'&&(elementGetOwners.has(receipt.holderEntityId)||markerGetOwners.has(receipt.holderEntityId)))
+      if(receipt.holderKind==='hero'&&(elementGetOwners.has(receipt.holderEntityId)||markerGetOwners.has(receipt.holderEntityId))||
+          receipt.holderKind==='pet'&&elementGetOwners.has(receipt.holderEntityId))
         event={...event,nativeElementGet:receipt};
     }
     if(event.acquisitionDelivery&&acquisitionEventTypes.has(event.eventType))event={...event,nativeAcquisition:observeHeroAcquisition(event)};
@@ -3629,7 +3699,13 @@ export function compileCnNativeLayerState({scenario,binding,bound,baseCommands=[
           hasSelfElement:id=>{
             if(runtime.ownerMainSkillCast)return hasExecutedElement({entityId:event.actorId,elementId:id,timeMs:event.timeMs,sourceSequencePath:event.sourceSequencePath});
             const parameters=Array(26).fill(0);parameters[12]=id;
-            return resolveProperty({item:{elementType:1,targetType:1,typeInt:-1,customInt:-12,prefix:1,isFilter:0},event:{...sourceEvent,sourceSequencePath:event.sourceSequencePath},parameters})>0;}});
+            return resolveProperty({item:{elementType:1,targetType:1,typeInt:-1,customInt:-12,prefix:1,isFilter:0},event:{...sourceEvent,sourceSequencePath:event.sourceSequencePath},parameters})>0;}},origin);
+        if(runtime.nativeFixedPetGet){
+          for(const child of result.injections??[])enqueuePetBattleChild(origin,child,child.id,event.timeMs,child.sourceSequencePath,sourceEvent);
+          if(result.finished)enqueue({kind:'source-listener-finished',id:`${origin.id}:finished:${event.id}`,actorId:origin.actorId,
+            timeMs:event.timeMs,sourceSequencePath:[...event.sourceSequencePath,result.injections.length],listener:callback.entry});
+          continue;
+        }
         if(runtime.markerPhase)recordLoadoutMarker(origin,runtime,sourceEvent,result);
         if(runtime.damageChainPhase)recordLoadoutDamageChain(origin,runtime,current,result);
         if(runtime.ownerDefeat)recordLoadoutDefeat(origin,runtime,current,result);
@@ -3659,6 +3735,7 @@ export function compileCnNativeLayerState({scenario,binding,bound,baseCommands=[
           ...(runtime.controllingHero?{triggerSourceActorId:origin.actorId,triggerTargetActorId:event.actorId,listenerPolicy:runtime.policy}:{}),
           ...(runtime.petDamage?{targetEntityId:origin.targetEntityId,nativePetInstanceId:origin.nativePetInstanceId,
             nativePetCastId:origin.nativePetCastId,nativePetDamage:sourceEvent.nativePetDamage}:{}),
+          ...(origin.nativeFixedPetPassive?{slot:origin.nativeFixedPetPassive.slot,sourceKey:origin.sourceKey}:{}),
           ...(runtime.petDamageCast?{conditionSkillIds:runtime.petDamageCast.conditionSkillIds,damageSkillId:sourceEvent.skillId}:{}),
           ...(sourceEvent.eventType===1?{calculationPhase:'before-output',affectsTriggeringOutput:true}:{}),
           causedByHitKey:sourceEvent.hitKey,passed:result.passed,reason:result.reason,triggerCount:result.count,intervalCount:result.intervalCount});
@@ -3754,7 +3831,7 @@ export function compileCnNativeLayerState({scenario,binding,bound,baseCommands=[
         bindCnPetGradeConsumeSkillIndex(application,consume):application);
       continue;
     }
-    if(event.kind==='pet-gene-selection'){
+    if(event.kind==='pet-gene-selection'||event.kind==='pet-fixed-selection'){
       const element=event.element,f=element.data.fields,p=f.formulaParams.fields;
       const condition=evaluate(event,p.function_1,p.formulaParamValues);
       const admission=evaluateCnElementProbability({probability:condition.value,randomSample:event.randomSample});
@@ -3770,18 +3847,41 @@ export function compileCnNativeLayerState({scenario,binding,bound,baseCommands=[
       const children=selected.triggerEffectList.map(row=>{
         const ref=row.fields.targetElementUID;
         const child=nodes.get(`${ref.assetPath}|${ref.localId}`);
-        if(child?.source.type!=='ConfigTChangePropertyElementParams')throw new Error('奇波随机选择属性缺少实际原生来源');
+        const types=event.kind==='pet-fixed-selection'?
+          ['ConfigTDotDamageElementParams','ConfigTControlElementParams','ConfigTBuffElementParams']:['ConfigTChangePropertyElementParams'];
+        if(!types.includes(child?.source.type))throw new Error('奇波随机选择缺少实际原生来源');
         return child;
       });
       const candidates=branches.map(branch=>({weight:branch.selectionParam1*10000,elementIds:branch.triggerEffectList.map(({fields})=>{
         const ref=fields.targetElementUID;
         return nodes.get(`${ref.assetPath}|${ref.localId}`)?.data.fields.elementConfigId;
       })}));
-      journal.push({id:event.id,kind:'native-pet-gene-target-selection',timeMs:event.timeMs,sourceSequencePath:event.sourceSequencePath,
+      journal.push({id:event.id,kind:event.kind==='pet-fixed-selection'?'native-pet-fixed-target-selection':'native-pet-gene-target-selection',
+        ...(event.nativeFixedPetPassive?{...pickCnPetOutputIdentity(event),sourceKey:`${element.source.assetPath}|${element.source.localId}`,
+          slot:event.nativeFixedPetPassive.slot}:{}),timeMs:event.timeMs,sourceSequencePath:event.sourceSequencePath,
         actorId:event.actorId,targetEntityId:event.targetId,elementId:f.elementConfigId,randomSample:sample,candidates,
         elementIds:children.map(child=>child.data.fields.elementConfigId),admission,provenance:event.nativePetGene});
-      for(const [index,child]of children.entries())enqueue({...event,id:`${event.id}:selection:${index}`,kind:'triggered-target',
-        element:child,sourceSequencePath:[...event.sourceSequencePath,index]});
+      for(const [index,child]of children.entries()){
+        const suffix=event.kind==='pet-fixed-selection'?`:${child.data.fields.elementConfigId}`:'';
+        enqueue({...event,id:`${event.id}:selection:${index}${suffix}`,kind:'triggered-target',
+          element:child,sourceSequencePath:[...event.sourceSequencePath,index]});
+      }
+      continue;
+    }
+    if(event.kind==='fixed-pet-form-request'){
+      const f=event.element.data.fields,instance=petInstances.get(event.nativePetInstanceId);
+      if(!instance||event.targetEntityId!==instance.id||!event.nativeFixedPetPassive)
+        throw new Error('固定被动换形请求缺少实际奇波接收者');
+      const slot=Object.entries(instance.source.slots).find(([,skill])=>skill.skillId===f.skillID)?.[0];
+      const formAvailable=slot!=null&&(instance.source.alternateForms??[]).some(form=>
+        form.skillId===f.skillID&&form.requestedSkillIndex===f.subSkillIndex);
+      const request={id:event.id,kind:'native-pet-skill-form-request',...pickCnPetOutputIdentity(event),
+        actorId:event.actorId,timeMs:event.timeMs,sourceSequencePath:event.sourceSequencePath,sourceKey:event.sourceKey,
+        slot:event.nativeFixedPetPassive.slot,targetSlot:slot==null?null:Number(slot),targetSkillId:f.skillID,
+        elementId:f.elementConfigId,formIndex:f.subSkillIndex,durationMs:f.duration,formAvailable,
+        causeEventId:event.fixedPetTriggerEventId};
+      journal.push(request);
+      if(formAvailable)petSkillIndexRequests.push(request);
       continue;
     }
     if(event.kind==='triggered-target'){
@@ -5064,6 +5164,10 @@ export function compileCnNativeLayerState({scenario,binding,bound,baseCommands=[
     commands.push(admitted);buffCommands.push(admitted);buffJournal.push({id:event.id,admitted:true,condition,
       ...(lifetime.reference?{lifetime:lifetime.reference}: {}),
       ...(field.frequency>0?{frequency:field.frequency,frequencyType:0,countEventPolicy:'native-combat-events-only-reference'}:{})});timeline=null;
+    if(field.elementConfigId>=520174004&&field.elementConfigId<=520174012&&elementGetOwners.has(command.targetId))
+      enqueue({...event,id:`${event.id}:after-get`,kind:'actor-element-event',eventType:10,actorId:command.targetId,
+        selfEntityId:command.targetId,elementSourceActorId:event.sourceEntityId??event.actorId,
+        elementId:field.elementConfigId,sourceSequencePath:[...event.sourceSequencePath,Number.MAX_SAFE_INTEGER]});
     if(event.teamBuff){
       const layers=event.independentTeamProperties&&command.stackMode==='replace'&&command.stackDelta===1?1:
         resolveActiveEffectsAt(effects(),event.timeMs,{targetKind:'actor',targetId:command.targetId,calculatorOnly:true,
@@ -5117,6 +5221,15 @@ export function compileCnNativeLayerState({scenario,binding,bound,baseCommands=[
       if(tagImmunity){
         enqueue({...event,id:`${event.id}:owned-filter:${listIndex}:${index}`,kind:'timed-tag-filter',element:child,tagImmunity,
           sourceSequencePath:[...event.sourceSequencePath,listIndex,index],parentCommand:admitted});continue;
+      }
+      if(owned&&event.nativeFixedPetPassive&&[520174015,520174016].includes(cf?.elementConfigId)&&
+          child.source.type==='ConfigTImmuneElementParams'&&cf.immuneType?.rawValue===2&&cf.immuneLayerType?.rawValue===1&&
+          cf.elementImmuneType?.rawValue===1&&cf.immuneCampType?.rawValue===0&&params?.function_1===1&&
+          params.formulaParamValues[6]===10000){
+        enqueue({...event,id:`${event.id}:owned-filter:${listIndex}:${index}`,kind:'timed-specific-filter',element:child,
+          nativePetDirectImmunity:petInstances.has(admitted.targetId),sourceSequencePath:[...event.sourceSequencePath,listIndex,index],
+          parentCommand:admitted});
+        continue;
       }
       if(owned&&child?.source.type==='ConfigTImmuneElementParams'&&cf.immuneType?.rawValue===2&&cf.immuneLayerType?.rawValue===1&&
           cf.elementImmuneType?.rawValue===1&&cf.immuneCampType?.rawValue===0&&cf.destroySelf===-1&&cf.combineType?.rawValue===3&&
@@ -5421,5 +5534,5 @@ export function compileCnNativeLayerState({scenario,binding,bound,baseCommands=[
   return {commands:layerCommands,journal,nativeLoadoutEvents,commonMarkGains,commonMarkConsumptions,markExecutions,consumePackEvents,sourceDamageEvents,shieldEvents,buffCommands,buffJournal,healingApplications,entityHealingJournal,entityHealingStates,unhandled,resolveProperty,resolveTrackGroups,skillCastListeners,immediateSkillCasts,skillIndexEvents,timedActorListeners,
     nativePassiveCasts,nativePassivePrograms,triggeredTargetEvents,targetBreakSubscriptions,
     lightAdditionalHits,targetAdmissions,nativeSpApplications,petGeneSpRecoveries,petGeneCooldownAdjustments,cooldownModifications,nativeCoffinCasts,nativeCoffinPrograms,nativeCoffinBulletRuns,nativeCoffinFreezeRequests,nativeEnemyFreezeRequests,nativeCoffinOutcomes,coffinDamageListeners,
-    nativeEnemyOutcomes,nativeEnemyJournal,nativeEnemyTargetEvents,enemyDamageListeners,actorDamageListeners,actualOwnerListeners,nativeEnemyBulletRuns,hasExecutedElement,requireKnownElementState,readLoadoutOwnerElementCountAt,resolveActorUntaggedAttributeQ16,sourcePlayerElements:playerShieldHistory,petSkillRequests,initialStatePolicy:policy.policy};
+    nativeEnemyOutcomes,nativeEnemyJournal,nativeEnemyTargetEvents,enemyDamageListeners,actorDamageListeners,actualOwnerListeners,nativeEnemyBulletRuns,hasExecutedElement,requireKnownElementState,readLoadoutOwnerElementCountAt,resolveActorUntaggedAttributeQ16,sourcePlayerElements:playerShieldHistory,petSkillRequests,petSkillIndexRequests,initialStatePolicy:policy.policy};
 }

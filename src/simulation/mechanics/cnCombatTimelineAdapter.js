@@ -14,6 +14,7 @@ import { compileCnBuffSkillIndices } from './cnBuffSkillIndices';
 import { calculateCnDamage,calculateCnWeakness,calculateCnSp,settleCnHitSp,integerizeCnCombatValue,calculateCnHealing,CN_NATIVE_MISCELLANEOUS_BLOCKED_FORMULA_IDS } from './cnCombatCalculations';
 import { CN_MARK_LABELS, resolveCnCommonMarkHolding } from '../../domain/cnCommonMarks';
 import { createEffectRuntimeTimeline,resolveActiveEffectsAt } from '../runtime/effectRuntimeTimeline';
+import {createDeterministicCriticalRandomSource} from '../runtime/criticalRandomSource';
 import {compileCnNativeLayerState} from './cnNativeLayerState';
 import {createCnActorTimeTriggerRuntime} from './cnActorTimeTriggers';
 import {createCnWeakBreakRuntime} from './cnWeakBreakRuntime';
@@ -45,8 +46,8 @@ import {bindCnQualifiedInitialEntry,resolveCnLocalHeroRecipients,resolveCnPlayer
 import {applyCnCooldownPropertyModifiers,projectCnSkillCooldownReadiness,projectCnSkillCooldownWindows} from './cnSkillCooldown';
 import { bindCnSkillDamagePacket, compileCnScenarioSkillBindings,resolveCnNativeSkillInfo } from './cnSkillLevels';
 import {createCnActionProgramLifecycle,createCnV2ProgramRunner,compileCnV2ProgramRuns} from './cnActionProgramLifecycle';
-import {compileCnTargetInjectionPackets,isCnAutonomousItemOutput} from './cnTargetInjectionPackets';
-import {bindCnPetDamagePanel,resolveCnPetOutput,compareCnPetEnergyPositions,finalizeCnPetHitRecovery} from './cnPetCommandRuntime';
+import {compileCnTargetInjectionPackets,isCnAutonomousItemOutput,resolveCnTargetInjectionPetOutput} from './cnTargetInjectionPackets';
+import {bindCnPetDamagePanel,compareCnPetEnergyPositions,finalizeCnPetHitRecovery} from './cnPetCommandRuntime';
 import {createCnNativeScheduledDeltas} from '../generation/threeValueGenerationLayer';
 import {createThreeValueRuntimeStateSnapshots} from '../runtime/threeValueRuntimeStateSnapshots';
 import {compileCnCounterDispels} from './cnLayerInjections';
@@ -880,7 +881,8 @@ function createCnCombatTimelineBinding({scenario,contract,actionExecutionPlan=nu
         ...(request.levelBinding?{levelBinding:request.levelBinding}:{}),
         ...(request.summonedItemInstanceId?{summonedItemInstanceId:request.summonedItemInstanceId}:{})},healing:{nativeFormula:ownBinding.formulas.find(formula=>formula.id===params.function_2),
         formulaParameters:params.formulaParamValues,
-        ...(request.healingExecutionPolicy?{formulaOperandPolicy:['source-direct-own-heal-reference','source-owned-buff-heal-reference','source-after-skill-party-source-heal-reference','source-owner-settled-defeat-heal-reference',
+        ...(request.healingExecutionPolicy?{formulaOperandPolicy:request.healingExecutionPolicy==='source-fixed-pet-attack-heal-reference'?
+          request.healingExecutionPolicy:['source-direct-own-heal-reference','source-owned-buff-heal-reference','source-after-skill-party-source-heal-reference','source-owner-settled-defeat-heal-reference',
           'source-pet-periodic-heal-reference'].includes(request.healingExecutionPolicy)?
           'source-owner-properties-at-immediate-execution':'source-friendly-recipient-maxhp-reference',sourceActorId:petCast?request.selfEntityId:sourceActor.id,
           sourceInstanceId:request.summonedItemInstanceId}:{}),
@@ -1020,11 +1022,24 @@ function createCnCombatTimelineBinding({scenario,contract,actionExecutionPlan=nu
     delete weakness.breakValueSource;
     return {...packet,damage,weakness};
   };
+  const criticalListenerPets=new Set([...(petCommands?.casts.values()??[])].filter(cast=>
+    cast.passive&&cast.skillId===5101206).map(cast=>cast.instanceId));
   const registerPacket=packet=>{
-    const pet=resolveCnPetOutput(packet,petCommands);
+    const pet=resolveCnTargetInjectionPetOutput(packet,petCommands);
     const petItem=petItemsById.get(packet.sourceIdentity?.summonedItemInstanceId);
     if(pet&&petPacketIdentities.get(packet.hitKey)!==packet.sourceIdentity)
       throw new Error('奇波命中必须由原生行为与目标准入生成');
+    if(pet&&packet.damage?.mode==='normal'&&(
+        packet.sourceIdentity.nativeFixedPetPassive?.skillId===5101204||
+        criticalListenerPets.has(pet.instance.id))){
+      const seed=scenario.actors.find(actor=>actor.id===packet.actorId)?.ordinaryCriticalSeed??12345;
+      const random=createDeterministicCriticalRandomSource({seed:`${seed}|${packet.hitKey}`});
+      const sample=random.nextSample(10000,{actionId:packet.actionId,hitIdentity:packet.hitKey});
+      packet={...packet,damage:{...packet.damage,criticalPolicy:'native-random-sample',criticalRandom:sample.value/10000,
+        ordinaryCriticalChanceRaw:pet.instance.panel.get(7),ordinaryCriticalDamageRaw:pet.instance.panel.get(8),
+        ordinaryCriticalSample:{seed,randomRaw:sample.value,sampleKey:packet.hitKey,algorithm:random.algorithm,
+          reference:'seeded-hit-identity-reference',clientRandomObserved:false}}};
+    }
     if(packet.damage?.useNativeSkillLevel&&!scenario.actors.some(a=>a.id===packet.actorId&&
         `hero:${a.characterId}`===(contract.nativeSkillBindings?.catalog?.ownerKeysByActorId?.[a.id]??contract.nativeSkillBindings?.catalog?.ownerKey)))
       throw new Error('CN automatic skill level must match its hero owner');
@@ -1409,19 +1424,47 @@ function createCnCombatTimelineBinding({scenario,contract,actionExecutionPlan=nu
   let nativeCommandIds=new Set([...(nativeLayers?.commands??[]),...(nativeLayers?.buffCommands??[])].map(command=>command.id));
   const itemTargetEffects=[],nativeEntityDamageSeen=new Set();
   const afterDamageReceiverPath=(packet,forwarded=false)=>[...packet.sourceSequencePath,1,forwarded?1:0];
-  let targetCommandIds=new Set((targetInjections.commands??[]).map(command=>command.id)),settledTargetEffects=[];
+  const isFixedTargetEffect=event=>!!event.nativeFixedPetPassive;
+  const staticTargetEvents=targetBinding?.events.filter(event=>!isFixedTargetEffect(event));
+  let targetCommandIds=new Set((targetInjections.commands??[]).map(command=>command.id)),
+    settledTargetEffects=targetBinding?.events.filter(isFixedTargetEffect)??[];
   const replayTargetEffects=()=>{
-    const replay=compileCnTargetInjectionPackets({scenario,binding:{...targetBinding,events:[...targetBinding.events,...itemTargetEffects,...settledTargetEffects],
+    const replay=compileCnTargetInjectionPackets({scenario,binding:{...targetBinding,events:[...staticTargetEvents,...itemTargetEffects,...settledTargetEffects],
       sourceEvents:[...(targetBinding.sourceEvents??[]),...targetSourceEvents]},
       skillBindings:contract.nativeSkillBindings,resolveActorProperty:resolveTargetActorProperty});
     const expected=new Set(targetInjections.packets.map(packet=>packet.hitKey));
     const added=replay.packets.filter(packet=>!expected.has(packet.hitKey));
-    if(replay.packets.length-added.length!==expected.size)
+    const replayIds=new Set(replay.packets.map(packet=>packet.hitKey));
+    const removed=targetInjections.packets.filter(packet=>!replayIds.has(packet.hitKey));
+    const settledSource=settledNativeDamage?.source,sourcePath=settledSource?.sourceSequencePath;
+    const fixedPetDamage=packet=>packet.sourceIdentity?.nativeFixedPetPassive&&settledSource&&
+      (packet.timeMs>settledSource.timeMs||packet.timeMs===settledSource.timeMs&&
+        compareSourceSequencePaths(packet.sourceSequencePath,sourcePath)>0);
+    const updatePetDamage=(hitKey,previous,next)=>{
+      const pending=settledNativeDamage.petDamageChanges;
+      pending.set(hitKey,{previous:pending.has(hitKey)?pending.get(hitKey).previous:previous,next});
+    };
+    if(replayIds.size!==replay.packets.length||removed.some(packet=>!fixedPetDamage(packet)))
       throw new Error('Post-damage target effects changed source hit admission and require timeline recompilation');
+    if(removed.length){
+      const removedIds=new Set(removed.map(packet=>packet.hitKey));
+      for(const list of [allPackets,targetInjections.packets])
+        for(let index=list.length-1;index>=0;index--)if(removedIds.has(list[index].hitKey))list.splice(index,1);
+      for(const packet of removed){
+        packets.delete(packet.hitKey);petPacketIdentities.delete(packet.hitKey);
+        updatePetDamage(packet.hitKey,packet,null);
+      }
+    }
     if(added.length){
       const petTriggeredEvents=settledTargetEffects.filter(event=>event.nativePetDamage?.targetId!=null);
-      const settledSource=settledNativeDamage?.source,sourcePath=settledSource?.sourceSequencePath;
       for(const packet of added){
+        if(fixedPetDamage(packet)){
+          petPacketIdentities.set(packet.hitKey,packet.sourceIdentity);
+          const registered=registerPacket(packet);
+          allPackets.push(registered);targetInjections.packets.push(registered);
+          updatePetDamage(registered.hitKey,null,registered);
+          continue;
+        }
         const matched=petTriggeredEvents.find(event=>event.id===packet.sourceIdentity?.targetEventId||
           event.timeMs===packet.timeMs&&event.sourceSequencePath?.every((part,index)=>packet.sourceSequencePath?.[index]===part));
         if(!matched||!settledSource||!sourcePath?.length||packet.timeMs!==settledSource.timeMs||
@@ -1540,6 +1583,7 @@ function createCnCombatTimelineBinding({scenario,contract,actionExecutionPlan=nu
   // Existing native callback replay also admits equipment properties only after
   // their real HP/weakness settlement, retaining the same clocks and instances.
   let settledNativeDamage=null;
+  const beforeCriticalPetDamageChanges=new Map();
   const actualOwnerReceipts=[],seenHeroDamageReceipts=new Set(),pendingDefeats=new Map();
   let plannedOwnerDamage=null;
   const planFallback=message=>Object.assign(new Error(message),{code:CN_CONSTANT_BEFORE_DAMAGE_PLAN_FALLBACK});
@@ -1596,7 +1640,7 @@ function createCnCombatTimelineBinding({scenario,contract,actionExecutionPlan=nu
     for(let index=equipmentGeneration.journal.length-1;index>=0;index--)
       if(previousNativeRows.has(equipmentGeneration.journal[index]))equipmentGeneration.journal.splice(index,1);
     equipmentGeneration.journal.push(...replay.nativeLoadoutEvents);
-    for(const key of ['commands','journal','nativeLoadoutEvents','commonMarkGains','buffCommands','buffJournal','unhandled','healingApplications','entityHealingJournal','actualOwnerListeners','targetBreakSubscriptions','petSkillRequests'])
+    for(const key of ['commands','journal','nativeLoadoutEvents','commonMarkGains','buffCommands','buffJournal','unhandled','healingApplications','entityHealingJournal','actualOwnerListeners','targetBreakSubscriptions','petSkillRequests','petSkillIndexRequests'])
       nativeLayers[key].splice(0,nativeLayers[key].length,...replay[key],...(key==='journal'?observedJournalRows:[]));
     replayOwnedJournalRows=new Set(replay.journal);
     syncEntityHealing();
@@ -1617,7 +1661,7 @@ function createCnCombatTimelineBinding({scenario,contract,actionExecutionPlan=nu
     // Committed owner or pet damage can apply a property/effect to its actual victim.
     // Feed that request back through the same target inventory as hero skills.
     const targets=replay.triggeredTargetEvents.filter(event=>
-      event.nativeDamageProperty?.targetId!=null||event.nativePetDamage?.targetId!=null);
+      event.nativeDamageProperty?.targetId!=null||event.nativePetDamage?.targetId!=null||isFixedTargetEffect(event));
     if(targets.length!==settledTargetEffects.length||targets.some((event,index)=>event.id!==settledTargetEffects[index].id||
         compareSourceSequencePaths(event.sourceSequencePath,settledTargetEffects[index].sourceSequencePath)!==0)){
       settledTargetEffects=targets;
@@ -1662,7 +1706,7 @@ function createCnCombatTimelineBinding({scenario,contract,actionExecutionPlan=nu
     if(eventType!==25&&f.ignoreDamageEvent)return null;
     if(eventType===25&&(criticalOutcome!==true||packet.damage.mode!=='normal'))throw new Error('会心回执需要已判定的普通会心');
     const action=scenario.actions.find(a=>a.id===packet.actionId);
-    const petOutput=identity?.nativePetInstanceId?resolveCnPetOutput(packet,petCommands):null;
+    const petOutput=identity?.nativePetInstanceId?resolveCnTargetInjectionPetOutput(packet,petCommands):null;
     const skillId=identity.skillId??petOutput?.cast?.controlId??action?.source?.controlId;
     if(instanceId){
       const item=contract.nativeSkillBindings?.instanceOwnedById?.[instanceId];
@@ -1707,12 +1751,14 @@ function createCnCombatTimelineBinding({scenario,contract,actionExecutionPlan=nu
     const identity=packet.sourceIdentity,petItem=petItemsById.get(identity?.summonedItemInstanceId),
       instanceId=identity?.nativePetInstanceId??petItem?.origin.nativePetInstanceId;
     if(!instanceId||(eventType!==25&&packet.sourceDamageEventsEnabled!==true))return false;
+    if(identity.nativeFixedPetPassive&&packet.sourceDamageEventsEnabled!==true)return false;
     if(eventType===25&&(criticalOutcome!==true||packet.damage?.mode!=='normal'))return false;
     const receiptKey=`${eventType}:${packet.hitKey}:${instanceId}`;
     if(seenPetDamageReceipts.has(receiptKey))return false;
     const path=nativeHeroDamagePath(packet,eventType);
     const matchedListeners=(nativeLayers?.actualOwnerListeners??[]).filter(listener=>
       listener.runtime.petDamage&&listener.command.targetId===instanceId&&
+      !identity.nativeFixedPetPassive?.lineage?.includes(listener.origin.nativeFixedPetPassive?.skillId)&&
       (listener.runtime.eventType??2)===eventType&&
       (listener.runtime.nativePetDamageListener||listener.runtime.petDamageCast||
         (listener.runtime.damageElementIds??[]).includes(identity.elementConfigId))&&
@@ -1726,8 +1772,16 @@ function createCnCombatTimelineBinding({scenario,contract,actionExecutionPlan=nu
     seenPetDamageReceipts.add(receiptKey);
     actualOwnerReceipts.push({...receipt,sourceSequencePath:path,
       ...(targetElementCounts?{targetElementCounts}:{}),
-      nativePetDamage:{instanceId,castId:identity.nativePetCastId??petItem?.origin.nativePetCastId,hitKey:packet.hitKey,eventType,targetId:packet.targetId}});
-    replayNativeCallbackApplications();
+      nativePetDamage:{instanceId,castId:identity.nativePetCastId??petItem?.origin.nativePetCastId,hitKey:packet.hitKey,eventType,targetId:packet.targetId,
+        ...(identity.nativeFixedPetPassive?.lineage?{fixedPassiveLineage:identity.nativeFixedPetPassive.lineage}:{})}});
+    const prior=settledNativeDamage;
+    if(eventType===25&&!prior&&matchedListeners.some(listener=>listener.origin.nativeFixedPetPassive)){
+      const petDamageChanges=new Map();
+      beforeCriticalPetDamageChanges.set(packet.hitKey,petDamageChanges);
+      settledNativeDamage={source:packet,packets:[],petDamageChanges};
+    }
+    try{replayNativeCallbackApplications();}
+    finally{settledNativeDamage=prior;}
     return true;
   };
   const prepareActualHeroDamage=(packet,receipt)=>{
@@ -2149,7 +2203,7 @@ function createCnCombatTimelineBinding({scenario,contract,actionExecutionPlan=nu
     if(weakBreak?.elementCount(contract.weakBreakReference?.weakPointElement?.elementId)>0){
       const skillId=packet.sourceIdentity.skillId;
       if(Number.isSafeInteger(skillId)&&skillId>0){
-        const pet=resolveCnPetOutput(packet,petCommands),controlId=pet?.cast.controlId??skillId;
+        const pet=resolveCnTargetInjectionPetOutput(packet,petCommands),controlId=pet?.cast.controlId??skillId;
         const skillLogicRows=packetSkillLogicRows(packet),logic=skillLogicRows?.filter(row=>row.skillId===controlId)??[];
         if(logic.length!==1)throw new Error(`破绽消耗缺少实际技能${controlId}的标签`);
         const {skillTags}=resolveCnNativeSkillInfo({skillId:controlId,skillLogicRows}),consumed=weakBreak.consumePointElement(packet,skillTags);
@@ -2186,7 +2240,9 @@ function createCnCombatTimelineBinding({scenario,contract,actionExecutionPlan=nu
     if(packet.weakness?.useOneBreak&&jointStrikeAt(packet))weakBreak?.afterJointStrikeHit(packet);
     const previous=settledNativeDamage,nativeCallbackPackets=[];
     const defeat=pendingDefeats.get(packet.hitKey);pendingDefeats.delete(packet.hitKey);
-    settledNativeDamage={source:packet,packets:nativeCallbackPackets,defeat};
+    const petDamageChanges=beforeCriticalPetDamageChanges.get(packet.hitKey)??new Map();
+    beforeCriticalPetDamageChanges.delete(packet.hitKey);
+    settledNativeDamage={source:packet,packets:nativeCallbackPackets,defeat,petDamageChanges};
     try{
       afterNativeEntityDamageHp(packet);
       afterSummonHp(packet);
@@ -2197,7 +2253,14 @@ function createCnCombatTimelineBinding({scenario,contract,actionExecutionPlan=nu
       automaticLoadoutRuntime.afterHp(packet,receipt);
       if(defeat)dispatchActualDefeat(packet,defeat);
     }finally{settledNativeDamage=previous;}
-    const emitted=nativeCallbackPackets.length?{nativeCallbackPackets}:undefined;
+    const updates=[...petDamageChanges.values()];
+    const emitted=nativeCallbackPackets.length||updates.length?{
+      ...(nativeCallbackPackets.length?{nativeCallbackPackets}:{}),
+      ...(updates.length?{nativePetPassiveDamage:{source:packet,
+        additions:updates.flatMap(change=>change.next?[change.next]:[]),
+        removals:updates.flatMap(change=>change.previous?[change.previous]:[]),
+        readSourcePath:hitKey=>packets.get(hitKey)?.sourceSequencePath}}:{}),
+    }:undefined;
     const entry=lightReactionCandidates.get(delta.hitKey);
     if(!entry) return emitted;
     const state=entry.state,lightReaction=state.binding,lightReactionSteps=state.steps;
@@ -2313,7 +2376,9 @@ function createCnCombatTimelineBinding({scenario,contract,actionExecutionPlan=nu
               if(!Number.isFinite(receiverMaxHp))throw new Error('友方召唤治疗缺少接收者生命上限');
               return Math.fround(receiverMaxHp+(modifiers.get(5)??0));
             }
-            if(healing.formulaOperandPolicy==='source-owner-properties-at-immediate-execution'&&
+            const fixedPetHeal=healing.formulaOperandPolicy==='source-fixed-pet-attack-heal-reference'&&packet.sourceIdentity.nativePetHealingCastId;
+            if(fixedPetHeal&&item.targetType===3&&item.typeInt===-19&&item.prefix===1&&item.customInt===0&&!item.isFilter)return 0;
+            if((fixedPetHeal||healing.formulaOperandPolicy==='source-owner-properties-at-immediate-execution')&&
                 item.targetType===1&&item.typeInt===1&&item.prefix===1&&item.customInt===0&&!item.isFilter){
               const attack=healingSourceValue(1);
               if(!Number.isFinite(attack))throw new Error('CN healing source ATK is missing');
@@ -3006,7 +3071,7 @@ function createCnCombatTimelineBinding({scenario,contract,actionExecutionPlan=nu
         masteryCriticalChance},damageProfile);
       const targetHp=recordedContact?.hpBefore??input.stateBefore?.enemyHpBar?.remainingHp??input.stateBefore?.enemyHp?.currentValue;
       const settledHp=settleHp(packet,packet.damage,calculation,targetHp,shieldSettlement);
-      value=settledHp.value;
+      value=packet.damage.mercy===true?Math.min(settledHp.value,Math.max(0,Math.trunc(targetHp)-1)):settledHp.value;
       const stepInputsByName={
         'unified-defense':[
           ...(packet.damage.armerPenetration>=0?[]:actorBucketInputs.filter(entry=>entry.attributeId===29)),
@@ -3103,6 +3168,8 @@ function createCnCombatTimelineBinding({scenario,contract,actionExecutionPlan=nu
           :step);
       if(settledHp.damageBeforeAbsorption!==value||settledHp.shieldAbsorbed>0)
         trace.push({name:'hp-settlement',damageBeforeAbsorption:settledHp.damageBeforeAbsorption,value,shieldAbsorbed:settledHp.shieldAbsorbed});
+      if(packet.damage.mercy===true)
+        trace.push({name:'source-mercy-hp-floor',hpBefore:targetHp,value});
       if(recordedContact)trace.push({name:'recorded-impact-settlement',hpBefore:targetHp,
         generatedBeforeShield:integerizeCnCombatValue(calculation.value),calculatedAppliedDamage:value,
         breakState:recordedContact.breakState,sourceLine:recordedContact.sourceLine});
@@ -3301,6 +3368,7 @@ function createCnCombatTimelineBinding({scenario,contract,actionExecutionPlan=nu
     supersededDamageHits:markEvents.supersededDamageHits,
     packets:allPackets,generatedPackets:[...collisionGeneration.packets,...markEvents.packets,...targetInjections.packets,...equipmentGeneration.packets,...ownSpPackets,...healingPackets],equipmentPanels,equipmentGeneration,collisionGeneration,actionBridges,layerInjections,counterDispels,skillIndices,resolveSkillProgram,targetInjections,programRuns,bulletRuns,evaluateCounterCondition,createCounterTrigger,resolveTriggeredProgram,startTriggeredProgram,createOwnInjectionPhase:createCnV2OwnInjectionPhase,createSingleTargetInjection:createCnV2SingleTargetInjection,createV2ProgramRunner:createCnV2ProgramRunner,evaluateBulletBranch:evaluateCnBulletBranch,createBulletActionScheduler:createCnBulletActionScheduler,createBulletLogicRuntime:createCnBulletLogicRuntime,
     triggeredSkillCasts,sourceDamageEvents:nativeLayers?.sourceDamageEvents??[],
+    readPetSkillIndexRequests:()=>[...(nativeLayers?.petSkillIndexRequests??[])].sort(compareCnPetEnergyPositions),
     hasPetDamageCastListeners:nativeLayers?.actualOwnerListeners.some(listener=>!!listener.runtime.petDamageCast)??false,
     get petSkillRequests(){return orderedPetSkillRequests();},
     normalPressContinuations:projectCnNormalPressContinuations({scenario,contract,programRuns,skillIndices,actionBridges}),

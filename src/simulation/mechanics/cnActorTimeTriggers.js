@@ -61,18 +61,21 @@ export function createCnTargetTimeDamageProfile({element,objects,fixedBattle}){
 
 export function createCnTargetDotProfile({element,fixedBattle}){
   const f=element?.data.fields,params=f?.formulaParams?.fields;
-  if(element?.source.type!=='ConfigTDotDamageElementParams'||f.dotTimeType?.rawValue!==2||![0,1,2].includes(f.dotType?.rawValue)||
-      ![3,4].includes(f.combineType?.rawValue)||f.combineType.rawValue===4&&(!Number.isSafeInteger(f.combineNumber)||f.combineNumber<1)||
+  const curse=f?.dotType?.rawValue===3&&f.combineType?.rawValue===5&&f.mutuallyExclusiveId===f.elementConfigId&&
+    f.endDamageFunctionId===2&&Array.isArray(f.endDamageFunctionParams)&&f.endDamageFunctionParams.every(Number.isSafeInteger);
+  if(element?.source.type!=='ConfigTDotDamageElementParams'||f.dotTimeType?.rawValue!==2||!([0,1,2].includes(f.dotType?.rawValue)||curse)||
+      !([3,4].includes(f.combineType?.rawValue)||curse)||f.combineType.rawValue===4&&(!Number.isSafeInteger(f.combineNumber)||f.combineNumber<1)||
       f.damageType?.rawValue!==9||f.damageSourceType?.rawValue!==0||f.executeTargetType?.rawValue!==0||
       f.inheritType?.rawValue!==0||f.clearType?.rawValue!==0&&!(f.clearType?.rawValue===64&&fixedBattle)||
-      f.snapshot!==true||f.startExecute!==false||f.endDamageFunctionId!==0||f.recoverSP!==0||f.petRecoverSP!==0||
+      f.snapshot!==true||f.startExecute!==false||!curse&&f.endDamageFunctionId!==0||f.recoverSP!==0||f.petRecoverSP!==0||
       f.minimunHpValue!==0||!Number.isSafeInteger(f.weakBreakDamageRate)||f.weakBreakDamageRate<0||f.useOneBreak!==false||f.mercy!==false||
-      f.mutuallyExclusiveId!==0||f.cancelWithTags?.length||f.collectionDamage!==false||
+      !curse&&f.mutuallyExclusiveId!==0||f.cancelWithTags?.length||f.collectionDamage!==false||
       !Number.isSafeInteger(f.time)||f.time<=0||!Number.isSafeInteger(f.timeInterval)||f.timeInterval<=0||
       !Number.isSafeInteger(f.executeCount)||f.executeCount<0||f.baseIntParams?.[1]!==params?.function_2)return null;
   const clock=createCnTimeLoopClock({intervalMs:f.timeInterval,frequency:f.executeCount,timeExeFirstFrame:false});
   const totalSeconds=Math.fround(qToNumber(qDiv(qFromInt(f.time),qFromInt(1000))));
-  return {children:[{element}],maximumCount:f.executeCount,policy:'source-target-dot-loop-reference',totalSeconds,elapsedSeconds:0,update:clock.update};
+  return {children:[{element}],maximumCount:f.executeCount,policy:'source-target-dot-loop-reference',totalSeconds,elapsedSeconds:0,update:clock.update,
+    ...(curse?{terminalDamage:true}: {})};
 }
 
 export function createCnPetHealingTimerProfile({element,objects,formulas,livingSource}){

@@ -46,6 +46,12 @@ export function createCnTargetElementState({scenario,binding,objects,formulas,re
   const earlier=(a,b)=>a.timeMs<b.timeMs||a.timeMs===b.timeMs&&compareSourceSequencePaths(a.sourceSequencePath,b.sourceSequencePath)<0;
   const idOf=object=>object.data.fields.elementConfigId;
   const keyOf=object=>object.key??`${object.source.assetPath}|${object.source.localId}`;
+  const fixedPetEvidence=(event,element)=>event.nativeFixedPetPassive?{
+    nativePetInstanceId:event.nativePetInstanceId,nativePetCastId:event.nativePetCastId,
+    slot:event.nativeFixedPetPassive.slot,sourceKey:keyOf(element),
+    ...(event.nativeFixedPetPassive.causeHitKey?{causedByHitKey:event.nativeFixedPetPassive.causeHitKey}:
+      {nativePetStopEventId:event.nativeFixedPetPassive.causeStopId}),
+  }:{};
   const sample=()=>{random^=random<<13;random^=random>>>17;random^=random<<5;return (random>>>0)%10000;};
   const changedIds=element=>{
     const ids=new Set(),seen=new Set();
@@ -140,13 +146,15 @@ export function createCnTargetElementState({scenario,binding,objects,formulas,re
     }
     journal.push({id:event.id,actorId:event.actorId,actionId:event.actionId,timeMs:event.timeMs,sourceSequencePath:event.sourceSequencePath,
       elementId:idOf(element),kind:'target-element-admission',admitted:admission.admitted,evaluation,admission,
+      ...fixedPetEvidence(event,element),
       randomSource:binding.randomSource,abnormalResistance:binding.abnormalResistance});
     if(supplied)journal.at(-1).admissionPolicy='source-ordered-damage-admission-reference';
     return admission;
   };
   const unresolved=(event,element,reason)=>{
     const record={eventId:event.id,index:event.elementIndex,sourceKey:keyOf(element),type:element.source.type,
-      elementId:idOf(element),actorId:event.actorId,actionId:event.actionId,timeMs:event.timeMs,reason};
+      elementId:idOf(element),actorId:event.actorId,actionId:event.actionId,timeMs:event.timeMs,reason,
+      ...fixedPetEvidence(event,element)};
     unknown.push({...event,ids:changedIds(element),sourceKey:record.sourceKey,reason});
     pending.push(record);return {handled:false,pending:record};
   };
@@ -211,7 +219,7 @@ export function createCnTargetElementState({scenario,binding,objects,formulas,re
     const filter=!immuneBypass&&[...active.values()].find(entry=>entry.immunityIds?.has(idOf(element)));
     if(filter){
       journal.push({id:event.id,kind:'target-element-filtered',actorId:event.actorId,actionId:event.actionId,timeMs:event.timeMs,
-        sourceSequencePath:event.sourceSequencePath,elementId:idOf(element),filteredByElementId:filter.elementId});
+        sourceSequencePath:event.sourceSequencePath,elementId:idOf(element),filteredByElementId:filter.elementId,...fixedPetEvidence(event,element)});
       return {handled:true,admitted:false};
     }
     if(event.nativePetInstanceId&&supportsCnSpecificImmunity(element,{target:true})&&f.destroySelf===-1){
@@ -247,7 +255,7 @@ export function createCnTargetElementState({scenario,binding,objects,formulas,re
       active.set(key,{elementId:idOf(element),layers:1,command,expiry,parentKey,immunityIds});commands.push(command);
       journal.push({id:event.id,kind:'target-specific-immunity',actorId:event.actorId,actionId:event.actionId,timeMs:event.timeMs,
         sourceSequencePath:event.sourceSequencePath,elementId:idOf(element),filteredElementIds:[...immunityIds],lifetime,
-        nativePetCastId:event.nativePetCastId,nativePetInstanceId:event.nativePetInstanceId});
+        nativePetCastId:event.nativePetCastId,nativePetInstanceId:event.nativePetInstanceId,...fixedPetEvidence(event,element)});
       return {handled:true,admitted:true};
     }
     if(element.source.type==='ConfigTSpElementParams'){
@@ -265,6 +273,22 @@ export function createCnTargetElementState({scenario,binding,objects,formulas,re
       return {handled:true,admitted:true};
     }
     if(element.source.type==='ConfigTTriggerElementParams'){
+      if(event.nativeFixedPetPassive?.skillId===5101643&&idOf(element)===520201031&&
+          f.triggerType?.rawValue===2&&f.zeroTriggerConditionType?.rawValue===3&&
+          f.zeroTriggerConditionList.length===1&&f.zeroTriggerConditionList[0].fields.conditionParam1===1){
+        const markerId=f.zeroTriggerConditionList[0].fields.conditionParam2;
+        if(currentLayerCount(event,markerId)>0)return {handled:true,admitted:false};
+        const scheduledExpirations=[];
+        for(const [index,{fields:effect}]of f.zeroEffectList.entries()){
+          const ref=effect.targetElementUID,child=nodes.get(`${ref.assetPath}|${ref.localId}`);
+          if(effect.effectType.rawValue!==0||effect.targetType.rawValue!==0||!child)
+            throw new Error('极寒王威的零帧效果缺少真实目标或元素');
+          const result=inject({...event,id:`${event.id}:on-acquire:${index}`,
+            sourceSequencePath:[...event.sourceSequencePath,index]},child,null,depth+1);
+          scheduledExpirations.push(...(result.scheduledExpirations??[]));
+        }
+        return {handled:true,admitted:true,scheduledExpirations};
+      }
       const runtime=createCnActorSourceTrigger({element,objects,formulas,targetBreakReference:true});
       const timeRuntime=createCnTargetTimeDamageProfile({element,objects,fixedBattle});
       const acquire=event.nativePetInstanceId?createCnPetAfterElementProfile({element,objects,formulas,targetReference:true}):null;
@@ -379,8 +403,9 @@ export function createCnTargetElementState({scenario,binding,objects,formulas,re
         f.mutuallyExclusiveId===0&&!f.cancelWithTags?.length&&f.frozenCd===0&&f.frozenCurve?.fields?.keys?.length>0&&
         typeof onFrozenEnd==='function'&&children.every(child=>presentationChild(child)||
           child?.source.type==='ConfigTDamageElementParams'&&child.data.fields.damageType?.rawValue===12);
+      const frostGate=event.nativeFixedPetPassive?.skillId===5101643&&idOf(element)===520201029&&params?.function_1===1006;
       if(control?.policy!=='stationary-hypothetical-target-no-extra-immunity'||control.diminishingReturns!==false||
-          f.eControlPreset?.rawValue!==3||f.snapshot!==false||!params||params.function_1!==1||
+          f.eControlPreset?.rawValue!==3||f.snapshot!==false||!params||(params.function_1!==1&&!frostGate)||
           !(petFrozen||f.combineType?.rawValue===5&&(commonFrozen||fixedFrozen)))
         return unresolved(event,element,'target-control-reference-unimplemented');
       const key=keyOf(element),previous=active.get(key);
@@ -407,6 +432,7 @@ export function createCnTargetElementState({scenario,binding,objects,formulas,re
         ...(petFrozen?{frozenOrigin:event,frozenChildren:children}:{})});commands.push(command);
       journal.push({id:event.id,actorId:event.actorId,actionId:event.actionId,timeMs:event.timeMs,sourceSequencePath:event.sourceSequencePath,
         elementId:idOf(element),kind:'target-control-reference',durationMs:lifetime.durationMs,lifetime:lifetime.reference,controlReference:control,
+        ...fixedPetEvidence(event,element),
         presentationRendered:false,...petControl,...(petFrozen?{controlPreset:'frozen'}:{}),
         ...(disablesPetCatch?{disablesPetCatch:true}:{})});
       if(petFrozen)return {handled:true,admitted:true,...(expiry?{scheduledExpirations:[expiry]}:{})};
@@ -454,8 +480,9 @@ export function createCnTargetElementState({scenario,binding,objects,formulas,re
       }
     }
     const coexist=combine===1&&!isBuff;
-    const exclusive=isBuff&&combine===2&&f.mutuallyExclusiveId===0&&f.time>0;
-    const block=combine===5&&(isBuff||property);
+    const exclusive=isBuff&&combine===2&&f.time>0&&(f.mutuallyExclusiveId===0||
+      event.nativeFixedPetPassive?.skillId===5101643&&idOf(element)===520201030&&f.mutuallyExclusiveId===idOf(element));
+    const block=combine===5&&(isBuff||property||dot?.terminalDamage);
     if(![3,4].includes(combine)&&!exclusive&&!coexist&&!block||combine===4&&(!Number.isSafeInteger(f.combineNumber)||f.combineNumber<1)||
         !Number.isSafeInteger(f.time)||!(f.time>0||f.time===-1)||
         !dot&&!(f.frequency<=0||f.frequency>0&&f.frequencyType?.rawValue===0)||
@@ -463,7 +490,7 @@ export function createCnTargetElementState({scenario,binding,objects,formulas,re
         ['conditionElements','cancelWithTags','injectElementList','notDelElementList'].some(key=>f[key]?.length))
       return unresolved(event,element,'target-buff-lifecycle-unimplemented');
     const key=coexist?`${sourceKey}:${event.id}`:sourceKey,previous=active.get(key);
-    if(isBuff&&block&&previous){
+    if(block&&(isBuff||dot)&&previous){
       journal.push({id:event.id,actorId:event.actorId,actionId:event.actionId,timeMs:event.timeMs,sourceSequencePath:event.sourceSequencePath,
         elementId:idOf(element),sourceKey,kind:'target-buff-blocked-existing',before:previous.layers,after:previous.layers});
       return {handled:true,admitted:false};
@@ -517,6 +544,7 @@ export function createCnTargetElementState({scenario,binding,objects,formulas,re
     commands.push(command);
     journal.push({id:event.id,actorId:event.actorId,actionId:event.actionId,timeMs:event.timeMs,sourceSequencePath:event.sourceSequencePath,
       elementId:idOf(element),effectId:command.effectId,sourceKey,kind:dot?'target-dot-apply':property?'target-property-apply':controlImmunity?'target-control-immunity-fixed-reference':'target-buff-apply',
+      ...fixedPetEvidence(event,element),
       before:beforeLayers,after:layers,
       ...(levelBinding?{levelBinding}:{}),
       ...(hitProperty?{targetEntityId:scenario.enemy.id,causedByHitKey:event.nativeDamageProperty.hitKey,
@@ -631,6 +659,7 @@ export function createCnTargetElementState({scenario,binding,objects,formulas,re
     return {...result,active:!finished,origin:entry.origin,elementId:entry.elementId,
       effectName:entry.command.effectName,maximumCount:entry.timeRuntime.maximumCount,
       finished,policy:entry.timeRuntime.policy,dotSnapshot:entry.dotSnapshot,
+      ...(finished&&entry.timeRuntime.terminalDamage?{terminalChildren:entry.timeRuntime.children}:{}),
       children:result.attempted&&result.passed!==false?entry.timeRuntime.children:[]};
   };
   const finishTime=(timer,event)=>{
