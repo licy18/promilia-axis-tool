@@ -35,7 +35,7 @@ export function expandCnTeamInputs({project,scenario,gameData,contract,collectTi
   const checkpointHeaderKey=canUseSwitchCache?JSON.stringify([
     prefixCacheScope,durationMs,collectTimelineDisplayFacts,batchNormals,
     contract.actionCosts?.policy??null,scenario.cnInstantCounterSources??[],
-    contract.nativePetCommands?.casts?.size??0,
+    contract.nativePetCommands?.commands??[],
   ]):null;
   let startEventIndex=0;
   let restoredSwitchCheckpoint=null;
@@ -59,8 +59,8 @@ export function expandCnTeamInputs({project,scenario,gameData,contract,collectTi
       }
     }
   }
-  let next=restoredSwitchCheckpoint?cloneCheckpointScenario(restoredSwitchCheckpoint.scenario)
-    :(prefix?{...prefix.scenario,time:scenario.time,sourceProject:project}:{...scenario,actions:[]}),working=contract;
+  let next=restoredSwitchCheckpoint?{...cloneCheckpointScenario(restoredSwitchCheckpoint.scenario),time:scenario.time,sourceProject:scenario.sourceProject}
+    :(prefix?{...prefix.scenario,time:scenario.time,sourceProject:scenario.sourceProject}:{...scenario,actions:[]}),working=contract;
   if(restoredSwitchCheckpoint){
     for(const id of restoredSwitchCheckpoint.processedIds)processed.add(id);
   }
@@ -150,7 +150,7 @@ export function expandCnTeamInputs({project,scenario,gameData,contract,collectTi
   };
   if(restoredSwitchCheckpoint){
     const binding={...contract.teamSwitches,inputs:contract.teamSwitches.inputs.filter(input=>processed.has(input.id))};
-    bindSwitches(binding,restoredSwitchCheckpoint.switches);
+    bindSwitches(binding,structuredClone(restoredSwitchCheckpoint.switches));
   }
   else if(prefix?.afterSwitch)bindSwitches(contract.teamSwitches,next.cnTeamSwitchState);
   else refresh();
@@ -183,7 +183,7 @@ export function expandCnTeamInputs({project,scenario,gameData,contract,collectTi
         if(!prefixCache.has(ckKey)){
           prefixCache.set(ckKey,{
             scenario:cloneCheckpointScenario(next),
-            switches,
+            switches:structuredClone(working.teamSwitchState),
             processedIds:[...processed],
             displayFacts:[...displayFacts.entries()].map(([k,v])=>[k,structuredClone(v)]),
             observedProgramPrefix,

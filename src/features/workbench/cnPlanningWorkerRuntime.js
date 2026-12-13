@@ -314,7 +314,7 @@ export function createCnPlanningWorkerRuntime({loadTemplate=defaultTemplate,load
       if(resultMode==='timeline'){
         const preview=core.previewTimeline({project:input.project,cnCombatContract:input.cnCombatContract},
           {batchTeamNormals:true,...(staticPlan?{compileProject:staticPlan.compileProject,trustedContract:true,
-            expandPrefixCache:staticPlan.expandPrefixCache,expandPrefixCacheScope:runCommands??[]}:{})});
+            expandPrefixCache:staticPlan.expandPrefixCache,expandPrefixCacheScope:runScheduledCommands??[]}:{})});
         const report={...preview.report,inputPath:data.fileName};
         Object.assign(sample,preview.performance);sample.totalMs=performance.now()-started;
         last={key,report,resultMode};
@@ -322,8 +322,8 @@ export function createCnPlanningWorkerRuntime({loadTemplate=defaultTemplate,load
       }
       const captureCnTimelineReview=data.kind==='cn-planning'&&data.options.planning?.source?.sourceSnapshotId===CN_PUBLIC_BETA_SOURCE_ID;
       const result=core.simulateForCnReport({project:input.project,cnCombatContract:input.cnCombatContract},
-        {batchTeamNormals:true,fastStaticHashes:true,canonicalizeTrace:false,...(staticPlan?{compileProject:staticPlan.compileProject,trustedContract:true,
-          expandPrefixCache:staticPlan.expandPrefixCache,expandPrefixCacheScope:runCommands??[]}:{}),simulationOptions:{captureCnTimelineReview}});
+        {batchTeamNormals:true,canonicalizeTrace:false,...(staticPlan?{compileProject:staticPlan.compileProject,trustedContract:true,
+          expandPrefixCache:staticPlan.expandPrefixCache,expandPrefixCacheScope:runScheduledCommands??[]}:{}),simulationOptions:{captureCnTimelineReview}});
       Object.assign(sample,result.performance);time=performance.now();
       let nonCriticalReference=null;
       const usesOrdinaryCrit=input.project.actors?.some(actor=>
@@ -366,7 +366,7 @@ export function createCnPlanningWorkerRuntime({loadTemplate=defaultTemplate,load
         const nonCritCore=nonCritInput?staticPlan.nonCrit.core:core;
         const nonCritResult=nonCritCore.simulateForCnReport({project:nonCritProject,cnCombatContract:nonCritInput?.cnCombatContract??input.cnCombatContract},
           {batchTeamNormals:true,skipFingerprints:true,canonicalizeTrace:false,...(nonCritCompileProject?{compileProject:nonCritCompileProject,trustedContract:true,
-            expandPrefixCache:staticPlan.nonCrit.expandPrefixCache,expandPrefixCacheScope:runCommands??[]}:{}),simulationOptions:{captureCnTimelineReview:false}});
+            expandPrefixCache:staticPlan.nonCrit.expandPrefixCache,expandPrefixCacheScope:runScheduledCommands??[]}:{}),simulationOptions:{captureCnTimelineReview:false}});
         nonCriticalReference=projectCnNonCriticalReference(nonCritResult);
       }
       const criticalConfiguration=resolveCnWorkerCriticalConfiguration(input,data);

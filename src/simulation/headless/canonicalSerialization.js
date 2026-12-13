@@ -14,29 +14,97 @@ export function stableStringify(value) {
 }
 
 export function hashCanonicalValue(value) {
-  const cacheable = value && typeof value === 'object' && isImmutableRuntimeDefinition(value);
+  if (value === undefined) return 'cbf29ce484222325';
+  const cacheable = value !== null && typeof value === 'object' && isImmutableRuntimeDefinition(value);
   if (cacheable) {
     const cached = immutableHashCache.get(value);
     if (cached !== undefined) return cached;
   }
-  const bytes = textEncoder.encode(stableStringify(value));
-  // FNV-1a 64-bit, represented as unsigned halves. Every product is below
-  // Number's exact integer limit; this preserves the existing byte contract
-  // without allocating two BigInts for every byte of a source document.
-  let high = 0xcbf29ce4;
-  let low = 0x84222325;
-  for (let i = 0; i < bytes.length; i++) {
-    low = (low ^ bytes[i]) >>> 0;
-    const product = low * 0x1b3;
-    high = (Math.imul(high, 0x1b3) + ((product / 0x100000000) | 0) + (low << 8)) >>> 0;
-    low = product >>> 0;
-  }
-  const hex = high.toString(16).padStart(8, '0') + low.toString(16).padStart(8, '0');
+  const str = serializeCanonical(value, new WeakSet(), new WeakMap());
+  const hex = hashUtf8Fnv1a64(str);
   if (cacheable) immutableHashCache.set(value, hex);
   return hex;
 }
 
-function serializeCanonical(value, ancestors, callCache) {
+const isArrayIndexKey = key => {
+  const c = key.charCodeAt(0);
+  if (c < 48 || c > 57) return false;
+  const n = key >>> 0;
+  return n !== 4294967295 && String(n) === key;
+};
+
+function sortObjectKeysCanonical(value) {
+  const keys = Object.keys(value);
+  let hasDigit = false;
+  for (let i = 0; i < keys.length; i++) {
+    const c = keys[i].charCodeAt(0);
+    if (c >= 48 && c <= 57) { hasDigit = true; break; }
+  }
+  if (!hasDigit) {
+    return keys.sort((left, right) => left.localeCompare(right, 'en'));
+  }
+  const indexKeys = [];
+  const otherKeys = [];
+  for (let i = 0; i < keys.length; i++) {
+    const k = keys[i];
+    if (isArrayIndexKey(k)) indexKeys.push(k);
+    else otherKeys.push(k);
+  }
+  if (indexKeys.length > 1) indexKeys.sort((a, b) => Number(a) - Number(b));
+  if (otherKeys.length > 1) otherKeys.sort((left, right) => left.localeCompare(right, 'en'));
+  return indexKeys.length ? [...indexKeys, ...otherKeys] : otherKeys;
+}
+
+function hashUtf8Fnv1a64(str) {
+  if (str === undefined) return 'cbf29ce484222325';
+  let high = 0xcbf29ce4 | 0;
+  let low = 0x84222325 | 0;
+  if (typeof Buffer === 'function') {
+    const bytes = Buffer.from(str, 'utf8');
+    const len = bytes.length;
+    for (let i = 0; i < len; i++) {
+      low ^= bytes[i];
+      const lowL = low & 0xffff;
+      const lowH = low >>> 16;
+      const prodL = lowL * 0x1b3;
+      const prodH = lowH * 0x1b3 + (prodL >>> 16);
+      high = (Math.imul(high, 0x1b3) + (prodH >>> 16) + (low << 8)) | 0;
+      low = (prodL & 0xffff) | (prodH << 16);
+    }
+  } else {
+    const len = str.length;
+    for (let i = 0; i < len; i++) {
+      const code = str.charCodeAt(i);
+      if (code < 0x80) {
+        low ^= code;
+        const lowL = low & 0xffff;
+        const lowH = low >>> 16;
+        const prodL = lowL * 0x1b3;
+        const prodH = lowH * 0x1b3 + (prodL >>> 16);
+        high = (Math.imul(high, 0x1b3) + (prodH >>> 16) + (low << 8)) | 0;
+        low = (prodL & 0xffff) | (prodH << 16);
+      } else {
+        let end = i + 1;
+        while (end < len && str.charCodeAt(end) >= 0x80) end++;
+        const bytes = textEncoder.encode(str.slice(i, end));
+        for (let j = 0; j < bytes.length; j++) {
+          low ^= bytes[j];
+          const lowL = low & 0xffff;
+          const lowH = low >>> 16;
+          const prodL = lowL * 0x1b3;
+          const prodH = lowH * 0x1b3 + (prodL >>> 16);
+          high = (Math.imul(high, 0x1b3) + (prodH >>> 16) + (low << 8)) | 0;
+          low = (prodL & 0xffff) | (prodH << 16);
+        }
+        i = end - 1;
+      }
+    }
+  }
+  return (high >>> 0).toString(16).padStart(8, '0') + (low >>> 0).toString(16).padStart(8, '0');
+}
+
+function serializeCanonical(value, ancestors, callCache, isTopLevel = true) {
+  if (value === undefined) return isTopLevel ? undefined : 'null';
   if (value === null) return 'null';
   const type = typeof value;
   if (type === 'string' || type === 'boolean') return JSON.stringify(value);
@@ -47,7 +115,6 @@ function serializeCanonical(value, ancestors, callCache) {
     return Object.is(value, -0) ? '0' : JSON.stringify(value);
   }
   if (type === 'bigint') return JSON.stringify({ $bigint: value.toString() });
-  if (type === 'undefined') return '{"$undefined":true}';
   if (type === 'function' || type === 'symbol') {
     return JSON.stringify({ $unsupported: type });
   }
@@ -73,7 +140,7 @@ function serializeCanonical(value, ancestors, callCache) {
         let out = '[';
         for (let i = 0; i < len; i++) {
           if (i > 0) out += ',';
-          out += i in value ? serializeCanonical(value[i], ancestors, callCache) : 'null';
+          out += i in value ? serializeCanonical(value[i], ancestors, callCache, false) : 'null';
         }
         result = out + ']';
       }
@@ -82,7 +149,7 @@ function serializeCanonical(value, ancestors, callCache) {
       result = JSON.stringify(canonicalize(value, ancestors));
       ancestors.add(value);
     } else {
-      const keys = Object.keys(value).sort((left, right) => left.localeCompare(right, 'en'));
+      const keys = sortObjectKeysCanonical(value);
       let out = '{';
       let first = true;
       for (let i = 0; i < keys.length; i++) {
@@ -91,7 +158,7 @@ function serializeCanonical(value, ancestors, callCache) {
         if (prop === undefined) continue;
         if (!first) out += ',';
         first = false;
-        out += JSON.stringify(key) + ':' + serializeCanonical(prop, ancestors, callCache);
+        out += JSON.stringify(key) + ':' + serializeCanonical(prop, ancestors, callCache, false);
       }
       result = out + '}';
     }

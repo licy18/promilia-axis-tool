@@ -283,7 +283,7 @@ export function createCanonicalHeadlessCombatCore({
       dataIdentity,
       kiboAutoCastDerivationAuthority,
       switchTriggerGenerationAuthority,
-      ...(cnCombatContract ? { cnCombatContract: options.fastStaticHashes ? compactStaticProjection(cnCombatContract) : cnCombatContract } : {}),
+      ...(cnCombatContract ? { cnCombatContract: normalizedInput.cnCombatContract } : {}),
     } : null;
     const compilation = {
       schemaVersion: CANONICAL_HEADLESS_COMBAT_CORE_SCHEMA_VERSION,
@@ -2115,22 +2115,6 @@ function createCatalogProjection(gameData) {
 }
 
 const immutableSourceDataHashCache = new WeakMap();
-
-function compactStaticProjection(value) {
-  if (!value || typeof value !== 'object') return value;
-  if (isImmutableRuntimeDefinition(value)) {
-    let digest = immutableSourceDataHashCache.get(value);
-    if (digest === undefined) {
-      digest = hashCanonicalValue(value);
-      immutableSourceDataHashCache.set(value, digest);
-    }
-    return { $immutableDigest: digest };
-  }
-  if (Array.isArray(value)) return value.map(compactStaticProjection);
-  const out = {};
-  for (const key of Object.keys(value)) out[key] = compactStaticProjection(value[key]);
-  return out;
-}
 
 function getCnSourceDataHash(gameData) {
   if (isImmutableRuntimeDefinition(gameData)) {

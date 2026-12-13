@@ -37,8 +37,8 @@ function stripEvalPerformance({ performance, ...rest }) {
 
 function stripReportVolatility(report) {
   if (!report) return report;
-  const { performance, inputPath, hashes, ...rest } = report;
-  return { ...rest, dataHash: hashes?.data ?? null };
+  const { performance, inputPath, ...rest } = report;
+  return rest;
 }
 
 describe.sequential('公测 3217420 热路径与静态上下文缓存零漂移与失效 Parity', () => {
@@ -167,10 +167,11 @@ describe.sequential('公测 3217420 热路径与静态上下文缓存零漂移�
     }
   }, 60000);
 
-  it('reuses static context on hot worker action edits (shift, timeline, add/reorder)', async () => {
+  it('reuses static context on hot worker action edits (shift, timeline, add/reorder, trailing delete, pet command shift)', async () => {
     const shiftedActions = draft.actionDrafts.map((a, idx) =>
       idx === draft.actionDrafts.length - 1 ? { ...a, startMs: a.startMs + 20 } : a
     );
+    const truncatedActions = draft.actionDrafts.slice(0, -1);
     const reorderedActions = [
       draft.actionDrafts[0],
       draft.actionDrafts[1],
@@ -179,8 +180,14 @@ describe.sequential('公测 3217420 热路径与静态上下文缓存零漂移�
       createCnPlanningActionDraft({ id: 'extra-109-normal', characterId: 109002, skillId: 10900201, startMs: 11200 }),
       draft.actionDrafts[4],
     ];
+    const firstPet = baseOpts.petDeployments[0];
+    const petCmdEarly = [{ id: 'pet-cmd-fixed', ownerActorId: firstPet.ownerActorId, timeMs: 400 }];
+    const petCmdLate = [{ id: 'pet-cmd-fixed', ownerActorId: firstPet.ownerActorId, timeMs: 2000 }];
     await assertWorkerCases([
       ['hot-shift', { id: 'w-hot-shift', kind: 'cn-planning', bossScope: true, resultMode: 'full', options: { ...baseOpts, actions: shiftedActions } }, { expectHotPrepare: true }],
+      ['hot-delete-trailing-to-switch', { id: 'w-hot-del', kind: 'cn-planning', bossScope: true, resultMode: 'full', options: { ...baseOpts, actions: truncatedActions } }, { expectHotPrepare: true }],
+      ['hot-pet-command-400', { id: 'w-pet-400', kind: 'cn-planning', bossScope: true, resultMode: 'full', options: { ...baseOpts, petCommands: petCmdEarly } }, {}],
+      ['hot-pet-command-2000', { id: 'w-pet-2000', kind: 'cn-planning', bossScope: true, resultMode: 'full', options: { ...baseOpts, petCommands: petCmdLate } }, {}],
       ['hot-timeline', { id: 'w-timeline', kind: 'cn-planning', bossScope: true, resultMode: 'timeline', options: { ...baseOpts, actions: shiftedActions } }, { expectTimeline: true }],
       ['hot-add-reorder', { id: 'w-reorder', kind: 'cn-planning', bossScope: true, resultMode: 'full', options: { ...baseOpts, actions: reorderedActions } }, { expectHotPrepare: true }],
     ]);

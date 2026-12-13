@@ -1,5 +1,6 @@
 import {describe,it,expect} from 'vitest';
-import {hashCanonicalValue,stableStringify} from '../../simulation/headless/canonicalSerialization';
+import {canonicalizeValue,hashCanonicalValue,stableStringify} from '../../simulation/headless/canonicalSerialization';
+import {snapshotRuntimeDefinition} from '../../domain/immutableRuntimeData';
 
 function originalHash(value){
   let hash=0xcbf29ce484222325n;
@@ -9,6 +10,37 @@ function originalHash(value){
   return hash.toString(16).padStart(16,'0');
 }
 describe('canonical FNV byte compatibility',()=>{
+  it('matches ECMA-262 array-index key sorting and undefined serialization of canonicalizeValue + JSON.stringify',()=>{
+    const cases=[
+      undefined,
+      null,
+      {2:'b',10:'j'},
+      {'02':'c',2:'b',10:'j',a:1,z:undefined,'1':[undefined,undefined,3]},
+      [undefined],
+      [undefined,1,{10:'x',2:'y',u:undefined}],
+      new Map([['b',undefined],['2',3],['10',4]]),
+      new Set([undefined,null,{2:'b',10:'j'}]),
+    ];
+    for(const value of cases){
+      expect(stableStringify(value)).toBe(JSON.stringify(canonicalizeValue(value)));
+      expect(hashCanonicalValue(value)).toBe(originalHash(value));
+    }
+    expect(stableStringify({2:'b',10:'j'})).toBe('{"2":"b","10":"j"}');
+    expect(stableStringify([undefined])).toBe('[null]');
+    expect(stableStringify(undefined)).toBeUndefined();
+    expect(hashCanonicalValue(undefined)).toBe('cbf29ce484222325');
+    // Sparse array holes match Array.prototype.map -> JSON.stringify
+    const sparse=[undefined,,{10:'x',2:'y',u:undefined}];
+    expect(stableStringify(sparse)).toBe(JSON.stringify(canonicalizeValue(sparse)));
+    expect(hashCanonicalValue(sparse)).toBe(originalHash(sparse));
+  });
+  it('keeps prefix-checkpoint hashing bit-identical when top-level contracts mutate between calls',()=>{
+    const shared=snapshotRuntimeDefinition({nested:{10:'x',2:'y',list:[1,2,undefined]}});
+    const first={project:{id:'p1',actions:[1]},cnCombatContract:{a:shared,b:{tail:1}}};
+    const second={project:{id:'p1',actions:[1,2]},cnCombatContract:{a:shared,b:{tail:2}}};
+    expect(hashCanonicalValue(first)).toBe(originalHash(first));
+    expect(hashCanonicalValue(second)).toBe(originalHash(second));
+  });
   it('matches the previous BigInt implementation for Unicode and canonical special values',()=>{
     const values=[null,true,false,0,-0,NaN,Infinity,-Infinity,undefined,'','蓝色星原🪭\ud800',
       {a:undefined,z:[-0,NaN,Infinity,3n],date:new Date('2026-10-17T00:00:00Z')},
