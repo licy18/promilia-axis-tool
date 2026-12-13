@@ -9,7 +9,7 @@ export function getCnPlanningNormalChain(catalog,characterId){
   return catalog?.calculationSupport?.characterId===characterId?catalog.calculationSupport.normalChain:
     catalog?.characters?.find(hero=>hero.characterId===characterId)?.normalChain;
 }
-export async function planCnNormalChain({options,request,preview,report:prefixReport,sourceWindowChain=false}){
+export async function planCnNormalChain({options,request,preview,report:prefixReport,prefixKey,sourceWindowChain=false}){
   const source=resolveCnPlanningSource(options.planning),definition=getCnPlanningNormalChain(source.catalog,request.characterId),limit=definition?.maxInputs;
   if(!Number.isSafeInteger(limit)||!Array.isArray(request?.ids)||request.ids.length<limit)throw new Error('缺少当前来源的普攻连段定义或动作身份');
   if(new Set(request.ids).size!==request.ids.length||options.actions.some(a=>request.ids.includes(a.id)))throw new Error('普攻连段动作身份重复');
@@ -25,10 +25,19 @@ export async function planCnNormalChain({options,request,preview,report:prefixRe
     if(handoffQuery&&(handoffQuery.actorId!==actorId||handoffQuery.next.actorId!==actorId||
       handoffQuery.next.inputType!==1||handoffQuery.next.skillId!==skillId||
       (handoffQuery.next.gesture??'tap')!=='tap'))throw new Error('普攻连段衔接查询与起手输入不符');
-    const report=prefixReport??(handoffQuery&&options.actions.length?await preview({...options,handoffQueries:[handoffQuery]}):null);
+    // A supplied report is reusable only if the caller binds it to the active prefix.
+    // A fresh response is already tied to the exact authored options sent to preview.
+    const suppliedGuides=prefixReport?.handoffGuides;
+    const currentReport=prefixKey&&suppliedGuides?.length&&suppliedGuides.every(guide=>guide.prefixKey===prefixKey);
+    const report=currentReport?prefixReport:
+      handoffQuery&&options.actions.length?await preview({...options,handoffQueries:[handoffQuery]}):null;
+    const guides=report?.handoffGuides;
+    const reportKey=guides?.[0]?.prefixKey;
+    const activePrefixKey=reportKey&&guides.every(guide=>guide.prefixKey===reportKey)?reportKey:undefined;
     const projectedActions=report?projectCnPlanningTimeline({planning:options.planning,actions:options.actions,report,current:true}):[];
     startMs=resolveCnPlanningAppendSuggestion({actions:options.actions,projectedActions,actorId,skillId,inputType:1,
-      report,handoffQuery}).startMs;
+      report,handoffQuery,prefixKey:activePrefixKey}).startMs;
+    if(startMs==null)throw new Error('当前前缀无法接入普攻连段');
   }
   const normalDraft=(id,startMs)=>createWorkbenchActionDraft({...createCnPlanningActionDraft({catalog:source.catalog,id,
     characterId:request.characterId,skillId,startMs}),normalInputMode:'tap',generationBatch:{batchId:`cn-normal-${request.ids[0]}`,

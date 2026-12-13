@@ -1,13 +1,20 @@
 import {it,expect,vi} from 'vitest';
 import {createCnPlanningWorkerClient} from '../../features/workbench/cnHeadlessWorkerClient';
+import {cnHandoffNextActionKey} from '../../simulation/projection/cnHandoffGuides';
+
+function verification(query,status='verified',prefixKey='axis'){
+  return {handoffGuides:[{actorId:query.actorId,actionId:query.actionId,anchorMs:query.anchorMs??null,
+    nextActionKey:cnHandoffNextActionKey(query.next),status,prefixKey,
+    safe:status==='verified'?{inputAtMs:1480,effectiveAtMs:1480,evidence:'replayed'}:null}]};
+}
 
 function harness(){
   const workers=[],onPerformance=vi.fn();
   const client=createCnPlanningWorkerClient({createWorker:()=>{
     const worker={postMessage:vi.fn(),terminate:vi.fn()};workers.push(worker);return worker;
   },onPerformance});
-  const reply=(worker,index,report={kind:'full-report'})=>{
-    const request=worker.postMessage.mock.calls[index][0];worker.onmessage({data:{id:request.id,ok:true,report,performance:{compileMs:2}}});
+  const reply=(worker,index,report={kind:'full-report'},resultMode)=>{
+    const request=worker.postMessage.mock.calls[index][0];worker.onmessage({data:{id:request.id,ok:true,report,resultMode,performance:{compileMs:2}}});
   };
   return {client,workers,reply,onPerformance};
 }
@@ -89,14 +96,14 @@ it('forwards timeline queries and separates cached full, preview, and verify-han
   await expect(preview.promise).resolves.toHaveProperty('handoffGuides.0.status','candidate');
   const verify=client.verifyHandoff(options,'verify',{bossScope:true,query});
   expect(request()).toMatchObject({kind:'cn-planning',resultMode:'verify-handoff',options:{handoffQueries:[query]}});
-  reply(workers[0],1,{handoffGuides:[{status:'verified'}]});
+  reply(workers[0],1,verification(query),'verify-handoff');
   await expect(verify.promise).resolves.toHaveProperty('handoffGuides.0.status','verified');
   const cached=client.verifyHandoff(options,'verify again',{bossScope:true,query});
   await expect(cached.promise).resolves.toHaveProperty('handoffGuides.0.status','verified');
   expect(workers[0].postMessage).toHaveBeenCalledTimes(2);
   const changed=client.verifyHandoff(options,'new anchor',{bossScope:true,query:{...query,anchorMs:20}});
   expect(request()).toHaveProperty('options.handoffQueries.0.anchorMs',20);
-  reply(workers[0],2);await changed.promise;
+  reply(workers[0],2,verification({...query,anchorMs:20}),'verify-handoff');await changed.promise;
   const full=client.start({...options,handoffQueries:[query]},'full',{bossScope:true});
   expect(request()).toMatchObject({resultMode:'full',options:{handoffQueries:[query]}});
   reply(workers[0],3);await full.promise;client.dispose();
@@ -111,11 +118,82 @@ it('drops an obsolete verification response and keeps its result out of the cach
   const latest=client.verifyHandoff({},'latest',{query});
   const [worker]=workers;
   const oldId=worker.postMessage.mock.calls[0][0].id;
-  reply(worker,0,{handoffGuides:[{prefixKey:'old'}]});
+  reply(worker,0,verification(query,'verified','old'),'verify-handoff');
   expect(worker.postMessage).toHaveBeenCalledTimes(2);
-  worker.onmessage({data:{id:oldId,ok:true,report:{handoffGuides:[{prefixKey:'old'}]}}});
-  reply(worker,1,{handoffGuides:[{prefixKey:'current'}]});
+  worker.onmessage({data:{id:oldId,ok:true,resultMode:'verify-handoff',report:verification(query,'verified','old')}});
+  reply(worker,1,verification(query,'verified','current'),'verify-handoff');
   await expect(latest.promise).resolves.toHaveProperty('handoffGuides.0.prefixKey','current');
   expect(worker.terminate).not.toHaveBeenCalled();
   client.dispose();
+});
+
+it.each(['unknown','blocked','candidate'])('accepts a matching dedicated %s report',async status=>{
+  const {client,workers,reply}=harness();
+  const query={actorId:'actor-101010',actionId:null,anchorMs:0,next:{actorId:'actor-101010',inputType:4,skillId:10101013}};
+  const task=client.verifyHandoff({},'verify',{query});
+  reply(workers[0],0,verification(query,status),'verify-handoff');
+  await expect(task.promise).resolves.toHaveProperty('handoffGuides.0.status',status);
+  client.dispose();
+});
+
+it('rejects missing mode, empty guides and mismatched queries without caching the report',async()=>{
+  const {client,workers,reply}=harness();
+  const query={actorId:'actor-101010',actionId:'lead',anchorMs:0,next:{actorId:'actor-101010',inputType:4,skillId:10101013}};
+  const invalid=[
+    [verification(query),undefined],
+    [{handoffGuides:[]},'verify-handoff'],
+    [{handoffGuides:verification(query).handoffGuides.map(guide=>({...guide,safe:null}))},'verify-handoff'],
+    [verification({...query,anchorMs:20}),'verify-handoff'],
+    [verification({...query,next:{...query.next,skillId:10101012}}),'verify-handoff'],
+  ];
+  for(const [index,[report,mode]] of invalid.entries()){
+    const task=client.verifyHandoff({},'verify',{query});
+    const rejected=expect(task.promise).rejects.toHaveProperty('code','CN_HANDOFF_VERIFICATION_UNAVAILABLE');
+    reply(workers[0],index,report,mode);
+    await rejected;
+  }
+  const valid=client.verifyHandoff({},'verify',{query});
+  reply(workers[0],invalid.length,verification(query),'verify-handoff');
+  await expect(valid.promise).resolves.toHaveProperty('handoffGuides.0.status','verified');
+  expect(workers[0].postMessage).toHaveBeenCalledTimes(invalid.length+1);
+  client.dispose();
+});
+
+it('rejects the real legacy Worker full-report downgrade and preserves its timeline path',async()=>{
+  vi.stubEnv('MODE','cn-boss-public-beta');
+  vi.resetModules();
+  let client;
+  try{
+    const [{createCnPlanningWorkerRuntime},{createCurrentCnPlanning,createCnPlanningActionDraft,resolveCnPlanningSource},
+      {CN_PLANNING_REFERENCE_BASELINE}]=await Promise.all([
+      import('../../features/workbench/cnPlanningWorkerRuntime'),import('../../domain/cnPlanningDraft'),
+      import('../../domain/cnPlanningCalculation'),
+    ]);
+    const runtime=createCnPlanningWorkerRuntime(),planning=createCurrentCnPlanning();
+    expect(planning.source.sourceSnapshotId).toBe('cn-pc-3217420-planning');
+    const catalog=resolveCnPlanningSource(planning).catalog;
+    const options={planning,teamSlots:[{characterId:101010}],observationMs:10000,
+      baseline:{...CN_PLANNING_REFERENCE_BASELINE,initialEnergy:100},
+      actions:[createCnPlanningActionDraft({catalog,id:'E',characterId:101010,skillId:10101012,startMs:0})]};
+    const query={actorId:'actor-101010',actionId:'E',next:{actorId:'actor-101010',inputType:4,skillId:10101013}};
+    const responses=[];
+    const worker={terminate:vi.fn(),postMessage:vi.fn(async data=>{
+      const response=await runtime(data);
+      responses.push(response);
+      worker.onmessage({data:response});
+    })};
+    client=createCnPlanningWorkerClient({createWorker:()=>worker});
+    for(let i=0;i<2;i++)await expect(client.verifyHandoff(options,'verify',{bossScope:true,query}).promise)
+      .rejects.toHaveProperty('code','CN_HANDOFF_VERIFICATION_UNAVAILABLE');
+    expect(worker.postMessage).toHaveBeenCalledTimes(2);
+    expect(responses).toMatchObject([
+      {ok:true,report:{kind:'cn-headless-result-report',handoffGuides:[]}},
+      {ok:true,report:{kind:'cn-headless-result-report',handoffGuides:[]}},
+    ]);
+    expect(await client.start(options,'preview',{bossScope:true,resultMode:'timeline'}).promise)
+      .toMatchObject({kind:'cn-headless-timeline-preview',handoffGuides:[]});
+  }finally{
+    client?.dispose();
+    vi.unstubAllEnvs();
+  }
 });

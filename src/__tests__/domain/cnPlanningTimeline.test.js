@@ -1,4 +1,4 @@
-import { it,expect } from 'vitest';
+import { it,expect,vi } from 'vitest';
 import { createCurrentCnPlanning,createCnPlanningActionDraft,createCnPlanningSwitchDraft,normalizeCnPlanningActionDrafts } from '../../domain/cnPlanningDraft';
 import { projectCnPlanningTimeline,snapCnPlanningInputMs,getCnPlanningActionPresentation,resolveCnPlanningMovedStarts,suggestCnPlanningAppendStart,suggestCnPlanningSwitchStart,
   resolveCnPlanningAppendSuggestion,resolveCnPlanningSwitchSuggestion,projectCnHandoffRuler,snapCnHandoffRuler } from '../../domain/cnPlanningTimeline';
@@ -92,6 +92,9 @@ it('places the Xiao Yu E to R click at the verified 1480ms point for the current
   expect(resolveCnPlanningAppendSuggestion(options)).toMatchObject({startMs:1480,source:'safe',status:'verified'});
   expect(suggestCnPlanningAppendStart({...options,startMs:1417})).toBe(1417);
   expect(suggestCnPlanningAppendStart({...options,prefixKey:'old'})).toBe(4640);
+  expect(resolveCnPlanningAppendSuggestion({...options,prefixKey:undefined})).toMatchObject({
+    startMs:4640,source:'fallback',status:'unknown',guide:null,
+  });
   expect(suggestCnPlanningAppendStart({...options,prefixKey:undefined,
     handoffGuides:[guide,{...guide,prefixKey:'old'}]})).toBe(4640);
   expect(suggestCnPlanningAppendStart({...options,skillId:10101010,
@@ -118,24 +121,25 @@ it('accepts the actual switch recovery tick and does not wait for the previous a
   ];
   const guide=handoffGuide({actorId,actionId:null,next:{inputType:'switch',targetActorId:'actor-107002'},
     stop:null,earliest:1400,anchorMs:1380});
-  const options={actions,actorId,targetCharacterId:107002,anchorMs:1380,projectedActions:[{...actions[0],durationMs:4620}],
+  const options={actions,actorId,targetCharacterId:107002,anchorMs:1380,prefixKey:'axis',projectedActions:[{...actions[0],durationMs:4620}],
     report:{handoffGuides:[guide],playerSwitchState:{journal:[{operation:'state-cooldown-recovered',timeMs:1400}]}},
   };
   expect(resolveCnPlanningSwitchSuggestion(options)).toMatchObject({startMs:1400,source:'admission',status:'unknown'});
-  expect(suggestCnPlanningSwitchStart({...options,startMs:1380})).toBe(1380);
+  expect(resolveCnPlanningSwitchSuggestion({...options,startMs:1380})).toMatchObject({startMs:1380,source:'explicit'});
+  expect(suggestCnPlanningSwitchStart({...options,startMs:1380})).toBe(1420);
   expect(resolveCnPlanningSwitchSuggestion({...options,report:{handoffGuides:[
     {...guide,earliest:null,status:'blocked',reasons:['switch-target-unavailable']},
   ]}})).toMatchObject({startMs:null,status:'blocked',reasons:['switch-target-unavailable']});
   const leaveTail=handoffGuide({actorId:'actor-101010',next:{inputType:'switch',targetActorId:'actor-112002'},stop:4620,safe:1000});
   expect(suggestCnPlanningSwitchStart({actions:[actions[0]],targetCharacterId:112002,
-    projectedActions:options.projectedActions,handoffGuides:[{...leaveTail,tailContinues:true}]})).toBe(1000);
+    projectedActions:options.projectedActions,prefixKey:'axis',handoffGuides:[{...leaveTail,tailContinues:true}]})).toBe(1000);
 });
 
 it('uses parallel Q only for the deployed instance and observes a gated fallback without claiming damage retention',()=>{
   const actorId='actor-101010',petInstanceId='pet:actor-101010:500005';
   const actions=[{id:'lead',type:'skill',actorId,skillId:10101012,startMs:1280}];
   const ready=handoffGuide({next:{inputType:'pet',petInstanceId},safe:1280,earliest:1280});
-  const options={actions,actorId,petInstanceId,type:'kiboEvent',actionKind:'pet-command',handoffGuides:[ready]};
+  const options={actions,actorId,petInstanceId,type:'kiboEvent',actionKind:'pet-command',prefixKey:'axis',handoffGuides:[ready]};
   expect(resolveCnPlanningAppendSuggestion(options)).toMatchObject({startMs:1280,source:'safe',status:'verified'});
   expect(suggestCnPlanningAppendStart({...options,petInstanceId:'pet:actor-101010:600000'})).toBe(1300);
   expect(suggestCnPlanningAppendStart({...options,actionKind:'pet-summon'})).toBe(1300);
@@ -147,7 +151,7 @@ it('uses parallel Q only for the deployed instance and observes a gated fallback
     {petInstanceId:'pet:actor-101010:600000',nextReadyAtMs:8000},{petInstanceId,nextReadyAtMs:2761},
   ]})).toMatchObject({startMs:2780,status:'blocked'});
 
-  expect(resolveCnPlanningAppendSuggestion({actions,handoffGuides:[blocked],
+  expect(resolveCnPlanningAppendSuggestion({actions,prefixKey:'axis',handoffGuides:[blocked],
     handoffQuery:{actorId,actionId:'lead',next:ready.next},cooldownReadiness:[{petInstanceId,nextReadyAtMs:2800}],
   })).toMatchObject({startMs:2800,status:'blocked'});
   const signatureUnobserved={...ready,safe:null,earliest:{...ready.earliest,effectiveAtMs:null},status:'unknown'};
@@ -159,7 +163,7 @@ it('uses parallel Q only for the deployed instance and observes a gated fallback
 it('uses Ruby heavy’s known natural stop when 0/0 damage evidence stays unknown',()=>{
   const actorId='actor-103002',actions=[{id:'lead',type:'skill',actorId,skillId:10300210,startMs:0}];
   const guide=handoffGuide({actorId,next:{inputType:4,skillId:10300213},stop:3500,earliest:20,reasons:['no-comparable-source-damage']});
-  expect(resolveCnPlanningAppendSuggestion({actions,actorId,skillId:10300213,handoffGuides:[guide]})).toMatchObject({
+  expect(resolveCnPlanningAppendSuggestion({actions,actorId,skillId:10300213,prefixKey:'axis',handoffGuides:[guide]})).toMatchObject({
     startMs:3500,source:'natural-stop',status:'unknown',reasons:['no-comparable-source-damage'],
   });
 });
@@ -195,4 +199,49 @@ it.each([['repeat','连按'],['buffer','预输入'],['hold','按住']])('labels 
   const staticOnly=projectCnHandoffRuler({staticHints:[{startFrame:4,holdAttackFrames:6}],timeToPx:ms=>ms});
   expect(staticOnly.markers).toEqual([]);
   expect(staticOnly.frameHints).toHaveLength(1);
+});
+
+it('keeps legacy switch cooldown and exit checks on ordinary 3217420 Worker reports with empty guides',async()=>{
+  vi.stubEnv('MODE','cn-boss-public-beta');
+  vi.resetModules();
+  try{
+    const [{createCnPlanningWorkerRuntime},drafts,{CN_PLANNING_REFERENCE_BASELINE}]=await Promise.all([
+      import('../../features/workbench/cnPlanningWorkerRuntime'),import('../../domain/cnPlanningDraft'),
+      import('../../domain/cnPlanningCalculation'),
+    ]);
+    const planning=drafts.createCurrentCnPlanning(),catalog=drafts.resolveCnPlanningSource(planning).catalog;
+    expect(catalog.sourceSnapshotId).toBe('cn-pc-3217420-planning');
+    const runtime=createCnPlanningWorkerRuntime();
+    const run=(actions,resultMode='timeline')=>runtime({kind:'cn-planning',resultMode,bossScope:true,options:{
+      planning,teamSlots:[101010,112002,107002].map(characterId=>({characterId})),observationMs:12000,
+      baseline:{...CN_PLANNING_REFERENCE_BASELINE,initialEnergy:100},actions,
+    }});
+    const swap=(id,actorCharacterId,targetCharacterId,startMs)=>
+      drafts.createCnPlanningSwitchDraft({catalog,id,actorCharacterId,targetCharacterId,startMs});
+    const first=swap('first',101010,112002,1000);
+    const actions=[first];
+    const preview=await run(actions);
+    expect(preview).toMatchObject({ok:true,report:{handoffGuides:[]}});
+    const projectedActions=projectCnPlanningTimeline({planning,actions,report:preview.report,current:true});
+    const provisional=suggestCnPlanningAppendStart({actions,projectedActions});
+    expect(provisional).toBe(1020);
+    expect(await run([...actions,swap('second',112002,107002,provisional)]))
+      .toMatchObject({ok:false,error:expect.stringContaining('native-switch-state-cooldown')});
+    const startMs=suggestCnPlanningSwitchStart({actions,projectedActions,report:preview.report,targetCharacterId:107002,startMs:provisional});
+    expect(startMs).toBe(1420);
+    expect(await run([...actions,swap('second',112002,107002,startMs)])).toMatchObject({ok:true});
+
+    const e=drafts.createCnPlanningActionDraft({catalog,id:'E',characterId:101010,skillId:10101012,startMs:0});
+    const swapDuringSkill=[e,first];
+    const full=await run(swapDuringSkill,'full');
+    expect(full).toMatchObject({ok:true,report:{handoffGuides:[]}});
+    const exit=full.report.playerSwitchExits.exits.find(row=>row.actorId==='actor-101010');
+    expect(exit.leftAtMs).toBeGreaterThan(startMs);
+    expect(await run([...swapDuringSkill,swap('return',112002,101010,startMs)])).toMatchObject({ok:false});
+    const returnAt=suggestCnPlanningSwitchStart({actions:swapDuringSkill,report:full.report,targetCharacterId:101010,startMs});
+    expect(returnAt).toBe(exit.leftAtMs+20);
+    expect(await run([...swapDuringSkill,swap('return',112002,101010,returnAt)])).toMatchObject({ok:true});
+  }finally{
+    vi.unstubAllEnvs();
+  }
 });

@@ -53,10 +53,11 @@ const nonSignaturePetActions=new Set(['pet-summon','pet-recall','joint-attack','
 function selectCnPlanningHandoff(options){
   const {actions=[],handoffGuides=options.report?.handoffGuides,report,handoffQuery,prefixKey,
     skillId,type,actionKind,inputType=handoffInputTypes[actionKind],targetCharacterId,petInstanceId,anchorMs}=options;
-  if(!handoffGuides?.length||type==='kiboEvent'&&nonSignaturePetActions.has(actionKind))return null;
+  // A receipt identifies its own prefix. Only the caller can identify the current one.
+  if(!prefixKey||!handoffGuides?.length||type==='kiboEvent'&&nonSignaturePetActions.has(actionKind))return null;
   const source=options.sourceSnapshotId??report?.identity?.sourceSnapshotId;
-  const scoped=handoffGuides.filter(guide=>(!source||guide.sourceSnapshotId===source)&&(prefixKey==null||guide.prefixKey===prefixKey));
-  if(new Set(scoped.map(guide=>guide.prefixKey)).size!==1)return null;
+  const scoped=handoffGuides.filter(guide=>guide.prefixKey===prefixKey&&(!source||guide.sourceSnapshotId===source));
+  if(!scoped.length)return null;
   const wantedType=type==='switch'?'switch':type==='kiboEvent'?'pet':inputType;
   if(handoffQuery){
     const {actorId,actionId,next}=handoffQuery;
@@ -175,11 +176,9 @@ export function resolveCnPlanningSwitchSuggestion(options={}){
 }
 
 export function suggestCnPlanningSwitchStart(options={}){
-  // The legacy switch caller supplies its provisional append position in
-  // startMs. New handoff callers pass provisional positions as anchorMs.
-  if(options.handoffGuides==null&&options.report?.handoffGuides==null&&!options.handoffQuery){
-    return suggestCnPlanningSwitchFallback({...options,anchorMs:options.anchorMs??options.startMs});
-  }
+  // The numeric API takes a provisional position from the legacy click caller.
+  // Explicit drops belong to the structured API and bypass the suggestion.
+  if(options.startMs!=null)return suggestCnPlanningSwitchFallback({...options,anchorMs:options.anchorMs??options.startMs});
   return resolveCnPlanningSwitchSuggestion(options).startMs;
 }
 

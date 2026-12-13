@@ -1,3 +1,19 @@
+import {cnHandoffNextActionKey} from '../../simulation/projection/cnHandoffGuides';
+
+const handoffStatuses=new Set(['verified','candidate','unknown','blocked']);
+
+function matchesHandoffVerification(data,queries){
+  const guides=data.report?.handoffGuides;
+  return data.resultMode==='verify-handoff'&&Array.isArray(queries)&&queries.length>0&&Array.isArray(guides)&&guides.length===queries.length&&
+    queries.every((query,index)=>{
+      const guide=guides[index];
+      return query?.next&&typeof guide?.prefixKey==='string'&&guide.prefixKey.length>0&&
+        guide.actorId===query.actorId&&guide.actionId===query.actionId&&
+        (guide.anchorMs??null)===(query.anchorMs??null)&&guide.nextActionKey===cnHandoffNextActionKey(query.next)&&
+        handoffStatuses.has(guide.status)&&(guide.status!=='verified'||Number.isFinite(guide.safe?.inputAtMs));
+    });
+}
+
 export function startCnHeadlessWorker(input,fileName) {
   const worker=new Worker(new URL('./cnHeadlessWorker.js',import.meta.url),{type:'module'});
   let rejectPending,settled=false;
@@ -35,7 +51,11 @@ export function createCnPlanningWorkerClient({createWorker=()=>new Worker(new UR
       if(worker!==instance||!active||data.id!==active.id)return;
       const task=active;active=null;
       const sample={...data.performance,roundTripMs:performance.now()-task.postedAt,queueMs:task.postedAt-task.queuedAt,postMessageMs:task.postMessageMs,canceled:task.settled};
-      if(data.ok){
+      if(data.ok&&task.resultMode==='verify-handoff'&&!matchesHandoffVerification(data,task.options.handoffQueries)){
+        const error=new Error('当前计算 Worker 未返回匹配的衔接验证回执');
+        error.code='CN_HANDOFF_VERIFICATION_UNAVAILABLE';
+        settle(task,error);
+      }else if(data.ok){
         if(!task.settled)last={key:task.key,report:data.report};
         settle(task,null,data.report);
       }else settle(task,new Error(data.error||'三测计算失败'));
