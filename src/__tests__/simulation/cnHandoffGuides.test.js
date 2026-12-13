@@ -88,6 +88,36 @@ it('shares read-only, prefix-scoped candidates across canonical preview and full
   expect(other.report.handoffGuides[0].prefixKey).not.toBe(guide.prefixKey);
 });
 
+it('indexes every anchor of the same preview binding independently of request order',()=>{
+  const f=fixture(101010,10101012,4);
+  const handoffQueries=[20,1480].map(anchorMs=>({...f.query,anchorMs}));
+  const {handoffGuides}=f.core.previewTimeline(f.input,{handoffQueries}).report;
+  expect(handoffGuides).toMatchObject([
+    {anchorMs:20,earliest:{inputAtMs:20}},
+    {anchorMs:1480,earliest:{inputAtMs:1480}},
+  ]);
+  const [first,second]=handoffGuides;
+  expect(second.prefixKey).toBe(first.prefixKey);
+  expect(second.nextActionKey).toBe(first.nextActionKey);
+  const args=[first.actorId,first.actionId,first.nextActionKey,first.prefixKey];
+  expect(indexCnHandoffGuides([first])(...args)).toBe(first);
+  for(const guides of [handoffGuides,[second,first]]){
+    const read=indexCnHandoffGuides(guides);
+    expect(read(...args,20)).toBe(first);
+    expect(read(...args,1480)).toBe(second);
+    expect(read(...args,0)).toBeNull();
+    expect(read(...args)).toBeNull();
+    expect(read(...args,null)).toBeNull();
+    expect(read(first.actorId,first.actionId,first.nextActionKey,'stale',20)).toBeNull();
+  }
+  const repeatQuery={...f.query,next:{...f.query.next,gesture:'buffer'},anchorMs:20};
+  const extra=f.core.previewTimeline(f.input,{handoffQueries:[f.query,repeatQuery]}).report.handoffGuides;
+  const read=indexCnHandoffGuides([...handoffGuides,...extra]);
+  expect(read(...args)).toBe(extra[0]);
+  expect(read(...args,null)).toBe(extra[0]);
+  expect(read(first.actorId,first.actionId,cnHandoffNextActionKey(repeatQuery.next),first.prefixKey,20)).toBe(extra[1]);
+});
+
 it('finds the first safe point by replaying the exact ordered permission set',async()=>{
   const f=fixture(112002,11200201,3);
   const cache=new Map();
@@ -204,7 +234,7 @@ it('requires the real switch-state recovery tick, including the 380/400ms bounda
   expect(guide).toMatchObject({earliest:{inputAtMs:1400,route:'switch'},safe:null,sustained:null});
 });
 
-it('admits Q in parallel at the same tick and rejects a command without energy',async()=>{
+it('separates a parallel Q input from its own signature skill start, and rejects a command without energy',async()=>{
   const characterId=101003,actorId='actor-101003',petId=500005,petInstanceId=`pet:${actorId}:${petId}`;
   const pet=JSON.parse(readFileSync(`src/data/generated/cn-pet-sources/${sourceSnapshotId}/pet-source-${petId}.json`,'utf8'));
   const query={actorId,actionId:'a0',next:{actorId,inputType:'pet',petInstanceId}};
@@ -223,7 +253,30 @@ it('admits Q in parallel at the same tick and rejects a command without energy',
     const result=core.replayCnHandoffInput(input);
     const replay=({inputAtMs})=>({result:core.replayCnHandoffInput(bind(initialSp,[{id:'q',ownerActorId:actorId,timeMs:inputAtMs}])),actionId:'q'});
     const guide=await verifyCnHandoffGuide({result,query,replay,prefixKey:`pet-${initialSp}`,maxReplays:1});
-    if(initialSp===100)expect(guide).toMatchObject({earliest:{inputAtMs:0,route:'pet'},safe:{inputAtMs:0},sustained:null});
-    else expect(guide).toMatchObject({earliest:null,safe:null});
+    if(initialSp===20){
+      expect(guide).toMatchObject({earliest:null,safe:null});
+      continue;
+    }
+    const signaturePoint={inputAtMs:0,effectiveAtMs:80,route:'pet'};
+    expect(guide).toMatchObject({earliest:signaturePoint,safe:signaturePoint,sustained:null,status:'verified'});
+    const starts=answer=>answer.result.simulation.cnActionProgramRuns.nativePetCommands.receipts
+      .filter(row=>row.kind==='native-pet-skill-start'&&row.nativePetCommandId==='q');
+    expect(starts(replay({inputAtMs:0}))).toMatchObject([
+      {slot:205,timeMs:0,spCost:0},{slot:206,timeMs:80,spCost:100},
+    ]);
+    const lateQuery={...query,anchorMs:11980};
+    expect(starts(replay({inputAtMs:11980}))).toMatchObject([{slot:205,timeMs:11980,spCost:0}]);
+    const late=await verifyCnHandoffGuide({result,query:lateQuery,replay,prefixKey:'pet-100',maxReplays:1});
+    expect(late).toMatchObject({
+      anchorMs:11980,earliest:{inputAtMs:11980,effectiveAtMs:null,route:'pet'},safe:null,status:'unknown',
+      reasons:expect.arrayContaining(['pet-signature-start-unobserved']),
+    });
+    const unrelated=replay({inputAtMs:0});
+    const runs=unrelated.result.simulation.cnActionProgramRuns;
+    runs.nativePetCommands={...runs.nativePetCommands,receipts:runs.nativePetCommands.receipts.map(row=>
+      row.kind==='native-pet-skill-start'&&row.slot===206?{...row,nativePetCommandId:'another-q'}:row)};
+    expect(await verifyCnHandoffGuide({result,query,replay:()=>unrelated,prefixKey:'unrelated-206',maxReplays:1})).toMatchObject({
+      earliest:{inputAtMs:0,effectiveAtMs:null},safe:null,status:'unknown',
+    });
   }
 });

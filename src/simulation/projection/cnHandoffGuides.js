@@ -19,13 +19,23 @@ export function cnHandoffNextActionKey({actorId,inputType,skillId,targetActorId,
 }
 
 // Build once per response. The returned reader has no simulation dependency.
+// An omitted anchor uses the default query, or the sole explicit anchor.
+// Require an explicit anchor when several exist without a default query.
 export function indexCnHandoffGuides(guides=empty){
-  const index=new Map(guides.map(guide=>[JSON.stringify([
-    guide.actorId,guide.actionId,guide.nextActionKey,
-  ]),guide]));
-  return (actorId,actionId,nextActionKey,prefixKey=null)=>{
-    const guide=index.get(JSON.stringify([actorId,actionId,nextActionKey]));
-    return guide&&(prefixKey==null||prefixKey===guide.prefixKey)?guide:null;
+  const index=new Map();
+  for(const guide of guides){
+    const prefixes=guide.prefixKey==null?[null]:[guide.prefixKey,null];
+    for(const prefixKey of prefixes){
+      const key=JSON.stringify([guide.actorId,guide.actionId,guide.nextActionKey,prefixKey]);
+      if(!index.has(key))index.set(key,new Map());
+      index.get(key).set(guide.anchorMs??null,guide);
+    }
+  }
+  return (actorId,actionId,nextActionKey,prefixKey=null,anchorMs)=>{
+    const anchors=index.get(JSON.stringify([actorId,actionId,nextActionKey,prefixKey]));
+    if(!anchors)return null;
+    if(anchorMs!==undefined)return anchors.get(anchorMs)??null;
+    return anchors.get(null)??(anchors.size===1?anchors.values().next().value:null);
   };
 }
 
@@ -237,7 +247,7 @@ function observe(scope,query,prefixKey){
   if(candidates.some(candidate=>getCnPendingContactFreezeBlocks({controls:scope.runs.inputControls,
     actorId:next.actorId,timeMs:candidate.inputAtMs}).length))reasons.add('input-contact-freeze-pending');
   const sustained=sustainedPoint(scope,{...query,next},earliest,candidates,reasons);
-  const guide=Object.freeze({sourceSnapshotId:CN_PUBLIC_BETA_SOURCE_ID,prefixKey,actorId,actionId,
+  const guide=Object.freeze({sourceSnapshotId:CN_PUBLIC_BETA_SOURCE_ID,prefixKey,actorId,actionId,anchorMs:query.anchorMs??null,
     executingActionId:life?.actionId??null,controlId:life?.controlId??null,formIndex:life?.formIndex??null,
     next,nextActionKey:cnHandoffNextActionKey(next),naturalStopMs,earliest,sustained,safe:null,
     status:candidates.length?'candidate':reasons.has('switch-target-unavailable')||reasons.has('pet-instance-unavailable')?'blocked':'unknown',
@@ -283,15 +293,17 @@ function findAdmission(scope,next,id,candidate,expected){
   if(next.inputType==='switch'){
     const request=scope.runs.playerSwitchState?.requests.find(row=>row.id===id&&row.timeMs===time);
     if(!request?.accepted||request.sourceActorId!==next.actorId||request.targetActorId!==next.targetActorId)return null;
-    return time;
+    return {effectiveAtMs:time};
   }
   if(next.inputType==='pet'){
     const receipts=scope.runs.nativePetCommands?.receipts??[];
     const receipt=receipts.find(row=>row.kind==='native-pet-command-receipt'&&row.id===id&&row.admitted&&
       row.timeMs===time&&row.actorId===next.actorId&&row.nativePetInstanceId===next.petInstanceId);
-    const start=receipt&&receipts.find(row=>row.kind==='native-pet-skill-start'&&row.nativePetInstanceId===next.petInstanceId&&
-      row.timeMs===time&&row.slot===205);
-    return start?.timeMs??null;
+    if(!receipt)return null;
+    const signature=receipts.find(row=>row.kind==='native-pet-skill-start'&&row.slot===206&&
+      row.nativePetCommandId===receipt.id&&row.nativePetInstanceId===receipt.nativePetInstanceId&&row.actorId===receipt.actorId&&
+      row.timeMs>=time&&row.timeMs<=scope.end);
+    return {effectiveAtMs:signature?.timeMs??null};
   }
   const life=scope.lives.find(row=>row.actionId===id&&row.actorId===next.actorId);
   if(!life)return null;
@@ -322,7 +334,7 @@ function findAdmission(scope,next,id,candidate,expected){
   }
   if(life.startedAtMs!==(candidate.effectiveAtMs??time)||
     candidate.route==='combo'&&expected?.nextSkillId!=null&&(life.skillId!==expected.nextSkillId||life.formIndex!==expected.nextSkillIndex))return null;
-  return life.startedAtMs;
+  return {effectiveAtMs:life.startedAtMs};
 }
 
 function replayPrefix(scope,addedActionId){
@@ -364,7 +376,7 @@ export async function verifyCnHandoffGuide({result,prefixKey,query,replay,cache,
   const observed=observe(scope,query,prefixKey);
   const {guide,candidates}=observed;
   const cacheKey=JSON.stringify([prefixKey,guide.actorId,guide.actionId,guide.executingActionId,guide.formIndex,
-    guide.nextActionKey,query.anchorMs??null,maxReplays]);
+    guide.nextActionKey,guide.anchorMs,maxReplays]);
   if(prefixKey!=null&&cache?.has(cacheKey))return cache.get(cacheKey);
   const reference=naturalEvidence(scope,observed);
   const expectedPrefix=replayPrefix(scope);
@@ -393,11 +405,21 @@ export async function verifyCnHandoffGuide({result,prefixKey,query,replay,cache,
       reasons.add('replay-evidence-unavailable');
       continue;
     }
-    const route=routes.find(row=>findAdmission(candidateScope,guide.next,answer.actionId,row,
-      scope.continuations.find(c=>(c.executingActionId??c.actionId)===row.executingActionId&&c.sourceKey===row.sourceKey))!=null);
-    if(!route)continue;
-    const admitted=point(route.inputAtMs,route.route,{...route,evidence:'replayed',effectiveAtMs:route.effectiveAtMs??route.inputAtMs});
+    let admitted=null;
+    for(const route of routes){
+      const admission=findAdmission(candidateScope,guide.next,answer.actionId,route,
+        scope.continuations.find(c=>(c.executingActionId??c.actionId)===route.executingActionId&&c.sourceKey===route.sourceKey));
+      if(!admission)continue;
+      admitted=point(route.inputAtMs,route.route,{...route,evidence:'replayed',effectiveAtMs:admission.effectiveAtMs});
+      break;
+    }
+    if(!admitted)continue;
     earliest??=admitted;
+    if(admitted.effectiveAtMs==null){
+      uncertain=true;
+      reasons.add('pet-signature-start-unobserved');
+      continue;
+    }
     if(!reference||reference.reason)break;
     const damage=inspectDamage(candidateScope,reference,guide);
     if(damage.reason){reasons.add(damage.reason);uncertain=true;}
