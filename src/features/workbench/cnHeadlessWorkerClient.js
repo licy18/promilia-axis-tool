@@ -82,7 +82,9 @@ export function createCnPlanningWorkerClient({createWorker=()=>new Worker(new UR
   }
   const client={
     start(options,fileName,{bossScope=false,resultMode='full',handoffQueries}={}){
-      const requestOptions=handoffQueries===undefined?options:{...options,handoffQueries};
+      const suppliedOptions=handoffQueries===undefined?options:{...options,handoffQueries};
+      // Bind the cache key, outgoing request and reply validation to the input at enqueue time.
+      const requestOptions=resultMode==='verify-handoff'?structuredClone(suppliedOptions):suppliedOptions;
       const task={id:++sequence,options:requestOptions,fileName,bossScope,resultMode,queuedAt:performance.now(),settled:false,
         key:JSON.stringify({options:requestOptions,bossScope,resultMode})};
       const promise=new Promise((resolve,reject)=>{task.resolve=resolve;task.reject=reject;});

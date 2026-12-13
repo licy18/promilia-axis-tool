@@ -197,3 +197,40 @@ it('rejects the real legacy Worker full-report downgrade and preserves its timel
     vi.unstubAllEnvs();
   }
 });
+
+it.each([
+  ['anchor',(_options,query)=>{query.anchorMs=1480;}],
+  ['nested next input',(_options,query)=>{query.next.inputType=3;query.next.skillId=10101012;}],
+  ['action prefix',options=>{options.actions[0].startMs=1200;}],
+])('uses the queued verification snapshot when the caller mutates the %s',async(_name,mutate)=>{
+  const posted=[],onPerformance=vi.fn();
+  const worker={terminate:vi.fn(),postMessage:data=>posted.push(structuredClone(data))};
+  const client=createCnPlanningWorkerClient({createWorker:()=>worker,onPerformance});
+  try{
+    const busy=client.start({actions:[]},'busy',{resultMode:'timeline'});
+    const options={actions:[{id:'lead',startMs:0}]};
+    const query={actorId:'actor-101010',actionId:'lead',anchorMs:20,next:{actorId:'actor-101010',inputType:4,skillId:10101013}};
+    const original=structuredClone({options,query});
+    const queued=client.verifyHandoff(options,'queued',{bossScope:true,query});
+    expect(posted).toHaveLength(1);
+    mutate(options,query);
+    worker.onmessage({data:{id:posted[0].id,ok:true,report:{kind:'cn-headless-timeline-preview'}}});
+    await busy.promise;
+
+    const sent=posted[1],sentQuery=sent.options.handoffQueries[0];
+    const report=verification(sentQuery,'verified',`start-${sent.options.actions[0].startMs}`);
+    report.handoffGuides[0].safe={inputAtMs:sentQuery.anchorMs,effectiveAtMs:sentQuery.anchorMs,evidence:'replayed'};
+    worker.onmessage({data:{id:sent.id,ok:true,resultMode:'verify-handoff',report}});
+    const resolved=await queued.promise;
+    const repeated=await client.verifyHandoff(original.options,'same queued input',{bossScope:true,query:original.query}).promise;
+    const expectedGuide={status:'verified',anchorMs:20,prefixKey:'start-0',
+      nextActionKey:cnHandoffNextActionKey(original.query.next),safe:{inputAtMs:20,effectiveAtMs:20,evidence:'replayed'}};
+    expect({sent:sent.options,resolved:resolved.handoffGuides[0],repeated:repeated.handoffGuides[0]}).toMatchObject({
+      sent:{...original.options,handoffQueries:[original.query]},resolved:expectedGuide,repeated:expectedGuide,
+    });
+    expect(onPerformance).toHaveBeenLastCalledWith(expect.objectContaining({cacheHit:true}));
+    expect(posted).toHaveLength(2);
+  }finally{
+    client.dispose();
+  }
+});
