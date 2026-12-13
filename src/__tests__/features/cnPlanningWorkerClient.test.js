@@ -159,7 +159,28 @@ it('rejects missing mode, empty guides and mismatched queries without caching th
   client.dispose();
 });
 
-it('rejects the real legacy Worker full-report downgrade and preserves its timeline path',async()=>{
+it('rejects a legacy Worker full-report downgrade and preserves its timeline path',async()=>{
+  const posted=[],legacyWorker={terminate:vi.fn(),postMessage:vi.fn(data=>{
+    posted.push(data);
+    const isTimeline=data.resultMode==='timeline';
+    legacyWorker.onmessage({data:{id:data.id,ok:true,
+      report:{kind:isTimeline?'cn-headless-timeline-preview':'cn-headless-result-report',handoffGuides:[]}}});
+  })};
+  const client=createCnPlanningWorkerClient({createWorker:()=>legacyWorker});
+  try{
+    const options={actions:[{id:'E',startMs:0}]};
+    const query={actorId:'actor-101010',actionId:'E',next:{actorId:'actor-101010',inputType:4,skillId:10101013}};
+    for(let i=0;i<2;i++)await expect(client.verifyHandoff(options,'verify',{bossScope:true,query}).promise)
+      .rejects.toHaveProperty('code','CN_HANDOFF_VERIFICATION_UNAVAILABLE');
+    expect(legacyWorker.postMessage).toHaveBeenCalledTimes(2);
+    expect(await client.start(options,'preview',{bossScope:true,resultMode:'timeline'}).promise)
+      .toMatchObject({kind:'cn-headless-timeline-preview',handoffGuides:[]});
+  }finally{
+    client.dispose();
+  }
+});
+
+it('completes real Worker verifyHandoff verification with caching and preserves its timeline path',async()=>{
   vi.stubEnv('MODE','cn-boss-public-beta');
   vi.resetModules();
   let client;
@@ -183,13 +204,12 @@ it('rejects the real legacy Worker full-report downgrade and preserves its timel
       worker.onmessage({data:response});
     })};
     client=createCnPlanningWorkerClient({createWorker:()=>worker});
-    for(let i=0;i<2;i++)await expect(client.verifyHandoff(options,'verify',{bossScope:true,query}).promise)
-      .rejects.toHaveProperty('code','CN_HANDOFF_VERIFICATION_UNAVAILABLE');
-    expect(worker.postMessage).toHaveBeenCalledTimes(2);
-    expect(responses).toMatchObject([
-      {ok:true,report:{kind:'cn-headless-result-report',handoffGuides:[]}},
-      {ok:true,report:{kind:'cn-headless-result-report',handoffGuides:[]}},
-    ]);
+    const first=await client.verifyHandoff(options,'verify',{bossScope:true,query}).promise;
+    const second=await client.verifyHandoff(options,'verify',{bossScope:true,query}).promise;
+    expect(first.handoffGuides[0]).toMatchObject({status:'verified',safe:{inputAtMs:1480}});
+    expect(second.handoffGuides[0]).toMatchObject({status:'verified',safe:{inputAtMs:1480}});
+    expect(worker.postMessage).toHaveBeenCalledTimes(1);
+    expect(responses).toMatchObject([{ok:true,resultMode:'verify-handoff',report:{kind:'cn-handoff-verification-report'}}]);
     expect(await client.start(options,'preview',{bossScope:true,resultMode:'timeline'}).promise)
       .toMatchObject({kind:'cn-headless-timeline-preview',handoffGuides:[]});
   }finally{

@@ -387,14 +387,18 @@ export function createCanonicalHeadlessCombatCore({
       performance:{compileMs,simulateMs:performance.now()-at}};
   }
 
-  function projectHandoffs(compilation,simulation,options){
-    if(!options.handoffQueries?.length)return null;
-    const prefixKey=hashCanonicalValue({
+  function handoffPrefixKey(compilation,options={}){
+    return hashCanonicalValue({
       project:createCanonicalProjectInput(compilation.project),
       contract:compilation.input.cnCombatContract,
       compileOptions:{...compileOptions,...options.compileOptions},
       simulationOptions:{...simulationOptions,...options.simulationOptions},
     });
+  }
+
+  function projectHandoffs(compilation,simulation,options){
+    if(!options.handoffQueries?.length)return null;
+    const prefixKey=handoffPrefixKey(compilation,options);
     return projectCnHandoffGuides({result:{compilation,simulation},prefixKey,queries:options.handoffQueries});
   }
 
@@ -529,6 +533,7 @@ export function createCanonicalHeadlessCombatCore({
     validate,
     simulate,
     simulateForCnReport,
+    handoffPrefixKey,
     replayCnHandoffInput,
     previewTimeline,
     evaluate,

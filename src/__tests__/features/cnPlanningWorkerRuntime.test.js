@@ -10,6 +10,8 @@ import {applyCnBossReleaseScope} from '../../domain/cnBossRelease';
 import {createCanonicalHeadlessCombatCore} from '../../simulation/headless/canonicalHeadlessCombatCore';
 import {createCnResultReport} from '../../simulation/projection/cnHeadlessResultReport';
 import {createCnPlanningWorkerRuntime} from '../../features/workbench/cnPlanningWorkerRuntime';
+import {createCnPlanningWorkerClient} from '../../features/workbench/cnHeadlessWorkerClient';
+import {cnHandoffNextActionKey} from '../../simulation/projection/cnHandoffGuides';
 
 function options(){
   return {planning:createCurrentCnPlanning(),teamSlots:[{characterId:101010},{characterId:null},{characterId:null}],
@@ -151,4 +153,122 @@ it('validates targetAvailableAtMs and sanitizes petDeployments capturedModuleSki
     vi.resetModules();
   }
 },30000);
+
+it('forwards handoffQueries in timeline/full and completes end-to-end verifyHandoff via real worker client + runtime',async()=>{
+  vi.stubEnv('MODE','cn-boss-public-beta');
+  vi.resetModules();
+  try{
+    const [
+      {createCurrentCnPlanning,createCnPlanningActionDraft},
+      {CN_PLANNING_REFERENCE_BASELINE:pbBase},
+      {createCnPlanningWorkerRuntime:createPbWorker},
+      {createCnPlanningWorkerClient:createPbClient},
+      {loadCnCharacterRuntimeSource},
+    ]=await Promise.all([
+      import('../../domain/cnPlanningDraft'),
+      import('../../domain/cnPlanningCalculation'),
+      import('../../features/workbench/cnPlanningWorkerRuntime'),
+      import('../../features/workbench/cnHeadlessWorkerClient'),
+      import('../../data/cnCharacterRuntimeSource'),
+    ]);
+    const pbRuntime=createPbWorker({
+      loadCharacterSource:(id,snapshot)=>loadCnCharacterRuntimeSource(id,snapshot),
+    });
+    const client=createPbClient({
+      createWorker:()=>{
+        const worker={
+          terminate:vi.fn(),
+          onmessage:null,
+          onerror:null,
+          onmessageerror:null,
+          postMessage(msg){
+            pbRuntime(msg).then(reply=>{worker.onmessage?.({data:reply});});
+          },
+        };
+        return worker;
+      },
+    });
+    const makeSingleOpts=(characterId,firstSkillId,extra={})=>({
+      planning:createCurrentCnPlanning(),
+      teamSlots:[{characterId},{characterId:null},{characterId:null}],
+      observationMs:12000,
+      baseline:{...pbBase,initialEnergy:100,...extra},
+      actions:[createCnPlanningActionDraft({id:'a0',characterId,skillId:firstSkillId,startMs:0})],
+    });
+    // 1. Xiaoyu E -> R 1480ms verified end-to-end + timeline/full forwarding
+    const xiaoyuOpts=makeSingleOpts(101010,10101012);
+    const xiaoyuQuery={actorId:'actor-101010',actionId:'a0',next:{actorId:'actor-101010',inputType:4,skillId:10101013}};
+    const previewReport=await client.start(xiaoyuOpts,'xiaoyu-preview',{bossScope:true,resultMode:'timeline',handoffQueries:[xiaoyuQuery]}).promise;
+    expect(previewReport.handoffGuides).toMatchObject([{
+      actorId:'actor-101010',actionId:'a0',naturalStopMs:4620,earliest:{inputAtMs:20},status:'candidate',
+    }]);
+    const fullReport=await client.start(xiaoyuOpts,'xiaoyu-full',{bossScope:true,resultMode:'full',handoffQueries:[xiaoyuQuery]}).promise;
+    expect(fullReport.handoffGuides).toMatchObject([{
+      actorId:'actor-101010',actionId:'a0',naturalStopMs:4620,earliest:{inputAtMs:20},status:'candidate',
+    }]);
+    const xiaoyuVerified=await client.verifyHandoff(xiaoyuOpts,'xiaoyu-verify',{bossScope:true,query:xiaoyuQuery}).promise;
+    expect(xiaoyuVerified.handoffGuides[0]).toMatchObject({
+      actorId:'actor-101010',actionId:'a0',nextActionKey:cnHandoffNextActionKey(xiaoyuQuery.next),
+      status:'verified',safe:{inputAtMs:1480},
+    });
+
+    // 2. Ennis A1 -> E 120ms and A1 -> A2 200ms verified end-to-end
+    const ennisOpts=makeSingleOpts(112002,11200201);
+    const ennisEQuery={actorId:'actor-112002',actionId:'a0',next:{actorId:'actor-112002',inputType:3,skillId:11200212}};
+    const ennisEVerified=await client.verifyHandoff(ennisOpts,'ennis-e',{bossScope:true,query:ennisEQuery}).promise;
+    expect(ennisEVerified.handoffGuides[0]).toMatchObject({status:'verified',earliest:{inputAtMs:20},safe:{inputAtMs:120}});
+
+    const ennisA2Query={actorId:'actor-112002',actionId:'a0',next:{actorId:'actor-112002',inputType:1,skillId:11200201}};
+    const ennisA2Verified=await client.verifyHandoff(ennisOpts,'ennis-a2',{bossScope:true,query:ennisA2Query}).promise;
+    expect(ennisA2Verified.handoffGuides[0]).toMatchObject({status:'verified',earliest:{inputAtMs:200,route:'combo'},safe:{inputAtMs:200}});
+
+    // 3. Ruby Heavy -> R unknown (still returns valid resultMode:'verify-handoff' report without throwing)
+    const rubyOpts=makeSingleOpts(103002,10300210);
+    const rubyQuery={actorId:'actor-103002',actionId:'a0',next:{actorId:'actor-103002',inputType:4,skillId:10300213}};
+    const rubyResult=await client.verifyHandoff(rubyOpts,'ruby-heavy',{bossScope:true,query:rubyQuery}).promise;
+    expect(rubyResult.handoffGuides[0]).toMatchObject({
+      status:'unknown',safe:null,reasons:expect.arrayContaining(['no-comparable-source-damage']),
+    });
+
+    // 4. Direct runtime verify-handoff rejects missing queries explicitly (never downgrades to full)
+    expect(await pbRuntime({id:'bad-empty',kind:'cn-planning',bossScope:true,resultMode:'verify-handoff',options:xiaoyuOpts}))
+      .toMatchObject({ok:false,error:'衔接验证需要至少一条 handoffQueries'});
+
+    // 5. Team verify-handoff reuses teamStaticContexts & invalidates prefixKey on cultivation/action edits
+    const teamBase={
+      planning:createCurrentCnPlanning(),
+      teamSlots:[{characterId:112002},{characterId:101010},{characterId:109002}],
+      observationMs:15000,
+      baseline:{...pbBase,initialEnergy:100},
+      actions:[createCnPlanningActionDraft({id:'team-a0',characterId:112002,skillId:11200201,startMs:0})],
+    };
+    const teamQuery={actorId:'actor-112002',actionId:'team-a0',next:{actorId:'actor-112002',inputType:3,skillId:11200212}};
+    const teamFull=await pbRuntime({id:'team-full',kind:'cn-planning',bossScope:true,resultMode:'full',options:{...teamBase,handoffQueries:[teamQuery]}});
+    expect(teamFull.ok,teamFull.error).toBe(true);
+    const teamVerify1=await pbRuntime({id:'team-v1',kind:'cn-planning',bossScope:true,resultMode:'verify-handoff',options:{...teamBase,handoffQueries:[teamQuery]}});
+    expect(teamVerify1).toMatchObject({ok:true,resultMode:'verify-handoff'});
+    expect(teamVerify1.performance.prepareInputMs).toBeLessThan(25);
+    expect(teamVerify1.report.handoffGuides[0]).toMatchObject({
+      prefixKey:teamFull.report.handoffGuides[0].prefixKey,
+      status:'verified',safe:{inputAtMs:120},
+    });
+    // Cultivation / attack change invalidates static context & prefixKey
+    const teamAttackMutated={...teamBase,baseline:{...teamBase.baseline,attack:2200},handoffQueries:[teamQuery]};
+    const teamVerifyMutated=await pbRuntime({id:'team-v2',kind:'cn-planning',bossScope:true,resultMode:'verify-handoff',options:teamAttackMutated});
+    expect(teamVerifyMutated).toMatchObject({ok:true,resultMode:'verify-handoff'});
+    expect(teamVerifyMutated.report.prefixKey).not.toBe(teamVerify1.report.prefixKey);
+    expect(teamVerifyMutated.report.handoffGuides[0]).toMatchObject({status:'verified',safe:{inputAtMs:120}});
+    // Action prefix change invalidates prefixKey while keeping static prepare < 25ms
+    const teamShifted={...teamBase,actions:[createCnPlanningActionDraft({id:'team-a0',characterId:112002,skillId:11200201,startMs:20})],handoffQueries:[teamQuery]};
+    const teamVerifyShifted=await pbRuntime({id:'team-v3',kind:'cn-planning',bossScope:true,resultMode:'verify-handoff',options:teamShifted});
+    expect(teamVerifyShifted).toMatchObject({ok:true,resultMode:'verify-handoff'});
+    expect(teamVerifyShifted.performance.prepareInputMs).toBeLessThan(25);
+    expect(teamVerifyShifted.report.prefixKey).not.toBe(teamVerify1.report.prefixKey);
+    expect(teamVerifyShifted.report.handoffGuides[0]).toMatchObject({status:'verified',safe:{inputAtMs:140}});
+    client.dispose();
+  }finally{
+    vi.unstubAllEnvs();
+    vi.resetModules();
+  }
+},120000);
 
