@@ -8,6 +8,15 @@ import {createCnNormalTapBinding} from './actionInputSemantics';
 import {CN_CONTROLLED_HERO_ACTION_POLICY} from '../simulation/mechanics/cnPlayerSwitchState';
 import {getCnJointStrikeAction} from './cnPetPlanning';
 
+// Select an actor's first non-joint-strike skill or fall back to its idle
+// normal-attack seed so cached team subcontracts match full preparation.
+function selectActorPrepareSkill(characterId,hero,current,skills){
+  const jointStrike=getCnJointStrikeAction(characterId,current.catalog.sourceSnapshotId);
+  return skills.find(action=>action.actorCharacterId===characterId&&action.skillId!==jointStrike?.skillId)??
+    createCnPlanningActionDraft({catalog:current.catalog,id:`prepare-${characterId}`,characterId,
+      skillId:hero.normalChain.entrySkillId,startMs:0});
+}
+
 // Combine current source definitions and actor configurations for ONE canonical
 // execution. No separately simulated damage, resources or Buffs are combined.
 export function createCnTeamPlanningInput(options,sources,loadoutCatalog=options.loadoutCatalog,sceneReference=null){
@@ -36,10 +45,7 @@ export function prepareCnTeamPlanningBase(options,sources,loadoutCatalog=options
     const hero=current.heroes.find(hero=>hero.characterId===Number(slot.characterId));
     // Source preparation also supports an idle member; this seed is discarded
     // and never becomes an executed action or a resource/damage event.
-    const jointStrike=getCnJointStrikeAction(slot.characterId,current.catalog.sourceSnapshotId);
-    const first=skills.find(action=>action.actorCharacterId===Number(slot.characterId)&&action.skillId!==jointStrike?.skillId)??
-      createCnPlanningActionDraft({catalog:current.catalog,id:`prepare-${slot.characterId}`,characterId:Number(slot.characterId),
-        skillId:hero.normalChain.entrySkillId,startMs:0});
+    const first=selectActorPrepareSkill(Number(slot.characterId),hero,current,skills);
     const local={...options,baseline,teamSlots:[slot],actions:[first],playerSwitches:undefined,normalChainAuto:undefined,
       petDeployments:options.petDeployments?.filter(row=>row.ownerActorId===`actor-${slot.characterId}`)};
     const support=inspectCnCharacterPlanning({...local,loadoutCatalog},actorContext);
@@ -175,6 +181,36 @@ export function prepareCnTeamPlanningBase(options,sources,loadoutCatalog=options
 export function bindCnTeamPlanningActions(options,base,sources,compile=compileCnProject){
   const {gameData}=base,current=resolveCnPlanningSource(options.planning),actors=base.project.actors;
   const contract={...base.cnCombatContract};
+  const skillActions=options.actions.filter(action=>action.type==='skill');
+  const observationMs=base.project.time.durationMs;
+  if(contract.teamSourcesByActorId){
+    contract.teamSourcesByActorId=Object.fromEntries(actors.map(actor=>{
+      const subContract=contract.teamSourcesByActorId[actor.id];
+      const hero=current.heroes.find(row=>row.characterId===actor.characterId);
+      if(!subContract||!hero)return [actor.id,subContract];
+      const first=selectActorPrepareSkill(actor.characterId,hero,current,skillActions);
+      const inputType=hero.actions.find(row=>row.skillId===first.skillId)?.inputType;
+      const firstId=first.id??'source-input-0';
+      const automaticChargingInputs={
+        policy:'source-semantic-charging-reference',
+        sourceSnapshotId:current.catalog.sourceSnapshotId,
+        inputs:inputType===2?[{actionId:firstId,durationMs:first.chargeDurationMs??null}]:[],
+      };
+      const normalInputGestures=createCnNormalTapBinding({
+        actions:inputType===1?[first]:[],
+        sourceSnapshotId:current.catalog.sourceSnapshotId,
+        stepMs:20,
+      });
+      const sourceInputSequence=subContract.sourceInputSequence?{
+        policy:'standing-general-source-input-sequence',
+        counterDurationMs:observationMs,
+        ...(inputType===203?{initialEntry:{policy:'explicit-preconditions-satisfied-reference',sourceSlot:203,prerequisitesAssumedSatisfied:true}}:{}),
+        inputs:[],
+      }:undefined;
+      return [actor.id,{...subContract,automaticChargingInputs,normalInputGestures,
+        ...(sourceInputSequence?{sourceInputSequence}:{})}];
+    }));
+  }
   const byCharacter=new Map(actors.map(actor=>[actor.characterId,actor]));
   const initialActorId=base.project.metadata.initialControlledActorId;
   const roster=actors.map((actor,slot)=>({slot,actorId:actor.id,entityId:`hero-${actor.characterId}`,characterId:actor.characterId,

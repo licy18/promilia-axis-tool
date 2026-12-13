@@ -193,6 +193,57 @@ describe.sequential('公测 3217420 热路径与静态上下文缓存零漂移�
     ]);
   }, 180000);
 
+  it('preserves baseline hashes and report parity when opening skill type or team slot order changes', async () => {
+    const leadCharId = draft.actionDrafts[0].actorCharacterId;
+    const makeFirst = extra => createCnPlanningActionDraft({
+      id: draft.actionDrafts[0].id,
+      characterId: leadCharId,
+      startMs: 0,
+      ...extra,
+    });
+    const tapActions = [makeFirst({ skillId: 11200201, normalInputMode: 'tap' }), ...draft.actionDrafts.slice(1)];
+    const heavyActions = [makeFirst({ skillId: 11200210, chargeDurationMs: 600 }), ...draft.actionDrafts.slice(1)];
+    const tapOpts = createCnSearchPlanningOptions(draft, tapActions);
+    const heavyOpts = createCnSearchPlanningOptions(draft, heavyActions);
+    const reorderedDraft = { ...draft, teamSlots: [draft.teamSlots[0], draft.teamSlots[2], draft.teamSlots[1]] };
+    const reorderedOpts = createCnSearchPlanningOptions(reorderedDraft, tapActions);
+    const reorderedShifted = createCnSearchPlanningOptions(reorderedDraft, tapActions.map((a, idx) =>
+      idx === tapActions.length - 1 ? { ...a, startMs: a.startMs + 20 } : a
+    ));
+    await assertWorkerCases([
+      ['hot-first-tap', { id: 'w-first-tap', kind: 'cn-planning', bossScope: true, resultMode: 'full', options: tapOpts }, { expectHotPrepare: true }],
+      ['hot-first-heavy', { id: 'w-first-heavy', kind: 'cn-planning', bossScope: true, resultMode: 'full', options: heavyOpts }, { expectHotPrepare: true }],
+      ['team-reordered', { id: 'w-reordered', kind: 'cn-planning', bossScope: true, resultMode: 'full', options: reorderedOpts }, {}],
+      ['team-reordered-hot-shift', { id: 'w-reordered-hot', kind: 'cn-planning', bossScope: true, resultMode: 'full', options: reorderedShifted }, { expectHotPrepare: true }],
+    ]);
+  }, 180000);
+
+  it('rebinds sourceInputSequence.initialEntry when an actor first skill is an on-enter skill (inputType 203)', async () => {
+    const [{ createCnTeamPlanningInput, prepareCnTeamPlanningBase, bindCnTeamPlanningActions }, { createCnStaticProjectCompiler }, { snapshotRuntimeDefinition }] = await Promise.all([
+      import('../../domain/cnTeamPlanning'),
+      import('../../simulation/compiler/compileCnProject'),
+      import('../../domain/immutableRuntimeData'),
+    ]);
+    const sources = (await startSources({ characterIds: baseOpts.teamSlots.map(s => Number(s.characterId)), petIds: [] })).characters;
+    const enterOpts = {
+      ...baseOpts,
+      actions: [
+        ...baseOpts.actions.slice(0, 4),
+        createCnPlanningActionDraft({ id: 'explicit-enter-109', characterId: 109002, skillId: 10900221, startMs: 7200 }),
+      ],
+    };
+    const direct = createCnTeamPlanningInput(enterOpts, sources);
+    const base = snapshotRuntimeDefinition(prepareCnTeamPlanningBase({ ...enterOpts, actions: [] }, sources));
+    const bound = bindCnTeamPlanningActions(enterOpts, base, sources, createCnStaticProjectCompiler(base.project, base.gameData));
+    expect(bound.cnCombatContract.teamSourcesByActorId['actor-109002'].sourceInputSequence)
+      .toEqual(direct.cnCombatContract.teamSourcesByActorId['actor-109002'].sourceInputSequence);
+    expect(bound.cnCombatContract.teamSourcesByActorId['actor-109002'].sourceInputSequence.initialEntry).toEqual({
+      policy: 'explicit-preconditions-satisfied-reference',
+      sourceSlot: 203,
+      prerequisitesAssumedSatisfied: true,
+    });
+  }, 60000);
+
   it('invalidates worker static context on equipment/soulessence, grade, and hero cultivation edits', async () => {
     const equipMutated = {
       ...baseOpts,
