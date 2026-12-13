@@ -1,6 +1,8 @@
 import {compileCnProject} from './compileCnProject';
 import {compileCnTeamSwitches} from './compileCnTeamSwitches';
 import {expandCnLinearInputs,expandCnPermissionInput,findCnPendingSourceMainSkillCast} from './expandCnPostCounterInputs';
+import {captureCnProgramFormPrefix,setCnScenarioObservedProgramPrefix} from './compileCnActionProgramInputs';
+import {isCnObservedSourceData} from '../mechanics/cnNativePrefixReadCache';
 import {createCnCombatTimelinePreview} from '../mechanics/cnCombatTimelineAdapter';
 import {getCnPendingContactFreezeBlocks} from '../mechanics/cnInputControls';
 import {collectCnActionDamageFacts} from '../projection/cnActionCompletions';
@@ -12,7 +14,7 @@ const preserved=['cnBridgeDerivations','cnCounterDerivations','cnInstantCounterS
 // shared world. Leave-skill starts are discovered from that world's exit wait,
 // rather than assigned the switch timestamp or a copied animation duration.
 export function expandCnTeamInputs({project,scenario,gameData,contract,collectTimelineDisplayFacts=false,prefix=null,batchNormals=false,
-  onSwitchCheckpoint,compile=compileCnProject}){
+  onSwitchCheckpoint,compile=compileCnProject,prefixCache=null,prefixCacheScope=null}){
   if(!contract.teamSwitches)return scenario;
   const durationMs=scenario.time.durationMs;
   const processed=new Set(prefix?.input.cnCombatContract.teamSwitches.inputs.map(input=>input.id)??[]);
@@ -21,8 +23,50 @@ export function expandCnTeamInputs({project,scenario,gameData,contract,collectTi
     ...contract.teamSwitches.inputs.map(input=>({...input,kind:'switch',timeMs:input.timeMs}))]
     .filter(event=>!completed.has(event.actionId)&&!processed.has(event.id))
     .sort((a,b)=>a.timeMs-b.timeMs||(a.kind==='switch'?0:1)-(b.kind==='switch'?0:1));
-  let next=prefix?{...prefix.scenario,time:scenario.time,sourceProject:project}: {...scenario,actions:[]},working=contract;
-  const displayFacts=new Map(prefix?.displayFacts??(prefix?.scenario.cnTimelineDisplayFacts??[]).map(fact=>[fact.actionId,fact]));
+  const cloneCheckpointScenario=(state)=>({
+    ...state,
+    actions:state.actions.map(action=>({...action})),
+    ...Object.fromEntries(preserved.filter(key=>state[key]!=null).map(key=>[key,structuredClone(state[key])])),
+  });
+  const canUseSwitchCache=Boolean(prefixCache&&!prefix&&!contract.teamNormalChain&&events.length>0);
+  const checkpointEventKey=event=>event.kind==='switch'
+    ?['sw',event.id,event.actorId,event.targetActorId,event.timeMs]
+    :['sk',event.actionId,event.actorId,event.skillId,event.resolvedSkillId??null,event.timeMs,event.chargeDurationMs??null,event.inputType??null];
+  const checkpointHeaderKey=canUseSwitchCache?JSON.stringify([
+    prefixCacheScope,durationMs,collectTimelineDisplayFacts,batchNormals,
+    contract.actionCosts?.policy??null,scenario.cnInstantCounterSources??[],
+    contract.nativePetCommands?.casts?.size??0,
+  ]):null;
+  let startEventIndex=0;
+  let restoredSwitchCheckpoint=null;
+  if(canUseSwitchCache){
+    const prefixTuples=[];
+    const candidateKeys=[];
+    for(let i=0;i<events.length;i++){
+      prefixTuples.push(checkpointEventKey(events[i]));
+      if(events[i].kind==='switch'&&(i+1>=events.length||events[i+1].timeMs>events[i].timeMs)){
+        candidateKeys.push({index:i,key:`${checkpointHeaderKey}|${JSON.stringify(prefixTuples)}`});
+      }
+    }
+    for(let j=candidateKeys.length-1;j>=0;j--){
+      const cached=prefixCache.get(candidateKeys[j].key);
+      if(cached){
+        prefixCache.delete(candidateKeys[j].key);
+        prefixCache.set(candidateKeys[j].key,cached);
+        restoredSwitchCheckpoint=cached;
+        startEventIndex=candidateKeys[j].index+1;
+        break;
+      }
+    }
+  }
+  let next=restoredSwitchCheckpoint?cloneCheckpointScenario(restoredSwitchCheckpoint.scenario)
+    :(prefix?{...prefix.scenario,time:scenario.time,sourceProject:project}:{...scenario,actions:[]}),working=contract;
+  if(restoredSwitchCheckpoint){
+    for(const id of restoredSwitchCheckpoint.processedIds)processed.add(id);
+  }
+  const displayFacts=new Map(restoredSwitchCheckpoint
+    ?restoredSwitchCheckpoint.displayFacts.map(([k,v])=>[k,structuredClone(v)])
+    :(prefix?.displayFacts??(prefix?.scenario.cnTimelineDisplayFacts??[]).map(fact=>[fact.actionId,fact])));
   const asProject=state=>({...project,actions:state.actions.map(action=>({id:action.id,type:'skill',actorId:action.actorId,
     targetId:action.targetId,skillId:action.skillId,skillLevel:action.skillLevel,startMs:action.startMs,durationMs:action.endMs-action.startMs}))});
   const bindSwitches=(binding,switches)=>{
@@ -36,10 +80,17 @@ export function expandCnTeamInputs({project,scenario,gameData,contract,collectTi
     const switches=compileCnTeamSwitches({scenario:next,contract:{...contract,teamSwitches:binding},gameData,sourceState});
     bindSwitches(binding,switches);return switches;
   };
-  let lastPreview,displayObservation;
+  let lastPreview,displayObservation,observedProgramPrefix=restoredSwitchCheckpoint?.observedProgramPrefix??null;
+  const observedFormContracts=new WeakMap();
   const preview=timeMs=>{
     if(lastPreview?.scenario===next&&lastPreview.contract===working&&lastPreview.timeMs===timeMs)return lastPreview.state;
-    const state=createCnCombatTimelinePreview({scenario:{...next,time:{...next.time,durationMs:timeMs}},contract:working});
+    const state=createCnCombatTimelinePreview({scenario:{...next,time:{...next.time,durationMs:timeMs}},contract:working,observedProgramPrefix});
+    const observed=captureCnProgramFormPrefix({scenario:{...next,time:{...next.time,durationMs:timeMs}},contract:working,
+      formSelections:state.programRuns.formSelections,journal:state.programRuns.journal});
+    if(observed){
+      if(!observedFormContracts.has(working))observedFormContracts.set(working,isCnObservedSourceData({scenario:next,contract:working}));
+      if(observedFormContracts.get(working))observedProgramPrefix=observed;
+    }
     lastPreview={scenario:next,contract:working,timeMs,state};
     return state;
   };
@@ -97,14 +148,21 @@ export function expandCnTeamInputs({project,scenario,gameData,contract,collectTi
     }
     throw new Error('队伍退场派生未在真实切人数量内收敛');
   };
-  if(prefix?.afterSwitch)bindSwitches(contract.teamSwitches,next.cnTeamSwitchState);
+  if(restoredSwitchCheckpoint){
+    const binding={...contract.teamSwitches,inputs:contract.teamSwitches.inputs.filter(input=>processed.has(input.id))};
+    bindSwitches(binding,restoredSwitchCheckpoint.switches);
+  }
+  else if(prefix?.afterSwitch)bindSwitches(contract.teamSwitches,next.cnTeamSwitchState);
   else refresh();
-  for(let eventIndex=0;eventIndex<events.length;eventIndex++){
+  const savedPrefixTuples=canUseSwitchCache?events.slice(0,startEventIndex).map(checkpointEventKey):[];
+  for(let eventIndex=startEventIndex;eventIndex<events.length;eventIndex++){
     const event=events[eventIndex];
+    if(canUseSwitchCache)savedPrefixTuples.push(checkpointEventKey(event));
     const state=flushLeaves(event.timeMs);
     const initialObservation=displayObservation?.scenario===next&&displayObservation.contract===working?displayObservation.state:null;
     displayObservation=null;
     if(event.kind==='switch'){
+      if(observedProgramPrefix)observedProgramPrefix={...observedProgramPrefix,observationEndMs:Math.min(observedProgramPrefix.observationEndMs,event.timeMs)};
       processed.add(event.id);
       const switches=refresh(state);
       const request=switches.state.requests.find(request=>request.id===event.id);
@@ -120,20 +178,34 @@ export function expandCnTeamInputs({project,scenario,gameData,contract,collectTi
       // semantic events will also flush releases that waited for a main skill.
       const current=preview(event.timeMs),exit=current.programRuns.playerSwitchExits?.exits.find(exit=>exit.requestId===event.id&&exit.leaveSkillPending&&exit.leaveSkillReleaseAtMs===event.timeMs);
       if(exit){const action=working.teamSwitchState.generated.find(action=>action.id===exit.leaveSkillActionId);append({...action,startMs:event.timeMs},current);}
+      if(canUseSwitchCache&&(eventIndex+1>=events.length||events[eventIndex+1].timeMs>event.timeMs)){
+        const ckKey=`${checkpointHeaderKey}|${JSON.stringify(savedPrefixTuples)}`;
+        if(!prefixCache.has(ckKey)){
+          prefixCache.set(ckKey,{
+            scenario:cloneCheckpointScenario(next),
+            switches,
+            processedIds:[...processed],
+            displayFacts:[...displayFacts.entries()].map(([k,v])=>[k,structuredClone(v)]),
+            observedProgramPrefix,
+          });
+          if(prefixCache.size>48)prefixCache.delete(prefixCache.keys().next().value);
+        }
+      }
       continue;
     }
     const parent=next.actions.filter(action=>action.actorId===event.actorId).at(-1);
     let lastIndex=eventIndex;
     // A source input chain already advances every authored input and shared
-    // world event. Keep consecutive normals in that same interpreter instead
-    // of rebuilding their entire history once per key. Team changes, skill
-    // changes and unresolved leaving entities remain explicit boundaries.
-    if(batchNormals&&parent&&event.inputType===1&&event.actionId!==contract.teamNormalChain?.seedActionId&&
-        (state.programRuns.playerSwitchExits?.exits??[]).every(exit=>exit.entityLeft)){
+    // world event. Keep consecutive same-actor inputs in that same interpreter instead
+    // of rebuilding their entire history once per key. Team changes,
+    // auto-chain boundaries and unresolved leaving entities remain explicit boundaries.
+    if(batchNormals&&parent&&event.actionId!==contract.teamNormalChain?.seedActionId&&
+        (state.programRuns.playerSwitchExits?.exits??[]).every(exit=>exit.entityLeft)&&
+        !(working.teamSwitchState?.releases??[]).some(r=>r.triggered&&r.triggerPhase==='on-exit'&&!next.actions.some(a=>a.id===r.actionId))){
       while(lastIndex+1<events.length){
         const previous=events[lastIndex],candidate=events[lastIndex+1];
-        if(candidate.kind!=='skill'||candidate.inputType!==1||candidate.actionId===contract.teamNormalChain?.seedActionId||candidate.actorId!==event.actorId||
-            candidate.skillId!==event.skillId||candidate.timeMs<=previous.timeMs)break;
+        if(candidate.kind!=='skill'||candidate.actionId===contract.teamNormalChain?.seedActionId||candidate.actorId!==event.actorId||
+            candidate.timeMs<=previous.timeMs)break;
         lastIndex++;
       }
     }
@@ -144,9 +216,11 @@ export function expandCnTeamInputs({project,scenario,gameData,contract,collectTi
     if(!parent)next=expandCnPermissionInput({sourceProject:asProject(next),scenario:next,gameData,contract:working,input,state,compile});
     else next=expandCnLinearInputs({sourceProject:asProject(next),scenario:{...next,cnPostCounterBridgeInputs:[]},gameData,contract:working,general:true,
       counterDurationMs:durationMs,collectTimelineDisplayFacts,initialRoutedInputs:next.cnPostCounterBridgeInputs??[],beforeMs:following?.timeMs??Infinity,
-      initialObservation,inputs:[{actionId:parent.id,timeMs:parent.startMs},...inputs],compile});
+      initialObservation,initialObservedProgramPrefix:observedProgramPrefix,onObservedProgramPrefix:nextPrefix=>{observedProgramPrefix=nextPrefix;},
+      inputs:[{actionId:parent.id,timeMs:parent.startMs},...inputs],compile});
     if(contract.teamNormalChain?.seedActionId===event.actionId)next=expandCnLinearInputs({sourceProject:asProject(next),scenario:{...next,cnPostCounterBridgeInputs:[]},gameData,contract:working,
       general:true,counterDurationMs:durationMs,collectTimelineDisplayFacts,initialRoutedInputs:next.cnPostCounterBridgeInputs??[],
+      initialObservedProgramPrefix:observedProgramPrefix,onObservedProgramPrefix:nextPrefix=>{observedProgramPrefix=nextPrefix;},
       inputs:[{actionId:event.actionId,timeMs:event.timeMs}],autoNormalChain:contract.teamNormalChain,compile});
     refresh();
     eventIndex=lastIndex;
@@ -172,5 +246,6 @@ export function expandCnTeamInputs({project,scenario,gameData,contract,collectTi
   // natural mains in that final world; interrupted mains keep their earlier
   // counterfactual reference because collectNaturalDisplay never replaces them.
   if(events.at(-1)?.kind==='switch')collectNaturalDisplay();
+  setCnScenarioObservedProgramPrefix(next,observedProgramPrefix);
   return next;
 }

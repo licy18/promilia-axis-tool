@@ -18,8 +18,170 @@ import {resolveCnPetOutput,pickCnPetOutputIdentity} from './cnPetCommandRuntime'
 import {acceptsCnBulletElementRecipient} from './cnBulletReferenceBinding';
 
 const actionLayerSourceIndexes=new WeakMap();
+const formulaIndexCache=new WeakMap();
+const programIndexCache=new WeakMap();
+const skillDefinitionIndexCache=new WeakMap();
+const mergedSourceObjectTrie=new WeakMap();
+const mergedSourceObjectLeaf=new WeakMap();
+const mergedImmutableObjectArrays=new WeakSet();
 
-export function supportsCnOwnHealingSource({element,formulas,immediateSnapshot=false,recipientMaxHpReference=false,sourcePermanentMaxHpReference=false,
+export function isCnIndexedSourceObjects(objects){
+  return isImmutableRuntimeDefinition(objects)||mergedImmutableObjectArrays.has(objects);
+}
+
+export function getCnFormulaIndex(formulas){
+  if(!Array.isArray(formulas))return new Map();
+  if(isImmutableRuntimeDefinition(formulas)){
+    let cached=formulaIndexCache.get(formulas);
+    if(cached)return cached;
+    cached=buildFormulaIndex(formulas);
+    formulaIndexCache.set(formulas,cached);
+    return cached;
+  }
+  return buildFormulaIndex(formulas);
+}
+
+function buildFormulaIndex(formulas){
+  const map=new Map();
+  for(let i=0;i<formulas.length;i++){
+    const f=formulas[i];
+    let list=map.get(f.id);
+    if(!list){list=[];map.set(f.id,list);}
+    list.push(f);
+  }
+  return map;
+}
+
+function getProgramIndex(programs){
+  if(!Array.isArray(programs))return new Map();
+  if(isImmutableRuntimeDefinition(programs)){
+    let cached=programIndexCache.get(programs);
+    if(cached)return cached;
+    cached=buildProgramIndex(programs);
+    programIndexCache.set(programs,cached);
+    return cached;
+  }
+  return buildProgramIndex(programs);
+}
+
+function buildProgramIndex(programs){
+  const map=new Map();
+  for(let i=0;i<programs.length;i++){
+    const program=programs[i];
+    const key=`${program.controlId}|${program.formIndex}`;
+    let entry=map.get(key);
+    if(!entry){
+      const byOrdinal=new Map();
+      entry={programs:[],byOrdinal};
+      map.set(key,entry);
+    }
+    entry.programs.push(program);
+    if(entry.programs.length===1){
+      for(let j=0;j<program.instructions.length;j++){
+        const inst=program.instructions[j];
+        let list=entry.byOrdinal.get(inst.ordinal);
+        if(!list){list=[];entry.byOrdinal.set(inst.ordinal,list);}
+        list.push(inst);
+      }
+    }else{
+      entry.byOrdinal=null;
+    }
+  }
+  return map;
+}
+
+function getSkillDefinitionIndex(definitions){
+  if(!Array.isArray(definitions))return null;
+  if(isImmutableRuntimeDefinition(definitions)){
+    let cached=skillDefinitionIndexCache.get(definitions);
+    if(cached)return cached;
+    cached=buildSkillDefinitionIndex(definitions);
+    skillDefinitionIndexCache.set(definitions,cached);
+    return cached;
+  }
+  return buildSkillDefinitionIndex(definitions);
+}
+
+function buildSkillDefinitionIndex(definitions){
+  const map=new Map();
+  for(let i=0;i<definitions.length;i++){
+    const row=definitions[i];
+    let list=map.get(row.id);
+    if(!list){list=[];map.set(row.id,list);}
+    list.push(row);
+  }
+  return map;
+}
+
+export function getCnActionLayerSourceNodes(objects){
+  if(!Array.isArray(objects))return new Map();
+  const immutable=isCnIndexedSourceObjects(objects);
+  let nodes=immutable?actionLayerSourceIndexes.get(objects):null;
+  if(!nodes){
+    nodes=new Map();
+    for(const object of objects){
+      const key=`${object.source?.assetPath}|${object.source?.localId}`;
+      if(nodes.has(key))throw new Error('CN duplicate action effect source');
+      nodes.set(key,object);
+    }
+    if(immutable)actionLayerSourceIndexes.set(objects,nodes);
+  }
+  return nodes;
+}
+
+export function mergeCnImmutableSourceObjects(baseObjects,extraObjects){
+  if(!extraObjects?.length)return baseObjects;
+  if(isCnIndexedSourceObjects(baseObjects)){
+    let allImmutable=true;
+    for(let i=0;i<extraObjects.length;i++){
+      const o=extraObjects[i];
+      if(!o||typeof o!=='object'||!isImmutableRuntimeDefinition(o)){allImmutable=false;break;}
+    }
+    if(allImmutable){
+      let node=mergedSourceObjectTrie.get(baseObjects);
+      if(!node){node=new WeakMap();mergedSourceObjectTrie.set(baseObjects,node);}
+      for(let i=0;i<extraObjects.length;i++){
+        const o=extraObjects[i];
+        let next=node.get(o);
+        if(!next){next=new WeakMap();node.set(o,next);}
+        node=next;
+      }
+      let cached=mergedSourceObjectLeaf.get(node);
+      if(cached)return cached;
+      const map=new Map(getCnActionLayerSourceNodes(baseObjects));
+      for(let i=0;i<extraObjects.length;i++){
+        const o=extraObjects[i];
+        map.set(`${o.source.assetPath}|${o.source.localId}`,o);
+      }
+      cached=Object.freeze([...map.values()]);
+      mergedImmutableObjectArrays.add(cached);
+      actionLayerSourceIndexes.set(cached,map);
+      mergedSourceObjectLeaf.set(node,cached);
+      return cached;
+    }
+    const map=new Map(getCnActionLayerSourceNodes(baseObjects));
+    for(let i=0;i<extraObjects.length;i++){
+      const o=extraObjects[i];
+      map.set(`${o.source.assetPath}|${o.source.localId}`,o);
+    }
+    const merged=Object.freeze([...map.values()]);
+    mergedImmutableObjectArrays.add(merged);
+    actionLayerSourceIndexes.set(merged,map);
+    return merged;
+  }
+  const map=new Map();
+  for(let i=0;i<baseObjects.length;i++){
+    const o=baseObjects[i];
+    map.set(`${o.source.assetPath}|${o.source.localId}`,o);
+  }
+  for(let i=0;i<extraObjects.length;i++){
+    const o=extraObjects[i];
+    map.set(`${o.source.assetPath}|${o.source.localId}`,o);
+  }
+  return [...map.values()];
+}
+
+export function supportsCnOwnHealingSource({element,formulas,formulaIndex,immediateSnapshot=false,recipientMaxHpReference=false,sourcePermanentMaxHpReference=false,
   coincidentSourceAttacker=false,petSourceGrade}){
   const f=element?.data?.fields,p=f?.formulaParams?.fields;
   if(element?.source.type!=='ConfigTDamageElementParams'||f.damageType?.rawValue!==5||f.isLasting!==false||
@@ -29,8 +191,9 @@ export function supportsCnOwnHealingSource({element,formulas,immediateSnapshot=f
       (p.function_2!==108||f.recoverSP!==0||f.executeTargetType?.rawValue!==0||
         f.clearType?.rawValue!==0||f.inheritType?.rawValue!==0))return false;
   const hasSourceGrade=Number.isInteger(petSourceGrade)&&petSourceGrade>=0&&petSourceGrade<=6;
+  const idx=formulaIndex??getCnFormulaIndex(formulas);
   return [p.function_1,p.function_2].every((id,index)=>{
-    const matches=formulas.filter(row=>row.id===id);
+    const matches=idx.get(id)??[];
     return matches.length===1&&matches[0].formula.every(item=>item.elementType!==1||item.prefix===1&&item.isFilter===0&&
       (index===0?[1,3].includes(item.targetType)&&item.typeInt===-19&&item.customInt===0:
         recipientMaxHpReference?item.targetType===2&&item.typeInt===5&&item.customInt===0:
@@ -380,17 +543,12 @@ export function bindCnActionLayerInjections({scenario,binding}) {
   if(catalog?.kind!=='cn-native-action-programs'||catalog.build!==(scenario.build??'2160028')||
       !Array.isArray(objects)||!Array.isArray(formulas)||!Array.isArray(receipts))
     throw new Error('CN action layer binding requires current action program and source objects');
-  const immutable=isImmutableRuntimeDefinition(objects);
-  let nodes=immutable?actionLayerSourceIndexes.get(objects):null;
-  if(!nodes){
-    nodes=new Map();
-    for(const object of objects){
-      const key=`${object.source?.assetPath}|${object.source?.localId}`;
-      if(nodes.has(key))throw new Error('CN duplicate action effect source');
-      nodes.set(key,object);
-    }
-    if(immutable)actionLayerSourceIndexes.set(objects,nodes);
-  }
+  const nodes=getCnActionLayerSourceNodes(objects);
+  const formulaIndex=getCnFormulaIndex(formulas);
+  const programIndex=getProgramIndex(catalog.programs);
+  const skillDefIndex=getSkillDefinitionIndex(binding.ownSpRecovery?.skillDefinitions);
+  const actorById=new Map(scenario.actors.map(actor=>[actor.id,actor]));
+  const actionById=new Map(scenario.actions.map(action=>[action.id,action]));
   const events=[],unhandled=[],dispels=[],skillIndexEvents=[],commonMarkGains=[],windConsumeRequests=[],refundListenerApplications=[],lightConsumeRequests=[],lightMarkGains=[],lightAcquisitionConditions=[],actorPropertyEvents=[],buffSkillApplications=[],counterTriggerApplications=[],buffLifecycleCommands=[],sourceBuffAcquisitions=[],pendingBuffEffects=[],entryGradeConditions=[],nativeBuffApplications=[],nativePropertyApplications=[],nativeTriggerApplications=[],nativeAccumulatedApplications=[],nativeDispelApplications=[],seen=new Set();
   const nativeSkillIndexApplications=[];
   const nativeSpApplications=[],nativeHealingApplications=[],nativeShieldApplications=[],nativeCooldownApplications=[],nativeTrackGroupApplications=[],nativeInitialFilterApplications=[],nativeConsumePackApplications=[],nativeStackApplications=[],nativePlayerBuffApplications=[],nativePlayerTriggerApplications=[],nativeFxApplications=[],nativeAreaApplications=[],nativeTimedFilterApplications=[],nativeSpecialStackApplications=[],elementFilterJournal=[],permanentFilters=[],bulletInstructions=new Map();
@@ -550,7 +708,7 @@ export function bindCnActionLayerInjections({scenario,binding}) {
       }
       continue;
     }
-    const actor=scenario.actors.find(a=>a.id===receipt.actorId);
+    const actor=actorById.get(receipt.actorId);
     const passive=receipt.kind==='native-first-passive-startup'&&receipt.actionId===null&&binding.passiveStartup?.entries?.some(entry=>
       entry.actorId===receipt.actorId&&entry.skillId===receipt.passiveSkillId&&entry.controlId===receipt.controlId&&entry.formIndex===receipt.formIndex);
     const grade=actor?.cnCultivationAttributes?.gradeAttributes??actor?.cnGradeAttributes;
@@ -558,14 +716,16 @@ export function bindCnActionLayerInjections({scenario,binding}) {
       binding.gradeInitialization?.policy==='source-current-grade-initial-elements-reference'&&
       binding.gradeInitialization.sourceSnapshotId===scenario.sourceSnapshot?.id&&grade?.source.grade===receipt.grade&&
       Array.isArray(receipt.initialElementRefs)&&receipt.initialElementRefs.map(ref=>ref.elementId).join('|')===grade.initialElementIds.join('|');
+    const sourceAction=receipt.actionId!=null?actionById.get(receipt.actionId):null;
     if(!actor||`hero:${actor.characterId}`!==(catalog.ownerKeysByActorId?.[actor.id]??catalog.ownerKey)||
-        !passive&&!initialGrade&&!scenario.actions.some(a=>a.id===receipt.actionId&&a.actorId===receipt.actorId))
+        !passive&&!initialGrade&&sourceAction?.actorId!==receipt.actorId)
       throw new Error('CN action receipt owner mismatch');
     if(receipt.injectionTargetActorId!=null&&(receipt.injectionTargetActorId!==receipt.actorId||
         receipt.injectionOwnerRouting!=='native-owner-or-self'||!receipt.independentInstanceId))
       throw new Error('CN independent own receipt target must match its resolved owner');
-    const programs=initialGrade?[]:catalog.programs.filter(p=>p.controlId===receipt.controlId&&p.formIndex===receipt.formIndex);
-    const instructions=programs.length===1?programs[0].instructions.filter(i=>i.ordinal===receipt.ordinal):[];
+    const progEntry=initialGrade?null:programIndex.get(`${receipt.controlId}|${receipt.formIndex}`);
+    const programs=progEntry?.programs??[];
+    const instructions=programs.length===1?(progEntry.byOrdinal?(progEntry.byOrdinal.get(receipt.ordinal)??[]):programs[0].instructions.filter(i=>i.ordinal===receipt.ordinal)):[];
     const instruction=initialGrade?{ownElements:receipt.initialElementRefs}:receipt.bulletEvent?bulletInstructions.get(receipt.bulletEvent):instructions[0];
     const specialState=receipt.kind==='native-special-state-element';
     if(specialState){
@@ -588,12 +748,13 @@ export function bindCnActionLayerInjections({scenario,binding}) {
       instruction.fields.useSelfSource===false&&receipt.injectionReceiver?.kind==='all-heroes'&&
       (receipt.injectionReceiver.sourceTargetType??3)===sourcePartyTarget&&
       receipt.injectionReceiver.playerId===binding.nativeLayerState?.sourcePlayer?.id&&
-      JSON.stringify(receipt.injectionReceiver.actorIds)===JSON.stringify(scenario.actors.map(actor=>actor.id));
+      Array.isArray(receipt.injectionReceiver.actorIds)&&receipt.injectionReceiver.actorIds.length===scenario.actors.length&&
+      receipt.injectionReceiver.actorIds.every((id,idx)=>id===scenario.actors[idx].id);
     const controllingOwn=instruction.opcode==='inject-own'&&instruction.fields.directInjectTargetType?.rawValue===1&&
       instruction.fields.useSelfSource===false&&receipt.injectionReceiver?.kind==='controlling-hero'&&
       receipt.injectionReceiver.policy==='source-observed-controlling-hero-reference'&&receipt.injectionReceiver.timeMs===receipt.timeMs&&
       receipt.injectionReceiver.playerId===binding.nativeLayerState?.sourcePlayer?.id&&
-      scenario.actors.some(actor=>actor.id===receipt.injectionReceiver.actorId);
+      actorById.has(receipt.injectionReceiver.actorId);
     const heroOwn=partyOwn||controllingOwn;
     const heroRecipients=()=>controllingOwn?[receipt.injectionReceiver.actorId]:resolveCnLocalHeroRecipients(scenario.actors);
     const heroReceiverPolicy=controllingOwn?'source-direct-own-controlling-hero-reference':'source-direct-own-all-heroes-reference';
@@ -603,13 +764,13 @@ export function bindCnActionLayerInjections({scenario,binding}) {
       instruction.fields.targetType?.rawValue===2&&receipt.injectionReceiver?.kind==='native-v2-friendly-overlap'&&
       receipt.injectionReceiver.policy==='source-active-standing-hero-capsules-reference'&&receipt.injectionReceiver.bossAdmitted===false&&
       Array.isArray(receipt.injectionReceiver.actorIds)&&receipt.injectionReceiver.actorIds.length>0&&
-      receipt.injectionReceiver.actorIds.every(id=>scenario.actors.some(actor=>actor.id===id));
+      receipt.injectionReceiver.actorIds.every(id=>actorById.has(id));
     if(receipt.friendlyTargetInjection&&!friendly)throw new Error('友方注入回执必须绑定真实源指令和英雄接收者');
     let deliveryLevelParameters;
     const publicPartyDelivery=partyOwn&&scenario.build===CN_PUBLIC_BETA_BUILD&&!passive&&!receipt.independentInstanceId;
     if(friendly||publicPartyDelivery){
-      const skillId=receipt.nativeSkillId??scenario.actions.find(action=>action.id===receipt.actionId)?.skillId;
-      const definitions=binding.ownSpRecovery?.skillDefinitions?.filter(row=>row.id===skillId);
+      const skillId=receipt.nativeSkillId??sourceAction?.skillId;
+      const definitions=skillDefIndex?.get(skillId);
       if(!Array.isArray(binding.ownSpRecovery?.parameterRows)||definitions?.length!==1)throw new Error('队员注入缺少实际来源技能等级与参数表');
       deliveryLevelParameters={action:{skillId},rows:binding.ownSpRecovery.parameterRows,skillDefinition:definitions[0],owned:actor.nativeOwnedSkills};
     }
@@ -654,9 +815,9 @@ export function bindCnActionLayerInjections({scenario,binding}) {
         continue;
       }
       if(binding.nativeLayerState&&!initialGrade&&!passive&&!receipt.independentInstanceId&&!receipt.bulletEvent&&
-          directOwnInstruction&&!playerOwn&&supportsCnOwnHealingSource({element,formulas,immediateSnapshot:true})){
-        const sourceAction=scenario.actions.find(action=>action.id===receipt.actionId),skillId=receipt.nativeSkillId??sourceAction?.skillId;
-        const definitions=binding.ownSpRecovery?.skillDefinitions?.filter(row=>row.id===skillId);
+          directOwnInstruction&&!playerOwn&&supportsCnOwnHealingSource({element,formulas,formulaIndex,immediateSnapshot:true})){
+        const skillId=receipt.nativeSkillId??sourceAction?.skillId;
+        const definitions=skillDefIndex?.get(skillId);
         if(definitions?.length!==1)throw new Error('直接治疗缺少实际施放技能定义与等级来源');
         const levelBinding=bindCnOwnSpLevelParameters({element,action:{...sourceAction,skillId},rows:binding.ownSpRecovery.parameterRows,
           skillDefinition:definitions[0],owned:actor.nativeOwnedSkills});
@@ -702,11 +863,13 @@ export function bindCnActionLayerInjections({scenario,binding}) {
       }
       const area=resolveCnNativeAreaSource(element),areaChild=area&&nodes.get(area.sourceKey),areaParams=areaChild?.data.fields.formulaParams?.fields;
       if(binding.nativeLayerState&&!partyOwn&&!initialGrade&&!receipt.independentInstanceId&&area?.mode==='stationary-friendly'&&
-          supportsCnNativeActorPropertySource(areaChild)&&areaParams&&[areaParams.function_1,areaParams.function_2].every(id=>
-            formulas.filter(program=>program.id===id).length===1&&formulas.find(program=>program.id===id).formula.every(item=>item.elementType!==1))){
+          supportsCnNativeActorPropertySource(areaChild)&&areaParams&&[areaParams.function_1,areaParams.function_2].every(id=>{
+            const matches=formulaIndex.get(id);
+            return matches?.length===1&&matches[0].formula.every(item=>item.elementType!==1);
+          })){
         nativeAreaApplications.push({...controlPhase,id:`${receipt.id}:native-area:${index}`,actorId:receipt.actorId,actionId:receipt.actionId,
           timeMs:receipt.timeMs,sourceSequencePath:[...receipt.sourceSequencePath,index],element,sourceEntityId:receipt.actorId,
-          nativeSkillId:receipt.nativeSkillId??scenario.actions.find(action=>action.id===receipt.actionId)?.skillId,
+          nativeSkillId:receipt.nativeSkillId??sourceAction?.skillId,
           randomSample:randomSource?sample():randomSamples?.[receipt.id]?.[index]});continue;
       }
       if(playerOwn){
@@ -795,7 +958,7 @@ export function bindCnActionLayerInjections({scenario,binding}) {
             fields.notDelElementDataList?.length!==1||ref.assetPath!=='Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_950.asset'||ref.localId!=='0'||
             fp?.function_1!==120001||fp.formulaParamValues[11]!==4||fp.formulaParamValues[6]!==10000||!Number.isInteger(grade)||grade<0||grade>6)
           throw new Error('CN Q light acquisition requires current grade-four buff source');
-        const conditions=formulas.filter(p=>p.id===120001);
+        const conditions=formulaIndex.get(120001)??[];
         if(conditions.length!==1) throw new Error('CN Q light acquisition condition formula missing');
         const result=evaluateCnNativeFormula({program:conditions[0],parameters:fp.formulaParamValues,resolveProperty:p=>{
           if(p.typeInt!==-19||p.targetType!==1||p.prefix!==1||p.isFilter) throw new Error('CN light acquisition grade operand unsupported');
@@ -914,7 +1077,7 @@ export function bindCnActionLayerInjections({scenario,binding}) {
           ...controllingMetadata,timeMs:receipt.timeMs,sourceSequencePath:[...receipt.sourceSequencePath,index],operation:'apply',skillAvailable,element};
         let admission;
         if(params?.function_1!==1||params.formulaParamValues[6]!==10000) {
-          const candidates=formulas.filter(formula=>formula.id===params?.function_1);
+          const candidates=formulaIndex.get(params?.function_1)??[];
           if(candidates.length!==1)throw new Error('CN automatic skill-index admission formula missing or ambiguous');
           const randomSample=randomSource?sample():randomSamples?.[receipt.id]?.[index];
           if(!Number.isSafeInteger(randomSample)||randomSample<0||randomSample>=10000)
@@ -1055,7 +1218,7 @@ export function bindCnActionLayerInjections({scenario,binding}) {
           const recipients=controllingOwn?heroRecipients():partyTime?scenario.actors.map(actor=>actor.id):[receipt.actorId];
           for(const [recipientIndex,receiver]of recipients.entries())nativeTriggerApplications.push({...controlPhase,
             id:`${receipt.id}:native-trigger:${index}${partyTime?`:hero:${receiver}`:''}`,receiptId:receipt.id,index,sourceKey:ref.sourceKey,
-            nativeSkillId:receipt.nativeSkillId??(passive?receipt.passiveSkillId:scenario.actions.find(action=>action.id===receipt.actionId)?.skillId),
+            nativeSkillId:receipt.nativeSkillId??(passive?receipt.passiveSkillId:sourceAction?.skillId),
             actorId:receipt.actorId,actionId:receipt.actionId,timeMs:receipt.timeMs,
             sourceSequencePath:[...receipt.sourceSequencePath,index,...(partyTime?[recipientIndex]:[])],element,
             ...(partyTime||controllingOwn?{receiverPolicy:heroReceiverPolicy,targetEntityId:receiver,executorEntityId:receiver,selfEntityId:receipt.actorId,sourceEntityId:receipt.actorId}:{}),
@@ -1065,7 +1228,7 @@ export function bindCnActionLayerInjections({scenario,binding}) {
         if(binding.nativeLayerState&&supportsCnNativeActorPropertySource(element)){
           const params=fields.formulaParams.fields;
           const supportedFormulas=[params.function_1,params.function_2].every(id=>{
-            const candidates=formulas.filter(formula=>formula.id===id);
+            const candidates=formulaIndex.get(id)??[];
             return candidates.length===1&&candidates[0].formula.every(item=>item.elementType!==1||
               item.prefix===1&&item.isFilter===0&&([1,3].includes(item.targetType)&&item.typeInt===-19&&item.customInt===0||
                 [1,3].includes(item.targetType)&&item.typeInt===-1&&Number.isSafeInteger(item.customInt)&&item.customInt<0));

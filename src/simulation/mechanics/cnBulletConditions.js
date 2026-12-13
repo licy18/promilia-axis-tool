@@ -4,6 +4,30 @@ import {compareSourceSequencePaths} from '../../domain/actionSourceSequence';
 import {createCnBulletBoxContacts,createCnBulletSphereContacts,createCnBulletSweptSphereVolume,intersectsCnContactRay,intersectsCnFlatGroundSphere,projectCnContactCapsules,queryCnBulletRangeCylinder,queryCnStationaryTargetPoint} from './cnCollisionGeometry';
 import {createCnBulletTargetState} from './cnBulletTargetState';
 import {cnBulletFacingEuler,resolveCnStaticShooterPose,isCnBulletShootSourceSupported,transformCnBulletFrameOffset,getCnBulletShootBorn,resolveCnBulletRotationReset} from './cnBulletShootClock';
+import {isImmutableRuntimeDefinition} from '../../domain/immutableRuntimeData';
+
+const bulletCatalogIndexCache = new WeakMap();
+function getBulletCatalogIndex(bullets) {
+  if (!Array.isArray(bullets)) return new Map();
+  if (isImmutableRuntimeDefinition(bullets)) {
+    let cached = bulletCatalogIndexCache.get(bullets);
+    if (cached) return cached;
+    cached = buildBulletIndex(bullets);
+    bulletCatalogIndexCache.set(bullets, cached);
+    return cached;
+  }
+  return buildBulletIndex(bullets);
+}
+function buildBulletIndex(bullets) {
+  const map = new Map();
+  for (let i = 0; i < bullets.length; i++) {
+    const b = bullets[i];
+    let list = map.get(b.bulletId);
+    if (!list) { list = []; map.set(b.bulletId, list); }
+    list.push(b);
+  }
+  return map;
+}
 
 export function compileCnBulletFixedClock(run) {
   const clock=run.fixedClock;
@@ -61,10 +85,12 @@ export function bindCnBulletBirths({scenario,spawns,binding}) {
     throw new Error('CN births require current bullet catalog and birth records');
   const requests=new Map(spawns.map(s=>[s.id,s])),matched=new Map(),instances=new Set(),runs=[];
   if(requests.size!==spawns.length) throw new Error('CN spawn request identity ambiguous');
+  const actorById=new Map(scenario.actors.map(a=>[a.id,a]));
+  const bulletById=getBulletCatalogIndex(catalog.bullets);
   const path=p=>Array.isArray(p)&&p.length&&p.every(n=>Number.isSafeInteger(n)&&n>=0);
   for(const birth of births) {
     const birthTicks=birth.fixedClock?.updates??birth.ticks;
-    const request=requests.get(birth.requestId),actor=scenario.actors.find(a=>a.id===request?.actorId);
+    const request=requests.get(birth.requestId),actor=actorById.get(request?.actorId);
     const pet=request?.nativePetInstanceId&&catalog.petOwnersByInstanceId?.[request.nativePetInstanceId];
     const petContactBasis=birth.scenarioPolicy?.contactBasis;
     const boundControllerBox=petContactBasis==='source-pet-controller-box-on-fixed-scene'&&request?.parentBulletInstanceId&&
@@ -86,7 +112,7 @@ export function bindCnBulletBirths({scenario,spawns,binding}) {
         birth.timeMs===request.requestTimeMs&&compareSourceSequencePaths(birth.sourceSequencePath,request.sourceSequencePath)<=0||
         !Array.isArray(birthTicks)||birth.fixedClock&&birth.ticks!=null||['actorId','actionId','skillId','definition'].some(k=>birth[k]!=null))
       throw new Error('CN birth record identity or source ordering invalid');
-    const definitions=catalog.bullets.filter(b=>b.bulletId===request.bulletId);
+    const definitions=bulletById.get(request.bulletId)??[];
     if(definitions.length!==1) throw new Error('CN born bullet definition missing or ambiguous');
     if(birth.sourcePoseReference){
       const expected=resolveCnStaticShooterPose({request,definition:definitions[0],reference:birth.sourcePoseReference,

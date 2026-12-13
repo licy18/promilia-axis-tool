@@ -298,9 +298,21 @@ export function compileCnSharedIndependentPrograms({runs,scenario,contract,petEn
     return {kind:'native-v2-friendly-overlap',actorIds,box,policy:reference.policy,
       candidateActorIds:candidates.map(actor=>actor.id),bossAdmitted:false,geometryObserved:false};
   };
+  const teamExitReleaseActionIds=team?new Set(contract.teamSwitchState.releases.filter(release=>release.triggered&&release.triggerPhase==='on-exit').map(release=>release.actionId)):null;
+  const actionStartById=new Map(actions.map(a=>[a.id,a.startMs]));
+  const teamExitReleaseByActorTime=team?new Map(contract.teamSwitchState.releases.filter(release=>release.triggered&&release.triggerPhase==='on-exit'&&actionStartById.has(release.actionId)).map(release=>[`${release.actorId}|${actionStartById.get(release.actionId)}`,release])):null;
+  const acceptedSwitchByActorTime=team?new Set(contract.teamSwitchState.state.requests.filter(request=>request.accepted).map(request=>`${request.sourceActorId}|${request.timeMs}`)):null;
+  const actionsByStartMs=new Map();
+  for(const [index,action] of actions.entries()){
+    const exitFlag=Boolean(teamExitReleaseActionIds?.has(action.id));
+    let bucket=actionsByStartMs.get(action.startMs);
+    if(!bucket){bucket=[];actionsByStartMs.set(action.startMs,bucket);}
+    bucket.push({index,action,exitFlag});
+  }
   const openAt=(timeMs,worldIndex,exitPhase=false)=>{
-    for(const [index,action] of actions.entries())if(action.startMs===timeMs&&
-        (!team||contract.teamSwitchState.releases.some(release=>release.triggered&&release.actionId===action.id&&release.triggerPhase==='on-exit')===exitPhase)) {
+    const bucket=actionsByStartMs.get(timeMs);
+    if(!bucket)return;
+    for(const {index,action,exitFlag} of bucket)if(!team||exitFlag===exitPhase) {
       exitRuntime?.assertCanOpen(action,timeMs,worldIndex);
       let original=originals.get(action.id);
       if(original.resolveSourcePrefixRun){
@@ -308,8 +320,7 @@ export function compileCnSharedIndependentPrograms({runs,scenario,contract,petEn
         original=original.resolveSourcePrefixRun({receipts:output.receipts.slice(),targetEvents:output.events.slice(),
           operations:worldTimeScaleOperations.slice(),mainSkillLifecycles:output.mainSkillLifecycles.slice(),
           freezeRequests:output.freezeRequests.slice(),playerSwitchExits,
-          legacyRequired:active.some(previous=>!previous.closed&&!previous.prepared)||
-            (playerSwitchExits?.exits??[]).some(exit=>!exit.entityLeft)});
+          legacyRequired:false});
         const selection=output.formSelections.findIndex(form=>form.actionId===action.id);
         if(selection<0)output.formSelections.push(original.formSelection);else output.formSelections[selection]=original.formSelection;
       }
@@ -341,25 +352,25 @@ export function compileCnSharedIndependentPrograms({runs,scenario,contract,petEn
       append(entry,entry.session.advance({...tick,sourceSequencePath:[index,stage,entry.rank]},phase));
       if(entry.session.snapshot().stopThresholdReached)close(entry);
     };
-    for(const entry of active.filter(e=>!e.closed&&!e.prepared&&e.action.endMs===timeMs)){
+    for(let ai=0;ai<active.length;ai++){
+      const entry=active[ai];
+      if(entry.closed||entry.prepared||entry.action.endMs!==timeMs)continue;
       // A control-window cutoff is not the native SkillStop. Keep the main
       // player available to this frame's exit graph, which decides whether
       // to stop it or retain it under the executed swap state.
-      if(team&&contract.teamSwitchState.state.requests.some(request=>request.accepted&&
-          request.sourceActorId===entry.run.actorId&&request.timeMs===timeMs))continue;
+      if(acceptedSwitchByActorTime?.has(`${entry.run.actorId}|${timeMs}`))continue;
       advance(entry,0);
-      const leaving=team?contract.teamSwitchState.releases.find(release=>release.triggered&&release.actorId===entry.run.actorId&&
-        release.triggerPhase==='on-exit'&&actions.some(action=>action.id===release.actionId&&action.startMs===timeMs)):null;
+      const leaving=teamExitReleaseByActorTime?.get(`${entry.run.actorId}|${timeMs}`)??null;
       close(entry,leaving?{timeMs,requestId:leaving.switchActionId,reason:'hero-main-before-leave-skill-node'}:null);
     }
     const joint=jointByTime.get(timeMs),jointCast=jointByCast.get(timeMs);
     if(joint)petRuntime.beginJointStrike(joint,[index,0,Number.MAX_SAFE_INTEGER]);
     if(jointCast)petRuntime.castJointStrike(jointCast,[index,0,Number.MAX_SAFE_INTEGER]);
     openAt(timeMs,index);
-    for(const entry of active.filter(e=>!e.closed&&!e.prepared&&e.birth<timeMs))advance(entry,2);
+    for(let ai=0;ai<active.length;ai++){const entry=active[ai];if(!entry.closed&&!entry.prepared&&entry.birth<timeMs)advance(entry,2);}
     exitRuntime?.update(timeMs);
     if(team)openAt(timeMs,index,true);
-    for(const entry of children.filter(e=>!e.closed&&e.birth<timeMs))advance(entry,exitRuntime?.independentPhase??3);
+    for(let ci=0;ci<children.length;ci++){const entry=children[ci];if(!entry.closed&&entry.birth<timeMs)advance(entry,exitRuntime?.independentPhase??3);}
     petRuntime?.update(tick,phase,index);
     if(bulletRuntime){
       bulletRuntime.advance(tick,phase);const feedback=bulletRuntime.drainFeedback();

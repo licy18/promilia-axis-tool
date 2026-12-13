@@ -153,7 +153,7 @@ export function expandCnSourceInputSequence({project,scenario,gameData,contract,
 }
 
 export function expandCnLinearInputs({sourceProject,scenario,gameData,contract,inputs,counterDurationMs,general=false,collectTimelineDisplayFacts=false,autoNormalChain,
-  initialRoutedInputs=[],beforeMs=Infinity,initialObservation=null,compile=compileCnProject}) {
+  initialRoutedInputs=[],beforeMs=Infinity,initialObservation=null,initialObservedProgramPrefix=null,onObservedProgramPrefix=null,compile=compileCnProject}) {
   let next=scenario;
   // The prefix is already executed to establish input permissions. Retain its
   // observed natural stop for display clipping, without another simulation or
@@ -211,7 +211,7 @@ export function expandCnLinearInputs({sourceProject,scenario,gameData,contract,i
         input.routing==='active-cast-skill'&&input.skillEventType===3)&&
       !initialObservation.triggeredSkillCasts.some(request=>request.executionStatus==='pending-main-skill-cast')&&
       !contract.shieldEvents?.some(event=>Number.isInteger(event.timeMs)&&event.timeMs>scenario.time.durationMs)?initialObservation:null;
-    const prefixPreviews=new WeakMap(),formFactContracts=new WeakMap();let observedProgramPrefix=null;
+    const prefixPreviews=new WeakMap(),formFactContracts=new WeakMap();let observedProgramPrefix=initialObservedProgramPrefix;
     const readPreview=state=>{
       const cached=prefixPreviews.get(state);
       return cached?.contract===working?cached.preview:null;
@@ -220,10 +220,15 @@ export function expandCnLinearInputs({sourceProject,scenario,gameData,contract,i
       const cached=readPreview(state);
       if(cached)return cached;
       const preview=(state===scenario&&working===initialWorking?openingObservation:null)??createCnCombatTimelineAdapter({scenario:state,contract:working,
-        observedProgramPrefix:observedProgramPrefix?.contract===working?observedProgramPrefix:null});
+        observedProgramPrefix});
       const observed=captureCnProgramFormPrefix({scenario:state,contract:working,formSelections:preview.programRuns.formSelections,journal:preview.programRuns.journal});
       if(observed&&!formFactContracts.has(working))formFactContracts.set(working,isCnObservedSourceData({scenario:state,contract:working}));
-      observedProgramPrefix=observed&&formFactContracts.get(working)?observed:null;
+      if(observed&&formFactContracts.get(working)){
+        observedProgramPrefix=observed;
+        onObservedProgramPrefix?.(observed);
+      }else{
+        observedProgramPrefix=null;
+      }
       prefixPreviews.set(state,{contract:working,preview});return preview;
     };
     const hasSourceSkillCasts=working.automaticSkillCasts&&working.actionLayerBindings?.objects?.some(supportsCnTriggeredSkillCast);

@@ -4,10 +4,25 @@ const plain=value=>Array.isArray(value)||Object.getPrototypeOf(value)===Object.p
 
 export function isImmutableRuntimeDefinition(value){return definitions.has(value);}
 
+function cloneDetachingMutable(value,copied){
+  if(typeof value==='function'||typeof value==='symbol')return structuredClone(value);
+  if(!value||typeof value!=='object'||definitions.has(value))return value;
+  if(copied.has(value))return copied.get(value);
+  if(!plain(value)){const copy=structuredClone(value);copied.set(value,copy);return copy;}
+  const copy=Array.isArray(value)?new Array(value.length):{};
+  copied.set(value,copy);
+  for(const [key,child] of Object.entries(value)){
+    const next=cloneDetachingMutable(child,copied);
+    if(key==='__proto__')Object.defineProperty(copy,key,{value:next,enumerable:true,writable:true,configurable:true});
+    else copy[key]=next;
+  }
+  return copy;
+}
+
 // Definition documents are immutable; actor/resources/runtime state are not.
 // The markers live only in this realm and cannot be supplied by a JSON flag.
 export function createImmutableRuntimeSource(value,selectDefinitions){
-  const source=structuredClone(value);
+  const source=cloneDetachingMutable(value,new WeakMap());
   function freeze(value){
     if(!value||typeof value!=='object'||definitions.has(value))return;
     if(!plain(value))throw new TypeError('Immutable definitions require plain source data');

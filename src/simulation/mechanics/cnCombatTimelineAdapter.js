@@ -1,7 +1,7 @@
 import { createThreeValueMechanicsAdapterRegistry } from './threeValueMechanicsAdapter';
 import {CN_PUBLIC_BETA_BUILD,CN_PUBLIC_BETA_SOURCE_ID,isCnRuntimeIdentity} from '../compiler/cnSourceSnapshot';
 import {projectCnNormalPressContinuations} from '../projection/cnNormalContinuations';
-import { compileCnActionProgramInputs } from '../compiler/compileCnActionProgramInputs';
+import { compileCnActionProgramInputs,getCnScenarioObservedProgramPrefix } from '../compiler/compileCnActionProgramInputs';
 import {compileCnActorGradeBindings} from '../compiler/compileCnActorGradeBindings';
 import { compileCnBulletBirthInputs,compileCnBulletDescendants } from '../compiler/compileCnBulletBirthInputs';
 import {compileCnBulletShootRequests} from '../compiler/compileCnBulletShootRequests';
@@ -19,7 +19,7 @@ import {createCnActorTimeTriggerRuntime} from './cnActorTimeTriggers';
 import {createCnWeakBreakRuntime} from './cnWeakBreakRuntime';
 import {describeCnNativeProperty} from '../../data/cnBattlePropertyDisplay';
 import {compileCnAfterDamageSkillCasts,resolveCnDamageSkillReference} from './cnTriggeredSkillCasts';
-import {createCnElementReferenceRandom} from './cnLayerInjections';
+import {createCnElementReferenceRandom,getCnActionLayerSourceNodes,mergeCnImmutableSourceObjects} from './cnLayerInjections';
 import {compileCnPassiveStartup,compileCnSeparatePassivePreload,compileCnGradePreload} from './cnPassiveStartup';
 import { createCnShieldSettlement } from './cnShieldSettlement';
 import { compileCnMarkEvents, compileCnWindMarkGains,compileCnSimpleMarkAcquisitions,compileCnLightConsumeRequests,compileCnLightAdditionalHits,compileCnLightInstanceWindows,isCnPetMarkSource } from './cnMarkEventCompiler';
@@ -314,7 +314,8 @@ function createCnCombatTimelineBinding({scenario,contract,actionExecutionPlan=nu
   });
   const programRuns=compileCnIndependentProgramRuns({scenario,contract,petEnergyContext,captureCnTimelineReview,runs:contract.automaticActionPrograms
     ? compileCnActionProgramInputs({ scenario, binding: contract.automaticActionPrograms,contract,actionExecutionPlan,
-      deferSharedSourcePrefixes:contract.independentPrograms?.policy==='preloaded-shared-world-reference',observedProgramPrefix,petEnergyContext }) : executedInputs(contract.actionProgramRuns,'runs')});
+      deferSharedSourcePrefixes:contract.independentPrograms?.policy==='preloaded-shared-world-reference',
+      observedProgramPrefix:observedProgramPrefix??getCnScenarioObservedProgramPrefix(scenario),petEnergyContext }) : executedInputs(contract.actionProgramRuns,'runs')});
   const petCommands=programRuns.nativePetCommands;
   const hasPetGenes=petCommands&&[...petCommands.casts.values()].some(cast=>cast.geneProvenance);
   const petHitRecoveries=[];
@@ -409,11 +410,13 @@ function createCnCombatTimelineBinding({scenario,contract,actionExecutionPlan=nu
     contract.automaticSummonedItems?[contract.automaticSummonedItems.source]:[];
   const petSummonSources=[...new Set([...petCommands?.instances.values()??[]].map(instance=>instance.source.summonSource).filter(Boolean))];
   const petSummonObjects=petSummonSources.flatMap(source=>source.objects);
+  const baseObjects=contract.actionLayerBindings?.objects??[];
+  const baseNodes=getCnActionLayerSourceNodes(baseObjects);
   const supplementalObjects=[...recoveryObjects,...summonSources.flatMap(source=>source.objects),...petSummonObjects,...(petCommands?.objects??[])];
-  const existingOwnKeys=new Set([...(contract.actionLayerBindings?.objects??[]),...supplementalObjects].map(object=>`${object.source.assetPath}|${object.source.localId}`));
+  const supplementalKeys=new Set(supplementalObjects.map(object=>`${object.source.assetPath}|${object.source.localId}`));
   for(const enemy of summonSources.flatMap(source=>Object.values(source.enemySources??{})))for(const object of enemy.objects){
     const key=`${object.source.assetPath}|${object.source.localId}`;
-    if(!existingOwnKeys.has(key)){existingOwnKeys.add(key);supplementalObjects.push(object);}
+    if(!baseNodes.has(key)&&!supplementalKeys.has(key)){supplementalKeys.add(key);supplementalObjects.push(object);}
   }
   const bulletOwnBinding=resolveCnActionLayerBulletOwnBinding({contract,events:bulletRuns.ownEvents,catalog:birthInput?.catalog});
   const petBulletOwnReceipts=bulletRuns.ownEvents.filter(event=>event.nativePetInstanceId).map(event=>
@@ -455,7 +458,7 @@ function createCnCombatTimelineBinding({scenario,contract,actionExecutionPlan=nu
     ...(petCommands?{nativePetCommands:petCommands}:{}),
     targetDamageEvents:[...executedInputs(contract.targetInjections?.events,'targetEvents'),
       ...programRuns.events,...bulletRuns.events],
-    ...(supplementalObjects.length?{objects:[...new Map([...contract.actionLayerBindings.objects,...supplementalObjects].map(object=>[`${object.source.assetPath}|${object.source.localId}`,object])).values()],
+    ...(supplementalObjects.length?{objects:mergeCnImmutableSourceObjects(baseObjects,supplementalObjects),
       ...(recoveryObjects.length?{coexistBuffs:true,nativeActorHealing:true}:{})}:{}),
     ...bulletOwnBinding,
     windRefundListeners:contract.automaticWindMarks?.refundObserver!=null,
@@ -472,13 +475,14 @@ function createCnCombatTimelineBinding({scenario,contract,actionExecutionPlan=nu
   const actionLayerBindings=bindCnActionLayerInjections({scenario,binding:ownBinding});
   const recoveryReceipts=new Map((ownBinding?.receipts??[]).map(receipt=>[receipt.id,receipt]));
   const recoverySourceKeys=new Set(contract.automaticRecoveryBalls?.source.nativeRecovery.summonSourceKeys??[]);
+  const ownBindingNodes=ownBinding?getCnActionLayerSourceNodes(ownBinding.objects):new Map();
   const recoveryWindowEvents=(actionLayerBindings.unhandled??[]).filter(pending=>pending.type==='ConfigTSummonElementParams'&&
       recoverySourceKeys.has(pending.sourceKey)&&recoveryReceipts.has(pending.receiptId))
     .map(pending=>{
       const receipt=recoveryReceipts.get(pending.receiptId),action=scenario.actions.find(action=>action.id===receipt.actionId);
       if(!action)throw new Error('CN recovery window requires its source action');
       return {...receipt,skillId:action.skillId,ownElements:[{sourceKey:pending.sourceKey,type:pending.type,elementId:
-        ownBinding.objects.find(object=>`${object.source.assetPath}|${object.source.localId}`===pending.sourceKey).data.fields.elementConfigId}],
+        ownBindingNodes.get(pending.sourceKey).data.fields.elementConfigId}],
         sourceScope:'native-inject-window-executed-targets-reference'};
     });
   const behaviorSummons=programRuns.journal.filter(entry=>entry.kind==='summon-behavior-request');
@@ -487,7 +491,7 @@ function createCnCombatTimelineBinding({scenario,contract,actionExecutionPlan=nu
       source.items.some(item=>item.id===object.data.fields.summonUnitId)).map(object=>object.key)));
   const elfOwnEvents=actionLayerBindings.unhandled.filter(pending=>elfSourceKeys.has(pending.sourceKey)&&recoveryReceipts.has(pending.receiptId))
     .map(pending=>{
-      const receipt=recoveryReceipts.get(pending.receiptId),element=ownBinding.objects.find(object=>object.key===pending.sourceKey);
+      const receipt=recoveryReceipts.get(pending.receiptId),element=ownBindingNodes.get(pending.sourceKey);
       return {...receipt,skillId:receipt.passiveSkillId,ownElements:[{sourceKey:pending.sourceKey,type:pending.type,elementId:element.data.fields.elementConfigId}]};
     });
   const recoveryBalls=compileCnRecoveryBallItems({scenario,binding:contract.automaticRecoveryBalls,

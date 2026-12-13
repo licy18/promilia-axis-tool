@@ -49,9 +49,11 @@ import {createCnSharedBulletRuntime,CN_BULLET_WORLD_TIME_FLAGS} from '../compile
 import {createCnBulletReferenceBinding} from './cnBulletReferenceBinding';
 import {createCnTriggeredPassiveProgramSession} from './cnActionProgramLifecycle';
 import {isImmutableRuntimeDefinition} from '../../domain/immutableRuntimeData';
+import {getCnFormulaIndex,isCnIndexedSourceObjects,mergeCnImmutableSourceObjects} from './cnLayerInjections';
 
 const before=(event,timeMs,path)=>event.timeMs<timeMs||event.timeMs===timeMs&&compareSourceSequencePaths(event.sourceSequencePath,path)<0;
 const nativeLayerSourceIndexes=new WeakMap();
+const publicBetaHeroById=new Map(publicBetaRoster.characters.map(row=>[row.characterId,row]));
 const propertyValueFormulaIds=field=>[field.formulaParams?.fields?.function_2,
   ...(field.changePeopertyConditionArrayDatas??[]).map(row=>row.fields?.changeProperty?.fields?.functionId).filter(id=>id!==0)];
 
@@ -276,14 +278,16 @@ export function compileCnNativeLayerState({scenario,binding,bound,baseCommands=[
   if(policy?.policy!=='declared-empty-source-effect-reference'||policy.sourceSnapshotId!==scenario.sourceSnapshot?.id||
       !Array.isArray(policy.actorIds)||scenario.actors.some(actor=>!policy.actorIds.includes(actor.id)))
     throw new Error('CN native layer queries require declared initial actor effect state');
+  const actorById=new Map(scenario.actors.map(row=>[row.id,row]));
+  const formulaIndex=getCnFormulaIndex(binding.formulas);
   const petRuntime=binding.nativePetCommands,petInstances=petRuntime?.instances??new Map();
   const petBattleProperty=event=>event.fixedBattleReference?.battleActive===true&&petRuntime?.casts.has(event.nativePetCastId);
   const readElementalMask=entityId=>{
     // Player's ElementProperty starts with no bits. Local copies check each
     // Hero or Pet's own mask, independently of the owning Player container.
     if(sourcePlayer&&entityId===sourcePlayer.id)return 0;
-    const pet=petInstances.get(entityId),actor=scenario.actors.find(row=>row.id===entityId);
-    const hero=publicBetaRoster.characters.find(row=>row.characterId===actor?.characterId);
+    const pet=petInstances.get(entityId),actor=actorById.get(entityId);
+    const hero=publicBetaHeroById.get(actor?.characterId);
     const packed=pet?.source.pet.element;
     const elements=typeof packed==='string'&&/^\d+(?:\|\d+)*$/.test(packed)?packed.split('|').map(Number):
       hero?[hero.elementId,...(hero.subElementId==null?[]:[hero.subElementId])]:null;
@@ -337,23 +341,55 @@ export function compileCnNativeLayerState({scenario,binding,bound,baseCommands=[
   const hasNativeAfterDamageProperties=scenario.actors.some(a=>a.cnCultivationAttributes?.loadout?.resolvedEffects.some(e=>
     e.profile.nativeAfterDamageProperty?.policy==='source-after-damage-self-property-reference'||e.profile.nativeOwnedBuff?.policy==='source-self-owned-buff-after-damage-reference'));
   const loadoutDefinitions=loadoutElements?.catalog?.nativeElementDefinitions??[],
-    objects=loadoutDefinitions.length&&(nativeOwnedLoadouts.length||nativeAccumulatedLoadouts.length||scopedLoadouts.length||scenario.actors.some(a=>a.cnCultivationAttributes?.loadout?.resolvedEffects.some(e=>
+    needsMergedLoadout=loadoutDefinitions.length&&(nativeOwnedLoadouts.length||nativeAccumulatedLoadouts.length||scopedLoadouts.length||scenario.actors.some(a=>a.cnCultivationAttributes?.loadout?.resolvedEffects.some(e=>
       e.profile.rules?.some(r=>r.eventType===10)||e.profile.nativeOwnerQuerySources?.length||e.profile.nativeAfterSkillProperty||e.profile.nativeAfterDamageProperty||
-      e.profile.nativeOwnedBuff?.policy==='source-self-owned-buff-after-damage-reference')))?
-      [...new Map([...binding.objects,...loadoutDefinitions].map(o=>[`${o.source.assetPath}|${o.source.localId}`,o])).values()]:binding.objects,
-    immutable=isImmutableRuntimeDefinition(objects);
+      e.profile.nativeOwnedBuff?.policy==='source-self-owned-buff-after-damage-reference'))),
+    objects=needsMergedLoadout?mergeCnImmutableSourceObjects(binding.objects,loadoutDefinitions):binding.objects,
+    immutable=isCnIndexedSourceObjects(objects);
   let sourceIndex=immutable?nativeLayerSourceIndexes.get(objects):null;
   if(!sourceIndex){
-    const nodes=new Map(objects.map(object=>[`${object.source.assetPath}|${object.source.localId}`,object]));
-    // Retain every source with the same ID in its original order. Only the
-    // preparer's immutable inventory can share these lookup tables.
+    const nodes=new Map();
     const elementsById=new Map();
-    for(const object of objects){const id=object.data?.fields?.elementConfigId;
-      if(!elementsById.has(id))elementsById.set(id,[]);elementsById.get(id).push(object);}
-    sourceIndex={nodes,elementsById};
+    const entityEffectNodes=new Map();
+    const trackGroupObjects=[];
+    const damageElements=[];
+    const buffOrStackElementIds=new Set();
+    const stackElementIds=new Set();
+    const immunityByElementType=new Map();
+    const immunityByTag=new Map();
+    for(const object of objects){
+      nodes.set(`${object.source.assetPath}|${object.source.localId}`,object);
+      const f=object.data?.fields;
+      const id=f?.elementConfigId;
+      if(!elementsById.has(id))elementsById.set(id,[]);
+      elementsById.get(id).push(object);
+      entityEffectNodes.set(id,object);
+      const srcType=object.source.type;
+      if(srcType==='ConfigTDamageElementParams')damageElements.push(object);
+      if(srcType==='ConfigTBuffElementParams'||srcType==='ConfigTStackElementParams')buffOrStackElementIds.add(id);
+      if(srcType==='ConfigTStackElementParams')stackElementIds.add(id);
+      if(supportsCnNativeTrackGroupSource(object))trackGroupObjects.push(object);
+      const tags=f?.types;
+      if(f&&!(tags?.includes(10000)||tags?.includes(501))){
+        const et=f.elementType?.rawValue;
+        let etList=immunityByElementType.get(et);
+        if(!etList){etList=[];immunityByElementType.set(et,etList);}
+        etList.push(object);
+        if(tags?.length){
+          for(let ti=0;ti<tags.length;ti++){
+            const tag=tags[ti];
+            if(tag===22&&srcType!=='ConfigTDamageElementParams')continue;
+            let tList=immunityByTag.get(tag);
+            if(!tList){tList=[];immunityByTag.set(tag,tList);}
+            if(tList[tList.length-1]!==object)tList.push(object);
+          }
+        }
+      }
+    }
+    sourceIndex={nodes,elementsById,entityEffectNodes,trackGroupObjects,damageElements,buffOrStackElementIds,stackElementIds,mutationIdsCache:new WeakMap(),immunityByElementType,immunityByTag};
     if(immutable)nativeLayerSourceIndexes.set(objects,sourceIndex);
   }
-  const {nodes,elementsById}=sourceIndex;
+  const {nodes,elementsById,entityEffectNodes,trackGroupObjects,damageElements,buffOrStackElementIds,stackElementIds,mutationIdsCache,immunityByElementType,immunityByTag}=sourceIndex;
   const scopeExclusions=new Map();
   for(const {activation} of scopedLoadouts){
     const program=activation.profile.nativeFixedSceneEffects;
@@ -399,7 +435,6 @@ export function compileCnNativeLayerState({scenario,binding,bound,baseCommands=[
   const friendlyItemSteps=new Map(),entityHealingJournal=[],entityHealingStates=new Map();
   const registerElementUpdateOrder=id=>{if(!nativeElementUpdateOrders.has(id))nativeElementUpdateOrders.set(id,scenario.actors.length+nativeElementUpdateOrders.size);
     return nativeElementUpdateOrders.get(id);};
-  const entityEffectNodes=new Map(objects.map(object=>[object.data.fields.elementConfigId,object]));
   const flushEntityEffects=entry=>{
     if(!entry.propertyEffects)return;
     for(const record of entry.propertyEffects.journal.slice(entry.propertyJournalCursor??0)){
@@ -664,11 +699,11 @@ export function compileCnNativeLayerState({scenario,binding,bound,baseCommands=[
       .reduce((sum,effect)=>sum+effect.stacks,0);
   };
   const evaluate=(event,id,parameters,sourceBaseAttack=false)=>{
-    const formulas=binding.formulas.filter(formula=>formula.id===id);
+    const formulas=formulaIndex.get(id)??[];
     if(formulas.length!==1)throw new Error('CN native Buff formula missing or ambiguous');
     return evaluateCnNativeFormula({program:formulas[0],parameters,resolveProperty:item=>{
       if(sourceBaseAttack&&item.elementType===1&&item.targetType===3&&item.typeInt===1&&item.customInt===4&&item.prefix===1&&item.isFilter===0){
-        const value=scenario.actors.find(actor=>actor.id===(event.sourceEntityId??event.actorId))?.cnCultivationAttributes?.attributes.find(row=>row.id===1)?.effectiveValue;
+        const value=actorById.get(event.sourceEntityId??event.actorId)?.cnCultivationAttributes?.attributes.find(row=>row.id===1)?.effectiveValue;
         if(!Number.isFinite(value))throw new Error('来源基础攻击查询缺少真实培养属性');return value;
       }
       if(item.typeInt===-19&&[1,2,3].includes(item.targetType)&&item.prefix===1&&item.isFilter===0&&item.customInt===0){
@@ -695,6 +730,10 @@ export function compileCnNativeLayerState({scenario,binding,bound,baseCommands=[
     });
   };
   const mutationIds=element=>{
+    if(immutable){
+      const cached=mutationIdsCache.get(element);
+      if(cached)return cached;
+    }
     const ids=new Set(),seen=new Set(),queue=[element];
     while(queue.length){
       const object=queue.pop(),key=`${object.source.assetPath}|${object.source.localId}`;
@@ -707,14 +746,13 @@ export function compileCnNativeLayerState({scenario,binding,bound,baseCommands=[
         });
         // A resolved injected-element graph has exact dependencies. Unknown
         // casts/opcodes can still mutate any source Buff and stay conservative.
-        if(!resolvedInjections)for(const node of objects)if(['ConfigTBuffElementParams','ConfigTStackElementParams'].includes(node.source.type))ids.add(node.data.fields.elementConfigId);
+        if(!resolvedInjections)for(const id of buffOrStackElementIds)ids.add(id);
       }
       // A check with no cast cannot remove arbitrary shared stock. Its exact
       // injected graph below still carries any real Stack mutations; -15
       // selected-count writes are tracked independently in resolveProperty.
       if(object.source.type==='ConfigTConsumePackElementParams'&&(object.data.fields.consume!==false||
-          object.data.fields.skillId_1!==0||object.data.fields.skillId_2!==0))for(const node of objects)
-        if(node.source.type==='ConfigTStackElementParams')ids.add(node.data.fields.elementConfigId);
+          object.data.fields.skillId_1!==0||object.data.fields.skillId_2!==0))for(const id of stackElementIds)ids.add(id);
       const visit=value=>{
         if(!value||typeof value!=='object')return;
         if(object.source.type==='ConfigTTriggerElementParams'&&value.sourceType==='ConfigTriggerElementEffect'&&
@@ -724,6 +762,7 @@ export function compileCnNativeLayerState({scenario,binding,bound,baseCommands=[
       };
       visit(object.data.fields);
     }
+    if(immutable)mutationIdsCache.set(element,ids);
     return ids;
   };
   const sourceReceipts=new Map((binding.receipts??[]).map(receipt=>[receipt.id,receipt]));
@@ -763,7 +802,7 @@ export function compileCnNativeLayerState({scenario,binding,bound,baseCommands=[
     formula.formula.some(item=>item.elementType===1&&item.targetType===2)).map(formula=>formula.id):[]);
   // Shared Light needs the admission before damage callbacks run. Replay the
   // same target element rules here for scopes with an enemy-state operand.
-  const orderedTargetState=targetConditionFormulas.size&&objects.some(object=>object.source.type==='ConfigTDamageElementParams'&&
+  const orderedTargetState=targetConditionFormulas.size&&damageElements.some(object=>
     targetConditionFormulas.has(object.data.fields.formulaParams?.fields?.function_1))?
     createCnTargetElementState({scenario,binding:binding.targetElementState,objects,formulas:binding.formulas,
       resolveActorProperty:query=>{
@@ -3282,9 +3321,20 @@ export function compileCnNativeLayerState({scenario,binding,bound,baseCommands=[
           !Array.isArray(field.elementDataList)||field.elementDataList.some(ref=>ref.null)||
           !scenario.actors.some(actor=>actor.id===receiver)&&!petDirect&&!(tagImmunity&&petInstances.has(receiver)))
         throw new Error('有限指定元素免疫需要当前来源的单层驱散与明确接收者');
-      const targets=elementTypes?objects.filter(element=>matchesTimedImmunity(element,null,null,elementTypes)):tagImmunity
-        ?(tagImmunity.dispelExisting?objects.filter(element=>matchesTimedImmunity(element,null,tagImmunity)):[])
-        :field.elementDataList.map(ref=>nodes.get(`${ref.assetPath}|${ref.localId}`));
+      let targets;
+      if(elementTypes){
+        const set=new Set();
+        for(const et of elementTypes)for(const el of (immunityByElementType.get(et)??[]))set.add(el);
+        targets=[...set];
+      }else if(tagImmunity){
+        if(tagImmunity.dispelExisting){
+          const set=new Set();
+          for(const tag of tagImmunity.tags)for(const el of (immunityByTag.get(tag)??[]))set.add(el);
+          targets=[...set];
+        }else targets=[];
+      }else{
+        targets=field.elementDataList.map(ref=>nodes.get(`${ref.assetPath}|${ref.localId}`));
+      }
       if(targets.some(target=>!target))throw new Error('有限免疫缺少实际元素目录');
       const ids=new Set(targets.map(target=>target.data.fields.elementConfigId));
       const lifetime=evaluate(event,params.function_2,params.formulaParamValues);
@@ -5060,7 +5110,7 @@ export function compileCnNativeLayerState({scenario,binding,bound,baseCommands=[
     const conditionalSupported=(field.conditionElements??[]).every(condition=>{
       const f=condition.fields;
       return [0,1,2,3].includes(f?.ConditionType?.rawValue)&&Array.isArray(f.ConditionList)&&f.ConditionList.every(item=>item.x===10000&&item.z===0&&
-        binding.formulas.filter(formula=>formula.id===item.y).length===1)&&Array.isArray(f.Elements)&&Array.isArray(f.NoDelElements);
+        formulaIndex.get(item.y)?.length===1)&&Array.isArray(f.Elements)&&Array.isArray(f.NoDelElements);
     });
     const presentation=(field.elementEffectsList??[]),presentationSupported=presentation.every(effect=>{
       const f=effect.fields;
@@ -5356,7 +5406,7 @@ export function compileCnNativeLayerState({scenario,binding,bound,baseCommands=[
       }
       const sourceBaseAttack=cf?.snapshot===true&&field.snapshot===false&&cf.attributeID?.rawValue===1&&cf.calculateType?.rawValue===1&&cf.frequency===0;
       const supportedFormulas=params&&[params.function_1,...propertyValueFormulaIds(cf)].every(id=>{
-        const matches=binding.formulas.filter(formula=>formula.id===id);
+        const matches=formulaIndex.get(id)??[];
         return matches.length===1&&matches[0].formula.every(item=>item.elementType!==1||cf?.snapshot===false&&isSourceBaseAttributeOperand(item)||item.prefix===1&&item.isFilter===0&&
           [1,3].includes(item.targetType)&&(item.typeInt===-19&&item.customInt===0||[-1,-15].includes(item.typeInt)&&item.customInt<0||
             sourceBaseAttack&&item.targetType===3&&item.typeInt===1&&item.customInt===4));
@@ -5435,14 +5485,14 @@ export function compileCnNativeLayerState({scenario,binding,bound,baseCommands=[
     if(resolveCnPlayerControlAt(binding.playerControlState,request.timeMs)?.actorId===sourcePlayer?.actorId)continue;
     const current=new Map();
     for(const row of playerShieldHistory.filter(row=>row.timeMs<=request.timeMs))current.set(row.elementId,row);
-    if([...current.values()].some(row=>row.count>0&&objects.some(object=>object.data.fields.elementConfigId===row.elementId&&sharedShieldSource(object))))
+    if([...current.values()].some(row=>row.count>0&&(elementsById.get(row.elementId)??[]).some(object=>sharedShieldSource(object))))
       throw new Error('共享盾持有期间切换到外部角色的盾转移尚未接入');
   }
   if(pendingGrade.length)throw new Error(`定弦初始效果的子项尚未接入：${pendingGrade.map(event=>event.sourceKey??event.elementId??event.id).join('；')}`);
   const resolveTrackGroups=({actorId,skillId,subSkillIndex,timeMs,sourceSequencePath})=>{
     const matches=f=>f.skillSubSkillPairs.some(pair=>pair.fields.skillId===skillId&&(pair.fields.subSkillIndex===-1||pair.fields.subSkillIndex===subSkillIndex));
-    const pendingTrack=unknown.find(entry=>entry.actorId===actorId&&(before(entry,timeMs,sourceSequencePath)||entry.actionId===null&&entry.timeMs===0)&&
-      objects.some(object=>entry.elementIds.has(object.data.fields.elementConfigId)&&supportsCnNativeTrackGroupSource(object)&&matches(object.data.fields)));
+    const pendingTrack=trackGroupObjects.length?unknown.find(entry=>entry.actorId===actorId&&(before(entry,timeMs,sourceSequencePath)||entry.actionId===null&&entry.timeMs===0)&&
+      trackGroupObjects.some(object=>entry.elementIds.has(object.data.fields.elementConfigId)&&matches(object.data.fields))):null;
     if(pendingTrack)throw new Error(`动作分组依赖尚未接入的效果（${pendingTrack.element?.data.fields.elementConfigId??pendingTrack.sourceElementId??pendingTrack.id}）`);
     const active=resolveActiveEffectsAt(effects(),timeMs,{targetKind:'actor',targetId:actorId,calculatorOnly:true,settlingSourceSequencePath:sourceSequencePath});
     const activeIds=new Set(active.map(effect=>effect.effectId)),selected=[];

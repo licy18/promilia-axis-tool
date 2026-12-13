@@ -2,6 +2,7 @@ import {compareSourceSequencePaths} from '../../domain/actionSourceSequence';
 import {evaluateCnNativeFormula} from './cnNativeFormula';
 import {qFromFloat,qAdd} from './verifiedCombatFormulaRuntime';
 import {CN_PUBLIC_BETA_BUILD} from '../compiler/cnSourceSnapshot';
+import {getCnActionLayerSourceNodes,isCnIndexedSourceObjects} from './cnLayerInjections';
 // The current Block buff owns its skill-index children. Other children are
 // reported separately; this is not a complete implementation of the buff.
 export function compileCnBuffSkillIndices({scenario,applications=[],clears=[],objects=[],availability={},gradeByActor={},formulas=[],timers,persistentWindGains=false}) {
@@ -11,8 +12,10 @@ export function compileCnBuffSkillIndices({scenario,applications=[],clears=[],ob
     throw new Error('CN automatic bond clock requires stepMs 1..1000 without manual updates');
   if(timers&&!automaticTimers&&(timers.policy!=='explicit-native-updates'||!timers.updatesByApplication||Array.isArray(timers.updatesByApplication)))
     throw new Error('CN bond timers require explicit native updates by application');
-  const nodes=new Map(objects.map(o=>[`${o.source.assetPath}|${o.source.localId}`,o]));
-  if(nodes.size!==objects.length) throw new Error('CN buff child source identity ambiguous');
+  const nodes=isCnIndexedSourceObjects(objects)
+    ?getCnActionLayerSourceNodes(objects)
+    :new Map(objects.map(o=>[`${o.source.assetPath}|${o.source.localId}`,o]));
+  if(!isCnIndexedSourceObjects(objects)&&nodes.size!==objects.length) throw new Error('CN buff child source identity ambiguous');
   const queue=[...applications.map(a=>({...a,kind:'apply'})),...clears.filter(c=>c.admitted&&c.targets?.some(t=>t.data.fields.elementConfigId===101010129)).map(c=>({...c,kind:'clear'}))];
   const seen=new Set();
   for(const item of queue) {

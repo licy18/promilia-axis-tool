@@ -240,7 +240,7 @@ export async function createCnSearchEvaluator({ draft, startSources, cacheSize =
         const support = inspectCnTeamPlanning({ ...heroOptions, actions: [] });
         if (!support.supported) throw new Error(support.issues.join('；'));
         const base = snapshotRuntimeDefinition(prepareCnTeamPlanningBase(heroOptions, source.characters, loadout));
-        context = { base, compileProject: createCnStaticProjectCompiler(base.project, base.gameData) };
+        context = { base, compileProject: createCnStaticProjectCompiler(base.project, base.gameData), prefixCache: new Map() };
       }
       planning = bindCnTeamPlanningActions(heroOptions, context.base, source.characters, context.compileProject);
     } else {
@@ -259,7 +259,8 @@ export async function createCnSearchEvaluator({ draft, startSources, cacheSize =
     const compileProject = context?.compileProject ?? compileCnProject;
     const compiled = compileProject(normalized, gameData, { cnActionCostPolicy: cnCombatContract.actionCosts?.policy });
     const preparedAt = performance.now();
-    const expansion = { project: normalized, scenario: compiled, gameData, contract: cnCombatContract, compile: compileProject };
+    const expansion = { project: normalized, scenario: compiled, gameData, contract: cnCombatContract, compile: compileProject,
+      ...(context ? { prefixCache: context.prefixCache, prefixCacheScope: commands } : {}) };
     const scenario = cnCombatContract.teamSwitches ? expandCnTeamInputs({ ...expansion, batchNormals: true })
       : cnCombatContract.sourceInputSequence ? expandCnSourceInputSequence(expansion) : compiled;
     return { options, scenario, cnCombatContract, staticContextHit, prepareMs: preparedAt - started,

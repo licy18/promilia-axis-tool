@@ -404,10 +404,15 @@ export function createCnResultReport(result,inputPath,options={}) {
   const actionSkillById=new Map((result.compilation.scenario.actions??[]).map(a=>[a.id,a.skillId]));
   const petCastSkillById=petRuntime?new Map((petRuntime.casts??[]).map(c=>[c.id,c.controlId??c.skillId??null])):null;
   const snapshotByHitTrack=new Map(states.snapshots.map(s=>[`${s.hitKey}|${s.trackKey}`,s]));
+  const deltaByHitTrack=new Map();
+  for(const d of states.runtimeDeltas){
+    const key=`${d.hitKey}|${d.trackKey}`;
+    if(!deltaByHitTrack.has(key))deltaByHitTrack.set(key,d);
+  }
   const traceDiagnosticsByHitTrack=new Map(states.snapshots.map(s=>{
     const key=`${s.hitKey}|${s.trackKey}`;
     const petSource=petPacketSources?.get(s.hitKey)??null;
-    const delta=states.runtimeDeltas.find(d=>d.hitKey===s.hitKey&&d.trackKey===s.trackKey);
+    const delta=deltaByHitTrack.get(key);
     const diag=extractHitTraceDiagnostics({
       snapshot:s,delta,petSource,
       actionSkillId:actionSkillById.get(s.actionId)??null,
@@ -656,7 +661,7 @@ export function createCnResultReport(result,inputPath,options={}) {
         .map(e=>({...pick(e,['eventId','timeMs','actorId','targetId','targetKind','effectName','modifiers']),
           nativePetCastId:e.sourceIdentity.nativePetCastId,nativePetInstanceId:e.sourceIdentity.nativePetInstanceId}))}:{}),
       targetTimeHits:(cn.cnTargetElementJournal??[]).filter(event=>event.kind==='target-time-damage-packet').map(packet=>{
-        const snapshot=states.snapshots.find(state=>state.hitKey===packet.hitKey&&state.trackKey==='enemyHpDamage');
+        const snapshot=snapshotByHitTrack.get(`${packet.hitKey}|enemyHpDamage`);
         return {...structuredClone(packet),enemyHpDamage:markPacketDeltas.get(`${packet.hitKey}|enemyHpDamage`)??0,
           appliedHpDamage:snapshot?Math.max(0,(snapshot.before.enemyHp?.currentValue??0)-(snapshot.after.enemyHp?.currentValue??0)):0,
           enemyToughnessDamage:markPacketDeltas.get(`${packet.hitKey}|enemyToughnessDamage`)??0,

@@ -1,6 +1,6 @@
 import {compileCnV2ProgramRuns} from '../mechanics/cnActionProgramLifecycle';
 import {compileCnSharedIndependentPrograms} from './compileCnSharedIndependentPrograms';
-import {bindCnActionLayerInjections,compileCnCounterDispels,resolveCnActionLayerSkillStateBinding,resolveCnActionLayerBulletOwnBinding} from '../mechanics/cnLayerInjections';
+import {bindCnActionLayerInjections,compileCnCounterDispels,resolveCnActionLayerSkillStateBinding,resolveCnActionLayerBulletOwnBinding,getCnActionLayerSourceNodes,isCnIndexedSourceObjects,mergeCnImmutableSourceObjects} from '../mechanics/cnLayerInjections';
 import {compileCnBuffSkillIndices} from '../mechanics/cnBuffSkillIndices';
 import {compileCnSkillIndexState} from '../mechanics/cnSkillIndexState';
 import {compileCnActorGradeBindings} from './compileCnActorGradeBindings';
@@ -17,6 +17,56 @@ import {resolveCnZeroElementInjectionProfile} from '../mechanics/cnTriggeredSkil
 import {createCnNativePrefixReader,createCnObservedSourceReadMemo,sealCnObservedSourceRecord} from '../mechanics/cnNativePrefixReadCache';
 import {bindCnWorldElementClock} from '../mechanics/cnWorldTimeScale';
 import {isCnRuntimeIdentity} from './cnSourceSnapshot';
+import {resolveCnGradeSkillId} from '../mechanics/cnGradeAttributes';
+
+const trackElementsCache = new WeakMap();
+const switchSkillTargetsCache = new WeakMap();
+function getCnSwitchSkillTargetInfo(objects) {
+  if (!Array.isArray(objects) || !objects.length) return { skillIds: new Set(), originalSlots: new Set(), hasUnknownOriginalSlot: false };
+  const indexed = isCnIndexedSourceObjects(objects);
+  if (indexed) {
+    const cached = switchSkillTargetsCache.get(objects);
+    if (cached) return cached;
+  }
+  const skillIds = new Set(), originalSlots = new Set();
+  let hasUnknownOriginalSlot = false;
+  for (let i = 0; i < objects.length; i++) {
+    const object = objects[i];
+    if (object?.source?.type !== 'ConfigTSwitchSkillIndexElementParams') continue;
+    const f = object.data?.fields;
+    if (Number.isSafeInteger(f?.skillID)) skillIds.add(f.skillID);
+    if (f?.switchOriginalSkill) {
+      const slot = f.skillSlot?.rawValue;
+      if (Number.isSafeInteger(slot)) originalSlots.add(slot);
+      else hasUnknownOriginalSlot = true;
+    }
+  }
+  const info = { skillIds, originalSlots, hasUnknownOriginalSlot };
+  if (indexed) switchSkillTargetsCache.set(objects, info);
+  return info;
+}
+function getHeroSlotSkillMap(actor) {
+  const hero = actor?.source?.character;
+  if (!hero || hero.id !== actor.characterId || !Number.isSafeInteger(hero.attackSkill)) return null;
+  const slots = new Map([[1, resolveCnGradeSkillId(actor, hero.attackSkill)]]);
+  for (const token of String(hero.skillList ?? '').split('|').filter(Boolean)) {
+    if (!/^[1-9]\d*#[1-9]\d*$/.test(token)) return null;
+    const [key, value] = token.split('#').map(Number);
+    slots.set(key, resolveCnGradeSkillId(actor, value));
+  }
+  return slots;
+}
+function getCnTrackElements(objects) {
+  if (!Array.isArray(objects)) return [];
+  if (isCnIndexedSourceObjects(objects)) {
+    let cached = trackElementsCache.get(objects);
+    if (cached) return cached;
+    cached = objects.filter(object => object.source.type === 'ConfigTTrackGroupSelectElementParams');
+    trackElementsCache.set(objects, cached);
+    return cached;
+  }
+  return objects.filter(object => object.source.type === 'ConfigTTrackGroupSelectElementParams');
+}
 
 // Turn timed project actions into native-clock inputs. Templates are source
 // bindings, not completed-character declarations; unhandled operations survive.
@@ -27,8 +77,7 @@ export function compileCnActionProgramInputs({ scenario, binding, contract={},ac
   if(contract.nativePetCommands&&contract.actionLayerBindings){
     const petObjects=contract.nativePetCommands.sources.flatMap(source=>source.objects);
     if(petObjects.length)contract={...contract,actionLayerBindings:{...contract.actionLayerBindings,
-      objects:[...new Map([...contract.actionLayerBindings.objects,...petObjects]
-        .map(object=>[`${object.source.assetPath}|${object.source.localId}`,object])).values()]}};
+      objects:mergeCnImmutableSourceObjects(contract.actionLayerBindings.objects,petObjects)}};
   }
   const skillStateBinding=resolveCnActionLayerSkillStateBinding(contract);
   const nativeGradeStartup=compileCnGradePreload({scenario,binding:contract.actionLayerBindings?.gradeInitialization});
@@ -49,7 +98,24 @@ export function compileCnActionProgramInputs({ scenario, binding, contract={},ac
     ...(freezePlayerControl?{playerControlState:freezePlayerControl}:scenario.actors.length===1?{singleControlledActorId:scenario.actors[0].id}:{}),
     nonHeroBackground:false};
   const needsFutureBondWindows=binding.templates.some(template=>template.trackGroupSelection==='prior-bond-lifecycle');
-  const nativeTrackElements=contract.actionLayerBindings?.objects?.filter(object=>object.source.type==='ConfigTTrackGroupSelectElementParams')??[];
+  const nativeTrackElements=getCnTrackElements(contract.actionLayerBindings?.objects);
+  const switchSkillTargets=binding.formRouting==='skill-index-state'?getCnSwitchSkillTargetInfo(contract.actionLayerBindings?.objects):null;
+  const loadoutSwitchTargets=binding.formRouting==='skill-index-state'?getCnSwitchSkillTargetInfo(contract.automaticLoadoutElements?.catalog?.nativeElementDefinitions):null;
+  const eventSwitchTargets=(contract.skillIndexEvents?.length)?contract.skillIndexEvents:null;
+  const buffSkillApplications=contract.actionLayerBindings?.buffSkillApplications;
+  const canSkillChangeForm=(actor,skillId)=>{
+    if(switchSkillTargets?.hasUnknownOriginalSlot||loadoutSwitchTargets?.hasUnknownOriginalSlot)return true;
+    if(switchSkillTargets?.skillIds.has(skillId)||loadoutSwitchTargets?.skillIds.has(skillId))return true;
+    if(eventSwitchTargets?.some(e=>e.element?.data?.fields?.skillID===skillId||e.element?.data?.fields?.switchOriginalSkill))return true;
+    if(buffSkillApplications?.some(a=>a.skillId===skillId||(a.element?.data?.fields?.skillID===skillId||a.element?.data?.fields?.switchOriginalSkill)))return true;
+    if(switchSkillTargets?.originalSlots.size||loadoutSwitchTargets?.originalSlots.size){
+      const slots=getHeroSlotSkillMap(actor);
+      if(!slots)return true;
+      for(const slot of switchSkillTargets?.originalSlots??[])if(slots.get(slot)===skillId)return true;
+      for(const slot of loadoutSwitchTargets?.originalSlots??[])if(slots.get(slot)===skillId)return true;
+    }
+    return false;
+  };
   const skipped=new Set((actionExecutionPlan?.actions??[]).filter(a=>a.execute===false).map(a=>a.actionId??a.id));
   for(const [actionIndex,action] of scenario.actions.entries()) {
     if(skipped.has(action.id)) continue;
@@ -93,6 +159,8 @@ export function compileCnActionProgramInputs({ scenario, binding, contract={},ac
       if(!preparing&&petGradeForm)formIndex=petGradeForm.formIndex;
       else if(!preparing&&observedForm!=null&&sourceTemplates.every(template=>template.trackGroupSelection!=='prior-bond-lifecycle')&&
           sourceTemplates.some(template=>template.program.formIndex===observedForm))formIndex=observedForm;
+      else if(!preparing&&sourceTemplates.length===1&&sourceTemplates[0].trackGroupSelection!=='prior-bond-lifecycle'&&
+          !canSkillChangeForm(action.actor,action.skillId))formIndex=0;
       else if(!preparing){
       ({receipts:priorReceipts,targetEvents:priorTargetEvents,operations:priorOperations,
         mainSkillLifecycles:priorMainSkillLifecycles,freezeRequests:priorFreezeRequests,playerSwitchExits:priorPlayerSwitchExits}=readSourcePrefix(sourcePrefix,
@@ -108,7 +176,7 @@ export function compileCnActionProgramInputs({ scenario, binding, contract={},ac
         objects:contract.actionLayerBindings.objects,availability:contract.actionLayerBindings.skillAvailabilityByActor,
         gradeByActor:contract.actionLayerBindings.gradeByActor,formulas:contract.actionLayerBindings.formulas});
       priorBondWindows=buff.elementWindows;
-      const nodes=new Map(contract.actionLayerBindings.objects.map(object=>[`${object.source.assetPath}|${object.source.localId}`,object]));
+      const nodes=getCnActionLayerSourceNodes(contract.actionLayerBindings.objects);
       const ownsSkillIndex=object=>object?.source.type==='ConfigTBuffElementParams'&&object.data.fields.injectElementDataList?.some(ref=>
         nodes.get(`${ref.assetPath}|${ref.localId}`)?.source.type==='ConfigTSwitchSkillIndexElementParams');
       const needsOwnedSlots=bound.nativeSkillIndexApplications?.length>0||(bound.nativeBuffApplications??[]).some(event=>ownsSkillIndex(event.element))||
@@ -356,16 +424,67 @@ export function compileCnActionProgramInputs({ scenario, binding, contract={},ac
   return runs;
 }
 
-const formPrefixSpecialKeys=['cnBridgeDerivations','cnCounterDerivations','cnInstantCounterSources','cnPostCounterBridgeInputs','cnTriggeredSkillDerivations'];
-const hasFormPrefixDerivations=scenario=>formPrefixSpecialKeys.some(key=>scenario[key]&&Object.keys(scenario[key]).length);
+const formPrefixSpecialKeys=['cnBridgeDerivations','cnCounterDerivations','cnInstantCounterSources','cnPostCounterInputDerivations','cnPostCounterBridgeInputs','cnTriggeredSkillDerivations'];
+const sameDerivationEntry=(a,b)=>{
+  if(Object.is(a,b))return true;
+  if(!a||!b||typeof a!=='object'||typeof b!=='object')return false;
+  if(Array.isArray(a)||Array.isArray(b))return Array.isArray(a)&&Array.isArray(b)&&a.length===b.length&&a.every((v,i)=>sameDerivationEntry(v,b[i]));
+  const keysA=Object.keys(a),keysB=Object.keys(b);
+  return keysA.length===keysB.length&&keysA.every(k=>Object.prototype.hasOwnProperty.call(b,k)&&sameDerivationEntry(a[k],b[k]));
+};
+const derivationEffectTimeMs=(item,byId)=>{
+  if(typeof item==='string')return byId.get(item)?.[7]??0;
+  if(!item||typeof item!=='object')return 0;
+  let earliest=Infinity;
+  for(const time of [item.timeMs,item.startMs,byId.get(item.actionId)?.[7],byId.get(item.sourceActionId)?.[7]])
+    if(Number.isFinite(time))earliest=Math.min(earliest,time);
+  return Number.isFinite(earliest)?earliest:0;
+};
+const formPrefixDerivationsSnapshot=scenario=>{
+  const snapshot={};
+  for(const key of formPrefixSpecialKeys){
+    const value=scenario[key];
+    if(Array.isArray(value)&&value.length)snapshot[key]=value.slice();
+    else if(value&&!Array.isArray(value)&&Object.keys(value).length)snapshot[key]=value;
+  }
+  return snapshot;
+};
+const firstDerivationDiffTimeMs=(oldSnapshot,oldById,currentSnapshot,currentById)=>{
+  let earliest=Infinity;
+  for(const key of formPrefixSpecialKeys){
+    const oldValue=oldSnapshot?.[key],currentValue=currentSnapshot?.[key];
+    if(!oldValue&&!currentValue)continue;
+    if(!Array.isArray(oldValue)||!Array.isArray(currentValue)){
+      if(!sameDerivationEntry(oldValue,currentValue))return 0;
+      continue;
+    }
+    const common=Math.min(oldValue.length,currentValue.length);
+    for(let index=0;index<common;index++){
+      if(!sameDerivationEntry(oldValue[index],currentValue[index])){
+        earliest=Math.min(earliest,derivationEffectTimeMs(oldValue[index],oldById),derivationEffectTimeMs(currentValue[index],currentById));
+        break;
+      }
+    }
+    for(const item of oldValue.slice(common))earliest=Math.min(earliest,derivationEffectTimeMs(item,oldById));
+    for(const item of currentValue.slice(common))earliest=Math.min(earliest,derivationEffectTimeMs(item,currentById));
+  }
+  return earliest;
+};
 const formPrefixIdentity=scenario=>[scenario.rulesetId,scenario.build,scenario.sourceSnapshot?.id,scenario.time.fps];
 const formPrefixAction=action=>[action.id,action.actorId,action.targetId,action.skillId,action.skillLevel,
   action.actor?.characterId,action.source?.controlId,action.startMs,action.endMs];
 
+const observedProgramPrefixByScenario=new WeakMap();
+export function setCnScenarioObservedProgramPrefix(scenario,prefix){
+  if(scenario&&prefix)observedProgramPrefixByScenario.set(scenario,prefix);
+}
+export function getCnScenarioObservedProgramPrefix(scenario){
+  return scenario?observedProgramPrefixByScenario.get(scenario)??null:null;
+}
+
 // Used only by the owning synchronous Linear expansion, whose actor/loadout
 // definitions and working contract remain fixed. Never stored on Project.
 export function captureCnProgramFormPrefix({scenario,contract,formSelections,journal=[]}){
-  if(hasFormPrefixDerivations(scenario))return null;
   const templates=new Map();
   for(const template of contract.automaticActionPrograms?.templates??[]){
     const key=`${template.ownerKey}|${template.skillId}`,entry=templates.get(key)??{count:0,future:false};
@@ -376,7 +495,7 @@ export function captureCnProgramFormPrefix({scenario,contract,formSelections,jou
     const action=byId.get(form.actionId),entry=action?templates.get(`hero:${action[5]}|${form.skillId}`):null;
     return form.basis==='skill-index-state'&&entry&&!entry.future;
   });
-  if(!forms.some(form=>{const action=byId.get(form.actionId);return templates.get(`hero:${action[5]}|${form.skillId}`).count>1;}))return null;
+  if(!forms.length)return null;
   const selectors=journal.filter(row=>row.kind==='track-group-selection'&&byId.has(row.actionId)&&Array.isArray(row.evaluations)&&
     Array.isArray(row.instruction?.fields?.functionParam)).map(row=>({actionId:row.actionId,actorId:row.actorId,
       entityId:row.independentInstanceId??row.actorId,controlId:row.controlId,formIndex:row.formIndex,ordinal:row.ordinal,
@@ -384,8 +503,8 @@ export function captureCnProgramFormPrefix({scenario,contract,formSelections,jou
       parameters:[...row.instruction.fields.functionParam],operands:row.evaluations.flatMap((evaluation,conditionIndex)=>evaluation.trace
         .filter(operand=>operand.itemType===1&&Number.isFinite(operand.value))
         .map(operand=>({conditionIndex,formulaId:evaluation.formulaId,index:operand.index,typeInt:operand.code,value:operand.value})))}));
-  return {contract,identity:formPrefixIdentity(scenario),actions,observationEndMs:scenario.time.durationMs,special:false,
-    forms:forms.map(form=>({...form})),selectors};
+  return {contract,identity:formPrefixIdentity(scenario),actions,derivations:formPrefixDerivationsSnapshot(scenario),
+    observationEndMs:scenario.time.durationMs,special:false,forms:forms.map(form=>({...form})),selectors};
 }
 
 const observedSelectorKey=row=>JSON.stringify([row.actionId,row.actorId,row.entityId,row.controlId,row.formIndex,row.ordinal,
@@ -393,10 +512,12 @@ const observedSelectorKey=row=>JSON.stringify([row.actionId,row.actorId,row.enti
 
 function readCnObservedProgramPrefix(scenario,prefix){
   const result={forms:new Map(),selectors:new Map()};
-  if(!prefix||prefix.special||hasFormPrefixDerivations(scenario)||
+  if(!prefix||prefix.special||
       !prefix.identity.every((value,index)=>Object.is(value,formPrefixIdentity(scenario)[index])))return result;
   const current=scenario.actions.map(formPrefixAction),old=prefix.actions;
-  let common=Math.min(current.length,old.length),before=prefix.observationEndMs;
+  const oldById=new Map(old.map(action=>[action[0],action])),currentById=new Map(current.map(action=>[action[0],action]));
+  let common=Math.min(current.length,old.length);
+  let before=Math.min(prefix.observationEndMs,firstDerivationDiffTimeMs(prefix.derivations,oldById,formPrefixDerivationsSnapshot(scenario),currentById));
   for(let index=0;index<common;index++){
     if(old[index].slice(0,8).some((value,field)=>!Object.is(value,current[index][field]))){
       common=index;before=Math.min(before,old[index][7],current[index][7]);break;

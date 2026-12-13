@@ -9,10 +9,70 @@ import {compileCnProtocolAttributes} from '../mechanics/cnProtocolAttributes';
 import {compileCnCultivationAttributes} from '../mechanics/cnCultivationAttributes';
 import {compileCnGradeAttributes,resolveCnGradeSkillId} from '../mechanics/cnGradeAttributes';
 import {resolveCnSkillConfiguration} from '../mechanics/cnSkillLevels';
-import {isImmutableRuntimeDefinition} from '../../domain/immutableRuntimeData';
+import {isImmutableRuntimeDefinition,snapshotRuntimeDefinition} from '../../domain/immutableRuntimeData';
 
 const fail = (path, message) => { throw new CompileProjectError([{ code: 'cn-project-invalid', path, message }]); };
 const finite = (value, min = 0) => Number.isFinite(value) && value >= min;
+const bundleSkillIndexCache = new WeakMap();
+const logicRowsIndexCache = new WeakMap();
+
+function getBundleSkillIndex(bundle) {
+  if (!bundle?.skills) return null;
+  if (isImmutableRuntimeDefinition(bundle)) {
+    let cached = bundleSkillIndexCache.get(bundle);
+    if (cached) return cached;
+    cached = buildBundleSkillIndex(bundle);
+    bundleSkillIndexCache.set(bundle, cached);
+    return cached;
+  }
+  return buildBundleSkillIndex(bundle);
+}
+
+function buildBundleSkillIndex(bundle) {
+  const bySkillId = new Map();
+  for (const skill of bundle.skills) {
+    const levelMap = new Map();
+    for (const level of skill.levels) {
+      const lv = level.sourceRow?.level;
+      if (!levelMap.has(lv)) levelMap.set(lv, []);
+      levelMap.get(lv).push(level);
+    }
+    const entry = { skill, levelMap };
+    if (!bySkillId.has(skill.skillId)) bySkillId.set(skill.skillId, []);
+    bySkillId.get(skill.skillId).push(entry);
+  }
+  return bySkillId;
+}
+
+function getLogicRowsIndex(rows) {
+  if (!Array.isArray(rows)) return null;
+  if (isImmutableRuntimeDefinition(rows)) {
+    let cached = logicRowsIndexCache.get(rows);
+    if (cached) return cached;
+    cached = buildLogicRowsIndex(rows);
+    logicRowsIndexCache.set(rows, cached);
+    return cached;
+  }
+  return buildLogicRowsIndex(rows);
+}
+
+function buildLogicRowsIndex(rows) {
+  const map = new Map();
+  for (const row of rows) {
+    let list = map.get(row.skillId);
+    if (!list) { list = []; map.set(row.skillId, list); }
+    list.push(row);
+  }
+  return map;
+}
+
+function clonePreservingImmutable(value) {
+  if (value === null || typeof value !== 'object' || isImmutableRuntimeDefinition(value)) return value;
+  if (Array.isArray(value)) return value.map(clonePreservingImmutable);
+  const out = {};
+  for (const key of Object.keys(value)) out[key] = clonePreservingImmutable(value[key]);
+  return out;
+}
 const integer = (value, min = 0) => Number.isSafeInteger(value) && value >= min;
 
 function assertProject(project) {
@@ -127,39 +187,44 @@ export function createCnStaticProjectCompiler(project, gameData) {
     throw new TypeError('CN static compilation requires immutable project and source definitions');
   const prepared = compileStaticProject(project, gameData);
   const { sourceSnapshot } = prepared;
+  const frozenSnapshot = sourceSnapshot ? snapshotRuntimeDefinition(sourceSnapshot) : sourceSnapshot;
+  const immutableLogicRowsIndex = getLogicRowsIndex(gameData.nativeSkillLogicRows);
   return (candidate, candidateData, options) => {
     assertProject(candidate);
     if (candidate.actors !== project.actors || candidate.enemy !== project.enemy || candidateData !== gameData)
       fail('project', 'CN static compilation requires the prepared actor, enemy and source definitions');
-    const { actors, enemy } = structuredClone({ actors: prepared.actors, enemy: prepared.enemy });
+    const actors = clonePreservingImmutable(prepared.actors);
+    const enemy = clonePreservingImmutable(prepared.enemy);
     const byId = new Map(actors.map(actor => [actor.id, actor]));
-    return compileActions(candidate, gameData, { ...prepared, sourceSnapshot: structuredClone(sourceSnapshot), actors, byId, enemy }, options);
+    return compileActions(candidate, gameData, { ...prepared, sourceSnapshot: frozenSnapshot, actors, byId, enemy, logicRowsIndex: immutableLogicRowsIndex }, options);
   };
 }
 
-function compileActions(project, gameData, {sourceSnapshot,cnDamageProfile,bundles,actors,byId,enemy},
+function compileActions(project, gameData, {sourceSnapshot,cnDamageProfile,bundles,actors,byId,enemy,logicRowsIndex},
   {cnActionCostPolicy,cnInstantCounterSources=[]}={}) {
   const ids = new Set();
+  const logicIndex = logicRowsIndex ?? getLogicRowsIndex(gameData.nativeSkillLogicRows);
   const actions = project.actions.map((action, index) => {
     const actor = byId.get(action.actorId);
     const requestedSkillId=action.skillId,skillId=resolveCnGradeSkillId(actor,requestedSkillId);
     if(skillId!==requestedSkillId)action={...action,skillId,requestedSkillId};
     const bundle = bundles.get(actor?.characterId);
-    const matches = bundle?.skills.filter(skill => skill.skillId === action.skillId) ?? [];
+    const skillIndex = bundle ? getBundleSkillIndex(bundle) : null;
+    const matches = skillIndex?.get(action.skillId) ?? [];
     if (!action.id || ids.has(action.id) || action.type !== 'skill' || !actor || matches.length !== 1 ||
         action.targetId !== enemy.id || !integer(action.startMs) || !integer(action.durationMs, cnInstantCounterSources.includes(action.id)?0:1) ||
         action.startMs + action.durationMs > project.time.durationMs || !integer(action.skillLevel, 1))
       fail(`actions.${index}`, 'Unique source-bound skill, target, level and explicit timing required');
-    const skill = matches[0];
+    const { skill, levelMap } = matches[0];
     const replacement=(actor.cnCultivationAttributes?.gradeAttributes??actor.cnGradeAttributes)?.skillReplacements?.find(pair=>pair.targetSkillId===action.skillId);
     if(replacement){
       const configuration=resolveCnSkillConfiguration({skill,owned:actor.nativeOwnedSkills});
       action={...action,skillLevel:configuration.configurationLevel,effectiveSkillLevel:configuration.level};
     }
-    const levels = skill.levels.filter(level => level.sourceRow?.level === action.skillLevel);
+    const levels = levelMap.get(action.skillLevel) ?? [];
     if (levels.length !== 1) fail(`actions.${index}.skillLevel`, 'Exact native skill level required');
     const row = levels[0].sourceRow;
-    const logicRows=replacement?gameData.nativeSkillLogicRows?.filter(row=>row.skillId===(levels[0].controlId??action.skillId)):null;
+    const logicRows=replacement?logicIndex?.get(levels[0].controlId??action.skillId):null;
     if(replacement&&logicRows?.length!==1)fail(`actions.${index}`,'定弦替换缺少实际控制冷却来源');
     const cooldownMs=replacement?logicRows[0].coolDown:row.coolDown;
     if (!integer(row.heroLevel) || !integer(row.heroRank) || actor.level < row.heroLevel ||
@@ -171,15 +236,19 @@ function compileActions(project, gameData, {sourceSnapshot,cnDamageProfile,bundl
         ['effectCommands', 'damageSegments', 'derivedAction', 'autoCast', 'switchTriggerBinding'].some(key => action[key] != null))
       fail(`actions.${index}`, 'Effects, costs and derivations must come from the CN runtime contract');
     ids.add(action.id);
+    const clonedSkillRow = isImmutableRuntimeDefinition(levels[0].sourceRow) ? levels[0].sourceRow : structuredClone(levels[0].sourceRow);
+    const clonedControlLookup = levels[0].controlLookup
+      ? (isImmutableRuntimeDefinition(levels[0].controlLookup) ? levels[0].controlLookup : structuredClone(levels[0].controlLookup))
+      : null;
     return {
       ...attachActionSourceSequence(structuredClone(action), index),
       name: action.name ?? String(skill.skillId), actor, target: enemy,
       endMs: action.startMs + action.durationMs, spCost: 0, nativeSpCost:row.spCost, cooldownMs,
       ...(cnInstantCounterSources.includes(action.id)&&action.durationMs===0?{cnInstantCounterSource:true}:{}),
-      source: { skill: structuredClone(levels[0].sourceRow), controlId:levels[0].controlId??action.skillId,
+      source: { skill: clonedSkillRow, controlId:levels[0].controlId??action.skillId,
         ...(skillId!==requestedSkillId?{gradeSkillReplacement:{sourceSkillId:requestedSkillId,targetSkillId:skillId,
           policy:'native-grade-before-skin-skill-mapping'}}:{}),
-        ...(levels[0].controlLookup?{controlLookup:structuredClone(levels[0].controlLookup)}:{}),build: bundle.build, ownerKey: bundle.ownerKey,
+        ...(clonedControlLookup?{controlLookup:clonedControlLookup}:{}),build: bundle.build, ownerKey: bundle.ownerKey,
         ...(sourceSnapshot?{sourceSnapshotId:sourceSnapshot.id,dataBuild:sourceSnapshot.dataBuild}:{}) },
       damageSegments: [], selectedDamageSegment: null, hpOperandSourceBinding: null,
     };

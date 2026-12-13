@@ -13,12 +13,30 @@ import { compareSourceSequencePaths } from '../../domain/actionSourceSequence';
 import { snapshotRuntimeDefinition } from '../../domain/immutableRuntimeData';
 
 const queryCommandSourceSnapshots=new WeakMap();
+const sourceIdentitySnapshotCache=new WeakMap();
+const canonicalSourceIdentityCache=new Map();
 
 // Native queries own an append-only command stream. Snapshot each command's
 // JSON provenance once; numeric normalization and event replay still run.
 export function snapshotEffectRuntimeQueryCommand(command){
   const snapshot={...command};
-  queryCommandSourceSnapshots.set(snapshot,snapshotRuntimeDefinition(cloneSourceIdentity(command?.sourceIdentity)));
+  const rawIdentity=command?.sourceIdentity;
+  let frozen=rawIdentity&&typeof rawIdentity==='object'?sourceIdentitySnapshotCache.get(rawIdentity):null;
+  if(!frozen){
+    if(rawIdentity&&typeof rawIdentity==='object'){
+      const json=JSON.stringify(rawIdentity);
+      frozen=canonicalSourceIdentityCache.get(json);
+      if(!frozen){
+        frozen=snapshotRuntimeDefinition(JSON.parse(json));
+        if(canonicalSourceIdentityCache.size>=4096)canonicalSourceIdentityCache.clear();
+        canonicalSourceIdentityCache.set(json,frozen);
+      }
+      sourceIdentitySnapshotCache.set(rawIdentity,frozen);
+    }else{
+      frozen=snapshotRuntimeDefinition(null);
+    }
+  }
+  queryCommandSourceSnapshots.set(snapshot,frozen);
   return snapshot;
 }
 
@@ -344,6 +362,8 @@ export function createEffectRuntimeTimeline({
   };
 }
 
+const resolveCursorCache=new WeakMap();
+
 export function resolveActiveEffectsAt(
   timeline,
   timeMs,
@@ -355,9 +375,66 @@ export function resolveActiveEffectsAt(
     settlingSourceSequencePath = null,
   } = {}
 ) {
-  const activeByInstanceKey = new Map();
-  for (const event of timeline?.events ?? []) {
-    if (Number(event.timeMs) > Number(timeMs)) break;
+  const events = timeline?.events ?? [];
+  const timeNum = Number(timeMs);
+  let activeByInstanceKey;
+  let startIndex = 0;
+  if (events.length && Number.isFinite(timeNum)) {
+    const strictCutoff = timeNum - 0.001;
+    let cursor = resolveCursorCache.get(timeline);
+    if (!cursor) {
+      cursor = {
+        idx: 0,
+        active: new Map(),
+        checkpoints: [{ idx: 0, maxTimeMs: -Infinity, active: new Map() }],
+      };
+      resolveCursorCache.set(timeline, cursor);
+    }
+    const applyToMap = (map, event) => {
+      if (event.type === EFFECT_RUNTIME_EVENT_TYPES.TRANSFERRED) {
+        map.delete(event.previousInstanceKey ?? event.before?.instanceKey);
+      }
+      if (event.after?.active) map.set(event.instanceKey, event.after);
+      else map.delete(event.instanceKey);
+    };
+    const cursorBeforeCutoff = cursor.idx === 0 || Number(events[cursor.idx - 1].timeMs) < strictCutoff;
+    if (cursorBeforeCutoff) {
+      while (cursor.idx < events.length) {
+        const ev = events[cursor.idx];
+        const evTime = Number(ev.timeMs);
+        if (!Number.isFinite(evTime) || evTime >= strictCutoff) break;
+        if (cursor.idx > 0 && (cursor.idx & 31) === 0 && Number(events[cursor.idx - 1].timeMs) < evTime) {
+          cursor.checkpoints.push({ idx: cursor.idx, maxTimeMs: Number(events[cursor.idx - 1].timeMs), active: new Map(cursor.active) });
+        }
+        applyToMap(cursor.active, ev);
+        cursor.idx++;
+      }
+      activeByInstanceKey = new Map(cursor.active);
+      startIndex = cursor.idx;
+    } else {
+      const cps = cursor.checkpoints;
+      let lo = 0, hi = cps.length - 1, best = cps[0];
+      while (lo <= hi) {
+        const mid = (lo + hi) >> 1;
+        if (cps[mid].maxTimeMs < strictCutoff) { best = cps[mid]; lo = mid + 1; }
+        else hi = mid - 1;
+      }
+      activeByInstanceKey = new Map(best.active);
+      startIndex = best.idx;
+      while (startIndex < events.length) {
+        const ev = events[startIndex];
+        const evTime = Number(ev.timeMs);
+        if (!Number.isFinite(evTime) || evTime >= strictCutoff) break;
+        applyToMap(activeByInstanceKey, ev);
+        startIndex++;
+      }
+    }
+  } else {
+    activeByInstanceKey = new Map();
+  }
+  for (let i = startIndex; i < events.length; i++) {
+    const event = events[i];
+    if (Number(event.timeMs) > timeNum) break;
     if (
       !isEffectEventVisibleToSettlement(event, timeMs, {
         settlingSourceSequencePath,
@@ -1546,9 +1623,36 @@ function cloneEffectState(effect) {
 }
 
 function cloneSourceIdentity(value) {
-  return value && typeof value === 'object'
-    ? JSON.parse(JSON.stringify(value))
-    : null;
+  if (!value || typeof value !== 'object') return null;
+  if (Array.isArray(value)) {
+    const out = new Array(value.length);
+    for (let i = 0; i < value.length; i++) {
+      const item = value[i];
+      out[i] = item && typeof item === 'object' ? clonePlainJsonValue(item) : (item === undefined || typeof item === 'function' || typeof item === 'symbol' ? null : item);
+    }
+    return out;
+  }
+  return clonePlainJsonValue(value);
+}
+function clonePlainJsonValue(value) {
+  if (value === null || typeof value !== 'object') return value;
+  if (Array.isArray(value)) {
+    const out = new Array(value.length);
+    for (let i = 0; i < value.length; i++) {
+      const item = value[i];
+      out[i] = item && typeof item === 'object' ? clonePlainJsonValue(item) : (item === undefined || typeof item === 'function' || typeof item === 'symbol' ? null : item);
+    }
+    return out;
+  }
+  const out = {};
+  const keys = Object.keys(value);
+  for (let i = 0; i < keys.length; i++) {
+    const k = keys[i];
+    const v = value[k];
+    if (v === undefined || typeof v === 'function' || typeof v === 'symbol') continue;
+    out[k] = v && typeof v === 'object' ? clonePlainJsonValue(v) : v;
+  }
+  return out;
 }
 
 function createEffectInstanceKey({
