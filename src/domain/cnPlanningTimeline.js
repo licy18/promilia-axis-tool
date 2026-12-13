@@ -5,6 +5,7 @@ import legacySwitchSource from '../data/cnPlayerSwitchSource.json';
 import {getCnPlayerSwitchSource} from '../simulation/mechanics/cnPlayerSwitchState';
 import {CN_PUBLIC_BETA_SOURCE_ID} from '../simulation/compiler/cnSourceSnapshot';
 import {CN_PET_COMMAND_REJECTION_TEXT,CN_PET_JOINT_STRIKE_SLOT} from './cnPetPlanning';
+import {cnHandoffNextActionKey,indexCnHandoffGuides} from '../simulation/projection/cnHandoffGuides';
 
 export const CN_PLANNING_INPUT_STEP_MS=20;
 const { commands } = AZPR_PC_DEFAULT_INPUT_PROFILE;
@@ -20,35 +21,212 @@ export function resolveCnPlanningMovedStarts(actions,offsetMs,{exact=false}={}){
   if(!Number.isFinite(offsetMs)||actions.some(action=>!Number.isFinite(action.startMs)||action.startMs+offsetMs<0))return null;
   return actions.map(action=>({id:action.id,startMs:exact?action.startMs+offsetMs:snapCnPlanningInputMs(action.startMs+offsetMs)}));
 }
-// A suggested insertion point only; the core still validates windows, SP and
-// actual cooldowns. Leave one input tick after a known main stop.
-export function suggestCnPlanningAppendStart({actions=[],projectedActions=[],skillId,type='skill',actorId,cooldownMs=null,cooldownReadiness=[]}={}){
+// Keep the existing numeric entry points available to callers which do not
+// yet consume handoff evidence.
+function suggestCnPlanningAppendFallback({actions=[],projectedActions=[],skillId,type='skill',actorId,cooldownMs=null,cooldownReadiness=[]}={}){
   if(!actions.length)return 0;
   const projectedIds=new Set(projectedActions.map(action=>action.id));
   const onLane=projectedActions.filter(action=>type==='kiboEvent'?
     action.type==='kiboEvent'&&action.actorId===actorId:action.type!=='kiboEvent');
   const lastEnd=Math.max(-CN_PLANNING_INPUT_STEP_MS,...onLane.map(action=>action.startMs+action.durationMs),
     ...actions.filter(action=>!projectedIds.has(action.id)).map(action=>action.startMs));
-  const same=actions.filter(action=>action.skillId===skillId);
-  const cooldownEnd=same.length&&Number.isFinite(cooldownMs)?Math.max(...same.map(action=>action.startMs))+cooldownMs:0;
-  const ready=cooldownReadiness.find(row=>row.inputSkillId===skillId);
-  const nativeReady=ready?.nextReadyAtMs;
-  return snapCnPlanningInputMs(Math.max(lastEnd+CN_PLANNING_INPUT_STEP_MS,cooldownEnd,Number.isFinite(nativeReady)?nativeReady:0));
+  return snapCnPlanningInputMs(Math.max(lastEnd+CN_PLANNING_INPUT_STEP_MS,cnHandoffReadyAt({
+    actions,skillId,actorId,cooldownMs,cooldownReadiness,
+  })));
 }
 
-export function suggestCnPlanningSwitchStart({actions=[],projectedActions=[],report,sourceSnapshotId,targetCharacterId,startMs}={}){
-  let candidate=startMs??suggestCnPlanningAppendStart({actions,projectedActions});
+function cnHandoffReadyAt({actions=[],skillId,actorId,petInstanceId,cooldownMs,cooldownReadiness=[]}){
+  const same=actions.filter(action=>skillId!=null&&action.skillId===skillId&&(!actorId||!cnHandoffActorId(action)||cnHandoffActorId(action)===actorId));
+  const cooldownEnd=same.length&&Number.isFinite(cooldownMs)?Math.max(...same.map(action=>action.startMs))+cooldownMs:0;
+  const ready=cooldownReadiness.find(row=>(petInstanceId!=null?row.petInstanceId===petInstanceId:
+    skillId!=null&&row.inputSkillId===skillId&&row.petInstanceId==null)&&(!actorId||row.actorId==null||row.actorId===actorId));
+  return Math.max(cooldownEnd,Number.isFinite(ready?.nextReadyAtMs)?ready.nextReadyAtMs:0);
+}
+
+function cnHandoffActorId(action){
+  return action.actorId??(action.actorCharacterId!=null?`actor-${action.actorCharacterId}`:null);
+}
+
+const handoffInputTypes={'normal-attack':1,'charged-attack':2,'star-skill':3,ultimate:4};
+const nonSignaturePetActions=new Set(['pet-summon','pet-recall','joint-attack','star-combo']);
+
+function selectCnPlanningHandoff(options){
+  const {actions=[],handoffGuides=options.report?.handoffGuides,report,handoffQuery,prefixKey,
+    skillId,type,actionKind,inputType=handoffInputTypes[actionKind],targetCharacterId,petInstanceId,anchorMs}=options;
+  if(!handoffGuides?.length||type==='kiboEvent'&&nonSignaturePetActions.has(actionKind))return null;
+  const source=options.sourceSnapshotId??report?.identity?.sourceSnapshotId;
+  const scoped=handoffGuides.filter(guide=>(!source||guide.sourceSnapshotId===source)&&(prefixKey==null||guide.prefixKey===prefixKey));
+  if(new Set(scoped.map(guide=>guide.prefixKey)).size!==1)return null;
+  const wantedType=type==='switch'?'switch':type==='kiboEvent'?'pet':inputType;
+  if(handoffQuery){
+    const {actorId,actionId,next}=handoffQuery;
+    if(actionId!=null&&!actions.some(action=>action.id===actionId))return null;
+    if(options.actorId!=null&&next.actorId!==options.actorId||wantedType!=null&&next.inputType!==wantedType||
+      Number.isInteger(next.inputType)&&skillId!=null&&next.skillId!==skillId||
+      targetCharacterId!=null&&next.targetActorId!==`actor-${targetCharacterId}`||
+      petInstanceId!=null&&next.petInstanceId!==petInstanceId)return null;
+    return indexCnHandoffGuides(scoped)(actorId,actionId,cnHandoffNextActionKey(next),prefixKey,handoffQuery.anchorMs??null);
+  }
+
+  const semantic=actions.filter(action=>!action.sourceTriggeredFragment&&!action.derivedReadonly&&!action.nativePetAi)
+    .filter(action=>anchorMs==null||action.startMs<=anchorMs).sort((a,b)=>a.startMs-b.startMs);
+  const lastSwitch=semantic.findLastIndex(action=>action.type==='switch');
+  const lastHero=semantic.slice(lastSwitch+1).findLast(action=>action.type==='skill'||action.type==null);
+  const actorId=options.actorId??(lastSwitch<0?lastHero&&cnHandoffActorId(lastHero):
+    semantic[lastSwitch].targetActorId??`actor-${semantic[lastSwitch].targetCharacterId}`);
+  const predecessor=semantic.slice(lastSwitch+1).findLast(action=>(action.type==='skill'||action.type==null)&&
+    cnHandoffActorId(action)===actorId);
+  const actionId=predecessor?.id??null;
+  const gesture=options.gesture??(wantedType==='switch'||wantedType==='pet'?'command':'tap');
+  const matching=scoped.filter(guide=>{
+    const {next}=guide;
+    return guide.actorId===actorId&&guide.actionId===actionId&&next.actorId===actorId&&next.gesture===gesture&&
+      (wantedType!=null?next.inputType===wantedType:Number.isInteger(next.inputType))&&
+      (wantedType==='switch'?next.targetActorId===`actor-${targetCharacterId}`:
+        wantedType==='pet'?petInstanceId!=null&&next.petInstanceId===petInstanceId:skillId!=null&&next.skillId===skillId)&&
+      (next.heldSinceMs??null)===(options.heldSinceMs??null);
+  });
+  const keys=new Set(matching.map(guide=>guide.nextActionKey));
+  if(keys.size!==1)return null;
+  return indexCnHandoffGuides(matching)(actorId,actionId,matching[0].nextActionKey,prefixKey,anchorMs);
+}
+
+function cnHandoffSuggestion(startMs,source,guide=null,reasons=[]){
+  const status=guide?.status??(source==='explicit'||source==='empty'?source:'unknown');
+  return {startMs,source,status,
+    reasons:guide?.reasons??reasons,guide};
+}
+
+function cnHandoffSafeStart(guide){
+  return guide?.status==='verified'&&Number.isFinite(guide.safe?.inputAtMs)?guide.safe.inputAtMs:null;
+}
+
+function cnHandoffObservedAdmission(guide){
+  const point=guide?.earliest;
+  return point?.evidence==='replayed'&&Number.isFinite(point.effectiveAtMs)?point.inputAtMs:null;
+}
+
+const ceilCnHandoffTime=ms=>Math.ceil(ms/CN_PLANNING_INPUT_STEP_MS)*CN_PLANNING_INPUT_STEP_MS;
+
+export function resolveCnPlanningAppendSuggestion(options={}){
+  const {actions=[],startMs}=options;
+  const anchorMs=options.handoffQuery?.anchorMs??options.anchorMs??0;
+  if(startMs!=null)return cnHandoffSuggestion(startMs,'explicit');
+  if(!actions.length)return cnHandoffSuggestion(0,'empty');
+
+  const guide=selectCnPlanningHandoff(options);
+  const safe=cnHandoffSafeStart(guide);
+  if(safe!=null)return cnHandoffSuggestion(safe,'safe',guide);
+  const readyAt=cnHandoffReadyAt({...options,actorId:guide?.next.actorId??options.actorId,
+    skillId:guide?.next.skillId??options.skillId,petInstanceId:guide?.next.petInstanceId??options.petInstanceId});
+  if(guide?.next.inputType==='pet'){
+    const admitted=cnHandoffObservedAdmission(guide);
+    // The pet admission and observed signature are separate from the
+    // predecessor damage check. Do not postpone Q until the hero stops.
+    if(admitted!=null)return cnHandoffSuggestion(admitted,'admission',guide);
+    if(guide.status==='blocked'){
+      const start=readyAt>0?ceilCnHandoffTime(Math.max(anchorMs,readyAt)):null;
+      return cnHandoffSuggestion(start,'fallback',guide);
+    }
+  }
+  if(guide?.status==='blocked')return cnHandoffSuggestion(null,'fallback',guide);
+  if(Number.isFinite(guide?.naturalStopMs)){
+    const natural=guide.next.inputType==='pet'&&readyAt>0?readyAt:guide.naturalStopMs;
+    return cnHandoffSuggestion(ceilCnHandoffTime(Math.max(anchorMs,natural,readyAt)),'natural-stop',guide);
+  }
+  const fallback=suggestCnPlanningAppendFallback(options);
+  return cnHandoffSuggestion(Math.max(ceilCnHandoffTime(Math.max(anchorMs,guide?readyAt:0)),fallback),
+    'fallback',guide,['matching-handoff-unavailable']);
+}
+
+export function suggestCnPlanningAppendStart(options={}){
+  return resolveCnPlanningAppendSuggestion(options).startMs;
+}
+
+function suggestCnPlanningSwitchFallback({actions=[],projectedActions=[],report,sourceSnapshotId,targetCharacterId,anchorMs,naturalStopMs}={}){
+  let candidate=naturalStopMs??anchorMs??suggestCnPlanningAppendFallback({actions,projectedActions});
+  if(naturalStopMs!=null&&anchorMs!=null)candidate=Math.max(candidate,anchorMs);
   const last=actions.filter(action=>action.type==='switch').sort((a,b)=>a.startMs-b.startMs).at(-1);
   if(last){
-    const recovered=report?.playerSwitchState?.journal.find(event=>event.operation==='state-cooldown-recovered'&&event.timeMs>last.startMs);
+    const recovered=report?.playerSwitchState?.journal?.find(event=>event.operation==='state-cooldown-recovered'&&event.timeMs>last.startMs);
     const id=sourceSnapshotId??report?.identity?.sourceSnapshotId;
     const source=id?getCnPlayerSwitchSource(id):legacySwitchSource;
     if(!recovered&&!source)return null;
     candidate=Math.max(candidate,(recovered?.timeMs??last.startMs+source.defaults.switchStateCooldownMs)+CN_PLANNING_INPUT_STEP_MS);
   }
-  const exit=report?.playerSwitchExits?.exits.filter(exit=>exit.actorId===`actor-${targetCharacterId}`).at(-1);
+  const exit=report?.playerSwitchExits?.exits?.filter(exit=>exit.actorId===`actor-${targetCharacterId}`).at(-1);
   if(exit){if(exit.leftAtMs==null)return null;candidate=Math.max(candidate,exit.leftAtMs+CN_PLANNING_INPUT_STEP_MS);}
   return snapCnPlanningInputMs(candidate);
+}
+
+export function resolveCnPlanningSwitchSuggestion(options={}){
+  if(options.startMs!=null)return cnHandoffSuggestion(options.startMs,'explicit');
+  if(!options.actions?.length)return cnHandoffSuggestion(0,'empty');
+  const guide=selectCnPlanningHandoff({...options,type:'switch'});
+  const safe=cnHandoffSafeStart(guide);
+  if(safe!=null)return cnHandoffSuggestion(safe,'safe',guide);
+  if(guide?.status==='blocked')return cnHandoffSuggestion(null,'fallback',guide);
+  // With no executed predecessor to compare, replay can still establish the
+  // exact switch cooldown boundary. Leave damage status as reported.
+  const admitted=guide?.actionId==null?cnHandoffObservedAdmission(guide):null;
+  if(admitted!=null)return cnHandoffSuggestion(admitted,'admission',guide);
+  const start=suggestCnPlanningSwitchFallback({...options,naturalStopMs:guide?.naturalStopMs});
+  return cnHandoffSuggestion(start,guide?.naturalStopMs!=null?'natural-stop':'fallback',guide,['matching-handoff-unavailable']);
+}
+
+export function suggestCnPlanningSwitchStart(options={}){
+  // The legacy switch caller supplies its provisional append position in
+  // startMs. New handoff callers pass provisional positions as anchorMs.
+  if(options.handoffGuides==null&&options.report?.handoffGuides==null&&!options.handoffQuery){
+    return suggestCnPlanningSwitchFallback({...options,anchorMs:options.anchorMs??options.startMs});
+  }
+  return resolveCnPlanningSwitchSuggestion(options).startMs;
+}
+
+const sustainedHandoffLabels={repeat:'连按',buffer:'预输入',hold:'按住'};
+
+// timeToPx uses display coordinates; the source milliseconds survive even
+// when the display clock maps distinct input times to the same pixel.
+export function projectCnHandoffRuler({guide,staticHints=[],timeToPx,minimumGapPx=12}={}){
+  const sustainedLabel=sustainedHandoffLabels[guide?.sustained?.gesture];
+  const entries=[
+    ['earliest','最早可断',guide?.earliest],
+    ['sustained',sustainedLabel,sustainedLabel?guide.sustained:null],
+    ['safe','不丢伤最佳衔接',guide?.status==='verified'?guide.safe:null],
+  ];
+  const points=entries.flatMap(([kind,label,point])=>{
+    if(!Number.isFinite(point?.inputAtMs)||!timeToPx)return [];
+    const xPx=timeToPx(point.inputAtMs);
+    return Number.isFinite(xPx)?[{...point,kind,label,xPx,
+      snapEligible:kind==='safe'||point.evidence==='replayed'&&Number.isFinite(point.effectiveAtMs)}]:[];
+  }).sort((a,b)=>a.xPx-b.xPx||a.inputAtMs-b.inputAtMs);
+  const groups=[];
+  for(const point of points){
+    const last=groups.at(-1);
+    if(last&&point.xPx-last.points.at(-1).xPx<minimumGapPx)last.points.push(point);
+    else groups.push({points:[point]});
+  }
+  const markers=groups.map(({points})=>{
+    const representative=points.find(point=>point.kind==='safe')??points[0];
+    return {xPx:representative.xPx,inputAtMs:representative.inputAtMs,labels:points.map(point=>point.label),
+      points:points.map(point=>({...point,deltaMs:point.inputAtMs-representative.inputAtMs}))};
+  });
+  const nextType=guide?.next.inputType;
+  const frameHints=staticHints.filter(hint=>nextType==null||!hint.inputTypes||hint.inputTypes.includes(nextType));
+  return {points,markers,frameHints,status:guide?.status??'unknown',reasons:guide?.reasons??[]};
+}
+
+export function snapCnHandoffRuler({points=[]}={},startPx,{windowPx=6,disabled=false}={}){
+  if(disabled||!Number.isFinite(startPx))return null;
+  let best=null,distance=windowPx;
+  for(const point of points){
+    if(!point.snapEligible)continue;
+    const gap=Math.abs(point.xPx-startPx);
+    if(gap<distance||gap===distance&&(!best||point.kind==='safe')){
+      best=point;distance=gap;
+    }
+  }
+  return best;
 }
 
 export function getCnPlanningActionPresentation(skillId,formIndex=0,sourceAction=null,sourceSnapshotId){

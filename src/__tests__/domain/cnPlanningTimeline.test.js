@@ -1,6 +1,8 @@
 import { it,expect } from 'vitest';
 import { createCurrentCnPlanning,createCnPlanningActionDraft,createCnPlanningSwitchDraft,normalizeCnPlanningActionDrafts } from '../../domain/cnPlanningDraft';
-import { projectCnPlanningTimeline,snapCnPlanningInputMs,getCnPlanningActionPresentation,resolveCnPlanningMovedStarts,suggestCnPlanningAppendStart,suggestCnPlanningSwitchStart } from '../../domain/cnPlanningTimeline';
+import { projectCnPlanningTimeline,snapCnPlanningInputMs,getCnPlanningActionPresentation,resolveCnPlanningMovedStarts,suggestCnPlanningAppendStart,suggestCnPlanningSwitchStart,
+  resolveCnPlanningAppendSuggestion,resolveCnPlanningSwitchSuggestion,projectCnHandoffRuler,snapCnHandoffRuler } from '../../domain/cnPlanningTimeline';
+import {cnHandoffNextActionKey} from '../../simulation/projection/cnHandoffGuides';
 import han from '../../data/generated/cn-character-sources/cnCharacterSource_101003.json';
 
 it('uses the observed short cooldown and target exit completion for a valid switch append suggestion',()=>{
@@ -67,4 +69,130 @@ it('suggests append positions after the actual stop and the supplied source cool
   expect(suggestCnPlanningAppendStart({actions,projectedActions,skillId:10101012,cooldownMs:16000})).toBe(16000);
   expect(suggestCnPlanningAppendStart({actions,projectedActions,skillId:10101012,
     cooldownReadiness:[{inputSkillId:10101012,nextReadyAtMs:20180}]})).toBe(20180);
+});
+
+// These small fixtures match the frozen core contract. The mechanics suite
+// replays the same 3217420 edges and validates the source damage separately.
+function handoffGuide({actorId='actor-101010',actionId='lead',next,stop=4620,safe=null,earliest=null,
+  status=safe==null?'unknown':'verified',reasons=[],anchorMs=null}){
+  const input={actorId,gesture:Number.isInteger(next.inputType)?'tap':'command',...next};
+  const point=(inputAtMs,route)=>inputAtMs==null?null:{inputAtMs,effectiveAtMs:inputAtMs,evidence:'replayed',route};
+  const route=Number.isInteger(next.inputType)?'stop':next.inputType;
+  return {sourceSnapshotId:'cn-pc-3217420-planning',prefixKey:'axis',actorId,actionId,anchorMs,next:input,
+    nextActionKey:cnHandoffNextActionKey(input),naturalStopMs:stop,earliest:point(earliest,route),
+    safe:point(safe,route),sustained:null,status,reasons};
+}
+
+it('places the Xiao Yu E to R click at the verified 1480ms point for the current prefix only',()=>{
+  const actions=[{id:'lead',type:'skill',actorCharacterId:101010,skillId:10101012,startMs:0}];
+  const projectedActions=[{...actions[0],durationMs:4620}];
+  const guide=handoffGuide({next:{inputType:4,skillId:10101013},earliest:20,safe:1480});
+  const options={actions,projectedActions,skillId:10101013,report:{handoffGuides:[guide]},prefixKey:'axis'};
+  expect(suggestCnPlanningAppendStart(options)).toBe(1480);
+  expect(resolveCnPlanningAppendSuggestion(options)).toMatchObject({startMs:1480,source:'safe',status:'verified'});
+  expect(suggestCnPlanningAppendStart({...options,startMs:1417})).toBe(1417);
+  expect(suggestCnPlanningAppendStart({...options,prefixKey:'old'})).toBe(4640);
+  expect(suggestCnPlanningAppendStart({...options,prefixKey:undefined,
+    handoffGuides:[guide,{...guide,prefixKey:'old'}]})).toBe(4640);
+  expect(suggestCnPlanningAppendStart({...options,skillId:10101010,
+    handoffQuery:{actorId:guide.actorId,actionId:guide.actionId,next:guide.next}})).toBe(4640);
+  expect(suggestCnPlanningAppendStart({...options,actions:[]})).toBe(0);
+  expect(suggestCnPlanningAppendStart({...options,skillId:10101010})).toBe(4640);
+});
+
+it('disambiguates Anise A1 to E from A1 to A2 and keeps distinct query anchors',()=>{
+  const actorId='actor-112002',actions=[{id:'lead',type:'skill',actorId,skillId:11200201,startMs:0}];
+  const e=handoffGuide({actorId,next:{inputType:3,skillId:11200212},stop:4100,earliest:20,safe:120});
+  const normal=handoffGuide({actorId,next:{inputType:1,skillId:11200201},stop:4100,earliest:200,safe:200});
+  const anchored=handoffGuide({actorId,next:e.next,stop:4100,earliest:160,safe:160,anchorMs:160});
+  const options={actions,handoffGuides:[anchored,normal,e],actorId,prefixKey:'axis'};
+  expect(suggestCnPlanningAppendStart({...options,skillId:11200212})).toBe(120);
+  expect(suggestCnPlanningAppendStart({...options,skillId:11200201})).toBe(200);
+  expect(suggestCnPlanningAppendStart({...options,handoffQuery:{actorId,actionId:'lead',next:e.next,anchorMs:160}})).toBe(160);
+});
+
+it('accepts the actual switch recovery tick and does not wait for the previous actor’s on-field tail',()=>{
+  const actorId='actor-112002',actions=[
+    {id:'lead',type:'skill',actorCharacterId:101010,startMs:0},
+    {id:'swap',type:'switch',actorCharacterId:101010,targetCharacterId:112002,startMs:1000},
+  ];
+  const guide=handoffGuide({actorId,actionId:null,next:{inputType:'switch',targetActorId:'actor-107002'},
+    stop:null,earliest:1400,anchorMs:1380});
+  const options={actions,actorId,targetCharacterId:107002,anchorMs:1380,projectedActions:[{...actions[0],durationMs:4620}],
+    report:{handoffGuides:[guide],playerSwitchState:{journal:[{operation:'state-cooldown-recovered',timeMs:1400}]}},
+  };
+  expect(resolveCnPlanningSwitchSuggestion(options)).toMatchObject({startMs:1400,source:'admission',status:'unknown'});
+  expect(suggestCnPlanningSwitchStart({...options,startMs:1380})).toBe(1380);
+  expect(resolveCnPlanningSwitchSuggestion({...options,report:{handoffGuides:[
+    {...guide,earliest:null,status:'blocked',reasons:['switch-target-unavailable']},
+  ]}})).toMatchObject({startMs:null,status:'blocked',reasons:['switch-target-unavailable']});
+  const leaveTail=handoffGuide({actorId:'actor-101010',next:{inputType:'switch',targetActorId:'actor-112002'},stop:4620,safe:1000});
+  expect(suggestCnPlanningSwitchStart({actions:[actions[0]],targetCharacterId:112002,
+    projectedActions:options.projectedActions,handoffGuides:[{...leaveTail,tailContinues:true}]})).toBe(1000);
+});
+
+it('uses parallel Q only for the deployed instance and observes a gated fallback without claiming damage retention',()=>{
+  const actorId='actor-101010',petInstanceId='pet:actor-101010:500005';
+  const actions=[{id:'lead',type:'skill',actorId,skillId:10101012,startMs:1280}];
+  const ready=handoffGuide({next:{inputType:'pet',petInstanceId},safe:1280,earliest:1280});
+  const options={actions,actorId,petInstanceId,type:'kiboEvent',actionKind:'pet-command',handoffGuides:[ready]};
+  expect(resolveCnPlanningAppendSuggestion(options)).toMatchObject({startMs:1280,source:'safe',status:'verified'});
+  expect(suggestCnPlanningAppendStart({...options,petInstanceId:'pet:actor-101010:600000'})).toBe(1300);
+  expect(suggestCnPlanningAppendStart({...options,actionKind:'pet-summon'})).toBe(1300);
+  const blocked={...ready,safe:null,earliest:null,status:'blocked',reasons:['native-pet-sp-or-cooldown']};
+  expect(resolveCnPlanningAppendSuggestion({...options,handoffGuides:[blocked]})).toMatchObject({
+    startMs:null,source:'fallback',status:'blocked',reasons:['native-pet-sp-or-cooldown'],
+  });
+  expect(resolveCnPlanningAppendSuggestion({...options,handoffGuides:[blocked],cooldownReadiness:[
+    {petInstanceId:'pet:actor-101010:600000',nextReadyAtMs:8000},{petInstanceId,nextReadyAtMs:2761},
+  ]})).toMatchObject({startMs:2780,status:'blocked'});
+
+  expect(resolveCnPlanningAppendSuggestion({actions,handoffGuides:[blocked],
+    handoffQuery:{actorId,actionId:'lead',next:ready.next},cooldownReadiness:[{petInstanceId,nextReadyAtMs:2800}],
+  })).toMatchObject({startMs:2800,status:'blocked'});
+  const signatureUnobserved={...ready,safe:null,earliest:{...ready.earliest,effectiveAtMs:null},status:'unknown'};
+  expect(resolveCnPlanningAppendSuggestion({...options,handoffGuides:[signatureUnobserved]})).toMatchObject({
+    startMs:4620,source:'natural-stop',status:'unknown',
+  });
+});
+
+it('uses Ruby heavy’s known natural stop when 0/0 damage evidence stays unknown',()=>{
+  const actorId='actor-103002',actions=[{id:'lead',type:'skill',actorId,skillId:10300210,startMs:0}];
+  const guide=handoffGuide({actorId,next:{inputType:4,skillId:10300213},stop:3500,earliest:20,reasons:['no-comparable-source-damage']});
+  expect(resolveCnPlanningAppendSuggestion({actions,actorId,skillId:10300213,handoffGuides:[guide]})).toMatchObject({
+    startMs:3500,source:'natural-stop',status:'unknown',reasons:['no-comparable-source-damage'],
+  });
+});
+
+it('merges coincident or close ruler markers without dropping input times, and snaps to the nearest replayed input',()=>{
+  const guide=handoffGuide({next:{inputType:4,skillId:10101013},earliest:100,safe:140});
+  const sustained={...guide.earliest,evidence:'static',gesture:'buffer'};
+  const staticHints=Object.freeze([{startFrame:2,inputTypes:[4]},{startFrame:3,inputTypes:[1]}]);
+  const ruler=projectCnHandoffRuler({guide:{...guide,sustained},staticHints,timeToPx:ms=>ms/5});
+  expect(ruler.markers).toHaveLength(1);
+  expect(ruler.markers[0]).toMatchObject({xPx:28,inputAtMs:140,labels:['最早可断','预输入','不丢伤最佳衔接'],
+    points:[{inputAtMs:100,deltaMs:-40},{inputAtMs:100,deltaMs:-40},{inputAtMs:140,deltaMs:0}]});
+  expect(ruler.frameHints).toEqual([{startFrame:2,inputTypes:[4]}]);
+  expect(snapCnHandoffRuler(ruler,21)).toMatchObject({kind:'earliest',inputAtMs:100});
+  expect(snapCnHandoffRuler(ruler,24)).toMatchObject({kind:'safe',inputAtMs:140});
+  expect(snapCnHandoffRuler(ruler,34)).toMatchObject({kind:'safe',inputAtMs:140});
+  expect(snapCnHandoffRuler(ruler,34.1)).toBeNull();
+  expect(snapCnHandoffRuler(ruler,24,{disabled:true})).toBeNull();
+  expect(projectCnHandoffRuler({guide,timeToPx:ms=>ms*0.3}).markers).toHaveLength(2);
+
+  const compactClock=projectCnHandoffRuler({guide,timeToPx:()=>10});
+  expect(compactClock.markers[0].points.map(point=>point.inputAtMs)).toEqual([100,140]);
+  expect(snapCnHandoffRuler(compactClock,10).kind).toBe('safe');
+});
+
+it.each([['repeat','连按'],['buffer','预输入'],['hold','按住']])('labels source-backed %s and leaves static frames unsnappable', (gesture,label)=>{
+  const guide=handoffGuide({next:{inputType:4,skillId:10101013},earliest:100,safe:140,status:'candidate'});
+  guide.earliest.evidence='observed';
+  const ruler=projectCnHandoffRuler({guide:{...guide,sustained:{gesture,inputAtMs:40,evidence:'static'}},timeToPx:ms=>ms});
+  expect(ruler.points.map(point=>point.label)).toEqual([label,'最早可断']);
+  expect(snapCnHandoffRuler(ruler,40)).toBeNull();
+  expect(snapCnHandoffRuler(ruler,100)).toBeNull();
+  const staticOnly=projectCnHandoffRuler({staticHints:[{startFrame:4,holdAttackFrames:6}],timeToPx:ms=>ms});
+  expect(staticOnly.markers).toEqual([]);
+  expect(staticOnly.frameHints).toHaveLength(1);
 });

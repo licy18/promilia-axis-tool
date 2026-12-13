@@ -36,7 +36,7 @@ export function createCnPlanningWorkerClient({createWorker=()=>new Worker(new UR
       const task=active;active=null;
       const sample={...data.performance,roundTripMs:performance.now()-task.postedAt,queueMs:task.postedAt-task.queuedAt,postMessageMs:task.postMessageMs,canceled:task.settled};
       if(data.ok){
-        last={key:task.key,report:data.report};
+        if(!task.settled)last={key:task.key,report:data.report};
         settle(task,null,data.report);
       }else settle(task,new Error(data.error||'三测计算失败'));
       onPerformance(sample);pump();
@@ -60,9 +60,11 @@ export function createCnPlanningWorkerClient({createWorker=()=>new Worker(new UR
       task.postMessageMs=performance.now()-task.postedAt;
     }catch(error){fail(error);}
   }
-  return {
-    start(options,fileName,{bossScope=false,resultMode='full'}={}){
-      const task={id:++sequence,options,fileName,bossScope,resultMode,queuedAt:performance.now(),settled:false,key:JSON.stringify({options,bossScope,resultMode})};
+  const client={
+    start(options,fileName,{bossScope=false,resultMode='full',handoffQueries}={}){
+      const requestOptions=handoffQueries===undefined?options:{...options,handoffQueries};
+      const task={id:++sequence,options:requestOptions,fileName,bossScope,resultMode,queuedAt:performance.now(),settled:false,
+        key:JSON.stringify({options:requestOptions,bossScope,resultMode})};
       const promise=new Promise((resolve,reject)=>{task.resolve=resolve;task.reject=reject;});
       if(disposed)settle(task,canceled());
       else{
@@ -81,6 +83,10 @@ export function createCnPlanningWorkerClient({createWorker=()=>new Worker(new UR
         }
       }};
     },
+    verifyHandoff(options,fileName,{bossScope=false,query}={}){
+      return client.start(options,fileName,{bossScope,resultMode:'verify-handoff',handoffQueries:[query]});
+    },
     dispose(){if(disposed)return;disposed=true;fail(canceled());},
   };
+  return client;
 }

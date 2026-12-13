@@ -1,5 +1,6 @@
 import {createCnPlanningActionDraft,resolveCnPlanningSource} from '../../domain/cnPlanningDraft';
 import {createWorkbenchActionDraft} from '../../domain/workbenchProjectFactory';
+import {projectCnPlanningTimeline,resolveCnPlanningAppendSuggestion} from '../../domain/cnPlanningTimeline';
 
 // One editor command -> a complete source-selected normal chain. Each added
 // semantic input goes through the same compiler/engine; only observed active
@@ -8,19 +9,33 @@ export function getCnPlanningNormalChain(catalog,characterId){
   return catalog?.calculationSupport?.characterId===characterId?catalog.calculationSupport.normalChain:
     catalog?.characters?.find(hero=>hero.characterId===characterId)?.normalChain;
 }
-export async function planCnNormalChain({options,request,preview,sourceWindowChain=false}){
+export async function planCnNormalChain({options,request,preview,report:prefixReport,sourceWindowChain=false}){
   const source=resolveCnPlanningSource(options.planning),definition=getCnPlanningNormalChain(source.catalog,request.characterId),limit=definition?.maxInputs;
   if(!Number.isSafeInteger(limit)||!Array.isArray(request?.ids)||request.ids.length<limit)throw new Error('缺少当前来源的普攻连段定义或动作身份');
   if(new Set(request.ids).size!==request.ids.length||options.actions.some(a=>request.ids.includes(a.id)))throw new Error('普攻连段动作身份重复');
   // Window planning exercises the selected route and can reject a missing
   // continuation itself. A gap in an unused alternative need not block it.
   if(!sourceWindowChain&&definition.missingTargets?.length)throw new Error('该角色完整普攻仍缺来源技能/形态映射，请等待接入完成或使用显式单次输入');
-  const skillId=definition.entrySkillId;
+  const skillId=request.skillId??definition.entrySkillId;
+  if(skillId!==definition.entrySkillId)throw new Error('普攻连段起手技能与当前来源不符');
+  let startMs=request.startMs;
+  if(startMs==null){
+    const {handoffQuery}=request;
+    const actorId=`actor-${request.characterId}`;
+    if(handoffQuery&&(handoffQuery.actorId!==actorId||handoffQuery.next.actorId!==actorId||
+      handoffQuery.next.inputType!==1||handoffQuery.next.skillId!==skillId||
+      (handoffQuery.next.gesture??'tap')!=='tap'))throw new Error('普攻连段衔接查询与起手输入不符');
+    const report=prefixReport??(handoffQuery&&options.actions.length?await preview({...options,handoffQueries:[handoffQuery]}):null);
+    const projectedActions=report?projectCnPlanningTimeline({planning:options.planning,actions:options.actions,report,current:true}):[];
+    startMs=resolveCnPlanningAppendSuggestion({actions:options.actions,projectedActions,actorId,skillId,inputType:1,
+      report,handoffQuery}).startMs;
+  }
   const normalDraft=(id,startMs)=>createWorkbenchActionDraft({...createCnPlanningActionDraft({catalog:source.catalog,id,
     characterId:request.characterId,skillId,startMs}),normalInputMode:'tap',generationBatch:{batchId:`cn-normal-${request.ids[0]}`,
     source:'cn-normal-input-chain',skillId,actorCharacterId:request.characterId,level:options.baseline.skillLevel??1,variantCount:1}});
-  const before=options.actions.filter(a=>a.startMs<request.startMs),after=options.actions.filter(a=>a.startMs>=request.startMs);
-  const drafts=[normalDraft(request.ids[0],request.startMs)];
+  const precedes=a=>a.startMs<startMs||a.startMs===startMs&&a.type==='switch';
+  const before=options.actions.filter(precedes),after=options.actions.filter(a=>!precedes(a));
+  const drafts=[normalDraft(request.ids[0],startMs)];
   if(definition.repeatCounters?.length||sourceWindowChain){
     const report=await preview({...options,actions:[...before,...drafts],normalChainAuto:{seedActionId:drafts[0].id,ids:request.ids,
       ...(definition.repeatCounters?.length?{}:{policy:'source-window-bounded-normal-inputs'})}});

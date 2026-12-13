@@ -76,3 +76,46 @@ it('rejects active and pending jobs on failure, can recover a worker, and dispos
   expect((await error).name).toBe('AbortError');expect(workers[1].terminate).toHaveBeenCalledOnce();
   const closed=client.start({},'closed');await expect(closed.promise).rejects.toMatchObject({name:'AbortError'});expect(workers).toHaveLength(2);
 });
+
+it('forwards timeline queries and separates cached full, preview, and verify-handoff responses',async()=>{
+  const {client,workers,reply}=harness();
+  const options={actions:[{id:'lead',startMs:0}]};
+  const query={actorId:'actor-101010',actionId:'lead',next:{actorId:'actor-101010',inputType:4,skillId:10101013}};
+  const preview=client.start(options,'preview',{bossScope:true,resultMode:'timeline',handoffQueries:[query]});
+  const request=()=>workers[0].postMessage.mock.lastCall[0];
+  expect(request()).toMatchObject({kind:'cn-planning',resultMode:'timeline',options:{handoffQueries:[query]}});
+  expect(options).not.toHaveProperty('handoffQueries');
+  reply(workers[0],0,{handoffGuides:[{status:'candidate'}]});
+  await expect(preview.promise).resolves.toHaveProperty('handoffGuides.0.status','candidate');
+  const verify=client.verifyHandoff(options,'verify',{bossScope:true,query});
+  expect(request()).toMatchObject({kind:'cn-planning',resultMode:'verify-handoff',options:{handoffQueries:[query]}});
+  reply(workers[0],1,{handoffGuides:[{status:'verified'}]});
+  await expect(verify.promise).resolves.toHaveProperty('handoffGuides.0.status','verified');
+  const cached=client.verifyHandoff(options,'verify again',{bossScope:true,query});
+  await expect(cached.promise).resolves.toHaveProperty('handoffGuides.0.status','verified');
+  expect(workers[0].postMessage).toHaveBeenCalledTimes(2);
+  const changed=client.verifyHandoff(options,'new anchor',{bossScope:true,query:{...query,anchorMs:20}});
+  expect(request()).toHaveProperty('options.handoffQueries.0.anchorMs',20);
+  reply(workers[0],2);await changed.promise;
+  const full=client.start({...options,handoffQueries:[query]},'full',{bossScope:true});
+  expect(request()).toMatchObject({resultMode:'full',options:{handoffQueries:[query]}});
+  reply(workers[0],3);await full.promise;client.dispose();
+});
+
+it('drops an obsolete verification response and keeps its result out of the cache',async()=>{
+  const {client,workers,reply}=harness();
+  const query={actorId:'actor-101010',actionId:'lead',next:{actorId:'actor-101010',inputType:4,skillId:10101013}};
+  const old=client.verifyHandoff({},'old',{query});
+  const canceled=expect(old.promise).rejects.toHaveProperty('name','AbortError');
+  old.cancel();await canceled;
+  const latest=client.verifyHandoff({},'latest',{query});
+  const [worker]=workers;
+  const oldId=worker.postMessage.mock.calls[0][0].id;
+  reply(worker,0,{handoffGuides:[{prefixKey:'old'}]});
+  expect(worker.postMessage).toHaveBeenCalledTimes(2);
+  worker.onmessage({data:{id:oldId,ok:true,report:{handoffGuides:[{prefixKey:'old'}]}}});
+  reply(worker,1,{handoffGuides:[{prefixKey:'current'}]});
+  await expect(latest.promise).resolves.toHaveProperty('handoffGuides.0.prefixKey','current');
+  expect(worker.terminate).not.toHaveBeenCalled();
+  client.dispose();
+});
