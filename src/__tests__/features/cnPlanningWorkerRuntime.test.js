@@ -11,7 +11,7 @@ import {createCanonicalHeadlessCombatCore} from '../../simulation/headless/canon
 import {createCnResultReport} from '../../simulation/projection/cnHeadlessResultReport';
 import {createCnPlanningWorkerRuntime} from '../../features/workbench/cnPlanningWorkerRuntime';
 import {createCnPlanningWorkerClient} from '../../features/workbench/cnHeadlessWorkerClient';
-import {cnHandoffNextActionKey} from '../../simulation/projection/cnHandoffGuides';
+import {cnHandoffNextActionKey,indexCnHandoffGuides} from '../../simulation/projection/cnHandoffGuides';
 
 function options(){
   return {planning:createCurrentCnPlanning(),teamSlots:[{characterId:101010},{characterId:null},{characterId:null}],
@@ -191,22 +191,58 @@ it('forwards handoffQueries in timeline/full and completes end-to-end verifyHand
     const makeSingleOpts=(characterId,firstSkillId,extra={})=>({
       planning:createCurrentCnPlanning(),
       teamSlots:[{characterId},{characterId:null},{characterId:null}],
-      observationMs:12000,
+      observationMs:extra.observationMs??12000,
       baseline:{...pbBase,initialEnergy:100,...extra},
       actions:[createCnPlanningActionDraft({id:'a0',characterId,skillId:firstSkillId,startMs:0})],
     });
-    // 1. Xiaoyu E -> R 1480ms verified end-to-end + timeline/full forwarding
-    const xiaoyuOpts=makeSingleOpts(101010,10101012);
+    // 1. Xiaoyu E -> R 1480ms verified end-to-end + timeline/full prefixKey parity & window boundary
+    const xiaoyu39s=makeSingleOpts(101010,10101012,{observationMs:39000});
     const xiaoyuQuery={actorId:'actor-101010',actionId:'a0',next:{actorId:'actor-101010',inputType:4,skillId:10101013}};
+    const timeline39s=await client.start(xiaoyu39s,'xiaoyu-timeline-39s',{bossScope:true,resultMode:'timeline',handoffQueries:[xiaoyuQuery]}).promise;
+    const full39s=await client.start(xiaoyu39s,'xiaoyu-full-39s',{bossScope:true,resultMode:'full',handoffQueries:[xiaoyuQuery]}).promise;
+    const verified39s=await client.verifyHandoff(xiaoyu39s,'xiaoyu-verify-39s',{bossScope:true,query:xiaoyuQuery}).promise;
+    const tlKey39s=timeline39s.handoffGuides[0].prefixKey;
+    expect(timeline39s.observationEndMs).toBe(39000);
+    expect(full39s.observationEndMs).toBe(39000);
+    expect(full39s.handoffGuides[0].prefixKey).toBe(tlKey39s);
+    expect(verified39s.prefixKey).toBe(tlKey39s);
+    expect(verified39s.handoffGuides[0]).toMatchObject({
+      prefixKey:tlKey39s,actorId:'actor-101010',actionId:'a0',
+      nextActionKey:cnHandoffNextActionKey(xiaoyuQuery.next),status:'verified',safe:{inputAtMs:1480},
+    });
+    expect(indexCnHandoffGuides(verified39s.handoffGuides)(
+      'actor-101010','a0',cnHandoffNextActionKey(xiaoyuQuery.next),tlKey39s
+    )).toMatchObject({status:'verified',safe:{inputAtMs:1480}});
+
+    // Different effective observation windows (12s vs 30s vs 39s timeline preview) stay strictly separated
+    const xiaoyu30s=makeSingleOpts(101010,10101012,{observationMs:30000});
+    const full30s=await client.start(xiaoyu30s,'xiaoyu-full-30s',{bossScope:true,resultMode:'full',handoffQueries:[xiaoyuQuery]}).promise;
+    expect(full30s.observationEndMs).toBe(30000);
+    expect(full30s.handoffGuides[0].prefixKey).not.toBe(tlKey39s);
+
+    const xiaoyuOpts=makeSingleOpts(101010,10101012);
     const previewReport=await client.start(xiaoyuOpts,'xiaoyu-preview',{bossScope:true,resultMode:'timeline',handoffQueries:[xiaoyuQuery]}).promise;
+    expect(previewReport.observationEndMs).toBe(39000);
+    expect(previewReport.handoffGuides[0].prefixKey).toBe(tlKey39s);
     expect(previewReport.handoffGuides).toMatchObject([{
       actorId:'actor-101010',actionId:'a0',naturalStopMs:4620,earliest:{inputAtMs:20},status:'candidate',
     }]);
     const fullReport=await client.start(xiaoyuOpts,'xiaoyu-full',{bossScope:true,resultMode:'full',handoffQueries:[xiaoyuQuery]}).promise;
+    expect(fullReport.observationEndMs).toBe(12000);
     expect(fullReport.handoffGuides).toMatchObject([{
       actorId:'actor-101010',actionId:'a0',naturalStopMs:4620,earliest:{inputAtMs:20},status:'candidate',
     }]);
     const xiaoyuVerified=await client.verifyHandoff(xiaoyuOpts,'xiaoyu-verify',{bossScope:true,query:xiaoyuQuery}).promise;
+    expect(fullReport.handoffGuides[0].prefixKey).toBe(xiaoyuVerified.prefixKey);
+    expect(xiaoyuVerified.prefixKey).not.toBe(full30s.handoffGuides[0].prefixKey);
+    expect(previewReport.handoffGuides[0].prefixKey).not.toBe(xiaoyuVerified.prefixKey);
+    expect(previewReport.handoffGuides[0].prefixKey).toBe(tlKey39s);
+    expect(indexCnHandoffGuides(xiaoyuVerified.handoffGuides)(
+      'actor-101010','a0',cnHandoffNextActionKey(xiaoyuQuery.next),previewReport.handoffGuides[0].prefixKey
+    )).toBeNull();
+    expect(indexCnHandoffGuides(xiaoyuVerified.handoffGuides)(
+      'actor-101010','a0',cnHandoffNextActionKey(xiaoyuQuery.next),tlKey39s
+    )).toBeNull();
     expect(xiaoyuVerified.handoffGuides[0]).toMatchObject({
       actorId:'actor-101010',actionId:'a0',nextActionKey:cnHandoffNextActionKey(xiaoyuQuery.next),
       status:'verified',safe:{inputAtMs:1480},
@@ -265,6 +301,18 @@ it('forwards handoffQueries in timeline/full and completes end-to-end verifyHand
     expect(teamVerifyShifted.performance.prepareInputMs).toBeLessThan(25);
     expect(teamVerifyShifted.report.prefixKey).not.toBe(teamVerify1.report.prefixKey);
     expect(teamVerifyShifted.report.handoffGuides[0]).toMatchObject({status:'verified',safe:{inputAtMs:140}});
+    const team39s={...teamBase,observationMs:39000,handoffQueries:[teamQuery]};
+    const teamTimeline39s=await pbRuntime({id:'team-tl-39s',kind:'cn-planning',bossScope:true,resultMode:'timeline',options:team39s});
+    const teamVerify39s=await pbRuntime({id:'team-vh-39s',kind:'cn-planning',bossScope:true,resultMode:'verify-handoff',options:team39s});
+    expect(teamTimeline39s.ok,teamTimeline39s.error).toBe(true);
+    expect(teamVerify39s.ok,teamVerify39s.error).toBe(true);
+    expect(teamTimeline39s.report.observationEndMs).toBe(39000);
+    const teamTlKey=teamTimeline39s.report.handoffGuides[0].prefixKey;
+    expect(teamVerify39s.report.prefixKey).toBe(teamTlKey);
+    expect(teamVerify39s.report.prefixKey).not.toBe(teamVerify1.report.prefixKey);
+    expect(indexCnHandoffGuides(teamVerify39s.report.handoffGuides)(
+      'actor-112002','team-a0',cnHandoffNextActionKey(teamQuery.next),teamTlKey
+    )).toMatchObject({status:'verified',safe:{inputAtMs:120}});
     client.dispose();
   }finally{
     vi.unstubAllEnvs();

@@ -388,11 +388,15 @@ export function createCanonicalHeadlessCombatCore({
   }
 
   function handoffPrefixKey(compilation,options={}){
+    const {captureCnTimelineReview:_captureCnTimelineReview,...semanticSimulationOptions}={
+      ...simulationOptions,
+      ...options.simulationOptions,
+    };
     return hashCanonicalValue({
       project:createCanonicalProjectInput(compilation.project),
       contract:compilation.input.cnCombatContract,
       compileOptions:{...compileOptions,...options.compileOptions},
-      simulationOptions:{...simulationOptions,...options.simulationOptions},
+      simulationOptions:semanticSimulationOptions,
     });
   }
 
