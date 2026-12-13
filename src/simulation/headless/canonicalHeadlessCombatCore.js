@@ -14,6 +14,7 @@ import {cloneRuntimeData} from '../../domain/immutableRuntimeData';
 import {prepareCnRuntimeDefinitions} from '../../domain/cnRuntimeDefinitions';
 import {withCnNativePrefixReadCache} from '../mechanics/cnNativePrefixReadCache';
 import {projectCnNormalContinuations} from '../projection/cnNormalContinuations';
+import {projectCnHandoffGuides} from '../projection/cnHandoffGuides';
 import {projectCnActionCompletions,getCnContextualDamageHitKeys} from '../projection/cnActionCompletions';
 import {projectCnControlBindings,projectCnSummonedItems,projectCnTriggeredSkillGroups,projectCnTriggeredSkillFragments,projectCnTeamSwitches,projectCnNormalInputGestures} from '../projection/cnHeadlessResultReport';
 import {IS_CN_BOSS_RELEASE} from '../../domain/buildProfile';
@@ -372,7 +373,32 @@ export function createCanonicalHeadlessCombatCore({
     const compileMs=performance.now()-at;at=performance.now();
     const simulation=executeSimulation(compilation,options);
     const trace={cnCombat:canonicalizeValue(projectCnCombatTrace({compilation,simulation}))};
-    return {compilation,simulation,trace,performance:{compileMs,simulateMs:performance.now()-at}};
+    const handoffGuides=projectHandoffs(compilation,simulation,options);
+    return {compilation,simulation,trace,...(handoffGuides?{handoffGuides}:{}),
+      performance:{compileMs,simulateMs:performance.now()-at}};
+  }
+
+  function projectHandoffs(compilation,simulation,options){
+    if(!options.handoffQueries?.length)return null;
+    const prefixKey=hashCanonicalValue({
+      project:createCanonicalProjectInput(compilation.project),
+      contract:compilation.input.cnCombatContract,
+      compileOptions:{...compileOptions,...options.compileOptions},
+      simulationOptions:{...simulationOptions,...options.simulationOptions},
+    });
+    return projectCnHandoffGuides({result:{compilation,simulation},prefixKey,queries:options.handoffQueries});
+  }
+
+  // On-demand full settlement for handoff verification without serializing
+  // the report or reusing a preview checkpoint.
+  function replayCnHandoffInput(input,options={}){
+    if(gameData.kind!=='cn-headless-source')throw new Error('CN handoff replay requires current CN source data');
+    const previous=timelinePrefix;
+    timelinePrefix=null;
+    try{
+      const compilation=compileInternal(input,options,false);
+      return {compilation,simulation:executeSimulation(compilation,options)};
+    }finally{timelinePrefix=previous;}
   }
 
   // Same compiler, source-input validation and simulation as simulate().
@@ -429,6 +455,7 @@ export function createCanonicalHeadlessCombatCore({
       supersededDamageHits:structuredClone(simulation.cnSupersededDamageHits??[]),
       bulletShooters:(simulation.cnActionProgramRuns?.bulletShooters??[]).map(({updates,...shooter})=>({...shooter,updateCount:updates.length})),
       normalContinuations:projectCnNormalContinuations({scenario:compilation.scenario,contract:compilation.input.cnCombatContract,simulation}),
+      handoffGuides:projectHandoffs(compilation,simulation,options)??Object.freeze([]),
       nativeCounters:structuredClone(simulation.cnNativeCounters??[]),
       cooldownReadiness:structuredClone(simulation.cnCooldownReadiness??[]),
       spatialProjections:structuredClone(simulation.cnBulletRuns?.spatialProjections??[]),
@@ -493,6 +520,7 @@ export function createCanonicalHeadlessCombatCore({
     validate,
     simulate,
     simulateForCnReport,
+    replayCnHandoffInput,
     previewTimeline,
     evaluate,
     explain,

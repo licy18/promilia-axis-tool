@@ -547,6 +547,7 @@ export function createCnResultReport(result,inputPath,options={}) {
     controlBindings:projectCnControlBindings(result.compilation.scenario.actions),
     instructionCoverage,
     interruptWindows:cn.cnActionProgramRuns?.interruptWindows??[],
+    handoffGuides:result.handoffGuides??Object.freeze([]),
     inputControls:cn.cnActionProgramRuns?.inputControls?structuredClone(cn.cnActionProgramRuns.inputControls):null,
     groundDodge:cn.cnActionProgramRuns?.groundDodge?structuredClone(cn.cnActionProgramRuns.groundDodge):null,
     playerSwitchState:playerSwitchState?structuredClone(playerSwitchState):null,
