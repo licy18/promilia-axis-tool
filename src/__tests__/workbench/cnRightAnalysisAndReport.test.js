@@ -1346,4 +1346,198 @@ describe('W2-B CnRightAnalysisPanel & 3-Layer CnCombatReportDialog', () => {
     expect(contrastRatio).toBeGreaterThanOrEqual(4.7);
     expect(detailSfc).toMatch(/:global\(\[data-theme='dark'\]\s+\.detail-post-kill-note\)\s*\{[^}]*color:\s*var\(--mark\)/);
   });
+
+  it('ImplXiaoyuFormsStanceResourceUI: displays projected variantName + real flavorName 画扇春 without 被动 or eyebrow skillId, deduplicates origin, exposes source evidence, and enriches 与君结缘 stance detail with rawEndMs', async () => {
+    const base = buildSampleReport();
+    const xiaoyuAction = {
+      id: 'act-xy-sh',
+      actorId: 'actor-101010',
+      skillId: 10101042,
+      startMs: 1200,
+      durationMs: 900,
+      name: '特殊重击',
+      flavorName: '画扇春',
+      display: {
+        familyName: '重击',
+        variantName: '特殊重击',
+        variantKey: 'special-heavy',
+        stage: null,
+        stageCount: null,
+        badge: '特',
+        rawName: '被动',
+        evidence: { skillId: 10101042, controlId: 10101002, formIndex: 2 },
+      },
+    };
+    const report = {
+      ...base,
+      playerSwitchState: {
+        roster: [{ actorId: 'actor-101010', characterId: 101010, displayName: '涂山小玉' }],
+      },
+      actions: [xiaoyuAction],
+      stanceWindows: [
+        {
+          actorId: 'actor-101010',
+          characterId: 101010,
+          elementId: 101010129,
+          applicationId: 'app-stance-9',
+          actionId: 'act-xy-sh',
+          startMs: 1200,
+          endMs: 10000,
+          rawEndMs: 13200,
+          reason: 'observation-end',
+          label: '与君结缘',
+        },
+      ],
+      timelineOverlays: {
+        buffBars: [
+          {
+            id: 'buff:stance:app-stance-9',
+            applicationId: 'app-stance-9',
+            elementId: 101010129,
+            isStance: true,
+            targetKind: 'hero',
+            targetId: 'actor-101010',
+            providerKey: 'hero:101010',
+            category: 'self',
+            label: '与君结缘',
+            startMs: 1200,
+            endMs: 10000,
+            stacks: 1,
+          },
+        ],
+        enemyDebuffs: [],
+        markTracks: [],
+        cooldownBars: [],
+      },
+    };
+
+    const wrapper = mount(CnSelectionDamageDetail, {
+      props: {
+        report,
+        actors: report.playerSwitchState.roster,
+        actions: [xiaoyuAction],
+        selectedActionId: 'act-xy-sh',
+      },
+    });
+    expect(wrapper.get('[data-testid="cn-detail-action-title"]').text()).toBe('特殊重击');
+    expect(wrapper.get('[data-testid="cn-detail-action-flavor"]').text()).toBe('画扇春');
+    expect(wrapper.get('[data-testid="cn-detail-action-title"]').text()).not.toContain('被动');
+    expect(wrapper.get('[data-testid="cn-detail-action-flavor"]').text()).not.toContain('被动');
+    expect(wrapper.get('[data-testid="cn-detail-action-flavor"]').text()).not.toBe('重击');
+    // Eyebrow hides skillId & origin (skillId lives in collapsible evidence; origin is on the right pill)
+    expect(wrapper.get('[data-testid="cn-detail-action-source"]').text()).toBe('涂山小玉');
+    expect(wrapper.get('[data-testid="cn-detail-action-source"]').text()).not.toContain('10101042');
+    expect(wrapper.get('[data-testid="cn-detail-action-source"]').text()).not.toContain('手动输入');
+    expect(wrapper.get('[data-testid="cn-detail-action-origin"]').text()).toBe('手动输入');
+    // Collapsible source evidence holds rawName / skillId / controlId / formIndex
+    const evidence = wrapper.get('[data-testid="cn-detail-source-evidence"]');
+    expect(evidence.text()).toContain('10101042');
+    expect(evidence.text()).toContain('被动');
+    expect(evidence.text()).toContain('10101002');
+
+    // Focus 与君结缘 stance bar -> matched via applicationId from report.stanceWindows
+    await wrapper.setProps({
+      focusItem: { kind: 'buff', id: 'buff:stance:app-stance-9' },
+    });
+    const stanceCard = wrapper.get('[data-testid="cn-detail-buff"]');
+    expect(stanceCard.text()).toContain('角色形态详情');
+    expect(wrapper.get('[data-testid="cn-detail-buff-kind-badge"]').text()).toBe('角色形态');
+    expect(wrapper.get('[data-testid="cn-detail-buff-kind-badge"]').classes()).toContain('is-stance');
+    expect(wrapper.get('[data-testid="cn-detail-buff-window"]').text()).toContain('持续至轴末');
+    expect(wrapper.get('[data-testid="cn-detail-stance-raw-end"]').text()).toContain('原计划结束 13.200 秒');
+    expect(wrapper.get('[data-testid="cn-detail-jump-action"]').exists()).toBe(true);
+    wrapper.unmount();
+  });
+
+  it('FixDesignSignoffBlockersR2: drops stale cross-project focusItem back to Top skills and preserves 画扇春 subline on enhanced-normal', async () => {
+    const base = buildSampleReport();
+    const enhNormal = {
+      id: 'act-xy-en1',
+      actorId: 'actor-101010',
+      skillId: 10101001,
+      startMs: 500,
+      durationMs: 420,
+      name: '强化普攻 1/3',
+      flavorName: '画扇春',
+      display: {
+        familyName: '普攻',
+        variantName: '强化普攻 1/3',
+        variantKey: 'enhanced-normal',
+        stage: 1,
+        stageCount: 3,
+        badge: '强1',
+        rawName: '画扇春',
+        evidence: { skillId: 10101001, controlId: 10101001, formIndex: 1 },
+      },
+    };
+    const report = {
+      ...base,
+      playerSwitchState: {
+        roster: [{ actorId: 'actor-101010', characterId: 101010, displayName: '涂山小玉' }],
+      },
+      actions: [enhNormal],
+      stanceWindows: [],
+      timelineOverlays: {
+        buffBars: [],
+        enemyDebuffs: [],
+        markTracks: [],
+        cooldownBars: [],
+      },
+    };
+
+    // 1) Nit 1: enhanced-normal with rawName === flavorName === '画扇春' keeps '画扇春' subline
+    const wrapper = mount(CnSelectionDamageDetail, {
+      props: {
+        report,
+        actors: report.playerSwitchState.roster,
+        actions: [enhNormal],
+        selectedActionId: 'act-xy-en1',
+      },
+    });
+    expect(wrapper.get('[data-testid="cn-detail-action-title"]').text()).toBe('强化普攻 1/3');
+    expect(wrapper.get('[data-testid="cn-detail-action-flavor"]').text()).toBe('画扇春');
+
+    // 2) Blocker 1: stale stance buff from previous project MUST NOT fall back to focusItem.data
+    await wrapper.setProps({
+      selectedActionId: null,
+      focusItem: {
+        kind: 'buff',
+        id: 'buff:stance:stale-prev-proj',
+        data: {
+          id: 'buff:stance:stale-prev-proj',
+          applicationId: 'stale-app-99',
+          actionId: 'auto-burst-bond-h2',
+          isStance: true,
+          label: '与君结缘',
+          startMs: 3920,
+          endMs: 9560,
+          stacks: 1,
+        },
+      },
+    });
+    await nextTick();
+    expect(wrapper.find('[data-testid="cn-detail-buff"]').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="cn-detail-top-skills"]').exists()).toBe(true);
+    expect(wrapper.emitted('update:focusItem')?.at(-1)).toEqual([null]);
+
+    // 3) Blocker 1: stale action id from previous project ('en3-a1') MUST NOT render 未知角色 / 0 伤 0 段
+    await wrapper.setProps({
+      focusItem: { kind: 'action', id: 'en3-a1', data: { id: 'en3-a1' } },
+    });
+    await nextTick();
+    expect(wrapper.find('[data-testid="cn-detail-action"]').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="cn-detail-top-skills"]').exists()).toBe(true);
+    expect(wrapper.text()).not.toContain('未知角色');
+    expect(wrapper.text()).not.toContain('en3-a1');
+
+    // 4) Blocker 1: stale selectedActionId without focusItem also falls back cleanly to Top skills
+    await wrapper.setProps({
+      focusItem: null,
+      selectedActionId: 'en3-a1',
+    });
+    await nextTick();
+    expect(wrapper.find('[data-testid="cn-detail-action"]').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="cn-detail-top-skills"]').exists()).toBe(true);
+    wrapper.unmount();
+  });
 });

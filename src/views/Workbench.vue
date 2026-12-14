@@ -621,7 +621,10 @@
             :runtime-state-curves="cnTimelineReviewLayers.curves ? cnVisibleTimelineReview?.runtimeStateCurves : undefined"
             :action-readiness-timeline="cnTimelineReviewReadiness"
             :cn-timeline-overlays="cnCompactWorkbench ? cnDisplayTimelineOverlays : null"
+            :cn-stance-windows="cnCompactWorkbench ? cnDisplayStanceWindows : []"
             :cn-resource-curves="cnCompactWorkbench ? cnDisplayResourceCurves : null"
+            :cn-special-resource-curves="cnCompactWorkbench ? cnDisplaySpecialResourceState.curves : []"
+            :cn-special-resource-is-baseline="cnCompactWorkbench ? cnDisplaySpecialResourceState.isBaseline : true"
             :cn-curves-status="cnCompactWorkbench ? cnCurvesStatus : 'ready'"
             :cn-default-hits="cnCompactWorkbench ? cnDefaultTimelineHits : null"
             :cn-overlay-layers="cnOverlayLayers"
@@ -669,6 +672,7 @@
             @update:cn-curves-collapsed="cnCurvesCollapsed = $event"
             @update-cn-initial-energy="handleCnLaneUpdateInitialEnergy"
             @update-cn-pet-initial-energy="handleCnLaneUpdatePetInitialEnergy"
+            @update-cn-special-resource="handleCnLaneUpdateSpecialResource"
             @open-cn-drawer="handleCnLaneOpenDrawer"
             @open-cn-panel-detail="openCnActorPanelDetail"
             @reorder-cn-team-slot="handleCnLaneReorderSlot"
@@ -2005,7 +2009,13 @@ import { getWorkbenchLoadoutDetailCatalogSnapshot } from '../data/workbenchLoado
 import {
   EMPTY_CN_TIMELINE_OVERLAYS,
   createCnBaselineResourceCurves,
+  createCnBaselineSpecialResourceCurves,
+  projectCnSpecialResourceCurves,
 } from '../simulation/projection/cnTimelineOverlayProjection';
+import {
+  getCnHeroSpecialResources,
+  normalizeCnInitialSpecialResources,
+} from '../domain/cnHeroSpecialResources';
 import {
   Aim,
   ArrowDown,
@@ -2227,6 +2237,7 @@ import {
   normalizeWorkbenchRuntimeSampleCaptures,
 } from '../domain/workbenchRuntimeSampleCapture';
 import {
+  WORKBENCH_FRAME_MS,
   formatFrameTime,
   frameToMs,
   msToFrame,
@@ -2775,12 +2786,25 @@ function closeCnTeamBonus() {
 const cnPlanningGlobalBaseline = computed(() => ({ ...CN_PLANNING_REFERENCE_BASELINE, ...projectTransport.value?.cnPlanningReferenceBaseline }));
 const cnPlanningBaselinesByCharacter=computed(()=>Object.fromEntries(teamSlots.value.filter(slot=>slot.characterId!=null).map((slot,index)=>{
   const global=cnPlanningGlobalBaseline.value;
-  const fallback=index===0?global:{...CN_PLANNING_REFERENCE_BASELINE,characterLevel:global.characterLevel,nativePanel:global.nativePanel,initialEnergy:global.initialEnergy,ordinaryCritical:global.ordinaryCritical};
-  return [slot.characterId,{...fallback,...projectTransport.value.cnPlanningBaselinesByCharacter?.[slot.characterId],
+  const globalWithoutSpecial = Object.hasOwn(global, 'initialSpecialResources')
+    ? (() => { const copy = { ...global }; delete copy.initialSpecialResources; return copy; })()
+    : global;
+  const fallback=index===0?globalWithoutSpecial:{...CN_PLANNING_REFERENCE_BASELINE,characterLevel:global.characterLevel,nativePanel:global.nativePanel,initialEnergy:global.initialEnergy,ordinaryCritical:global.ordinaryCritical};
+  const perChar = projectTransport.value.cnPlanningBaselinesByCharacter?.[slot.characterId];
+  const merged = {...fallback,...perChar,
     targetDefense:global.targetDefense,targetToughness:global.targetToughness,targetShieldValue:global.targetShieldValue,
     targetJointStrikeEnemyId:global.targetJointStrikeEnemyId,targetEnemyPreset:global.targetEnemyPreset,
     maxHp:global.maxHp,skillTimelineEnabled:global.skillTimelineEnabled,npcCombatFrame:global.npcCombatFrame,
-    ordinaryCritical:global.ordinaryCritical,ordinaryCriticalSeed:global.ordinaryCriticalSeed}];
+    ordinaryCritical:global.ordinaryCritical,ordinaryCriticalSeed:global.ordinaryCriticalSeed};
+  if (perChar == null && index === 0 && Object.hasOwn(global, 'initialSpecialResources')) {
+    const inherited = normalizeCnInitialSpecialResources(
+      slot.characterId,
+      global.initialSpecialResources,
+      cnPlanning.value.source?.sourceSnapshotId,
+    );
+    if (Object.keys(inherited).length > 0) merged.initialSpecialResources = inherited;
+  }
+  return [slot.characterId, merged];
 })));
 const cnTotemRecipientCount = computed(() => {
   if (!isPublicCnPlanning.value || cnRecoveredReplay.value) return 0;
@@ -3376,12 +3400,25 @@ const cnLaneHeaderSummaries = computed(() => {
         grade: null,
         initialEnergy: 0,
         maxEnergy: 100,
+        specialResources: [],
         soulessence: null,
         equipmentSlots: [],
       };
     }
     const hero = cnPlanningSource.value.heroes?.find(h => Number(h.characterId) === charId) ?? null;
     const baseline = cnPlanningBaselinesByCharacter.value[charId] ?? cnPlanningGlobalBaseline.value;
+    const sourceSnapshotId = cnPlanning.value.source?.sourceSnapshotId;
+    const specialSpecs = getCnHeroSpecialResources(charId, sourceSnapshotId);
+    const normalizedSpecial = specialSpecs.length
+      ? normalizeCnInitialSpecialResources(charId, baseline.initialSpecialResources, sourceSnapshotId)
+      : {};
+    const specialResources = specialSpecs.map(spec => ({
+      elementId: spec.elementId,
+      name: spec.name,
+      min: spec.min,
+      capacity: spec.capacity,
+      initial: normalizedSpecial[spec.elementId] ?? spec.defaultInitial ?? spec.min ?? 0,
+    }));
     const level = baseline.nativePanel
       ? Number(baseline.characterLevel ?? 50)
       : Number(baseline.referenceCharacterLevel ?? 50);
@@ -3433,6 +3470,7 @@ const cnLaneHeaderSummaries = computed(() => {
       grade,
       initialEnergy,
       maxEnergy: 100,
+      specialResources,
       petEnergy,
       soulessence,
       equipmentSlots,
@@ -3622,6 +3660,41 @@ const cnDisplayTimelineOverlays = computed(() =>
     ? (cnSettledDisplayReport.value?.timelineOverlays ?? EMPTY_CN_TIMELINE_OVERLAYS)
     : null,
 );
+const cnDisplayStanceWindows = computed(() =>
+  cnCompactWorkbench.value
+    ? (cnSettledDisplayReport.value?.stanceWindows ?? [])
+    : [],
+);
+const cnCurrentSpecialResourceReport = computed(() => {
+  if (cnRecoveredReplay.value) return cnRecoveredLog.value ?? null;
+  if (cnDisplayFullReport.value?.specialResources) return cnDisplayFullReport.value;
+  if (
+    cnTimelineReportKey.value === cnTimelineInputKey.value &&
+    Array.isArray(cnTimelineReport.value?.specialResources) &&
+    cnTimelineReport.value.specialResources.length > 0
+  ) {
+    return cnTimelineReport.value;
+  }
+  return null;
+});
+const cnDisplaySpecialResourceState = computed(() => {
+  if (!cnCompactWorkbench.value) return { curves: [], isBaseline: true };
+  const currentReport = cnCurrentSpecialResourceReport.value;
+  if (currentReport) {
+    const projected = projectCnSpecialResourceCurves(currentReport);
+    if (projected.length > 0) {
+      return { curves: projected, isBaseline: false };
+    }
+  }
+  const baselineCurves = createCnBaselineSpecialResourceCurves({
+    durationMs: timelineDurationMs.value,
+    actors: cnPlanningActors.value,
+    baselinesByCharacter: cnPlanningBaselinesByCharacter.value,
+    globalBaseline: cnPlanningGlobalBaseline.value,
+    sourceSnapshotId: cnPlanning.value.source?.sourceSnapshotId,
+  });
+  return { curves: baselineCurves, isBaseline: true };
+});
 const cnDisplayResourceCurves = computed(() =>
   cnCompactWorkbench.value
     ? (cnSettledDisplayReport.value?.resourceCurves ?? cnBaselineResourceCurves.value)
@@ -10412,6 +10485,22 @@ function handleCnLaneUpdatePetInitialEnergy({ characterId, petId, value } = {}) 
   updateCnPlanningCharacterPet(characterId, 'initialSp', value);
 }
 
+function handleCnLaneUpdateSpecialResource({ characterId, elementId, value } = {}) {
+  if (cnRecoveredReplay.value || characterId == null || elementId == null) return;
+  const num = Number(value);
+  if (!Number.isSafeInteger(num)) return;
+  const targetCharId = Number(characterId);
+  const currentBaseline = cnPlanningBaselinesByCharacter.value[targetCharId] ?? {};
+  const nextMap = {
+    ...(currentBaseline.initialSpecialResources ?? {}),
+    [Number(elementId)]: num,
+  };
+  updateCnPlanningCharacterBaseline(targetCharId, {
+    key: 'initialSpecialResources',
+    value: nextMap,
+  });
+}
+
 function handleCnLaneOpenDrawer({ characterId, tab = 'role', equipSlotId = null } = {}) {
   if (characterId != null) {
     selectCnPlanningActor(characterId);
@@ -10620,12 +10709,26 @@ function updateCnCritSeed(seed) {
 }
 
 function updateCnPlanningCharacterBaseline(characterId, { key, value }) {
-  if (!Object.hasOwn(CN_PLANNING_REFERENCE_BASELINE, key)) return false;
+  const isSpecialResourceKey = key === 'initialSpecialResources';
+  if (!isSpecialResourceKey && !Object.hasOwn(CN_PLANNING_REFERENCE_BASELINE, key)) return false;
   const targetCharId = Number(characterId);
   if (!Number.isSafeInteger(targetCharId) || targetCharId <= 0) return false;
   const baseForCharacter =
     cnPlanningBaselinesByCharacter.value[targetCharId] ?? cnPlanningGlobalBaseline.value;
   let normalizedValue = value;
+  if (isSpecialResourceKey) {
+    if (cnRecoveredReplay.value) return false;
+    const sourceSnapshotId = cnPlanning.value.source?.sourceSnapshotId;
+    const specs = getCnHeroSpecialResources(targetCharId, sourceSnapshotId);
+    if (!specs.length) return false;
+    normalizedValue = normalizeCnInitialSpecialResources(targetCharId, value, sourceSnapshotId);
+    const prevNormalized = normalizeCnInitialSpecialResources(
+      targetCharId,
+      baseForCharacter.initialSpecialResources,
+      sourceSnapshotId,
+    );
+    if (JSON.stringify(normalizedValue) === JSON.stringify(prevNormalized)) return false;
+  }
   if (key === 'heroFavorabilityLevel') {
     if (!isPublicCnPlanning.value || cnRecoveredReplay.value || baseForCharacter.capturedOpeningPanel) return false;
     normalizedValue = normalizeCnHeroFavorabilityLevel(targetCharId, value);
@@ -10637,7 +10740,16 @@ function updateCnPlanningCharacterBaseline(characterId, { key, value }) {
     normalizedValue = clampNumber(Math.round(num), 0, 100);
   }
   recordWorkbenchHistorySnapshot();
-  const next = { ...baseForCharacter, [key]: normalizedValue };
+  const next = { ...baseForCharacter };
+  if (isSpecialResourceKey) {
+    if (Object.keys(normalizedValue).length > 0) {
+      next.initialSpecialResources = normalizedValue;
+    } else {
+      delete next.initialSpecialResources;
+    }
+  } else {
+    next[key] = normalizedValue;
+  }
   if (key === 'talentRank') {
     next.talentRunes = [];
     const cap = cnPlanningCalculationSupport.value.talentRanks?.find(rank => rank.rank === normalizedValue)?.levelLimit;
@@ -10669,11 +10781,20 @@ function updateCnPlanningCharacterBaseline(characterId, { key, value }) {
     'ordinaryCriticalSeed',
   ].includes(key);
   const firstSlotCharId = teamSlots.value[0]?.characterId ?? cnPlanningActors.value[0]?.characterId;
+  const nextForGlobal = Object.hasOwn(next, 'initialSpecialResources')
+    ? (() => { const copy = { ...next }; delete copy.initialSpecialResources; return copy; })()
+    : next;
   const nextGlobal = shared
     ? { ...cnPlanningGlobalBaseline.value, [key]: normalizedValue }
-    : cnPlanningActors.value.length < 2 || Number(firstSlotCharId) === targetCharId
-      ? next
-      : cnPlanningGlobalBaseline.value;
+    : isSpecialResourceKey
+      ? (() => {
+          const copy = { ...cnPlanningGlobalBaseline.value };
+          delete copy.initialSpecialResources;
+          return copy;
+        })()
+      : cnPlanningActors.value.length < 2 || Number(firstSlotCharId) === targetCharId
+        ? nextForGlobal
+        : cnPlanningGlobalBaseline.value;
   if (key === 'nativePanel' && !normalizedValue && nextGlobal.ordinaryCritical) {
     nextGlobal.ordinaryCritical = 0;
   }
@@ -11209,6 +11330,10 @@ function migrateLegacyNormalAttackDrafts() {
 function applyWorkbenchScenarioDraftState(draft) {
   cancelCnPlanningAppends();
   cnTimelineReport.value=null;cnTimelineReportKey.value='';
+  cnFocusItem.value = null;
+  cnLastFullResultReport.value = null;
+  cnLastFullResultCritKey.value = '';
+  cnFullReportError.value = '';
   timelineDurationMs.value = normalizeWorkbenchTimelineDuration(
     draft.durationMs
   );
@@ -11250,13 +11375,19 @@ function applyWorkbenchScenarioDraftState(draft) {
   runtimeSampleCaptures.value = normalizeWorkbenchRuntimeSampleCaptures(
     draft.runtimeSampleCaptures
   );
+  const validDraftSelectedId = actionDrafts.value.some(
+    action => action.id === draft.selectedActionId
+  )
+    ? draft.selectedActionId
+    : '';
+  const initialSelectedId = planning.mode === CN_PLANNING_MODE ? '' : validDraftSelectedId;
   setWorkbenchActionSelection(
-    [draft.selectedActionId],
-    draft.selectedActionId,
-    { anchorActionId: draft.selectedActionId }
+    initialSelectedId ? [initialSelectedId] : [],
+    initialSelectedId,
+    { anchorActionId: initialSelectedId }
   );
   syncActionLibraryCharacterIdFromDraft(
-    actionDrafts.value.find(action => action.id === draft.selectedActionId)
+    actionDrafts.value.find(action => action.id === initialSelectedId)
   );
   clearActionEditSource();
   clearActionEditFocus();
@@ -11279,6 +11410,13 @@ function applyWorkbenchConfigurationState(state) {
 
 function clearWorkbenchProjectTransientState() {
   pauseTimelinePlayback();
+  cnFocusItem.value = null;
+  cnLastFullResultReport.value = null;
+  cnLastFullResultCritKey.value = '';
+  cnFullReportError.value = '';
+  if (isCnPlanning.value) {
+    setWorkbenchActionSelection([], '', { anchorActionId: '' });
+  }
   lastActionPlacementProposal.value = null;
   clearActionPlacementPreview();
   selectedStateCurvePointId.value = '';
@@ -12502,6 +12640,7 @@ function selectStateCurvePoint(pointId) {
 function selectTimelineFrame({
   frameIndex = null,
   timeMs = null,
+  alignAtOrAfter = false,
   statePointId = '',
   source = 'timeline-grid',
 } = {}) {
@@ -12510,7 +12649,14 @@ function selectTimelineFrame({
   }
   const hasFrameIndex =
     frameIndex !== null && frameIndex !== undefined && frameIndex !== '';
-  const requestedFrame = hasFrameIndex ? Number(frameIndex) : msToFrame(timeMs);
+  let requestedFrame;
+  if (hasFrameIndex) {
+    requestedFrame = Number(frameIndex);
+  } else if (alignAtOrAfter && Number.isFinite(Number(timeMs))) {
+    requestedFrame = Math.ceil(Math.max(0, Number(timeMs)) / WORKBENCH_FRAME_MS - 1e-6);
+  } else {
+    requestedFrame = msToFrame(timeMs);
+  }
   timelineCursorFrameIndex.value = clampNumber(
     Math.round(requestedFrame),
     0,

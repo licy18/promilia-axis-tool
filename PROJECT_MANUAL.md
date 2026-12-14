@@ -6479,3 +6479,20 @@ AFTER_COMMON_CORE_PROGRESS.md／after-common-core-review.json记录本批24参�
   - `cnClockBasisProjection.js` 与 `projectCnFixedBossMetrics.js` / `cnRecoveredBattleReport.js` 为双时间口径纯增 `killHpDamage` 与 `killDps`（严格零分母与缺证保护，保留原固定窗）；`CnResultStrip.vue`、`CnReportSummary.vue`、`TimelineGridPreview.vue` 与 `CnSelectionDamageDetail.vue` 落地 **`击杀时间`**、窗内击杀自动切换主显 **`击杀前 DPS`**（真机 100,000 HP 实测 `5.060s / 19,762.846`、停表双口径 `7.300s / 13,698.630 ↔ 5.067s / 19,736.842`）、时间轴非阻塞击杀虚线（`z=1` 位于动作块下不穿字）+ 自动避让游标的击杀徽章，以及击杀后 0 实扣动作明确提示（宣纸 `5.986:1` / 暗夜 `5.925:1`）。
 - **全线验证通过**：
   - 全部受影响套件全绿（含整合 8 文件 330/330、7 文件 348/348、核心 5 文件 99/99 及最终回归 17/17）、`audit:production-imports:check` **0/0**（442 可达）、`audit:workbench-data:check` **7/7**、四场深渊 **5,761** 逐击与基线 SHA-256 逐字节全等（`153AC85A…`）、全新 `dist-cn-development`（`index-CUtYo2xc.js`）构建并热切换 `5186` 预览；Reviewer-1 / Reviewer-2 / Tester / Inspector / Designer-Astra 全线签核 **`ready`**。角色第二被动（P2）继续保持 `uniformly-unwired`。
+
+## 2026-12-14（续）：极窄按键操作轴与涂山小玉派生形态、核心修复、「与君结缘」主形态条及「缘结值」管理与曲线
+
+- **极窄高可读按键操作轴与平台纵滚槽末端对齐**：
+  - `projectTimelineOperationInputs.js`、`TimelineOperationAxis.vue` 与 `TimelineGridPreview.vue` 落地按需收窄鼠标左/右键 SVG 图元（常规 `13×16px`，仅在能减行时缩至 `9×14px`）+ 内置 `6×2px` 长按横杠 + 独立 `y=20–22` 真实长按时长线（同行重叠拆 `y=19/21` 双轨、未知 `endMs` 不虚构）及 `14×16px` 字母/数字键帽；原 8 键连段在 `0.5× / 1.25× / 2.75×` 由 `5/3/2` 行精准压至 **`2 / 1 / 1` 行（`50 / 26 / 26px`）**；
+  - 超过 2 行的极端密集输入局部聚类为 `≥24px` 计数按钮（`×N / N 次 / 99+`），与左侧「按键」图例按钮共用 Teleport 逐项输入列表浮层（双主题同步、`Esc` 回焦、拖动期锁高零跳动）；将 `--cn-scale-right-gutter` 提升至 `.timeline-scale` 与 `.cn-unified-hscroll` 共同祖先，彻底消除 `1440×650` 平台纵滚槽下的末端 10px 裁切（5 视口一致 `549px / maxScrollLeft 171px`，末端 `24px` + `4px` 引线全显）。
+- **涂山小玉（`101010`）两个核心 Bug 修复与通用初始专属资源合同（`9db67018`）**：
+  - 修复公测通用选轨 `source-native-element-layers` 漏读父状态 `101010129` 活跃窗口的 Bug（`compileCnActionProgramInputs.js` / `cnNativeLayerState.js`）：`R@0→E@5200→H@6940` 现正确派生 `42/1`（强化特殊重击且可接 A），`R@0→H@5160→A@6180` 正确派生 `01/1`（强化普攻第 1 段），强化连段稳定终止于 `01/1 → 04/1 → 05/1 → 42/1`；
+  - 修复特殊重击把缘结值打满至 100 后再接普通重击（`H@0 H@1320 E@2700 H@4440 H@6700`）触发 `pending cast` 崩溃的问题（保留 `pendingCounterCasts` 安全防线）；
+  - 新增 `src/domain/cnHeroSpecialResources.js` 与 `baseline.initialSpecialResources` 白名单合同（首批登记涂山小玉 `101010115`「缘结值」`0..100`；缺省/显式 0 归一与原空状态 `inputHash`/`prefixKey` 逐字节一致，非零首输入前初始化且不伪造获取，100 开局不自动赠 `129`）。
+- **小玉形态徽标、「画扇春」详情、「与君结缘」置顶主形态条与「缘结值」UI 全闭环**：
+  - `cnPlanningTimeline.js`、`projectCnHeroSpecialResources.js`、`cnTimelineOverlayProjection.js` 与前端组件统一消费纯投影 `display` / `stanceWindows` / `specialResources`（零前端猜测）：彻底消除 `10101042` 占位「被动」与全局 `formIndex===1` 误标，区分普通重击（`10/0 & 10/1`）/ 特殊重击（`42/0`）/ 强化重击（`10/2`）/ 强化特殊重击（`42/1`）/ 强化普攻 1–3 段（`01/1 & 04/1 & 05/1`），全形态副标题与悬停统一展示官方族名 **「画扇春」**；极窄 `5.48px` 未选中丢伤块去侧边描边后 `!` 实测对比度 `8.998 / 8.129:1` 且与形态圆点/`♦` `0px²` 重叠；
+  - 「与君结缘」置顶 Buff 第 0 行（支持驱散重挂双段 `3.920–9.560s` & `9.680–19.680s`，子行第 1 行「结缘超限强度」，隐藏 `101010115` 裸计数噪点条，点击联动右栏「角色形态详情」并在跨工程导入/切换时彻底清空旧焦点防串用）；
+  - 仅在已登记角色（涂山小玉）轨头并排展示 `⚡ 初SP` + 实时游标「缘结值」（完整姓名不截断，次行级弦对比 `5.90 / 6.48:1`），点击直弹居中 0–100 配置浮窗（双主题同步、`0/50/100` 预设、提示「满值不代表已进入与君结缘」、支持 Undo/Redo、实录只读）；底部「SP / 专属」曲线接入梅紫阶梯线、「缘」聚焦芯片、`y=13` 满值参考线与同帧 `+5/+3` & 本招合计明细；
+  - 拆除 `.compact-planning .timeline-frame-cursor` 的 `transform` 层叠上下文，落地平层 `z-index` 序 `1<2<3<5<6<7<10<11`（游标手柄恢复 136/144 精确朱红像素、空轨 285/285 行竖线不断线、动作块内 0/21 行绝不穿字，拖动源位虚线对比 `4.22 / 3.21:1`）。
+- **验证与收口状态**：
+  - 核心 10 套 `160/160`、综合 9 套 `326/326`、前端 5 套 `268/268`、R3 回归 `118/118` 全绿；`audit:production-imports:check` **0/0**、`audit:workbench-data:check` **7/7**；22 份产物 CSS 暗夜根污染 **0 条**；四场深渊 **5,761** 逐击与基线 SHA-256 逐字节全等（`153AC85A…`）；最新 `dist-cn-development`（`index-C6jPFO4m.js`）已热切至 `5186` 预览；Reviewer-2（核心 `ready_with_nits`）/ Tester（R1–R3 全 `ready`）/ Inspector（R3 `ready`）通过，经用户确认按当前状态提交推送，保留两处拖动瞬间极微像素备忘（游标手柄与保伤 `◆` 重合错行、贴边起拖源位框左缩 1px）入轻度待办。角色第二被动（P2）继续保持 `uniformly-unwired`。

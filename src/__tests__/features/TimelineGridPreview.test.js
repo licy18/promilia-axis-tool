@@ -4274,6 +4274,786 @@ describe('TimelineGridPreview', () => {
 
     wrapper.unmount();
   });
+
+  it('opens the full operation-input list from the left legend button and restores focus on Esc (ImplCompactOperationAxis)', async () => {
+    const actors = [
+      { id: 'actor-a', characterId: 101010, name: '小玉' },
+      { id: 'actor-b', characterId: 109002, name: '夏儿' },
+    ];
+    const actions = [
+      { id: 'op-a1', type: 'skill', actionKind: 'normal-attack', name: 'A1', actorId: 'actor-a', startMs: 0, durationMs: 360 },
+      { id: 'op-h1', type: 'skill', actionKind: 'charged-attack', name: '重击', actorId: 'actor-a', startMs: 1200, chargeDurationMs: 420, durationMs: 1120 },
+      { id: 'op-e1', type: 'skill', actionKind: 'star-skill', name: '星鸣技', actorId: 'actor-a', startMs: 2600, durationMs: 1480 },
+    ];
+    const wrapper = mount(TimelineGridPreview, {
+      attachTo: document.body,
+      props: createTimelineProps({
+        compactPlanning: true,
+        planningMode: true,
+        durationMs: 15_000,
+        actors,
+        actions,
+      }),
+    });
+    await nextTick();
+
+    const legendBtn = wrapper.get('[data-testid="workbench-timeline-operation-legend"]');
+    expect(legendBtn.text()).toBe('按键');
+    expect(legendBtn.findAll('svg')).toHaveLength(3);
+
+    await legendBtn.trigger('click');
+    await nextTick();
+
+    const popover = document.body.querySelector('[data-testid="workbench-timeline-operation-popover"]');
+    expect(popover).toBeTruthy();
+    const items = [...popover.querySelectorAll('[data-testid="workbench-timeline-operation-popover-item"]')];
+    expect(items.map(el => el.getAttribute('data-action-id'))).toEqual(['op-a1', 'op-h1', 'op-e1']);
+
+    // Esc closes popover and restores focus to legend button
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    await nextTick();
+    expect(document.body.querySelector('[data-testid="workbench-timeline-operation-popover"]')).toBeNull();
+    expect(document.activeElement).toBe(legendBtn.element);
+
+    // Re-open and click an entry -> emits select-action
+    await legendBtn.trigger('click');
+    await nextTick();
+    document.body.querySelectorAll('[data-testid="workbench-timeline-operation-popover-item"]')[2].click();
+    await nextTick();
+    expect(wrapper.emitted('select-action')?.at(-1)).toEqual(['op-e1']);
+
+    wrapper.unmount();
+  });
+
+  it('keeps the operation axis locked at 26px/1 row on the very first drag frame when R@2000 moves onto E@0 and restores cleanly on Esc (FixCompactOperationAxisLiveState)', async () => {
+    const actors = [{ id: 'actor-a', characterId: 101010, name: '小玉' }];
+    const actions = [
+      { id: 'act-e', type: 'skill', actionKind: 'star-skill', name: '星鸣技', actorId: 'actor-a', startMs: 0, durationMs: 1480 },
+      { id: 'act-r', type: 'skill', actionKind: 'ultimate', name: '星决技', actorId: 'actor-a', startMs: 2000, durationMs: 1200 },
+    ];
+    const wrapper = mount(TimelineGridPreview, {
+      attachTo: document.body,
+      props: createTimelineProps({
+        compactPlanning: true,
+        planningMode: true,
+        snapMs: 20,
+        durationMs: 30_000,
+        actors,
+        actions,
+      }),
+    });
+    await nextTick();
+
+    // 30s at 1x zoom => track width 720px (24px/s): E@0 is 0px, R@2000 is 48px => 1 row (26px)
+    const lane = wrapper.get('[data-testid="workbench-timeline-lane"]');
+    lane.element.getBoundingClientRect = () => createRect(0, 0, 720, 240);
+    const axis = wrapper.get('[data-testid="workbench-timeline-operation-axis"]');
+    expect(axis.attributes('data-row-count')).toBe('1');
+    expect(axis.attributes('style')).toContain('height: 26px');
+
+    // Start dragging R left by 38.4px (-1600ms -> 400ms, 9.6px < 15px from E@0):
+    // First drag frame updates BOTH displayedActions and freezeHeight in the same tick!
+    const actionR = wrapper.get('[data-testid="workbench-timeline-action"][data-action-id="act-r"]');
+    actionR.element.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, button: 0, clientX: 60, clientY: 40 }));
+    window.dispatchEvent(new MouseEvent('pointermove', { clientX: 21.6, clientY: 40 }));
+    await nextTick();
+
+    expect(axis.attributes('data-row-count')).toBe('1');
+    expect(axis.attributes('style')).toContain('height: 26px');
+    expect(wrapper.findAll('[data-testid="workbench-timeline-operation-cluster"]')).toHaveLength(1);
+
+    // Esc cancels drag and restores individual R@2000ms on 1 row (26px)
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    await nextTick();
+    expect(axis.attributes('data-row-count')).toBe('1');
+    expect(axis.attributes('style')).toContain('height: 26px');
+    expect(wrapper.findAll('[data-testid="workbench-timeline-operation-cluster"]')).toHaveLength(0);
+    expect(Number(wrapper.get('[data-input-action-id="act-r"]').attributes('data-start-ms'))).toBe(2000);
+
+    wrapper.unmount();
+
+    // Verify compact .timeline-scale removes the legacy 15px scrollbar gutter mismatch while keeping legacy unchanged
+    const fs = await import('node:fs');
+    const path = await import('node:path');
+    const vueSource = fs.readFileSync(
+      path.resolve(process.cwd(), 'src/features/workbench/TimelineGridPreview.vue'),
+      'utf8'
+    );
+    expect(vueSource).toMatch(/\.compact-planning \.timeline-scale\s*\{[^}]*overflow-y:\s*hidden[^}]*scrollbar-gutter:\s*auto/);
+    expect(vueSource).toMatch(/\.timeline-scale\s*\{[^}]*overflow-y:\s*scroll[^}]*scrollbar-gutter:\s*stable/);
+  });
+
+  it('hoists --cn-scale-right-gutter to the common ancestor of .timeline-scale and .cn-unified-hscroll (Part A)', async () => {
+    const wrapper = mount(TimelineGridPreview, {
+      attachTo: document.body,
+      props: createTimelineProps({
+        compactPlanning: true,
+        planningMode: true,
+        durationMs: 30000,
+        actors: [{ id: 'actor-101010', characterId: 101010, name: '涂山小玉' }],
+        actions: [],
+      }),
+    });
+    await nextTick();
+    const panel = wrapper.get('section.timeline-panel');
+    const scale = wrapper.get('.timeline-scale');
+    const hscroll = wrapper.get('[data-testid="cn-unified-hscroll"]');
+    expect(panel.element.contains(scale.element)).toBe(true);
+    expect(panel.element.contains(hscroll.element)).toBe(true);
+    expect(panel.attributes('style')).toContain('--cn-scale-right-gutter:');
+    expect(scale.attributes('style') ?? '').not.toContain('--cn-scale-right-gutter');
+    wrapper.unmount();
+
+    // Verify all horizontal sync participants (marks track + both curve rows) inherit --cn-scale-right-gutter
+    const fs = await import('node:fs');
+    const path = await import('node:path');
+    const marksSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/features/workbench/CnTimelineMarksTrack.vue'), 'utf8');
+    const curvesSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/features/workbench/CnSyncResourceCurves.vue'), 'utf8');
+    expect(marksSrc).toMatch(/\.cn-marks-track\s*\{[^}]*padding-right:\s*var\(--cn-scale-right-gutter,\s*0px\)/);
+    expect(curvesSrc).toMatch(/\.cn-curve-row\s*\{[^}]*padding-right:\s*var\(--cn-scale-right-gutter,\s*0px\)/);
+  });
+
+  it('renders projected Xiaoyu form badges, narrow fallbacks, warning deduction, and never guesses without display (Part B)', async () => {
+    const actors = [{ id: 'actor-101010', characterId: 101010, name: '涂山小玉' }];
+    const actions = [
+      {
+        id: 'act-special-wide',
+        name: '特殊重击',
+        flavorName: '画扇春',
+        timelineName: '特殊重击',
+        shortName: 'H',
+        type: 'skill',
+        actorId: 'actor-101010',
+        startMs: 0,
+        durationMs: 2500,
+        displayDurationMs: 2500,
+        display: {
+          familyName: '重击',
+          variantName: '特殊重击',
+          variantKey: 'special-heavy',
+          badge: '特',
+          rawName: '被动',
+          evidence: { skillId: 10101042, controlId: 10101002, formIndex: 2 },
+        },
+      },
+      {
+        id: 'act-enh-special-mid',
+        name: '强化特殊重击',
+        flavorName: '画扇春',
+        timelineName: '强化特殊重击',
+        shortName: 'H',
+        type: 'skill',
+        actorId: 'actor-101010',
+        startMs: 2800,
+        durationMs: 1450,
+        displayDurationMs: 1450,
+        display: {
+          familyName: '重击',
+          variantName: '强化特殊重击',
+          variantKey: 'enhanced-special-heavy',
+          badge: '强特',
+          rawName: '被动',
+          evidence: { skillId: 10101043, controlId: 10101002, formIndex: 3 },
+        },
+      },
+      {
+        id: 'act-enh-normal-narrow',
+        name: '强化普攻 3/3',
+        flavorName: '画扇春',
+        timelineName: '强化普攻 3/3',
+        shortName: 'A',
+        type: 'skill',
+        actorId: 'actor-101010',
+        startMs: 4500,
+        durationMs: 800,
+        displayDurationMs: 800,
+        display: {
+          familyName: '普攻',
+          variantName: '强化普攻 3/3',
+          variantKey: 'enhanced-normal',
+          stage: 3,
+          stageCount: 3,
+          badge: '强3',
+          rawName: '画扇春',
+          evidence: { skillId: 10101003, controlId: 10101001, formIndex: 1 },
+        },
+      },
+      {
+        id: 'act-no-display-form-index',
+        name: '重击',
+        timelineName: '重击',
+        shortName: 'H',
+        type: 'skill',
+        actorId: 'actor-101010',
+        startMs: 5600,
+        durationMs: 2500,
+        displayDurationMs: 2500,
+        formIndex: 2,
+      },
+    ];
+    const wrapper = mount(TimelineGridPreview, {
+      attachTo: document.body,
+      props: createTimelineProps({
+        compactPlanning: true,
+        planningMode: true,
+        durationMs: 10000,
+        actors,
+        actions,
+      }),
+    });
+    await nextTick();
+    // At default 1x (24px/s -> 240px/10s): 2500ms = 60px (wide >=44), 1450ms = 34.8px (mid 28..37), 800ms = 19.2px (narrow 10..33)
+    const wide = wrapper.get('[data-action-id="act-special-wide"]');
+    expect(wide.attributes('data-form-variant')).toBe('special-heavy');
+    expect(wide.get('[data-testid="cn-action-form-badge"]').text()).toBe('特');
+    expect(wide.get('[data-testid="cn-action-form-badge"]').classes()).toContain('is-outlined');
+    expect(wide.text()).toContain('重击');
+    expect(wide.attributes('title')).toContain('涂山小玉 · 特殊重击 · 画扇春');
+
+    const mid = wrapper.get('[data-action-id="act-enh-special-mid"]');
+    // ~33.6px available (28..37px tier) -> solid '特' + 'H'
+    expect(mid.get('[data-testid="cn-action-form-badge"]').text()).toBe('特');
+    expect(mid.get('[data-testid="cn-action-form-badge"]').classes()).toContain('is-solid');
+    expect(mid.get('strong').text()).toBe('H');
+
+    const narrow = wrapper.get('[data-action-id="act-enh-normal-narrow"]');
+    // ~16px available (10..33px tier) -> 3 top-edge ticks + 'A', and hover title preserves 画扇春 even when rawName === flavorName
+    expect(narrow.find('[data-testid="cn-action-form-badge"]').exists()).toBe(false);
+    expect(narrow.findAll('.cn-form-top-tick')).toHaveLength(3);
+    expect(narrow.get('strong').text()).toBe('A');
+    expect(narrow.attributes('title')).toContain('涂山小玉 · 强化普攻 3/3 · 画扇春');
+
+    // No action.display -> NEVER guesses badge from formIndex!
+    const unprojected = wrapper.get('[data-action-id="act-no-display-form-index"]');
+    expect(unprojected.attributes('data-form-variant')).toBe('');
+    expect(unprojected.find('[data-testid="cn-action-form-badge"]').exists()).toBe(false);
+    expect(unprojected.find('[data-testid="cn-action-form-topmark"]').exists()).toBe(false);
+
+    wrapper.unmount();
+  });
+
+  it('separates narrow form topmark below ! warning on 5.48px / 7.16px / 10.02px damage-interrupted blocks and beside ! on wider blocks (FixNarrowBlockTopmarkWarningOverlap)', async () => {
+    const actors = [{ id: 'actor-101010', characterId: 101010, name: '涂山小玉' }];
+    // At 30s default 1x (24px/s -> 720px track) or 0.5x (12px/s -> 360px track):
+    // Use 30s at 1x -> 24px/s: 230ms = 5.52px, 300ms = 7.2px, 417ms = 10.01px, 900ms = 21.6px (beside-warning)
+    const actions = [
+      {
+        id: 'act-narrow-548',
+        name: '特殊重击',
+        flavorName: '画扇春',
+        type: 'skill',
+        actorId: 'actor-101010',
+        startMs: 0,
+        durationMs: 229,
+        displayDurationMs: 229,
+        timing: { status: 'computed' },
+        completion: { status: 'damage-interrupted', label: '打断 · 少8次伤害' },
+        display: {
+          familyName: '重击',
+          variantName: '特殊重击',
+          variantKey: 'special-heavy',
+          badge: '特',
+          rawName: '被动',
+        },
+      },
+      {
+        id: 'act-narrow-716',
+        name: '强化重击',
+        flavorName: '画扇春',
+        type: 'skill',
+        actorId: 'actor-101010',
+        startMs: 500,
+        durationMs: 298,
+        displayDurationMs: 298,
+        timing: { status: 'computed' },
+        completion: { status: 'damage-interrupted', label: '打断 · 少4次伤害' },
+        display: {
+          familyName: '重击',
+          variantName: '强化重击',
+          variantKey: 'enhanced-heavy',
+          badge: '强',
+          rawName: '被动',
+        },
+      },
+      {
+        id: 'act-narrow-1002',
+        name: '强化重击',
+        flavorName: '画扇春',
+        type: 'skill',
+        actorId: 'actor-101010',
+        startMs: 1000,
+        durationMs: 418,
+        displayDurationMs: 418,
+        timing: { status: 'computed' },
+        completion: { status: 'damage-interrupted', label: '打断 · 少2次伤害' },
+        display: {
+          familyName: '重击',
+          variantName: '强化重击',
+          variantKey: 'enhanced-heavy',
+          badge: '强',
+          rawName: '被动',
+        },
+      },
+      {
+        id: 'act-mid-warn-beside',
+        name: '强化特殊重击',
+        flavorName: '画扇春',
+        type: 'skill',
+        actorId: 'actor-101010',
+        startMs: 2000,
+        durationMs: 920,
+        displayDurationMs: 920,
+        timing: { status: 'computed' },
+        completion: { status: 'damage-interrupted', label: '打断 · 少1次伤害' },
+        display: {
+          familyName: '重击',
+          variantName: '强化特殊重击',
+          variantKey: 'enhanced-special-heavy',
+          badge: '强特',
+          rawName: '被动',
+        },
+      },
+      {
+        id: 'act-mid-warn-ticks',
+        name: '强化普攻 3/3',
+        flavorName: '画扇春',
+        type: 'skill',
+        actorId: 'actor-101010',
+        startMs: 3500,
+        durationMs: 920,
+        displayDurationMs: 920,
+        timing: { status: 'computed' },
+        completion: { status: 'damage-interrupted', label: '打断 · 少1次伤害' },
+        display: {
+          familyName: '普攻',
+          variantName: '强化普攻 3/3',
+          variantKey: 'enhanced-normal',
+          stage: 3,
+          stageCount: 3,
+          badge: '强3',
+          rawName: '强化普攻3',
+        },
+      },
+    ];
+    const wrapper = mount(TimelineGridPreview, {
+      attachTo: document.body,
+      props: createTimelineProps({
+        compactPlanning: true,
+        planningMode: true,
+        durationMs: 30000,
+        actors,
+        actions,
+      }),
+    });
+    await nextTick();
+
+    for (const [id, childSelector, expectedUltra] of [
+      ['act-narrow-548', '.cn-form-top-dot', true],
+      ['act-narrow-716', '.cn-form-top-bar', true],
+      ['act-narrow-1002', '.cn-form-top-bar', false],
+    ]) {
+      const block = wrapper.get(`[data-action-id="${id}"]`);
+      expect(block.find('[data-testid="cn-action-damage-warning"]').exists()).toBe(true);
+      const topmark = block.get('[data-testid="cn-action-form-topmark"]');
+      expect(topmark.attributes('data-topmark-placement')).toBe('below-warning');
+      expect(topmark.classes()).toContain('is-below-warning');
+      expect(topmark.classes().includes('is-ultra-narrow')).toBe(expectedUltra);
+      expect(topmark.find(childSelector).exists()).toBe(true);
+    }
+
+    // Wider blocks with ! warning keep topmark in top-left beside-warning slot (right: 10px)
+    const besideDotBar = wrapper.get('[data-action-id="act-mid-warn-beside"] [data-testid="cn-action-form-topmark"]');
+    expect(besideDotBar.attributes('data-topmark-placement')).toBe('beside-warning');
+    expect(besideDotBar.classes()).toContain('is-beside-warning');
+    expect(besideDotBar.find('.cn-form-top-dot').exists()).toBe(true);
+    expect(besideDotBar.find('.cn-form-top-bar').exists()).toBe(true);
+
+    const besideTicks = wrapper.get('[data-action-id="act-mid-warn-ticks"] [data-testid="cn-action-form-topmark"]');
+    expect(besideTicks.attributes('data-topmark-placement')).toBe('beside-warning');
+    expect(besideTicks.findAll('.cn-form-top-tick')).toHaveLength(3);
+
+    wrapper.unmount();
+
+    // Verify CSS locks below-warning slot strictly below 12px warning line-height and prevents flex-shrink collapse
+    const fs = await import('node:fs');
+    const path = await import('node:path');
+    const vueSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/features/workbench/TimelineGridPreview.vue'), 'utf8');
+    expect(vueSrc).toMatch(/\.cn-action-form-topmark\.is-below-warning\s*\{[^}]*top:\s*14px/);
+    expect(vueSrc).toMatch(/\.cn-action-form-topmark\.is-beside-warning\s*\{[^}]*right:\s*10px/);
+    expect(vueSrc).toMatch(/\.cn-form-top-dot\s*\{[^}]*flex:\s*0\s+0\s+auto/);
+    expect(vueSrc).toMatch(/\.cn-form-top-bar\s*\{[^}]*flex:\s*0\s+0\s+auto/);
+  });
+
+  it('layers drag origin above blocks, cursor stem behind block text, avoids cursor/drag obstacles on whole stance group, and gives 5.48px warning blocks high-contrast borderless sides (FixDesignSignoffBlockersR2)', async () => {
+    const actors = [{ id: 'actor-101010', characterId: 101010, name: '涂山小玉' }];
+    const actions = [
+      {
+        id: 'act-narrow-548-warn',
+        name: '特殊重击',
+        flavorName: '画扇春',
+        type: 'skill',
+        actorId: 'actor-101010',
+        startMs: 0,
+        durationMs: 229,
+        displayDurationMs: 229,
+        timing: { status: 'computed' },
+        completion: { status: 'damage-interrupted', label: '打断 · 少8次伤害' },
+        display: {
+          familyName: '重击',
+          variantName: '特殊重击',
+          variantKey: 'special-heavy',
+          badge: '特',
+          rawName: '被动',
+        },
+      },
+    ];
+    const wrapper = mount(TimelineGridPreview, {
+      attachTo: document.body,
+      props: createTimelineProps({
+        compactPlanning: true,
+        planningMode: true,
+        durationMs: 30000,
+        cursorFrameIndex: 240, // 4000ms -> cursor handle sits right at start of stance bar [4000ms..14000ms]
+        actors,
+        actions,
+        cnOverlayLayers: { buffs: true, internalBuffs: false, cooldowns: false, hits: false, marks: false },
+        cnTimelineOverlays: {
+          buffBars: [
+            {
+              id: 'buff:stance-avoid',
+              targetKind: 'hero',
+              targetId: 'actor-101010',
+              category: 'self',
+              elementId: 101010129,
+              applicationId: 'app-avoid-1',
+              isStance: true,
+              label: '与君结缘',
+              startMs: 4000,
+              endMs: 14000,
+              subRow: 0,
+              stacks: 1,
+            },
+          ],
+          enemyDebuffs: [],
+          markTracks: [],
+          cooldownBars: [],
+        },
+      }),
+    });
+    await nextTick();
+
+    // 1) Compact cursor renders dedicated stem behind action blocks (z-index 1) + handle on top (z-index 11)
+    expect(wrapper.find('[data-testid="workbench-timeline-frame-cursor-stem"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="workbench-timeline-frame-cursor-handle"]').exists()).toBe(true);
+
+    // 2) Stance whole-group (态 + 与君结缘) shifts right past cursor handle (left > 0px, not pinned at 0px)
+    const stanceContent = wrapper.get('[data-testid="cn-stance-content"]');
+    const leftPx = Number.parseFloat(stanceContent.attributes('style')?.match(/left:\s*([\d.]+)px/u)?.[1] ?? '0');
+    expect(leftPx).toBeGreaterThanOrEqual(8);
+    expect(stanceContent.text()).toContain('态');
+    expect(stanceContent.text()).toContain('与君结缘');
+
+    // 3) 5.48px ultra-narrow warning block carries is-cn-ultra-narrow class
+    const narrowWarn = wrapper.get('[data-action-id="act-narrow-548-warn"]');
+    expect(narrowWarn.classes()).toContain('is-cn-ultra-narrow');
+    expect(narrowWarn.classes()).toContain('cn-damage-interrupted');
+    wrapper.unmount();
+
+    // 4) CSS contract checks: flat stacking order without transform stacking context on cursor,
+    //    kill-stem (1) < cursor-stem (2) < compact action-block (3) < drag-origin (5) < kill-badge (6) < align-line (7) < handoff-ruler (10) < cursor-handle (11),
+    //    high-contrast drag-origin dashed border, AA+ ultra-narrow warning, and var(--body) lane-lv-subline (FixCursorStackingContextAndContrastR3)
+    const fs = await import('node:fs');
+    const path = await import('node:path');
+    const vueSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/features/workbench/TimelineGridPreview.vue'), 'utf8');
+    const laneHeaderSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/features/workbench/CnLaneHeaderControls.vue'), 'utf8');
+    expect(vueSrc).toMatch(/\.compact-planning \.timeline-frame-cursor\s*\{[^}]*z-index:\s*auto;[^}]*transform:\s*none;[^}]*margin-left:\s*-0\.5px;/);
+    expect(vueSrc).toMatch(/\.cn-kill-time-stem\s*\{[^}]*z-index:\s*1;/);
+    expect(vueSrc).toMatch(/\.compact-planning \.timeline-frame-cursor-stem\s*\{[^}]*z-index:\s*2;/);
+    expect(vueSrc).toMatch(/\.compact-planning \.action-block,\s*\r?\n\.compact-planning \.action-block\.cn-source-action\s*\{[^}]*z-index:\s*3;/);
+    expect(vueSrc).toMatch(/\.cn-action-drag-origin\s*\{[^}]*z-index:\s*5;[^}]*border:\s*1\.5px dashed var\(--body[^)]*\);[^}]*opacity:\s*1;/);
+    expect(vueSrc).toMatch(/\.cn-kill-time-badge\s*\{[^}]*z-index:\s*6;/);
+    expect(vueSrc).toMatch(/\.cn-library-align-line\s*\{[^}]*z-index:\s*7;/);
+    expect(vueSrc).toMatch(/\.cn-handoff-ruler\s*\{[^}]*z-index:\s*10;/);
+    expect(vueSrc).toMatch(/\.compact-planning \.timeline-frame-cursor-handle\s*\{[^}]*z-index:\s*11;/);
+    expect(vueSrc).toMatch(/\.compact-planning \.action-block\.cn-damage-interrupted\.is-cn-ultra-narrow\s*\{[^}]*border-left-width:\s*0[^}]*border-right-width:\s*0/);
+    expect(vueSrc).toMatch(/\.compact-planning \.action-block\.cn-damage-interrupted\.is-cn-ultra-narrow \.cn-damage-warning\s*\{[^}]*color:\s*#7d1619/);
+    expect(vueSrc).toMatch(/:global\(\[data-theme='dark'\] \.timeline-panel\.compact-planning \.action-block\.cn-damage-interrupted\.is-cn-ultra-narrow \.cn-damage-warning\)\s*\{[^}]*color:\s*#ff9f98/);
+    expect(laneHeaderSrc).toMatch(/\.lane-lv-subline\s*\{[^}]*color:\s*var\(--body\);/);
+  });
+
+  it('pins 与君结缘 stance bar to row 0 before truncation, exposes clickable +N overflow, and draws 2px seam on re-apply (Part C)', async () => {
+    const actors = [{ id: 'actor-101010', characterId: 101010, name: '涂山小玉' }];
+    const wrapper = mount(TimelineGridPreview, {
+      attachTo: document.body,
+      props: createTimelineProps({
+        compactPlanning: true,
+        planningMode: true,
+        durationMs: 10000,
+        actors,
+        actions: [],
+        cnOverlayLayers: { buffs: true, internalBuffs: false, cooldowns: false, hits: false, marks: false },
+        cnStanceWindows: [
+          {
+            actorId: 'actor-101010',
+            characterId: 101010,
+            elementId: 101010129,
+            applicationId: 'app-st-1',
+            actionId: 'act-r1',
+            startMs: 1000,
+            endMs: 4000,
+            rawEndMs: 4000,
+            reason: 'dispel',
+            label: '与君结缘',
+          },
+          {
+            actorId: 'actor-101010',
+            characterId: 101010,
+            elementId: 101010129,
+            applicationId: 'app-st-2',
+            actionId: 'act-r2',
+            startMs: 4000,
+            endMs: 10000,
+            rawEndMs: 12000,
+            reason: 'observation-end',
+            label: '与君结缘',
+          },
+        ],
+        cnTimelineOverlays: {
+          buffBars: [
+            {
+              id: 'buff:reg-1',
+              targetKind: 'hero',
+              targetId: 'actor-101010',
+              category: 'self',
+              label: '普通攻击增伤',
+              startMs: 1000,
+              endMs: 5000,
+              subRow: 0,
+              stacks: 1,
+            },
+            {
+              id: 'buff:overlimit',
+              targetKind: 'hero',
+              targetId: 'actor-101010',
+              category: 'self',
+              label: '结缘超限强度',
+              startMs: 1000,
+              endMs: 5000,
+              subRow: 1,
+              stacks: 1,
+            },
+            {
+              id: 'buff:stance-1',
+              targetKind: 'hero',
+              targetId: 'actor-101010',
+              category: 'self',
+              elementId: 101010129,
+              applicationId: 'app-st-1',
+              isStance: true,
+              label: '与君结缘',
+              startMs: 1000,
+              endMs: 4000,
+              subRow: 3, // Would be truncated if not re-packed!
+              stacks: 1,
+            },
+            {
+              id: 'buff:stance-2',
+              targetKind: 'hero',
+              targetId: 'actor-101010',
+              category: 'self',
+              elementId: 101010129,
+              applicationId: 'app-st-2',
+              isStance: true,
+              label: '与君结缘',
+              startMs: 4000,
+              endMs: 10000,
+              subRow: 4,
+              stacks: 1,
+            },
+          ],
+          enemyDebuffs: [],
+          markTracks: [],
+          cooldownBars: [],
+        },
+      }),
+    });
+    await nextTick();
+
+    // Both 与君结缘 bars appear on subRow 0 with visual seam between adjacent segments
+    const stanceBars = wrapper.findAll('[data-testid="cn-timeline-stance-bar"]');
+    expect(stanceBars).toHaveLength(2);
+    expect(stanceBars[0].attributes('data-sub-row')).toBe('0');
+    expect(stanceBars[0].attributes('data-end-reason')).toBe('dispel');
+    expect(stanceBars[0].attributes('data-visual-seam')).toBe('true');
+    expect(stanceBars[1].attributes('data-sub-row')).toBe('0');
+    expect(stanceBars[1].attributes('data-end-reason')).toBe('observation-end');
+    expect(stanceBars[1].attributes('data-visual-seam')).toBe('true');
+    expect(stanceBars[1].attributes('title')).toContain('原计划结束 12.000 秒');
+
+    // 结缘超限强度 wins subRow 1 while 普通攻击增伤 goes to clickable +1 overflow
+    const regularBars = wrapper.findAll('[data-testid="cn-timeline-buff-bar"]');
+    expect(regularBars).toHaveLength(1);
+    expect(regularBars[0].attributes('data-buff-id')).toBe('buff:overlimit');
+    expect(regularBars[0].attributes('data-sub-row')).toBe('1');
+
+    const overflowBtn = wrapper.get('[data-testid="cn-timeline-buff-overflow"]');
+    expect(overflowBtn.text().trim()).toBe('+1');
+    await overflowBtn.trigger('click');
+    const overflowItems = wrapper.findAll('[data-testid="cn-timeline-buff-overflow-item"]');
+    expect(overflowItems).toHaveLength(1);
+    expect(overflowItems[0].text()).toContain('普通攻击增伤');
+    await overflowItems[0].trigger('click');
+    expect(wrapper.emitted('select-focus-item')?.at(-1)?.[0]).toMatchObject({
+      kind: 'buff',
+      id: 'buff:reg-1',
+    });
+
+    wrapper.unmount();
+  });
+
+  it('shows live cursor 缘结值 pill only for registered heroes and validates centered modal draft strictly (Part D)', async () => {
+    const host = document.createElement('div');
+    host.setAttribute('data-theme', 'light');
+    document.body.appendChild(host);
+    const wrapper = mount(TimelineGridPreview, {
+      attachTo: host,
+      props: createTimelineProps({
+        compactPlanning: true,
+        planningMode: true,
+        durationMs: 10000,
+        cursorFrameIndex: 0,
+        actors: [
+          { id: 'actor-101010', characterId: 101010, name: '涂山小玉', slotIndex: 0 },
+          { id: 'actor-112002', characterId: 112002, name: '艾妮丝', slotIndex: 1 },
+        ],
+        actions: [],
+        cnLaneHeaders: [
+          {
+            slotIndex: 0,
+            characterId: 101010,
+            characterName: '涂山小玉',
+            level: 100,
+            grade: 6,
+            initialEnergy: 100,
+            maxEnergy: 100,
+            specialResources: [{ elementId: 101010115, name: '缘结值', min: 0, capacity: 100, initial: 20 }],
+            equipmentSlots: [],
+          },
+          {
+            slotIndex: 1,
+            characterId: 112002,
+            characterName: '艾妮丝',
+            level: 100,
+            grade: 0,
+            initialEnergy: 50,
+            maxEnergy: 100,
+            specialResources: [],
+            equipmentSlots: [],
+          },
+        ],
+        cnSpecialResourceCurves: [
+          {
+            actorId: 'actor-101010',
+            characterId: 101010,
+            elementId: 101010115,
+            name: '缘结值',
+            min: 0,
+            capacity: 100,
+            initial: 20,
+            finalValue: 100,
+            points: [
+              { timeMs: 0, value: 20 },
+              { timeMs: 1000, value: 65 },
+              { timeMs: 3000, value: 100 },
+            ],
+            samples: [],
+          },
+        ],
+        cnSpecialResourceIsBaseline: false,
+      }),
+    });
+    await nextTick();
+
+    // Registered Xiaoyu renders pill; unregistered Anise does NOT
+    const pills = wrapper.findAll('[data-testid="cn-lane-special-resource"]');
+    expect(pills).toHaveLength(1);
+    expect(pills[0].text()).toContain('缘结值 20/100');
+
+    // Moving cursor updates live readout via readCnSpecialResourceCurveAt (full solid fill at 100)
+    await wrapper.setProps({ cursorFrameIndex: 180 }); // 3000ms
+    await nextTick();
+    expect(pills[0].text()).toContain('缘结值 100/100');
+    expect(pills[0].classes()).toContain('is-full');
+
+    // Open centered modal & verify theme sync + hint
+    await pills[0].trigger('click');
+    await nextTick();
+    const dialog = document.body.querySelector('[data-testid="cn-special-resource-dialog"]');
+    const backdrop = document.body.querySelector('[data-testid="cn-special-resource-backdrop"]');
+    expect(dialog).not.toBeNull();
+    expect(dialog.textContent).toContain('涂山小玉 · 初始缘结值');
+    expect(dialog.querySelector('[data-testid="cn-special-resource-hint"]').textContent).toContain('满值不代表已进入与君结缘');
+    expect(backdrop.getAttribute('data-theme')).toBe('light');
+
+    // Live theme switch updates Teleport modal theme
+    host.setAttribute('data-theme', 'dark');
+    await nextTick();
+    await new Promise(resolve => setTimeout(resolve, 0));
+    expect(backdrop.getAttribute('data-theme')).toBe('dark');
+
+    // Strict validation: empty, decimal, and out-of-range block Confirm with inline error
+    const numInput = dialog.querySelector('[data-testid="cn-special-resource-input"]');
+    const confirmBtn = dialog.querySelector('[data-testid="cn-special-resource-confirm"]');
+    for (const bad of ['', '12.5', '105', '-1']) {
+      numInput.value = bad;
+      numInput.dispatchEvent(new Event('input', { bubbles: true }));
+      await nextTick();
+      confirmBtn.click();
+      await nextTick();
+      expect(dialog.querySelector('[data-testid="cn-special-resource-error"]')).not.toBeNull();
+      expect(wrapper.emitted('update-cn-special-resource')).toBeUndefined();
+    }
+
+    // Enter on Cancel button MUST NOT be intercepted by dialog container to commit draft
+    numInput.value = '50';
+    numInput.dispatchEvent(new Event('input', { bubbles: true }));
+    await nextTick();
+    const cancelBtn = dialog.querySelector('[data-testid="cn-special-resource-cancel"]');
+    const cancelEnter = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true });
+    cancelBtn.dispatchEvent(cancelEnter);
+    await nextTick();
+    expect(cancelEnter.defaultPrevented).toBe(false);
+    expect(wrapper.emitted('update-cn-special-resource')).toBeUndefined();
+    cancelBtn.click();
+    await nextTick();
+    expect(document.body.querySelector('[data-testid="cn-special-resource-dialog"]')).toBeNull();
+    expect(wrapper.emitted('update-cn-special-resource')).toBeUndefined();
+
+    // Reopen -> Enter on numeric input commits once and closes modal
+    await wrapper.get('[data-testid="cn-lane-special-resource"]').trigger('click');
+    await nextTick();
+    const dialog2 = document.body.querySelector('[data-testid="cn-special-resource-dialog"]');
+    const numInput2 = dialog2.querySelector('[data-testid="cn-special-resource-input"]');
+    numInput2.value = '60';
+    numInput2.dispatchEvent(new Event('input', { bubbles: true }));
+    await nextTick();
+    numInput2.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+    await nextTick();
+    expect(wrapper.emitted('update-cn-special-resource')).toEqual([
+      [{ characterId: 101010, elementId: 101010115, value: 60 }],
+    ]);
+    expect(document.body.querySelector('[data-testid="cn-special-resource-dialog"]')).toBeNull();
+
+    // Read-only in recovered replay (cnEnergyDisabled=true) blocks opening modal
+    await wrapper.setProps({ cnEnergyDisabled: true });
+    await nextTick();
+    await wrapper.get('[data-testid="cn-lane-special-resource"]').trigger('click');
+    await nextTick();
+    expect(document.body.querySelector('[data-testid="cn-special-resource-dialog"]')).toBeNull();
+
+    wrapper.unmount();
+    host.remove();
+  });
 });
 
 function createTimelineProps(overrides = {}) {

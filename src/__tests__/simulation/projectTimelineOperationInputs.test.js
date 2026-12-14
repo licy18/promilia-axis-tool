@@ -358,6 +358,287 @@ describe('projectTimelineOperationInputs', () => {
       }
     }
   });
+
+  it('packs the 8-key A1-A5+H+E+H sequence into 2 / 1 / 1 rows at 0.5x / 1.25x / 2.75x in compact mode (ImplCompactOperationAxis)', () => {
+    const actors = [{ id: 'actor-xiaoyu', characterId: 101010, name: '涂山小玉' }];
+    const actions = [
+      { id: 'a1', type: 'skill', actionKind: 'normal-attack', actorId: 'actor-xiaoyu', name: 'A1', startMs: 0, durationMs: 360 },
+      { id: 'a2', type: 'skill', actionKind: 'normal-attack', actorId: 'actor-xiaoyu', name: 'A2', startMs: 360, durationMs: 620 },
+      { id: 'a3', type: 'skill', actionKind: 'normal-attack', actorId: 'actor-xiaoyu', name: 'A3', startMs: 980, durationMs: 800 },
+      { id: 'a4', type: 'skill', actionKind: 'normal-attack', actorId: 'actor-xiaoyu', name: 'A4', startMs: 1780, durationMs: 520 },
+      { id: 'a5', type: 'skill', actionKind: 'normal-attack', actorId: 'actor-xiaoyu', name: 'A5', startMs: 2300, durationMs: 860 },
+      { id: 'h1', type: 'skill', actionKind: 'charged-attack', actorId: 'actor-xiaoyu', name: '重击', startMs: 3160, durationMs: 1120 },
+      { id: 'e1', type: 'skill', actionKind: 'star-skill', actorId: 'actor-xiaoyu', name: '星鸣技', startMs: 4280, durationMs: 1480 },
+      { id: 'h2', type: 'skill', actionKind: 'charged-attack', actorId: 'actor-xiaoyu', name: '重击', startMs: 6020, durationMs: 1120 },
+    ];
+    const { markers } = projectTimelineOperationInputs({
+      planningMode: true,
+      actors,
+      actions,
+      durationMs: 30_000,
+    });
+    expect(markers).toHaveLength(8);
+
+    const compactOpts = trackWidthPx => ({
+      durationMs: 30_000,
+      trackWidthPx,
+      compact: true,
+      pressWidthPx: 14,
+      denseMousePressWidthPx: 9,
+      holdLabelMinWidthPx: 14,
+      gapPx: 1,
+      maxRows: 2,
+    });
+
+    // 0.5x => 360px track: 2 rows, exact 1-based rows 1,2,1,2,1,1,2,1
+    const layout05 = layoutTimelineOperationMarkers(markers, compactOpts(360));
+    expect(layout05.rowCount).toBe(2);
+    expect(layout05.densityMode).toBe('dense');
+    expect(layout05.clusters).toHaveLength(0);
+    expect(layout05.markers.map(m => m.rowIndex + 1)).toEqual([1, 2, 1, 2, 1, 1, 2, 1]);
+
+    // 1.25x => 900px track: 1 row (26px), dense mouse press (9px), hold/E remain 14px
+    const layout125 = layoutTimelineOperationMarkers(markers, compactOpts(900));
+    expect(layout125.rowCount).toBe(1);
+    expect(layout125.densityMode).toBe('dense');
+    expect(layout125.clusters).toHaveLength(0);
+    expect(layout125.markers.every(m => m.rowIndex === 0)).toBe(true);
+    expect(layout125.markers.find(m => m.actionId === 'a1').bodyWidthPx).toBe(9);
+    expect(layout125.markers.find(m => m.actionId === 'h1').bodyWidthPx).toBe(14);
+    expect(layout125.markers.find(m => m.actionId === 'e1').bodyWidthPx).toBe(14);
+    // Hit zones on the same row never overlap
+    for (let i = 1; i < layout125.markers.length; i += 1) {
+      const prev = layout125.markers[i - 1];
+      const curr = layout125.markers[i];
+      expect(prev.hitLeftPx + prev.hitWidthPx).toBeLessThanOrEqual(curr.hitLeftPx + 0.001);
+    }
+
+    // 2.75x => 1980px track: 1 row on pass 1 => stays normal 14px without running pass 2
+    const layout275 = layoutTimelineOperationMarkers(markers, compactOpts(1980));
+    expect(layout275.rowCount).toBe(1);
+    expect(layout275.densityMode).toBe('normal');
+    expect(layout275.clusters).toHaveLength(0);
+    expect(layout275.markers.every(m => m.bodyWidthPx === 14)).toBe(true);
+  });
+
+  it('applies second-pass mouse narrowing only when it strictly reduces total row count', () => {
+    // Two keyboard keys E & R 100ms apart at 1.25x (3px gap) + one distant LMB => pass 1 has 2 rows, pass 2 still has 2 rows => must keep normal 14px
+    const { markers } = projectTimelineOperationInputs({
+      planningMode: true,
+      actions: [
+        { id: 'e1', type: 'skill', actionKind: 'star-skill', startMs: 0 },
+        { id: 'r1', type: 'skill', actionKind: 'ultimate', startMs: 100 },
+        { id: 'a1', type: 'skill', actionKind: 'normal-attack', startMs: 5000 },
+      ],
+      durationMs: 30_000,
+    });
+    const layout = layoutTimelineOperationMarkers(markers, {
+      durationMs: 30_000,
+      trackWidthPx: 900,
+      compact: true,
+    });
+    expect(layout.rowCount).toBe(2);
+    expect(layout.densityMode).toBe('normal');
+    expect(layout.markers.find(m => m.actionId === 'a1').bodyWidthPx).toBe(14);
+  });
+
+  it('clusters only local >2-row conflicts (120ms bursts, same-frame mixed keys, 99+ cap) while keeping order and distant markers intact', () => {
+    // 1) 120ms 3-click burst + distant E at 4000ms
+    const burst = projectTimelineOperationInputs({
+      planningMode: true,
+      actions: [
+        { id: 'a1', type: 'skill', actionKind: 'normal-attack', name: 'A1', startMs: 0 },
+        { id: 'a2', type: 'skill', actionKind: 'normal-attack', name: 'A2', startMs: 120 },
+        { id: 'a3', type: 'skill', actionKind: 'normal-attack', name: 'A3', startMs: 240 },
+        { id: 'e1', type: 'skill', actionKind: 'star-skill', name: '星鸣技', startMs: 4000 },
+      ],
+      durationMs: 30_000,
+    });
+    const burstLayout = layoutTimelineOperationMarkers(burst.markers, {
+      durationMs: 30_000,
+      trackWidthPx: 900,
+      compact: true,
+      maxRows: 2,
+    });
+    expect(burstLayout.rowCount).toBeLessThanOrEqual(2);
+    expect(burstLayout.clusters).toHaveLength(1);
+    expect(burstLayout.clusters[0]).toMatchObject({
+      singleKey: true,
+      keyCode: 'Mouse0',
+      count: 3,
+      labelText: '×3',
+    });
+    expect(burstLayout.clusters[0].widthPx).toBeGreaterThanOrEqual(24);
+    expect(burstLayout.clusters[0].items.map(m => m.actionId)).toEqual(['a1', 'a2', 'a3']);
+    expect(burstLayout.clusters[0].tickLeftsPx).toEqual([0, 3.6, 7.2]);
+    expect(burstLayout.markers.map(m => m.actionId)).toEqual(['e1']);
+
+    // 2) Same-frame mixed keys (E, Q, 2) => mixed cluster "3 次"
+    const mixed = projectTimelineOperationInputs({
+      planningMode: true,
+      actors: [
+        { id: 'hero-1', characterId: 101010, name: '小玉' },
+        { id: 'hero-2', characterId: 109002, name: '夏儿' },
+      ],
+      actions: [
+        { id: 'k-e', type: 'skill', actionKind: 'star-skill', actorId: 'hero-1', startMs: 1000 },
+        { id: 'k-q', type: 'kiboEvent', actionKind: 'pet-command', actorId: 'hero-1', slot: 206, startMs: 1000 },
+        { id: 'k-2', type: 'switch', actorId: 'hero-1', targetCharacterId: 109002, startMs: 1000 },
+      ],
+      durationMs: 30_000,
+    });
+    const mixedLayout = layoutTimelineOperationMarkers(mixed.markers, {
+      durationMs: 30_000,
+      trackWidthPx: 900,
+      compact: true,
+      maxRows: 2,
+    });
+    expect(mixedLayout.clusters).toHaveLength(1);
+    expect(mixedLayout.clusters[0]).toMatchObject({
+      singleKey: false,
+      count: 3,
+      labelText: '3 次',
+    });
+    expect(mixedLayout.clusters[0].items).toHaveLength(3);
+
+    // 3) >99 rapid inputs cap display at 99+ without dropping items
+    const hugeActions = Array.from({ length: 105 }, (_, i) => ({
+      id: `tap-${String(i).padStart(3, '0')}`,
+      type: 'skill',
+      actionKind: 'normal-attack',
+      startMs: 500,
+    }));
+    const huge = projectTimelineOperationInputs({
+      planningMode: true,
+      actions: hugeActions,
+      durationMs: 30_000,
+    });
+    const hugeLayout = layoutTimelineOperationMarkers(huge.markers, {
+      durationMs: 30_000,
+      trackWidthPx: 900,
+      compact: true,
+      maxRows: 2,
+    });
+    expect(hugeLayout.clusters).toHaveLength(1);
+    expect(hugeLayout.clusters[0].count).toBe(105);
+    expect(hugeLayout.clusters[0].countText).toBe('99+');
+    expect(hugeLayout.clusters[0].labelText).toBe('×99+');
+    expect(hugeLayout.clusters[0].items).toHaveLength(105);
+  });
+
+  it('decouples hold interval bars from body width, suppresses bars for unknown endMs, splits overlapping same-row holds, and retracts end-of-track markers', () => {
+    const knownHold = projectTimelineOperationInputs({
+      planningMode: true,
+      actions: [
+        { id: 'h-420', type: 'skill', actionKind: 'charged-attack', chargeDurationMs: 420, startMs: 1000, durationMs: 1800 },
+        { id: 'h-unknown', type: 'skill', actionKind: 'charged-attack', startMs: 4000, durationMs: 1800 },
+        { id: 'end-key', type: 'skill', actionKind: 'star-skill', startMs: 30_000, durationMs: 600 },
+      ],
+      durationMs: 30_000,
+    });
+
+    for (const [trackWidthPx, expectedHoldWidth] of [
+      [360, 5.04],
+      [900, 12.6],
+      [1980, 27.72],
+    ]) {
+      const layout = layoutTimelineOperationMarkers(knownHold.markers, {
+        durationMs: 30_000,
+        trackWidthPx,
+        compact: true,
+      });
+      const h420 = layout.markers.find(m => m.actionId === 'h-420');
+      const hUnknown = layout.markers.find(m => m.actionId === 'h-unknown');
+      const endKey = layout.markers.find(m => m.actionId === 'end-key');
+
+      expect(h420.bodyWidthPx).toBe(14);
+      expect(h420.widthPx).toBe(14);
+      expect(h420.hasHoldInterval).toBe(true);
+      expect(h420.intervalWidthPx).toBeCloseTo(expectedHoldWidth, 5);
+      expect(layout.holdIntervals).toHaveLength(1);
+      expect(layout.holdIntervals[0].widthPx).toBeCloseTo(expectedHoldWidth, 5);
+      expect(layout.holdIntervals[0].yOffsetPx).toBe(20);
+      expect(layout.holdIntervals[0].heightPx).toBe(2);
+
+      // Unknown endMs: no hold interval bar, never borrows 1800ms action duration
+      expect(hUnknown.hasHoldInterval).toBe(false);
+      expect(hUnknown.intervalWidthPx).toBe(0);
+
+      // End-of-track retraction keeps body inside track with visible 4px leader gap to true anchor
+      expect(endKey.isEndClamped).toBe(true);
+      expect(endKey.anchorLeftPx).toBe(trackWidthPx);
+      expect(endKey.leftPx).toBe(trackWidthPx - 18);
+      expect(endKey.rightPx).toBe(trackWidthPx - 4);
+      expect(endKey.anchorLeftPx - endKey.rightPx).toBe(4);
+      expect(endKey.hitWidthPx).toBe(24);
+      expect(endKey.hitLeftPx).toBe(trackWidthPx - 24);
+      expect(endKey.hitLeftPx + endKey.hitWidthPx).toBeLessThanOrEqual(trackWidthPx + 0.001);
+    }
+
+    // Exact 30s / 1x (720px) end-clamped marker (29980ms -> anchor 719.52px) & end-clamped cluster
+    const end29980 = projectTimelineOperationInputs({
+      planningMode: true,
+      actions: [
+        { id: 'e0', type: 'skill', actionKind: 'star-skill', startMs: 0 },
+        { id: 'r-end', type: 'skill', actionKind: 'ultimate', startMs: 29_980 },
+      ],
+      durationMs: 30_000,
+    });
+    const endLayout = layoutTimelineOperationMarkers(end29980.markers, {
+      durationMs: 30_000,
+      trackWidthPx: 720,
+      compact: true,
+    });
+    const rEnd = endLayout.markers.find(m => m.actionId === 'r-end');
+    expect(rEnd.isEndClamped).toBe(true);
+    expect(rEnd.anchorLeftPx).toBeCloseTo(719.52, 5);
+    expect(rEnd.rightPx).toBeCloseTo(715.52, 5);
+    expect(rEnd.anchorLeftPx - rEnd.rightPx).toBeCloseTo(4, 5);
+    expect(rEnd.hitLeftPx).toBe(696);
+    expect(rEnd.hitWidthPx).toBe(24);
+
+    const endBurst = projectTimelineOperationInputs({
+      planningMode: true,
+      actions: [
+        { id: 'b1', type: 'skill', actionKind: 'normal-attack', startMs: 29_980 },
+        { id: 'b2', type: 'skill', actionKind: 'normal-attack', startMs: 29_980 },
+        { id: 'b3', type: 'skill', actionKind: 'normal-attack', startMs: 29_980 },
+      ],
+      durationMs: 30_000,
+    });
+    const endBurstLayout = layoutTimelineOperationMarkers(endBurst.markers, {
+      durationMs: 30_000,
+      trackWidthPx: 720,
+      compact: true,
+      maxRows: 2,
+    });
+    expect(endBurstLayout.clusters).toHaveLength(1);
+    expect(endBurstLayout.clusters[0].isEndClamped).toBe(true);
+    expect(endBurstLayout.clusters[0].anchorLeftPx).toBeCloseTo(719.52, 5);
+    expect(endBurstLayout.clusters[0].rightPx).toBeCloseTo(715.52, 5);
+    expect(endBurstLayout.clusters[0].anchorLeftPx - endBurstLayout.clusters[0].rightPx).toBeCloseTo(4, 5);
+
+    // Two overlapping holds on the same row split to y=19 and y=21 (1px each)
+    const overlapHolds = projectTimelineOperationInputs({
+      planningMode: true,
+      actions: [
+        { id: 'h-a', type: 'skill', actionKind: 'charged-attack', chargeDurationMs: 2000, startMs: 1000 },
+        { id: 'h-b', type: 'skill', actionKind: 'charged-attack', chargeDurationMs: 1500, startMs: 2000 },
+      ],
+      durationMs: 30_000,
+    });
+    const overlapLayout = layoutTimelineOperationMarkers(overlapHolds.markers, {
+      durationMs: 30_000,
+      trackWidthPx: 900,
+      compact: true,
+    });
+    expect(overlapLayout.rowCount).toBe(1);
+    expect(overlapLayout.holdIntervals).toHaveLength(2);
+    expect(overlapLayout.holdIntervals.map(b => [b.isOverlapped, b.yOffsetPx, b.heightPx])).toEqual([
+      [true, 19, 1],
+      [true, 21, 1],
+    ]);
+  });
 });
 
 function createAction({

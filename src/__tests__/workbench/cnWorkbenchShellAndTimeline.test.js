@@ -3426,4 +3426,209 @@ describe('W2-A 4-Tab Character Drawer, Panels, Shell Bars & Dialogs', () => {
       vi.resetModules();
     }
   }, 30000);
+
+  it('renders SP/专属 curves with 缘 focus chip, teleported dual-theme tooltip (+5/+3 & action total), alignAtOrAfter seek, and baseline dashed mode (ImplXiaoyuFormsStanceResourceUI)', async () => {
+    const actors = [
+      { id: 'actor-101010', characterId: 101010, name: '涂山小玉' },
+      { id: 'actor-112002', characterId: 112002, name: '艾妮丝' },
+    ];
+    const specialCurve = {
+      actorId: 'actor-101010',
+      characterId: 101010,
+      elementId: 101010115,
+      name: '缘结值',
+      min: 0,
+      capacity: 100,
+      initial: 0,
+      finalValue: 0,
+      points: [
+        { timeMs: 0, value: 0 },
+        { timeMs: 220, value: 8 },
+        { timeMs: 4000, value: 100 },
+        { timeMs: 5000, value: 0 },
+      ],
+      samples: [
+        { timeMs: 220, actionId: 'act-sh', before: 0, after: 5, delta: 5, kind: 'add' },
+        { timeMs: 220, actionId: 'act-sh', before: 5, after: 8, delta: 3, kind: 'add' },
+        { timeMs: 5000, actionId: 'act-r', before: 100, after: 0, delta: -100, kind: 'set' },
+      ],
+    };
+    const host = document.createElement('div');
+    host.setAttribute('data-theme', 'light');
+    document.body.appendChild(host);
+    const curves = mount(CnSyncResourceCurves, {
+      attachTo: host,
+      props: {
+        durationMs: 10000,
+        trackStyle: { width: '1000px' },
+        playheadMs: 233.333333,
+        actors,
+        actions: [
+          { id: 'act-sh', name: '重击', display: { variantName: '特殊重击' } },
+          { id: 'act-r', name: '星决技' },
+        ],
+        resourceCurves: createCnBaselineResourceCurves({
+          durationMs: 10000,
+          targetToughness: 5000,
+          actors,
+        }),
+        specialResourceCurves: [specialCurve],
+        specialResourceIsBaseline: false,
+        status: 'ready',
+      },
+    });
+    // Mark resourceCurves non-baseline to test settled special resource rendering
+    await curves.setProps({
+      resourceCurves: {
+        ...createCnBaselineResourceCurves({ durationMs: 10000, targetToughness: 5000, actors }),
+        isBaseline: false,
+      },
+    });
+
+    expect(curves.text()).toContain('SP / 专属');
+    const chip = curves.get('[data-testid="cn-sp-focus-special-actor-101010-101010115"]');
+    expect(chip.text()).toContain('缘');
+    expect(chip.attributes('aria-pressed')).toBe('false');
+    // Visible by default in All mode
+    const specialLine = curves.get('[data-testid="cn-special-resource-line"]');
+    expect(specialLine.classes()).not.toContain('dimmed');
+    expect(curves.get('[data-testid="cn-sync-curves-readout"]').text()).toContain('缘结值 8/100');
+
+    // Toggle focus to 缘 -> solid line + full reference tag (without claiming auto-trigger)
+    await chip.trigger('click');
+    expect(chip.attributes('aria-pressed')).toBe('true');
+    expect(curves.get('[data-testid="cn-special-resource-line"]').classes()).toContain('focused');
+    const fullTag = curves.get('[data-testid="cn-sp-full-threshold-tag"]').text();
+    expect(fullTag).toContain('缘结值 100 · 满值');
+    expect(fullTag).not.toContain('自动');
+
+    // Markers render Teleported tooltip directly on body (never clipped inside .cn-curve-viewport)
+    // with same-frame +5/+3, per-action total 本招合计 +8, live theme sync, and -100 reset
+    const markers = curves.findAll('[data-testid="cn-special-resource-marker"]');
+    expect(markers).toHaveLength(2);
+    await markers[0].trigger('focus');
+    await nextTick();
+    const tip1El = document.body.querySelector('[data-testid="cn-special-resource-tooltip"]');
+    expect(tip1El).not.toBeNull();
+    expect(tip1El.parentElement).toBe(document.body);
+    expect(tip1El.getAttribute('data-theme')).toBe('light');
+    expect(tip1El.textContent).toContain('+5');
+    expect(tip1El.textContent).toContain('+3');
+    expect(tip1El.textContent).toContain('本招合计（特殊重击）+8');
+
+    // Live theme switch updates Teleported tooltip data-theme
+    host.setAttribute('data-theme', 'dark');
+    await nextTick();
+    await new Promise(resolve => setTimeout(resolve, 0));
+    expect(tip1El.getAttribute('data-theme')).toBe('dark');
+
+    // Clicking 220ms marker emits seek-ms with alignAtOrAfter: true so cursor lands >= 220ms (14F -> 8/100)
+    await markers[0].trigger('click');
+    expect(curves.emitted('seek-ms')?.at(-1)).toEqual([
+      220,
+      { alignAtOrAfter: true, source: 'special-resource-marker' },
+    ]);
+
+    await markers[1].trigger('focus');
+    await nextTick();
+    expect(document.body.querySelector('[data-testid="cn-special-resource-tooltip"]')?.textContent).toContain('-100');
+
+    // Escape dismisses tooltip cleanly
+    await markers[1].trigger('keydown', { key: 'Escape' });
+    await nextTick();
+    expect(document.body.querySelector('[data-testid="cn-special-resource-tooltip"]')).toBeNull();
+
+    // Click chip again -> returns to All
+    await chip.trigger('click');
+    expect(chip.attributes('aria-pressed')).toBe('false');
+
+    // Baseline / stale state renders dashed line & 待计算 without pretending stale finalValue is current
+    await curves.setProps({
+      specialResourceIsBaseline: true,
+      specialResourceCurves: [{ ...specialCurve, initial: 40, finalValue: 99, points: [{ timeMs: 0, value: 40 }, { timeMs: 10000, value: 40 }] }],
+    });
+    expect(curves.get('[data-testid="cn-special-resource-line"]').attributes('data-is-baseline')).toBe('true');
+    expect(curves.get('[data-testid="cn-special-resource-line"]').classes()).toContain('is-special-baseline');
+    expect(curves.findAll('[data-testid="cn-special-resource-marker"]')).toHaveLength(0);
+    const baselineReadout = curves.get('[data-testid="cn-sync-curves-readout"]').text();
+    expect(baselineReadout).toContain('待计算');
+    expect(baselineReadout).toContain('初 40/100');
+    expect(baselineReadout).not.toContain('99/100');
+    curves.unmount();
+    host.remove();
+  });
+
+  it('commits initialSpecialResources through Workbench baseline with undo/redo and keeps unregistered heroes untouched (ImplXiaoyuFormsStanceResourceUI)', async () => {
+    vi.stubEnv('MODE', 'cn-boss-public-beta');
+    vi.resetModules();
+    window.localStorage.clear();
+    const workers = [];
+    class MockSpecialWorker {
+      constructor() {
+        this.listeners = new Set();
+        this.postMessage = vi.fn();
+        this.terminate = vi.fn();
+        workers.push(this);
+      }
+      addEventListener(type, fn) { if (type === 'message') this.listeners.add(fn); }
+      removeEventListener(type, fn) { if (type === 'message') this.listeners.delete(fn); }
+    }
+    vi.stubGlobal('Worker', MockSpecialWorker);
+
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    let wrapper;
+    try {
+      const { default: Workbench } = await import('../../views/Workbench.vue');
+      wrapper = mount(Workbench, { attachTo: host, global: { stubs: { ECharts: true } } });
+      await flushPromises();
+      await nextTick();
+
+      // Select Xiaoyu (101010) in slot 0 -> special resource pill present
+      await wrapper.get('[data-testid="workbench-cn-character"]').setValue('hero:101010');
+      await flushPromises();
+      await nextTick();
+      const pill = wrapper.get('[data-testid="cn-lane-special-resource"]');
+      expect(pill.text()).toContain('缘结值 0/100');
+      expect(pill.attributes('data-resource-pending')).toBe('true');
+      // Nit 2: Lv/grade sits on subline beneath hero name + opening badge so 涂山小玉 is never truncated to 涂…
+      expect(wrapper.get('[data-testid="cn-lane-level-subline"]').text()).toContain('Lv.');
+      expect(wrapper.find('[data-testid="cn-lane-opening-badge"]').exists()).toBe(true);
+
+      // Open modal -> set 60 -> Confirm -> persists via baselinesByCharacter + updates pill & baseline curve
+      await pill.trigger('click');
+      await nextTick();
+      const dialog = document.body.querySelector('[data-testid="cn-special-resource-dialog"]');
+      expect(dialog).not.toBeNull();
+      const input = dialog.querySelector('[data-testid="cn-special-resource-input"]');
+      input.value = '60';
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      await nextTick();
+      dialog.querySelector('[data-testid="cn-special-resource-confirm"]').click();
+      await nextTick();
+      expect(wrapper.get('[data-testid="cn-lane-special-resource"]').text()).toContain('缘结值 60/100');
+
+      // Single-step Undo restores 0/100, Redo restores 60/100
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'z', ctrlKey: true }));
+      await nextTick();
+      expect(wrapper.get('[data-testid="cn-lane-special-resource"]').text()).toContain('缘结值 0/100');
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'y', ctrlKey: true }));
+      await nextTick();
+      expect(wrapper.get('[data-testid="cn-lane-special-resource"]').text()).toContain('缘结值 60/100');
+
+      // Switch hero to unregistered Anise (112002) -> special resource pill disappears cleanly
+      await wrapper.get('[data-testid="workbench-cn-character"]').setValue('hero:112002');
+      await flushPromises();
+      await nextTick();
+      expect(wrapper.find('[data-testid="cn-lane-special-resource"]').exists()).toBe(false);
+    } finally {
+      wrapper?.unmount();
+      host.remove();
+      await flushPromises();
+      window.localStorage.clear();
+      vi.unstubAllGlobals();
+      vi.unstubAllEnvs();
+      vi.resetModules();
+    }
+  }, 30000);
 });

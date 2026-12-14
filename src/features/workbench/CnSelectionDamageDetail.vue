@@ -6,31 +6,39 @@
       </button>
     </div>
 
-    <!-- Mode: Buff / Debuff -->
-    <article v-if="mode === 'buff' && focusedBuff" class="detail-card" data-testid="cn-detail-buff">
+    <!-- Mode: Buff / Debuff / Stance -->
+    <article v-if="mode === 'buff' && focusedBuff" class="detail-card" :class="{ 'is-stance-card': isFocusedStance }" data-testid="cn-detail-buff">
       <header class="detail-header">
         <div>
           <span class="detail-eyebrow">
-            {{ isFocusedDebuff ? '敌方减益（Debuff）详情 · 联动 rDPS' : '角色 / 奇波增益（Buff）详情 · 联动 rDPS' }}
+            {{
+              isFocusedStance
+                ? '角色形态详情 · 联动 rDPS'
+                : (isFocusedDebuff ? '敌方减益（Debuff）详情 · 联动 rDPS' : '角色 / 奇波增益（Buff）详情 · 联动 rDPS')
+            }}
           </span>
           <h4>{{ focusedBuff.label }}</h4>
         </div>
         <div class="detail-badge-group">
           <span
             class="detail-badge"
-            :class="isFocusedDebuff ? 'is-debuff' : 'is-focus'"
+            :class="isFocusedStance ? 'is-stance' : (isFocusedDebuff ? 'is-debuff' : 'is-focus')"
             data-testid="cn-detail-buff-kind-badge"
           >
-            {{ isFocusedDebuff ? `敌方减益 · ${buffSourceKindLabel(focusedBuff)}` : buffSourceKindLabel(focusedBuff) }}
+            {{
+              isFocusedStance
+                ? '角色形态'
+                : (isFocusedDebuff ? `敌方减益 · ${buffSourceKindLabel(focusedBuff)}` : buffSourceKindLabel(focusedBuff))
+            }}
           </span>
-          <span class="detail-badge">{{ focusedBuff.stacks }} 层</span>
+          <span v-if="!isFocusedStance || Number(focusedBuff.stacks) > 1" class="detail-badge">{{ focusedBuff.stacks }} 层</span>
         </div>
       </header>
 
       <dl class="detail-source-grid" data-testid="cn-detail-buff-source-grid">
         <div class="source-cell">
           <dt>来源类别</dt>
-          <dd>{{ buffSourceKindLabel(focusedBuff) }}</dd>
+          <dd>{{ isFocusedStance ? '角色形态' : buffSourceKindLabel(focusedBuff) }}</dd>
         </div>
         <div class="source-cell">
           <dt>施加者</dt>
@@ -54,7 +62,7 @@
                 type="button"
                 class="detail-jump-btn"
                 data-testid="cn-detail-jump-action"
-                @click="jumpToAction(focusedBuff.actionId, focusedBuff.sourceSkillId)"
+                @click="jumpToAction(focusedBuffActionId, focusedBuff.sourceSkillId)"
               >
                 定位来源动作 ↗
               </button>
@@ -68,10 +76,18 @@
         </div>
         <div class="source-cell">
           <dt>生效窗口</dt>
-          <dd>
-            {{ formatSeconds(focusedBuff.startMs) }} – {{ formatSeconds(focusedBuff.endMs) }}
-            · 持续 {{ formatSeconds(Math.max(0, (focusedBuff.endMs ?? 0) - (focusedBuff.startMs ?? 0))) }}
-            · {{ focusedBuff.stacks }} 层 · {{ endReasonLabel(focusedBuff.endReason) }}
+          <dd data-testid="cn-detail-buff-window">
+            {{ formatSeconds(focusedBuffWindowMeta.startMs) }} – {{ formatSeconds(focusedBuffWindowMeta.endMs) }}
+            · 持续 {{ formatSeconds(Math.max(0, (focusedBuffWindowMeta.endMs ?? 0) - (focusedBuffWindowMeta.startMs ?? 0))) }}
+            <template v-if="!isFocusedStance || Number(focusedBuff.stacks) > 1"> · {{ focusedBuff.stacks }} 层</template>
+            · {{ focusedBuffWindowMeta.endReasonText }}
+            <span
+              v-if="focusedBuffWindowMeta.truncatedRawEndMs != null"
+              class="source-id-chip"
+              data-testid="cn-detail-stance-raw-end"
+            >
+              原计划结束 {{ formatSeconds(focusedBuffWindowMeta.truncatedRawEndMs) }}
+            </span>
           </dd>
         </div>
       </dl>
@@ -238,12 +254,16 @@
     <!-- Mode: Action / Hit -->
     <article v-else-if="mode === 'action' && actionSummary" class="detail-card" data-testid="cn-detail-action">
       <header class="detail-header">
-        <div>
+        <div class="detail-header-main">
           <span class="detail-eyebrow" data-testid="cn-detail-action-source">
-            {{ actionSummary.casterName }} · {{ actionSummary.originLabel }} · 技能 {{ actionSummary.skillId ?? '—' }}
+            {{ actionSummary.display ? actionSummary.casterName : `${actionSummary.casterName} · 技能 ${actionSummary.skillId ?? '—'}` }}
           </span>
-          <h4>{{ actionSummary.name }}</h4>
-          <small v-if="actionSummary.flavorName && actionSummary.flavorName !== actionSummary.name" class="detail-flavor">
+          <h4 data-testid="cn-detail-action-title">{{ actionSummary.name }}</h4>
+          <small
+            v-if="actionSummary.flavorName && actionSummary.flavorName !== actionSummary.name"
+            class="detail-flavor"
+            data-testid="cn-detail-action-flavor"
+          >
             {{ actionSummary.flavorName }}
           </small>
         </div>
@@ -398,6 +418,32 @@
           </template>
         </div>
       </div>
+
+      <details
+        v-if="actionSummary.rawName || actionSummary.evidence"
+        class="detail-source-evidence"
+        data-testid="cn-detail-source-evidence"
+      >
+        <summary>源表证据</summary>
+        <dl class="detail-evidence-grid">
+          <div v-if="actionSummary.skillId != null">
+            <dt>技能 ID</dt>
+            <dd class="mono">{{ actionSummary.skillId }}</dd>
+          </div>
+          <div v-if="actionSummary.rawName">
+            <dt>原表名</dt>
+            <dd>{{ actionSummary.rawName }}</dd>
+          </div>
+          <div v-if="actionSummary.evidence?.controlId != null">
+            <dt>控制技能</dt>
+            <dd class="mono">{{ actionSummary.evidence.controlId }}</dd>
+          </div>
+          <div v-if="actionSummary.evidence?.formIndex != null">
+            <dt>形态槽位</dt>
+            <dd class="mono">{{ actionSummary.evidence.formIndex }}</dd>
+          </div>
+        </dl>
+      </details>
     </article>
 
     <!-- Default Mode: Top 6 Skills + Key Status Summary -->
@@ -654,11 +700,28 @@ function resolveActionMeta(actionId, skillId, sampleSnap = null) {
     if (ownedPet?.name) casterName = `${resolveHeroName(actorId)} · ${ownedPet.name}`;
   }
 
-  const name = fromProp?.name ?? pres?.standardName ?? inputName ?? (resolvedSkillId != null ? `技能 #${resolvedSkillId}` : actionId ?? '动作');
-  const flavorName = fromProp?.flavorName ?? pres?.name ?? '';
+  const projectedDisplay = fromProp?.display ?? fromReport?.display ?? null;
+  const name =
+    projectedDisplay?.variantName ??
+    fromProp?.name ??
+    pres?.standardName ??
+    inputName ??
+    (resolvedSkillId != null ? `技能 #${resolvedSkillId}` : actionId ?? '动作');
+  const rawFlavor = fromProp?.flavorName ?? fromReport?.flavorName ?? pres?.name ?? '';
+  const isPassivePlaceholder = value => String(value ?? '').trim() === '被动';
+  const candidateFlavor =
+    (!isPassivePlaceholder(rawFlavor) && rawFlavor) ||
+    (!isPassivePlaceholder(projectedDisplay?.familyName) && projectedDisplay?.familyName) ||
+    '';
+  const flavorName = projectedDisplay?.variantName
+    ? (candidateFlavor && candidateFlavor !== name ? candidateFlavor : '')
+    : rawFlavor;
   return {
     name,
     flavorName,
+    display: projectedDisplay,
+    rawName: projectedDisplay?.rawName ?? null,
+    evidence: projectedDisplay?.evidence ?? null,
     skillId: resolvedSkillId,
     startMs,
     endMs,
@@ -688,39 +751,73 @@ const totalTeamDamage = computed(() => (
 const focusedBuff = computed(() => {
   if (props.focusItem?.kind !== 'buff') return null;
   const overlays = props.report?.timelineOverlays;
-  const fromBars = [...(overlays?.buffBars ?? []), ...(overlays?.enemyDebuffs ?? [])].find(b => b.id === props.focusItem.id);
-  return fromBars ?? props.focusItem.data ?? null;
+  if (!overlays) return null;
+  const fromBars = [...(overlays.buffBars ?? []), ...(overlays.enemyDebuffs ?? [])].find(
+    b => b.id === props.focusItem.id,
+  );
+  if (!fromBars) return null;
+  if (fromBars.isStance && Array.isArray(props.report?.stanceWindows) && fromBars.applicationId != null) {
+    const matchedWindow = props.report.stanceWindows.some(w => w.applicationId === fromBars.applicationId);
+    if (!matchedWindow) return null;
+  }
+  return fromBars;
 });
 
 const focusedMark = computed(() => {
   if (props.focusItem?.kind !== 'mark') return null;
-  const tracks = props.report?.timelineOverlays?.markTracks ?? [];
+  const tracks = props.report?.timelineOverlays?.markTracks;
+  if (!Array.isArray(tracks)) return null;
   for (const track of tracks) {
     const seg = (track.segments ?? []).find(s => s.id === props.focusItem.id);
     if (seg) return { track, segment: seg };
   }
-  const data = props.focusItem.data ?? null;
-  if (!data) return null;
-  const track = tracks.find(t => t.elementId === data.elementId || t.element === data.element) ?? null;
-  return { track, segment: data };
+  return null;
 });
 
 const focusedCd = computed(() => {
   if (props.focusItem?.kind !== 'cd') return null;
-  const bars = props.report?.timelineOverlays?.cooldownBars ?? [];
-  return bars.find(b => b.id === props.focusItem.id || b.actionId === props.focusItem.id) ?? props.focusItem.data ?? null;
+  const bars = props.report?.timelineOverlays?.cooldownBars;
+  if (!Array.isArray(bars)) return null;
+  return bars.find(b => b.id === props.focusItem.id || b.actionId === props.focusItem.id) ?? null;
+});
+
+const isFocusedStance = computed(() => Boolean(focusedBuff.value?.isStance));
+
+const focusedStanceWindow = computed(() => {
+  const b = focusedBuff.value;
+  if (!b?.isStance) return null;
+  const windows = props.report?.stanceWindows ?? [];
+  return windows.find(w =>
+    (b.applicationId != null && w.applicationId === b.applicationId) ||
+    (w.elementId === b.elementId && w.startMs === b.startMs && w.endMs === b.endMs && w.actorId === (b.targetId ?? b.ownerActorId))
+  ) ?? null;
 });
 
 const isFocusedDebuff = computed(() => {
   const b = focusedBuff.value;
-  if (!b) return false;
+  if (!b || b.isStance) return false;
   return Boolean(b.isDebuff || b.targetKind === 'enemy' || b.category === 'debuff');
 });
 
+const focusedBuffActionId = computed(() => focusedBuff.value?.actionId ?? focusedStanceWindow.value?.actionId ?? null);
+
 const focusedBuffActionMeta = computed(() => {
   const b = focusedBuff.value;
-  if (!b?.actionId) return null;
-  return resolveActionMeta(b.actionId, b.sourceSkillId);
+  const aid = focusedBuffActionId.value;
+  if (!aid) return null;
+  return resolveActionMeta(aid, b?.sourceSkillId);
+});
+
+const focusedBuffWindowMeta = computed(() => {
+  const b = focusedBuff.value;
+  const sw = focusedStanceWindow.value;
+  const startMs = sw?.startMs ?? b?.startMs ?? 0;
+  const endMs = sw?.endMs ?? b?.endMs ?? startMs;
+  const rawEndMs = sw?.rawEndMs ?? b?.rawEndMs ?? null;
+  const reason = sw?.reason ?? b?.endReason ?? null;
+  const truncatedRawEndMs = isFocusedStance.value && Number.isFinite(rawEndMs) && rawEndMs > endMs ? rawEndMs : null;
+  const endReasonText = isFocusedStance.value ? stanceEndReasonLabel(reason) : endReasonLabel(reason);
+  return { startMs, endMs, truncatedRawEndMs, endReasonText };
 });
 
 const isBuffFunctionalOnly = computed(() => {
@@ -781,13 +878,31 @@ function actionOriginBadgeClass(originKind) {
   return '';
 }
 
+function actionExistsInCurrentReport(aid) {
+  if (aid == null || aid === '') return false;
+  if ((props.actions ?? []).some(a => a.id === aid)) return true;
+  if ((props.report?.actions ?? []).some(a => a.id === aid)) return true;
+  if ((props.report?.damageAttribution?.byAction ?? []).some(a => a.actionId === aid)) return true;
+  if ((props.report?.damageAttribution?.hits ?? []).some(h => h.actionId === aid)) return true;
+  if (hpSnapshots.value.some(s => s.actionId === aid)) return true;
+  if (hpDeltas.value.some(d => d.actionId === aid)) return true;
+  return false;
+}
+
 const effectiveActionId = computed(() => {
   if (props.focusItem?.kind === 'hit') {
     const snap = hpSnapshots.value.find(s => s.hitKey === props.focusItem.id);
-    return snap?.actionId ?? props.focusItem.data?.actionId ?? props.selectedActionId ?? null;
+    if (snap?.actionId != null) return snap.actionId;
+    const attrHit = (props.report?.damageAttribution?.hits ?? []).find(h => h.hitKey === props.focusItem.id);
+    if (attrHit?.actionId != null) return attrHit.actionId;
+    return null;
   }
-  if (props.focusItem?.kind === 'action') return props.focusItem.id;
-  if (!props.focusItem && props.selectedActionId) return props.selectedActionId;
+  if (props.focusItem?.kind === 'action') {
+    return actionExistsInCurrentReport(props.focusItem.id) ? props.focusItem.id : null;
+  }
+  if (!props.focusItem && props.selectedActionId) {
+    return actionExistsInCurrentReport(props.selectedActionId) ? props.selectedActionId : null;
+  }
   return null;
 });
 
@@ -795,9 +910,25 @@ const mode = computed(() => {
   if (props.focusItem?.kind === 'buff' && focusedBuff.value) return 'buff';
   if (props.focusItem?.kind === 'mark' && focusedMark.value) return 'mark';
   if (props.focusItem?.kind === 'cd' && focusedCd.value) return 'cd';
-  if (props.focusItem?.kind === 'hit' || effectiveActionId.value != null) return 'action';
+  if (props.focusItem?.kind === 'hit') {
+    const hasHitInReport =
+      hpSnapshots.value.some(s => s.hitKey === props.focusItem.id) ||
+      (props.report?.damageAttribution?.hits ?? []).some(h => h.hitKey === props.focusItem.id);
+    return hasHitInReport ? 'action' : 'top';
+  }
+  if (effectiveActionId.value != null) return 'action';
   return 'top';
 });
+
+watch(
+  [() => props.report, () => props.focusItem, mode],
+  ([report, focusItem, currentMode]) => {
+    if (report && focusItem && currentMode === 'top') {
+      emit('update:focusItem', null);
+    }
+  },
+  { flush: 'post' },
+);
 
 const actionSummary = computed(() => {
   if (mode.value !== 'action') return null;
@@ -1000,17 +1131,18 @@ const actionLinkedEffects = computed(() => {
   const overlays = props.report?.timelineOverlays;
   for (const bar of overlays?.buffBars ?? []) {
     if (bar.actionId !== aid) continue;
+    const isStanceBar = Boolean(bar.isStance);
     const item = {
       key: `buff:${bar.id}`,
       kind: 'buff',
       id: bar.id,
-      subKind: '增益',
-      badgeClass: 'is-buff',
+      subKind: isStanceBar ? '形态' : '增益',
+      badgeClass: isStanceBar ? 'is-stance' : 'is-buff',
       label: bar.label,
       semanticLabel: bar.hasDirectAttributeModifiers ? `${bar.label}|${bar.effectSummary ?? ''}` : bar.label,
       data: bar,
     };
-    if (isInternalControlOverlay(bar)) internalRaw.push(item);
+    if (!isStanceBar && isInternalControlOverlay(bar)) internalRaw.push(item);
     else primaryRaw.push(item);
   }
   for (const deb of overlays?.enemyDebuffs ?? []) {
@@ -1258,7 +1390,17 @@ function focusLinkedOverlay(pill) {
 }
 
 function endReasonLabel(reason) {
-  return ({ expiry: '自然到期', remove: '提前清除', end: '观察截止' })[reason] ?? '观察记录';
+  return ({ expiry: '自然到期', remove: '提前清除', dispel: '提前清除', end: '观察截止', 'observation-end': '观察截止' })[reason] ?? '观察记录';
+}
+
+function stanceEndReasonLabel(reason) {
+  return ({
+    expiry: '自然到期',
+    dispel: '被清除/重挂',
+    remove: '被清除/重挂',
+    'observation-end': '持续至轴末',
+    end: '持续至轴末',
+  })[reason] ?? '观察记录';
 }
 
 function markDisplayName(element, elementId) {
@@ -1357,11 +1499,16 @@ function clearFocus() {
   color: var(--muted);
 }
 
+.detail-header-main {
+  min-width: 0;
+}
+
 .detail-time-mono {
   font-family: var(--f-mono);
   font-size: 11px;
   color: var(--muted);
-  white-space: nowrap;
+  white-space: normal;
+  text-align: right;
 }
 
 .detail-badge {
@@ -1670,6 +1817,53 @@ button:focus-visible {
   background: var(--mark-soft);
   color: var(--mark-deep);
   font-weight: 600;
+}
+
+.detail-badge.is-stance {
+  border-color: var(--cn-special);
+  background: var(--cn-special-soft);
+  color: var(--cn-special);
+  font-weight: 700;
+}
+
+.effect-link-pill.is-stance {
+  border-color: var(--cn-special);
+  background: var(--cn-special-soft);
+  color: var(--cn-special);
+}
+
+.detail-source-evidence {
+  padding: 5px 8px;
+  border: 1px dashed var(--line);
+  border-radius: var(--r-btn);
+  background: var(--panel);
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.detail-source-evidence summary {
+  cursor: pointer;
+  font-weight: 600;
+  color: var(--body);
+}
+
+.detail-evidence-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px 8px;
+  margin: 6px 0 0;
+}
+
+.detail-evidence-grid dt {
+  font-size: 10px;
+  color: var(--muted);
+}
+
+.detail-evidence-grid dd {
+  margin: 1px 0 0;
+  font-size: 11px;
+  color: var(--ink);
+  word-break: break-word;
 }
 
 .detail-badge.is-kibo {

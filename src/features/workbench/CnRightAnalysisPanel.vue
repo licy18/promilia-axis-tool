@@ -217,8 +217,6 @@ const linkedProviderKey = computed(() => {
   const report = props.report;
   if (!report) return null;
 
-  if (item?.data?.providerKey) return item.data.providerKey;
-
   if (item?.kind === 'buff') {
     const overlays = report.timelineOverlays;
     const bar = [...(overlays?.buffBars ?? []), ...(overlays?.enemyDebuffs ?? [])].find(b => b.id === item.id);
@@ -234,14 +232,14 @@ const linkedProviderKey = computed(() => {
         return heroId != null ? `hero:${heroId}` : null;
       }
     }
-    const heroId = normalizeHeroNumericId(item.data?.applierActorId);
-    return heroId != null ? `hero:${heroId}` : null;
+    return null;
   }
 
   if (item?.kind === 'cd') {
-    const cd = (report.timelineOverlays?.cooldownBars ?? []).find(b => b.id === item.id || b.actionId === item.id) ?? item.data;
-    if (cd?.petId != null) return `kibo:${cd.petId}`;
-    const heroId = normalizeHeroNumericId(cd?.actorId);
+    const cd = (report.timelineOverlays?.cooldownBars ?? []).find(b => b.id === item.id || b.actionId === item.id) ?? null;
+    if (!cd) return null;
+    if (cd.petId != null) return `kibo:${cd.petId}`;
+    const heroId = normalizeHeroNumericId(cd.actorId);
     return heroId != null ? `hero:${heroId}` : null;
   }
 
@@ -249,7 +247,8 @@ const linkedProviderKey = computed(() => {
     const hit = (report.damageAttribution?.hits ?? []).find(h => h.hitKey === item.id);
     if (hit?.selfKey) return hit.selfKey;
     const snap = (report.snapshots ?? []).find(s => s.hitKey === item.id && s.trackKey === 'enemyHpDamage');
-    const heroId = normalizeHeroNumericId(snap?.actorId);
+    if (!snap) return null;
+    const heroId = normalizeHeroNumericId(snap.actorId);
     return heroId != null ? `hero:${heroId}` : null;
   }
 
@@ -257,8 +256,9 @@ const linkedProviderKey = computed(() => {
   if (actionId != null) {
     const action = (props.actions ?? []).find(a => a.id === actionId)
       ?? (report.actions ?? []).find(a => a.id === actionId);
-    if (action?.petId != null) return `kibo:${action.petId}`;
-    const heroId = normalizeHeroNumericId(action?.actorId);
+    if (!action) return null;
+    if (action.petId != null) return `kibo:${action.petId}`;
+    const heroId = normalizeHeroNumericId(action.actorId);
     return heroId != null ? `hero:${heroId}` : null;
   }
 

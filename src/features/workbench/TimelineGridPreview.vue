@@ -8,6 +8,7 @@
       'cn-density-compact': compactPlanning && cnTrackDensity === 'compact',
       'cn-buffs-hidden': compactPlanning && !cnOverlayLayers?.buffs,
     }"
+    :style="compactPlanning ? { '--cn-scale-right-gutter': `${compactScaleRightGutterPx}px` } : undefined"
     :data-cn-track-density="compactPlanning ? cnTrackDensity : undefined"
     :data-planning-preview-status="planningPreview?.status ?? 'idle'"
     :data-flow-selected-action-id="flowSelectedActionId"
@@ -344,9 +345,45 @@
         planningPreview?.status==='ready' ? '拖动中 · 当前占轴已更新，未发现执行冲突' :
         cnLibraryDrag ? '松开放置 · Esc 取消' : '拖动时实时预览占轴与冲突 · Esc 取消' }}</span>
     </div>
-    <div class="timeline-scale" :style="{ '--timestop-ruler-rows': timeStopRuler.rows }">
+    <div
+      class="timeline-scale"
+      :style="{ '--timestop-ruler-rows': timeStopRuler.rows }"
+    >
       <div class="scale-spacer">
-        <span v-if="showOperationAxis" class="scale-operation-label">按键</span>
+        <button
+          v-if="showOperationAxis"
+          type="button"
+          class="scale-operation-label"
+          data-testid="workbench-timeline-operation-legend"
+          aria-haspopup="dialog"
+          :aria-expanded="operationAxisRef?.isPopoverOpen ? 'true' : 'false'"
+          aria-label="按键图例（左击、长按、右击），点击查看完整输入列表"
+          title="按键图例（左击 / 长按 / 右击）· 点击展开完整输入列表"
+          @click.stop="openOperationAxisLegendPopover"
+        >
+          <span class="scale-operation-legend" aria-hidden="true">
+            <svg class="scale-legend-mouse" width="10" height="13" viewBox="0 0 13 16" aria-hidden="true">
+              <rect x="0.5" y="0.5" width="12" height="15" rx="4" ry="4" fill="var(--surface)" stroke="var(--muted)" stroke-width="1" />
+              <path d="M4.5 1 H6 V6 H1 V4.5 A3.5 3.5 0 0 1 4.5 1 Z" fill="var(--ink)" />
+              <line x1="6.5" y1="1" x2="6.5" y2="6.5" stroke="var(--muted)" stroke-width="1" />
+              <line x1="1" y1="6.5" x2="12" y2="6.5" stroke="var(--muted)" stroke-width="1" />
+            </svg>
+            <svg class="scale-legend-mouse" width="10" height="13" viewBox="0 0 13 16" aria-hidden="true">
+              <rect x="0.5" y="0.5" width="12" height="15" rx="4" ry="4" fill="var(--surface)" stroke="var(--muted)" stroke-width="1" />
+              <path d="M4.5 1 H6 V6 H1 V4.5 A3.5 3.5 0 0 1 4.5 1 Z" fill="var(--ink)" />
+              <line x1="6.5" y1="1" x2="6.5" y2="6.5" stroke="var(--muted)" stroke-width="1" />
+              <line x1="1" y1="6.5" x2="12" y2="6.5" stroke="var(--muted)" stroke-width="1" />
+              <rect x="3.5" y="10" width="6" height="2" rx="0.5" fill="var(--ink)" />
+            </svg>
+            <svg class="scale-legend-mouse" width="10" height="13" viewBox="0 0 13 16" aria-hidden="true">
+              <rect x="0.5" y="0.5" width="12" height="15" rx="4" ry="4" fill="var(--surface)" stroke="var(--muted)" stroke-width="1" />
+              <path d="M7 1 H8.5 A3.5 3.5 0 0 1 12 4.5 V6 H7 V1 Z" fill="var(--ink)" />
+              <line x1="6.5" y1="1" x2="6.5" y2="6.5" stroke="var(--muted)" stroke-width="1" />
+              <line x1="1" y1="6.5" x2="12" y2="6.5" stroke="var(--muted)" stroke-width="1" />
+            </svg>
+          </span>
+          <span>按键</span>
+        </button>
         <span class="scale-time-label">时间</span>
       </div>
       <div
@@ -358,7 +395,10 @@
       >
         <TimelineOperationAxis
           v-if="showOperationAxis"
+          ref="operationAxisRef"
           :planning-mode="planningMode"
+          :compact="true"
+          :freeze-height="isOperationAxisHeightFrozen"
           :style="timelineTrackStyle"
           :actions="displayedActions"
           :actors="operationActors"
@@ -469,9 +509,11 @@
               :is-opening-hero="lane.identity?.characterId != null && openingCharacterId != null && Number(lane.identity.characterId) === Number(openingCharacterId)"
               :reorder-disabled="cnReorderDisabled"
               :energy-disabled="cnEnergyDisabled || !lane.actorId"
+              :special-resource="cnSpecialResourceForLane(lane)"
               @update-initial-energy="emitCnLaneInitialEnergy(lane, $event)"
               @open-drawer="emitCnLaneOpenDrawer(lane, $event)"
               @open-panel-detail="emit('open-cn-panel-detail', { characterId: Number(lane.identity.characterId), slotIndex: lane.identity.slotIndex }, $event)"
+              @open-special-resource="openSpecialResourceModal(lane, $event)"
               @reorder-pointerdown="beginCnSlotReorder(lane.identity?.slotIndex ?? 0, $event)"
               @move-slot="emit('reorder-cn-team-slot', $event)"
             >
@@ -822,6 +864,12 @@
             :data-time-ms="timelineCursor.timeMs"
             data-testid="workbench-timeline-frame-cursor"
           >
+            <span
+              v-if="compactPlanning"
+              class="timeline-frame-cursor-stem"
+              data-testid="workbench-timeline-frame-cursor-stem"
+              aria-hidden="true"
+            />
             <div
               class="timeline-frame-cursor-handle"
               data-testid="workbench-timeline-frame-cursor-handle"
@@ -1191,6 +1239,9 @@
               :slot-color-var="cnLaneColorVar(lane)"
               :selected-id="cnFocusItem?.kind === 'buff' ? cnFocusItem.id : ''"
               :track-width-px="timelineTrackWidthPx"
+              :playhead-ms="timelineCursor.timeMs"
+              :kill-elapsed-ms="cnKillMarker?.elapsedMs ?? null"
+              :avoid-ranges-px="cnStanceAvoidRangesForLane(lane)"
               @select-buff="handleSelectCnBuff($event)"
             />
             <CnTimelineCooldownRail
@@ -1331,11 +1382,16 @@
                   'cn-preview-insert': planningMode && planningPreview?.kind==='insert' && !actionsById.has(action.id),
                   'cn-unnamed-skill': Boolean(action.skillLabel && !action.skillLabel.named),
                   'cn-ultimate-action': action.actionKind === 'ultimate',
+                  'has-cn-form-variant': Boolean(planningMode && action.display?.variantKey && action.display.variantKey !== 'normal' && action.display.variantKey !== 'heavy'),
+                  'has-cn-damage-warning': Boolean(planningMode && action.timing?.status === 'computed' && !action.displayTimingPending && action.completion?.status === 'damage-interrupted'),
+                  'is-cn-ultra-narrow': Boolean(planningMode && resolveCnActionRenderedWidthPx(action) < 8),
                 },
                 `type-${action.type}`,
               ]"
               :style="actionStyle(action, lane)"
               :data-action-id="action.id"
+              :data-form-variant="planningMode ? (action.display?.variantKey ?? '') : ''"
+              :data-form-badge="planningMode ? (resolveCnActionFormPresentation(action)?.badgeText ?? '') : ''"
               :data-source-triggered-fragment="action.sourceTriggeredFragment ? 'true' : 'false'"
               :data-source-input-action-id="action.sourceInputActionId ?? ''"
               :data-action-type="action.type"
@@ -1411,8 +1467,41 @@
                 class="action-kind-icon"
                 aria-hidden="true"
               />
+              <span
+                v-if="planningMode && resolveCnActionFormPresentation(action)?.topMark"
+                class="cn-action-form-topmark"
+                :class="[
+                  `is-${resolveCnActionFormPresentation(action).topMark}`,
+                  {
+                    'is-below-warning': resolveCnActionFormPresentation(action).topMarkPlacement === 'below-warning',
+                    'is-beside-warning': resolveCnActionFormPresentation(action).topMarkPlacement === 'beside-warning',
+                    'is-ultra-narrow': resolveCnActionFormPresentation(action).ultraNarrow,
+                  },
+                ]"
+                :data-topmark-placement="resolveCnActionFormPresentation(action).topMarkPlacement || 'top'"
+                data-testid="cn-action-form-topmark"
+                aria-hidden="true"
+              >
+                <span v-if="resolveCnActionFormPresentation(action).topMark === 'dot' || resolveCnActionFormPresentation(action).topMark === 'dot-bar'" class="cn-form-top-dot" />
+                <span v-if="resolveCnActionFormPresentation(action).topMark === 'bar' || resolveCnActionFormPresentation(action).topMark === 'dot-bar'" class="cn-form-top-bar" />
+                <span
+                  v-for="tickIndex in (resolveCnActionFormPresentation(action).topTicks ?? 0)"
+                  :key="tickIndex"
+                  class="cn-form-top-tick"
+                />
+              </span>
               <span class="action-block-copy">
-                <strong>{{ actionLabel(action) }}</strong>
+                <template v-if="planningMode && resolveCnActionFormPresentation(action)">
+                  <span
+                    v-if="resolveCnActionFormPresentation(action).badgeText"
+                    class="cn-action-form-badge"
+                    :class="`is-${resolveCnActionFormPresentation(action).badgeTone}`"
+                    data-testid="cn-action-form-badge"
+                    aria-hidden="true"
+                  >{{ resolveCnActionFormPresentation(action).badgeText }}</span>
+                  <strong v-if="resolveCnActionFormPresentation(action).labelText">{{ resolveCnActionFormPresentation(action).labelText }}</strong>
+                </template>
+                <strong v-else>{{ actionLabel(action) }}</strong>
                 <small v-if="!planningMode && actionDetail(action)">{{
                   actionDetail(action)
                 }}</small>
@@ -1603,6 +1692,9 @@
       v-if="compactPlanning && !exportMode && cnResourceCurves"
       ref="syncCurvesRef"
       :resource-curves="cnResourceCurves"
+      :special-resource-curves="cnSpecialResourceCurves"
+      :special-resource-is-baseline="cnSpecialResourceIsBaseline"
+      :actions="actions"
       :duration-ms="durationMs"
       :track-style="timelineTrackStyle"
       :playhead-ms="timelineCursor.timeMs"
@@ -1611,7 +1703,7 @@
       :status="cnCurvesStatus"
       @update:collapsed="emit('update:cnCurvesCollapsed', $event)"
       @scroll-x="synchronizeTimelineScroll('curves', $event)"
-      @seek-ms="emit('select-timeline-frame', { timeMs: $event, source: 'resource-curves' })"
+      @seek-ms="handleCnCurveSeekMs"
     />
 
     <div
@@ -1656,6 +1748,92 @@
             ]"
             @update:model-value="commitPetEnergy"
           />
+        </section>
+      </div>
+      <div
+        v-if="editedSpecialResource"
+        class="cn-pet-energy-backdrop"
+        :data-theme="specialResourceModalTheme"
+        data-testid="cn-special-resource-backdrop"
+        @click.self="closeSpecialResourceModal"
+      >
+        <section
+          ref="specialResourceDialog"
+          class="cn-pet-energy-dialog cn-special-resource-dialog"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="cn-special-resource-heading"
+          tabindex="-1"
+          data-testid="cn-special-resource-dialog"
+        >
+          <header>
+            <h3 id="cn-special-resource-heading">
+              {{ editedSpecialResource.characterName }} · 初始{{ editedSpecialResource.name }}
+            </h3>
+            <button
+              ref="specialResourceClose"
+              type="button"
+              aria-label="关闭"
+              data-testid="cn-special-resource-close"
+              @click="closeSpecialResourceModal"
+            >
+              ✕
+            </button>
+          </header>
+          <p class="cn-special-resource-hint" data-testid="cn-special-resource-hint">
+            满值不代表已进入与君结缘
+          </p>
+          <div
+            class="cn-special-resource-slider-wrap"
+            @input.capture="onSpecialResourceRawInput"
+            @click.capture="onSpecialResourcePresetClick"
+            @keydown.enter="onSpecialResourceInputEnter"
+          >
+            <CnLevelSliderInput
+              :model-value="specialResourceDraftValue"
+              :min="editedSpecialResource.min"
+              :max="editedSpecialResource.capacity"
+              :step="1"
+              :allow-empty="true"
+              input-test-id="cn-special-resource-input"
+              slider-test-id="cn-special-resource-slider"
+              :input-aria-label="`初始${editedSpecialResource.name}数值`"
+              :slider-aria-label="`初始${editedSpecialResource.name}滑条`"
+              :presets="[
+                { label: String(editedSpecialResource.min), value: editedSpecialResource.min },
+                { label: String(Math.round((editedSpecialResource.min + editedSpecialResource.capacity) / 2)), value: Math.round((editedSpecialResource.min + editedSpecialResource.capacity) / 2) },
+                { label: String(editedSpecialResource.capacity), value: editedSpecialResource.capacity },
+              ]"
+              @update:model-value="onSpecialResourceSliderUpdate"
+            />
+          </div>
+          <p
+            v-if="specialResourceError"
+            class="cn-special-resource-error"
+            role="alert"
+            data-testid="cn-special-resource-error"
+          >
+            {{ specialResourceError }}
+          </p>
+          <footer class="cn-special-resource-actions">
+            <button
+              type="button"
+              class="cn-special-resource-btn"
+              data-testid="cn-special-resource-cancel"
+              @click="closeSpecialResourceModal"
+            >
+              取消
+            </button>
+            <button
+              type="button"
+              class="cn-special-resource-btn is-primary"
+              data-testid="cn-special-resource-confirm"
+              @mousedown.prevent
+              @click="confirmSpecialResourceModal"
+            >
+              确认
+            </button>
+          </footer>
         </section>
       </div>
       <div
@@ -1710,7 +1888,16 @@
         aria-hidden="true"
       >
         <div class="cn-action-drag-ghost-top">
-          <strong class="cn-action-drag-ghost-name">{{ cnActionDragGhost.label }}</strong>
+          <span class="cn-action-drag-ghost-title">
+            <span
+              v-if="cnActionDragGhost.formBadge"
+              class="cn-action-form-badge"
+              :class="`is-${cnActionDragGhost.formBadgeTone}`"
+              data-testid="cn-action-drag-ghost-form-badge"
+              aria-hidden="true"
+            >{{ cnActionDragGhost.formBadge }}</span>
+            <strong class="cn-action-drag-ghost-name">{{ cnActionDragGhost.label }}</strong>
+          </span>
           <span class="cn-action-drag-ghost-time">{{ cnActionDragGhost.outOfBounds ? '将还原' : cnActionDragGhost.timeText }}</span>
         </div>
         <div class="cn-action-drag-ghost-sub">
@@ -1783,6 +1970,7 @@ import {
 import { resolveWorkbenchActionVisualIdentity } from '../../domain/workbenchActionVisualIdentity';
 import { resolveVerifiedActionRuntimeResolution } from './verifiedActionMechanicsTrace';
 import { projectTimelineStateDisplaySeries } from '../../simulation/projection/projectTimelineStateDisplaySeries';
+import { readCnSpecialResourceCurveAt } from '../../simulation/projection/cnTimelineOverlayProjection';
 import { isSwitchTriggeredDerivedAction } from '../../simulation/generation/switchTriggeredActionGeneration';
 import TimelineInitialEnergyInput from './TimelineInitialEnergyInput.vue';
 import CnTimelineBuffBand from './CnTimelineBuffBand.vue';
@@ -2120,6 +2308,18 @@ const props = defineProps({
     type: Array,
     default: null,
   },
+  cnStanceWindows: {
+    type: Array,
+    default: () => [],
+  },
+  cnSpecialResourceCurves: {
+    type: Array,
+    default: () => [],
+  },
+  cnSpecialResourceIsBaseline: {
+    type: Boolean,
+    default: false,
+  },
   cnCurvesStatus: {
     type: String,
     default: 'ready',
@@ -2158,6 +2358,7 @@ const emit = defineEmits([
   'update:cnCurvesCollapsed',
   'update-cn-initial-energy',
   'update-cn-pet-initial-energy',
+  'update-cn-special-resource',
   'open-cn-drawer',
   'open-cn-panel-detail',
   'reorder-cn-team-slot',
@@ -2190,17 +2391,30 @@ const laneRef = ref(null);
 const timelineShellRef = ref(null);
 const slotViewportHeight = ref(0);
 const viewportClientWidth = ref(0);
+const compactScaleRightGutterPx = ref(0);
 const scaleViewportRef = ref(null);
 const timelineViewportRef = ref(null);
 const unifiedHScrollRef = ref(null);
 watch([timelineShellRef, timelineViewportRef, () => props.compactPlanning], ([shell, viewport, compact], _, onCleanup) => {
-  if (!compact) return;
-  if (shell) slotViewportHeight.value = shell.clientHeight ?? 0;
-  if (viewport) viewportClientWidth.value = viewport.clientWidth ?? 0;
+  if (!compact) {
+    compactScaleRightGutterPx.value = 0;
+    return;
+  }
+  const syncShellMetrics = () => {
+    if (shell) {
+      slotViewportHeight.value = shell.clientHeight ?? 0;
+      compactScaleRightGutterPx.value = Math.max(0, (shell.offsetWidth ?? 0) - (shell.clientWidth ?? 0));
+    }
+    if (viewport) viewportClientWidth.value = viewport.clientWidth ?? 0;
+  };
+  syncShellMetrics();
   if (typeof ResizeObserver === 'undefined') return;
   const observer = new ResizeObserver(entries => {
     for (const entry of entries) {
-      if (entry.target === shell) slotViewportHeight.value = entry.contentRect.height;
+      if (entry.target === shell) {
+        slotViewportHeight.value = entry.contentRect.height;
+        compactScaleRightGutterPx.value = Math.max(0, (shell.offsetWidth ?? 0) - (shell.clientWidth ?? 0));
+      }
       if (entry.target === viewport) viewportClientWidth.value = entry.contentRect.width;
     }
   });
@@ -2241,6 +2455,13 @@ const displayedActions=computed(()=>{
   });
 });
 const showOperationAxis = computed(() => props.cnOverlayLayers?.operations !== false);
+const operationAxisRef = ref(null);
+const isOperationAxisHeightFrozen = computed(() =>
+  Boolean(dragState.value?.moved || props.externalTimelineEntryDrag?.active)
+);
+function openOperationAxisLegendPopover(event) {
+  operationAxisRef.value?.openAllInputsPopover?.(event?.currentTarget ?? null);
+}
 const operationActors = computed(() => {
   const teamSlots = props.planningMode && props.timelineTopology?.teamSlots;
   return teamSlots ? teamSlots.map(slot => props.actors.find(actor => actor.characterId === slot.characterId) ?? null) : props.actors;
@@ -2428,6 +2649,208 @@ function commitPetEnergy(value) {
 watch(() => props.cnPetEnergyContextKey, closePetEnergy);
 watch(editedPetEnergy, current => { if (!current) closePetEnergy(); });
 useCnLoadoutModalFocus(petEnergyDialog, { initialFocus: petEnergyClose, opener: () => petEnergyOpener, close: closePetEnergy });
+
+const specialResourceTarget = ref(null);
+const specialResourceDialog = ref(null);
+const specialResourceClose = ref(null);
+const specialResourceDraftValue = ref(0);
+const specialResourceDraftText = ref('0');
+const specialResourceDirtyFromText = ref(false);
+const specialResourceError = ref('');
+const specialResourceModalTheme = ref('light');
+let specialResourceOpener = null;
+let specialResourceThemeObserver = null;
+
+function resolveCnModalThemeSource(el = null) {
+  return el?.closest?.('[data-theme]') ?? timelinePanelRef.value?.closest?.('[data-theme]') ?? (typeof document !== 'undefined' ? document.documentElement : null);
+}
+
+function stopSpecialResourceThemeObserver() {
+  if (specialResourceThemeObserver) {
+    specialResourceThemeObserver.disconnect();
+    specialResourceThemeObserver = null;
+  }
+}
+
+function startSpecialResourceThemeObserver(openerEl = null) {
+  stopSpecialResourceThemeObserver();
+  const host = resolveCnModalThemeSource(openerEl);
+  const readTheme = () => host?.getAttribute?.('data-theme') || (typeof document !== 'undefined' ? document.documentElement?.getAttribute?.('data-theme') : null) || 'light';
+  specialResourceModalTheme.value = readTheme();
+  if (typeof MutationObserver === 'undefined' || !host) return;
+  specialResourceThemeObserver = new MutationObserver(() => {
+    specialResourceModalTheme.value = readTheme();
+  });
+  specialResourceThemeObserver.observe(host, { attributes: true, attributeFilter: ['data-theme'] });
+}
+
+function cnSpecialResourceForLane(lane) {
+  if (!lane || lane.kind !== 'actor-action' || !lane.actorId) return null;
+  const header = cnLaneHeaderFor(lane);
+  const specs = header?.specialResources;
+  if (!Array.isArray(specs) || !specs.length) return null;
+  const spec = specs[0];
+  const charId = Number(header.characterId ?? lane.identity?.characterId);
+  const curve = (props.cnSpecialResourceCurves ?? []).find(
+    c =>
+      Number(c.elementId) === Number(spec.elementId) &&
+      (c.actorId === lane.actorId || Number(c.characterId) === charId),
+  ) ?? null;
+  const cursorTimeMs = timelineCursor.value.timeMs;
+  const isBaseline = Boolean(props.cnSpecialResourceIsBaseline || !curve);
+  const current = isBaseline
+    ? Number(spec.initial ?? 0)
+    : Number(readCnSpecialResourceCurveAt(curve, cursorTimeMs) ?? spec.initial ?? 0);
+  return {
+    elementId: spec.elementId,
+    name: spec.name,
+    shortName: String(spec.name || '缘').slice(0, 1),
+    min: Number(spec.min ?? 0),
+    capacity: Number(spec.capacity ?? 100),
+    initial: Number(spec.initial ?? 0),
+    current,
+    isBaseline,
+    cursorTimeMs,
+  };
+}
+
+const editedSpecialResource = computed(() => {
+  const target = specialResourceTarget.value;
+  if (!target || props.cnEnergyDisabled) return null;
+  const header = props.cnLaneHeaders?.find(row => Number(row?.characterId) === Number(target.characterId));
+  const spec = header?.specialResources?.find(s => Number(s.elementId) === Number(target.elementId));
+  if (!spec) return null;
+  return {
+    characterId: Number(header.characterId),
+    characterName: header.characterName || target.characterName || '角色',
+    elementId: Number(spec.elementId),
+    name: spec.name,
+    min: Number(spec.min ?? 0),
+    capacity: Number(spec.capacity ?? 100),
+    initial: Number(spec.initial ?? 0),
+  };
+});
+
+function validateSpecialResourceText(rawText, min, capacity) {
+  const trimmed = String(rawText ?? '').trim();
+  if (!trimmed) return { valid: false, error: `请输入 ${min}–${capacity} 之间的整数` };
+  if (!/^-?\d+$/.test(trimmed)) return { valid: false, error: `仅支持 ${min}–${capacity} 之间的整数` };
+  const parsed = Number(trimmed);
+  if (!Number.isSafeInteger(parsed) || parsed < min || parsed > capacity) {
+    return { valid: false, error: `数值需在 ${min}–${capacity} 范围内` };
+  }
+  return { valid: true, value: parsed, error: '' };
+}
+
+function openSpecialResourceModal(lane, payload = {}) {
+  const header = cnLaneHeaderFor(lane);
+  const spec = payload?.resource ?? header?.specialResources?.[0] ?? null;
+  if (!header || !spec || props.cnEnergyDisabled) return;
+  specialResourceOpener = payload?.openerEl ?? null;
+  const initialVal = Math.round(Number(spec.initial ?? spec.min ?? 0));
+  specialResourceDraftValue.value = initialVal;
+  specialResourceDraftText.value = String(initialVal);
+  specialResourceDirtyFromText.value = false;
+  specialResourceError.value = '';
+  specialResourceTarget.value = {
+    characterId: Number(header.characterId),
+    characterName: header.characterName || lane.name || '角色',
+    elementId: Number(spec.elementId),
+  };
+  startSpecialResourceThemeObserver(specialResourceOpener);
+}
+
+function closeSpecialResourceModal() {
+  specialResourceTarget.value = null;
+  specialResourceError.value = '';
+  specialResourceDirtyFromText.value = false;
+  stopSpecialResourceThemeObserver();
+}
+
+function onSpecialResourceRawInput(event) {
+  const el = event?.target;
+  if (!el) return;
+  if (el.type === 'range') {
+    const val = Number(el.value);
+    specialResourceDirtyFromText.value = false;
+    specialResourceDraftValue.value = val;
+    specialResourceDraftText.value = String(val);
+    specialResourceError.value = '';
+    return;
+  }
+  if (el.type === 'number' || el.classList?.contains?.('cn-slider-number')) {
+    const raw = String(el.value ?? '');
+    specialResourceDirtyFromText.value = true;
+    specialResourceDraftText.value = raw;
+    const edited = editedSpecialResource.value;
+    if (edited) {
+      const check = validateSpecialResourceText(raw, edited.min, edited.capacity);
+      specialResourceError.value = check.valid ? '' : check.error;
+      if (check.valid) specialResourceDraftValue.value = check.value;
+    }
+  }
+}
+
+function onSpecialResourcePresetClick(event) {
+  const btn = event?.target?.closest?.('.cn-slider-preset');
+  if (!btn) return;
+  specialResourceDirtyFromText.value = false;
+  specialResourceError.value = '';
+}
+
+function onSpecialResourceInputEnter(event) {
+  const tag = event?.target?.tagName;
+  if (tag !== 'INPUT') return;
+  event.preventDefault();
+  event.stopPropagation();
+  confirmSpecialResourceModal();
+}
+
+function onSpecialResourceSliderUpdate(value) {
+  const edited = editedSpecialResource.value;
+  if (specialResourceDirtyFromText.value && edited) {
+    const check = validateSpecialResourceText(specialResourceDraftText.value, edited.min, edited.capacity);
+    if (!check.valid) {
+      specialResourceError.value = check.error;
+      return;
+    }
+  }
+  if (value === '' || value === null || value === undefined) {
+    specialResourceDraftText.value = '';
+    specialResourceDraftValue.value = '';
+    if (edited) specialResourceError.value = `请输入 ${edited.min}–${edited.capacity} 之间的整数`;
+    return;
+  }
+  const num = Number(value);
+  if (!Number.isFinite(num)) return;
+  specialResourceDraftValue.value = num;
+  specialResourceDraftText.value = String(num);
+  specialResourceError.value = '';
+}
+
+function confirmSpecialResourceModal() {
+  const edited = editedSpecialResource.value;
+  if (!edited) return;
+  const check = validateSpecialResourceText(specialResourceDraftText.value, edited.min, edited.capacity);
+  if (!check.valid) {
+    specialResourceError.value = check.error;
+    return;
+  }
+  emit('update-cn-special-resource', {
+    characterId: edited.characterId,
+    elementId: edited.elementId,
+    value: check.value,
+  });
+  closeSpecialResourceModal();
+}
+
+watch(() => props.cnPetEnergyContextKey, closeSpecialResourceModal);
+watch(editedSpecialResource, current => { if (!current) closeSpecialResourceModal(); });
+useCnLoadoutModalFocus(specialResourceDialog, {
+  initialFocus: specialResourceClose,
+  opener: () => specialResourceOpener,
+  close: closeSpecialResourceModal,
+});
 
 function emitCnLaneInitialEnergy(lane, value) {
   const characterId = lane?.identity?.characterId;
@@ -2977,7 +3400,11 @@ function computeCnHandoffMarkerLayouts({ markers = [], laneId = '', trackWidth =
       },
     });
   }
-  return { layouts, alignPillLeftOffsetPx };
+  return {
+    layouts,
+    alignPillLeftOffsetPx,
+    topBandOccupiedPx: [...rowOccupied[0], ...glyphOccupied[0]],
+  };
 }
 const activeCnHandoffOverlay = computed(() => {
   if (!props.planningMode || !props.durationMs) return null;
@@ -2998,7 +3425,7 @@ const activeCnHandoffOverlay = computed(() => {
           nearRight: align.nearRight,
         }
       : null;
-    const { layouts: markerLayouts, alignPillLeftOffsetPx } = computeCnHandoffMarkerLayouts({
+    const { layouts: markerLayouts, alignPillLeftOffsetPx, topBandOccupiedPx } = computeCnHandoffMarkerLayouts({
       markers: ruler.markers,
       laneId,
       trackWidth,
@@ -3013,6 +3440,7 @@ const activeCnHandoffOverlay = computed(() => {
       ruler,
       markerLayouts,
       alignPillLeftOffsetPx,
+      topBandOccupiedPx,
       snapped,
       altDisabled: Boolean(state.altKey),
     };
@@ -3037,7 +3465,7 @@ const activeCnHandoffOverlay = computed(() => {
       text: alignText,
       nearRight: cnDropTimeNearRight.value,
     };
-    const { layouts: markerLayouts, alignPillLeftOffsetPx } = computeCnHandoffMarkerLayouts({
+    const { layouts: markerLayouts, alignPillLeftOffsetPx, topBandOccupiedPx } = computeCnHandoffMarkerLayouts({
       markers: ruler.markers,
       laneId: libDrag.targetLaneId,
       trackWidth,
@@ -3052,6 +3480,7 @@ const activeCnHandoffOverlay = computed(() => {
       ruler,
       markerLayouts,
       alignPillLeftOffsetPx,
+      topBandOccupiedPx,
       snapped,
       altDisabled: Boolean(libDrag.altKey),
     };
@@ -3202,11 +3631,15 @@ const cnActionDragGhost = computed(() => {
   const lane = timelineLanes.value.find(item => item.id === state.initialLaneId);
   const accentVar = lane ? cnLaneColorVar(lane) : '--slot-a';
   const snapped = state.handoffSnap ?? null;
+  const confirmedDisplay = state.actionIds.length === 1 ? (action.display ?? null) : null;
+  const confirmedBadge = confirmedDisplay?.badge ?? null;
   return {
     theme: state.theme || 'light',
+    formBadge: confirmedBadge,
+    formBadgeTone: confirmedDisplay?.variantKey === 'special-heavy' ? 'outlined' : 'solid',
     label: state.actionIds.length > 1
       ? `${action.timelineName || action.name} 等 ${state.actionIds.length} 项`
-      : (action.timelineName || action.name || '动作'),
+      : (confirmedDisplay?.variantName || action.timelineName || action.name || '动作'),
     timeText: `${(startMs / 1000).toFixed(2)}s · ${frame}F`,
     snapKind: state.outOfBounds ? '' : (snapped?.kind || ''),
     snapText: state.outOfBounds ? '' : (snapped ? formatCnHandoffSnapBanner(snapped) : ''),
@@ -4426,13 +4859,84 @@ function cnLaneColorVar(lane) {
     : CN_SLOT_COLOR_VARS[idx % CN_SLOT_COLOR_VARS.length];
 }
 
+function cnStanceAvoidRangesForLane(lane) {
+  if (!lane || lane.kind !== 'actor-action') return [];
+  const duration = Math.max(1, props.durationMs || 1);
+  const trackPx = Math.max(1, timelineTrackWidthPx.value || viewportClientWidth.value || 1000);
+  const ranges = [];
+  const isTopLane = timelineLanes.value[0]?.id === lane.id;
+
+  if (isTopLane) {
+    const cursorPx = (timelineCursor.value.timeMs / duration) * trackPx;
+    ranges.push([cursorPx - 8, cursorPx + 8]);
+
+    const kill = cnKillMarker.value;
+    const killHidden = Boolean(activeCnHandoffOverlay.value && activeCnHandoffOverlay.value.laneId === lane.id);
+    if (kill && !killHidden) {
+      const killPx = (kill.elapsedMs / duration) * trackPx;
+      const badgeW = Math.max(54, estimateCnHandoffLabelWidthPx(kill.badgeText || '击杀 0.00s', { mono: true }) + 8);
+      if (kill.badgeSide === 'left') {
+        ranges.push([killPx - badgeW - 6, killPx + 2]);
+      } else {
+        ranges.push([killPx - 2, killPx + badgeW + 6]);
+      }
+    }
+  }
+
+  const overlay = activeCnHandoffOverlay.value;
+  if (overlay && overlay.laneId === lane.id && Array.isArray(overlay.topBandOccupiedPx)) {
+    for (const [a, b] of overlay.topBandOccupiedPx) {
+      if (Number.isFinite(a) && Number.isFinite(b) && b > a) {
+        ranges.push([a - 2, b + 2]);
+      }
+    }
+  } else if (isTopLane) {
+    const align = cnActionDragAlign.value;
+    if (align && Number.isFinite(align.startMs)) {
+      const xPx = (align.startMs / duration) * trackPx;
+      const pillW = estimateCnHandoffLabelWidthPx(align.pillText || '', { mono: true }) + 8;
+      const pillLeft = align.nearRight ? xPx - 4 - pillW : xPx + 4;
+      ranges.push([pillLeft - 2, pillLeft + pillW + 2]);
+    } else if (cnLibraryDrag.value?.targetLaneId === lane.id && Number.isFinite(cnLibraryDrag.value.startMs)) {
+      const xPx = (cnLibraryDrag.value.startMs / duration) * trackPx;
+      const text = cnLibraryDrag.value.handoffSnap
+        ? formatCnHandoffSnapBanner(cnLibraryDrag.value.handoffSnap)
+        : `${(cnLibraryDrag.value.startMs / 1000).toFixed(2)}s`;
+      const pillW = estimateCnHandoffLabelWidthPx(text, { mono: true }) + 8;
+      const pillLeft = cnDropTimeNearRight.value ? xPx - 4 - pillW : xPx + 4;
+      ranges.push([pillLeft - 2, pillLeft + pillW + 2]);
+    }
+  }
+
+  return ranges;
+}
+
 function cnBuffBarsForLane(lane) {
   const bars = props.cnTimelineOverlays?.buffBars ?? [];
   if (!lane?.actorId) return [];
   const showInternal = Boolean(props.cnOverlayLayers?.internalBuffs);
   const visibleFilter = b => showInternal || b?.isInternalControl !== true;
   if (lane.kind === 'actor-action') {
-    return bars.filter(b => b.targetKind === 'hero' && b.targetId === lane.actorId && visibleFilter(b));
+    const stanceWindows = props.cnStanceWindows ?? [];
+    return bars
+      .filter(b => b.targetKind === 'hero' && b.targetId === lane.actorId && visibleFilter(b))
+      .map(bar => {
+        if (!bar.isStance && bar.elementId !== 101010129) return bar;
+        const matched = stanceWindows.find(
+          w =>
+            (bar.applicationId != null && w.applicationId === bar.applicationId) ||
+            (w.actorId === lane.actorId && w.elementId === bar.elementId && w.startMs === bar.startMs && w.endMs === bar.endMs),
+        );
+        if (!matched) return { ...bar, isStance: true };
+        return {
+          ...bar,
+          isStance: true,
+          actionId: bar.actionId ?? matched.actionId ?? null,
+          rawEndMs: matched.rawEndMs ?? bar.rawEndMs ?? null,
+          reason: matched.reason ?? bar.endReason ?? null,
+          endReason: matched.reason ?? bar.endReason ?? null,
+        };
+      });
   }
   if (lane.kind === 'actor-kibo') {
     const kiboId = lane.identity?.kiboId;
@@ -4599,6 +5103,14 @@ function handleSelectCnCooldown(bar) {
 function handleSelectCnMark(item) {
   emit('select-focus-item', { kind: 'mark', id: item.segment.id, data: item });
   emit('select-timeline-frame', { timeMs: item.segment.startMs, source: 'marks-track' });
+}
+
+function handleCnCurveSeekMs(timeMs, options = null) {
+  emit('select-timeline-frame', {
+    timeMs,
+    source: options?.source ?? 'resource-curves',
+    ...(options?.alignAtOrAfter ? { alignAtOrAfter: true } : {}),
+  });
 }
 
 function handleSelectCnHit(hit) {
@@ -5269,11 +5781,87 @@ function actionIconComponent(action) {
   return ACTION_ICON_COMPONENTS[action?.type] ?? Lightning;
 }
 
+function resolveCnActionRenderedWidthPx(action) {
+  const startMs = Math.max(0, Number(action?.startMs ?? 0));
+  const displayMs = Math.max(0, resolveTimelineActionDisplayDurationMs(action));
+  const timelineDuration = Math.max(1, Number(props.durationMs ?? 1));
+  const clampedEndMs = Math.min(timelineDuration, startMs + displayMs);
+  const effectiveMs = Math.max(0, clampedEndMs - startMs);
+  const trackWidthPx = Number(timelineTrackWidthPx.value);
+  if (Number.isFinite(trackWidthPx) && trackWidthPx > 0) {
+    return (effectiveMs / timelineDuration) * trackWidthPx;
+  }
+  return (effectiveMs / 1000) * WORKBENCH_TIMELINE_BASE_PIXELS_PER_SECOND * timelineZoom.value;
+}
+
+function resolveCnActionFormPresentation(action) {
+  if (!props.planningMode) return null;
+  const display = action?.display;
+  const variantKey = display?.variantKey ?? null;
+  if (!variantKey || variantKey === 'normal') return null;
+
+  const hasDamageWarning = Boolean(
+    action.timing?.status === 'computed' &&
+    !action.displayTimingPending &&
+    action.completion?.status === 'damage-interrupted'
+  );
+  const renderedWidthPx = resolveCnActionRenderedWidthPx(action);
+  const availableWidthPx = Math.max(0, renderedWidthPx - (hasDamageWarning ? 10 : 2));
+  const ultraNarrow = renderedWidthPx < 10;
+  const topMarkPlacement = !hasDamageWarning
+    ? 'top'
+    : (availableWidthPx < 10 ? 'below-warning' : 'beside-warning');
+
+  if (variantKey === 'heavy') {
+    if (availableWidthPx >= 36) return { badgeText: '', badgeTone: '', labelText: action.timelineName ?? '重击', topMark: '', topTicks: 0, topMarkPlacement, ultraNarrow };
+    if (availableWidthPx >= 10) return { badgeText: '', badgeTone: '', labelText: 'H', topMark: '', topTicks: 0, topMarkPlacement, ultraNarrow };
+    return { badgeText: '', badgeTone: '', labelText: '', topMark: '', topTicks: 0, topMarkPlacement, ultraNarrow };
+  }
+  if (variantKey === 'special-heavy') {
+    const badge = display.badge || '特';
+    if (availableWidthPx >= 44) return { badgeText: badge, badgeTone: 'outlined', labelText: '重击', topMark: '', topTicks: 0, topMarkPlacement, ultraNarrow };
+    if (availableWidthPx >= 28) return { badgeText: badge, badgeTone: 'outlined', labelText: 'H', topMark: '', topTicks: 0, topMarkPlacement, ultraNarrow };
+    if (availableWidthPx >= 10) return { badgeText: '', badgeTone: '', labelText: 'H', topMark: 'dot', topTicks: 0, topMarkPlacement, ultraNarrow };
+    return { badgeText: '', badgeTone: '', labelText: '', topMark: 'dot', topTicks: 0, topMarkPlacement, ultraNarrow };
+  }
+  if (variantKey === 'enhanced-heavy') {
+    const badge = display.badge || '强';
+    if (availableWidthPx >= 44) return { badgeText: badge, badgeTone: 'solid', labelText: '重击', topMark: '', topTicks: 0, topMarkPlacement, ultraNarrow };
+    if (availableWidthPx >= 28) return { badgeText: badge, badgeTone: 'solid', labelText: 'H', topMark: '', topTicks: 0, topMarkPlacement, ultraNarrow };
+    if (availableWidthPx >= 10) return { badgeText: '', badgeTone: '', labelText: 'H', topMark: 'bar', topTicks: 0, topMarkPlacement, ultraNarrow };
+    return { badgeText: '', badgeTone: '', labelText: '', topMark: 'bar', topTicks: 0, topMarkPlacement, ultraNarrow };
+  }
+  if (variantKey === 'enhanced-special-heavy') {
+    const badge = display.badge || '强特';
+    if (availableWidthPx >= 54) return { badgeText: badge, badgeTone: 'solid', labelText: '重击', topMark: '', topTicks: 0, topMarkPlacement, ultraNarrow };
+    if (availableWidthPx >= 38) return { badgeText: badge, badgeTone: 'solid', labelText: 'H', topMark: '', topTicks: 0, topMarkPlacement, ultraNarrow };
+    if (availableWidthPx >= 28) return { badgeText: '特', badgeTone: 'solid', labelText: 'H', topMark: '', topTicks: 0, topMarkPlacement, ultraNarrow };
+    if (availableWidthPx >= 10) return { badgeText: '', badgeTone: '', labelText: 'H', topMark: 'dot-bar', topTicks: 0, topMarkPlacement, ultraNarrow };
+    return { badgeText: '', badgeTone: '', labelText: '', topMark: 'dot-bar', topTicks: 0, topMarkPlacement, ultraNarrow };
+  }
+  if (variantKey === 'enhanced-normal') {
+    const stage = Math.max(1, Math.min(3, Number(display.stage) || 1));
+    const badge = display.badge || `强${stage}`;
+    if (availableWidthPx >= 50) return { badgeText: badge, badgeTone: 'solid', labelText: '普攻', topMark: '', topTicks: 0, topMarkPlacement, ultraNarrow };
+    if (availableWidthPx >= 34) return { badgeText: badge, badgeTone: 'solid', labelText: 'A', topMark: '', topTicks: 0, topMarkPlacement, ultraNarrow };
+    if (availableWidthPx >= 10) return { badgeText: '', badgeTone: '', labelText: 'A', topMark: 'ticks', topTicks: stage, topMarkPlacement, ultraNarrow };
+    return { badgeText: '', badgeTone: '', labelText: '', topMark: 'ticks', topTicks: stage, topMarkPlacement, ultraNarrow };
+  }
+  return null;
+}
+
 function actionLabel(action) {
   if (props.planningMode) {
-    const width=resolveTimelineActionDisplayDurationMs(action)/1000*WORKBENCH_TIMELINE_BASE_PIXELS_PER_SECOND*timelineZoom.value;
-    const name=action.timelineName??action.name;
-    return width>=name.length*12+12 ? name : action.shortName??name;
+    const width = resolveCnActionRenderedWidthPx(action);
+    const hasDamageWarning = Boolean(
+      action.timing?.status === 'computed' &&
+      !action.displayTimingPending &&
+      action.completion?.status === 'damage-interrupted'
+    );
+    const availableWidth = Math.max(0, width - (hasDamageWarning ? 10 : 2));
+    if (availableWidth < 10) return '';
+    const name = action.timelineName ?? action.name;
+    return availableWidth >= name.length * 12 + 12 ? name : action.shortName ?? name;
   }
   if (action.attackSequenceIndex != null) {
     return action.attackInput?.label ?? `A${action.attackSequenceIndex}`;
@@ -5355,9 +5943,39 @@ function getActionReadiness(action) {
   );
 }
 
+function resolveCnActionOriginSummary(action) {
+  if (action?.switchRole === 'exit' || action?.origin?.kind === 'switch-exit') return '来源：切人退场星携';
+  if (action?.switchRole === 'entry' || action?.origin?.kind === 'switch-entry') return '来源：切人入场星携';
+  if (action?.type === 'kiboEvent' || action?.origin?.field === 'petCommand') return '来源：奇波特技';
+  if (action?.sourceTriggeredFragment || action?.derivedFromActionId != null) return '来源：自动派生';
+  return '来源：手动输入';
+}
+
 function formatTimelineActionTitle(action) {
   if (props.planningMode) {
-    return [action.name,action.flavorName,actionDetail(action),action.timing?.status==='computed'&&!action.displayTimingPending?action.completion?.detail:null,action.note].filter(Boolean).join(' · ');
+    const actor = props.actors.find(item => item.id === action.actorId || item.actorId === action.actorId || item.characterId === action.actorId);
+    const actorName = actor?.displayName ?? actor?.name ?? null;
+    const primaryName = action.display?.variantName ?? action.name;
+    const rawFlavor = action.flavorName ?? '';
+    const isPassivePlaceholder = value => String(value ?? '').trim() === '被动';
+    const candidateFlavor =
+      (!isPassivePlaceholder(rawFlavor) && rawFlavor) ||
+      (!isPassivePlaceholder(action.display?.familyName) && action.display?.familyName) ||
+      '';
+    const familyName = action.display?.variantName
+      ? (candidateFlavor && candidateFlavor !== primaryName ? candidateFlavor : null)
+      : (rawFlavor && rawFlavor !== action.name ? rawFlavor : null);
+    const startText = Number.isFinite(Number(action.startMs)) ? `起点 ${(Number(action.startMs) / 1000).toFixed(2)}s` : null;
+    return [
+      actorName,
+      primaryName,
+      familyName,
+      startText,
+      actionDetail(action),
+      resolveCnActionOriginSummary(action),
+      action.timing?.status === 'computed' && !action.displayTimingPending ? action.completion?.detail : null,
+      action.note,
+    ].filter(Boolean).join(' · ');
   }
   const readiness = getActionReadiness(action);
   const { name, executionLabel } = resolveTimelineActionRuntimeIdentity(action);
@@ -6954,6 +7572,7 @@ function clampNumber(value, min, max) {
 
 onBeforeUnmount(() => {
   closeDurationPopover();
+  stopSpecialResourceThemeObserver();
   cancelCnSlotReorder();
   endDrag();
   endResize();
@@ -7383,8 +8002,39 @@ h2 {
 }
 .scale-operation-label {
   flex: 1;
-  background: var(--panel);
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  min-width: 24px;
+  min-height: 26px;
+  width: 100%;
+  padding: 0 10px 0 6px;
+  border: 0;
   border-bottom: 1px solid var(--line);
+  background: var(--panel);
+  color: var(--muted);
+  font: inherit;
+  cursor: pointer;
+  outline: none;
+}
+.scale-operation-label:hover {
+  background: var(--focus-soft);
+  color: var(--ink);
+}
+.scale-operation-label:focus-visible {
+  box-shadow:
+    inset 0 2px 0 0 var(--focus),
+    inset 0 -2px 0 0 var(--focus);
+}
+.scale-operation-legend {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  flex: 0 0 auto;
+}
+.scale-legend-mouse {
+  display: block;
 }
 .scale-time-label { height: var(--timeline-ruler-height); }
 
@@ -9117,8 +9767,15 @@ h2 {
 }
 .compact-planning .timeline-scale,
 .compact-planning .timeline-shell { grid-template-columns: var(--timeline-label-width) minmax(0, 1fr); }
-.compact-planning .timeline-scale { padding: 3px 0 0; background: var(--panel); border-bottom: 1px solid var(--line); color: var(--muted); }
-.compact-planning .timeline-scale { --timeline-tick-height: 20px; }
+.compact-planning .timeline-scale {
+  padding: 3px var(--cn-scale-right-gutter, 0px) 0 0;
+  overflow-y: hidden;
+  scrollbar-gutter: auto;
+  background: var(--panel);
+  border-bottom: 1px solid var(--line);
+  color: var(--muted);
+  --timeline-tick-height: 20px;
+}
 .compact-planning .scale-spacer { border-right: 1px solid var(--line); }
 .compact-planning .timeline-scale-cursor { background: var(--mark); box-shadow: none; }
 .compact-planning .timeline-shell {
@@ -9163,6 +9820,7 @@ h2 {
 .compact-planning .cn-unified-hscroll {
   display: grid;
   grid-template-columns: var(--timeline-label-width) minmax(0, 1fr);
+  padding-right: var(--cn-scale-right-gutter, 0px);
   flex: 0 0 auto;
   height: 14px;
   border-top: 1px solid var(--line);
@@ -9554,6 +10212,44 @@ h2 {
   color: var(--body);
   cursor: pointer;
 }
+.cn-special-resource-hint {
+  margin: -4px 0 10px;
+  font-size: 11px;
+  color: var(--muted);
+}
+.cn-special-resource-error {
+  margin: 8px 0 0;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--mark-deep);
+}
+.cn-special-resource-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 12px;
+}
+.cn-special-resource-btn {
+  min-width: 60px;
+  height: 28px;
+  padding: 0 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-btn);
+  background: var(--panel);
+  color: var(--ink);
+  font-family: var(--f-sans);
+  font-size: 12px;
+  cursor: pointer;
+}
+.cn-special-resource-btn.is-primary {
+  border-color: var(--cn-special);
+  background: var(--cn-special);
+  color: var(--cn-on-special);
+  font-weight: 600;
+}
+.cn-special-resource-btn:hover {
+  border-color: var(--ink);
+}
 .compact-planning .lane-kibo-icon { width: 30px; height: 30px; flex: 0 0 30px; font-size: 12px; }
 .compact-planning .lane-kibo-command:hover { outline: none; }
 .compact-planning .lane-kibo-icon:has(select:enabled):hover,
@@ -9869,12 +10565,12 @@ h2 {
 }
 .cn-action-drag-origin {
   position: absolute;
-  z-index: 2;
+  z-index: 5;
   box-sizing: border-box;
-  border: 1.5px dashed var(--line-strong, rgba(92, 88, 80, 0.55));
+  border: 1.5px dashed var(--body, #4a4640);
   border-radius: 3px;
-  background: color-mix(in srgb, var(--panel, #efeae0) 45%, transparent);
-  opacity: 0.38;
+  background: color-mix(in srgb, var(--panel, #efeae0) 22%, transparent);
+  opacity: 1;
   pointer-events: none;
 }
 .cn-action-drag-ghost {
@@ -10057,6 +10753,7 @@ h2 {
 }
 .compact-planning .action-block,
 .compact-planning .action-block.cn-source-action {
+  z-index: 3;
   border: 1px solid color-mix(in srgb, var(--lane-accent, var(--slot-a)) 58%, transparent);
   border-radius: 3px;
   background: color-mix(in srgb, var(--lane-accent, var(--slot-a)) 16%, var(--surface));
@@ -10081,6 +10778,132 @@ h2 {
 }
 .compact-planning .action-block .action-block-copy {
   color: var(--ink);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  white-space: nowrap;
+  overflow: hidden;
+  padding: 0 1px;
+}
+.compact-planning .action-block.has-cn-damage-warning .action-block-copy {
+  padding-right: 10px;
+}
+.compact-planning .action-block .action-block-copy strong {
+  white-space: nowrap;
+  overflow: hidden;
+  line-height: 1.1;
+}
+.cn-action-form-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  height: 14px;
+  min-width: 14px;
+  padding: 0 2px;
+  border-radius: 2px;
+  font-size: 9px;
+  line-height: 1;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  pointer-events: none;
+  box-sizing: border-box;
+}
+.cn-action-form-badge.is-outlined {
+  border: 1px solid var(--cn-special);
+  background: var(--cn-special-soft);
+  color: var(--cn-special);
+}
+.cn-action-form-badge.is-solid {
+  border: 1px solid var(--cn-special);
+  background: var(--cn-special);
+  color: var(--cn-on-special);
+}
+.cn-action-form-topmark {
+  position: absolute;
+  top: 1px;
+  left: 1px;
+  right: 1px;
+  height: 3px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  pointer-events: none;
+  box-sizing: border-box;
+}
+.cn-action-form-topmark.is-beside-warning {
+  right: 10px;
+}
+.cn-action-form-topmark.is-below-warning {
+  top: 14px;
+  left: 0.5px;
+  right: 0.5px;
+}
+.cn-density-compact .cn-action-form-topmark.is-below-warning {
+  top: 13px;
+}
+.cn-action-form-topmark.is-ultra-narrow {
+  left: 0.5px;
+  right: 0.5px;
+  gap: 0.5px;
+}
+.cn-action-form-topmark.is-dot {
+  justify-content: flex-start;
+}
+.cn-action-form-topmark.is-bar {
+  justify-content: flex-end;
+}
+.cn-action-form-topmark.is-dot-bar {
+  justify-content: space-between;
+}
+.cn-action-form-topmark.is-ultra-narrow.is-dot,
+.cn-action-form-topmark.is-ultra-narrow.is-bar,
+.cn-action-form-topmark.is-ultra-narrow.is-dot-bar {
+  justify-content: center;
+}
+.cn-form-top-dot {
+  flex: 0 0 auto;
+  width: 3px;
+  height: 3px;
+  max-width: 100%;
+  border-radius: 50%;
+  background: var(--cn-special);
+}
+.cn-form-top-bar {
+  flex: 0 0 auto;
+  width: 4px;
+  height: 2px;
+  max-width: 100%;
+  border-radius: 1px;
+  background: var(--cn-special);
+}
+.cn-form-top-tick {
+  flex: 0 0 auto;
+  width: 2px;
+  height: 3px;
+  max-width: 100%;
+  border-radius: 0.5px;
+  background: var(--cn-special);
+}
+.cn-action-form-topmark.is-ultra-narrow .cn-form-top-dot {
+  width: 2.5px;
+  height: 2.5px;
+}
+.cn-action-form-topmark.is-ultra-narrow .cn-form-top-bar {
+  width: min(3.5px, 100%);
+  height: 2px;
+}
+.cn-action-form-topmark.is-ultra-narrow .cn-form-top-tick {
+  width: 1.5px;
+  height: 2.5px;
+}
+.cn-action-drag-ghost-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
 }
 .compact-planning .action-block small {
   color: var(--body);
@@ -10177,8 +11000,25 @@ h2 {
 .compact-planning .action-block.cn-damage-interrupted {
   box-shadow: inset 0 0 0 1px var(--mark);
 }
+.compact-planning .action-block.cn-damage-interrupted.is-cn-ultra-narrow {
+  border-left-width: 0;
+  border-right-width: 0;
+  background: var(--surface);
+  box-shadow: inset 0 1px 0 var(--mark), inset 0 -1px 0 var(--mark);
+}
 .compact-planning .cn-damage-warning {
   color: var(--mark-deep);
+}
+.compact-planning .action-block.cn-damage-interrupted.is-cn-ultra-narrow .cn-damage-warning {
+  left: 0;
+  right: 0;
+  top: 0;
+  text-align: center;
+  font-weight: 800;
+  color: #7d1619;
+}
+:global([data-theme='dark'] .timeline-panel.compact-planning .action-block.cn-damage-interrupted.is-cn-ultra-narrow .cn-damage-warning) {
+  color: #ff9f98;
 }
 .compact-planning .action-block.selected,
 .compact-planning .action-block.multi-selected,
@@ -10271,10 +11111,21 @@ h2 {
   color: currentColor;
 }
 .compact-planning .timeline-frame-cursor {
-  background: var(--mark);
+  z-index: auto;
+  transform: none;
+  margin-left: -0.5px;
+  background: transparent;
   box-shadow: none;
 }
+.compact-planning .timeline-frame-cursor-stem {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  background: var(--mark);
+  pointer-events: none;
+}
 .compact-planning .timeline-frame-cursor-handle {
+  z-index: 11;
   border-color: var(--mark);
   background: var(--mark);
 }

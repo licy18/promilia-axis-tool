@@ -88,38 +88,50 @@ export function layoutTimelineOperationMarkers(
   {
     durationMs = 0,
     trackWidthPx = 900,
-    pressWidthPx = 30,
-    holdLabelMinWidthPx = 68,
-    gapPx = 3,
+    pressWidthPx,
+    denseMousePressWidthPx = 9,
+    holdLabelMinWidthPx,
+    gapPx,
+    compact = false,
+    maxRows = 2,
+    minHitWidthPx = 24,
+    clusterMinWidthPx = 24,
   } = {}
 ) {
   const normalizedDurationMs = Math.max(1, finiteNumber(durationMs));
   const normalizedTrackWidthPx = Math.max(1, finiteNumber(trackWidthPx));
-  const normalizedPressWidthPx = Math.max(1, finiteNumber(pressWidthPx));
-  const rowEnds = [];
-  const positionedMarkers = [...markers]
-    .sort(
-      (left, right) =>
-        left.startMs - right.startMs || left.id.localeCompare(right.id)
-    )
-    .map(marker => {
+  const sortedMarkers = [...markers].sort(
+    (left, right) =>
+      left.startMs - right.startMs || left.id.localeCompare(right.id)
+  );
+
+  if (!compact) {
+    const normalizedPressWidthPx = Math.max(1, finiteNumber(pressWidthPx ?? 30));
+    const normalizedHoldWidthPx = Math.max(1, finiteNumber(holdLabelMinWidthPx ?? 68));
+    const normalizedGapPx = Math.max(0, finiteNumber(gapPx ?? 3));
+    const rowEnds = [];
+    const positionedMarkers = sortedMarkers.map(marker => {
       const leftPx =
         (clamp(marker.startMs, 0, normalizedDurationMs) /
           normalizedDurationMs) *
         normalizedTrackWidthPx;
-      const intervalWidthPx = marker.mode === 'hold'
-        ? (Math.max(0, clamp(marker.endMs ?? marker.startMs, 0, normalizedDurationMs) -
-            clamp(marker.startMs, 0, normalizedDurationMs)) / normalizedDurationMs) * normalizedTrackWidthPx
-        : normalizedPressWidthPx;
-      const widthPx = Math.max(
+      const intervalWidthPx =
         marker.mode === 'hold'
-          ? Math.max(1, finiteNumber(holdLabelMinWidthPx))
-          : normalizedPressWidthPx,
+          ? (Math.max(
+              0,
+              clamp(marker.endMs ?? marker.startMs, 0, normalizedDurationMs) -
+                clamp(marker.startMs, 0, normalizedDurationMs)
+            ) /
+              normalizedDurationMs) *
+            normalizedTrackWidthPx
+          : normalizedPressWidthPx;
+      const widthPx = Math.max(
+        marker.mode === 'hold' ? normalizedHoldWidthPx : normalizedPressWidthPx,
         intervalWidthPx
       );
       const rightPx = leftPx + widthPx;
       let rowIndex = rowEnds.findIndex(
-        occupiedRight => occupiedRight + gapPx <= leftPx
+        occupiedRight => occupiedRight + normalizedGapPx <= leftPx
       );
       if (rowIndex < 0) {
         rowIndex = rowEnds.length;
@@ -131,15 +143,509 @@ export function layoutTimelineOperationMarkers(
         ...marker,
         rowIndex,
         leftPx,
+        anchorLeftPx: leftPx,
+        isEndClamped: false,
+        bodyWidthPx: widthPx,
         intervalWidthPx,
         widthPx,
         rightPx,
+        hitLeftPx: leftPx,
+        hitWidthPx: widthPx,
+        visualOffsetPx: 0,
+        hasHoldInterval:
+          marker.mode === 'hold' &&
+          marker.endMs != null &&
+          Number(marker.endMs) > marker.startMs &&
+          intervalWidthPx > 0,
+        isDenseMouse: false,
       };
     });
+    return {
+      markers: positionedMarkers,
+      clusters: [],
+      holdIntervals: [],
+      rowCount: Math.max(1, rowEnds.length),
+      densityMode: 'default',
+    };
+  }
+
+  const normalizedPressWidthPx = Math.max(1, finiteNumber(pressWidthPx ?? 14));
+  const normalizedDenseMouseWidthPx = Math.max(1, finiteNumber(denseMousePressWidthPx ?? 9));
+  const normalizedHoldWidthPx = Math.max(1, finiteNumber(holdLabelMinWidthPx ?? 14));
+  const normalizedGapPx = Math.max(0, finiteNumber(gapPx ?? 1));
+  const normalizedMaxRows = Math.max(1, Math.floor(finiteNumber(maxRows || 2)));
+  const normalizedMinHitWidthPx = Math.max(1, finiteNumber(minHitWidthPx ?? 24));
+  const normalizedClusterMinWidthPx = Math.max(1, finiteNumber(clusterMinWidthPx ?? 24));
+
+  const buildCompactItems = useDenseMouse =>
+    sortedMarkers.map(marker => {
+      const clampedStartMs = clamp(marker.startMs, 0, normalizedDurationMs);
+      const anchorLeftPx =
+        (clampedStartMs / normalizedDurationMs) * normalizedTrackWidthPx;
+      const isMousePress = isMouseKeyCode(marker.keyCode) && marker.mode === 'press';
+      const isDenseMouse = Boolean(useDenseMouse && isMousePress);
+      const bodyWidthPx =
+        marker.mode === 'hold'
+          ? normalizedHoldWidthPx
+          : isDenseMouse
+            ? normalizedDenseMouseWidthPx
+            : normalizedPressWidthPx;
+      const hasKnownHoldEnd =
+        marker.mode === 'hold' &&
+        marker.endMs != null &&
+        Number.isFinite(Number(marker.endMs)) &&
+        Number(marker.endMs) > marker.startMs;
+      const clampedEndMs = hasKnownHoldEnd
+        ? clamp(marker.endMs, clampedStartMs, normalizedDurationMs)
+        : clampedStartMs;
+      const intervalWidthPx = hasKnownHoldEnd
+        ? ((clampedEndMs - clampedStartMs) / normalizedDurationMs) *
+          normalizedTrackWidthPx
+        : marker.mode === 'hold'
+          ? 0
+          : bodyWidthPx;
+      const { leftPx, isEndClamped } = resolveEndClampedLeftPx(
+        anchorLeftPx,
+        bodyWidthPx,
+        normalizedTrackWidthPx
+      );
+      const rightPx = leftPx + bodyWidthPx;
+      return {
+        ...marker,
+        anchorLeftPx,
+        leftPx,
+        isEndClamped,
+        bodyWidthPx,
+        widthPx: bodyWidthPx,
+        rightPx,
+        intervalWidthPx,
+        hasHoldInterval: hasKnownHoldEnd && intervalWidthPx > 0,
+        isDenseMouse,
+      };
+    });
+
+  const pass1Items = buildCompactItems(false);
+  const pass1 = assignCompactRowsUnbounded(pass1Items, normalizedGapPx);
+  let chosenItems = pass1.items;
+  let chosenRowCount = pass1.rowCount;
+  let useDenseMouse = false;
+
+  if (pass1.rowCount > 1) {
+    const pass2Items = buildCompactItems(true);
+    const pass2 = assignCompactRowsUnbounded(pass2Items, normalizedGapPx);
+    if (pass2.rowCount < pass1.rowCount) {
+      chosenItems = pass2.items;
+      chosenRowCount = pass2.rowCount;
+      useDenseMouse = true;
+    }
+  }
+
+  let placedEntries;
+  if (chosenRowCount <= normalizedMaxRows) {
+    placedEntries = chosenItems.map(item => ({
+      kind: 'marker',
+      rowIndex: item.rowIndex,
+      leftPx: item.leftPx,
+      rightPx: item.rightPx,
+      widthPx: item.widthPx,
+      item,
+    }));
+  } else {
+    placedEntries = resolveCompactOverflowEntries(chosenItems, {
+      maxRows: normalizedMaxRows,
+      gapPx: normalizedGapPx,
+      trackWidthPx: normalizedTrackWidthPx,
+      clusterMinWidthPx: normalizedClusterMinWidthPx,
+    });
+  }
+
+  const finalRowCount = Math.max(
+    1,
+    placedEntries.reduce((max, entry) => Math.max(max, entry.rowIndex + 1), 0)
+  );
+  assignCompactHitBoxes(placedEntries, {
+    rowCount: finalRowCount,
+    trackWidthPx: normalizedTrackWidthPx,
+    minHitWidthPx: normalizedMinHitWidthPx,
+  });
+
+  const positionedMarkers = [];
+  const positionedClusters = [];
+  const holdBarSources = [];
+
+  for (const entry of placedEntries) {
+    if (entry.kind === 'marker') {
+      const positioned = {
+        ...entry.item,
+        rowIndex: entry.rowIndex,
+        hitLeftPx: entry.hitLeftPx,
+        hitWidthPx: entry.hitWidthPx,
+        visualOffsetPx: entry.visualOffsetPx,
+      };
+      positionedMarkers.push(positioned);
+      if (positioned.hasHoldInterval) {
+        holdBarSources.push(positioned);
+      }
+    } else {
+      const cluster = {
+        ...entry.cluster,
+        rowIndex: entry.rowIndex,
+        hitLeftPx: entry.hitLeftPx,
+        hitWidthPx: entry.hitWidthPx,
+        visualOffsetPx: entry.visualOffsetPx,
+      };
+      positionedClusters.push(cluster);
+      for (const item of cluster.items) {
+        if (item.hasHoldInterval) {
+          holdBarSources.push({ ...item, rowIndex: entry.rowIndex });
+        }
+      }
+    }
+  }
+
+  positionedMarkers.sort(
+    (left, right) =>
+      left.startMs - right.startMs || left.id.localeCompare(right.id)
+  );
+  positionedClusters.sort(
+    (left, right) =>
+      left.startMs - right.startMs || left.id.localeCompare(right.id)
+  );
+
+  const holdIntervals = layoutCompactHoldIntervals(holdBarSources, {
+    trackWidthPx: normalizedTrackWidthPx,
+  });
+
   return {
     markers: positionedMarkers,
-    rowCount: Math.max(1, rowEnds.length),
+    clusters: positionedClusters,
+    holdIntervals,
+    rowCount: finalRowCount,
+    densityMode: useDenseMouse ? 'dense' : 'normal',
   };
+}
+
+const COMPACT_END_LEADER_GAP_PX = 4;
+
+function resolveEndClampedLeftPx(anchorLeftPx, widthPx, trackWidthPx) {
+  if (anchorLeftPx + widthPx <= trackWidthPx + 0.01) {
+    return {
+      leftPx: clamp(anchorLeftPx, 0, Math.max(0, trackWidthPx - widthPx)),
+      isEndClamped: false,
+    };
+  }
+  const leaderReservePx = Math.min(
+    COMPACT_END_LEADER_GAP_PX,
+    Math.max(0, trackWidthPx - widthPx)
+  );
+  const retractedLeftPx = Math.max(
+    0,
+    Math.min(
+      trackWidthPx - widthPx - leaderReservePx,
+      anchorLeftPx - widthPx - leaderReservePx
+    )
+  );
+  return {
+    leftPx: retractedLeftPx,
+    isEndClamped: anchorLeftPx - retractedLeftPx > 0.01,
+  };
+}
+
+function isMouseKeyCode(keyCode) {
+  return keyCode === 'Mouse0' || keyCode === 'Mouse1';
+}
+
+function intervalsOverlap(leftA, rightA, leftB, rightB, gapPx) {
+  return leftA < rightB + gapPx && leftB < rightA + gapPx;
+}
+
+function assignCompactRowsUnbounded(items, gapPx) {
+  const rows = [];
+  const placed = items.map(item => {
+    let rowIndex = rows.findIndex(
+      rowIntervals =>
+        !rowIntervals.some(existing =>
+          intervalsOverlap(item.leftPx, item.rightPx, existing.leftPx, existing.rightPx, gapPx)
+        )
+    );
+    if (rowIndex < 0) {
+      rowIndex = rows.length;
+      rows.push([]);
+    }
+    rows[rowIndex].push({ leftPx: item.leftPx, rightPx: item.rightPx });
+    return { ...item, rowIndex };
+  });
+  return {
+    items: placed,
+    rowCount: Math.max(1, rows.length),
+  };
+}
+
+function buildCompactClusterMeta(rawItems, { trackWidthPx, clusterMinWidthPx }) {
+  const items = [...rawItems].sort(
+    (left, right) =>
+      left.startMs - right.startMs || left.id.localeCompare(right.id)
+  );
+  const count = items.length;
+  const countText = count > 99 ? '99+' : String(count);
+  const first = items[0];
+  const singleKey = items.every(
+    item => item.keyCode === first.keyCode && item.mode === first.mode
+  );
+  const sameActorSlot = items.every(item => item.actorSlot === first.actorSlot);
+  const isMouse = singleKey && isMouseKeyCode(first.keyCode);
+  const widthPx = singleKey
+    ? Math.max(
+        clusterMinWidthPx,
+        Math.ceil((isMouse ? 13 : 11) + (1 + countText.length) * 6 + 6)
+      )
+    : Math.max(
+        clusterMinWidthPx,
+        Math.ceil(countText.length * 6.5 + 14 + 6)
+      );
+  const anchorLeftPx = first.anchorLeftPx;
+  const { leftPx, isEndClamped } = resolveEndClampedLeftPx(
+    anchorLeftPx,
+    widthPx,
+    trackWidthPx
+  );
+  const rightPx = leftPx + widthPx;
+  const tickLeftsPx = [];
+  for (const item of items) {
+    if (!tickLeftsPx.some(x => Math.abs(x - item.anchorLeftPx) < 0.25)) {
+      tickLeftsPx.push(item.anchorLeftPx);
+    }
+  }
+  return {
+    id: `operation-cluster-${first.id}-${count}`,
+    items,
+    count,
+    countText,
+    singleKey,
+    keyCode: singleKey ? first.keyCode : null,
+    keyLabel: singleKey ? first.keyLabel : null,
+    mode: singleKey ? first.mode : null,
+    command: singleKey ? first.command : 'mixed',
+    actorSlot: sameActorSlot ? first.actorSlot : null,
+    labelText: singleKey ? `×${countText}` : `${countText} 次`,
+    startMs: first.startMs,
+    endMs: items[items.length - 1].startMs,
+    anchorLeftPx,
+    leftPx,
+    widthPx,
+    rightPx,
+    isEndClamped,
+    tickLeftsPx,
+  };
+}
+
+function resolveCompactOverflowEntries(
+  items,
+  { maxRows, gapPx, trackWidthPx, clusterMinWidthPx }
+) {
+  const entries = [];
+  const findFreeRow = (leftPx, rightPx) => {
+    for (let rowIndex = 0; rowIndex < maxRows; rowIndex += 1) {
+      const blocked = entries.some(
+        entry =>
+          entry.rowIndex === rowIndex &&
+          intervalsOverlap(leftPx, rightPx, entry.leftPx, entry.rightPx, gapPx)
+      );
+      if (!blocked) return rowIndex;
+    }
+    return -1;
+  };
+  const collectItems = entry => (entry.kind === 'cluster' ? entry.cluster.items : [entry.item]);
+
+  let index = 0;
+  while (index < items.length) {
+    const item = items[index];
+    const freeRow = findFreeRow(item.leftPx, item.rightPx);
+    if (freeRow >= 0) {
+      entries.push({
+        kind: 'marker',
+        rowIndex: freeRow,
+        leftPx: item.leftPx,
+        rightPx: item.rightPx,
+        widthPx: item.widthPx,
+        item,
+      });
+      index += 1;
+      continue;
+    }
+
+    const clusterItems = [item];
+    const absorbOverlappingEntries = (leftPx, rightPx) => {
+      let absorbed = false;
+      for (let entryIndex = entries.length - 1; entryIndex >= 0; entryIndex -= 1) {
+        const existing = entries[entryIndex];
+        if (intervalsOverlap(leftPx, rightPx, existing.leftPx, existing.rightPx, gapPx)) {
+          clusterItems.push(...collectItems(existing));
+          entries.splice(entryIndex, 1);
+          absorbed = true;
+        }
+      }
+      return absorbed;
+    };
+
+    absorbOverlappingEntries(item.leftPx, item.rightPx);
+    let cluster = buildCompactClusterMeta(clusterItems, {
+      trackWidthPx,
+      clusterMinWidthPx,
+    });
+
+    while (true) {
+      let expanded = false;
+      while (
+        index + 1 < items.length &&
+        intervalsOverlap(
+          items[index + 1].leftPx,
+          items[index + 1].rightPx,
+          cluster.leftPx,
+          cluster.rightPx,
+          gapPx
+        )
+      ) {
+        index += 1;
+        clusterItems.push(items[index]);
+        cluster = buildCompactClusterMeta(clusterItems, {
+          trackWidthPx,
+          clusterMinWidthPx,
+        });
+        expanded = true;
+      }
+      const clusterRow = findFreeRow(cluster.leftPx, cluster.rightPx);
+      if (clusterRow >= 0) {
+        entries.push({
+          kind: 'cluster',
+          rowIndex: clusterRow,
+          leftPx: cluster.leftPx,
+          rightPx: cluster.rightPx,
+          widthPx: cluster.widthPx,
+          cluster,
+        });
+        break;
+      }
+      const absorbedBack = absorbOverlappingEntries(cluster.leftPx, cluster.rightPx);
+      if (absorbedBack) {
+        cluster = buildCompactClusterMeta(clusterItems, {
+          trackWidthPx,
+          clusterMinWidthPx,
+        });
+        continue;
+      }
+      if (!expanded) {
+        entries.push({
+          kind: 'cluster',
+          rowIndex: 0,
+          leftPx: cluster.leftPx,
+          rightPx: cluster.rightPx,
+          widthPx: cluster.widthPx,
+          cluster,
+        });
+        break;
+      }
+    }
+    index += 1;
+  }
+
+  return entries;
+}
+
+function assignCompactHitBoxes(entries, { rowCount, trackWidthPx, minHitWidthPx }) {
+  for (let rowIndex = 0; rowIndex < rowCount; rowIndex += 1) {
+    const rowEntries = entries
+      .filter(entry => entry.rowIndex === rowIndex)
+      .sort((left, right) => left.leftPx - right.leftPx);
+    for (let index = 0; index < rowEntries.length; index += 1) {
+      const entry = rowEntries[index];
+      const prevEntry = index > 0 ? rowEntries[index - 1] : null;
+      const nextEntry = index + 1 < rowEntries.length ? rowEntries[index + 1] : null;
+      const targetHitWidth = Math.min(
+        trackWidthPx,
+        Math.max(entry.widthPx, minHitWidthPx)
+      );
+      if (nextEntry) {
+        const availableRight = Math.max(
+          entry.widthPx,
+          Math.min(nextEntry.leftPx - entry.leftPx, trackWidthPx - entry.leftPx)
+        );
+        entry.hitLeftPx = entry.leftPx;
+        entry.hitWidthPx = Math.min(targetHitWidth, availableRight);
+      } else {
+        const trackRemaining = Math.max(0, trackWidthPx - entry.leftPx);
+        if (trackRemaining >= targetHitWidth) {
+          entry.hitLeftPx = entry.leftPx;
+          entry.hitWidthPx = targetHitWidth;
+        } else {
+          const minAllowedLeft = prevEntry
+            ? prevEntry.hitLeftPx + prevEntry.hitWidthPx
+            : 0;
+          const desiredLeft = Math.max(
+            minAllowedLeft,
+            Math.max(0, trackWidthPx - targetHitWidth)
+          );
+          entry.hitLeftPx = Math.min(entry.leftPx, desiredLeft);
+          entry.hitWidthPx = Math.max(
+            entry.widthPx,
+            Math.min(targetHitWidth, Math.max(0, trackWidthPx - entry.hitLeftPx))
+          );
+        }
+      }
+      entry.visualOffsetPx = Math.max(0, entry.leftPx - entry.hitLeftPx);
+    }
+  }
+}
+
+function layoutCompactHoldIntervals(holdBarSources, { trackWidthPx }) {
+  const byRow = new Map();
+  for (const source of holdBarSources) {
+    const leftPx = clamp(source.anchorLeftPx, 0, trackWidthPx);
+    const widthPx = Math.max(0, Math.min(source.intervalWidthPx, trackWidthPx - leftPx));
+    if (!(widthPx > 0)) continue;
+    const rowList = byRow.get(source.rowIndex) ?? [];
+    rowList.push({
+      id: `hold-bar-${source.id}`,
+      operationId: source.id,
+      actionId: source.actionId,
+      rowIndex: source.rowIndex,
+      leftPx,
+      widthPx,
+      rightPx: leftPx + widthPx,
+      startMs: source.startMs,
+      endMs: source.endMs,
+    });
+    byRow.set(source.rowIndex, rowList);
+  }
+
+  const result = [];
+  for (const [, rowBars] of byRow) {
+    rowBars.sort((left, right) => left.leftPx - right.leftPx || left.id.localeCompare(right.id));
+    const subLaneEnds = [-Infinity, -Infinity];
+    const overlappedFlags = rowBars.map((bar, index) =>
+      rowBars.some(
+        (other, otherIndex) =>
+          otherIndex !== index && bar.leftPx < other.rightPx && other.leftPx < bar.rightPx
+      )
+    );
+    rowBars.forEach((bar, index) => {
+      const isOverlapped = overlappedFlags[index];
+      let subLane = 0;
+      if (isOverlapped) {
+        subLane = subLaneEnds[0] <= bar.leftPx ? 0 : subLaneEnds[1] <= bar.leftPx ? 1 : (index % 2);
+        subLaneEnds[subLane] = Math.max(subLaneEnds[subLane], bar.rightPx);
+      }
+      result.push({
+        ...bar,
+        isOverlapped,
+        subLane,
+        yOffsetPx: isOverlapped ? (subLane === 0 ? 19 : 21) : 20,
+        heightPx: isOverlapped ? 1 : 2,
+        capHeightPx: isOverlapped ? 2 : 3,
+      });
+    });
+  }
+  return result;
 }
 
 function createActionMarker({

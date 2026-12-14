@@ -1,61 +1,125 @@
 <template>
   <div
+    ref="bandRootRef"
     class="cn-buff-band"
     :class="{ compact, 'is-enemy': isEnemy }"
     data-testid="cn-timeline-buff-band"
   >
     <button
-      v-for="bar in visibleBars"
-      :key="bar.id"
+      v-for="entry in visibleBarEntries"
+      :key="entry.bar.id"
       type="button"
       class="cn-buff-bar"
       :class="[
-        `cat-${bar.category || 'self'}`,
+        `cat-${entry.bar.category || 'self'}`,
         {
-          'multi-stack': (bar.stacks ?? 1) > 1,
-          'end-expiry': bar.endReason === 'expiry',
-          'end-remove': bar.endReason === 'remove',
-          'is-selected': selectedId && selectedId === bar.id,
+          'is-stance': entry.isStance,
+          'multi-stack': !entry.isStance && (entry.bar.stacks ?? 1) > 1,
+          'end-expiry': entry.endReason === 'expiry',
+          'end-remove': entry.endReason === 'remove' || entry.endReason === 'dispel',
+          'end-open': entry.isStance && (entry.endReason === 'observation-end' || entry.endReason === 'end'),
+          'is-selected': selectedId && selectedId === entry.bar.id,
         },
       ]"
-      :style="barStyle(bar)"
-      :title="formatBarTitle(bar)"
-      :aria-label="formatBarTitle(bar)"
-      :data-buff-id="bar.id"
-      :data-provider-key="bar.providerKey || ''"
-      :data-category="bar.category || 'self'"
-      data-testid="cn-timeline-buff-bar"
+      :style="entry.style"
+      :title="formatBarTitle(entry.bar)"
+      :aria-label="formatBarTitle(entry.bar)"
+      :data-buff-id="entry.bar.id"
+      :data-provider-key="entry.bar.providerKey || ''"
+      :data-category="entry.bar.category || 'self'"
+      :data-is-stance="entry.isStance ? 'true' : 'false'"
+      :data-sub-row="entry.subRow"
+      :data-end-reason="entry.endReason || ''"
+      :data-visual-seam="entry.hasVisualSeam ? 'true' : 'false'"
+      :data-testid="entry.isStance ? 'cn-timeline-stance-bar' : 'cn-timeline-buff-bar'"
       @pointerdown.stop
-      @click.stop="handleSelectBar(bar)"
+      @click.stop="handleSelectBar(entry.bar)"
     >
-      <span class="cn-buff-stamp" aria-hidden="true">
-        {{ stampGlyph(bar) }}
-        <em v-if="(bar.stacks ?? 1) > 1" class="cn-buff-stack">×{{ bar.stacks }}</em>
-      </span>
-      <span class="cn-buff-body">
-        <span v-if="showLabel(bar)" class="cn-buff-label">{{ bar.label }}</span>
-        <i
-          v-for="(tickMs, idx) in visibleRefreshTicks(bar)"
-          :key="`${bar.id}-r-${idx}`"
-          class="cn-buff-refresh-tick"
-          :style="refreshTickStyle(bar, tickMs)"
+      <span
+        v-if="entry.isStance && (entry.showStamp || entry.showBody)"
+        class="cn-stance-content"
+        :style="entry.stanceContentStyle"
+        data-testid="cn-stance-content"
+      >
+        <span
+          v-if="entry.showStamp"
+          class="cn-buff-stamp is-stance-stamp"
           aria-hidden="true"
-        />
+        >
+          {{ stampGlyph(entry.bar) }}
+        </span>
+        <span
+          v-if="entry.showBody"
+          class="cn-buff-body"
+        >
+          <span v-if="entry.labelText" class="cn-buff-label">{{ entry.labelText }}</span>
+        </span>
       </span>
+      <template v-else-if="!entry.isStance">
+        <span
+          v-if="entry.showStamp"
+          class="cn-buff-stamp"
+          aria-hidden="true"
+        >
+          {{ stampGlyph(entry.bar) }}
+          <em v-if="(entry.bar.stacks ?? 1) > 1" class="cn-buff-stack">×{{ entry.bar.stacks }}</em>
+        </span>
+        <span
+          v-if="entry.showBody"
+          class="cn-buff-body"
+          :style="entry.bodyStyle"
+        >
+          <span v-if="entry.labelText" class="cn-buff-label">{{ entry.labelText }}</span>
+          <i
+            v-for="(tickMs, idx) in visibleRefreshTicks(entry.bar)"
+            :key="`${entry.bar.id}-r-${idx}`"
+            class="cn-buff-refresh-tick"
+            :style="refreshTickStyle(entry.bar, tickMs)"
+            aria-hidden="true"
+          />
+        </span>
+      </template>
     </button>
-    <span
-      v-if="overflowCount > 0"
+    <button
+      v-if="overflowBars.length > 0"
+      type="button"
       class="cn-buff-overflow"
-      :title="`另有 ${overflowCount} 条并行状态已折叠`"
+      :title="`另有 ${overflowBars.length} 条并行状态，点击查看并选择`"
+      :aria-expanded="overflowOpen ? 'true' : 'false'"
       data-testid="cn-timeline-buff-overflow"
+      @pointerdown.stop
+      @click.stop="toggleOverflowPopover"
     >
-      +{{ overflowCount }}
-    </span>
+      +{{ overflowBars.length }}
+    </button>
+    <div
+      v-if="overflowOpen && overflowBars.length > 0"
+      class="cn-buff-overflow-popover"
+      role="listbox"
+      aria-label="已折叠的并行状态"
+      data-testid="cn-timeline-buff-overflow-popover"
+      @pointerdown.stop
+      @click.stop
+    >
+      <button
+        v-for="bar in overflowBars"
+        :key="bar.id"
+        type="button"
+        class="cn-buff-overflow-item"
+        :class="{ 'is-selected': selectedId && selectedId === bar.id }"
+        data-testid="cn-timeline-buff-overflow-item"
+        @click.stop="selectOverflowBar(bar)"
+      >
+        <span class="cn-overflow-item-stamp" aria-hidden="true">{{ stampGlyph(bar) }}</span>
+        <span class="cn-overflow-item-label">{{ bar.label }}</span>
+        <span class="cn-overflow-item-time">{{ formatSeconds(bar.startMs) }}–{{ formatSeconds(bar.endMs) }}</span>
+      </button>
+    </div>
   </div>
 </template>
 
 <script setup>
-import { computed } from 'vue';
+import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import { formatSeconds } from './cnDisplayFormat';
 
 const props = defineProps({
@@ -67,41 +131,310 @@ const props = defineProps({
   slotColorVar: { type: String, default: '--slot-a' },
   selectedId: { type: String, default: '' },
   trackWidthPx: { type: Number, default: 1200 },
+  playheadMs: { type: Number, default: null },
+  killElapsedMs: { type: Number, default: null },
+  avoidRangesPx: { type: Array, default: () => [] },
 });
 
 const emit = defineEmits(['select-buff']);
 
-const visibleBars = computed(() =>
-  (props.bars ?? []).filter(bar => (bar.subRow ?? 0) < props.maxRows)
-);
+const bandRootRef = ref(null);
+const overflowOpen = ref(false);
 
-const overflowCount = computed(() =>
-  Math.max(0, (props.bars ?? []).length - visibleBars.value.length)
-);
+function isStanceBar(bar) {
+  return Boolean(bar?.isStance || bar?.elementId === 101010129);
+}
+
+function intervalsOverlap(aStart, aEnd, bStart, bEnd) {
+  return aStart < bEnd && bStart < aEnd;
+}
+
+const packedEntries = computed(() => {
+  const rawBars = Array.isArray(props.bars) ? props.bars : [];
+  if (!rawBars.length) return [];
+  const hasStance = !props.isEnemy && rawBars.some(isStanceBar);
+  if (!hasStance) {
+    return rawBars.map(bar => ({
+      bar,
+      isStance: false,
+      subRow: Math.max(0, Number(bar.subRow ?? 0)),
+      insetLeftPx: 0,
+      insetRightPx: 0,
+    }));
+  }
+
+  const duration = Math.max(1, props.durationMs || 1);
+  const trackPx = Math.max(1, props.trackWidthPx || 1200);
+  const stanceBars = rawBars
+    .filter(isStanceBar)
+    .slice()
+    .sort((a, b) => (a.startMs ?? 0) - (b.startMs ?? 0) || (a.endMs ?? 0) - (b.endMs ?? 0));
+  const regularBars = rawBars
+    .filter(bar => !isStanceBar(bar))
+    .slice()
+    .sort((a, b) => {
+      const aPri = a.label === '结缘超限强度' ? 0 : 1;
+      const bPri = b.label === '结缘超限强度' ? 0 : 1;
+      if (aPri !== bPri) return aPri - bPri;
+      return (a.startMs ?? 0) - (b.startMs ?? 0) || (a.endMs ?? 0) - (b.endMs ?? 0);
+    });
+
+  const rowOccupied = new Map();
+  const stanceItems = stanceBars.map(bar => ({
+    bar,
+    isStance: true,
+    subRow: 0,
+    insetLeftPx: 0,
+    insetRightPx: 0,
+  }));
+  rowOccupied.set(0, stanceBars.map(b => [Number(b.startMs ?? 0), Number(b.endMs ?? b.startMs ?? 0)]));
+
+  for (let i = 0; i < stanceItems.length - 1; i += 1) {
+    const curr = stanceItems[i];
+    const next = stanceItems[i + 1];
+    const currEndPx = ((Number(curr.bar.endMs ?? 0)) / duration) * trackPx;
+    const nextStartPx = ((Number(next.bar.startMs ?? 0)) / duration) * trackPx;
+    if (nextStartPx - currEndPx < 2) {
+      const currWidthPx = ((Number(curr.bar.endMs ?? 0) - Number(curr.bar.startMs ?? 0)) / duration) * trackPx;
+      const nextWidthPx = ((Number(next.bar.endMs ?? 0) - Number(next.bar.startMs ?? 0)) / duration) * trackPx;
+      if (currWidthPx > 3) curr.insetRightPx = 1;
+      if (nextWidthPx > 3) next.insetLeftPx = 1;
+    }
+  }
+
+  const regularItems = regularBars.map(bar => {
+    const startMs = Number(bar.startMs ?? 0);
+    const endMs = Math.max(startMs + 1, Number(bar.endMs ?? startMs));
+    let assignedRow = 0;
+    while (true) {
+      const occupied = rowOccupied.get(assignedRow) ?? [];
+      const collides = occupied.some(([os, oe]) => intervalsOverlap(startMs, endMs, os, oe));
+      if (!collides) {
+        occupied.push([startMs, endMs]);
+        rowOccupied.set(assignedRow, occupied);
+        break;
+      }
+      assignedRow += 1;
+    }
+    return {
+      bar,
+      isStance: false,
+      subRow: assignedRow,
+      insetLeftPx: 0,
+      insetRightPx: 0,
+    };
+  });
+
+  return [...stanceItems, ...regularItems];
+});
 
 function clampPercent(value) {
   return Math.max(0, Math.min(100, Number.isFinite(value) ? value : 0));
 }
 
-function barStyle(bar) {
+function subtractObstacleIntervals(startPx, endPx, obstacles) {
+  let segments = [[startPx, endPx]];
+  const sorted = obstacles
+    .filter(pair => Array.isArray(pair) && Number.isFinite(pair[0]) && Number.isFinite(pair[1]) && pair[1] > pair[0])
+    .slice()
+    .sort((a, b) => a[0] - b[0]);
+  for (const [obsStart, obsEnd] of sorted) {
+    const next = [];
+    for (const [s, e] of segments) {
+      if (obsEnd <= s || obsStart >= e) {
+        next.push([s, e]);
+      } else {
+        if (obsStart > s) next.push([s, obsStart]);
+        if (obsEnd < e) next.push([obsEnd, e]);
+      }
+    }
+    segments = next;
+    if (!segments.length) break;
+  }
+  return segments;
+}
+
+function resolveStanceLabelLayout(bar, leftPx, widthPx) {
   const duration = Math.max(1, props.durationMs || 1);
-  const left = clampPercent((bar.startMs / duration) * 100);
-  const right = clampPercent((bar.endMs / duration) * 100);
-  const width = Math.max(0.25, right - left);
-  const row = Math.max(0, bar.subRow ?? 0);
+  const trackPx = Math.max(1, props.trackWidthPx || 1200);
+  const fullLabel = String(bar.label || '与君结缘');
+  const shortLabel = fullLabel === '与君结缘' ? '结缘' : fullLabel.slice(0, 2);
+  const innerStart = leftPx + 1;
+  const innerEnd = leftPx + Math.max(1, widthPx - 1);
+
+  const avoidMarkers = Array.isArray(props.avoidRangesPx) && props.avoidRangesPx.length
+    ? props.avoidRangesPx
+    : (() => {
+        const fallback = [];
+        if (Number.isFinite(props.playheadMs)) {
+          const px = (props.playheadMs / duration) * trackPx;
+          fallback.push([px - 8, px + 8]);
+        }
+        if (Number.isFinite(props.killElapsedMs)) {
+          const px = (props.killElapsedMs / duration) * trackPx;
+          fallback.push([px - 4, px + 4]);
+        }
+        return fallback;
+      })();
+
+  const safeSegments = subtractObstacleIntervals(innerStart, innerEnd, avoidMarkers);
+  const tiers = [
+    { minWidth: 62, showStamp: true, labelText: fullLabel },
+    { minWidth: 48, showStamp: false, labelText: fullLabel },
+    { minWidth: 28, showStamp: false, labelText: shortLabel },
+    { minWidth: 12, showStamp: true, labelText: '' },
+  ];
+
+  for (const tier of tiers) {
+    if (widthPx < tier.minWidth) continue;
+    const matched = safeSegments.find(([s, e]) => e - s >= tier.minWidth);
+    if (matched) {
+      const offsetPx = Math.max(0, Math.round(matched[0] - leftPx));
+      const maxWidthPx = Math.max(tier.minWidth, Math.floor(matched[1] - matched[0]));
+      return {
+        showStamp: tier.showStamp,
+        showBody: Boolean(tier.labelText),
+        labelText: tier.labelText,
+        stanceContentStyle: {
+          left: `${offsetPx}px`,
+          maxWidth: `${maxWidthPx}px`,
+        },
+      };
+    }
+  }
+
+  return {
+    showStamp: false,
+    showBody: false,
+    labelText: '',
+    stanceContentStyle: undefined,
+  };
+}
+
+const visibleBarEntries = computed(() => {
+  const duration = Math.max(1, props.durationMs || 1);
+  const trackPx = Math.max(1, props.trackWidthPx || 1200);
   const rowHeight = props.isEnemy
     ? (props.compact ? 13 : 16)
     : (props.compact ? 10 : 12);
   const rowGap = props.compact ? 1 : 2;
   const topOffset = props.isEnemy ? 0 : (props.compact ? 2 : 3);
-  return {
-    left: `${left}%`,
-    width: `${width}%`,
-    top: `${topOffset + row * (rowHeight + rowGap)}px`,
-    height: `${rowHeight}px`,
-    '--buff-slot-color': `var(${props.slotColorVar})`,
-  };
+
+  return packedEntries.value
+    .filter(item => item.subRow < props.maxRows)
+    .map(item => {
+      const { bar, isStance, subRow, insetLeftPx, insetRightPx } = item;
+      const rawLeftPct = clampPercent(((bar.startMs ?? 0) / duration) * 100);
+      const rawRightPct = clampPercent(((bar.endMs ?? bar.startMs ?? 0) / duration) * 100);
+      const rawWidthPct = Math.max(0, rawRightPct - rawLeftPct);
+      const rawLeftPx = (rawLeftPct / 100) * trackPx + insetLeftPx;
+      const rawWidthPx = Math.max(0, (rawWidthPct / 100) * trackPx - insetLeftPx - insetRightPx);
+
+      const style = {
+        top: `${topOffset + subRow * (rowHeight + rowGap)}px`,
+        height: `${rowHeight}px`,
+        '--buff-slot-color': `var(${props.slotColorVar})`,
+      };
+      if (isStance) {
+        const insetLeftPct = (insetLeftPx / trackPx) * 100;
+        const insetRightPct = (insetRightPx / trackPx) * 100;
+        style.left = `${clampPercent(rawLeftPct + insetLeftPct)}%`;
+        style.width = `${Math.max(0, rawWidthPct - insetLeftPct - insetRightPct)}%`;
+      } else {
+        style.left = `${rawLeftPct}%`;
+        style.width = `${Math.max(0.25, rawWidthPct)}%`;
+      }
+
+      const endReason = bar.reason ?? bar.endReason ?? '';
+      if (isStance) {
+        const layout = resolveStanceLabelLayout(bar, rawLeftPx, rawWidthPx);
+        return {
+          bar,
+          isStance: true,
+          subRow,
+          endReason,
+          hasVisualSeam: insetLeftPx > 0 || insetRightPx > 0,
+          style,
+          showStamp: layout.showStamp,
+          showBody: layout.showBody,
+          labelText: layout.labelText,
+          stanceContentStyle: layout.stanceContentStyle,
+          bodyStyle: undefined,
+        };
+      }
+
+      const showRegLabel = showLabel(bar);
+      return {
+        bar,
+        isStance: false,
+        subRow,
+        endReason,
+        hasVisualSeam: false,
+        style,
+        showStamp: true,
+        showBody: true,
+        labelText: showRegLabel ? bar.label : '',
+        bodyStyle: undefined,
+      };
+    });
+});
+
+const overflowBars = computed(() =>
+  packedEntries.value
+    .filter(item => item.subRow >= props.maxRows)
+    .map(item => item.bar)
+);
+
+function handleOutsideOverflowPointerDown(event) {
+  if (!overflowOpen.value) return;
+  if (bandRootRef.value?.contains?.(event.target)) return;
+  closeOverflowPopover();
 }
+
+function handleOverflowKeydown(event) {
+  if (overflowOpen.value && event.key === 'Escape') {
+    event.preventDefault();
+    event.stopPropagation();
+    closeOverflowPopover();
+  }
+}
+
+function closeOverflowPopover() {
+  if (!overflowOpen.value) return;
+  overflowOpen.value = false;
+  if (typeof document !== 'undefined') {
+    document.removeEventListener('pointerdown', handleOutsideOverflowPointerDown, true);
+    document.removeEventListener('keydown', handleOverflowKeydown, true);
+  }
+}
+
+function toggleOverflowPopover() {
+  if (overflowOpen.value) {
+    closeOverflowPopover();
+    return;
+  }
+  overflowOpen.value = true;
+  if (typeof document !== 'undefined') {
+    document.addEventListener('pointerdown', handleOutsideOverflowPointerDown, true);
+    document.addEventListener('keydown', handleOverflowKeydown, true);
+  }
+}
+
+function selectOverflowBar(bar) {
+  closeOverflowPopover();
+  handleSelectBar(bar);
+}
+
+watch(
+  () => overflowBars.value.length,
+  count => {
+    if (count === 0) closeOverflowPopover();
+  },
+);
+
+onBeforeUnmount(() => {
+  closeOverflowPopover();
+});
 
 function showLabel(bar) {
   const duration = Math.max(1, props.durationMs || 1);
@@ -137,6 +470,7 @@ function refreshTickStyle(bar, tickMs) {
 }
 
 function stampGlyph(bar) {
+  if (isStanceBar(bar)) return '态';
   if (bar.category === 'debuff') return '减';
   if (bar.category === 'env') return '境';
   if (bar.category === 'kibo') return '环';
@@ -150,6 +484,7 @@ function stampGlyph(bar) {
 }
 
 function categoryLabel(bar) {
+  if (isStanceBar(bar)) return '角色形态';
   if (props.isEnemy || bar.category === 'debuff') return '敌方减益';
   if (bar.category === 'env') return '环境增益';
   if (bar.category === 'kibo') return '奇波光环';
@@ -163,25 +498,31 @@ function categoryLabel(bar) {
 }
 
 function handleSelectBar(bar) {
+  const stance = isStanceBar(bar);
   emit('select-buff', {
     ...bar,
-    isDebuff: Boolean(props.isEnemy || bar.category === 'debuff'),
-    sourceKindLabel: bar.sourceKindLabel || categoryLabel(bar),
+    isStance: stance,
+    isDebuff: !stance && Boolean(props.isEnemy || bar.category === 'debuff'),
+    sourceKindLabel: stance ? '角色形态' : (bar.sourceKindLabel || categoryLabel(bar)),
   });
 }
 
-function endReasonLabel(reason) {
+function endReasonLabel(reason, stance = false) {
   if (reason === 'expiry') return '自然到期';
-  if (reason === 'remove') return '提前清除';
+  if (reason === 'dispel' || reason === 'remove') return stance ? '被清除/重挂' : '提前清除';
   return '持续至轴末';
 }
 
 function formatBarTitle(bar) {
-  const kind = bar.sourceKindLabel || categoryLabel(bar);
-  const stacks = (bar.stacks ?? 1) > 1 ? ` ×${bar.stacks}` : '';
+  const stance = isStanceBar(bar);
+  const kind = stance ? '角色形态' : (bar.sourceKindLabel || categoryLabel(bar));
+  const stacks = !stance && (bar.stacks ?? 1) > 1 ? ` ×${bar.stacks}` : '';
   const sourceText = bar.providerLabel || bar.providerKey || (props.isEnemy ? '敌方状态' : '自身');
   const effectText = bar.effectSummary && bar.effectSummary !== bar.label ? ` · 效果：${bar.effectSummary}` : '';
-  return `【${kind}】${bar.label}${stacks} · 来源：${sourceText}${effectText} · ${formatSeconds(bar.startMs)}–${formatSeconds(bar.endMs)}（${endReasonLabel(bar.endReason)}）`;
+  const rawEndHint = stance && Number.isFinite(bar.rawEndMs) && bar.rawEndMs > (bar.endMs ?? 0)
+    ? ` · 原计划结束 ${formatSeconds(bar.rawEndMs)}`
+    : '';
+  return `【${kind}】${bar.label}${stacks} · 来源：${sourceText}${effectText} · ${formatSeconds(bar.startMs)}–${formatSeconds(bar.endMs)}（${endReasonLabel(bar.reason ?? bar.endReason, stance)}）${rawEndHint}`;
 }
 </script>
 
@@ -241,6 +582,40 @@ function formatBarTitle(bar) {
 
 .cn-buff-bar.cat-debuff {
   --buff-color: var(--mark);
+}
+
+.cn-buff-bar.is-stance {
+  --buff-color: var(--cn-special);
+  min-width: 0;
+  border: 1px solid var(--cn-special);
+  background: var(--cn-special-soft);
+  color: var(--cn-special);
+  font-weight: 700;
+}
+
+.cn-buff-bar.is-stance .cn-buff-label {
+  color: var(--cn-special);
+  font-weight: 700;
+}
+
+.cn-buff-bar.is-stance .cn-buff-stamp.is-stance-stamp {
+  background: var(--cn-special);
+  color: var(--cn-on-special);
+}
+
+.cn-stance-content {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.cn-buff-bar.is-stance.end-open {
+  border-right-color: transparent;
 }
 
 .cn-buff-bar.multi-stack {
@@ -349,6 +724,91 @@ function formatBarTitle(bar) {
   font-family: var(--f-mono);
   font-size: 9px;
   line-height: 12px;
+  cursor: pointer;
   pointer-events: auto;
+  z-index: 8;
+}
+
+.cn-buff-overflow:hover,
+.cn-buff-overflow:focus-visible {
+  border-color: var(--ink);
+  color: var(--ink);
+}
+
+.cn-buff-overflow-popover {
+  position: absolute;
+  top: 16px;
+  right: 4px;
+  min-width: 172px;
+  max-width: 260px;
+  max-height: 180px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 4px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-card, 4px);
+  background: var(--surface);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.16);
+  pointer-events: auto;
+  z-index: 24;
+}
+
+.cn-buff-overflow-item {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  width: 100%;
+  padding: 3px 5px;
+  border: 1px solid transparent;
+  border-radius: 2px;
+  background: transparent;
+  color: var(--ink);
+  font-family: var(--f-sans);
+  font-size: 10px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.cn-buff-overflow-item:hover,
+.cn-buff-overflow-item:focus-visible {
+  border-color: var(--line-strong);
+  background: var(--wash);
+}
+
+.cn-buff-overflow-item.is-selected {
+  border-color: var(--mark);
+  background: var(--mark-soft);
+}
+
+.cn-overflow-item-stamp {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 12px;
+  height: 12px;
+  border-radius: 2px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  color: var(--ink);
+  font-size: 8px;
+  font-weight: 700;
+}
+
+.cn-overflow-item-label {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cn-overflow-item-time {
+  flex: 0 0 auto;
+  font-family: var(--f-mono);
+  font-size: 9px;
+  color: var(--muted);
 }
 </style>

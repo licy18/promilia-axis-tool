@@ -303,8 +303,10 @@ defineExpose({ setScrollLeft });
 
 <style scoped>
 .cn-marks-track {
+  box-sizing: border-box;
   display: grid;
   grid-template-columns: var(--timeline-label-width, 150px) minmax(0, 1fr);
+  padding-right: var(--cn-scale-right-gutter, 0px);
   flex: 0 0 auto;
   height: 60px;
   border-top: 1px solid var(--line);

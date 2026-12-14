@@ -1,5 +1,12 @@
 <template>
-  <div class="cn-lane-header-controls" :class="{ 'is-compact': compact, 'is-expanded': expanded }">
+  <div
+    class="cn-lane-header-controls"
+    :class="{
+      'is-compact': compact,
+      'is-expanded': expanded,
+      'has-special-resource': Boolean(specialResource),
+    }"
+  >
     <!-- Left Full-Height Reorder Grip Rail (18px wide) -->
     <div
       class="lane-reorder-rail"
@@ -76,11 +83,31 @@
           @click.stop="toggleEnergyPopover"
         >
           <span class="energy-bolt" aria-hidden="true">⚡</span>
-          <span class="energy-text">{{ clampedEnergy }}/{{ maxEnergy }}</span>
+          <span class="energy-text">{{ energyPillText }}</span>
+        </button>
+
+        <button
+          v-if="specialResource"
+          type="button"
+          class="lane-special-pill"
+          :class="{
+            'is-full': !specialResource.isBaseline && specialResourceCurrent >= specialResource.capacity,
+            'is-pending': Boolean(specialResource.isBaseline),
+          }"
+          data-testid="cn-lane-special-resource"
+          :data-element-id="specialResource.elementId"
+          :data-resource-pending="specialResource.isBaseline ? 'true' : 'false'"
+          :disabled="energyDisabled"
+          :title="specialResourceTitle"
+          :aria-label="specialResourceTitle"
+          aria-haspopup="dialog"
+          @click.stop="emit('open-special-resource', { resource: specialResource, openerEl: $event.currentTarget })"
+        >
+          <span class="special-text">{{ specialResourcePillText }}</span>
         </button>
 
         <span
-          v-if="isOpeningHero"
+          v-if="isOpeningHero && !specialResource"
           class="lane-opening-badge"
           data-testid="cn-lane-opening-badge"
           title="本轴初始首发前台角色"
@@ -88,7 +115,7 @@
           首发
         </span>
 
-        <div class="lane-micro-actions">
+        <div v-if="!specialResource" class="lane-micro-actions">
           <span v-if="level != null" class="lane-lv-chip" :title="grade != null ? `Lv.${level} · ${grade}弦` : `Lv.${level}`">
             Lv.{{ level }}
           </span>
@@ -127,7 +154,61 @@
 
       <!-- Middle Identity Row (~38px) -->
       <div class="lane-identity-row">
-        <slot name="identity" />
+        <div class="lane-identity-stack">
+          <div class="lane-identity-primary">
+            <div class="lane-identity-slot">
+              <slot name="identity" />
+            </div>
+            <span
+              v-if="isOpeningHero && specialResource"
+              class="lane-opening-badge"
+              data-testid="cn-lane-opening-badge"
+              title="本轴初始首发前台角色"
+            >
+              首发
+            </span>
+          </div>
+          <span
+            v-if="specialResource && level != null"
+            class="lane-lv-subline"
+            data-testid="cn-lane-level-subline"
+            :title="grade != null ? `Lv.${level} · ${grade}弦` : `Lv.${level}`"
+          >
+            {{ grade != null ? `Lv.${level} · ${grade}弦` : `Lv.${level}` }}
+          </span>
+        </div>
+        <div v-if="specialResource" class="lane-identity-meta">
+          <button
+            v-if="characterId != null"
+            type="button"
+            class="lane-micro-btn lane-detail-btn is-hit-24"
+            data-testid="cn-lane-panel-detail"
+            :title="`查看 ${characterName || '角色'} 属性详情`"
+            :aria-label="`查看 ${characterName || '角色'} 属性详情`"
+            aria-haspopup="dialog"
+            @click.stop="emit('open-panel-detail', $event.currentTarget)"
+          >
+            <svg width="13" height="13" viewBox="0 0 13 13" fill="currentColor" aria-hidden="true">
+              <rect x="1" y="7" width="3" height="5" rx=".6" />
+              <rect x="5" y="4" width="3" height="8" rx=".6" />
+              <rect x="9" y="1" width="3" height="11" rx=".6" />
+            </svg>
+          </button>
+          <button
+            type="button"
+            class="lane-micro-btn is-hit-24"
+            data-testid="cn-lane-build"
+            :title="`${characterName || '角色'} 配装抽屉`"
+            :aria-label="`打开${characterName || '角色'}配装抽屉`"
+            @click.stop="emit('open-drawer', { tab: 'role' })"
+          >
+            <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"
+              stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M6.6 2h2.8l.4 1.6 1.1.6 1.6-.5 1.4 2.4-1.2 1.1v1.6l1.2 1.1-1.4 2.4-1.6-.5-1.1.6-.4 1.6H6.6l-.4-1.6-1.1-.6-1.6.5-1.4-2.4 1.2-1.1V7.2L2.1 6.1l1.4-2.4 1.6.5 1.1-.6z" />
+              <circle cx="8" cy="8" r="2" />
+            </svg>
+          </button>
+        </div>
       </div>
 
       <!-- Bottom Quick Loadout Strip (~24px) -->
@@ -248,9 +329,10 @@ const props = defineProps({
   energyDisabled: { type: Boolean, default: false },
   isOpeningHero: { type: Boolean, default: false },
   expanded: { type: Boolean, default: false },
+  specialResource: { type: Object, default: null },
 });
 
-const emit = defineEmits(['update-initial-energy', 'open-drawer', 'open-panel-detail', 'reorder-pointerdown', 'move-slot']);
+const emit = defineEmits(['update-initial-energy', 'open-drawer', 'open-panel-detail', 'open-special-resource', 'reorder-pointerdown', 'move-slot']);
 
 const energyBtnEl = ref(null);
 const popoverEl = ref(null);
@@ -263,6 +345,40 @@ const clampedEnergy = computed(() => {
   const n = Number(props.initialEnergy ?? 0);
   if (!Number.isFinite(n)) return 0;
   return Math.max(0, Math.min(props.maxEnergy, Math.round(n)));
+});
+
+const energyPillText = computed(() => {
+  if (!props.specialResource) return `${clampedEnergy.value}/${props.maxEnergy}`;
+  if (props.compact) return `${clampedEnergy.value}`;
+  return `初SP ${clampedEnergy.value}/${props.maxEnergy}`;
+});
+
+const specialResourceCurrent = computed(() => {
+  const res = props.specialResource;
+  if (!res) return 0;
+  const val = Number(res.isBaseline ? (res.initial ?? 0) : (res.current ?? res.initial ?? 0));
+  if (!Number.isFinite(val)) return 0;
+  return Math.max(Number(res.min ?? 0), Math.min(Number(res.capacity ?? 100), Math.round(val)));
+});
+
+const specialResourcePillText = computed(() => {
+  const res = props.specialResource;
+  if (!res) return '';
+  const shortChar = String(res.shortName || res.name || '缘').slice(0, 1);
+  if (props.compact) return `${shortChar}${specialResourceCurrent.value}`;
+  return `${res.name} ${specialResourceCurrent.value}/${res.capacity}`;
+});
+
+const specialResourceTitle = computed(() => {
+  const res = props.specialResource;
+  if (!res) return '';
+  const cursorSec = `${(Math.max(0, Number(res.cursorTimeMs ?? 0)) / 1000).toFixed(2)}s`;
+  const initialText = `${Math.round(Number(res.initial ?? 0))}/${res.capacity}`;
+  const currentText = res.isBaseline
+    ? `待计算（按初始 ${initialText}）`
+    : `${specialResourceCurrent.value}/${res.capacity}`;
+  const actionHint = props.energyDisabled ? '实战轴只读' : '点击设置初始值';
+  return `游标 ${cursorSec} · ${res.name} ${currentText} · 初始 ${initialText} · ${actionHint}`;
 });
 
 const soulessenceTitle = computed(() => {
@@ -545,6 +661,145 @@ onBeforeUnmount(() => {
 .lane-energy-pill:disabled {
   opacity: 0.55;
   cursor: default;
+}
+
+.lane-special-pill {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 18px;
+  padding: 0 4px;
+  border: 1px solid var(--cn-special);
+  border-radius: var(--r-btn);
+  background: var(--cn-special-soft);
+  color: var(--cn-special);
+  font-family: var(--f-mono);
+  font-size: 9px;
+  font-weight: 700;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.lane-special-pill::after {
+  content: '';
+  position: absolute;
+  inset: -3px 0;
+}
+
+.lane-special-pill:hover:not(:disabled),
+.lane-special-pill:focus-visible:not(:disabled) {
+  outline: var(--focus-ring);
+  outline-offset: 0;
+}
+
+.lane-special-pill.is-pending {
+  border-style: dashed;
+}
+
+.lane-special-pill.is-full {
+  background: var(--cn-special);
+  color: var(--cn-on-special);
+}
+
+.lane-special-pill:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.special-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.has-special-resource .lane-micro-bar {
+  gap: 4px;
+}
+
+.has-special-resource .lane-energy-pill {
+  position: relative;
+  max-width: 78px;
+}
+
+.has-special-resource .lane-energy-pill::after {
+  content: '';
+  position: absolute;
+  inset: -3px 0;
+}
+
+.is-compact.has-special-resource .lane-energy-pill {
+  max-width: 52px;
+}
+
+.lane-micro-btn.is-hit-24 {
+  position: relative;
+}
+
+.lane-micro-btn.is-hit-24::before {
+  content: '';
+  position: absolute;
+  inset: -3px;
+}
+
+.lane-identity-stack {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 1px;
+}
+
+.lane-identity-primary {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  min-width: 0;
+}
+
+.lane-identity-slot {
+  flex: 0 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+}
+
+.lane-lv-subline {
+  padding-left: 26px;
+  font-family: var(--f-mono);
+  font-size: 9px;
+  line-height: 1.15;
+  color: var(--body);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.is-compact .lane-lv-subline {
+  padding-left: 22px;
+  font-size: 8.5px;
+  line-height: 1.05;
+}
+
+.lane-identity-meta {
+  display: inline-flex;
+  align-items: center;
+  flex: 0 0 auto;
+  gap: 2px;
+}
+
+.has-special-resource .lane-identity-row {
+  gap: 3px;
+  justify-content: space-between;
+}
+
+.is-compact.has-special-resource .lane-identity-row {
+  min-height: 26px;
+  max-height: 29px;
 }
 
 .energy-bolt {
