@@ -73,20 +73,37 @@ export function projectCnClockBasisMetrics({ trace, hits, durations, lethal = nu
     elapsedMs: lethalTime.elapsedMs, campaignMs: lethalTime.campaignMs,
     hitKey: lethal.hitKey ?? null, runtimeSequenceIndex: lethal.runtimeSequenceIndex ?? null,
   } : null;
-  return Object.fromEntries(['elapsed', 'campaign'].map(basis => [basis, {
-    basis, source: trace.source, observationMs: basis === 'elapsed' ? end.elapsedMs : end.campaignMs,
-    pausedMs: end.pausedMs, firstLethal: basis === 'campaign' && firstLethal?.campaignMs == null ? null : firstLethal,
-    windows: durations.map(durationMs => {
-      const { status, elapsedCutoffMs = null } = projection.cutoff(basis, durationMs);
-      let hpDamage = status === 'complete' ? 0 : null;
-      if (hpDamage !== null) for (const hit of hits) {
-        if (hit.timeMs >= elapsedCutoffMs || hit.timeMs < trace.scoringStartElapsedMs) continue;
-        if (hit.hpDamage === null) { hpDamage = null; break; }
-        hpDamage += hit.hpDamage;
-      }
-      return { durationMs, elapsedCutoffMs, hpDamage, dps: hpDamage !== null && durationMs > 0 ? hpDamage / (durationMs / 1000) : null, status };
-    }),
-  }]));
+  let appliedHpDamageAtKill = null;
+  if (firstLethal) {
+    appliedHpDamageAtKill = 0;
+    for (const hit of hits) {
+      if (!(hit.timeMs >= trace.scoringStartElapsedMs && hit.timeMs <= lethal.timeMs)) continue;
+      if (hit.timeMs === lethal.timeMs && firstLethal.runtimeSequenceIndex != null && hit.runtimeSequenceIndex != null &&
+          hit.runtimeSequenceIndex > firstLethal.runtimeSequenceIndex) continue;
+      if (hit.hpDamage === null) { appliedHpDamageAtKill = null; break; }
+      appliedHpDamageAtKill += hit.hpDamage;
+    }
+  }
+  return Object.fromEntries(['elapsed', 'campaign'].map(basis => {
+    const killMs = basis === 'campaign' ? firstLethal?.campaignMs : firstLethal?.elapsedMs;
+    const killHpDamage = Number.isFinite(killMs) ? appliedHpDamageAtKill : null;
+    return [basis, {
+      basis, source: trace.source, observationMs: basis === 'elapsed' ? end.elapsedMs : end.campaignMs,
+      pausedMs: end.pausedMs, firstLethal: basis === 'campaign' && firstLethal?.campaignMs == null ? null : firstLethal,
+      windows: durations.map(durationMs => {
+        const { status, elapsedCutoffMs = null } = projection.cutoff(basis, durationMs);
+        let hpDamage = status === 'complete' ? 0 : null;
+        if (hpDamage !== null) for (const hit of hits) {
+          if (hit.timeMs >= elapsedCutoffMs || hit.timeMs < trace.scoringStartElapsedMs) continue;
+          if (hit.hpDamage === null) { hpDamage = null; break; }
+          hpDamage += hit.hpDamage;
+        }
+        return { durationMs, elapsedCutoffMs, hpDamage, dps: hpDamage !== null && durationMs > 0 ? hpDamage / (durationMs / 1000) : null, status };
+      }),
+      killHpDamage,
+      killDps: killHpDamage !== null && killMs > 0 ? killHpDamage / (killMs / 1000) : null,
+    }];
+  }));
 }
 
 export function projectCnPredictedClockTrace(scenario, programs) {

@@ -1221,4 +1221,129 @@ describe('W2-B CnRightAnalysisPanel & 3-Layer CnCombatReportDialog', () => {
       vi.resetModules();
     }
   });
+
+  it('keeps donut and detail mounted with a calm updating pill when loading with an existing report, and shows skeleton only when report is null', async () => {
+    const report = buildSampleReport();
+    const actors = [
+      { actorId: 'actor-101010', displayName: '小玉' },
+      { actorId: 'actor-109002', displayName: '夏儿' },
+    ];
+    const wrapper = mount(CnRightAnalysisPanel, {
+      props: { report: null, loading: true, theme: 'light', actors, actions: report.actions },
+    });
+    expect(wrapper.find('[data-testid="cn-analysis-loading"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="cn-analysis-updating"]').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="cn-lens-adps"]').exists()).toBe(false);
+
+    // Once a settled report exists, entering loading (recalc) keeps donut & detail mounted without flashing skeleton
+    await wrapper.setProps({ report, loading: true, stale: true });
+    expect(wrapper.get('[data-testid="cn-right-analysis-panel"]').attributes('data-report-status')).toBe('updating');
+    expect(wrapper.find('[data-testid="cn-analysis-loading"]').exists()).toBe(false);
+    expect(wrapper.get('[data-testid="cn-analysis-updating"]').text()).toContain('更新中');
+    expect(wrapper.find('[data-testid="cn-analysis-stale"]').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="cn-lens-adps"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="cn-top-skill-row"]').exists()).toBe(true);
+
+    // Retained stale report (edited or canceled, not currently loading) -> shows explicit stale pill instead of ready
+    await wrapper.setProps({ report, loading: false, stale: true });
+    expect(wrapper.get('[data-testid="cn-right-analysis-panel"]').attributes('data-report-status')).toBe('stale');
+    expect(wrapper.find('[data-testid="cn-analysis-updating"]').exists()).toBe(false);
+    expect(wrapper.get('[data-testid="cn-analysis-stale"]').text()).toContain('旧结果');
+    expect(wrapper.find('[data-testid="cn-lens-adps"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="cn-top-skill-row"]').exists()).toBe(true);
+
+    // Settled current report -> stale pill disappears and panel enters ready
+    await wrapper.setProps({ report, loading: false, stale: false });
+    expect(wrapper.get('[data-testid="cn-right-analysis-panel"]').attributes('data-report-status')).toBe('ready');
+    expect(wrapper.find('[data-testid="cn-analysis-updating"]').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="cn-analysis-stale"]').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="cn-top-skill-row"]').exists()).toBe(true);
+  });
+
+  it('shows post-kill 0 applied damage notice in CnSelectionDamageDetail for actions/hits after firstLethal and suppresses misleading functional-only label (WireKillTimeAndPreKillDpsUI)', async () => {
+    const base = buildSampleReport();
+    const firstLethal = { elapsedMs: 4000, campaignMs: 2800 };
+    const report = {
+      ...base,
+      metricsByBasis: {
+        elapsed: { observationMs: 30000, firstLethal, killHpDamage: 100000, killDps: 25000, windows: [] },
+        campaign: { observationMs: 28800, firstLethal, killHpDamage: 100000, killDps: 35714.286, windows: [] },
+      },
+      actions: [
+        ...(base.actions ?? []),
+        { id: 'act-post-kill', actorId: 'actor-101010', skillId: 10101013, startMs: 5200, endMs: 8000, durationMs: 2800 },
+        { id: 'act-partial-post', actorId: 'actor-101010', skillId: 10101012, startMs: 3600, endMs: 5000, durationMs: 1400 },
+      ],
+      damageAttribution: {
+        ...base.damageAttribution,
+        hits: [
+          ...(base.damageAttribution?.hits ?? []),
+          { hitKey: 'h-partial-1', actionId: 'act-partial-post', selfKey: 'hero:101010', final: 5000, contributions: [] },
+          { hitKey: 'h-partial-2', actionId: 'act-partial-post', selfKey: 'hero:101010', final: 0, contributions: [] },
+        ],
+        byAction: [
+          ...(base.damageAttribution?.byAction ?? []),
+          { actionId: 'act-post-kill', total: 0, hitCount: 0 },
+          { actionId: 'act-partial-post', total: 5000, hitCount: 2 },
+        ],
+      },
+      snapshots: [
+        ...(base.snapshots ?? []),
+        { hitKey: 'h-partial-1', actionId: 'act-partial-post', actorId: 'actor-101010', skillId: 10101012, trackKey: 'enemyHpDamage', timeMs: 3900 },
+        { hitKey: 'h-partial-2', actionId: 'act-partial-post', actorId: 'actor-101010', skillId: 10101012, trackKey: 'enemyHpDamage', timeMs: 4400 },
+      ],
+    };
+    const actors = [
+      { actorId: 'actor-101010', displayName: '小玉' },
+      { actorId: 'actor-109002', displayName: '夏儿' },
+    ];
+    const wrapper = mount(CnRightAnalysisPanel, {
+      props: {
+        report,
+        theme: 'light',
+        actors,
+        actions: report.actions,
+        selectedActionId: 'act-post-kill',
+        firstLethal,
+        clockBasis: 'elapsed',
+      },
+    });
+    // 1) Action strictly after 4.000s kill with 0 real damage shows explicit post-kill notice (NOT functional-only note!)
+    expect(wrapper.get('[data-testid="cn-detail-action-post-kill-note"]').text()).toBe('目标已于 4.000s 击杀，击杀后命中实扣为 0');
+    expect(wrapper.find('[data-testid="cn-detail-action-zero-dmg-note"]').exists()).toBe(false);
+
+    // 2) Campaign basis displays campaign kill time 2.800s
+    await wrapper.setProps({ clockBasis: 'campaign' });
+    expect(wrapper.get('[data-testid="cn-detail-action-post-kill-note"]').text()).toBe('目标已于 2.800s 击杀，击杀后命中实扣为 0');
+
+    // 3) Action with a post-kill hit (4.400s > 4.000s) also shows notice
+    await wrapper.setProps({ selectedActionId: 'act-partial-post', clockBasis: 'elapsed' });
+    expect(wrapper.get('[data-testid="cn-detail-action-post-kill-note"]').text()).toContain('目标已于 4.000s 击杀');
+
+    // 4) Pre-kill action shows NO post-kill notice
+    const preKillId = base.actions[0].id;
+    await wrapper.setProps({ selectedActionId: preKillId });
+    expect(wrapper.find('[data-testid="cn-detail-action-post-kill-note"]').exists()).toBe(false);
+    wrapper.unmount();
+
+    // 5) Light-mode .detail-post-kill-note uses deepened red foreground (>= 4.70:1 AA on #fae7e6) and Dark keeps var(--mark)
+    const fs = await import('node:fs');
+    const path = await import('node:path');
+    const detailSfc = fs.readFileSync(
+      path.resolve(process.cwd(), 'src/features/workbench/CnSelectionDamageDetail.vue'),
+      'utf8'
+    );
+    const lightColorMatch = detailSfc.match(/\.detail-post-kill-note\s*\{[^}]*color:\s*(#[0-9a-fA-F]{6})\s*;/);
+    expect(lightColorMatch).toBeTruthy();
+    const hexToLuminance = (hex) => {
+      const channels = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
+      const lin = channels.map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
+      return 0.2126 * lin[0] + 0.7152 * lin[1] + 0.0722 * lin[2];
+    };
+    const lBg = hexToLuminance('#fae7e6');
+    const lFg = hexToLuminance(lightColorMatch[1]);
+    const contrastRatio = (Math.max(lBg, lFg) + 0.05) / (Math.min(lBg, lFg) + 0.05);
+    expect(contrastRatio).toBeGreaterThanOrEqual(4.7);
+    expect(detailSfc).toMatch(/:global\(\[data-theme='dark'\]\s+\.detail-post-kill-note\)\s*\{[^}]*color:\s*var\(--mark\)/);
+  });
 });

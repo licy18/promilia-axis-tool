@@ -991,10 +991,21 @@ describe('Workbench view', () => {
     });
     await settleWorkbenchAsyncPanels();
 
-    // Left column flex scroll body + pinned bottom enemy summary card; timeline shell grows when no curves exist
+    // Left column flex scroll body + pinned bottom enemy summary card; marks & baseline curves stay persistently mounted on empty axis
     expect(wrapper.find('.compact-planning-library .library-scroll-body').exists()).toBe(true);
     expect(wrapper.find('.compact-planning-library .library-footer-slot [data-testid="cn-workbench-target"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="cn-timeline-marks-track"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="cn-sync-resource-curves"]').exists()).toBe(true);
+    expect(wrapper.get('[data-testid="cn-sync-resource-curves"]').attributes('data-curves-status')).toBe('pending');
+    expect(wrapper.get('.timeline-shell').classes()).not.toContain('is-shell-grow');
+    // Collapsing curves hands freed vertical space to .timeline-shell and auto-expands active lanes
+    await wrapper.get('[data-testid="cn-sync-curves-toggle"]').trigger('click');
+    await nextTick();
     expect(wrapper.get('.timeline-shell').classes()).toContain('is-shell-grow');
+    expect(wrapper.get('.timeline-shell').attributes('data-cn-lanes-expanded')).toBe('true');
+    await wrapper.get('[data-testid="cn-sync-curves-toggle"]').trigger('click');
+    await nextTick();
+    expect(wrapper.get('.timeline-shell').classes()).not.toContain('is-shell-grow');
 
     // Review OFF by default, hits overlay ON by default, cnDefaultHits prop wired as Array
     expect(wrapper.get('[data-testid="cn-timeline-review-toggle"]').attributes('aria-pressed')).toBe('false');
@@ -1069,6 +1080,58 @@ describe('Workbench view', () => {
     wrapper.unmount();
   });
 
+  it('keeps marks and baseline resource curves persistently mounted on empty compact axis and expands lanes when curves collapse (WorkbenchPersistentCurvesAndExpand)', async () => {
+    const draft = createWorkbenchDraftSnapshot({
+      cnPlanning: { mode: 'cn-current-source-planning', source: publicPlanningCatalog },
+      selection: { characterId: 101010, skillId: 10101012 },
+      teamSlots: [{ characterId: 101010 }, { characterId: 109002 }, { characterId: null }],
+      actionDrafts: [],
+      projectTransport: {
+        cnPlanningReferenceBaseline: { nativePanel: 1, initialEnergy: 60 },
+        cnPlanningBaselinesByCharacter: {
+          101010: { nativePanel: 1, initialEnergy: 60 },
+          109002: { nativePanel: 1, initialEnergy: 35 },
+        },
+      },
+    });
+    window.localStorage.setItem(WORKBENCH_DRAFT_STORAGE_KEY, JSON.stringify(draft));
+    const wrapper = mount(Workbench, {
+      attachTo: document.body,
+      global: { stubs: { RouterLink: true } },
+    });
+    await settleWorkbenchAsyncPanels();
+
+    // Empty axis: marks track & baseline curves stay mounted with pending baseline status
+    expect(wrapper.find('[data-testid="cn-timeline-marks-track"]').exists()).toBe(true);
+    expect(wrapper.get('[data-testid="cn-timeline-marks-track"]').text()).toContain('无印记记录');
+    expect(wrapper.get('[data-testid="cn-sync-resource-curves"]').attributes('data-curves-status')).toBe('pending');
+    expect(wrapper.get('[data-testid="cn-sync-curves-status"]').text()).toContain('待计算');
+    expect(wrapper.get('[data-testid="cn-sync-curves-readout"]').text()).toContain('60');
+    expect(wrapper.get('[data-testid="cn-sync-curves-readout"]').text()).toContain('35');
+
+    // Collapsing curves hands freed vertical space to .timeline-shell and expands active hero lanes
+    const heroHeightBefore = Number(
+      wrapper.findAll('.lane-row[data-lane-kind="actor-action"]')[0].attributes('style').match(/height:\s*(\d+)px/u)?.[1] ?? 0
+    );
+    await wrapper.get('[data-testid="cn-sync-curves-toggle"]').trigger('click');
+    await nextTick();
+    expect(wrapper.get('.timeline-shell').attributes('data-cn-lanes-expanded')).toBe('true');
+    const heroHeightAfter = Number(
+      wrapper.findAll('.lane-row[data-lane-kind="actor-action"]')[0].attributes('style').match(/height:\s*(\d+)px/u)?.[1] ?? 0
+    );
+    expect(heroHeightAfter).toBeGreaterThan(heroHeightBefore);
+
+    // Expanding curves restores standard hero lane height
+    await wrapper.get('[data-testid="cn-sync-curves-toggle"]').trigger('click');
+    await nextTick();
+    expect(wrapper.get('.timeline-shell').attributes('data-cn-lanes-expanded')).toBe('false');
+    const heroHeightRestored = Number(
+      wrapper.findAll('.lane-row[data-lane-kind="actor-action"]')[0].attributes('style').match(/height:\s*(\d+)px/u)?.[1] ?? 0
+    );
+    expect(heroHeightRestored).toBe(heroHeightBefore);
+    wrapper.unmount();
+  });
+
   it('preserves the committed source worker when a drag preview is canceled', async () => {
     const workers=[];
     vi.stubGlobal('Worker',class {
@@ -1101,6 +1164,237 @@ describe('Workbench view', () => {
       wrapper.unmount();await flushPromises();expect(main.terminate).toHaveBeenCalledOnce();
     }finally{wrapper?.unmount();vi.unstubAllGlobals();}
   },30000);
+
+  it('appends clicked follow-up at verified safe handoff point via verify-handoff, falls back gracefully when unavailable, and micro-snaps library drag with 0 Worker calls (ActionHandoffWorkbenchUI)', async () => {
+    const workers = [];
+    vi.stubGlobal('Worker', class {
+      constructor() {
+        this.postMessage = vi.fn();
+        this.terminate = vi.fn();
+        workers.push(this);
+      }
+    });
+    let wrapper;
+    try {
+      wrapper = mount(Workbench, {
+        attachTo: document.body,
+        global: { stubs: { RouterLink: { template: '<a><slot /></a>' } } },
+      });
+      await settleWorkbenchAsyncPanels();
+      await wrapper.get('[data-testid="workbench-scenario-add"]').trigger('click');
+      await wrapper.get('[data-testid="workbench-enter-cn-planning"]').trigger('click');
+      await settleWorkbenchAsyncPanels();
+      await wrapper.get('[data-testid="workbench-cn-character"]').setValue('hero:101010');
+      await settleWorkbenchAsyncPanels();
+
+      // 1) Click E (10101012) on empty axis -> starts at 0ms
+      await wrapper.get('[data-testid="workbench-skill-entry"][data-skill-id="10101012"]').trigger('click');
+      await vi.waitFor(() => expect(workers[0]?.postMessage).toHaveBeenCalled());
+      const main = workers[0];
+      const firstReq = main.postMessage.mock.calls[0][0];
+      const eAction = firstReq.options.actions[0];
+      expect(eAction.startMs).toBe(0);
+      // Respond timeline preview with E natural duration 4620ms and NO pre-populated handoffGuides
+      main.onmessage({
+        data: {
+          id: firstReq.id,
+          ok: true,
+          resultMode: 'timeline',
+          report: {
+            kind: 'cn-headless-timeline-preview',
+            actions: [{ id: eAction.id, startMs: 0, skillId: 10101012 }],
+            mainSkillLifecycles: [{ actionId: eAction.id, stoppedAtMs: 4620, termination: 'configured-frame-count', formIndex: 0 }],
+            displayFacts: [],
+            actionCompletions: [],
+            controlBindings: [],
+            cooldownReadiness: [],
+            handoffGuides: [],
+          },
+        },
+      });
+      await flushPromises();
+      await nextTick();
+
+      // 2) Click R (10101013) -> triggers on-demand verify-handoff
+      await wrapper.get('[data-testid="workbench-skill-entry"][data-skill-id="10101013"]').trigger('click');
+      await vi.waitFor(() =>
+        expect(main.postMessage.mock.calls.some(([r]) => r.resultMode === 'verify-handoff')).toBe(true)
+      );
+      const verifyReq = main.postMessage.mock.calls.find(([r]) => r.resultMode === 'verify-handoff')[0];
+      const q = verifyReq.options.handoffQueries[0];
+      expect(q).toMatchObject({
+        actorId: 'actor-101010',
+        actionId: eAction.id,
+        next: { actorId: 'actor-101010', inputType: 4, skillId: 10101013, gesture: 'tap' },
+      });
+      const verifiedGuide = {
+        sourceSnapshotId: verifyReq.options.planning.source.sourceSnapshotId,
+        prefixKey: 'prefix-e-only',
+        actorId: 'actor-101010',
+        actionId: eAction.id,
+        anchorMs: null,
+        next: q.next,
+        nextActionKey: JSON.stringify(['actor-101010', 4, 10101013, undefined, undefined, 'tap', undefined]),
+        naturalStopMs: 4620,
+        earliest: { inputAtMs: 20, effectiveAtMs: 20, evidence: 'replayed', route: 'stop' },
+        sustained: null,
+        safe: { inputAtMs: 1480, effectiveAtMs: 1480, evidence: 'replayed', route: 'stop' },
+        status: 'verified',
+        reasons: [],
+        missingHitKeys: [],
+        tailContinues: true,
+      };
+      main.onmessage({
+        data: {
+          id: verifyReq.id,
+          ok: true,
+          resultMode: 'verify-handoff',
+          report: {
+            kind: 'cn-headless-timeline-preview',
+            handoffGuides: [verifiedGuide],
+          },
+        },
+      });
+      await flushPromises();
+      await nextTick();
+
+      // R MUST land at verified safe 1480ms (NOT 4640ms fallback)!
+      const actionsAfterSafe = wrapper.findAll('[data-testid="workbench-timeline-action"]');
+      expect(actionsAfterSafe).toHaveLength(2);
+      const rEl = actionsAfterSafe.find(el => el.attributes('data-skill-id') === '10101013');
+      expect(rEl.attributes('data-start-ms')).toBe('1480');
+
+      // Single-step undo removes R cleanly
+      await wrapper.get('[data-testid="workbench-undo-edit"]').trigger('click');
+      await flushPromises();
+      await nextTick();
+      expect(wrapper.findAll('[data-testid="workbench-timeline-action"]')).toHaveLength(1);
+
+      // Re-settle timeline preview for E-only, then test graceful fallback when verify-handoff is unavailable on a fresh follow-up (10101010 charged attack)
+      const timelineCallsAfterUndo = main.postMessage.mock.calls.filter(([r]) => r.resultMode === 'timeline');
+      const latestTimelineReq = timelineCallsAfterUndo.at(-1)[0];
+      main.onmessage({
+        data: {
+          id: latestTimelineReq.id,
+          ok: true,
+          resultMode: 'timeline',
+          report: {
+            kind: 'cn-headless-timeline-preview',
+            actions: [{ id: eAction.id, startMs: 0, skillId: 10101012 }],
+            mainSkillLifecycles: [{ actionId: eAction.id, stoppedAtMs: 4620, termination: 'configured-frame-count', formIndex: 0 }],
+            displayFacts: [],
+            actionCompletions: [],
+            controlBindings: [],
+            cooldownReadiness: [],
+            handoffGuides: [],
+          },
+        },
+      });
+      await flushPromises();
+      await nextTick();
+
+      const verifyCountBefore = main.postMessage.mock.calls.filter(([r]) => r.resultMode === 'verify-handoff').length;
+      await wrapper.get('[data-testid="workbench-skill-entry"][data-skill-id="10101010"]').trigger('click');
+      await vi.waitFor(() =>
+        expect(main.postMessage.mock.calls.filter(([r]) => r.resultMode === 'verify-handoff').length).toBe(verifyCountBefore + 1)
+      );
+      const unavailableReq = main.postMessage.mock.calls.filter(([r]) => r.resultMode === 'verify-handoff').at(-1)[0];
+      // Simulate worker that does NOT support verify-handoff yet (returns timeline resultMode -> CN_HANDOFF_VERIFICATION_UNAVAILABLE)
+      main.onmessage({
+        data: {
+          id: unavailableReq.id,
+          ok: true,
+          resultMode: 'timeline',
+          report: { kind: 'cn-headless-timeline-preview', handoffGuides: [] },
+        },
+      });
+      await flushPromises();
+      await nextTick();
+
+      // Queue does not stall; charged attack (10101010) gracefully falls back to 4640ms (natural end 4620 + 20ms)
+      const actionsAfterFallback = wrapper.findAll('[data-testid="workbench-timeline-action"]');
+      expect(actionsAfterFallback).toHaveLength(2);
+      expect(actionsAfterFallback.find(el => el.attributes('data-skill-id') === '10101010').attributes('data-start-ms')).toBe('4640');
+      expect(wrapper.find('[data-testid="cn-append-queue"]').exists()).toBe(false);
+
+      // Undo back to E-only, settle timeline WITH pre-populated verified handoffGuides for R (1480ms),
+      // and test 0ms library drag 6px micro-snap with 0 Worker calls + Alt disable + exact commit
+      await wrapper.get('[data-testid="workbench-undo-edit"]').trigger('click');
+      await flushPromises();
+      await nextTick();
+      const preDragReq = main.postMessage.mock.calls.filter(([r]) => r.resultMode === 'timeline').at(-1)[0];
+      main.onmessage({
+        data: {
+          id: preDragReq.id,
+          ok: true,
+          resultMode: 'timeline',
+          report: {
+            kind: 'cn-headless-timeline-preview',
+            actions: [{ id: eAction.id, startMs: 0, skillId: 10101012 }],
+            mainSkillLifecycles: [{ actionId: eAction.id, stoppedAtMs: 4620, termination: 'configured-frame-count', formIndex: 0 }],
+            displayFacts: [],
+            actionCompletions: [],
+            controlBindings: [],
+            cooldownReadiness: [],
+            handoffGuides: [verifiedGuide],
+          },
+        },
+      });
+      await flushPromises();
+      await nextTick();
+
+      const workerCallsBeforeDrag = workers.reduce((sum, w) => sum + w.postMessage.mock.calls.length, 0);
+      const timelineVm = wrapper.findComponent(TimelineGridPreview);
+      const laneWidth = (timelineVm.props('durationMs') || 15000) / 10; // 1px = 10ms -> 1480ms = 148px
+      const laneRow = wrapper.get('[data-testid="workbench-timeline-row"][data-lane-id="actor-101010"]');
+      laneRow.element.getBoundingClientRect = () => ({
+        left: 0, top: 0, right: laneWidth, bottom: 94, width: laneWidth, height: 94, x: 0, y: 0, toJSON: () => ({}),
+      });
+      const viewportEl = wrapper.find('[data-testid="workbench-timeline-viewport"]');
+      if (viewportEl.exists()) {
+        viewportEl.element.getBoundingClientRect = () => ({
+          left: 0, top: 0, right: laneWidth, bottom: 300, width: laneWidth, height: 300, x: 0, y: 0, toJSON: () => ({}),
+        });
+      }
+      const dispatchPtr = (target, type, opts = {}) => {
+        const ev = new MouseEvent(type, { bubbles: true, cancelable: true, button: 0, ...opts });
+        Object.defineProperty(ev, 'pointerId', { value: 1 });
+        target.dispatchEvent(ev);
+      };
+      const rBtn = wrapper.get('[data-testid="workbench-skill-entry"][data-skill-id="10101013"]');
+      dispatchPtr(rBtn.element, 'pointerdown', { clientX: 20, clientY: 20 });
+      // Move to clientX=144 (4px from safe 148px -> within 6px micro-snap window!)
+      dispatchPtr(window, 'pointermove', { clientX: 144, clientY: 40 });
+      await nextTick();
+      expect(workers.reduce((sum, w) => sum + w.postMessage.mock.calls.length, 0)).toBe(workerCallsBeforeDrag);
+      expect(timelineVm.props('externalTimelineEntryDrag')).toMatchObject({
+        active: true,
+        targetLaneId: 'actor-101010',
+        startMs: 1480,
+        handoffSnap: { kind: 'safe', inputAtMs: 1480 },
+      });
+      // Holding Alt disables 6px micro-snap -> slides to 1440ms with 0 Worker calls
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Alt', altKey: true }));
+      await nextTick();
+      expect(timelineVm.props('externalTimelineEntryDrag')).toMatchObject({
+        active: true,
+        startMs: 1440,
+        handoffSnap: null,
+      });
+      // Releasing Alt & dropping snaps back to 1480ms and commits exact 1480ms
+      window.dispatchEvent(new KeyboardEvent('keyup', { key: 'Alt', altKey: false }));
+      dispatchPtr(window, 'pointerup', { clientX: 144, clientY: 40, altKey: false });
+      await flushPromises();
+      await nextTick();
+      const actionsAfterDrop = wrapper.findAll('[data-testid="workbench-timeline-action"]');
+      expect(actionsAfterDrop.find(el => el.attributes('data-skill-id') === '10101013').attributes('data-start-ms')).toBe('1480');
+
+      wrapper.unmount();
+    } finally {
+      wrapper?.unmount();
+      vi.unstubAllGlobals();
+    }
+  }, 30000);
 
   it('edits one current-source semantic action in the existing planning timeline without calculated curves', async () => {
     const wrapper = mount(Workbench, {

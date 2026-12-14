@@ -3,7 +3,7 @@
     class="panel timeline-panel"
     :class="{
       'timeline-export-mode': exportMode,
-      'cn-live-drag': planningMode && (dragState || planningPreview?.active),
+      'cn-live-drag': planningMode && (dragState?.moved || planningPreview?.active),
       'compact-planning': compactPlanning,
       'cn-density-compact': compactPlanning && cnTrackDensity === 'compact',
       'cn-buffs-hidden': compactPlanning && !cnOverlayLayers?.buffs,
@@ -332,9 +332,12 @@
 
     <slot name="review-detail" />
     <div v-if="planningMode" class="cn-drag-feedback" :class="[cnDragFeedbackStatus,{'pending-warning':planningPreview?.pendingError}]"
-      data-testid="cn-drag-feedback" :data-status="cnDragFeedbackStatus" :title="planningPreview?.error || ''" role="status">
-      <WarningFilled v-if="cnDragFeedbackStatus==='blocked' || cnWrongDropLaneId" aria-hidden="true" />
-      <span v-if="cnLibraryDrag && !cnLibraryDrag.targetLaneId">{{ cnLibraryDropInstruction }}</span>
+      data-testid="cn-drag-feedback" :data-status="cnDragFeedbackStatus" :data-handoff-snap="activeCnHandoffOverlay?.snapped?.kind || ''" :title="planningPreview?.error || ''" role="status">
+      <WarningFilled v-if="cnDragFeedbackStatus==='blocked' || cnWrongDropLaneId || dragState?.outOfBounds" aria-hidden="true" />
+      <span v-if="dragState?.outOfBounds">已拖出时间轴区域 · 松手将取消还原 · Esc 取消</span>
+      <span v-else-if="cnLibraryDrag && !cnLibraryDrag.targetLaneId">{{ cnLibraryDropInstruction }}</span>
+      <span v-else-if="activeCnHandoffOverlay?.snapped">{{ formatCnHandoffSnapBanner(activeCnHandoffOverlay.snapped) }}</span>
+      <span v-else-if="activeCnHandoffOverlay?.altDisabled && activeCnHandoffOverlay.ruler.markers.length">Alt 已解除衔接微磁吸 · 自由 20ms 网格对齐 · Esc 取消</span>
       <span v-else>{{ planningPreview?.status==='blocked' ? `当前位置冲突：${planningPreview.error}` :
         planningPreview?.pendingError ? `正在确认当前位置 · 上次检查：${planningPreview.pendingError}` :
         planningPreview?.status==='running' ? '拖动预览 · 执行时长与冲突正在确认' :
@@ -377,12 +380,14 @@
             >{{ tick.label }}</span
           >
           <button v-for="pause in timeStopRuler.labels" :key="pause.clockStartMs" type="button"
-            class="cn-timestop-ruler" :style="pause.labelStyle"
+            class="cn-timestop-ruler" :class="{ 'is-text-omitted': pause.textHidden }"
+            :style="pause.labelStyle"
             :title="pause.title" :aria-label="pause.title"
             :data-start-ms="pause.startMs" :data-end-ms="pause.endMs"
+            :data-text-omitted="pause.textHidden ? 'true' : undefined"
             :data-testid="pause.recorded ? 'cn-recorded-pause' : 'cn-timestop-ruler'"
             @pointerdown.stop @click.stop="selectReviewPoint(pause.reviewIds ?? [], pause.startMs)">
-            <span data-testid="cn-timestop-duration">{{ pause.duration }}s</span>
+            <span v-if="!pause.textHidden" data-testid="cn-timestop-duration">{{ pause.duration }}s</span>
           </button>
           <i
             class="timeline-scale-cursor"
@@ -396,7 +401,11 @@
     <div
       ref="timelineShellRef"
       class="timeline-shell"
-      :class="{ 'is-shell-grow': compactPlanning && (!cnResourceCurves || cnCurvesCollapsed || exportMode) }"
+      :class="{
+        'is-shell-grow': compactPlanning && (!cnResourceCurves || cnCurvesCollapsed || exportMode),
+        'is-lanes-expanded': Boolean(cnExpandedLaneLayout),
+      }"
+      :data-cn-lanes-expanded="cnExpandedLaneLayout ? 'true' : 'false'"
       data-testid="workbench-timeline-shell"
       @scroll.passive="refreshLibraryDrop"
     >
@@ -448,6 +457,7 @@
               :slot-index="lane.identity?.slotIndex ?? 0"
               :slot-count="cnActorSlotCount"
               :compact="cnTrackDensity === 'compact'"
+              :expanded="Boolean(cnExpandedLaneLayout)"
               :character-id="lane.identity?.characterId ?? null"
               :character-name="lane.actorId ? lane.name : ''"
               :level="cnLaneHeaderFor(lane)?.level ?? null"
@@ -830,13 +840,68 @@
           <div
             v-if="cnLibraryDrag?.targetLaneId"
             class="cn-library-align-line"
-            :class="{ 'label-before': cnDropTimeNearRight }"
+            :class="[
+              { 'label-before': cnDropTimeNearRight },
+              cnLibraryDrag.handoffSnap ? `is-snap-${cnLibraryDrag.handoffSnap.kind}` : '',
+            ]"
             data-testid="cn-library-align-line"
             :data-start-ms="cnLibraryDrag.startMs"
+            :data-handoff-snap="cnLibraryDrag.handoffSnap?.kind || ''"
             :style="{ left: `${clampPercent(cnLibraryDrag.startMs / durationMs * 100)}%` }"
             aria-hidden="true"
           >
-            <span class="cn-library-align-pill">{{ (cnLibraryDrag.startMs / 1000).toFixed(2) }}s</span>
+            <span class="cn-library-align-pill" :style="cnLibraryAlignPillStyle">
+              {{ cnLibraryDrag.handoffSnap ? formatCnHandoffSnapBanner(cnLibraryDrag.handoffSnap) : `${(cnLibraryDrag.startMs / 1000).toFixed(2)}s` }}
+            </span>
+          </div>
+          <div
+            v-if="cnActionDragAlign"
+            class="cn-library-align-line cn-action-drag-align-line"
+            :class="[
+              { 'label-before': cnActionDragAlign.nearRight },
+              cnActionDragAlign.snapped ? `is-snap-${cnActionDragAlign.snapped.kind}` : '',
+            ]"
+            data-testid="cn-action-drag-align-line"
+            :data-start-ms="cnActionDragAlign.startMs"
+            :data-handoff-snap="cnActionDragAlign.snapped?.kind || ''"
+            :style="{ left: `${clampPercent(cnActionDragAlign.startMs / durationMs * 100)}%` }"
+            aria-hidden="true"
+          >
+            <span class="cn-library-align-pill" :style="cnActionDragAlignPillStyle">
+              {{ cnActionDragAlign.pillText }}
+            </span>
+          </div>
+          <div
+            v-if="cnKillMarker"
+            class="cn-kill-time-line"
+            :class="{
+              'label-before': cnKillMarker.badgeSide === 'left',
+              'badge-dropped': cnKillMarker.badgeDropRow,
+              'is-badge-hidden': Boolean(activeCnHandoffOverlay && activeCnHandoffOverlay.laneId === timelineLanes[0]?.id),
+            }"
+            data-testid="cn-timeline-kill-line"
+            :data-elapsed-ms="cnKillMarker.elapsedMs"
+            :data-campaign-ms="cnKillMarker.campaignMs ?? ''"
+            :data-badge-side="cnKillMarker.badgeSide"
+            :data-badge-avoided="cnKillMarker.badgeAvoided"
+            :style="{ left: `${cnKillMarker.leftPercent}%` }"
+            :title="cnKillMarker.title"
+            aria-hidden="true"
+          >
+            <span
+              class="cn-kill-time-stem"
+              data-testid="cn-timeline-kill-stem"
+              aria-hidden="true"
+            />
+            <span
+              class="cn-kill-time-badge"
+              data-testid="cn-timeline-kill-badge"
+              :data-badge-side="cnKillMarker.badgeSide"
+              :data-badge-avoided="cnKillMarker.badgeAvoided"
+              :title="cnKillMarker.title"
+            >
+              {{ cnKillMarker.badgeText }}
+            </span>
           </div>
           <div
             v-for="lane in timelineLanes"
@@ -876,11 +941,110 @@
             @dragleave="handleTimelineEntryDragLeave($event, lane)"
             @drop="handleTimelineEntryDrop($event, lane)"
           >
-            <div v-if="lane.id === cnLibraryDrag?.targetLaneId" class="cn-drop-time"
+            <div
+              v-if="activeCnHandoffOverlay && activeCnHandoffOverlay.laneId === lane.id && activeCnHandoffOverlay.ruler.markers.length"
+              class="cn-handoff-ruler"
+              data-testid="cn-handoff-ruler"
+              :data-handoff-status="activeCnHandoffOverlay.ruler.status"
+              :data-alt-disabled="activeCnHandoffOverlay.altDisabled ? 'true' : 'false'"
+              aria-hidden="true"
+            >
+              <div
+                v-for="(marker, markerIndex) in activeCnHandoffOverlay.ruler.markers"
+                :key="`${marker.inputAtMs}-${marker.labels.join('-')}`"
+                class="cn-handoff-marker"
+                :class="[
+                  `is-kind-${cnHandoffMarkerPrimaryKind(marker)}`,
+                  {
+                    'is-merged': marker.points.length > 1,
+                    'is-snapped': isCnHandoffMarkerSnapped(marker),
+                    'is-near-left': Boolean(activeCnHandoffOverlay.markerLayouts[markerIndex]?.nearLeft),
+                    'is-near-right': durationMs > 0 && marker.inputAtMs / durationMs > 0.78,
+                  },
+                ]"
+                data-testid="cn-handoff-marker"
+                :data-handoff-kind="cnHandoffMarkerPrimaryKind(marker)"
+                :data-handoff-kinds="marker.points.map(point => point.kind).join(',')"
+                :data-handoff-glyphs="cnHandoffMarkerKinds(marker).join(',')"
+                :data-input-ms="marker.inputAtMs"
+                :data-merged-count="marker.points.length"
+                :data-delta-ms="marker.points.map(point => point.deltaMs).join(',')"
+                :data-snapped="isCnHandoffMarkerSnapped(marker) ? 'true' : 'false'"
+                :data-glyph-row="activeCnHandoffOverlay.markerLayouts[markerIndex]?.glyphRow ?? 0"
+                :data-label-row="activeCnHandoffOverlay.markerLayouts[markerIndex]?.row ?? 0"
+                :title="formatCnHandoffMarkerTooltip(marker)"
+                :style="{ left: `${clampPercent(durationMs > 0 ? (marker.inputAtMs / durationMs) * 100 : 0)}%` }"
+              >
+                <span
+                  class="cn-handoff-stem"
+                  data-handoff-layer="stem"
+                  :style="activeCnHandoffOverlay.markerLayouts[markerIndex]?.stemStyle"
+                />
+                <span
+                  class="cn-handoff-glyph"
+                  :class="{ 'is-multi-glyph': cnHandoffMarkerKinds(marker).length > 1 }"
+                  data-handoff-layer="glyph"
+                  :data-glyph-row="activeCnHandoffOverlay.markerLayouts[markerIndex]?.glyphRow ?? 0"
+                  :style="activeCnHandoffOverlay.markerLayouts[markerIndex]?.glyphStyle"
+                >
+                  <template v-for="glyphKind in cnHandoffMarkerKinds(marker)" :key="glyphKind">
+                    <svg
+                      v-if="glyphKind === 'safe'"
+                      class="cn-handoff-glyph-icon is-glyph-safe"
+                      data-handoff-glyph-kind="safe"
+                      viewBox="0 0 10 10"
+                      width="9"
+                      height="9"
+                    >
+                      <polygon points="5,0.6 9.4,5 5,9.4 0.6,5" fill="currentColor" />
+                    </svg>
+                    <svg
+                      v-else-if="glyphKind === 'earliest'"
+                      class="cn-handoff-glyph-icon is-glyph-earliest"
+                      data-handoff-glyph-kind="earliest"
+                      viewBox="0 0 10 10"
+                      width="9"
+                      height="9"
+                    >
+                      <polygon points="1,1.6 9,1.6 5,8.6" fill="var(--surface, #f7f4ec)" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" />
+                    </svg>
+                    <svg
+                      v-else
+                      class="cn-handoff-glyph-icon is-glyph-sustained"
+                      data-handoff-glyph-kind="sustained"
+                      viewBox="0 0 10 10"
+                      width="9"
+                      height="9"
+                    >
+                      <line x1="3" y1="1.5" x2="3" y2="8.5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" />
+                      <line x1="7" y1="1.5" x2="7" y2="8.5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" />
+                    </svg>
+                  </template>
+                </span>
+                <span
+                  v-if="!activeCnHandoffOverlay.markerLayouts[markerIndex]?.hideTag"
+                  class="cn-handoff-tag"
+                  data-testid="cn-handoff-marker-label"
+                  data-handoff-layer="tag"
+                  :data-label-row="activeCnHandoffOverlay.markerLayouts[markerIndex]?.row ?? 0"
+                  :style="activeCnHandoffOverlay.markerLayouts[markerIndex]?.tagStyle"
+                >
+                  {{ activeCnHandoffOverlay.markerLayouts[markerIndex]?.label ?? formatCnHandoffMarkerSummary(marker) }}
+                </span>
+              </div>
+            </div>
+            <div
+              v-if="cnActionDragOrigin && cnActionDragOrigin.laneId === lane.id"
+              class="cn-action-drag-origin"
+              data-testid="cn-action-drag-origin"
+              :style="cnActionDragOrigin.style"
+              aria-hidden="true"
+            />
+            <div v-if="!compactPlanning && lane.id === cnLibraryDrag?.targetLaneId" class="cn-drop-time"
               :class="{ 'label-before': cnDropTimeNearRight }"
               data-testid="cn-library-drop-time" :data-start-ms="cnLibraryDrag.startMs"
               :style="{ left: `${clampPercent(cnLibraryDrag.startMs / durationMs * 100)}%` }">
-              <span>{{ (cnLibraryDrag.startMs / 1000).toFixed(2) }}s</span>
+              <span>{{ cnLibraryDrag.handoffSnap ? formatCnHandoffSnapBanner(cnLibraryDrag.handoffSnap) : `${(cnLibraryDrag.startMs / 1000).toFixed(2)}s` }}</span>
             </div>
             <div
               v-if="lane.id === cnLibraryDrag?.targetLaneId"
@@ -897,7 +1061,7 @@
                 {{ (cnLibraryDrag.estimatedDurationMs / 1000).toFixed(2) }}s
               </span>
             </div>
-            <template v-if="compactPlanning && !cnLibraryDrag && !dragState && !planningPreview?.active">
+            <template v-if="compactPlanning && !cnLibraryDrag && !dragState?.moved && !planningPreview?.active">
               <button v-for="[start, group] in planningConflictMarkers.get(lane.id)" :key="`conflict-${start}`"
                 type="button" class="cn-conflict-marker" data-testid="cn-conflict-marker"
                 :class="{ 'marker-before': start > durationMs * 0.98 }" :data-start-ms="start"
@@ -1145,7 +1309,7 @@
                   selected: planningEditActionId(action) === flowSelectedActionId,
                   'multi-selected': selectedActionIdSet.has(planningEditActionId(action)),
                   dragging: isDraggingAction(planningEditActionId(action)),
-                  'primary-dragging': dragState?.actionId === planningEditActionId(action),
+                  'primary-dragging': Boolean(dragState?.moved) && dragState?.actionId === planningEditActionId(action),
                   overlap: overlapActionIds.has(action.id),
                   resizing: action.id === resizingActionId,
                   'auto-delayed': action.insertion?.autoDelayed,
@@ -1179,6 +1343,7 @@
               :data-start-ms="action.startMs"
               :data-duration-ms="action.durationMs"
               :data-display-duration-ms="action.displayDurationMs ?? action.durationMs"
+              :data-optimal-cutoff-ms="action.optimalDisplayCutoffMs ?? ''"
               :data-display-timing-pending="action.displayTimingPending ? 'true' : 'false'"
               :data-action-outcome="planningMode ? action.completion?.status ?? 'unknown' : ''"
               :data-timing-status="action.timing?.status ?? ''"
@@ -1443,6 +1608,7 @@
       :playhead-ms="timelineCursor.timeMs"
       :actors="actors"
       :collapsed="cnCurvesCollapsed"
+      :status="cnCurvesStatus"
       @update:collapsed="emit('update:cnCurvesCollapsed', $event)"
       @scroll-x="synchronizeTimelineScroll('curves', $event)"
       @seek-ms="emit('select-timeline-frame', { timeMs: $event, source: 'resource-curves' })"
@@ -1529,6 +1695,31 @@
           <div class="cn-reorder-ghost-hint">正在调序 · 松手放置</div>
         </div>
       </div>
+      <div
+        v-if="cnActionDragGhost"
+        class="cn-action-drag-ghost"
+        :class="[
+          cnActionDragGhost.snapKind ? `is-snap-${cnActionDragGhost.snapKind}` : '',
+          { 'is-out-of-bounds': cnActionDragGhost.outOfBounds },
+        ]"
+        :data-theme="cnActionDragGhost.theme"
+        :data-snap-kind="cnActionDragGhost.snapKind || ''"
+        :data-out-of-bounds="cnActionDragGhost.outOfBounds ? 'true' : 'false'"
+        :style="cnActionDragGhost.style"
+        data-testid="cn-action-drag-ghost"
+        aria-hidden="true"
+      >
+        <div class="cn-action-drag-ghost-top">
+          <strong class="cn-action-drag-ghost-name">{{ cnActionDragGhost.label }}</strong>
+          <span class="cn-action-drag-ghost-time">{{ cnActionDragGhost.outOfBounds ? '将还原' : cnActionDragGhost.timeText }}</span>
+        </div>
+        <div class="cn-action-drag-ghost-sub">
+          <span v-if="cnActionDragGhost.outOfBounds" class="cn-action-drag-ghost-oob">已拖出时间轴 · 松手将取消还原</span>
+          <span v-else-if="cnActionDragGhost.snapText" class="cn-action-drag-ghost-snap">{{ cnActionDragGhost.snapText }}</span>
+          <span v-else-if="cnActionDragGhost.altDisabled" class="cn-action-drag-ghost-hint">Alt 已解除磁吸 · 自由对齐</span>
+          <span v-else class="cn-action-drag-ghost-hint">松手落位 · Alt 解除磁吸 · Esc 取消</span>
+        </div>
+      </div>
     </Teleport>
   </section>
 </template>
@@ -1566,6 +1757,7 @@ import {
   resolveTimelineActionLaneId,
 } from './timelineDiagnostics';
 import {projectCnPlanningDragDisplay} from './cnPlanningDragDisplay';
+import { projectCnHandoffRuler, resolveCnStaticHandoffGuide, snapCnHandoffRuler } from '../../domain/cnPlanningTimeline';
 import { formatStat } from './cnDisplayFormat';
 import CnLevelSliderInput from './CnLevelSliderInput.vue';
 import { useCnLoadoutModalFocus } from './CnDirectLoadoutModal.vue';
@@ -1682,6 +1874,13 @@ const props = defineProps({
   cnFocusItem: { type: Object, default: null },
   cnCurvesCollapsed: { type: Boolean, default: false },
   planningSwitchMarkers: {type:Array,default:()=>[]},
+  cnHandoffGuides: { type: Array, default: () => [] },
+  cnHandoffPrefixKey: { type: String, default: '' },
+  cnHandoffPrefixKeys: { type: Array, default: () => [] },
+  cnStaticHandoffCatalog: { type: Boolean, default: false },
+  cnStaticHandoffHints: { type: Array, default: () => [] },
+  firstLethal: { type: Object, default: null },
+  clockBasis: { type: String, default: 'elapsed' },
   planningPreview: {type:Object,default:null},
   planningConflicts: {type:Array,default:() => []},
   planningContextKey: {type:String,default:''},
@@ -1921,6 +2120,10 @@ const props = defineProps({
     type: Array,
     default: null,
   },
+  cnCurvesStatus: {
+    type: String,
+    default: 'ready',
+  },
   cnReorderDisabled: {
     type: Boolean,
     default: false,
@@ -1992,6 +2195,7 @@ const timelineViewportRef = ref(null);
 const unifiedHScrollRef = ref(null);
 watch([timelineShellRef, timelineViewportRef, () => props.compactPlanning], ([shell, viewport, compact], _, onCleanup) => {
   if (!compact) return;
+  if (shell) slotViewportHeight.value = shell.clientHeight ?? 0;
   if (viewport) viewportClientWidth.value = viewport.clientWidth ?? 0;
   if (typeof ResizeObserver === 'undefined') return;
   const observer = new ResizeObserver(entries => {
@@ -2021,8 +2225,20 @@ const displayedActions=computed(()=>{
     return {...action,startMs:base.startMs+(isDraggingAction(dragId)?dragState.value.currentOffsetMs:0)};
   }).filter(Boolean);
   for(const action of projected.values())if((props.planningPreview?.kind==='insert'||action.sourceTriggeredFragment)&&!props.actions.some(base=>base.id===action.id))actions.push(action);
-  return props.planningPreview?.active||dragState.value||actions.some(a=>a.timing?.status==='stale')?
-    projectCnPlanningDragDisplay(actions,{confirmed:props.planningPreview?.status==='ready'&&actions.every(a=>a.startMs===projected.get(a.id)?.startMs)}):actions;
+  const useDragDisplay = props.planningPreview?.active||dragState.value?.moved||actions.some(a=>a.timing?.status==='stale');
+  if (!useDragDisplay) return actions;
+  const confirmed = props.planningPreview?.status==='ready'&&actions.every(a=>a.startMs===projected.get(a.id)?.startMs);
+  return projectCnPlanningDragDisplay(actions, { confirmed }).map(action => {
+    const base = projected.get(action.id);
+    const matchesSettledOptimal = Boolean(
+      confirmed &&
+      action.timing?.status === 'computed' &&
+      base &&
+      Number.isFinite(base.displayDurationMs) &&
+      action.displayDurationMs === base.displayDurationMs
+    );
+    return matchesSettledOptimal ? { ...action, displayTimingPending: false } : action;
+  });
 });
 const showOperationAxis = computed(() => props.cnOverlayLayers?.operations !== false);
 const operationActors = computed(() => {
@@ -2151,9 +2367,11 @@ const controlledActorAtCursor = computed(() => {
 });
 
 const dragInitialLaneId = computed(
-  () => dragState.value?.initialLaneId ?? null
+  () => (dragState.value?.moved ? dragState.value.initialLaneId : null)
 );
-const dragTargetLaneId = computed(() => dragState.value?.targetLaneId ?? null);
+const dragTargetLaneId = computed(() =>
+  dragState.value?.moved ? dragState.value.targetLaneId : null
+);
 const cnActorSlotCount = computed(() => {
   const heroLanes = timelineLanes.value.filter(lane => lane.kind === 'actor-action');
   return Math.max(heroLanes.length, props.cnLaneHeaders?.length ?? 0);
@@ -2454,6 +2672,551 @@ const cnLibraryDropInstruction = computed(() => {
   if (drag.entry.type === 'switch') return '拖到要切入的角色轴';
   const actor = props.actors.find(item => item.id === drag.sourceActorId);
   return `请拖到${actor?.name ?? '当前角色'}的${drag.entry.type === 'kiboEvent' ? '奇波轴' : '角色轴'}`;
+});
+const CN_HANDOFF_INPUT_TYPES = Object.freeze({
+  'normal-attack': 1,
+  'charged-attack': 2,
+  'star-skill': 3,
+  ultimate: 4,
+});
+function resolveCnActionHandoffSpec(action) {
+  if (!action) return null;
+  const actorId = action.actorId ?? (action.actorCharacterId != null ? `actor-${action.actorCharacterId}` : null);
+  if (!actorId) return null;
+  if (action.type === 'switch') {
+    const targetActorId = action.targetActorId ?? (action.targetCharacterId != null ? `actor-${action.targetCharacterId}` : null);
+    if (!targetActorId) return null;
+    return { actorId, inputType: 'switch', targetActorId, gesture: 'command', heldSinceMs: null };
+  }
+  const actionKind = action.inputActionKind ?? action.actionKind;
+  if (action.type === 'kiboEvent' || actionKind === 'pet-command') {
+    const petLane = timelineLanes.value.find(lane => lane.kind === 'actor-kibo' && lane.actorId === actorId);
+    const petId = petLane?.identity?.kiboId ?? null;
+    const petInstanceId = action.petInstanceId ?? (petId != null ? `pet:${actorId}:${petId}` : null);
+    if (!petInstanceId) return null;
+    return { actorId, inputType: 'pet', petInstanceId, gesture: 'command', heldSinceMs: null };
+  }
+  const inputType = CN_HANDOFF_INPUT_TYPES[actionKind];
+  const skillId = Number(action.inputSkillId ?? action.skillId);
+  if (!inputType || !Number.isSafeInteger(skillId)) return null;
+  return { actorId, inputType, skillId, gesture: 'tap', heldSinceMs: null };
+}
+function cnDragHandoffGuideQuality(guide) {
+  if (!guide) return 0;
+  if (guide.status === 'verified' && Number.isFinite(guide.safe?.inputAtMs)) return 4;
+  if (guide.status === 'blocked') return 3;
+  if (guide.status === 'candidate' && Number.isFinite(guide.safe?.inputAtMs)) return 2.5;
+  if (guide.status === 'candidate') return 2;
+  return 1;
+}
+function matchCnHandoffGuideForDrag({ guides, prefixKey, prefixKeys = [], nextSpec, excludedIds, referenceMs, minDraggedInitialStartMs = null }) {
+  if (!nextSpec) return null;
+  const semantic = props.actions
+    .filter(action =>
+      !action.sourceTriggeredFragment &&
+      !action.derivedReadonly &&
+      !action.nativePetAi &&
+      !excludedIds?.has(action.id) &&
+      !excludedIds?.has(planningEditActionId(action))
+    )
+    .filter(action => referenceMs == null || action.startMs <= referenceMs)
+    .sort((a, b) => a.startMs - b.startMs);
+  const lastSwitch = semantic.findLastIndex(action => action.type === 'switch');
+  if (lastSwitch >= 0 && nextSpec.inputType !== 'pet') {
+    const activeForegroundActorId =
+      semantic[lastSwitch].targetActorId ??
+      (semantic[lastSwitch].targetCharacterId != null ? `actor-${semantic[lastSwitch].targetCharacterId}` : null);
+    if (activeForegroundActorId && activeForegroundActorId !== nextSpec.actorId) return null;
+  }
+  const predecessor = semantic.slice(lastSwitch + 1).findLast(action =>
+    (action.type === 'skill' || action.type == null) &&
+    (action.actorId ?? (action.actorCharacterId != null ? `actor-${action.actorCharacterId}` : null)) === nextSpec.actorId
+  );
+  const predecessorId = predecessor?.id ?? null;
+  let liveMatch = null;
+  const livePrefixValid = !predecessor || minDraggedInitialStartMs == null || minDraggedInitialStartMs > predecessor.startMs;
+  if (guides?.length && livePrefixValid) {
+    const defaultGesture = nextSpec.inputType === 'switch' || nextSpec.inputType === 'pet' ? 'command' : 'tap';
+    const expectedGesture = nextSpec.gesture ?? defaultGesture;
+    const expectedHeldSinceMs = nextSpec.heldSinceMs ?? null;
+    const allowedPrefixKeys = prefixKeys?.length
+      ? new Set([...prefixKeys, ...(prefixKey ? [prefixKey] : [])])
+      : (prefixKey ? new Set([prefixKey]) : null);
+    const matches = guides.filter(guide => {
+      if (allowedPrefixKeys && !allowedPrefixKeys.has(guide.prefixKey)) return false;
+      if (guide.actionId != null && excludedIds?.has(guide.actionId)) return false;
+      if (guide.actorId !== nextSpec.actorId || (guide.actionId ?? null) !== predecessorId) return false;
+      const next = guide.next;
+      if (!next || next.actorId !== nextSpec.actorId || next.inputType !== nextSpec.inputType) return false;
+      if ((next.gesture ?? defaultGesture) !== expectedGesture) return false;
+      if ((next.heldSinceMs ?? null) !== expectedHeldSinceMs) return false;
+      if (nextSpec.inputType === 'switch') return next.targetActorId === nextSpec.targetActorId;
+      if (nextSpec.inputType === 'pet') return nextSpec.petInstanceId != null && next.petInstanceId === nextSpec.petInstanceId;
+      return Number(next.skillId) === Number(nextSpec.skillId);
+    });
+    if (matches.length) {
+      const unanchored = matches.find(guide => (guide.anchorMs ?? null) === null);
+      if (unanchored) liveMatch = unanchored;
+      else if (matches.length === 1) {
+        const sole = matches[0];
+        if (referenceMs == null || sole.anchorMs == null || referenceMs >= sole.anchorMs) {
+          liveMatch = sole;
+        }
+      }
+    }
+  }
+  const staticMatch = props.cnStaticHandoffCatalog && predecessor && nextSpec.inputType !== 'pet' && cnDragHandoffGuideQuality(liveMatch) < 4
+    ? resolveCnStaticHandoffGuide({
+        actions: semantic,
+        actorId: nextSpec.actorId,
+        handoffQuery: { actorId: nextSpec.actorId, actionId: predecessor.id, next: nextSpec },
+        prefixKey: prefixKey || 'static-catalog',
+        observationMs: props.durationMs,
+      })
+    : null;
+  return cnDragHandoffGuideQuality(staticMatch) > cnDragHandoffGuideQuality(liveMatch)
+    ? staticMatch
+    : (liveMatch ?? staticMatch);
+}
+function computeDragHandoffRuler(state, rectWidth, referenceMs) {
+  if (!props.planningMode || !state || state.outOfBounds || !props.durationMs || !rectWidth || (!props.cnHandoffGuides?.length && !props.cnStaticHandoffCatalog)) {
+    return { guide: null, ruler: null };
+  }
+  const primary = actionsById.value.get(state.actionId);
+  const nextSpec = resolveCnActionHandoffSpec(primary);
+  if (!nextSpec) return { guide: null, ruler: null };
+  const excludedIds = new Set(state.actionIds ?? [state.actionId]);
+  const minDraggedInitialStartMs = Number.isFinite(state.minOffsetMs) ? -state.minOffsetMs : null;
+  const guide = matchCnHandoffGuideForDrag({
+    guides: props.cnHandoffGuides,
+    prefixKey: props.cnHandoffPrefixKey,
+    prefixKeys: props.cnHandoffPrefixKeys,
+    nextSpec,
+    excludedIds,
+    referenceMs,
+    minDraggedInitialStartMs,
+  });
+  if (!guide) return { guide: null, ruler: null };
+  const ruler = projectCnHandoffRuler({
+    guide,
+    staticHints: props.cnStaticHandoffHints,
+    timeToPx: ms => (ms / props.durationMs) * rectWidth,
+    minimumGapPx: 12,
+  });
+  return { guide, ruler };
+}
+function cnHandoffMarkerPrimaryKind(marker) {
+  const safe = marker?.points?.find(point => point.kind === 'safe');
+  if (safe) return 'safe';
+  return marker?.points?.[0]?.kind ?? 'earliest';
+}
+function cnHandoffMarkerKinds(marker) {
+  const seen = [];
+  for (const point of marker?.points ?? []) {
+    if (point?.kind && !seen.includes(point.kind)) seen.push(point.kind);
+  }
+  return seen.length ? seen : ['earliest'];
+}
+function formatCnHandoffSnapBanner(snap) {
+  if (!snap) return '';
+  const sec = `${(snap.inputAtMs / 1000).toFixed(2)}s`;
+  if (snap.kind === 'safe') return `◆ ${snap.label} · ${sec}`;
+  if (snap.kind === 'earliest') return `▽ ${snap.label} · ${sec} · 可能丢后端伤`;
+  return `‖ ${snap.label} · ${sec}`;
+}
+function formatCnHandoffMarkerSummary(marker) {
+  const points = marker?.points ?? [];
+  if (!points.length) return '';
+  if (points.length === 1) return points[0].label;
+  const kinds = cnHandoffMarkerKinds(marker);
+  const allCoincident = points.every(point => !point.deltaMs);
+  if (allCoincident && kinds.length === 2 && kinds.includes('earliest') && kinds.includes('sustained')) {
+    const sustained = points.find(point => point.kind === 'sustained');
+    const sec = `${(marker.inputAtMs / 1000).toFixed(2)}s`;
+    return `最早/${sustained?.label ?? '持续'} ${sec}`;
+  }
+  const parts = [];
+  const seen = new Set();
+  for (const point of points) {
+    const deltaText = point.deltaMs ? `(${point.deltaMs > 0 ? '+' : ''}${point.deltaMs}ms)` : '';
+    const token = `${point.label}${deltaText}`;
+    if (seen.has(token)) continue;
+    seen.add(token);
+    parts.push(token);
+  }
+  return parts.join(' · ');
+}
+function formatCnHandoffMarkerTooltip(marker) {
+  return (marker?.points ?? []).map(point => {
+    const sec = `${(point.inputAtMs / 1000).toFixed(2)}s`;
+    const delta = point.deltaMs ? ` (${point.deltaMs > 0 ? '+' : ''}${point.deltaMs}ms)` : '';
+    const warn = point.kind === 'earliest' ? ' · 可能丢后端伤' : '';
+    return `${point.label} · ${sec}${delta}${warn}`;
+  }).join('\n');
+}
+function estimateCnHandoffLabelWidthPx(text, { mono = false } = {}) {
+  let width = 12;
+  for (const ch of String(text ?? '')) {
+    const code = ch.codePointAt(0) ?? 0;
+    if (code > 0x2e80) width += mono ? 11.5 : 10.5;
+    else if (ch === ' ') width += 3.5;
+    else width += mono ? 7.2 : 6.2;
+  }
+  return Math.ceil(width);
+}
+function computeCnHandoffMarkerLayouts({ markers = [], laneId = '', trackWidth = 0, snapped = null, alignPill = null }) {
+  if (!markers.length) return { layouts: [], alignPillLeftOffsetPx: 4 };
+  const lane = timelineLanes.value.find(item => item.id === laneId);
+  const isTopLane = timelineLanes.value[0]?.id === laneId;
+  const laneActionTop = lane ? getTimelineActionTop(lane, 0) : 34;
+  const canUseSecondRow = laneActionTop >= 33;
+  const rowOccupied = [[], []];
+  const glyphOccupied = [[], []];
+  const overlapsAny = (intervals, left, right, pad = 2) =>
+    intervals.some(([a, b]) => left < b + pad && right > a - pad);
+
+  // First pass: place each marker's glyph at its exact x anchor, staggering to glyphRow=1 (top: 16px)
+  // whenever narrow zoom (e.g. 0.5x) would otherwise cause glyph bounding boxes to collide.
+  const glyphMeta = markers.map(marker => {
+    const isSnapped = Boolean(
+      snapped && marker.points.some(point => point.kind === snapped.kind && point.inputAtMs === snapped.inputAtMs)
+    );
+    const glyphCount = cnHandoffMarkerKinds(marker).length;
+    const baseGlyphWidth = glyphCount * 10 + Math.max(0, glyphCount - 1) * 2 + (glyphCount > 1 ? 4 : 1);
+    const glyphWidth = isSnapped ? Math.ceil(baseGlyphWidth * 1.25) : baseGlyphWidth;
+    const glyphHalf = Math.ceil(glyphWidth / 2);
+    const nearLeft = marker.xPx < glyphHalf + 2;
+    const glyphLeft = nearLeft ? 1 : marker.xPx - glyphHalf;
+    const glyphRight = glyphLeft + glyphWidth;
+    let glyphRow = 0;
+    if (canUseSecondRow && overlapsAny(glyphOccupied[0], glyphLeft, glyphRight, 2)) {
+      glyphRow = 1;
+    }
+    glyphOccupied[glyphRow].push([glyphLeft, glyphRight]);
+    rowOccupied[glyphRow].push([glyphLeft, glyphRight]);
+    return {
+      isSnapped,
+      glyphWidth,
+      glyphHalf,
+      nearLeft,
+      glyphLeft,
+      glyphRight,
+      glyphRow,
+      glyphStyle: glyphRow > 0 ? { top: `${3 + glyphRow * 13}px` } : {},
+      stemStyle: glyphRow > 0 ? { top: `${12 + glyphRow * 13}px` } : {},
+    };
+  });
+
+  let alignPillLeftOffsetPx = 4;
+  if (isTopLane && alignPill && Number.isFinite(alignPill.xPx) && alignPill.text) {
+    const pillW = estimateCnHandoffLabelWidthPx(alignPill.text, { mono: true }) + 8;
+    if (!alignPill.nearRight) {
+      for (const [gLeft, gRight] of glyphOccupied[0]) {
+        if (gLeft <= alignPill.xPx + alignPillLeftOffsetPx + 2 && gRight + 4 > alignPill.xPx + alignPillLeftOffsetPx) {
+          alignPillLeftOffsetPx = Math.max(alignPillLeftOffsetPx, Math.ceil(gRight + 4 - alignPill.xPx));
+        }
+      }
+    }
+    const pillLeft = alignPill.nearRight ? alignPill.xPx - 4 - pillW : alignPill.xPx + alignPillLeftOffsetPx;
+    rowOccupied[0].push([pillLeft, pillLeft + pillW]);
+  }
+
+  const fits = (rowIdx, left, right) =>
+    !rowOccupied[rowIdx].some(([a, b]) => left < b + 4 && right > a - 4);
+  const layouts = [];
+  for (let markerIdx = 0; markerIdx < markers.length; markerIdx += 1) {
+    const marker = markers[markerIdx];
+    const label = formatCnHandoffMarkerSummary(marker);
+    const { isSnapped, glyphWidth, glyphHalf, nearLeft, glyphRight, glyphRow, glyphStyle, stemStyle } = glyphMeta[markerIdx];
+    if (isSnapped) {
+      layouts.push({ hideTag: true, row: 0, glyphRow, nearLeft, label, glyphStyle, stemStyle, tagStyle: {} });
+      continue;
+    }
+    const tagW = estimateCnHandoffLabelWidthPx(label);
+    const gap = nearLeft ? Math.ceil(glyphWidth + 4) : glyphHalf + 4;
+    const maxTrackX = Math.max(trackWidth, marker.xPx + tagW + gap + 4);
+    const rightLeft = Math.max(marker.xPx + gap, glyphRight + 4);
+    const leftLeft = marker.xPx - gap - tagW;
+    let chosenRow = 0;
+    let chosenLeft = null;
+    if (rightLeft + tagW <= maxTrackX - 2 && fits(0, rightLeft, rightLeft + tagW)) {
+      chosenRow = 0;
+      chosenLeft = rightLeft;
+    } else if (leftLeft >= 2 && fits(0, leftLeft, leftLeft + tagW)) {
+      chosenRow = 0;
+      chosenLeft = leftLeft;
+    } else if (canUseSecondRow && rightLeft + tagW <= maxTrackX - 2 && fits(1, rightLeft, rightLeft + tagW)) {
+      chosenRow = 1;
+      chosenLeft = rightLeft;
+    } else if (canUseSecondRow && leftLeft >= 2 && fits(1, leftLeft, leftLeft + tagW)) {
+      chosenRow = 1;
+      chosenLeft = leftLeft;
+    } else {
+      chosenRow = canUseSecondRow ? 1 : 0;
+      const blockers = rowOccupied[chosenRow];
+      const afterRight = blockers.length ? Math.max(...blockers.map(([, b]) => b)) + 6 : rightLeft;
+      chosenLeft = afterRight + tagW <= maxTrackX - 2
+        ? afterRight
+        : Math.max(2, (blockers.length ? Math.min(...blockers.map(([a]) => a)) - tagW - 6 : leftLeft));
+    }
+    rowOccupied[chosenRow].push([chosenLeft, chosenLeft + tagW]);
+    const topPx = chosenRow === 1 ? 18 : 1;
+    const leftOffsetPx = Math.round(chosenLeft - marker.xPx);
+    layouts.push({
+      hideTag: false,
+      row: chosenRow,
+      glyphRow,
+      nearLeft,
+      label,
+      glyphStyle,
+      stemStyle,
+      tagStyle: {
+        top: `${topPx}px`,
+        left: `${leftOffsetPx}px`,
+        right: 'auto',
+      },
+    });
+  }
+  return { layouts, alignPillLeftOffsetPx };
+}
+const activeCnHandoffOverlay = computed(() => {
+  if (!props.planningMode || !props.durationMs) return null;
+  const state = dragState.value;
+  if (state?.moved && !state.outOfBounds) {
+    const trackWidth = state.laneWidth || timelineTrackWidthPx.value;
+    if (!trackWidth) return null;
+    const referenceMs = state.rawPrimaryStartMs ?? ((state.primaryInitialStartMs ?? 0) + (state.currentOffsetMs ?? 0));
+    const { guide, ruler } = computeDragHandoffRuler(state, trackWidth, referenceMs);
+    if (!ruler || (!ruler.markers.length && !ruler.frameHints.length)) return null;
+    const laneId = state.targetLaneId || state.initialLaneId;
+    const snapped = state.handoffSnap ?? null;
+    const align = cnActionDragAlign.value;
+    const alignPill = align
+      ? {
+          xPx: (align.startMs / props.durationMs) * trackWidth,
+          text: align.pillText,
+          nearRight: align.nearRight,
+        }
+      : null;
+    const { layouts: markerLayouts, alignPillLeftOffsetPx } = computeCnHandoffMarkerLayouts({
+      markers: ruler.markers,
+      laneId,
+      trackWidth,
+      snapped,
+      alignPill,
+    });
+    return {
+      source: 'move',
+      laneId,
+      trackWidth,
+      guide,
+      ruler,
+      markerLayouts,
+      alignPillLeftOffsetPx,
+      snapped,
+      altDisabled: Boolean(state.altKey),
+    };
+  }
+  const libDrag = cnLibraryDrag.value;
+  if (libDrag?.targetLaneId && libDrag.handoffGuide) {
+    const trackWidth = timelineTrackWidthPx.value || viewportClientWidth.value;
+    if (!trackWidth) return null;
+    const ruler = projectCnHandoffRuler({
+      guide: libDrag.handoffGuide,
+      staticHints: props.cnStaticHandoffHints,
+      timeToPx: ms => (ms / props.durationMs) * trackWidth,
+      minimumGapPx: 12,
+    });
+    if (!ruler.markers.length && !ruler.frameHints.length) return null;
+    const snapped = libDrag.handoffSnap ?? null;
+    const alignText = snapped
+      ? formatCnHandoffSnapBanner(snapped)
+      : `${(libDrag.startMs / 1000).toFixed(2)}s`;
+    const alignPill = {
+      xPx: (libDrag.startMs / props.durationMs) * trackWidth,
+      text: alignText,
+      nearRight: cnDropTimeNearRight.value,
+    };
+    const { layouts: markerLayouts, alignPillLeftOffsetPx } = computeCnHandoffMarkerLayouts({
+      markers: ruler.markers,
+      laneId: libDrag.targetLaneId,
+      trackWidth,
+      snapped,
+      alignPill,
+    });
+    return {
+      source: 'library',
+      laneId: libDrag.targetLaneId,
+      trackWidth,
+      guide: libDrag.handoffGuide,
+      ruler,
+      markerLayouts,
+      alignPillLeftOffsetPx,
+      snapped,
+      altDisabled: Boolean(libDrag.altKey),
+    };
+  }
+  return null;
+});
+const cnLibraryAlignPillStyle = computed(() => {
+  const overlay = activeCnHandoffOverlay.value;
+  if (!overlay || overlay.source !== 'library' || cnDropTimeNearRight.value || overlay.alignPillLeftOffsetPx <= 4) {
+    return undefined;
+  }
+  return { left: `${overlay.alignPillLeftOffsetPx}px` };
+});
+const cnActionDragAlignPillStyle = computed(() => {
+  const overlay = activeCnHandoffOverlay.value;
+  const align = cnActionDragAlign.value;
+  if (!overlay || overlay.source !== 'move' || align?.nearRight || overlay.alignPillLeftOffsetPx <= 4) {
+    return undefined;
+  }
+  return { left: `${overlay.alignPillLeftOffsetPx}px` };
+});
+const cnKillMarker = computed(() => {
+  if (!props.planningMode || !props.durationMs) return null;
+  const lethal = props.firstLethal;
+  const elapsedMs = Number(lethal?.elapsedMs);
+  if (!Number.isFinite(elapsedMs) || elapsedMs < 0 || elapsedMs > props.durationMs) return null;
+  const leftPercent = clampPercent((elapsedMs / props.durationMs) * 100);
+  const campaignMs = Number(lethal?.campaignMs);
+  const hasCampaign = Number.isFinite(campaignMs);
+  const displayMs = props.clockBasis === 'campaign' && hasCampaign ? campaignMs : elapsedMs;
+  const badgeText = `击杀 ${(displayMs / 1000).toFixed(2)}s`;
+  const titleParts = [`击杀时间（真实经过）：${(elapsedMs / 1000).toFixed(3)}s`];
+  if (hasCampaign) {
+    titleParts.push(`击杀时间（副本表显/扣停表）：${(campaignMs / 1000).toFixed(3)}s`);
+  }
+  const trackWidth = Math.max(1, timelineTrackWidthPx.value || viewportClientWidth.value || 1000);
+  const killX = (elapsedMs / props.durationMs) * trackWidth;
+  const cursorX = (timelineCursor.value.timeMs / props.durationMs) * trackWidth;
+  const badgeGapPx = 4;
+  const badgeWidthPx = Math.max(66, estimateCnHandoffLabelWidthPx(badgeText, { mono: true }) + 4);
+  const cursorHalfZonePx = 11;
+  const rightMin = killX + badgeGapPx;
+  const rightMax = rightMin + badgeWidthPx;
+  const leftMax = killX - badgeGapPx;
+  const leftMin = leftMax - badgeWidthPx;
+  const fitsRight = rightMax <= trackWidth - 2;
+  const fitsLeft = leftMin >= 2;
+  const overlapsCursor = (minX, maxX) =>
+    maxX >= cursorX - cursorHalfZonePx && minX <= cursorX + cursorHalfZonePx;
+  const nearRight = elapsedMs / props.durationMs > 0.82 || (!fitsRight && fitsLeft);
+  const defaultSide = nearRight && fitsLeft ? 'left' : 'right';
+  const defaultOverlaps =
+    defaultSide === 'left'
+      ? overlapsCursor(leftMin, leftMax)
+      : overlapsCursor(rightMin, rightMax);
+  let badgeSide = defaultSide;
+  let badgeDropRow = false;
+  let badgeAvoided = 'none';
+  if (defaultOverlaps) {
+    const flippedSide = defaultSide === 'left' ? 'right' : 'left';
+    const flippedFits = flippedSide === 'left' ? fitsLeft : fitsRight;
+    const flippedOverlaps =
+      flippedSide === 'left'
+        ? overlapsCursor(leftMin, leftMax)
+        : overlapsCursor(rightMin, rightMax);
+    if (flippedFits && !flippedOverlaps) {
+      badgeSide = flippedSide;
+      badgeAvoided = 'flip';
+    } else {
+      badgeDropRow = true;
+      badgeAvoided = 'drop';
+    }
+  }
+  return {
+    elapsedMs,
+    campaignMs: hasCampaign ? campaignMs : null,
+    displayMs,
+    leftPercent,
+    nearRight: badgeSide === 'left',
+    badgeSide,
+    badgeDropRow,
+    badgeAvoided,
+    badgeText,
+    title: titleParts.join(' · '),
+  };
+});
+function isCnHandoffMarkerSnapped(marker) {
+  const snapped = activeCnHandoffOverlay.value?.snapped;
+  if (!snapped || !marker?.points?.length) return false;
+  return marker.points.some(point => point.kind === snapped.kind && point.inputAtMs === snapped.inputAtMs);
+}
+const cnActionDragAlign = computed(() => {
+  const state = dragState.value;
+  if (!props.planningMode || !state?.moved || state.outOfBounds || !props.durationMs) return null;
+  const startMs = Math.max(0, (state.primaryInitialStartMs ?? 0) + (state.currentOffsetMs ?? 0));
+  const snapped = state.handoffSnap ?? null;
+  const pillText = snapped
+    ? formatCnHandoffSnapBanner(snapped)
+    : `${(startMs / 1000).toFixed(2)}s${state.altKey ? ' · Alt' : ''}`;
+  return {
+    startMs,
+    snapped,
+    pillText,
+    nearRight: props.durationMs > 0 && startMs / props.durationMs > 0.78,
+  };
+});
+const cnActionDragOrigin = computed(() => {
+  const state = dragState.value;
+  if (!props.planningMode || !state?.moved || !props.durationMs) return null;
+  const action = actionsById.value.get(state.actionId);
+  if (!action || isSwitchEventAction(action)) return null;
+  const lane = timelineLanes.value.find(item => item.id === state.initialLaneId);
+  if (!lane) return null;
+  const left = clampPercent((state.primaryInitialStartMs / props.durationMs) * 100);
+  const width = getTimelineActionWidthPercent(action, left);
+  return {
+    laneId: lane.id,
+    style: {
+      left: `${left}%`,
+      width: `${Math.max(0.4, width)}%`,
+      top: `${getTimelineActionTop(lane, 0)}px`,
+      height: `${cnActionHeightPx(lane)}px`,
+    },
+  };
+});
+const cnActionDragGhost = computed(() => {
+  const state = dragState.value;
+  if (!props.planningMode || !state?.moved) return null;
+  const action = actionsById.value.get(state.actionId);
+  if (!action) return null;
+  const startMs = Math.max(0, (state.primaryInitialStartMs ?? 0) + (state.currentOffsetMs ?? 0));
+  const frame = Math.round((startMs / 1000) * 60);
+  const vw = typeof window !== 'undefined' ? window.innerWidth || 1440 : 1440;
+  const vh = typeof window !== 'undefined' ? window.innerHeight || 900 : 900;
+  const cardWidth = 224;
+  const cardHeight = 52;
+  let x = (Number(state.lastClientX) || 0) + 14;
+  let y = (Number(state.lastClientY) || 0) - 24;
+  const activeLaneEl = laneRowRefs.get(state.targetLaneId || state.initialLaneId);
+  const activeLaneTop = activeLaneEl?.getBoundingClientRect?.()?.top;
+  if (!state.outOfBounds && Number.isFinite(activeLaneTop) && activeLaneTop > 0) {
+    // Keep floating drag ghost below the 0..34px handoff label & snap capsule band.
+    y = Math.max(y, activeLaneTop + 36);
+  }
+  if (x + cardWidth > vw - 10) x = Math.max(10, (Number(state.lastClientX) || 0) - cardWidth - 14);
+  if (y < 10) y = (Number(state.lastClientY) || 0) + 18;
+  else if (y + cardHeight > vh - 10) y = Math.max(10, vh - cardHeight - 10);
+  const lane = timelineLanes.value.find(item => item.id === state.initialLaneId);
+  const accentVar = lane ? cnLaneColorVar(lane) : '--slot-a';
+  const snapped = state.handoffSnap ?? null;
+  return {
+    theme: state.theme || 'light',
+    label: state.actionIds.length > 1
+      ? `${action.timelineName || action.name} 等 ${state.actionIds.length} 项`
+      : (action.timelineName || action.name || '动作'),
+    timeText: `${(startMs / 1000).toFixed(2)}s · ${frame}F`,
+    snapKind: state.outOfBounds ? '' : (snapped?.kind || ''),
+    snapText: state.outOfBounds ? '' : (snapped ? formatCnHandoffSnapBanner(snapped) : ''),
+    outOfBounds: Boolean(state.outOfBounds),
+    altDisabled: Boolean(state.altKey),
+    style: {
+      transform: `translate3d(${Math.round(x)}px, ${Math.round(y)}px, 0)`,
+      '--ghost-accent': `var(${accentVar})`,
+    },
+  };
 });
 const resizingActionId = computed(() => resizeState.value?.actionId ?? null);
 const selectedActionIdSet = computed(
@@ -3695,6 +4458,9 @@ function cnCooldownBarsForLane(lane) {
 }
 
 function cnHitTopPx(lane) {
+  if (cnExpandedLaneLayout.value && !isEmptyCompactKiboLane(lane)) {
+    return getTimelineActionTop(lane, 0) + cnActionHeightPx(lane) + (lane?.kind === 'actor-kibo' ? 2 : 3);
+  }
   const compact = props.cnTrackDensity === 'compact';
   const showBuffs = Boolean(props.cnOverlayLayers?.buffs);
   if (lane?.kind === 'actor-kibo') return compact ? 28 : 36;
@@ -3787,10 +4553,21 @@ function selectTimelineDurationOption(value) {
 function cnActionHeightPx(lane) {
   const compact = props.cnTrackDensity === 'compact';
   const showBuffs = Boolean(props.cnOverlayLayers?.buffs);
-  if (lane?.kind === 'actor-kibo') {
-    return showBuffs ? (compact ? 15 : 19) : (compact ? 20 : 26);
+  const baseHero = showBuffs ? (compact ? 22 : 28) : (compact ? 32 : 42);
+  const baseKibo = showBuffs ? (compact ? 15 : 19) : (compact ? 20 : 26);
+  if (cnExpandedLaneLayout.value && !isEmptyCompactKiboLane(lane)) {
+    const laneHeight = getTimelineLaneHeight(lane);
+    if (lane?.kind === 'actor-kibo') {
+      const kiboCap = compact ? (showBuffs ? 24 : 30) : (showBuffs ? 28 : 34);
+      return Math.min(kiboCap, Math.max(baseKibo, Math.round(laneHeight * (compact ? 0.26 : 0.3))));
+    }
+    const heroCap = compact ? (showBuffs ? 38 : 44) : (showBuffs ? 44 : 52);
+    return Math.min(heroCap, Math.max(baseHero, Math.round(laneHeight * (compact ? 0.24 : 0.27))));
   }
-  return showBuffs ? (compact ? 22 : 28) : (compact ? 32 : 42);
+  if (lane?.kind === 'actor-kibo') {
+    return baseKibo;
+  }
+  return baseHero;
 }
 
 function cnLibraryInstantGhostStyle(lane) {
@@ -4097,12 +4874,41 @@ function selectEffectInterval(interval) {
   });
 }
 
+function cnCooldownRailGeometry(lane) {
+  const compact = props.cnTrackDensity === 'compact';
+  const isKibo = lane?.kind === 'actor-kibo';
+  if (cnExpandedLaneLayout.value && !isEmptyCompactKiboLane(lane)) {
+    const laneHeight = getTimelineLaneHeight(lane);
+    const height = isKibo ? (compact ? 10 : 12) : (compact ? 11 : 14);
+    const bottom = isKibo ? (compact ? 5 : 6) : (compact ? 6 : 8);
+    return {
+      top: Math.max(20, laneHeight - height - bottom),
+      bottom,
+      height,
+    };
+  }
+  if (isKibo) {
+    return compact ? { top: 34, bottom: 3, height: 9 } : { top: 42, bottom: 4, height: 12 };
+  }
+  return compact ? { top: 58, bottom: 6, height: 10 } : { top: 74, bottom: 7, height: 13 };
+}
+
 function laneRowStyle(lane) {
   const height = getTimelineLaneHeight(lane);
+  if (!props.compactPlanning) {
+    return {
+      height: `${height}px`,
+      minHeight: `${height}px`,
+    };
+  }
+  const cdGeo = cnCooldownRailGeometry(lane);
   return {
     height: `${height}px`,
     minHeight: `${height}px`,
-    ...(props.compactPlanning ? { '--lane-accent': `var(${cnLaneColorVar(lane)})` } : {}),
+    '--lane-accent': `var(${cnLaneColorVar(lane)})`,
+    '--cn-cd-top': `${cdGeo.top}px`,
+    '--cn-cd-bottom': `${cdGeo.bottom}px`,
+    '--cn-cd-height': `${cdGeo.height}px`,
   };
 }
 
@@ -4110,6 +4916,17 @@ function getTimelineActionTop(lane, slot) {
   if (props.compactPlanning) {
     const compact = props.cnTrackDensity === 'compact';
     const showBuffs = Boolean(props.cnOverlayLayers?.buffs);
+    if (cnExpandedLaneLayout.value && !isEmptyCompactKiboLane(lane)) {
+      const cdGeo = cnCooldownRailGeometry(lane);
+      const actionH = cnActionHeightPx(lane);
+      const isKibo = lane?.kind === 'actor-kibo';
+      const topBound = isKibo
+        ? (showBuffs ? (compact ? 15 : 19) : 6)
+        : (showBuffs ? (compact ? 27 : 34) : 8);
+      const hitReserve = isKibo ? 10 : 13;
+      const bottomBound = Math.max(topBound, cdGeo.top - hitReserve - actionH);
+      return Math.max(topBound, Math.round((topBound + bottomBound) / 2));
+    }
     if (lane?.kind === 'actor-kibo') {
       return showBuffs ? (compact ? 14 : 18) : (compact ? 8 : 10);
     }
@@ -4185,8 +5002,83 @@ function isEmptyCompactKiboLane(lane) {
   );
 }
 
+const cnExpandedLaneLayout = computed(() => {
+  if (!props.compactPlanning || !props.cnCurvesCollapsed || props.exportMode) {
+    return null;
+  }
+  const compact = props.cnTrackDensity === 'compact';
+  const baseHero = compact ? 74 : 94;
+  const baseKibo = compact ? 46 : 58;
+  const emptyKibo = compact ? 32 : 36;
+  const lanes = timelineLanes.value;
+  let heroCount = 0;
+  let equippedKiboCount = 0;
+  let emptyKiboCount = 0;
+  for (const lane of lanes) {
+    if (lane.kind === 'actor-action') heroCount += 1;
+    else if (lane.kind === 'actor-kibo') {
+      if (isEmptyCompactKiboLane(lane)) emptyKiboCount += 1;
+      else equippedKiboCount += 1;
+    }
+  }
+  if (heroCount === 0 && equippedKiboCount === 0) return null;
+
+  const baseTotal = heroCount * baseHero + equippedKiboCount * baseKibo + emptyKiboCount * emptyKibo;
+  const measuredHeight = Number(slotViewportHeight.value) || 0;
+  if (measuredHeight <= 0) {
+    return {
+      expanded: true,
+      heroHeight: compact ? 106 : 138,
+      equippedKiboHeight: compact ? 64 : 78,
+      emptyKiboHeight: emptyKibo,
+    };
+  }
+
+  const available = Math.max(0, Math.floor(measuredHeight) - 1);
+  const extra = available - baseTotal;
+  if (extra <= 6) {
+    return null;
+  }
+
+  const maxHero = compact ? 224 : 240;
+  const maxKibo = compact ? 128 : 136;
+  const heroWeight = 2;
+  const kiboWeight = 1;
+  const totalWeight = heroCount * heroWeight + equippedKiboCount * kiboWeight;
+  if (totalWeight <= 0) return null;
+
+  let heroHeight = Math.min(maxHero, baseHero + Math.floor((extra * heroWeight) / totalWeight));
+  let equippedKiboHeight = Math.min(maxKibo, baseKibo + Math.floor((extra * kiboWeight) / totalWeight));
+  let remaining = available - (heroCount * heroHeight + equippedKiboCount * equippedKiboHeight + emptyKiboCount * emptyKibo);
+  if (remaining > 0 && heroCount > 0 && heroHeight < maxHero) {
+    const addPerHero = Math.min(maxHero - heroHeight, Math.floor(remaining / heroCount));
+    heroHeight += addPerHero;
+    remaining -= addPerHero * heroCount;
+  }
+  if (remaining > 0 && equippedKiboCount > 0 && equippedKiboHeight < maxKibo) {
+    const addPerKibo = Math.min(maxKibo - equippedKiboHeight, Math.floor(remaining / equippedKiboCount));
+    equippedKiboHeight += addPerKibo;
+  }
+  if (heroHeight <= baseHero && equippedKiboHeight <= baseKibo) {
+    return null;
+  }
+  return {
+    expanded: true,
+    heroHeight,
+    equippedKiboHeight,
+    emptyKiboHeight: emptyKibo,
+  };
+});
+
 function getTimelineLaneHeight(lane) {
   if (props.compactPlanning) {
+    const expanded = cnExpandedLaneLayout.value;
+    if (expanded) {
+      if (lane.kind === 'actor-action') return expanded.heroHeight;
+      if (lane.kind === 'actor-kibo') {
+        return isEmptyCompactKiboLane(lane) ? expanded.emptyKiboHeight : expanded.equippedKiboHeight;
+      }
+    }
     const compact = props.cnTrackDensity === 'compact';
     if (lane.kind === 'actor-action') return compact ? 74 : 94;
     if (lane.kind === 'actor-kibo') {
@@ -4397,9 +5289,28 @@ function actionLabel(action) {
 
 function actionDetail(action) {
   if (props.planningMode) {
-    if(action.displayTimingPending)return `预览 ${Number((action.displayDurationMs/1000).toFixed(3))}秒 · 待确认`;
-    if(action.timing?.status==='pending')return '等待计算占轴';
-    return `${Number((action.durationMs/1000).toFixed(3))}秒 · ${action.timing?.status==='stale'?'待重算':action.completion?.label??'结束类型待确认'}`;
+    const shownMs = resolveTimelineActionDisplayDurationMs(action);
+    const fullMs = Number.isFinite(action.optimalDisplayNaturalDurationMs)
+      ? action.optimalDisplayNaturalDurationMs
+      : (Number.isFinite(action.sourceDurationMs) ? action.sourceDurationMs : action.durationMs);
+    const cutoffApplied = Number.isFinite(action.optimalDisplayCutoffMs) &&
+      Number.isFinite(fullMs) &&
+      shownMs > 0 &&
+      shownMs === action.optimalDisplayCutoffMs &&
+      fullMs > shownMs;
+    const cutoffText = cutoffApplied
+      ? `占轴 ${(shownMs / 1000).toFixed(2)}s（最佳衔接）· 完整收招 ${(fullMs / 1000).toFixed(2)}s`
+      : null;
+    if (action.displayTimingPending) {
+      return cutoffText ? `${cutoffText} · 待确认` : `预览 ${Number((shownMs / 1000).toFixed(3))}秒 · 待确认`;
+    }
+    if (action.timing?.status === 'pending') {
+      return cutoffText ? `${cutoffText} · 等待计算占轴` : '等待计算占轴';
+    }
+    const statusText = action.timing?.status === 'stale' ? '待重算' : (action.completion?.label ?? '结束类型待确认');
+    return cutoffText
+      ? `${cutoffText} · ${statusText}`
+      : `${Number((shownMs / 1000).toFixed(3))}秒 · ${statusText}`;
   }
   if (action.type === 'skill' || action.type === 'kiboEvent') {
     const identity = resolveWorkbenchActionVisualIdentity(action);
@@ -4703,28 +5614,47 @@ const timeStopCurtains = computed(() => {
     const anchor = recordedWindow?.axisStartMs != null ? ' · 按到包时刻对齐' : '';
     const title = `${source} · ${cause} · ${formatStat(startMs / 1000)}–${formatStat(endMs / 1000)}s · 停表 ${duration}s${anchor}`;
     return [{ clockStartMs: startElapsedMs, startMs, endMs, duration, title, recorded, reviewIds: recordedWindow?.reviewIds,
-      centerPercent: left + width / 2, style: { left: `${left}%`, width: `${width}%` } }];
+      leftPercent: left, widthPercent: width, centerPercent: left + width / 2, style: { left: `${left}%`, width: `${width}%` } }];
   });
 });
 
 const timeStopRuler = computed(() => {
-  const trackWidth = props.planningMode ? timelineTrackWidthPx.value
-    : Math.max(timelineTrackWidthPx.value, viewportClientWidth.value);
-  const rowEnds = [];
+  const trackWidth = Math.max(0, props.planningMode ? timelineTrackWidthPx.value
+    : Math.max(timelineTrackWidthPx.value, viewportClientWidth.value));
   const gap = 3;
+  let lastTextEnd = -Infinity;
   const labels = timeStopCurtains.value.toSorted((a, b) => a.centerPercent - b.centerPercent).map(pause => {
-    const width = Math.min(trackWidth, Math.max(32, 9 + (pause.duration.length + 1) * 7));
+    const idealWidth = Math.max(32, 9 + (pause.duration.length + 1) * 7);
+    const width = Math.min(trackWidth, idealWidth);
     const centered = trackWidth * pause.centerPercent / 100 - width / 2;
-    const rightmost = trackWidth - width;
+    const rightmost = Math.max(0, trackWidth - width);
     const left = Math.max(0, Math.min(rightmost, centered));
     const shiftLimit = Math.min(rightmost, left + 6);
-    const openRow = rowEnds.findIndex(end => end + gap <= shiftLimit);
-    const row = openRow < 0 ? rowEnds.length : openRow;
-    const aligned = openRow < 0 ? left : Math.max(left, rowEnds[row] + gap);
-    rowEnds[row] = aligned + width;
-    return { ...pause, labelStyle: { left: `${aligned}px`, width: `${width}px`, '--timestop-row': row } };
+    const fitsText = trackWidth >= idealWidth && (lastTextEnd === -Infinity || lastTextEnd + gap <= shiftLimit);
+    if (fitsText) {
+      const aligned = lastTextEnd === -Infinity ? left : Math.max(left, lastTextEnd + gap);
+      lastTextEnd = aligned + width;
+      return {
+        ...pause,
+        textHidden: false,
+        labelStyle: { left: `${aligned}px`, width: `${width}px`, '--timestop-row': 0 },
+      };
+    }
+    const rawLeft = trackWidth * pause.leftPercent / 100;
+    const rawWidth = trackWidth * pause.widthPercent / 100;
+    const barWidth = Math.min(trackWidth, Math.max(6, rawWidth));
+    const barLeft = Math.max(0, Math.min(Math.max(0, trackWidth - barWidth), rawLeft));
+    return {
+      ...pause,
+      textHidden: true,
+      labelStyle: { left: `${barLeft}px`, width: `${barWidth}px`, '--timestop-row': 0 },
+    };
   });
-  return { rows: rowEnds.length, labels };
+  const minReservedRows =
+    props.compactPlanning && !props.exportMode && props.cnOverlayLayers?.timeStop !== false
+      ? 1
+      : 0;
+  return { rows: labels.length > 0 ? 1 : minReservedRows, labels };
 });
 
 function selectReviewPoint(ids, timeMs) {
@@ -4886,10 +5816,12 @@ function beginDrag(event, rawAction) {
     props.planningMode && props.snapMs > 0
       ? Math.floor(rawMaxOffsetMs / props.snapMs) * props.snapMs
       : rawMaxOffsetMs;
+  const theme = event.currentTarget?.closest?.('[data-theme]')?.getAttribute?.('data-theme') ?? 'light';
   dragState.value = {
     pointerId:event.pointerId,
     actionId: action.id,
     actionIds,
+    primaryInitialStartMs: Number(action.startMs) || 0,
     canChangeLane:
       !props.planningMode &&
       !isSwitchRippleDrag &&
@@ -4898,10 +5830,16 @@ function beginDrag(event, rawAction) {
     targetLaneId: null,
     laneWidth: rect.width,
     initialClientX: event.clientX,
+    initialClientY: event.clientY,
     initialPointerTimeMs:((event.clientX-rect.left)/rect.width)*props.durationMs,
     lastClientX:event.clientX,
     lastClientY:event.clientY,
     pointerDirection:0,
+    moved: false,
+    outOfBounds: false,
+    altKey: Boolean(event.altKey),
+    handoffSnap: null,
+    theme,
     minOffsetMs: -minStartMs,
     maxOffsetMs,
     currentOffsetMs: 0,
@@ -4912,6 +5850,8 @@ function beginDrag(event, rawAction) {
   window.addEventListener('pointerup', endDrag);
   window.addEventListener('pointercancel', endDrag);
   window.addEventListener('keydown', cancelDragOnEscape);
+  window.addEventListener('keydown', handleDragModifierKey);
+  window.addEventListener('keyup', handleDragModifierKey);
   window.addEventListener('blur', endDrag);
 }
 
@@ -4997,11 +5937,51 @@ function handleResizeMove(event) {
   });
 }
 
+function resolveVisibleTimelineDragBounds() {
+  const vp = timelineViewportRef.value?.getBoundingClientRect?.();
+  const shell = timelineShellRef.value?.getBoundingClientRect?.();
+  const scale = scaleViewportRef.value?.getBoundingClientRect?.();
+  if (!vp || vp.width <= 0 || vp.height <= 0) return null;
+  const left = vp.left;
+  const right = vp.right;
+  const top = scale && scale.height > 0 ? Math.min(scale.top, vp.top) : vp.top;
+  const bottom = shell && shell.height > 0 ? Math.min(shell.bottom, vp.bottom) : vp.bottom;
+  return { left, right, top, bottom };
+}
+
+function isPointerOutsideVisibleTimeline(clientX, clientY) {
+  if (!props.planningMode) return false;
+  const bounds = resolveVisibleTimelineDragBounds();
+  if (!bounds) return false;
+  const x = Number(clientX);
+  const y = Number(clientY);
+  if (!Number.isFinite(x) || !Number.isFinite(y)) return false;
+  return x < bounds.left || x > bounds.right || y < bounds.top || y > bounds.bottom;
+}
+
+const ACTION_DRAG_ACTIVATION_PX = 4;
+
 function handleDragMove(event) {
   if (!dragState.value) {
     return;
   }
   if(event.pointerId!=null&&dragState.value.pointerId!=null&&event.pointerId!==dragState.value.pointerId)return;
+
+  const altKey = event.altKey != null ? Boolean(event.altKey) : Boolean(dragState.value.altKey);
+  const pointerDistance = Math.hypot(
+    (Number(event.clientX) || 0) - (Number(dragState.value.initialClientX) || 0),
+    (Number(event.clientY) || 0) - (Number(dragState.value.initialClientY) || 0)
+  );
+  const moved = Boolean(dragState.value.moved || pointerDistance >= ACTION_DRAG_ACTIVATION_PX);
+  if (!moved) {
+    dragState.value = {
+      ...dragState.value,
+      lastClientX: event.clientX,
+      lastClientY: event.clientY,
+      altKey,
+    };
+    return;
+  }
 
   let targetLaneId = dragState.value.targetLaneId;
   if (dragState.value.canChangeLane) {
@@ -5017,41 +5997,81 @@ function handleDragMove(event) {
   if(!rect?.width)return;
   // Compare coordinates within the content, so scrolling or resizing the
   // viewport during a captured pointer gesture cannot change the drop time.
+  const outOfBounds = isPointerOutsideVisibleTimeline(event.clientX, event.clientY);
   const deltaMs=((event.clientX-rect.left)/rect.width)*props.durationMs-dragState.value.initialPointerTimeMs;
-  const currentOffsetMs = clampNumber(
-    props.planningMode ? snapTimeMs((actionsById.value.get(dragState.value.actionId)?.startMs??0)+deltaMs)-(actionsById.value.get(dragState.value.actionId)?.startMs??0) : snapTimeMs(deltaMs),
-    dragState.value.minOffsetMs,
-    dragState.value.maxOffsetMs
-  );
+  const primaryStartMs = dragState.value.primaryInitialStartMs ?? (actionsById.value.get(dragState.value.actionId)?.startMs ?? 0);
+  const rawPrimaryStartMs = primaryStartMs + deltaMs;
+  let handoffSnap = null;
+  let currentOffsetMs = outOfBounds
+    ? 0
+    : clampNumber(
+        props.planningMode ? snapTimeMs(rawPrimaryStartMs) - primaryStartMs : snapTimeMs(deltaMs),
+        dragState.value.minOffsetMs,
+        dragState.value.maxOffsetMs
+      );
+  if (!outOfBounds && props.planningMode && props.durationMs > 0) {
+    const { ruler } = computeDragHandoffRuler({ ...dragState.value, outOfBounds: false }, rect.width, rawPrimaryStartMs);
+    if (ruler?.points?.length) {
+      const startPx = (rawPrimaryStartMs / props.durationMs) * rect.width;
+      const snapped = snapCnHandoffRuler(ruler, startPx, { windowPx: 6, disabled: altKey });
+      if (snapped) {
+        const candidateOffset = snapped.inputAtMs - primaryStartMs;
+        const clampedCandidate = clampNumber(candidateOffset, dragState.value.minOffsetMs, dragState.value.maxOffsetMs);
+        if (clampedCandidate === candidateOffset) {
+          currentOffsetMs = clampedCandidate;
+          handoffSnap = {
+            kind: snapped.kind,
+            label: snapped.label,
+            inputAtMs: snapped.inputAtMs,
+            warning: snapped.kind === 'earliest' ? '可能丢后端伤' : '',
+          };
+        }
+      }
+    }
+  }
   const targetMoveLaneId =
     targetLaneId && targetLaneId !== dragState.value.initialLaneId
       ? targetLaneId
       : null;
-  const previewKey =
-    String(currentOffsetMs) + ':' + String(targetMoveLaneId ?? '');
+  const previewKey = outOfBounds
+    ? 'out-of-bounds'
+    : String(currentOffsetMs) + ':' + String(targetMoveLaneId ?? '');
   const shouldEmitPreview = previewKey !== dragState.value.previewKey;
   dragState.value = {
     ...dragState.value,
+    laneWidth: rect.width,
     pointerDirection:event.clientX===dragState.value.lastClientX?dragState.value.pointerDirection:Math.sign(event.clientX-dragState.value.lastClientX),
     lastClientX:event.clientX,
     lastClientY:event.clientY,
+    moved,
+    outOfBounds,
+    altKey,
+    handoffSnap,
     targetLaneId,
     currentOffsetMs,
+    rawPrimaryStartMs,
     previewKey,
   };
-  if(props.planningMode&&edgeScrollFrame==null)edgeScrollFrame=requestAnimationFrame(scrollDraggedActionsAtEdge);
+  if(props.planningMode&&!outOfBounds&&edgeScrollFrame==null)edgeScrollFrame=requestAnimationFrame(scrollDraggedActionsAtEdge);
   if (shouldEmitPreview) {
-    const payload={
-      kind: 'move',
-      actionIds: dragState.value.actionIds,
-      primaryActionId: dragState.value.actionId,
-      offsetMs: currentOffsetMs,
-      targetLaneId: targetMoveLaneId,
-    };
-    if(props.planningMode){
-      pendingDragPreview=payload;
-      if(dragPreviewFrame==null)dragPreviewFrame=requestAnimationFrame(flushDragPreview);
-    }else emit('preview-action-placement',payload);
+    if (outOfBounds) {
+      if(dragPreviewFrame!=null)cancelAnimationFrame(dragPreviewFrame);
+      dragPreviewFrame=null;
+      pendingDragPreview=null;
+      emit('clear-action-placement-preview');
+    } else {
+      const payload={
+        kind: 'move',
+        actionIds: dragState.value.actionIds,
+        primaryActionId: dragState.value.actionId,
+        offsetMs: currentOffsetMs,
+        targetLaneId: targetMoveLaneId,
+      };
+      if(props.planningMode){
+        pendingDragPreview=payload;
+        if(dragPreviewFrame==null)dragPreviewFrame=requestAnimationFrame(flushDragPreview);
+      }else emit('preview-action-placement',payload);
+    }
   }
 }
 
@@ -5065,7 +6085,7 @@ function flushDragPreview(){
 function scrollDraggedActionsAtEdge(){
   edgeScrollFrame=null;
   const state=dragState.value,viewport=timelineViewportRef.value;
-  if(!state||!viewport)return;
+  if(!state||state.outOfBounds||!viewport)return;
   const rect=viewport.getBoundingClientRect(),margin=28;
   const x=state.lastClientX;
   // Do not pan away from a short block grabbed at the left edge while the
@@ -5083,18 +6103,38 @@ function cancelDragOnEscape(event) {
   endDrag(event);
 }
 
+function handleDragModifierKey(event) {
+  if (event.key !== 'Alt' || !dragState.value) return;
+  handleDragMove({
+    clientX: dragState.value.lastClientX,
+    clientY: dragState.value.lastClientY,
+    altKey: Boolean(event.altKey),
+    pointerId: dragState.value.pointerId,
+  });
+}
+
 function endDrag(event) {
   if(event?.pointerId!=null&&dragState.value?.pointerId!=null&&event.pointerId!==dragState.value.pointerId)return;
   if(edgeScrollFrame!=null)cancelAnimationFrame(edgeScrollFrame);edgeScrollFrame=null;
-  if(event?.type==='pointerup'&&dragState.value)handleDragMove(event);
-  if(event?.type==='pointerup')flushDragPreview();
+  const upDistance = event?.type === 'pointerup' && dragState.value
+    ? Math.hypot(
+        (Number(event.clientX) || 0) - (Number(dragState.value.initialClientX) || 0),
+        (Number(event.clientY) || 0) - (Number(dragState.value.initialClientY) || 0)
+      )
+    : 0;
+  const wasActivated = Boolean(dragState.value?.moved || upDistance >= ACTION_DRAG_ACTIVATION_PX);
+  const releasedOutOfBounds = event?.type === 'pointerup' && wasActivated
+    ? isPointerOutsideVisibleTimeline(event.clientX, event.clientY)
+    : false;
+  if(event?.type==='pointerup'&&wasActivated&&!releasedOutOfBounds)handleDragMove(event);
+  if(event?.type==='pointerup'&&dragState.value?.moved&&!releasedOutOfBounds)flushDragPreview();
   else {if(dragPreviewFrame!=null)cancelAnimationFrame(dragPreviewFrame);dragPreviewFrame=null;pendingDragPreview=null;}
   const completedDrag = dragState.value;
   if (!completedDrag) {
     return;
   }
   let completedMove = false;
-  if (event?.type === 'pointerup') {
+  if (event?.type === 'pointerup' && completedDrag.moved && !releasedOutOfBounds) {
     const draggedActions = resolveDraggedActions(completedDrag);
     const targetLaneId = completedDrag.canChangeLane
       ? resolveLegalBatchLaneAtPoint(
@@ -5113,12 +6153,13 @@ function endDrag(event) {
         primaryActionId: completedDrag.actionId,
         offsetMs: completedDrag.currentOffsetMs,
         targetLaneId: laneChanged ? targetLaneId : null,
+        ...(completedDrag.handoffSnap ? { exactTime: true } : {}),
       });
     }
   }
-  if (completedMove || event?.type === 'keydown' && event.key === 'Escape') {
+  if (completedMove || releasedOutOfBounds || event?.type === 'keydown' && event.key === 'Escape') {
     suppressClickActionId.value = completedDrag.actionId;
-    if(completedMove)window.setTimeout(() => {
+    if(completedMove || releasedOutOfBounds)window.setTimeout(() => {
       if (suppressClickActionId.value === completedDrag.actionId) {
         suppressClickActionId.value = '';
       }
@@ -5127,16 +6168,20 @@ function endDrag(event) {
 
   dragState.value = null;
   if(edgeScrollFrame!=null)cancelAnimationFrame(edgeScrollFrame);edgeScrollFrame=null;
-  emit('clear-action-placement-preview');
+  if (completedDrag.moved) {
+    emit('clear-action-placement-preview');
+  }
   window.removeEventListener('pointermove', handleDragMove);
   window.removeEventListener('pointerup', endDrag);
   window.removeEventListener('pointercancel', endDrag);
   window.removeEventListener('keydown', cancelDragOnEscape);
+  window.removeEventListener('keydown', handleDragModifierKey);
+  window.removeEventListener('keyup', handleDragModifierKey);
   window.removeEventListener('blur', endDrag);
 }
 
 function isDraggingAction(actionId) {
-  return dragState.value?.actionIds?.includes(actionId) ?? false;
+  return Boolean(dragState.value?.moved) && (dragState.value?.actionIds?.includes(actionId) ?? false);
 }
 
 function handleActionClick(event, action) {
@@ -5628,7 +6673,7 @@ function synchronizeTimelineScroll(source, explicitScrollLeft = null) {
   if (source !== 'marks') marksTrackRef.value?.setScrollLeft?.(scrollLeft);
   if (source !== 'curves') syncCurvesRef.value?.setScrollLeft?.(scrollLeft);
   syncingTimelineScroll = false;
-  if(dragState.value)handleDragMove({clientX:dragState.value.lastClientX,clientY:dragState.value.lastClientY});
+  if(dragState.value?.moved)handleDragMove({clientX:dragState.value.lastClientX,clientY:dragState.value.lastClientY});
   refreshLibraryDrop();
 }
 
@@ -6410,7 +7455,7 @@ h2 {
 .cn-timestop-ruler {
   position: absolute;
   top: calc(var(--timeline-tick-height) + var(--timestop-row) * var(--timestop-row-height));
-  z-index: 1;
+  z-index: 2;
   display: grid;
   place-items: center;
   box-sizing: border-box;
@@ -6425,14 +7470,30 @@ h2 {
   white-space: nowrap;
   cursor: pointer;
 }
+.cn-timestop-ruler.is-text-omitted {
+  top: calc(var(--timeline-tick-height) + var(--timestop-row) * var(--timestop-row-height) + 4px);
+  z-index: 1;
+  height: 6px;
+  border-color: var(--timestop-line, var(--line-strong));
+  background: var(--timestop-wash, rgba(42, 40, 37, 0.14));
+}
 .cn-timestop-ruler:hover, .cn-timestop-ruler:focus-visible {
   color: var(--mark);
   outline: 1px solid var(--mark);
   outline-offset: -1px;
 }
+.cn-timestop-ruler.is-text-omitted:hover, .cn-timestop-ruler.is-text-omitted:focus-visible {
+  z-index: 3;
+  border-color: var(--mark);
+  background: color-mix(in srgb, var(--mark) 24%, var(--surface));
+}
 :global([data-theme='dark'] .timeline-panel) {
   --timestop-wash: rgba(0, 0, 0, 0.42);
   --timestop-line: #c5bdb278;
+  --handoff-safe: #2dd4bf;
+  --handoff-earliest: #fb923c;
+  --handoff-sustained: #facc15;
+  --handoff-on-badge: #121519;
 }
 
 .timeline-shell {
@@ -8370,6 +9431,7 @@ h2 {
 }
 .compact-planning .lane-label.is-empty-kibo {
   padding-block: 1px;
+  overflow: hidden;
 }
 .compact-planning .lane-label.is-empty-kibo .lane-kibo-icon {
   width: 24px;
@@ -8378,9 +9440,18 @@ h2 {
   font-size: 11px;
 }
 .compact-planning .lane-label.is-empty-kibo .lane-subtrack-copy {
-  flex-direction: row;
-  align-items: baseline;
-  gap: 4px;
+  display: grid;
+  align-content: center;
+  gap: 1px;
+  line-height: 1.15;
+}
+.compact-planning .lane-label.is-empty-kibo .lane-subtrack-copy strong {
+  font-size: 12px;
+  line-height: 14px;
+}
+.compact-planning .lane-label.is-empty-kibo .lane-subtrack-copy small {
+  font-size: 10.5px;
+  line-height: 13px;
 }
 .compact-planning .lane-label small,
 .compact-planning .lane-identity-copy small,
@@ -8515,34 +9586,105 @@ h2 {
   border-bottom: 1px solid var(--line);
   background: repeating-linear-gradient(90deg, var(--line) 0 1px, transparent 1px var(--timeline-grid-step)), var(--surface);
 }
+.compact-planning .lane-label,
+.compact-planning .lane-row {
+  transition: height 160ms ease-out, min-height 160ms ease-out;
+}
+.compact-planning .action-block {
+  transition: top 160ms ease-out, height 160ms ease-out;
+}
+.compact-planning :deep(.switch-event-marker) {
+  transition: top 160ms ease-out;
+}
 .compact-planning .lane-row[data-lane-kind='actor-action'] :deep(.cn-cd-rail) {
-  top: 74px;
-  height: 13px;
+  top: auto;
+  bottom: var(--cn-cd-bottom, 7px);
+  height: var(--cn-cd-height, 13px);
+  transition: bottom 160ms ease-out, height 160ms ease-out;
 }
 .compact-planning .lane-row[data-lane-kind='actor-action'] :deep(.cn-cd-rail.compact) {
-  top: 58px;
-  height: 10px;
+  top: auto;
+  bottom: var(--cn-cd-bottom, 6px);
+  height: var(--cn-cd-height, 10px);
 }
 .compact-planning .lane-row[data-lane-kind='actor-kibo'] :deep(.cn-cd-rail.is-kibo) {
-  top: 42px;
-  height: 12px;
+  top: auto;
+  bottom: var(--cn-cd-bottom, 4px);
+  height: var(--cn-cd-height, 12px);
+  transition: bottom 160ms ease-out, height 160ms ease-out;
 }
 .compact-planning .lane-row[data-lane-kind='actor-kibo'] :deep(.cn-cd-rail.is-kibo.compact) {
-  top: 34px;
-  height: 9px;
+  top: auto;
+  bottom: var(--cn-cd-bottom, 3px);
+  height: var(--cn-cd-height, 9px);
+}
+@media (prefers-reduced-motion: reduce) {
+  .compact-planning .lane-label,
+  .compact-planning .lane-row,
+  .compact-planning .action-block,
+  .compact-planning :deep(.switch-event-marker),
+  .compact-planning .cn-review-hit.cn-hit-diamond,
+  .compact-planning .lane-row :deep(.cn-cd-rail) {
+    transition: none;
+  }
 }
 .compact-planning .cn-library-align-line {
   position: absolute;
   top: 0;
   bottom: 0;
-  z-index: 9;
+  z-index: 7;
   width: 0;
   border-left: 2px solid var(--mark);
   pointer-events: none;
 }
-.compact-planning .cn-library-align-pill {
+.cn-kill-time-line {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  z-index: auto;
+  width: 0;
+  pointer-events: none;
+}
+.cn-kill-time-stem {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 1;
+  width: 0;
+  border-left: 1.5px dashed var(--mark);
+  pointer-events: none;
+}
+.cn-kill-time-badge {
   position: absolute;
   top: 2px;
+  left: 4px;
+  z-index: 6;
+  padding: 1px 5px;
+  border-radius: 3px;
+  background: var(--mark);
+  color: #ffffff;
+  font: 700 9px/13px var(--f-mono);
+  white-space: nowrap;
+  pointer-events: none;
+  box-shadow: 0 1px 4px rgba(26, 24, 21, 0.22);
+}
+.cn-kill-time-line.label-before .cn-kill-time-badge {
+  left: auto;
+  right: 4px;
+}
+.cn-kill-time-line.badge-dropped .cn-kill-time-badge {
+  top: 18px;
+}
+.cn-kill-time-line.is-badge-hidden .cn-kill-time-badge {
+  display: none;
+}
+:global([data-theme='dark'] .timeline-panel .cn-kill-time-badge) {
+  color: #161010;
+}
+.compact-planning .cn-library-align-pill {
+  position: absolute;
+  top: 1px;
   left: 4px;
   padding: 1px 5px;
   border-radius: 3px;
@@ -8555,6 +9697,272 @@ h2 {
 .compact-planning .cn-library-align-line.label-before .cn-library-align-pill {
   left: auto;
   right: 4px;
+}
+.compact-planning .cn-library-align-line.is-snap-safe {
+  border-left-color: #0f766e;
+}
+.compact-planning .cn-library-align-line.is-snap-safe .cn-library-align-pill {
+  background: #0f766e;
+  color: #ffffff;
+}
+.compact-planning .cn-library-align-line.is-snap-earliest {
+  border-left-color: #c2410c;
+}
+.compact-planning .cn-library-align-line.is-snap-earliest .cn-library-align-pill {
+  background: #c2410c;
+  color: #ffffff;
+}
+.compact-planning .cn-library-align-line.is-snap-sustained {
+  border-left-color: #854d0e;
+}
+.compact-planning .cn-library-align-line.is-snap-sustained .cn-library-align-pill {
+  background: #854d0e;
+  color: #ffffff;
+}
+:global([data-theme='dark'] .timeline-panel.compact-planning .cn-library-align-pill) {
+  color: #161010;
+}
+:global([data-theme='dark'] .timeline-panel.compact-planning .cn-library-align-line.is-snap-safe) {
+  border-left-color: #2dd4bf;
+}
+:global([data-theme='dark'] .timeline-panel.compact-planning .cn-library-align-line.is-snap-safe .cn-library-align-pill) {
+  background: #2dd4bf;
+  color: #0f1716;
+}
+:global([data-theme='dark'] .timeline-panel.compact-planning .cn-library-align-line.is-snap-earliest) {
+  border-left-color: #fb923c;
+}
+:global([data-theme='dark'] .timeline-panel.compact-planning .cn-library-align-line.is-snap-earliest .cn-library-align-pill) {
+  background: #fb923c;
+  color: #1c1208;
+}
+:global([data-theme='dark'] .timeline-panel.compact-planning .cn-library-align-line.is-snap-sustained) {
+  border-left-color: #facc15;
+}
+:global([data-theme='dark'] .timeline-panel.compact-planning .cn-library-align-line.is-snap-sustained .cn-library-align-pill) {
+  background: #facc15;
+  color: #1c1604;
+}
+.cn-handoff-ruler {
+  --handoff-safe: #0f766e;
+  --handoff-earliest: #c2410c;
+  --handoff-sustained: #854d0e;
+  --handoff-on-badge: #ffffff;
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+  pointer-events: none;
+  overflow: visible;
+}
+:global([data-theme='dark'] .timeline-panel .cn-handoff-ruler),
+:global([data-theme='dark'] .cn-handoff-ruler) {
+  --handoff-safe: #2dd4bf;
+  --handoff-earliest: #fb923c;
+  --handoff-sustained: #facc15;
+  --handoff-on-badge: #121519;
+}
+.cn-handoff-marker {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 0;
+  z-index: auto;
+  pointer-events: none;
+}
+.cn-handoff-marker.is-kind-safe {
+  --handoff-color: var(--handoff-safe);
+  color: var(--handoff-safe);
+}
+.cn-handoff-marker.is-kind-earliest {
+  --handoff-color: var(--handoff-earliest);
+  color: var(--handoff-earliest);
+}
+.cn-handoff-marker.is-kind-sustained {
+  --handoff-color: var(--handoff-sustained);
+  color: var(--handoff-sustained);
+}
+.cn-handoff-stem {
+  position: absolute;
+  top: 12px;
+  bottom: 14px;
+  left: 0;
+  z-index: 1;
+  width: 0;
+  transform: translateX(-0.75px);
+}
+.cn-handoff-marker.is-kind-safe .cn-handoff-stem {
+  z-index: 2;
+  border-left: 1.5px solid currentColor;
+}
+.cn-handoff-marker.is-kind-earliest .cn-handoff-stem {
+  border-left: 1.5px dashed currentColor;
+}
+.cn-handoff-marker.is-kind-sustained .cn-handoff-stem {
+  border-left: 1.5px dotted currentColor;
+}
+.cn-handoff-marker.is-snapped .cn-handoff-stem {
+  border-left-width: 2px;
+}
+.cn-handoff-glyph {
+  position: absolute;
+  top: 3px;
+  left: 0;
+  z-index: 5;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-width: 11px;
+  height: 11px;
+  transform: translateX(-50%);
+}
+.cn-handoff-marker.is-kind-safe .cn-handoff-glyph {
+  z-index: 6;
+}
+.cn-handoff-glyph.is-multi-glyph {
+  padding: 0 2px;
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--surface, #f7f4ec) 88%, transparent);
+}
+.cn-handoff-glyph-icon.is-glyph-safe {
+  color: var(--handoff-safe);
+}
+.cn-handoff-glyph-icon.is-glyph-earliest {
+  color: var(--handoff-earliest);
+}
+.cn-handoff-glyph-icon.is-glyph-sustained {
+  color: var(--handoff-sustained);
+}
+.cn-handoff-marker.is-near-left .cn-handoff-glyph {
+  left: 1px;
+  transform: translateX(0);
+}
+.cn-handoff-marker.is-snapped .cn-handoff-glyph {
+  transform: translateX(-50%) scale(1.22);
+  filter: drop-shadow(0 0 3px currentColor);
+}
+.cn-handoff-marker.is-near-left.is-snapped .cn-handoff-glyph {
+  transform: translateX(0) scale(1.22);
+}
+.cn-handoff-tag {
+  position: absolute;
+  top: 1px;
+  left: 8px;
+  z-index: 12;
+  padding: 0 4px;
+  border: 1px solid color-mix(in srgb, currentColor 65%, transparent);
+  border-radius: 3px;
+  background: var(--surface, #f7f4ec);
+  color: currentColor;
+  font: 700 9px/12px var(--f-sans, sans-serif);
+  white-space: nowrap;
+  box-shadow: 0 1px 3px rgba(26, 24, 21, 0.14);
+}
+.cn-handoff-marker.is-near-right .cn-handoff-tag {
+  left: auto;
+  right: 7px;
+}
+.cn-handoff-marker.is-snapped .cn-handoff-tag {
+  border-color: var(--handoff-color);
+  background: var(--handoff-color);
+  color: var(--handoff-on-badge);
+}
+.cn-action-drag-origin {
+  position: absolute;
+  z-index: 2;
+  box-sizing: border-box;
+  border: 1.5px dashed var(--line-strong, rgba(92, 88, 80, 0.55));
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--panel, #efeae0) 45%, transparent);
+  opacity: 0.38;
+  pointer-events: none;
+}
+.cn-action-drag-ghost {
+  position: fixed;
+  left: 0;
+  top: 0;
+  z-index: 9999;
+  pointer-events: none;
+  will-change: transform;
+  min-width: 184px;
+  max-width: 268px;
+  padding: 6px 9px;
+  border: 1px solid var(--line-strong, #c9c1b2);
+  border-left: 3px solid var(--ghost-accent, var(--mark, #c23b3d));
+  border-radius: var(--r-card, 5px);
+  background: var(--surface, #fbf8f1);
+  color: var(--ink, #1f1d1a);
+  font-family: var(--f-sans, sans-serif);
+  box-shadow: 0 8px 22px rgba(26, 24, 21, 0.18);
+}
+.cn-action-drag-ghost[data-theme='dark'] {
+  border-color: var(--line-strong, rgba(226, 220, 210, 0.24));
+  background: var(--surface, #1f2229);
+  color: var(--ink, #f2ede3);
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.48);
+}
+.cn-action-drag-ghost.is-snap-safe {
+  border-left-color: #0f766e;
+}
+.cn-action-drag-ghost[data-theme='dark'].is-snap-safe {
+  border-left-color: #2dd4bf;
+}
+.cn-action-drag-ghost.is-snap-earliest {
+  border-left-color: #c2410c;
+}
+.cn-action-drag-ghost[data-theme='dark'].is-snap-earliest {
+  border-left-color: #fb923c;
+}
+.cn-action-drag-ghost.is-snap-sustained {
+  border-left-color: #854d0e;
+}
+.cn-action-drag-ghost[data-theme='dark'].is-snap-sustained {
+  border-left-color: #facc15;
+}
+.cn-action-drag-ghost-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 11px;
+}
+.cn-action-drag-ghost-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 700;
+}
+.cn-action-drag-ghost-time {
+  flex: 0 0 auto;
+  font-family: var(--f-mono, monospace);
+  font-size: 10px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--mark, #c23b3d);
+}
+.cn-action-drag-ghost-sub {
+  margin-top: 2px;
+  font-size: 10px;
+  line-height: 1.3;
+}
+.cn-action-drag-ghost-snap {
+  font-weight: 700;
+  color: var(--ink, #1f1d1a);
+}
+.cn-action-drag-ghost[data-theme='dark'] .cn-action-drag-ghost-snap {
+  color: var(--ink, #f2ede3);
+}
+.cn-action-drag-ghost.is-out-of-bounds {
+  border-left-color: var(--mark, #c23b3d);
+  opacity: 0.88;
+}
+.cn-action-drag-ghost-oob {
+  font-weight: 700;
+  color: var(--mark, #c23b3d);
+}
+.cn-action-drag-ghost-hint {
+  color: var(--muted, #6e675d);
 }
 .compact-planning .cn-library-instant-ghost {
   position: absolute;
@@ -8608,7 +10016,7 @@ h2 {
   background: var(--lane-accent, var(--slot-a));
   box-shadow: 0 0 0 0.5px color-mix(in srgb, var(--ink) 20%, transparent);
   transform: translate(-50%, 0) rotate(45deg);
-  transition: transform 120ms ease, background-color 120ms ease, box-shadow 120ms ease;
+  transition: top 160ms ease-out, transform 120ms ease, background-color 120ms ease, box-shadow 120ms ease;
   cursor: pointer;
   z-index: 5;
 }

@@ -81,7 +81,7 @@ function addObservedWindows({life,scope,query,add,allowed,reasons,holdAttackCond
     if(fields?.enableHoldAttack!==true||!Number.isSafeInteger(count)||count<=0)continue;
     const updateIndex=count-1;
     const time=window.observedUpdateTimes[updateIndex];
-    if(!Number.isSafeInteger(time))continue;
+    if(!Number.isSafeInteger(time)||time>=scope.end)continue;
     const target=resolveCnSourceInterruptTarget(fields,contract.automaticActionPrograms?.scenePolicy);
     holdAttackConditions.push({
       executingActionId:id,sourceKey:window.sourceKey,ordinal:window.ordinal,firstUpdateMs:window.observedUpdateTimes[0],
@@ -166,21 +166,52 @@ function buildCandidates(scope,query,lives,naturalStopMs,reasons,holdAttackCondi
     addObservedWindows({life:predecessor,scope,query,add,allowed:active,reasons,holdAttackConditions});
   }
   const start=hero&&life?naturalStopMs:anchor;
-  // Switch and Q are gated by their own state machines. These ticks are
-  // replay proposals and do not become visible permission on their own.
-  if(start!=null)for(let time=gridCeil(Math.max(start,anchor),step);time<end;time+=step){
-    if(!allowed(time))continue;
-    if(next.inputType==='switch'){
-      if(!switchState?.roster.some(member=>member.actorId===next.targetActorId)||next.actorId===next.targetActorId){
-        reasons.add('switch-target-unavailable');
-        break;
-      }
-      if((switchState.requests??[]).some(request=>request.timeMs===time))continue;
-    }else if(next.inputType==='pet'&&!contract.nativePetCommands?.deployments.some(deployment=>deployment.ownerActorId===next.actorId&&
-      next.petInstanceId===`pet:${deployment.ownerActorId}:${deployment.petId}`)){
-      reasons.add('pet-instance-unavailable');
-      break;
+  const pet=runs.nativePetCommands;
+  if(next.inputType==='switch'&&(!switchState?.roster.some(member=>member.actorId===next.targetActorId)||next.actorId===next.targetActorId)){
+    reasons.add('switch-target-unavailable');return candidates;
+  }
+  if(next.inputType==='pet'&&!contract.nativePetCommands?.deployments.some(deployment=>
+    deployment.ownerActorId===next.actorId&&next.petInstanceId===`pet:${deployment.ownerActorId}:${deployment.petId}`)){
+    reasons.add('pet-instance-unavailable');return candidates;
+  }
+  // Outside an observed hero window, replay only at the requested boundary
+  // and at state transitions. Each transition also allows a next-tick probe
+  // when the underlying receipt was produced after the input phase.
+  const later=new Set();
+  const addBoundary=(time,following=false)=>{
+    if(!Number.isFinite(time)||time<Math.max(start??0,anchor)||time>=end)return;
+    later.add(gridCeil(time,step));
+    if(following)later.add(gridCeil(time,step)+step);
+  };
+  if(start!=null){
+    addBoundary(Math.max(start,anchor),!hero);
+    for(const row of runs.inputControls?.ignoreWindows??[])if(row.actorId===next.actorId){
+      addBoundary(row.endMs);
+      if(!hero)addBoundary(row.lastBlockedAtMs==null?null:row.lastBlockedAtMs+step);
     }
+    if(hero){
+      addBoundary(heavyPressAt(scope,next));
+      for(const row of scope.simulation.cnCooldownReadiness??[])
+        if(row.actorId===next.actorId&&row.inputSkillId===next.skillId)addBoundary(row.nextReadyAtMs);
+      for(const row of deltasOf(scope.simulation))
+        if(row.actorId===next.actorId&&row.trackKey==='selfEnergyChange'&&row.delta>0)addBoundary(row.timeMs,true);
+    }else if(next.inputType==='switch'){
+      for(const row of switchState.journal)if(['state-cooldown-recovered','energy-recovered'].includes(row.operation))
+        addBoundary(row.timeMs);
+      for(const row of runs.playerSwitchExits?.exits??[])if(row.actorId===next.targetActorId){
+        addBoundary(row.leaveSkillReleaseAtMs,true);addBoundary(row.leftAtMs,true);
+      }
+    }else{
+      for(const row of [...(pet?.hitRecovery??[]),...(pet?.markSpRecovery??[]),...(pet?.stops??[]),...(pet?.fieldEvents??[])])
+        if(row.nativePetInstanceId===next.petInstanceId)addBoundary(row.timeMs,true);
+      for(const row of scope.simulation.timelineCooldownReview?.windows??[])
+        if(row.ownerId===next.petInstanceId&&[205,206].includes(row.slot)&&row.closed)addBoundary(row.endMs);
+    }
+    for(const row of switchState?.requests??[])if(row.accepted)addBoundary(row.timeMs,true);
+  }
+  for(const time of later){
+    if(!allowed(time))continue;
+    if(next.inputType==='switch'&&switchState.requests.some(request=>request.timeMs===time))continue;
     const route=hero?'idle':next.inputType;
     add(point(time,route,hero&&time===naturalStopMs?{frame:life.finalFrame,executingActionId:life.actionId}:
       {evidence:'static',effectiveAtMs:null,...(hero&&life?{executingActionId:life.actionId}:{})}));
@@ -189,9 +220,22 @@ function buildCandidates(scope,query,lives,naturalStopMs,reasons,holdAttackCondi
   return candidates.sort((a,b)=>a.inputAtMs-b.inputAtMs||priority[a.route]-priority[b.route]);
 }
 
+function heavyPressAt(scope,{inputType,skillId,heldSinceMs}){
+  if(inputType!==2||!Number.isSafeInteger(heldSinceMs)||heldSinceMs<0||heldSinceMs%scope.step!==0)return null;
+  const rows=scope.contract.automaticActionBridges?.cooldownSources?.logicRows??[];
+  const controls=new Set((scope.contract.automaticActionPrograms?.templates??[])
+    .filter(template=>template.skillId===skillId).map(template=>template.program.controlId));
+  const logic=rows.filter(row=>controls.has(row.skillId));
+  if(logic.length!==1||logic[0].inputTriggerType!==1||!Number.isFinite(logic[0].holdTriggerTime))return null;
+  let elapsed=0,ticks=0;
+  const stepSeconds=Math.fround(scope.step/1000),threshold=Math.fround(Math.fround(logic[0].holdTriggerTime)*Math.fround(.001));
+  while(elapsed<threshold){elapsed=Math.fround(elapsed+stepSeconds);ticks++;}
+  return heldSinceMs+ticks*scope.step;
+}
+
 function sustainedPoint(scope,query,earliest,candidates,reasons){
   if(!earliest||!isHeroInput(query.next.inputType))return null;
-  const {inputType,skillId,heldSinceMs}=query.next;
+  const {inputType,heldSinceMs}=query.next;
   if(inputType===1){
     // The normal repeated edge is a different gesture from the special
     // HoldAttackInterrupt bridge (which remains a source condition).
@@ -202,26 +246,19 @@ function sustainedPoint(scope,query,earliest,candidates,reasons){
     reasons.add('ultimate-buffer-requires-live-down-edge');
     return Object.freeze({...earliest,gesture:'buffer',evidence:'static'});
   }
-  if(inputType!==2||!Number.isSafeInteger(heldSinceMs)||heldSinceMs<0||heldSinceMs%scope.step!==0)return null;
-  const rows=scope.contract.automaticActionBridges?.cooldownSources?.logicRows??[];
-  const controls=new Set((scope.contract.automaticActionPrograms?.templates??[])
-    .filter(template=>template.skillId===skillId).map(template=>template.program.controlId));
-  const logic=rows.filter(row=>controls.has(row.skillId));
-  if(logic.length!==1||logic[0].inputTriggerType!==1||!Number.isFinite(logic[0].holdTriggerTime))return null;
-  let elapsed=0,ticks=0;
-  const stepSeconds=Math.fround(scope.step/1000),threshold=Math.fround(Math.fround(logic[0].holdTriggerTime)*Math.fround(.001));
-  while(elapsed<threshold){elapsed=Math.fround(elapsed+stepSeconds);ticks++;}
-  const pressAt=heldSinceMs+ticks*scope.step;
+  const pressAt=heavyPressAt(scope,query.next);
+  if(pressAt==null)return null;
   const available=candidates.find(p=>p.inputAtMs>=pressAt&&['stop','idle'].includes(p.route));
   return available?Object.freeze({...available,inputAtMs:heldSinceMs,effectiveAtMs:available.inputAtMs,route:'hold',gesture:'hold',evidence:'static'}):null;
 }
 
-function collectScope({compilation,simulation},collectContinuations=true){
+function collectScope({compilation,simulation},collectContinuations=true,observationMs){
   const scenario=compilation.scenario,contract=compilation.input.cnCombatContract,runs=simulation.cnActionProgramRuns;
   const step=contract?.automaticActionPrograms?.stepMs??contract?.independentPrograms?.stepMs;
   if(scenario.sourceSnapshot?.id!==CN_PUBLIC_BETA_SOURCE_ID||!runs||!Number.isSafeInteger(step)||step<=0)return null;
+  const end=Math.min(observationMs??scenario.time.durationMs,scenario.time.durationMs);
   const lives=runs.mainSkillLifecycles??[],groups=projectCnSemanticMainSkillGroups({scenario,lifecycles:lives});
-  return {compilation,simulation,scenario,contract,runs,lives,groups,step,end:scenario.time.durationMs,
+  return {compilation,simulation,scenario,contract,runs,lives,groups,step,end,
     continuations:collectContinuations?projectCnNormalContinuations({scenario,contract,simulation}):empty};
 }
 
@@ -231,9 +268,10 @@ function observe(scope,query,prefixKey){
   if(!['switch','pet'].includes(next.inputType)&&!isHeroInput(next.inputType))throw new TypeError('Unsupported CN handoff input');
   const group=scope.groups.find(group=>group.actionId===actionId);
   const members=group?.occupancyActionIds??[actionId];
-  const lives=scope.lives.filter(row=>row.actorId===actorId&&members.includes(row.actionId));
+  const lives=scope.lives.filter(row=>row.actorId===actorId&&members.includes(row.actionId)&&row.startedAtMs<scope.end);
   const finalLife=lives.at(-1);
-  const naturalStopMs=finalLife?.sourceConfiguredStopReached&&finalLife.termination==='configured-frame-count'?finalLife.stoppedAtMs:null;
+  const naturalStopMs=finalLife?.sourceConfiguredStopReached&&finalLife.termination==='configured-frame-count'&&
+    finalLife.stoppedAtMs<=scope.end?finalLife.stoppedAtMs:null;
   const reasons=new Set(),holdAttackConditions=[];
   const hero=isHeroInput(next.inputType);
   const anchorMatches=hero?actorId===next.actorId&&Number.isSafeInteger(next.skillId):actorId===next.actorId;
@@ -261,10 +299,49 @@ export function observeCnHandoffCandidates({result,prefixKey,query}){
   return scope?observe(scope,query,prefixKey):null;
 }
 
-export function projectCnHandoffGuides({result,prefixKey,queries}){
+export function projectCnHandoffGuides({result,prefixKey,queries,observationMs}){
   if(!queries?.length)return empty;
-  const scope=collectScope(result);
+  const scope=collectScope(result,queries.some(query=>query.next.inputType===1),observationMs);
   return scope?Object.freeze(queries.map(query=>observe(scope,query,prefixKey).guide)):empty;
+}
+
+// An exact direct main-player key carries the executed frame and instruction.
+// Cutting that same player strictly before the receipt cannot produce the key
+// through any later shell/independent instance. Optional native passives do
+// not constrain the cut. This rules candidates out without assuming that
+// full damage or input admission is monotone over the remaining candidates.
+function requiredMainHitAt(scope,observed,reference){
+  const {life,group}=observed;
+  if(!life||group||!reference||reference.reason)return null;
+  const prefix=`${life.actionId}:frame:`;
+  const conditional=new Set((reference.fact.conditionalDamageGroups??[]).flatMap(row=>row.hitKeys));
+  const required=reference.fact.programDamageHitKeys.filter(key=>!conditional.has(key));
+  const directKeys=new Set(required.filter(key=>key.startsWith(prefix)));
+  const template=scope.contract.automaticActionPrograms?.templates.find(row=>
+    row.skillId===life.skillId&&row.program.controlId===life.controlId&&row.program.formIndex===life.formIndex);
+  const injectOrdinals=new Set(template?.program.instructions.filter(row=>row.opcode==='inject-window'&&
+    row.behaviorType==='ConfigInjectToTargetKeyFrameBehaviorData').map(row=>row.ordinal));
+  let proof=null;
+  const requireAt=(time,key)=>{
+    if(!Number.isFinite(time))return;
+    if(!proof||time>proof.time)proof={time,keys:new Set()};
+    if(time===proof.time)proof.keys.add(key);
+  };
+  for(const event of scope.simulation.cnSourceDamageEvents??[]){
+    if(event.actionId!==life.actionId||!directKeys.has(event.hitKey)||event.targetAdmitted!==true)continue;
+    const match=/^\d+:instruction:(\d+):damage:\d+$/.exec(event.hitKey.slice(prefix.length));
+    if(match&&injectOrdinals.has(Number(match[1])))requireAt(event.timeMs,event.hitKey);
+  }
+  for(const row of scope.runs.journal??[]){
+    if(row.actionId!==life.actionId||row.controlId!==life.controlId||row.formIndex!==life.formIndex||
+      row.instancePending!==false||!['summon-behavior-request','independent-skill-request'].includes(row.kind))continue;
+    const kind=row.kind==='summon-behavior-request'?'summon':'independent';
+    // Match only the main player's request. A detached instance may continue
+    // to create its own children after the player stops.
+    if(!row.id.startsWith(`${life.actionId}:${kind}:`))continue;
+    for(const key of required)if(key.startsWith(`${row.id}:`))requireAt(row.timeMs,key);
+  }
+  return proof;
 }
 
 const deltasOf=simulation=>simulation.threeValueRuntimeProjection?.runtimeStateSnapshots?.runtimeDeltas??[];
@@ -370,8 +447,8 @@ function inspectDamage(scope,reference,guide){
 // The callback appends exactly the proposed semantic input to the same
 // authored prefix. It returns the canonical full-settlement run and input
 // ID, or { rejected: true } for an actual planner rejection.
-export async function verifyCnHandoffGuide({result,prefixKey,query,replay,cache,maxReplays=Infinity}){
-  const scope=collectScope(result);
+export async function verifyCnHandoffGuide({result,prefixKey,query,replay,cache,maxReplays}){
+  const scope=collectScope(result,query.next.inputType===1);
   if(!scope)return null;
   const observed=observe(scope,query,prefixKey);
   const {guide,candidates}=observed;
@@ -379,40 +456,80 @@ export async function verifyCnHandoffGuide({result,prefixKey,query,replay,cache,
     guide.nextActionKey,guide.anchorMs,maxReplays]);
   if(prefixKey!=null&&cache?.has(cacheKey))return cache.get(cacheKey);
   const reference=naturalEvidence(scope,observed);
+  const proof=isHeroInput(guide.next.inputType)?requiredMainHitAt(scope,observed,reference):null;
   const expectedPrefix=replayPrefix(scope);
   const reasons=new Set(guide.reasons);
   if(reference?.reason)reasons.add(reference.reason);
-  let earliest=null,safe=null,checked=0,incomplete=false,missing=empty,tail=null,uncertain=false;
+  let earliest=null,safe=null,checked=0,idleProbes=0,incomplete=false,missing=empty,tail=null,uncertain=false;
+  let confirmedProof=false,skippedWithProof=false;
   const candidatesByTime=new Map();
   for(const candidate of candidates){
     const time=candidate.inputAtMs;
     if(!candidatesByTime.has(time))candidatesByTime.set(time,[]);
     candidatesByTime.get(time).push(candidate);
   }
-  for(const routes of candidatesByTime.values()){
-    if(checked>=maxReplays){incomplete=true;break;}
+  const ordered=[...candidatesByTime.values()];
+  const budget=maxReplays??ordered.length;
+  const usesNormalSlot=routes=>routes.every(route=>route.route==='stop'||route.route==='idle');
+  const cannotKeepRequiredHit=routes=>proof!=null&&routes.every(route=>
+    ['stop','cast','combo'].includes(route.route)&&route.executingActionId===observed.life.actionId&&
+    route.effectiveAtMs<proof.time);
+  async function probe(routes){
+    checked++;
+    const answer=await replay(routes[0],guide.next);
+    if(answer?.rejected===true)return answer;
+    const candidateScope=answer?.result&&collectScope(answer.result,false);
+    if(!candidateScope||!answer.actionId||replayPrefix(candidateScope,answer.actionId)!==expectedPrefix)
+      return {unavailable:true};
+    for(const route of routes){
+      const admission=findAdmission(candidateScope,guide.next,answer.actionId,route,
+        scope.continuations.find(c=>(c.executingActionId??c.actionId)===route.executingActionId&&c.sourceKey===route.sourceKey));
+      if(!admission)continue;
+      return {admitted:point(route.inputAtMs,route.route,{...route,evidence:'replayed',effectiveAtMs:admission.effectiveAtMs}),
+        damage:admission.effectiveAtMs!=null&&reference&&!reference.reason?inspectDamage(candidateScope,reference,guide):null};
+    }
+    return {};
+  }
+  for(let index=0;index<ordered.length;index++){
+    const routes=ordered[index];
+    // Keep the first admitted input and the last ruled-out candidate. The
+    // latter retains the actual damage diagnostics at the edge of the proof.
+    if(confirmedProof&&cannotKeepRequiredHit(routes)&&ordered[index+1]&&cannotKeepRequiredHit(ordered[index+1])){
+      skippedWithProof=true;
+      continue;
+    }
+    // Once admission is established, scan the finite set of observed active
+    // windows if damage is still ambiguous. Only readiness probes and idle
+    // boundaries have a fixed cap. An idle endpoint cannot rule out an
+    // earlier safe input on a non-monotone damage/permission path.
+    const active=routes.some(route=>['stop','cast','combo','hold'].includes(route.route));
+    if(checked>=budget||!earliest&&checked>=8||!active&&idleProbes>=8){incomplete=true;break;}
     if(isHeroInput(guide.next.inputType)&&getCnPendingContactFreezeBlocks({controls:scope.runs.inputControls,
       actorId:guide.next.actorId,timeMs:routes[0].inputAtMs}).length){
       uncertain=true;
       break;
     }
-    checked++;
-    const answer=await replay(routes[0],guide.next);
-    if(answer?.rejected===true)continue;
-    const candidateScope=answer?.result&&collectScope(answer.result,false);
-    if(!candidateScope||!answer.actionId||replayPrefix(candidateScope,answer.actionId)!==expectedPrefix){
+    if(!active)idleProbes++;
+    const answer=await probe(routes);
+    if(answer?.rejected===true){
+      if(answer.reason==='insufficient-sp'&&!earliest&&usesNormalSlot(routes)){
+        const time=routes[0].inputAtMs;
+        const nextGain=deltasOf(scope.simulation).find(row=>row.actorId===guide.next.actorId&&
+          row.trackKey==='selfEnergyChange'&&row.delta>0&&row.timeMs>=time);
+        const nextSlotChange=(scope.simulation.cnSkillIndices??[]).find(row=>
+          row.actorId===guide.next.actorId&&row.slot===guide.next.inputType&&row.timeMs>=time);
+        const reconsiderAt=Math.min(nextGain?.timeMs??Infinity,nextSlotChange?.timeMs??Infinity);
+        while(ordered[index+1]?.[0].inputAtMs<reconsiderAt&&usesNormalSlot(ordered[index+1]))index++;
+        if(index===ordered.length-1&&reconsiderAt===Infinity)reasons.add('handoff-insufficient-sp');
+      }
+      continue;
+    }
+    if(answer.unavailable){
       uncertain=true;
       reasons.add('replay-evidence-unavailable');
       continue;
     }
-    let admitted=null;
-    for(const route of routes){
-      const admission=findAdmission(candidateScope,guide.next,answer.actionId,route,
-        scope.continuations.find(c=>(c.executingActionId??c.actionId)===route.executingActionId&&c.sourceKey===route.sourceKey));
-      if(!admission)continue;
-      admitted=point(route.inputAtMs,route.route,{...route,evidence:'replayed',effectiveAtMs:admission.effectiveAtMs});
-      break;
-    }
+    const {admitted,damage}=answer;
     if(!admitted)continue;
     earliest??=admitted;
     if(admitted.effectiveAtMs==null){
@@ -420,8 +537,14 @@ export async function verifyCnHandoffGuide({result,prefixKey,query,replay,cache,
       reasons.add('pet-signature-start-unobserved');
       continue;
     }
-    if(!reference||reference.reason)break;
-    const damage=inspectDamage(candidateScope,reference,guide);
+    if(!damage)break;
+    if(cannotKeepRequiredHit(routes)&&!damage.reason){
+      confirmedProof=damage.missing.some(key=>proof.keys.has(key));
+      if(!confirmedProof&&skippedWithProof){
+        uncertain=true;
+        reasons.add('handoff-main-hit-boundary-unproven');
+      }
+    }
     if(damage.reason){reasons.add(damage.reason);uncertain=true;}
     if(damage.missing.length){
       const changedTail=damage.tail&&damage.compare.observedHitCount===damage.compare.expectedHitCount;
@@ -437,7 +560,7 @@ export async function verifyCnHandoffGuide({result,prefixKey,query,replay,cache,
   }
   if(incomplete)reasons.add('candidate-replay-limit');
   const status=safe?(uncertain?'candidate':'verified'):
-    reference?.reason||!reference||uncertain?'unknown':incomplete?'candidate':earliest?'unknown':'blocked';
+    reference?.reason||!reference||uncertain||incomplete&&!earliest?'unknown':incomplete?'candidate':earliest?'unknown':'blocked';
   const sustained=sustainedPoint(scope,query,earliest,candidates,reasons);
   const verified=Object.freeze({...guide,earliest,sustained,safe,status,reasons:Object.freeze([...reasons]),
     missingHitKeys:Object.freeze([...missing]),tailContinues:tail});

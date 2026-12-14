@@ -925,3 +925,52 @@ it('shows the actual adding Hero and preserved expiry for both native inheritanc
   expect(panel.get('[data-inherit-type="1"]').text()).toContain('接手角色 · 末音');expect(panel.get('[data-inherit-type="1"]').text()).toContain('25.92');
   expect(panel.get('[data-inherit-type="2"]').text()).toContain('原添加者 · 枫糖');expect(panel.get('[data-inherit-type="2"]').text()).toContain('持续');wrapper.unmount();
 });
+it('lists dual-basis 击杀时间 and 击杀前 DPS in CnReportSummary while preserving fixed windows and lethal locator (WireKillTimeAndPreKillDpsUI)', () => {
+  const firstLethal = { elapsedMs: 4000, campaignMs: 2500 };
+  const report = {
+    identity: { dataBuild: '3217420' },
+    actions: [],
+    snapshots: [],
+    unhandled: {},
+    effects: {},
+    clockTrace: { source: 'predicted' },
+    fixedBossMetrics: {
+      observationEndMs: 30000,
+      initialHp: 100000,
+      fixedWindowDps: { defaultWindowMs: 30000, windows: [{ durationMs: 30000, hpDamage: 100000, dps: 3333.333 }] },
+      singleBarKill: {
+        status: 'killed',
+        firstLethal: { timeMs: 4000, hitKey: 'h-lethal' },
+        appliedTotals: { enemyHpDamage: 100000, enemyToughnessDamage: 500, selfEnergyChange: 20 },
+      },
+    },
+    metricsByBasis: {
+      elapsed: {
+        observationMs: 30000,
+        firstLethal,
+        killHpDamage: 100000,
+        killDps: 25000,
+        windows: [{ durationMs: 30000, status: 'complete', hpDamage: 100000, dps: 3333.333 }],
+      },
+      campaign: {
+        observationMs: 28500,
+        pausedMs: 1500,
+        firstLethal,
+        killHpDamage: 100000,
+        killDps: 40000,
+        windows: [{ durationMs: 30000, status: 'incomplete', hpDamage: null, dps: null }],
+      },
+    },
+  };
+  const wrapper = mount(CnCombatReportDialog, { props: { report }, global: { stubs: { Teleport: true } } });
+  const get = id => wrapper.get(`[data-testid="${id}"]`);
+  expect(get('cn-report-clock-bases').text()).toContain('击杀时间');
+  expect(get('cn-report-clock-bases').text()).toContain('击杀前 DPS');
+  expect(get('cn-report-elapsed-lethal').text()).toBe('4.000 秒');
+  expect(get('cn-report-campaign-lethal').text()).toBe('2.500 秒');
+  expect(get('cn-report-elapsed-kill-dps').text()).toContain('25,000.000');
+  expect(get('cn-report-elapsed-kill-dps').text()).toContain('实扣 100,000');
+  expect(get('cn-report-campaign-kill-dps').text()).toContain('40,000.000');
+  expect(get('cn-score-show-lethal').exists()).toBe(true);
+  wrapper.unmount();
+});

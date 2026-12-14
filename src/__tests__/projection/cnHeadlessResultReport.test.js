@@ -7,6 +7,44 @@ afterEach(() => {
 });
 
 describe('cnHeadlessResultReport per-hit trace and source exposure', () => {
+  it('exposes the applied damage and DPS through the first lethal receipt without changing the fixed window', async () => {
+    vi.stubEnv('MODE', 'cn-boss-public-beta');
+    vi.resetModules();
+    const [
+      { createCurrentCnPlanning, createCnPlanningActionDraft },
+      { CN_PLANNING_REFERENCE_BASELINE },
+      { createCnPlanningWorkerRuntime },
+    ] = await Promise.all([
+      import('../../domain/cnPlanningDraft'),
+      import('../../domain/cnPlanningCalculation'),
+      import('../../features/workbench/cnPlanningWorkerRuntime'),
+    ]);
+    const worker = createCnPlanningWorkerRuntime();
+    const characterId = 101010;
+    const response = await worker({
+      kind: 'cn-planning', resultMode: 'full', bossScope: true,
+      options: {
+        planning: createCurrentCnPlanning(), teamSlots: [{ characterId }], observationMs: 6000,
+        baseline: { ...CN_PLANNING_REFERENCE_BASELINE, initialEnergy: 100, maxHp: 25 },
+        actions: [createCnPlanningActionDraft({ id: 'E', characterId, skillId: 10101012, startMs: 0 })],
+      },
+    });
+    expect(response.ok, response.error).toBe(true);
+    const { report } = response;
+    const { singleBarKill, fixedWindowDps } = report.fixedBossMetrics;
+    expect(singleBarKill).toMatchObject({ status: 'killed', appliedTotals: { enemyHpDamage: 25 } });
+    expect(fixedWindowDps.windows.at(-1)).toEqual({ durationMs: 6000, hpDamage: 25, dps: 25 / 6 });
+    expect(report.metricsByBasis).toBe(report.fixedBossMetrics.metricsByBasis);
+    for (const [basis, metrics] of Object.entries(report.metricsByBasis)) {
+      const killMs = metrics.firstLethal[basis === 'campaign' ? 'campaignMs' : 'elapsedMs'];
+      expect(killMs).toBeGreaterThan(0);
+      expect(metrics.firstLethal).toMatchObject({
+        elapsedMs: singleBarKill.firstLethal.timeMs, runtimeSequenceIndex: singleBarKill.firstLethal.runtimeSequenceIndex,
+      });
+      expect(metrics).toMatchObject({ killHpDamage: 25, killDps: 25 / (killMs / 1000) });
+    }
+  });
+
   it('exposes hero and pet hit elementId, skillId, critical status, source-property-tags, and breakdown while keeping existing fields intact', async () => {
     vi.stubEnv('MODE', 'cn-boss-public-beta');
     vi.resetModules();

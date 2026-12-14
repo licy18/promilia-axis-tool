@@ -33,6 +33,10 @@ import {
   shouldApplyReportToOpenDialog,
   summarizeCnActionCounts,
 } from '../../features/workbench/cnWorkbenchStateHelpers';
+import {
+  createCnBaselineResourceCurves,
+  EMPTY_CN_TIMELINE_OVERLAYS,
+} from '../../simulation/projection/cnTimelineOverlayProjection';
 
 enableAutoUnmount(afterEach);
 
@@ -522,6 +526,97 @@ describe('W2-A 4-Tab Character Drawer, Panels, Shell Bars & Dialogs', () => {
     expect(campaign.element.disabled).toBe(false);
     expect(get('cn-strip-dps').text()).toBe('253.000');
     expect(get('cn-strip-clock-duration').text()).toBe('—');
+    wrapper.unmount();
+  });
+
+  it('displays 击杀时间 and core-projected 击杀前 DPS when killed within window, handles incomplete campaign window, and falls back to fixed-window DPS when unkilled or after shorter window (WireKillTimeAndPreKillDpsUI)', async () => {
+    const firstLethal = { elapsedMs: 4000, campaignMs: 2500 };
+    const killedReport = {
+      kind: 'cn-headless-result-report',
+      damageCurve: { total: 100000, dps: 3333.333 },
+      clockTrace: {
+        source: 'predicted',
+        scoringStartElapsedMs: 0,
+        coverageEndElapsedMs: 30000,
+        intervals: [{ clock: 'campaign', startElapsedMs: 1000, endElapsedMs: 2500 }],
+      },
+      fixedBossMetrics: { fixedWindowDps: { defaultWindowMs: 30000 } },
+      metricsByBasis: {
+        elapsed: {
+          observationMs: 30000,
+          pausedMs: 1500,
+          firstLethal,
+          killHpDamage: 100000,
+          killDps: 25000,
+          windows: [
+            { durationMs: 10000, status: 'complete', hpDamage: 100000, dps: 10000 },
+            { durationMs: 30000, status: 'complete', hpDamage: 100000, dps: 3333.333 },
+          ],
+        },
+        campaign: {
+          observationMs: 28500,
+          pausedMs: 1500,
+          firstLethal,
+          killHpDamage: 100000,
+          killDps: 40000,
+          windows: [
+            { durationMs: 10000, status: 'complete', hpDamage: 100000, dps: 10000 },
+            { durationMs: 30000, status: 'incomplete', hpDamage: null, dps: null },
+          ],
+        },
+      },
+    };
+    const wrapper = mount(CnResultStrip, { props: { report: killedReport } });
+    const get = id => wrapper.get(`[data-testid="${id}"]`);
+    expect(wrapper.text()).toContain('击杀时间');
+    expect(get('cn-strip-first-lethal').text()).toBe('4s');
+    expect(get('cn-strip-dps-label').text()).toBe('击杀前 DPS');
+    expect(get('cn-strip-dps').text()).toBe('25,000.000');
+    expect(wrapper.get('.cn-metric-item.is-dps').attributes('title')).toContain('3,333.333');
+
+    // Campaign basis where 30s window is incomplete due to cutscene pause MUST still show 击杀前 DPS (NOT 表显窗不足)!
+    await wrapper.setProps({ clockBasis: 'campaign' });
+    expect(get('cn-strip-first-lethal').text()).toBe('2.5s');
+    expect(get('cn-strip-dps-label').text()).toBe('击杀前 DPS');
+    expect(get('cn-strip-dps').text()).toBe('40,000.000');
+
+    // Kill occurring AFTER user-selected shorter window (kill=18s, window=10s) stays on fixed-window DPS
+    const lateKillReport = {
+      ...killedReport,
+      metricsByBasis: {
+        ...killedReport.metricsByBasis,
+        elapsed: {
+          ...killedReport.metricsByBasis.elapsed,
+          firstLethal: { elapsedMs: 18000, campaignMs: 16500 },
+          killDps: 5555.556,
+          windows: [
+            { durationMs: 10000, status: 'complete', hpDamage: 50000, dps: 5000 },
+            { durationMs: 30000, status: 'complete', hpDamage: 100000, dps: 3333.333 },
+          ],
+        },
+      },
+    };
+    await wrapper.setProps({ report: lateKillReport, clockBasis: 'elapsed', windowMs: 10000 });
+    expect(get('cn-strip-dps-label').text()).toBe('10s 窗 DPS');
+    expect(get('cn-strip-dps').text()).toBe('5,000.000');
+
+    // Unkilled target keeps fixed-window DPS
+    const unkilledReport = {
+      ...killedReport,
+      metricsByBasis: {
+        ...killedReport.metricsByBasis,
+        elapsed: {
+          ...killedReport.metricsByBasis.elapsed,
+          firstLethal: null,
+          killHpDamage: null,
+          killDps: null,
+        },
+      },
+    };
+    await wrapper.setProps({ report: unkilledReport, clockBasis: 'elapsed', windowMs: 30000 });
+    expect(wrapper.find('[data-testid="cn-strip-first-lethal"]').exists()).toBe(false);
+    expect(get('cn-strip-dps-label').text()).toBe('30s 窗 DPS');
+    expect(get('cn-strip-dps').text()).toBe('3,333.333');
     wrapper.unmount();
   });
 
@@ -2265,4 +2360,1070 @@ describe('W2-A 4-Tab Character Drawer, Panels, Shell Bars & Dialogs', () => {
     expect(lib.get('[data-testid="cn-library-ops-hint"]').text()).toContain('点击追加 · 拖入定时 · 20ms 对齐 · Ctrl+滚轮缩放');
     lib.unmount();
   });
+
+  it('builds baseline resource curves with hero/pet initial SP and renders persistent calculating/updating status without unmounting', async () => {
+    const baseline = createCnBaselineResourceCurves({
+      durationMs: 20000,
+      targetToughness: 8000,
+      actors: [
+        { id: 'actor-101010', characterId: 101010, name: '小玉' },
+        { id: 'actor-109002', characterId: 109002, name: '夏儿' },
+      ],
+      baselinesByCharacter: {
+        101010: { initialEnergy: 60 },
+        109002: { initialEnergy: 25 },
+      },
+      laneHeaders: [
+        {
+          slotIndex: 0,
+          characterId: 101010,
+          petEnergy: { petId: 500537, petName: '森彩灵蝶', initialSp: 40, maxSp: 100 },
+        },
+        { slotIndex: 1, characterId: 109002, petEnergy: null },
+      ],
+    });
+    expect(baseline.isBaseline).toBe(true);
+    expect(baseline.toughness.max).toBe(8000);
+    expect(baseline.toughness.points).toEqual([
+      { timeMs: 0, value: 8000 },
+      { timeMs: 20000, value: 8000 },
+    ]);
+    expect(baseline.sp.series).toHaveLength(2);
+    expect(baseline.sp.series[0].points[0].value).toBe(60);
+    expect(baseline.sp.series[1].points[0].value).toBe(25);
+    expect(baseline.petSp.series).toHaveLength(1);
+    expect(baseline.petSp.series[0]).toMatchObject({
+      petName: '森彩灵蝶',
+      maxSp: 100,
+      slotIndex: 0,
+    });
+    expect(baseline.petSp.series[0].points[0].value).toBe(40);
+    expect(EMPTY_CN_TIMELINE_OVERLAYS.markTracks).toEqual([]);
+    expect(EMPTY_CN_TIMELINE_OVERLAYS.enemyDebuffs).toEqual([]);
+
+    const curves = mount(CnSyncResourceCurves, {
+      props: {
+        durationMs: 20000,
+        trackStyle: { width: '900px' },
+        actors: [
+          { id: 'actor-101010', characterId: 101010, name: '小玉' },
+          { id: 'actor-109002', characterId: 109002, name: '夏儿' },
+        ],
+        resourceCurves: baseline,
+        status: 'pending',
+      },
+    });
+    expect(curves.find('[data-testid="cn-sync-curves-empty"]').exists()).toBe(false);
+    expect(curves.get('[data-testid="cn-sync-curves-status"]').text()).toContain('待计算');
+    expect(curves.find('[data-testid="cn-toughness-viewport"]').exists()).toBe(true);
+    expect(curves.find('[data-testid="cn-sp-viewport"]').exists()).toBe(true);
+    expect(curves.findAll('[data-testid="cn-pet-sp-line"]')).toHaveLength(1);
+
+    await curves.setProps({ status: 'calculating' });
+    expect(curves.get('[data-testid="cn-sync-curves-status"]').text()).toContain('计算中');
+
+    await curves.setProps({
+      status: 'stale',
+      resourceCurves: { ...baseline, isBaseline: false },
+    });
+    expect(curves.get('[data-testid="cn-sync-resource-curves"]').attributes('data-curves-status')).toBe('stale');
+    expect(curves.get('[data-testid="cn-sync-curves-status"]').text()).toContain('旧结果');
+
+    await curves.setProps({
+      status: 'updating',
+      resourceCurves: { ...baseline, isBaseline: false },
+    });
+    expect(curves.get('[data-testid="cn-sync-curves-status"]').text()).toContain('更新中');
+
+    await curves.setProps({ status: 'ready' });
+    expect(curves.find('[data-testid="cn-sync-curves-status"]').exists()).toBe(false);
+    curves.unmount();
+  });
+
+  it('auto-expands hero and equipped kibo lanes when curves collapse while keeping empty kibo lanes compact', async () => {
+    const parseHeight = el => Number(el.attributes('style').match(/height:\s*(\d+)px/u)?.[1] ?? 0);
+    const parseCssVar = (el, name) => Number(el.attributes('style').match(new RegExp(`${name}:\\s*(\\d+)px`, 'u'))?.[1] ?? 0);
+
+    const wrapper = mount(TimelineGridPreview, {
+      attachTo: document.body,
+      props: {
+        compactPlanning: true,
+        planningMode: true,
+        durationMs: 15000,
+        cnCurvesCollapsed: false,
+        timelineTopology: {
+          teamSlots: [
+            { slotId: 'team-slot-1', characterId: 101010 },
+            { slotId: 'team-slot-2', characterId: 109002 },
+            { slotId: 'team-slot-3', characterId: 101008 },
+          ],
+          actorGroups: [
+            { actorId: 'actor-101010', actionLane: { laneId: 'actor-101010' }, kiboLane: { laneId: 'kibo-101010', kiboId: 500537 } },
+            { actorId: 'actor-109002', actionLane: { laneId: 'actor-109002' }, kiboLane: { laneId: 'kibo-109002', kiboId: null } },
+            { actorId: 'actor-101008', actionLane: { laneId: 'actor-101008' }, kiboLane: { laneId: 'kibo-101008', kiboId: null } },
+          ],
+        },
+        actors: [
+          { id: 'actor-101010', characterId: 101010, name: '小玉', slotIndex: 0, kiboId: 500537, kiboName: '森彩灵蝶' },
+          { id: 'actor-109002', characterId: 109002, name: '夏儿', slotIndex: 1 },
+          { id: 'actor-101008', characterId: 101008, name: '佩佩', slotIndex: 2 },
+        ],
+        kibos: [{ id: 500537, name: '森彩灵蝶' }],
+        characters: [],
+        actions: [
+          { id: 'a-1', actorId: 'actor-101010', type: 'skill', name: '落花影', startMs: 0, durationMs: 1200 },
+        ],
+        selectedActionId: '',
+        cnTimelineOverlays: EMPTY_CN_TIMELINE_OVERLAYS,
+        cnResourceCurves: createCnBaselineResourceCurves({
+          durationMs: 15000,
+          targetToughness: 5000,
+          actors: [{ id: 'actor-101010', characterId: 101010, name: '小玉' }],
+        }),
+      },
+    });
+    await nextTick();
+
+    // Expanded curves -> standard compact lane heights (94 / 58 / 36)
+    expect(wrapper.get('[data-testid="workbench-timeline-shell"]').attributes('data-cn-lanes-expanded')).toBe('false');
+    expect(parseHeight(wrapper.findAll('.lane-row[data-lane-kind="actor-action"]')[0])).toBe(94);
+    expect(parseHeight(wrapper.findAll('.lane-row[data-lane-kind="actor-kibo"]')[0])).toBe(58);
+    expect(parseHeight(wrapper.findAll('.lane-row[data-lane-kind="actor-kibo"]')[1])).toBe(36);
+
+    // Collapse curves -> hero and equipped kibo lanes expand while empty kibo stays 36px, CD top adapts
+    await wrapper.setProps({ cnCurvesCollapsed: true });
+    await nextTick();
+    expect(wrapper.get('[data-testid="workbench-timeline-shell"]').attributes('data-cn-lanes-expanded')).toBe('true');
+    const expandedHero = wrapper.findAll('.lane-row[data-lane-kind="actor-action"]')[0];
+    const expandedKibos = wrapper.findAll('.lane-row[data-lane-kind="actor-kibo"]');
+    const heroH = parseHeight(expandedHero);
+    const eqKiboH = parseHeight(expandedKibos[0]);
+    const emptyKiboH = parseHeight(expandedKibos[1]);
+    expect(heroH).toBeGreaterThan(94);
+    expect(eqKiboH).toBeGreaterThan(58);
+    expect(emptyKiboH).toBe(36);
+    expect(parseCssVar(expandedHero, '--cn-cd-top')).toBeGreaterThan(74);
+    expect(parseCssVar(expandedHero, '--cn-cd-bottom')).toBeGreaterThanOrEqual(6);
+    expect(parseCssVar(expandedKibos[0], '--cn-cd-top')).toBeGreaterThan(42);
+    expect(parseCssVar(expandedKibos[0], '--cn-cd-bottom')).toBeGreaterThanOrEqual(5);
+    expect(wrapper.findAll('.cn-lane-header-controls')[0].classes()).toContain('is-expanded');
+
+    // Compact density with tall viewport (1920x1080 shellHeight=740, 1 equipped kibo + 2 empty 32px kibos) fills all freed height with <=2px gap
+    const origRO = globalThis.ResizeObserver;
+    const shellCallbacks = [];
+    globalThis.ResizeObserver = class {
+      constructor(cb) { this.cb = cb; }
+      observe(el) { shellCallbacks.push({ el, cb: this.cb }); }
+      disconnect() {}
+    };
+    try {
+      const compactTall = mount(TimelineGridPreview, {
+        attachTo: document.body,
+        props: {
+          compactPlanning: true,
+          planningMode: true,
+          durationMs: 15000,
+          cnTrackDensity: 'compact',
+          cnCurvesCollapsed: true,
+          timelineTopology: {
+            teamSlots: [
+              { slotId: 'team-slot-1', characterId: 101010 },
+              { slotId: 'team-slot-2', characterId: 109002 },
+              { slotId: 'team-slot-3', characterId: 101008 },
+            ],
+            actorGroups: [
+              { actorId: 'actor-101010', actionLane: { laneId: 'actor-101010' }, kiboLane: { laneId: 'kibo-101010', kiboId: null } },
+              { actorId: 'actor-109002', actionLane: { laneId: 'actor-109002' }, kiboLane: { laneId: 'kibo-109002', kiboId: null } },
+              { actorId: 'actor-101008', actionLane: { laneId: 'actor-101008' }, kiboLane: { laneId: 'kibo-101008', kiboId: 500537 } },
+            ],
+          },
+          actors: [
+            { id: 'actor-101010', characterId: 101010, name: '小玉', slotIndex: 0 },
+            { id: 'actor-109002', characterId: 109002, name: '夏儿', slotIndex: 1 },
+            { id: 'actor-101008', characterId: 101008, name: '佩佩', slotIndex: 2, kiboId: 500537, kiboName: '柯瑞夏' },
+          ],
+          kibos: [{ id: 500537, name: '柯瑞夏' }],
+          characters: [],
+          actions: [],
+          selectedActionId: '',
+          cnTimelineOverlays: EMPTY_CN_TIMELINE_OVERLAYS,
+          cnResourceCurves: createCnBaselineResourceCurves({
+            durationMs: 15000,
+            targetToughness: 5000,
+            actors: [{ id: 'actor-101010', characterId: 101010, name: '小玉' }],
+          }),
+        },
+      });
+      await nextTick();
+      const shellEl = compactTall.get('[data-testid="workbench-timeline-shell"]').element;
+      for (const entry of shellCallbacks) {
+        if (entry.el === shellEl) entry.cb([{ target: shellEl, contentRect: { height: 740, width: 1200 } }]);
+      }
+      await nextTick();
+      const cHeroes = compactTall.findAll('.lane-row[data-lane-kind="actor-action"]').map(parseHeight);
+      const cKibos = compactTall.findAll('.lane-row[data-lane-kind="actor-kibo"]').map(parseHeight);
+      expect(cHeroes[0]).toBeGreaterThan(168);
+      expect(cKibos[2]).toBeGreaterThan(96);
+      expect(cKibos[0]).toBe(32);
+      expect(cKibos[1]).toBe(32);
+      const totalH = [...cHeroes, ...cKibos].reduce((sum, h) => sum + h, 0);
+      expect(740 - totalH).toBeLessThanOrEqual(2);
+      compactTall.unmount();
+    } finally {
+      globalThis.ResizeObserver = origRO;
+    }
+
+    // Re-expanding curves restores standard heights cleanly
+    await wrapper.setProps({ cnCurvesCollapsed: false });
+    await nextTick();
+    expect(wrapper.get('[data-testid="workbench-timeline-shell"]').attributes('data-cn-lanes-expanded')).toBe('false');
+    expect(parseHeight(wrapper.findAll('.lane-row[data-lane-kind="actor-action"]')[0])).toBe(94);
+    expect(parseHeight(wrapper.findAll('.lane-row[data-lane-kind="actor-kibo"]')[0])).toBe(58);
+    expect(parseHeight(wrapper.findAll('.lane-row[data-lane-kind="actor-kibo"]')[1])).toBe(36);
+    wrapper.unmount();
+  });
+
+  it('keeps marks, curves, and right analysis panel mounted in cn-boss-public-beta mode during first calc and recalc without flicker', async () => {
+    vi.stubEnv('MODE', 'cn-boss-public-beta');
+    vi.resetModules();
+    const workers = [];
+    vi.stubGlobal('Worker', class {
+      constructor() {
+        this.postMessage = vi.fn();
+        this.terminate = vi.fn();
+        workers.push(this);
+      }
+    });
+    let wrapper;
+    try {
+      window.localStorage.clear();
+      const [
+        { default: PublicBetaWorkbench },
+        { default: PublicTimeline },
+        { WORKBENCH_DRAFT_STORAGE_KEY, createWorkbenchDraftSnapshot },
+        { createCurrentCnPlanning },
+      ] = await Promise.all([
+        import('../../views/Workbench.vue'),
+        import('../../features/workbench/TimelineGridPreview.vue'),
+        import('../../domain/workbenchDraftStorage'),
+        import('../../domain/cnPlanningDraft'),
+      ]);
+      const planning = createCurrentCnPlanning();
+      const draft = createWorkbenchDraftSnapshot({
+        cnPlanning: planning,
+        selection: { characterId: 101010, skillId: 10101012 },
+        teamSlots: [{ characterId: 101010 }, { characterId: null }, { characterId: null }],
+        actionDrafts: [],
+        projectTransport: {
+          cnPlanningReferenceBaseline: { nativePanel: 1, initialEnergy: 60 },
+          cnPlanningBaselinesByCharacter: { 101010: { nativePanel: 1, initialEnergy: 60 } },
+        },
+      });
+      window.localStorage.setItem(WORKBENCH_DRAFT_STORAGE_KEY, JSON.stringify(draft));
+      wrapper = mount(PublicBetaWorkbench, {
+        attachTo: document.body,
+        global: { stubs: { RouterLink: true } },
+      });
+      await vi.dynamicImportSettled();
+      await flushPromises();
+      await nextTick();
+
+      // Empty axis -> marks & baseline curves stay mounted immediately
+      expect(wrapper.find('[data-testid="cn-timeline-marks-track"]').exists()).toBe(true);
+      expect(wrapper.get('[data-testid="cn-sync-resource-curves"]').attributes('data-curves-status')).toBe('pending');
+
+      // Select hero 101010 in slot 0 so skill library populates
+      if (!wrapper.find('[data-testid="workbench-skill-entry"][data-skill-id="10101012"]').exists()) {
+        await wrapper.get('[data-testid="workbench-cn-character"]').setValue('hero:101010');
+        await flushPromises();
+        await nextTick();
+      }
+
+      const isFullCalcReq = r => r?.fileName?.startsWith('页面规划：');
+      const resolvePendingTimelinePreviews = () => {
+        for (const w of workers) {
+          for (const [req] of w.postMessage.mock.calls) {
+            if (req?.resultMode === 'timeline' && !req.__resolved) {
+              req.__resolved = true;
+              w.onmessage?.({
+                data: {
+                  id: req.id,
+                  ok: true,
+                  report: {
+                    kind: 'cn-headless-timeline-preview',
+                    actions: (req.options?.actions ?? []).map(a => ({ ...a, endMs: (a.startMs ?? 0) + 1000 })),
+                    mainSkillLifecycles: [],
+                    displayFacts: [],
+                    actionCompletions: [],
+                    controlBindings: [],
+                    cooldownReadiness: [],
+                  },
+                },
+              });
+            }
+          }
+        }
+      };
+
+      await wrapper.get('[data-testid="workbench-skill-entry"][data-skill-id="10101012"]').trigger('click');
+      await flushPromises();
+      await nextTick();
+      resolvePendingTimelinePreviews();
+      await flushPromises();
+      await nextTick();
+
+      await wrapper.get('[data-testid="cn-strip-calculate"]').trigger('click');
+      await vi.waitFor(() => {
+        resolvePendingTimelinePreviews();
+        expect(workers.some(w => w.postMessage.mock.calls.some(([r]) => isFullCalcReq(r)))).toBe(true);
+      });
+      await nextTick();
+
+      // First calc in flight: marks & baseline curves remain mounted with calculating status
+      expect(wrapper.find('[data-testid="cn-timeline-marks-track"]').exists()).toBe(true);
+      expect(wrapper.find('[data-testid="cn-sync-resource-curves"]').exists()).toBe(true);
+      expect(wrapper.get('[data-testid="cn-sync-resource-curves"]').attributes('data-curves-status')).toBe('calculating');
+      expect(wrapper.get('[data-testid="cn-sync-curves-status"]').text()).toContain('计算中');
+
+      // Settle first full report
+      const fullWorker = workers.find(w => w.postMessage.mock.calls.some(([r]) => isFullCalcReq(r)));
+      const firstFullReq = fullWorker.postMessage.mock.calls.find(([r]) => isFullCalcReq(r))[0];
+      const settledReport = {
+        kind: 'cn-headless-result-report',
+        identity: { dataBuild: '3217420', mechanicsBuild: '3217420' },
+        observationEndMs: 12000,
+        actions: firstFullReq.options.actions.map(a => ({ ...a, endMs: (a.startMs ?? 0) + 1000 })),
+        actionsMeta: [],
+        mainSkillLifecycles: [],
+        displayFacts: [],
+        actionCompletions: [],
+        controlBindings: [],
+        cooldownReadiness: [],
+        planningAdapter: { actionPresentations: { 10101012: { standardName: '星鸣技', name: '落花影' } }, inputSkillNames: { 10101012: '落花影' } },
+        playerSwitchState: { roster: [{ actorId: 'actor-101010', displayName: '小玉' }], requests: [] },
+        deltas: [{ hitKey: 'h-1', actionId: firstFullReq.options.actions[0].id, actorId: 'actor-101010', timeMs: 300, trackKey: 'enemyHpDamage', delta: 4200, skillId: 10101012, critical: false }],
+        snapshots: [{ hitKey: 'h-1', actionId: firstFullReq.options.actions[0].id, actorId: 'actor-101010', timeMs: 300, trackKey: 'enemyHpDamage', skillId: 10101012, critical: false, before: { enemyHp: { currentValue: 10000, maxValue: 10000 } }, after: { enemyHp: { currentValue: 5800, maxValue: 10000 } }, calculationBreakdown: { nativeBaseFormula: { value: 4200 } }, calculationTrace: [] }],
+        damageCurve: { total: 4200, dps: 350, windowMs: 12000, curve: [{ timeMs: 0, cumulativeDamage: 0 }, { timeMs: 300, cumulativeDamage: 4200 }] },
+        damageAttribution: { total: 4200, critMode: 'expected', providers: [{ key: 'hero:101010', kind: 'hero', label: '小玉', total: 4200, ownDamage: 4200, contributedDamage: 0 }], sources: [{ key: 'hero:101010', label: '小玉', heroDamage: 4200, kiboDamage: 0, total: 4200 }], hits: [{ hitKey: 'h-1', actionId: firstFullReq.options.actions[0].id, final: 4200 }] },
+        timelineOverlays: { buffBars: [], cooldownBars: [], markTracks: [], enemyDebuffs: [] },
+        resourceCurves: {
+          durationMs: 12000,
+          toughness: { max: 10000, points: [{ timeMs: 0, value: 10000 }, { timeMs: 300, value: 9200 }], breakWindows: [], thresholds: { jointStrike: 0.7, critical: 0.25 } },
+          sp: { max: 100, series: [{ actorId: 'actor-101010', points: [{ timeMs: 0, value: 60 }, { timeMs: 300, value: 85 }], events: [] }] },
+          petSp: { series: [] },
+        },
+        effects: {},
+        unhandled: { actionEffects: [] },
+      };
+      fullWorker.onmessage({ data: { id: firstFullReq.id, ok: true, report: settledReport } });
+      await flushPromises();
+      await nextTick();
+
+      expect(wrapper.get('[data-testid="cn-sync-resource-curves"]').attributes('data-curves-status')).toBe('ready');
+      expect(wrapper.get('[data-testid="cn-right-analysis-panel"]').attributes('data-report-status')).toBe('ready');
+      expect(wrapper.find('[data-testid="cn-analysis-loading"]').exists()).toBe(false);
+      expect(wrapper.find('[data-testid="cn-analysis-stale"]').exists()).toBe(false);
+      expect(wrapper.find('[data-testid="cn-lens-adps"]').exists()).toBe(true);
+      expect(wrapper.find('[data-testid="cn-detail-action"]').exists() || wrapper.find('[data-testid="cn-top-skill-row"]').exists()).toBe(true);
+
+      // Edit action in manual mode (before recalc): retained old report MUST show stale badge (not ready!) on BOTH curves and right analysis panel
+      const timeline = wrapper.findComponent(PublicTimeline);
+      timeline.vm.$emit('move-selected-actions', { actionIds: [firstFullReq.options.actions[0].id], offsetMs: 200 });
+      await flushPromises();
+      await nextTick();
+      resolvePendingTimelinePreviews();
+      await flushPromises();
+      await nextTick();
+
+      expect(wrapper.get('[data-testid="cn-sync-resource-curves"]').attributes('data-curves-status')).toBe('stale');
+      expect(wrapper.get('[data-testid="cn-sync-curves-status"]').text()).toContain('旧结果');
+      expect(wrapper.get('[data-testid="cn-right-analysis-panel"]').attributes('data-report-status')).toBe('stale');
+      expect(wrapper.get('[data-testid="cn-analysis-stale"]').text()).toContain('旧结果');
+      expect(wrapper.find('[data-testid="cn-lens-adps"]').exists()).toBe(true);
+
+      // Trigger manual recalculation -> while in flight, marks, curves, AND right analysis remain mounted with updating badges
+      const prevFullCalls = workers.reduce((sum, w) => sum + w.postMessage.mock.calls.filter(([r]) => isFullCalcReq(r)).length, 0);
+      await wrapper.get('[data-testid="cn-strip-calculate"]').trigger('click');
+      await vi.waitFor(() => {
+        resolvePendingTimelinePreviews();
+        const nextCalls = workers.reduce((sum, w) => sum + w.postMessage.mock.calls.filter(([r]) => isFullCalcReq(r)).length, 0);
+        expect(nextCalls).toBeGreaterThan(prevFullCalls);
+      });
+      await nextTick();
+
+      expect(wrapper.find('[data-testid="cn-timeline-marks-track"]').exists()).toBe(true);
+      expect(wrapper.find('[data-testid="cn-sync-resource-curves"]').exists()).toBe(true);
+      expect(wrapper.get('[data-testid="cn-sync-resource-curves"]').attributes('data-curves-status')).toBe('updating');
+      expect(wrapper.get('[data-testid="cn-sync-curves-status"]').text()).toContain('更新中');
+      expect(wrapper.get('[data-testid="cn-right-analysis-panel"]').attributes('data-report-status')).toBe('updating');
+      expect(wrapper.find('[data-testid="cn-analysis-loading"]').exists()).toBe(false);
+      expect(wrapper.get('[data-testid="cn-analysis-updating"]').text()).toContain('更新中');
+      expect(wrapper.find('[data-testid="cn-lens-adps"]').exists()).toBe(true);
+      expect(wrapper.find('[data-testid="cn-detail-action"]').exists() || wrapper.find('[data-testid="cn-top-skill-row"]').exists()).toBe(true);
+
+      // Canceling manual recalculation returns cleanly to stale (NOT ready, NOT blank!)
+      await wrapper.get('[data-testid="cancel-cn-calculation"]').trigger('click');
+      await flushPromises();
+      await nextTick();
+      expect(wrapper.get('[data-testid="cn-sync-resource-curves"]').attributes('data-curves-status')).toBe('stale');
+      expect(wrapper.get('[data-testid="cn-sync-curves-status"]').text()).toContain('旧结果');
+      expect(wrapper.get('[data-testid="cn-right-analysis-panel"]').attributes('data-report-status')).toBe('stale');
+      expect(wrapper.get('[data-testid="cn-analysis-stale"]').text()).toContain('旧结果');
+      expect(wrapper.find('[data-testid="cn-lens-adps"]').exists()).toBe(true);
+
+      // Enable auto-calc -> during debounce window after edit, stale stays visible until quiet recalc starts
+      await wrapper.get('[data-testid="cn-strip-auto-calc-input"]').setValue(true);
+      await nextTick();
+      timeline.vm.$emit('move-selected-actions', { actionIds: [firstFullReq.options.actions[0].id], offsetMs: 200 });
+      await flushPromises();
+      await nextTick();
+      expect(wrapper.get('[data-testid="cn-sync-resource-curves"]').attributes('data-curves-status')).toBe('stale');
+      expect(wrapper.get('[data-testid="cn-right-analysis-panel"]').attributes('data-report-status')).toBe('stale');
+
+      // Timeline scale reserves 1 stop-watch row throughout empty/calculating/settled to prevent 16px vertical shift
+      expect(wrapper.get('.timeline-scale').element.style.getPropertyValue('--timestop-ruler-rows')).toBe('1');
+    } finally {
+      wrapper?.unmount();
+      await flushPromises();
+      vi.unstubAllGlobals();
+      vi.unstubAllEnvs();
+      vi.resetModules();
+    }
+  }, 30000);
+
+  it('sends 0 Worker requests while holding on-timeline drag with autoCalc ON and never borrows wrong-predecessor guide on library drag (FixActionHandoffWorkbenchDragReview)', async () => {
+    vi.stubEnv('MODE', 'cn-boss-public-beta');
+    vi.resetModules();
+    const workers = [];
+    vi.stubGlobal('Worker', class {
+      constructor() {
+        this.postMessage = vi.fn();
+        this.terminate = vi.fn();
+        workers.push(this);
+      }
+    });
+    let wrapper;
+    try {
+      const [{ default: Workbench }, { default: PublicTimeline }, { createCurrentCnPlanning }, { createWorkbenchDraftSnapshot, WORKBENCH_DRAFT_STORAGE_KEY }] = await Promise.all([
+        import('../../views/Workbench.vue'),
+        import('../../features/workbench/TimelineGridPreview.vue'),
+        import('../../domain/cnPlanningDraft'),
+        import('../../domain/workbenchDraftStorage'),
+      ]);
+      const planning = createCurrentCnPlanning();
+      const draft = createWorkbenchDraftSnapshot({
+        cnPlanning: planning,
+        selection: { characterId: 112002, skillId: 11200212 },
+        teamSlots: [{ characterId: 112002 }, { characterId: null }, { characterId: null }],
+        durationMs: 15000,
+        actionDrafts: [],
+        projectTransport: {
+          cnPlanningReferenceBaseline: { nativePanel: 1, initialEnergy: 100 },
+          cnPlanningBaselinesByCharacter: { 112002: { nativePanel: 1, initialEnergy: 100 } },
+        },
+      });
+      window.localStorage.setItem(WORKBENCH_DRAFT_STORAGE_KEY, JSON.stringify(draft));
+      wrapper = mount(Workbench, {
+        attachTo: document.body,
+        global: { stubs: { RouterLink: true } },
+      });
+      await vi.dynamicImportSettled();
+      await flushPromises();
+      await nextTick();
+
+      if (!wrapper.find('[data-testid="workbench-skill-entry"][data-skill-id="11200212"]').exists()) {
+        await wrapper.get('[data-testid="workbench-cn-character"]').setValue('hero:112002');
+        await flushPromises();
+        await nextTick();
+      }
+
+      // Enable auto-calc ON
+      const autoCalcCheckbox = wrapper.get('[data-testid="cn-strip-auto-calc-input"]');
+      if (!autoCalcCheckbox.element.checked) {
+        await autoCalcCheckbox.setValue(true);
+        await nextTick();
+      }
+
+      // Insert A1 at 0ms and E at 120ms explicitly
+      const timeline = wrapper.findComponent(PublicTimeline);
+      timeline.vm.$emit('insert-timeline-entry', {
+        entry: { type: 'skill', skillId: 11200201, label: '普攻', normalAttackMode: 'single' },
+        laneId: 'actor-112002',
+        startMs: 0,
+      });
+      timeline.vm.$emit('insert-timeline-entry', {
+        entry: { type: 'skill', skillId: 11200212, label: '星鸣技' },
+        laneId: 'actor-112002',
+        startMs: 120,
+      });
+      await flushPromises();
+      await nextTick();
+
+      // Wait for initial timeline preview of [A1@0ms, E@120ms], settle with ONLY E->R guide (140ms)
+      await vi.waitFor(() =>
+        expect(workers.some(w => w.postMessage.mock.calls.some(([r]) => r.resultMode === 'timeline' && r.options.actions.length === 2))).toBe(true)
+      );
+      const main = workers.find(w => w.postMessage.mock.calls.some(([r]) => r.resultMode === 'timeline'));
+      const req = main.postMessage.mock.calls.filter(([r]) => r.resultMode === 'timeline').at(-1)[0];
+      const a1 = req.options.actions.find(a => a.skillId === 11200201);
+      const eAct = req.options.actions.find(a => a.skillId === 11200212);
+      const eToRGuide = {
+        sourceSnapshotId: req.options.planning.source.sourceSnapshotId,
+        prefixKey: 'pk-anise-er',
+        actorId: 'actor-112002',
+        actionId: eAct.id,
+        anchorMs: null,
+        next: { actorId: 'actor-112002', inputType: 4, skillId: 11200213, gesture: 'tap' },
+        nextActionKey: JSON.stringify(['actor-112002', 4, 11200213, undefined, undefined, 'tap', undefined]),
+        naturalStopMs: 500,
+        earliest: { inputAtMs: 140, effectiveAtMs: 140, evidence: 'replayed', route: 'stop' },
+        sustained: null,
+        safe: null,
+        status: 'candidate',
+        reasons: [],
+        missingHitKeys: [],
+        tailContinues: null,
+      };
+      main.onmessage({
+        data: {
+          id: req.id,
+          ok: true,
+          resultMode: 'timeline',
+          report: {
+            kind: 'cn-headless-timeline-preview',
+            actions: [
+              { id: a1.id, startMs: 0, skillId: 11200201 },
+              { id: eAct.id, startMs: 120, skillId: 11200212 },
+            ],
+            mainSkillLifecycles: [
+              { actionId: a1.id, stoppedAtMs: 120, termination: 'configured-frame-count', formIndex: 0 },
+              { actionId: eAct.id, stoppedAtMs: 500, termination: 'configured-frame-count', formIndex: 0 },
+            ],
+            displayFacts: [],
+            actionCompletions: [],
+            controlBindings: [],
+            cooldownReadiness: [],
+            handoffGuides: [eToRGuide],
+          },
+        },
+      });
+      await flushPromises();
+      await nextTick();
+
+      // 1) Holding on-timeline move preview with autoCalc ON sends ZERO Worker requests!
+      const countAllWorkerCalls = () => workers.reduce((sum, w) => sum + w.postMessage.mock.calls.length, 0);
+      const callsBeforeMove = countAllWorkerCalls();
+      timeline.vm.$emit('preview-action-placement', { kind: 'move', actionIds: [eAct.id], offsetMs: 580 });
+      await flushPromises();
+      await new Promise(resolve => setTimeout(resolve, 120));
+      expect(countAllWorkerCalls()).toBe(callsBeforeMove);
+      timeline.vm.$emit('clear-action-placement-preview');
+      await flushPromises();
+
+      // 2) Library drag of R (11200213) at 100ms (predecessor = A1, NOT E): 0 Worker calls & NO wrong-predecessor 140ms snap!
+      const laneWidth = (timeline.props('durationMs') || 15000) / 10; // 1px = 10ms -> 100ms=10px, 120ms=12px, 140ms=14px
+      const laneRow = wrapper.get('[data-testid="workbench-timeline-row"][data-lane-id="actor-112002"]');
+      laneRow.element.getBoundingClientRect = () => ({ left: 0, top: 0, right: laneWidth, bottom: 94, width: laneWidth, height: 94, x: 0, y: 0, toJSON: () => ({}) });
+      wrapper.get('[data-testid="workbench-timeline-viewport"]').element.getBoundingClientRect = () => ({ left: 0, top: 0, right: laneWidth, bottom: 300, width: laneWidth, height: 300, x: 0, y: 0, toJSON: () => ({}) });
+      const dispatchPtr = (target, type, opts = {}) => {
+        const ev = new MouseEvent(type, { bubbles: true, cancelable: true, button: 0, ...opts });
+        Object.defineProperty(ev, 'pointerId', { value: 2 });
+        target.dispatchEvent(ev);
+      };
+      const callsBeforeLibDrag = countAllWorkerCalls();
+      const rBtn = wrapper.get('[data-testid="workbench-skill-entry"][data-skill-id="11200213"]');
+      dispatchPtr(rBtn.element, 'pointerdown', { clientX: 2, clientY: 2 });
+      dispatchPtr(window, 'pointermove', { clientX: 10, clientY: 40 }); // 100ms
+      await nextTick();
+      expect(countAllWorkerCalls()).toBe(callsBeforeLibDrag);
+      expect(timeline.props('externalTimelineEntryDrag')).toMatchObject({
+        active: true,
+        startMs: 100,
+        handoffGuide: { actionId: a1.id, source: 'static-catalog' },
+        handoffSnap: null,
+      });
+
+      // Moving to 136ms (13.6px, after E at 120ms) DOES match E->R and snaps to 140ms with 0 Worker calls!
+      dispatchPtr(window, 'pointermove', { clientX: 13.6, clientY: 40 });
+      await nextTick();
+      expect(countAllWorkerCalls()).toBe(callsBeforeLibDrag);
+      expect(timeline.props('externalTimelineEntryDrag')).toMatchObject({
+        active: true,
+        startMs: 140,
+        handoffSnap: { kind: 'earliest', inputAtMs: 140 },
+      });
+
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+      await nextTick();
+    } finally {
+      wrapper?.unmount();
+      await flushPromises();
+      window.localStorage.clear();
+      vi.unstubAllGlobals();
+      vi.unstubAllEnvs();
+      vi.resetModules();
+    }
+  }, 30000);
+
+  it('feeds timeline foreground handoffQueries without background verify-handoff prewarm and preserves left-prefix verified guides when dragging placed R (FixDragHandoffLifecycleAndLabels)', async () => {
+    vi.stubEnv('MODE', 'cn-boss-public-beta');
+    vi.resetModules();
+    const workers = [];
+    vi.stubGlobal('Worker', class {
+      constructor() {
+        this.postMessage = vi.fn();
+        this.terminate = vi.fn();
+        workers.push(this);
+      }
+    });
+    let wrapper;
+    try {
+      const [{ default: Workbench }, { default: PublicTimeline }, { createCurrentCnPlanning }, { createWorkbenchDraftSnapshot, WORKBENCH_DRAFT_STORAGE_KEY }] = await Promise.all([
+        import('../../views/Workbench.vue'),
+        import('../../features/workbench/TimelineGridPreview.vue'),
+        import('../../domain/cnPlanningDraft'),
+        import('../../domain/workbenchDraftStorage'),
+      ]);
+      const planning = createCurrentCnPlanning();
+      const draft = createWorkbenchDraftSnapshot({
+        cnPlanning: planning,
+        selection: { characterId: 101010, skillId: 10101012 },
+        teamSlots: [{ characterId: 101010 }, { characterId: null }, { characterId: null }],
+        durationMs: 30000,
+        actionDrafts: [],
+        projectTransport: {
+          cnPlanningReferenceBaseline: { nativePanel: 1, initialEnergy: 100 },
+          cnPlanningBaselinesByCharacter: { 101010: { nativePanel: 1, initialEnergy: 100 } },
+        },
+      });
+      window.localStorage.setItem(WORKBENCH_DRAFT_STORAGE_KEY, JSON.stringify(draft));
+      wrapper = mount(Workbench, {
+        attachTo: document.body,
+        global: { stubs: { RouterLink: true } },
+      });
+      await vi.dynamicImportSettled();
+      await flushPromises();
+      await nextTick();
+
+      if (!wrapper.find('[data-testid="workbench-skill-entry"][data-skill-id="10101012"]').exists()) {
+        await wrapper.get('[data-testid="workbench-cn-character"]').setValue('hero:101010');
+        await flushPromises();
+        await nextTick();
+      }
+
+      const timeline = wrapper.findComponent(PublicTimeline);
+      // 1) Add Tushan Xiaoyu E at 0ms -> timeline carries lightweight foreground handoffQueries
+      await wrapper.get('[data-testid="workbench-skill-entry"][data-skill-id="10101012"]').trigger('click');
+      await vi.waitFor(() =>
+        expect(workers.some(w => w.postMessage.mock.calls.some(([r]) => r.resultMode === 'timeline' && r.options.actions.length === 1))).toBe(true)
+      );
+      const main = workers.find(w => w.postMessage.mock.calls.some(([r]) => r.resultMode === 'timeline'));
+      const t1Req = main.postMessage.mock.calls.filter(([r]) => r.resultMode === 'timeline').at(-1)[0];
+      expect(t1Req.options.handoffQueries.some(q => q.next?.skillId === 10101013)).toBe(true);
+      const eAct = t1Req.options.actions[0];
+      const rQuery = t1Req.options.handoffQueries.find(q => q.next?.skillId === 10101013);
+      const candidateGuide = {
+        sourceSnapshotId: t1Req.options.planning.source.sourceSnapshotId,
+        prefixKey: 'pk-xiaoyu-e-only',
+        actorId: rQuery.actorId,
+        actionId: rQuery.actionId,
+        anchorMs: null,
+        next: rQuery.next,
+        nextActionKey: JSON.stringify([rQuery.next.actorId, rQuery.next.inputType, rQuery.next.skillId, null, null, rQuery.next.gesture ?? 'tap', null]),
+        naturalStopMs: 4620,
+        earliest: { inputAtMs: 20, effectiveAtMs: 20, evidence: 'static', route: 'stop' },
+        sustained: { inputAtMs: 20, effectiveAtMs: 20, gesture: 'buffer', evidence: 'static', route: 'stop' },
+        safe: null,
+        status: 'candidate',
+        reasons: [],
+        missingHitKeys: [],
+        tailContinues: null,
+      };
+      main.onmessage({
+        data: {
+          id: t1Req.id,
+          ok: true,
+          resultMode: 'timeline',
+          report: {
+            kind: 'cn-headless-timeline-preview',
+            actions: [{ id: eAct.id, startMs: 0, skillId: 10101012 }],
+            mainSkillLifecycles: [{ actionId: eAct.id, stoppedAtMs: 4620, termination: 'configured-frame-count', formIndex: 0 }],
+            displayFacts: [],
+            actionCompletions: [],
+            controlBindings: [],
+            cooldownReadiness: [],
+            handoffGuides: [candidateGuide],
+          },
+        },
+      });
+      await flushPromises();
+      await nextTick();
+
+      // 2) No background verify-handoff prewarm runs automatically after timeline settle!
+      await new Promise(resolve => setTimeout(resolve, 260));
+      expect(main.postMessage.mock.calls.filter(([r]) => r.resultMode === 'verify-handoff')).toHaveLength(0);
+
+      // 3) Direct library drag of R (NO prior click, NO undo!) immediately sees candidate guide at 0ms with 0 Worker calls & dims source card!
+      const laneWidth = 1000;
+      const laneRow = wrapper.get('[data-testid="workbench-timeline-row"][data-lane-id="actor-101010"]');
+      laneRow.element.getBoundingClientRect = () => ({ left: 0, top: 200, right: laneWidth, bottom: 294, width: laneWidth, height: 94, x: 0, y: 200, toJSON: () => ({}) });
+      wrapper.get('[data-testid="workbench-timeline-viewport"]').element.getBoundingClientRect = () => ({ left: 0, top: 200, right: laneWidth, bottom: 500, width: laneWidth, height: 300, x: 0, y: 200, toJSON: () => ({}) });
+      const countAllWorkerCalls = () => workers.reduce((sum, w) => sum + w.postMessage.mock.calls.length, 0);
+      const dispatchPtr = (target, type, opts = {}) => {
+        const ev = new MouseEvent(type, { bubbles: true, cancelable: true, button: 0, ...opts });
+        Object.defineProperty(ev, 'pointerId', { value: 3 });
+        target.dispatchEvent(ev);
+      };
+      const callsBeforeLibDrag = countAllWorkerCalls();
+      const rBtn = wrapper.get('[data-testid="workbench-skill-entry"][data-skill-id="10101013"]');
+      dispatchPtr(rBtn.element, 'pointerdown', { clientX: 2, clientY: 202 });
+      dispatchPtr(window, 'pointermove', { clientX: 50, clientY: 240 });
+      await nextTick();
+      expect(countAllWorkerCalls()).toBe(callsBeforeLibDrag);
+      expect(rBtn.classes()).toContain('is-dragging');
+      expect(timeline.props('externalTimelineEntryDrag')).toMatchObject({
+        active: true,
+        handoffGuide: { status: 'verified', source: 'static-catalog', safe: { inputAtMs: 1480 } },
+      });
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+      await nextTick();
+      expect(rBtn.classes()).not.toContain('is-dragging');
+
+      // 4) Click R -> 0ms static catalog hits 1480ms IMMEDIATELY with ZERO verify-handoff Worker calls!
+      await rBtn.trigger('click');
+      await vi.waitFor(() =>
+        expect(main.postMessage.mock.calls.some(([r]) => r.resultMode === 'timeline' && r.options.actions.length === 2)).toBe(true)
+      );
+      expect(main.postMessage.mock.calls.filter(([r]) => r.resultMode === 'verify-handoff')).toHaveLength(0);
+      const t2Req = main.postMessage.mock.calls.filter(([r]) => r.resultMode === 'timeline' && r.options.actions.length === 2).at(-1)[0];
+      const rAct = t2Req.options.actions.find(a => a.skillId === 10101013);
+      expect(rAct.startMs).toBe(1480);
+      main.onmessage({
+        data: {
+          id: t2Req.id,
+          ok: true,
+          resultMode: 'timeline',
+          report: {
+            kind: 'cn-headless-timeline-preview',
+            actions: [
+              { id: eAct.id, startMs: 0, skillId: 10101012 },
+              { id: rAct.id, startMs: 1480, skillId: 10101013 },
+            ],
+            mainSkillLifecycles: [
+              { actionId: eAct.id, controlId: 10101012, stoppedAtMs: 4620, termination: 'configured-frame-count', formIndex: 0 },
+              { actionId: rAct.id, controlId: 10101013, stoppedAtMs: 3880, termination: 'configured-frame-count', formIndex: 0 },
+            ],
+            displayFacts: [],
+            actionCompletions: [],
+            controlBindings: [],
+            cooldownReadiness: [],
+            handoffGuides: [],
+          },
+        },
+      });
+      await flushPromises();
+      await nextTick();
+
+      // 5) Dragging placed R block by >= 4px immediately renders 0ms static dual-glyph earliest+sustained + safe markers + 6px snap with 0 Worker calls!
+      const laneEl = wrapper.get('[data-testid="workbench-timeline-lane"]').element;
+      laneEl.getBoundingClientRect = () => ({ left: 0, top: 200, right: laneWidth, bottom: 400, width: laneWidth, height: 200, x: 0, y: 200, toJSON: () => ({}) });
+      const blockR = wrapper.get(`[data-testid="workbench-timeline-action"][data-action-id="${rAct.id}"]`);
+      const callsBeforeBlockDrag = countAllWorkerCalls();
+      blockR.element.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, button: 0, clientX: 50, clientY: 250 }));
+      window.dispatchEvent(new MouseEvent('pointermove', { clientX: 52, clientY: 255 })); // dist=5.39px >= 4px, within 6px of 1480ms!
+      await nextTick();
+      expect(countAllWorkerCalls()).toBe(callsBeforeBlockDrag);
+      expect(document.querySelector('[data-testid="cn-action-drag-ghost"]')).not.toBeNull();
+      expect(wrapper.find('[data-testid="cn-action-drag-origin"]').exists()).toBe(true);
+      const markers = wrapper.findAll('[data-testid="cn-handoff-marker"]');
+      expect(markers).toHaveLength(2);
+      expect(markers[0].attributes('data-handoff-glyphs')).toBe('earliest,sustained');
+      expect(markers[1].attributes('data-snapped')).toBe('true');
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+      await nextTick();
+    } finally {
+      wrapper?.unmount();
+      await flushPromises();
+      window.localStorage.clear();
+      vi.unstubAllGlobals();
+      vi.unstubAllEnvs();
+      vi.resetModules();
+    }
+  }, 30000);
+
+  it('never runs background verify-handoff prewarm ahead of autoCalc full and never downgrades cached verified guides on subsequent candidate timeline replies (FixP0PrewarmAndDragVisuals)', async () => {
+    vi.stubEnv('MODE', 'cn-boss-public-beta');
+    vi.resetModules();
+    const workers = [];
+    vi.stubGlobal('Worker', class {
+      constructor() {
+        this.postMessage = vi.fn();
+        this.terminate = vi.fn();
+        workers.push(this);
+      }
+    });
+    let wrapper;
+    try {
+      const [{ default: Workbench }, { default: PublicTimeline }, { createCurrentCnPlanning }, { createWorkbenchDraftSnapshot, WORKBENCH_DRAFT_STORAGE_KEY }] = await Promise.all([
+        import('../../views/Workbench.vue'),
+        import('../../features/workbench/TimelineGridPreview.vue'),
+        import('../../domain/cnPlanningDraft'),
+        import('../../domain/workbenchDraftStorage'),
+      ]);
+      const planning = createCurrentCnPlanning();
+      const draft = createWorkbenchDraftSnapshot({
+        cnPlanning: planning,
+        selection: { characterId: 101010, skillId: 10101012 },
+        teamSlots: [{ characterId: 101010 }, { characterId: null }, { characterId: null }],
+        durationMs: 30000,
+        actionDrafts: [],
+        projectTransport: {
+          cnPlanningReferenceBaseline: { nativePanel: 1, initialEnergy: 100 },
+          cnPlanningBaselinesByCharacter: { 101010: { nativePanel: 1, initialEnergy: 100 } },
+        },
+      });
+      window.localStorage.setItem(WORKBENCH_DRAFT_STORAGE_KEY, JSON.stringify(draft));
+      wrapper = mount(Workbench, {
+        attachTo: document.body,
+        global: { stubs: { RouterLink: true } },
+      });
+      await vi.dynamicImportSettled();
+      await flushPromises();
+      await nextTick();
+
+      if (!wrapper.find('[data-testid="workbench-skill-entry"][data-skill-id="10101012"]').exists()) {
+        await wrapper.get('[data-testid="workbench-cn-character"]').setValue('hero:101010');
+        await flushPromises();
+        await nextTick();
+      }
+
+      // Enable autoCalc ON
+      const autoCalcCheckbox = wrapper.get('[data-testid="cn-strip-auto-calc-input"]');
+      if (!autoCalcCheckbox.element.checked) {
+        await autoCalcCheckbox.setValue(true);
+        await nextTick();
+      }
+
+      // 1) Add E@0ms -> timeline request carries foreground handoffQueries
+      await wrapper.get('[data-testid="workbench-skill-entry"][data-skill-id="10101012"]').trigger('click');
+      await vi.waitFor(() =>
+        expect(workers.some(w => w.postMessage.mock.calls.some(([r]) => r.resultMode === 'timeline' && r.options.actions.length === 1))).toBe(true)
+      );
+      const main = workers.find(w => w.postMessage.mock.calls.some(([r]) => r.resultMode === 'timeline'));
+      const t1Req = main.postMessage.mock.calls.filter(([r]) => r.resultMode === 'timeline').at(-1)[0];
+      expect(Array.isArray(t1Req.options.handoffQueries)).toBe(true);
+      expect(t1Req.options.handoffQueries.some(q => q.next?.skillId === 10101013)).toBe(true);
+
+      const eAct = t1Req.options.actions[0];
+      const rQuery = t1Req.options.handoffQueries.find(q => q.next?.skillId === 10101013);
+      const candidateGuide = {
+        sourceSnapshotId: t1Req.options.planning.source.sourceSnapshotId,
+        prefixKey: 'pk-xiaoyu-e-p0',
+        actorId: rQuery.actorId,
+        actionId: rQuery.actionId,
+        anchorMs: null,
+        next: rQuery.next,
+        nextActionKey: JSON.stringify([rQuery.next.actorId, rQuery.next.inputType, rQuery.next.skillId, null, null, rQuery.next.gesture ?? 'tap', null]),
+        naturalStopMs: 4620,
+        earliest: { inputAtMs: 20, effectiveAtMs: 20, evidence: 'static', route: 'stop' },
+        sustained: { inputAtMs: 20, effectiveAtMs: 20, gesture: 'buffer', evidence: 'static', route: 'stop' },
+        safe: null,
+        status: 'candidate',
+        reasons: [],
+        missingHitKeys: [],
+        tailContinues: null,
+      };
+      const verifiedGuide = {
+        ...candidateGuide,
+        earliest: { inputAtMs: 20, effectiveAtMs: 20, evidence: 'replayed', route: 'stop' },
+        sustained: { inputAtMs: 20, effectiveAtMs: 20, gesture: 'buffer', evidence: 'replayed', route: 'stop' },
+        safe: { inputAtMs: 1480, effectiveAtMs: 1480, evidence: 'replayed', route: 'stop' },
+        status: 'verified',
+      };
+      main.onmessage({
+        data: {
+          id: t1Req.id,
+          ok: true,
+          resultMode: 'timeline',
+          report: {
+            kind: 'cn-headless-timeline-preview',
+            actions: [{ id: eAct.id, startMs: 0, skillId: 10101012 }],
+            mainSkillLifecycles: [{ actionId: eAct.id, stoppedAtMs: 4620, termination: 'configured-frame-count', formIndex: 0 }],
+            displayFacts: [],
+            actionCompletions: [],
+            controlBindings: [],
+            cooldownReadiness: [],
+            handoffGuides: [verifiedGuide],
+          },
+        },
+      });
+      await flushPromises();
+      await nextTick();
+
+      // 2) With autoCalc ON, 0 verify-handoff prewarm calls ever preempt autoCalc full!
+      await new Promise(resolve => setTimeout(resolve, 300));
+      expect(main.postMessage.mock.calls.filter(([r]) => r.resultMode === 'verify-handoff')).toHaveLength(0);
+
+      // 3) Trigger full calculation directly -> if full returns only candidateGuide, verified cache MUST NOT be downgraded!
+      await wrapper.get('[data-testid="cn-strip-calculate"]').trigger('click');
+      await vi.waitFor(() =>
+        expect(main.postMessage.mock.calls.some(([r]) => r.resultMode === 'full')).toBe(true)
+      );
+      const fullReq = main.postMessage.mock.calls.find(([r]) => r.resultMode === 'full')[0];
+      main.onmessage({
+        data: {
+          id: fullReq.id,
+          ok: true,
+          resultMode: 'full',
+          report: {
+            kind: 'cn-headless-result-report',
+            actions: [{ id: eAct.id, startMs: 0, skillId: 10101012 }],
+            mainSkillLifecycles: [{ actionId: eAct.id, stoppedAtMs: 4620, termination: 'configured-frame-count', formIndex: 0 }],
+            displayFacts: [],
+            actionCompletions: [],
+            controlBindings: [],
+            cooldownReadiness: [],
+            handoffGuides: [candidateGuide],
+            summary: { totalDamage: 1000, dps: 200, durationMs: 5000 },
+            damageAttribution: { byActor: [], hits: [] },
+            snapshots: [{ timeMs: 0, actors: { 'actor-101010': { energy: 100 } } }],
+          },
+        },
+      });
+      await flushPromises();
+      await nextTick();
+
+      const timeline = wrapper.findComponent(PublicTimeline);
+      expect(main.postMessage.mock.calls.filter(([r]) => r.resultMode === 'verify-handoff')).toHaveLength(0);
+      expect(timeline.props('cnHandoffGuides').find(g => g.next?.skillId === 10101013)?.status).toBe('verified');
+      expect(timeline.props('cnHandoffGuides').find(g => g.next?.skillId === 10101013)?.safe?.inputAtMs).toBe(1480);
+    } finally {
+      wrapper?.unmount();
+      await flushPromises();
+      window.localStorage.clear();
+      vi.unstubAllGlobals();
+      vi.unstubAllEnvs();
+      vi.resetModules();
+    }
+  }, 30000);
+
+  it('wires 0ms static click-append, immediate library drag safe snap, optimal 1480ms bar length, and 奇波特技/奇波合击 library cards (WireStaticHandoffAndOptimalBarLength)', async () => {
+    vi.stubEnv('MODE', 'cn-boss-public-beta');
+    vi.resetModules();
+    window.localStorage.clear();
+    const workers = [];
+    class MockWorker {
+      constructor() {
+        this.postMessage = vi.fn();
+        this.terminate = vi.fn();
+        workers.push(this);
+      }
+    }
+    vi.stubGlobal('Worker', MockWorker);
+    let wrapper;
+    try {
+      const [{ default: PublicWorkbench }, { default: PublicTimeline }] = await Promise.all([
+        import('../../views/Workbench.vue'),
+        import('../../features/workbench/TimelineGridPreview.vue'),
+      ]);
+      wrapper = mount(PublicWorkbench, { attachTo: document.body });
+      await flushPromises();
+      await nextTick();
+
+      // 1) Select Xiaoyu (101010) and deploy a kibo -> library shows 奇波特技 (Q) and 奇波合击 (F), zero 奇波指挥!
+      await wrapper.get('[data-testid="workbench-cn-character"]').setValue('hero:101010');
+      await flushPromises();
+      await nextTick();
+      const petSelect = wrapper.get('select[aria-label="队伍位置 1奇波"]');
+      const petOptions = petSelect.findAll('option').map(o => o.element.value).filter(Boolean);
+      expect(petOptions.length).toBeGreaterThan(0);
+      await petSelect.setValue(petOptions[0]);
+      await flushPromises();
+      await nextTick();
+
+      expect(wrapper.text()).not.toContain('奇波指挥');
+      const libEntries = wrapper.findAll('[data-testid="workbench-skill-entry"]');
+      const petCmdBtn = libEntries.find(el => el.attributes('data-action-kind') === 'pet-command');
+      const jointBtn = libEntries.find(el => el.attributes('data-action-kind') === 'joint-attack');
+      expect(petCmdBtn).toBeTruthy();
+      expect(petCmdBtn.find('.skill-entry-name').text()).toBe('奇波特技');
+      expect(petCmdBtn.find('[data-testid="cn-skill-shortcut-badge"]').text()).toBe('Q');
+      expect(jointBtn).toBeTruthy();
+      expect(jointBtn.find('.skill-entry-name').text()).toBe('奇波合击');
+      expect(jointBtn.find('[data-testid="cn-skill-shortcut-badge"]').text()).toBe('F');
+      expect(jointBtn.text()).toContain('角色与奇波共占轴（需含合击点目标）');
+
+      // 2) Dragging Xiaoyu E from action library immediately estimates 1480ms (bestCutoffDeltaMs), NOT 4620ms!
+      const timeline = wrapper.findComponent(PublicTimeline);
+      const laneWidth = (timeline.props('durationMs') || 30000) / 20; // 1px = 20ms -> 1480ms = 74px
+      const laneRow = wrapper.get('[data-testid="workbench-timeline-row"][data-lane-id="actor-101010"]');
+      laneRow.element.getBoundingClientRect = () => ({ left: 0, top: 200, right: laneWidth, bottom: 294, width: laneWidth, height: 94, x: 0, y: 200, toJSON: () => ({}) });
+      wrapper.get('[data-testid="workbench-timeline-viewport"]').element.getBoundingClientRect = () => ({ left: 0, top: 180, right: laneWidth, bottom: 520, width: laneWidth, height: 340, x: 0, y: 180, toJSON: () => ({}) });
+      const dispatchPtr = (target, type, opts = {}) => {
+        const ev = new MouseEvent(type, { bubbles: true, cancelable: true, button: 0, ...opts });
+        Object.defineProperty(ev, 'pointerId', { value: 9 });
+        target.dispatchEvent(ev);
+      };
+      const eBtn = wrapper.get('[data-testid="workbench-skill-entry"][data-skill-id="10101012"]');
+      dispatchPtr(eBtn.element, 'pointerdown', { clientX: 2, clientY: 202 });
+      dispatchPtr(window, 'pointermove', { clientX: 20, clientY: 240 });
+      await nextTick();
+      expect(timeline.props('externalTimelineEntryDrag')).toMatchObject({ active: true, estimatedDurationMs: 1480 });
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+      await nextTick();
+
+      // 3) Click E -> lands at 0ms and immediately shows displayDurationMs = 1480 BEFORE Worker timeline replies!
+      await eBtn.trigger('click');
+      await nextTick();
+      const pendingEBlock = wrapper.get('[data-testid="workbench-timeline-action"][data-skill-id="10101012"]');
+      expect(pendingEBlock.attributes('data-display-duration-ms')).toBe('1480');
+
+      // 4) Immediately drag R from library BEFORE Worker timeline replies -> 0ms all 3 markers (safe=1480ms) + 6px micro-snap + 0 Worker calls!
+      const countAllWorkerCalls = () => workers.reduce((sum, w) => sum + w.postMessage.mock.calls.length, 0);
+      const callsBeforeDrag = countAllWorkerCalls();
+      const rBtn = wrapper.get('[data-testid="workbench-skill-entry"][data-skill-id="10101013"]');
+      dispatchPtr(rBtn.element, 'pointerdown', { clientX: 2, clientY: 202 });
+      dispatchPtr(window, 'pointermove', { clientX: 72, clientY: 240 }); // 1440ms -> 2px away from 1480ms (74px)
+      await nextTick();
+      expect(countAllWorkerCalls()).toBe(callsBeforeDrag);
+      expect(timeline.props('externalTimelineEntryDrag')).toMatchObject({
+        active: true,
+        startMs: 1480,
+        handoffGuide: { status: 'verified', source: 'static-catalog', safe: { inputAtMs: 1480 } },
+        handoffSnap: { kind: 'safe', inputAtMs: 1480 },
+      });
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+      await nextTick();
+
+      // 5) Click R directly (still BEFORE Worker reply!) -> 0ms static catalog lands R at 1480ms with ZERO verify-handoff requests!
+      await rBtn.trigger('click');
+      await nextTick();
+      const rBlock = wrapper.get('[data-testid="workbench-timeline-action"][data-skill-id="10101013"]');
+      expect(rBlock.attributes('data-start-ms')).toBe('1480');
+      const allVerifyCalls = workers.flatMap(w => w.postMessage.mock.calls).filter(([r]) => r?.resultMode === 'verify-handoff');
+      expect(allVerifyCalls).toHaveLength(0);
+
+      // 6) Undo Xiaoyu's two actions, switch to Anise (112002), click single A1 -> click E -> 0ms static catalog lands E at 120ms with ZERO verify-handoff requests!
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'z', ctrlKey: true }));
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'z', ctrlKey: true }));
+      await nextTick();
+      await wrapper.get('[data-testid="workbench-cn-character"]').setValue('hero:112002');
+      await flushPromises();
+      await nextTick();
+      await wrapper.get('[data-testid="cn-normal-single-entry"][data-skill-id="11200201"]').trigger('click');
+      await nextTick();
+      await wrapper.get('[data-testid="workbench-skill-entry"][data-skill-id="11200212"]').trigger('click');
+      await nextTick();
+      const aniseEBlock = wrapper.get('[data-testid="workbench-timeline-action"][data-skill-id="11200212"]');
+      expect(aniseEBlock.attributes('data-start-ms')).toBe('120');
+      expect(workers.flatMap(w => w.postMessage.mock.calls).filter(([r]) => r?.resultMode === 'verify-handoff')).toHaveLength(0);
+    } finally {
+      wrapper?.unmount();
+      await flushPromises();
+      window.localStorage.clear();
+      vi.unstubAllGlobals();
+      vi.unstubAllEnvs();
+      vi.resetModules();
+    }
+  }, 30000);
 });

@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, it, expect } from 'vitest';
 import { createCnClockProjection, createCnClockTrace, projectCnClockBasisMetrics } from '../../simulation/projection/cnClockBasisProjection';
-import { parseCnRecoveredBattleReport } from '../../domain/cnRecoveredBattleReport';
+import { parseCnRecoveredBattleReport, summarizeCnRecoveredBattleReport } from '../../domain/cnRecoveredBattleReport';
 import { createRecoveredBattleClock } from '../../domain/cnRecoveredBattleEvents';
 import { createCnRecoveredAbyssRounds } from '../../domain/cnRecoveredAbyssRounds';
 import { CN_PLANNING_CATALOGS } from '../../data/cnCurrentPlanningCatalog';
@@ -51,6 +51,60 @@ describe('CN clock scoring projection', () => {
     expect(ratings.campaign.firstLethal).toEqual({
       elapsedMs: 700, campaignMs: 400, hitKey: 'late-on-plateau', runtimeSequenceIndex: 8,
     });
+  });
+
+  it('scores through the lethal hit on each clock and keeps fixed windows half-open', () => {
+    const ratings = projectCnClockBasisMetrics({
+      trace: trace([interval(1800, 2600)], 8000, 1000),
+      hits: [
+        { timeMs: 980, hpDamage: 900, runtimeSequenceIndex: 0 },
+        { timeMs: 1000, hpDamage: 100, runtimeSequenceIndex: 1 },
+        { timeMs: 5000, hpDamage: 300, runtimeSequenceIndex: 2 },
+        { timeMs: 5000, hpDamage: 0, runtimeSequenceIndex: 3 },
+        { timeMs: 5020, hpDamage: 0, runtimeSequenceIndex: 4 },
+      ],
+      durations: [4000],
+      lethal: { timeMs: 5000, hitKey: 'lethal', runtimeSequenceIndex: 2 },
+    });
+    expect(ratings.elapsed).toMatchObject({
+      firstLethal: { elapsedMs: 4000, campaignMs: 3200 }, killHpDamage: 400, killDps: 100,
+      windows: [{ elapsedCutoffMs: 5000, hpDamage: 100, dps: 25, status: 'complete' }],
+    });
+    expect(ratings.campaign).toMatchObject({
+      firstLethal: { elapsedMs: 4000, campaignMs: 3200 }, killHpDamage: 400, killDps: 125,
+      windows: [{ elapsedCutoffMs: 5800, hpDamage: 400, dps: 100, status: 'complete' }],
+    });
+  });
+
+  it('uses sequence only on the lethal tick and keeps missing evidence at earlier times', () => {
+    const score = earlierDamage => projectCnClockBasisMetrics({
+      trace: trace([]), durations: [],
+      hits: [
+        { timeMs: 100, hpDamage: earlierDamage, runtimeSequenceIndex: 4 },
+        { timeMs: 600, hpDamage: 75, runtimeSequenceIndex: 2 },
+        { timeMs: 600, hpDamage: null, runtimeSequenceIndex: 3 },
+      ],
+      lethal: { timeMs: 600, runtimeSequenceIndex: 2 },
+    });
+    expect(score(25).elapsed).toMatchObject({ killHpDamage: 100, killDps: 100 / .6 });
+    expect(score(null).campaign).toMatchObject({ killHpDamage: null, killDps: null });
+  });
+
+  it('leaves kill damage or its DPS unavailable when the required clock or kill is missing', () => {
+    const score = (intervals, lethal) => projectCnClockBasisMetrics({
+      trace: trace(intervals), hits: [{ timeMs: lethal?.timeMs ?? 0, hpDamage: 100 }], durations: [], lethal,
+    });
+    const instant = score([], { timeMs: 0 });
+    expect(instant.elapsed).toMatchObject({ killHpDamage: 100, killDps: null });
+    expect(instant.campaign).toMatchObject({ killHpDamage: 100, killDps: null });
+    const plateau = score([interval(0, 800)], { timeMs: 400 });
+    expect(plateau.campaign).toMatchObject({ killHpDamage: 100, killDps: null });
+    const incomplete = score([interval(200, null)], { timeMs: 400 });
+    expect(incomplete.elapsed).toMatchObject({ killHpDamage: 100, killDps: 250 });
+    expect(incomplete.campaign).toMatchObject({ firstLethal: null, killHpDamage: null, killDps: null });
+    const survival = score([], null);
+    expect(survival.elapsed).toMatchObject({ firstLethal: null, killHpDamage: null, killDps: null });
+    expect(survival.campaign).toMatchObject({ firstLethal: null, killHpDamage: null, killDps: null });
   });
 
   it('uses the campaign difference across an elapsed cycle boundary and rejects a fully paused round', () => {
@@ -126,21 +180,26 @@ for (const [id, path, paused, damage, campaignMs] of recordings) {
 }
 
 const firstAbyssPath = recordings[1][1];
+const firstAbyssTargetId = '216172803590120299';
 it.runIf(existsSync(firstAbyssPath))('withholds both formal scores when a confirmed in-room hit loses its packet time', () => {
   const raw = JSON.parse(readFileSync(firstAbyssPath, 'utf8'));
   const full = parseCnRecoveredBattleReport(raw);
+  const fullTarget = summarizeCnRecoveredBattleReport(full, firstAbyssTargetId).metricsByBasis;
   const hit = raw.timeline.find(row => row.kind === 'hurt_info' && row.source.line === 1101 && row.expanded.hp_change === -888);
   expect(hit).toBeDefined();
   const outside = structuredClone(hit);
   delete outside.packetBaseTimeMs;
   outside.source.line = Math.max(raw.timeline.at(-1).source.line, raw.battle.finishEvidence.line) + 1;
   raw.timeline.push(outside);
-  expect(parseCnRecoveredBattleReport(raw).metricsByBasis).toEqual(full.metricsByBasis);
+  const withOutsideHit = parseCnRecoveredBattleReport(raw);
+  expect(withOutsideHit.metricsByBasis).toEqual(full.metricsByBasis);
+  expect(summarizeCnRecoveredBattleReport(withOutsideHit, firstAbyssTargetId).metricsByBasis).toEqual(fullTarget);
   delete hit.packetBaseTimeMs;
   const partial = parseCnRecoveredBattleReport(raw);
   const retained = partial.events.find(row => row.type === 'damage' && row.sourceLine === 1101 && row.hpDamage === 888);
   expect(retained).toMatchObject({ axisMs: full.events.find(row => row.sequence === retained.sequence).axisMs, timeSource: 'arrival' });
   expect(partial.clockTrace).toEqual(full.clockTrace);
+  const partialTarget = summarizeCnRecoveredBattleReport(partial, firstAbyssTargetId).metricsByBasis;
   for (const basis of ['elapsed', 'campaign']) {
     expect(full.metricsByBasis[basis].observedHpDamage).toBe(1094698);
     expect(partial.metricsByBasis[basis]).toMatchObject({
@@ -149,6 +208,44 @@ it.runIf(existsSync(firstAbyssPath))('withholds both formal scores when a confir
     });
     expect(partial.metricsByBasis[basis].issues[0]).toContain('1101');
     expect(partial.metricsByBasis[basis].issues[0]).not.toContain(String(outside.source.line));
+    expect(fullTarget[basis]).toMatchObject({
+      firstLethal: { elapsedMs: 17477, campaignMs: 12939 }, killHpDamage: 81850,
+    });
+    expect(partialTarget[basis]).toMatchObject({
+      firstLethal: fullTarget[basis].firstLethal, windows: fullTarget[basis].windows,
+      observedHpDamage: null, observedDps: null, observedScoreStatus: 'unavailable',
+      killHpDamage: null, killDps: null,
+    });
+  }
+});
+
+it.runIf(existsSync(firstAbyssPath))('keeps a late-arriving confirmed hit with an earlier packet time in the target kill score', () => {
+  const raw = JSON.parse(readFileSync(firstAbyssPath, 'utf8'));
+  const full = parseCnRecoveredBattleReport(raw);
+  const fullTarget = summarizeCnRecoveredBattleReport(full, firstAbyssTargetId).metricsByBasis;
+  const hitIndex = raw.timeline.findIndex(row => row.kind === 'hurt_info' && row.source.line === 1101 && row.expanded.hp_change === -888);
+  expect(hitIndex).toBeGreaterThanOrEqual(0);
+  const [lateHit] = raw.timeline.splice(hitIndex, 1);
+  const arrivalIndex = raw.timeline.findLastIndex(row => row.kind === 'hurt_info' && row.source.line === 1780);
+  expect(arrivalIndex).toBeGreaterThanOrEqual(0);
+  const arrival = raw.timeline[arrivalIndex];
+  lateHit.source = { ...lateHit.source, line: arrival.source.line, entryIndex: arrival.source.entryIndex + 1 };
+  lateHit.captureOffsetMs = arrival.captureOffsetMs;
+  raw.timeline.splice(arrivalIndex + 1, 0, lateHit);
+
+  const moved = parseCnRecoveredBattleReport(raw);
+  const metrics = summarizeCnRecoveredBattleReport(moved, firstAbyssTargetId).metricsByBasis;
+  const hit = moved.events.find(row => row.type === 'damage' && row.sourceLine === lateHit.source.line && row.entryIndex === lateHit.source.entryIndex);
+  expect(hit).toMatchObject({ targetId: firstAbyssTargetId, clockElapsedMs: 12026, sequence: 5390, hpDamage: 888 });
+  expect(metrics.elapsed.firstLethal.runtimeSequenceIndex).toBe(5220);
+  expect(moved.clockTrace).toEqual(full.clockTrace);
+  for (const basis of ['elapsed', 'campaign']) {
+    const killMs = basis === 'campaign' ? 12939 : 17477;
+    expect(metrics[basis]).toMatchObject({
+      firstLethal: { elapsedMs: 17477, campaignMs: 12939, hitKey: fullTarget[basis].firstLethal.hitKey },
+      windows: fullTarget[basis].windows, observedHpDamage: 81850,
+      observedDps: fullTarget[basis].observedDps, killHpDamage: 81850, killDps: 81850 / (killMs / 1000),
+    });
   }
 });
 

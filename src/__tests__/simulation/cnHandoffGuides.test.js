@@ -11,6 +11,7 @@ import {CN_PLANNING_REFERENCE_BASELINE} from '../../domain/cnPlanningCalculation
 import {applyCnBossReleaseScope} from '../../domain/cnBossRelease';
 import {createCnTeamPlanningInput} from '../../domain/cnTeamPlanning';
 import {createImmutableRuntimeSource} from '../../domain/immutableRuntimeData';
+import {createCnPlanningWorkerRuntime} from '../../features/workbench/cnPlanningWorkerRuntime';
 
 vi.hoisted(()=>vi.stubEnv('MODE','cn-boss-public-beta'));
 vi.setConfig({testTimeout:30000});
@@ -141,6 +142,115 @@ it('allows idle at the observed stop tick and rejects mismatched replay prefixes
   });
 });
 
+it('bounds the public Worker handoff on a 30s axis and keeps the three report keys equal',async()=>{
+  const runtime=createCnPlanningWorkerRuntime(),actorId='actor-101010';
+  const handoffQueries=[10101001,10101010,10101012,10101013].map((skillId,index)=>({
+    actorId,actionId:'E',next:{actorId,inputType:index+1,skillId},
+  }));
+  const request={kind:'cn-planning',bossScope:true,options:{
+    planning:normalizeCnPlanning({mode:CN_PLANNING_MODE,source:catalog}),teamSlots:[{characterId:101010}],
+    observationMs:30000,baseline:{...CN_PLANNING_REFERENCE_BASELINE,initialEnergy:100},
+    actions:[action(101010,10101012,0,'E')],handoffQueries,
+  }};
+  const run=(resultMode,queries=handoffQueries,initialEnergy=100)=>runtime({...request,resultMode,options:{
+    ...request.options,handoffQueries:queries,baseline:{...request.options.baseline,initialEnergy},
+  }});
+  const timeline=await run('timeline');
+  expect(timeline).toMatchObject({ok:true,performance:{handoffReplayCount:0},report:{handoffGuides:[
+    {status:'candidate',earliest:{inputAtMs:2300},sustained:{gesture:'repeat'}},
+    {status:'candidate',earliest:{inputAtMs:1740}},
+    {status:'candidate',earliest:{inputAtMs:1740}},
+    {status:'candidate',earliest:{inputAtMs:20},sustained:{gesture:'buffer'}},
+  ]}});
+  const ultimate=handoffQueries.slice(-1);
+  const verify=await run('verify-handoff',ultimate);
+  expect(verify,verify.error).toMatchObject({ok:true,report:{handoffGuides:[{
+    status:'verified',earliest:{inputAtMs:20},safe:{inputAtMs:1480},missingHitKeys:[],
+  }]}});
+  expect(verify.performance.handoffReplayCount).toBeLessThanOrEqual(12);
+  const full=await run('full',ultimate);
+  expect(full,full.error).toMatchObject({ok:true,report:{handoffGuides:[{prefixKey:verify.report.prefixKey}]}});
+  expect(verify.report.prefixKey).toBe(timeline.report.handoffGuides[3].prefixKey);
+  const empty=await run('verify-handoff',ultimate,0);
+  expect(empty,empty.error).toMatchObject({ok:true,report:{handoffGuides:[{status:'blocked',safe:null}]}});
+  expect(empty.performance.handoffReplayCount).toBeLessThanOrEqual(8);
+});
+
+it('does not certify a later safe point when its earlier boundary replay is unavailable',async()=>{
+  const f=fixture(101010,10101012,4,30000);
+  const times=[];
+  const replay=point=>{
+    times.push(point.inputAtMs);
+    return point.inputAtMs===1460?{}:f.replay(point);
+  };
+  const guide=await verifyCnHandoffGuide({...f,prefixKey:'missing-edge',replay});
+  expect(times).toEqual([20,1460,1480]);
+  expect(guide).toMatchObject({status:'candidate',safe:{inputAtMs:1480},
+    reasons:expect.arrayContaining(['replay-evidence-unavailable'])});
+});
+
+function workerHandoff(characterId,firstSkillId,startMs,observationMs,anchorMs,runtime=createCnPlanningWorkerRuntime()){
+  const actorId=`actor-${characterId}`;
+  const query={actorId,actionId:'first',next:{actorId,inputType:4,skillId:skill(characterId,4)},
+    ...(anchorMs!=null?{anchorMs}:{})};
+  const options={planning:normalizeCnPlanning({mode:CN_PLANNING_MODE,source:catalog}),teamSlots:[{characterId}],
+    observationMs,baseline:{...CN_PLANNING_REFERENCE_BASELINE,initialEnergy:100},
+    actions:[action(characterId,firstSkillId,startMs,'first')]};
+  return (resultMode,withQuery=true,end=observationMs)=>runtime({kind:'cn-planning',bossScope:true,resultMode,
+    options:{...options,observationMs:end,...(withQuery?{handoffQueries:[query]}:{})}});
+}
+
+it.each([
+  [107002,10700212,null,20,960],
+  [112002,11200212,null,20,1820],
+  [112002,11200212,180,180,1820],
+  [107002,10700210,null,20,1640],
+  [101010,10101010,null,20,1120],
+])('verifies the first safe point for %i/%i from anchor %s',async(characterId,firstSkillId,anchor,earliest,safe)=>{
+  const result=await workerHandoff(characterId,firstSkillId,0,30000,anchor)('verify-handoff');
+  expect(result,result.error).toMatchObject({ok:true,report:{handoffGuides:[{
+    status:'verified',earliest:{inputAtMs:earliest},safe:{inputAtMs:safe},
+  }]}});
+  const [guide]=result.report.handoffGuides;
+  if(characterId===112002){
+    expect(guide.reasons).toContain('tail-continues-hit-keys-changed');
+    expect(guide.missingHitKeys.length).toBeGreaterThan(0);
+  }
+});
+
+it('keeps the extended timeline display and verifies the original short handoff window',async()=>{
+  const run=workerHandoff(112002,11200212,10000,12000);
+  const plain=await run('timeline',false);
+  const hinted=await run('timeline');
+  const {handoffGuides:guides,...display}=hinted.report;
+  expect(display).toEqual(Object.fromEntries(Object.entries(plain.report).filter(([key])=>key!=='handoffGuides')));
+  expect(display.mainSkillLifecycles).toContainEqual(expect.objectContaining({
+    actionId:'first',startedAtMs:10000,stoppedAtMs:14900,
+  }));
+  expect(display.displayFacts).toHaveLength(1);
+  expect(guides[0]).toMatchObject({naturalStopMs:null,safe:null});
+  expect(hinted.performance.handoffReplayCount).toBe(0);
+  const full=await run('full');
+  const repeatedTimeline=await run('timeline');
+  expect(repeatedTimeline.report).toEqual(hinted.report);
+  const verify=await run('verify-handoff');
+  const longHint=await run('timeline',true,30000);
+  expect(full,full.error).toMatchObject({ok:true,report:{handoffGuides:[{prefixKey:guides[0].prefixKey,naturalStopMs:null}]}});
+  expect(verify,verify.error).toMatchObject({ok:true,report:{prefixKey:guides[0].prefixKey,handoffGuides:[{status:'unknown',safe:null}]}});
+  expect(longHint.report.handoffGuides[0]).toMatchObject({naturalStopMs:14900});
+  expect(longHint.report.handoffGuides[0].prefixKey).not.toBe(guides[0].prefixKey);
+});
+
+it('uses the authored window in the full contract key for injected character sources',async()=>{
+  const runtime=createCnPlanningWorkerRuntime({loadCharacterSource:async id=>sourceFor(id)});
+  const run=workerHandoff(112002,11200212,10000,12000,null,runtime);
+  const preview=await run('timeline');
+  const full=await run('full');
+  expect(preview,preview.error).toMatchObject({ok:true,report:{observationEndMs:49000,
+    handoffGuides:[{prefixKey:full.report?.handoffGuides?.[0]?.prefixKey,naturalStopMs:null}]}});
+  expect(full,full.error).toMatchObject({ok:true,report:{observationEndMs:12000}});
+});
+
 const boundaries=[
   [101010,1,4,3600,20,220], [101010,2,4,5220,20,1120], [101010,3,4,4620,20,1480], [101010,4,3,7800,5160,5160],
   [112002,1,3,4100,20,120], [112002,2,3,4820,20,620], [112002,3,1,4900,980,980], [112002,4,3,4120,2940,2940],
@@ -195,6 +305,10 @@ it('requires the complete observation window for independently summoned damage',
   expect(await check(12000)).toMatchObject({status:'unknown',safe:null,
     reasons:expect.arrayContaining(['summoned-item-observation-incomplete'])});
   expect(await check(30000)).toMatchObject({status:'verified',safe:{inputAtMs:520},tailContinues:true});
+  const f=fixture(108002,10800212,4,30000);
+  expect(await verifyCnHandoffGuide({...f,prefixKey:'summon-unanchored'})).toMatchObject({
+    status:'verified',safe:{inputAtMs:520},tailContinues:true,
+  });
 });
 
 it('keeps a diagnostic for continuing damage with changed keys and verifies the stricter point',async()=>{

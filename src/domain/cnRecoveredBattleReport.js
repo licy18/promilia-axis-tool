@@ -185,7 +185,9 @@ function recoveredClockMetrics(trace, events, enemyIds, lines) {
   const observationMs = trace.coverageEndElapsedMs - trace.scoringStartElapsedMs;
   const metrics = projectCnClockBasisMetrics({ trace, hits, durations: [], lethal });
   if (missingLines.length) {
+    // Arrival order cannot place a hit without packet time relative to the kill.
     for (const basis of Object.values(metrics)) Object.assign(basis, {
+      killHpDamage: null, killDps: null,
       observedHpDamage: null, observedDps: null, observedScoreStatus: 'unavailable',
       issues: [`观察段已确认实扣缺少包内计分时刻，来源行 ${missingLines.join('、')}`],
     });

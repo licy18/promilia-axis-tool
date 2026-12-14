@@ -1,20 +1,34 @@
 <template>
   <section
     class="cn-sync-curves"
-    :class="{ collapsed }"
+    :class="{ collapsed, 'is-baseline': isBaselineCurves, 'is-busy': status === 'calculating' || status === 'updating' }"
+    :data-curves-status="effectiveStatus"
     data-testid="cn-sync-resource-curves"
   >
     <header class="cn-curves-header">
-      <button
-        type="button"
-        class="cn-curves-toggle"
-        :aria-expanded="!collapsed"
-        data-testid="cn-sync-curves-toggle"
-        @click="emit('update:collapsed', !collapsed)"
-      >
-        <span class="cn-curves-caret" aria-hidden="true">{{ collapsed ? '▸' : '▾' }}</span>
-        <strong>韧性 / 能量曲线</strong>
-      </button>
+      <div class="cn-curves-header-left">
+        <button
+          type="button"
+          class="cn-curves-toggle"
+          :aria-expanded="!collapsed"
+          data-testid="cn-sync-curves-toggle"
+          @click="emit('update:collapsed', !collapsed)"
+        >
+          <span class="cn-curves-caret" aria-hidden="true">{{ collapsed ? '▸' : '▾' }}</span>
+          <strong>韧性 / 能量曲线</strong>
+        </button>
+        <span
+          v-if="statusPillText"
+          class="cn-curves-status-pill"
+          :class="`is-${effectiveStatus}`"
+          :title="statusPillTitle"
+          role="status"
+          data-testid="cn-sync-curves-status"
+        >
+          <i v-if="effectiveStatus === 'calculating' || effectiveStatus === 'updating'" class="cn-status-dot" aria-hidden="true" />
+          {{ statusPillText }}
+        </span>
+      </div>
       <output class="cn-curves-readout" :title="playheadReadout" data-testid="cn-sync-curves-readout">
         {{ playheadReadout }}
       </output>
@@ -191,6 +205,7 @@ const props = defineProps({
   playheadMs: { type: Number, default: 0 },
   actors: { type: Array, default: () => [] },
   collapsed: { type: Boolean, default: false },
+  status: { type: String, default: 'ready' },
 });
 
 const emit = defineEmits(['update:collapsed', 'scroll-x', 'seek-ms']);
@@ -199,6 +214,35 @@ const toughViewportRef = ref(null);
 const spViewportRef = ref(null);
 const focusedSeriesId = ref('');
 let syncingScroll = false;
+
+const isBaselineCurves = computed(() => Boolean(props.resourceCurves?.isBaseline));
+const effectiveStatus = computed(() => {
+  if (
+    props.status === 'updating' ||
+    props.status === 'calculating' ||
+    props.status === 'stale' ||
+    props.status === 'pending'
+  ) {
+    return props.status;
+  }
+  return isBaselineCurves.value ? 'pending' : 'ready';
+});
+const statusPillText = computed(() => {
+  if (effectiveStatus.value === 'updating') return '更新中…';
+  if (effectiveStatus.value === 'calculating') return '计算中…';
+  if (effectiveStatus.value === 'stale') return '旧结果 · 待重算';
+  if (effectiveStatus.value === 'pending') return '待计算';
+  return '';
+});
+const statusPillTitle = computed(() => {
+  if (effectiveStatus.value === 'stale') {
+    return '轴已改动，当前曲线展示上次结算结果；点击「立即计算」或按 Ctrl+Enter 更新';
+  }
+  if (effectiveStatus.value === 'updating') return '正在重算最新曲线，当前保留上次结算曲线';
+  if (effectiveStatus.value === 'calculating') return '正在执行首次计算，当前显示初始基线参考';
+  if (effectiveStatus.value === 'pending') return '当前显示初始基线参考；排入动作并计算后展示实时曲线';
+  return '';
+});
 
 const effectiveDurationMs = computed(() =>
   Math.max(1, props.durationMs || props.resourceCurves?.durationMs || 30000)
@@ -445,6 +489,69 @@ defineExpose({ setScrollLeft });
   padding: 1px 10px;
   background: var(--panel);
   border-bottom: 1px solid var(--line);
+}
+
+.cn-curves-header-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  flex: 0 0 auto;
+}
+
+.cn-curves-status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 6px;
+  height: 17px;
+  border-radius: 999px;
+  border: 1px solid var(--line-strong);
+  background: var(--surface);
+  color: var(--muted);
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.cn-curves-status-pill.is-calculating,
+.cn-curves-status-pill.is-updating {
+  border-color: color-mix(in srgb, var(--focus) 45%, var(--line-strong));
+  color: var(--focus);
+}
+
+.cn-curves-status-pill.is-stale {
+  border-color: color-mix(in srgb, var(--warn) 48%, var(--line-strong));
+  background: var(--warn-soft);
+  color: var(--warn);
+}
+
+.cn-status-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: currentColor;
+  animation: cn-curve-pulse 1.2s ease-in-out infinite;
+}
+
+@keyframes cn-curve-pulse {
+  0%, 100% { opacity: 0.4; }
+  50% { opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cn-status-dot { animation: none; opacity: 0.85; }
+}
+
+.cn-sync-curves.is-baseline .cn-tough-area {
+  fill-opacity: 0.08;
+}
+
+.cn-sync-curves.is-baseline .cn-tough-line,
+.cn-sync-curves.is-baseline .cn-sp-line {
+  opacity: 0.72;
+  stroke-dasharray: 5 4;
 }
 
 .cn-curves-body {

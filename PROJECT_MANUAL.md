@@ -6463,3 +6463,19 @@ AFTER_COMMON_CORE_PROGRESS.md／after-common-core-review.json记录本批24参�
   - 新增 `src/features/workbench/cnAutoSearchWorker.js`、`cnAutoSearchWorkerRuntime.js` 与 `CnAutoSearchModal.vue`，直接复用 `src/cn-search/` 纯核心及 `cnPlanningWorkerRuntime.js` 三个本地外置 JSON 加载器（Worker 入口 `3.3 KB`，0 外部网络请求）；支持 3 目标 × 双时间口径、后台实时进度与中途停止、Top-N 重复轴合并与同分首差提示、一键应用到时间轴（与完整战报全字段逐值一致）及撤销/重做自动重算恢复原基线 DPS、快捷键防穿透、双主题投影与蓝原 `R/E/Q/Z/F/1-3` 键帽规范。
 - **全线验证通过**：
   - 静默树最终整合验证（Tester `ready`，0 nit）：11 套件 **278/278** 全绿（独立计数 **966/966**、`cnAgentSearch.test.js` 默认超时调宽至 `55000ms` 最坏仅占 60.9%）、`audit:production-imports:check` **0/0**（440 可达）、`audit:workbench-data:check` **7/7**、四场深渊 **5,761** 逐击与基线递归逐字段全等、默认 Node 堆 34.42s 构建 `dist-cn-development`（`index-FtChzajx.js`，49/49 新奇波 JSON 全外置）并热切换 `5186` 预览；Reviewer-1 / Reviewer-2 / Inspector / Designer-Astra 全线签核。角色第二被动（P2）继续保持 `uniformly-unwired`。
+
+## 2026-12-14：常规重算提速、常驻曲线与收起拉高、全 23 角色 0ms 静态衔接表、动作块最佳占轴时长与击杀前 DPS
+
+- **常规工作台 Worker 与 `verify-handoff` 算力大幅提速**：
+  - `cnPlanningWorkerRuntime.js` 新增静态队伍上下文 LRU 复用（`teamStaticContexts`）、切人前缀检查点复用与 `handoffPrefixKey` 轻量来源身份散列（三人 `timeline` 四查询 `2,536.8ms → 351.7ms`）；常规热重算提速 **2.27×–3.31×**、浏览器热删提速 **1.78×**、36 次搜轴提速 **1.35×–2.35×**；
+  - `cnHandoffGuides.js` 以自然停点与真实证据下界取代全量 20ms 线性穷举，并归类 `CN insufficient SP` 为候选拒绝、关闭 `verify-handoff` 内多余复盘快照，30s 三人满能小玉 `E→R` 从 **26.10s（74 次重放）→ 1.38s（3 次重放）**、0 SP 缺能 **1.09s** 干净 `blocked`。
+- **全 23 公测角色静态衔接基线表（0ms 瞬落与拖动三类刻度）与动作块最佳衔接占轴时长**：
+  - 新增确定性离线生成器 `scripts/generate-cn-handoff-catalog.mjs`、冻结目录 `src/data/cn3217420HandoffCatalog.json`（真实 3217420 内核离线重放 12,694 次，覆盖 **23 角色 / 173 形态 / 865 转移**，237 KB，二次 `--check` SHA-256 逐字节一致）与零 Worker 同步查表模块 `src/domain/cnStaticHandoffCatalog.js`（单次构造 guide `0.0017ms`）；
+  - 彻底移除抢占单 Worker 的后台 `verify-handoff` 预热：点击第 2 招瞬落（真机 30s 实测小玉 `E→R` **`16.5ms`** 落 `1480ms`、艾妮丝 `A1→E` **`27ms`** 落 `120ms`、`verify-handoff = 0`），立即从动作库拖或拖已有块均 0ms 呈现三类刻度（`earliest` 最早打断 / `sustained` 持续输入 / `safe` 最佳不丢伤）与 6px 微磁吸（等距优先保伤，`Alt` 临时取消、`Esc` 回滚，420ms 拖动 0 Worker 发包）；
+  - 所有公测主技能动作块从拖入预览、未结算到结算全程仅显示到最佳衔接点长度 `bestCutoffDeltaMs`（去掉无意义收招尾，如小玉 `E` 全程 `1.48s` 而非 `4.62s`；后接 `20ms` SwapCancel 留场切人保持 `1.48s` 不误缩；`0.80s` 提前打断裁至 `0.80s` 并保留丢伤提示；普攻连段如 `A1→A2` 对齐具体转移无缝衔接；无验证点招式与实录模式零误裁；悬停可读完整收招；战斗模拟内核零改动）。
+- **页面稳定性、布局、奇波动作库与击杀前 DPS 全链路闭环**：
+  - 计算中全程常驻保留「印记·敌方」轨、基线/旧态「韧性/能量曲线」与右侧「实时伤害分析」栏（消除闪烁卸载）；收起曲线时动态拉高英雄及已装备奇波轨填满中间空白；时间尺停表时长带永久锁死单行（0.5× 碰撞省略文字留短横条，0px 跳变）；
+  - 左侧动作库与伤害明细统一将「奇波指挥」更名为 **`奇波特技（Q）`**，装备奇波即常显 **`奇波合击（F）`**；补齐动作库被拖源卡 `0.38` 虚线弱化、暗夜刻度 AAA 对比度（`7.43:1–10.98:1`）、三层标尺叠放（`stem < glyph < 实底 tag`，`2.75×` 0 穿线像素）与 `0.5×` 窄距图元纵向错行（`0px²` 重叠）；
+  - `cnClockBasisProjection.js` 与 `projectCnFixedBossMetrics.js` / `cnRecoveredBattleReport.js` 为双时间口径纯增 `killHpDamage` 与 `killDps`（严格零分母与缺证保护，保留原固定窗）；`CnResultStrip.vue`、`CnReportSummary.vue`、`TimelineGridPreview.vue` 与 `CnSelectionDamageDetail.vue` 落地 **`击杀时间`**、窗内击杀自动切换主显 **`击杀前 DPS`**（真机 100,000 HP 实测 `5.060s / 19,762.846`、停表双口径 `7.300s / 13,698.630 ↔ 5.067s / 19,736.842`）、时间轴非阻塞击杀虚线（`z=1` 位于动作块下不穿字）+ 自动避让游标的击杀徽章，以及击杀后 0 实扣动作明确提示（宣纸 `5.986:1` / 暗夜 `5.925:1`）。
+- **全线验证通过**：
+  - 全部受影响套件全绿（含整合 8 文件 330/330、7 文件 348/348、核心 5 文件 99/99 及最终回归 17/17）、`audit:production-imports:check` **0/0**（442 可达）、`audit:workbench-data:check` **7/7**、四场深渊 **5,761** 逐击与基线 SHA-256 逐字节全等（`153AC85A…`）、全新 `dist-cn-development`（`index-CUtYo2xc.js`）构建并热切换 `5186` 预览；Reviewer-1 / Reviewer-2 / Tester / Inspector / Designer-Astra 全线签核 **`ready`**。角色第二被动（P2）继续保持 `uniformly-unwired`。

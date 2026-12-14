@@ -70,9 +70,19 @@
               <td data-testid="cn-report-elapsed-dps">{{ formatDps(report.metricsByBasis.elapsed?.observedDps) }}</td>
               <td data-testid="cn-report-campaign-dps">{{ formatDps(report.metricsByBasis.campaign?.observedDps) }}</td>
             </tr>
-            <tr><th scope="row">首杀</th>
+            <tr><th scope="row">击杀时间</th>
               <td data-testid="cn-report-elapsed-lethal">{{ formatSeconds(report.metricsByBasis.elapsed?.firstLethal?.elapsedMs) }}</td>
               <td data-testid="cn-report-campaign-lethal">{{ formatSeconds(report.metricsByBasis.campaign?.firstLethal?.campaignMs) }}</td>
+            </tr>
+            <tr><th scope="row">击杀前 DPS</th>
+              <td data-testid="cn-report-elapsed-kill-dps">
+                {{ formatDps(report.metricsByBasis.elapsed?.killDps) }}
+                <small v-if="report.metricsByBasis.elapsed?.killHpDamage != null">实扣 {{ formatInt(report.metricsByBasis.elapsed.killHpDamage) }}</small>
+              </td>
+              <td data-testid="cn-report-campaign-kill-dps">
+                {{ formatDps(report.metricsByBasis.campaign?.killDps) }}
+                <small v-if="report.metricsByBasis.campaign?.killHpDamage != null">实扣 {{ formatInt(report.metricsByBasis.campaign.killHpDamage) }}</small>
+              </td>
             </tr>
           </tbody>
         </table>

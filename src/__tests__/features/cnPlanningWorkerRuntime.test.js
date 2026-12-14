@@ -248,6 +248,27 @@ it('forwards handoffQueries in timeline/full and completes end-to-end verifyHand
       status:'verified',safe:{inputAtMs:1480},
     });
 
+    // The default source uses the request-identity fast path.
+    const defaultRuntime=createPbWorker();
+    const defaultOptions={...xiaoyuOpts,handoffQueries:[xiaoyuQuery]};
+    const runDefault=(resultMode,observationMs)=>defaultRuntime({
+      id:`default-${resultMode}-${observationMs}`,kind:'cn-planning',bossScope:true,resultMode,
+      options:{...defaultOptions,observationMs},
+    });
+    const defaultPreview=await runDefault('timeline',12000);
+    const defaultTimeline=await runDefault('timeline',39000);
+    const defaultFull=await runDefault('full',39000);
+    const defaultVerify=await runDefault('verify-handoff',39000);
+    const defaultShort=await runDefault('verify-handoff',12000);
+    for(const reply of [defaultPreview,defaultTimeline,defaultFull,defaultVerify,defaultShort]){
+      expect(reply.ok,reply.error).toBe(true);
+    }
+    const defaultKey=defaultTimeline.report.handoffGuides[0].prefixKey;
+    expect(defaultPreview.report.handoffGuides).toEqual(defaultTimeline.report.handoffGuides);
+    expect(defaultFull.report.handoffGuides[0].prefixKey).toBe(defaultKey);
+    expect(defaultVerify.report.prefixKey).toBe(defaultKey);
+    expect(defaultShort.report.prefixKey).not.toBe(defaultKey);
+
     // 2. Ennis A1 -> E 120ms and A1 -> A2 200ms verified end-to-end
     const ennisOpts=makeSingleOpts(112002,11200201);
     const ennisEQuery={actorId:'actor-112002',actionId:'a0',next:{actorId:'actor-112002',inputType:3,skillId:11200212}};

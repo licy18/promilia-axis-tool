@@ -1135,3 +1135,85 @@ export function projectCnResourceCurves(report, extra = {}) {
     petSp: projectPetSp(report, rawStates, extra?.teamSlots),
   };
 }
+
+export const EMPTY_CN_TIMELINE_OVERLAYS = Object.freeze({
+  buffBars: Object.freeze([]),
+  cooldownBars: Object.freeze([]),
+  markTracks: Object.freeze([]),
+  enemyDebuffs: Object.freeze([]),
+});
+
+export function createCnBaselineResourceCurves({
+  durationMs = 30000,
+  targetToughness = 0,
+  actors = [],
+  baselinesByCharacter = {},
+  globalBaseline = {},
+  laneHeaders = [],
+} = {}) {
+  const effectiveDurationMs = Math.max(1000, Number(durationMs) || 30000);
+  const toughMax = Math.max(0, Number(targetToughness) || 0);
+  const spMax = 100;
+
+  const spSeries = (actors ?? [])
+    .filter(actor => actor?.id)
+    .map(actor => {
+      const charId = Number(actor.characterId);
+      const baseline = (Number.isFinite(charId) ? baselinesByCharacter?.[charId] : null) ?? globalBaseline ?? {};
+      const rawInit = Number(baseline?.initialEnergy ?? globalBaseline?.initialEnergy ?? 0);
+      const initSp = Number.isFinite(rawInit) ? Math.max(0, Math.min(spMax, rawInit)) : 0;
+      return {
+        actorId: actor.id,
+        points: [
+          { timeMs: 0, value: initSp },
+          { timeMs: effectiveDurationMs, value: initSp },
+        ],
+        events: [],
+      };
+    });
+
+  const petSpSeries = (laneHeaders ?? [])
+    .filter(slot => slot?.characterId != null && Number(slot?.petEnergy?.maxSp) > 0)
+    .map(slot => {
+      const maxSp = Number(slot.petEnergy.maxSp);
+      const rawInit = Number(slot.petEnergy.initialSp ?? 0);
+      const initSp = Number.isFinite(rawInit) ? Math.max(0, Math.min(maxSp, rawInit)) : 0;
+      const ownerActorId = `actor-${slot.characterId}`;
+      return {
+        petInstanceId: `pet:${ownerActorId}:${slot.petEnergy.petId}`,
+        petId: slot.petEnergy.petId,
+        petName: slot.petEnergy.petName || '奇波',
+        ownerActorId,
+        slotIndex: Number(slot.slotIndex) || 0,
+        maxSp,
+        points: [
+          { timeMs: 0, value: initSp },
+          { timeMs: effectiveDurationMs, value: initSp },
+        ],
+        events: [],
+      };
+    });
+
+  return {
+    isBaseline: true,
+    durationMs: effectiveDurationMs,
+    toughness: {
+      max: toughMax,
+      points: toughMax > 0
+        ? [
+            { timeMs: 0, value: toughMax },
+            { timeMs: effectiveDurationMs, value: toughMax },
+          ]
+        : [],
+      breakWindows: [],
+      thresholds: { jointStrike: 0.7, critical: 0.25 },
+    },
+    sp: {
+      max: spMax,
+      series: spSeries,
+    },
+    petSp: {
+      series: petSpSeries,
+    },
+  };
+}

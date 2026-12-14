@@ -54,7 +54,8 @@ export function projectCnFixedBossMetrics(scenario, states, { programs, clockTra
   const metricsByBasis = projectCnClockBasisMetrics({ trace, durations, lethal: kill?.firstLethal,
     hits: hpSnapshots.map(row => {
       const damage = appliedChange(row, 'enemyHp', -1);
-      return { timeMs: row.timeMs, hpDamage: !Number.isFinite(initialHp) || damage === null ? null : Math.max(0, damage) };
+      return { timeMs: row.timeMs, runtimeSequenceIndex: row.runtimeSequenceIndex,
+        hpDamage: !Number.isFinite(initialHp) || damage === null ? null : Math.max(0, damage) };
     }) });
   return { observationEndMs, initialHp: initialHp ?? null, fixedWindowDps, singleBarKill, clockTrace: trace, metricsByBasis,
     ...(multiBar ? { multiBarKill: kill, hpBars: projectHpBars(bars, hpSnapshots) } : {}) };

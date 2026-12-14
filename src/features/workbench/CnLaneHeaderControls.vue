@@ -1,5 +1,5 @@
 <template>
-  <div class="cn-lane-header-controls" :class="{ 'is-compact': compact }">
+  <div class="cn-lane-header-controls" :class="{ 'is-compact': compact, 'is-expanded': expanded }">
     <!-- Left Full-Height Reorder Grip Rail (18px wide) -->
     <div
       class="lane-reorder-rail"
@@ -247,6 +247,7 @@ const props = defineProps({
   reorderDisabled: { type: Boolean, default: false },
   energyDisabled: { type: Boolean, default: false },
   isOpeningHero: { type: Boolean, default: false },
+  expanded: { type: Boolean, default: false },
 });
 
 const emit = defineEmits(['update-initial-energy', 'open-drawer', 'open-panel-detail', 'reorder-pointerdown', 'move-slot']);
@@ -380,7 +381,6 @@ onBeforeUnmount(() => {
   box-sizing: border-box;
   width: 100%;
   height: 100%;
-  max-height: 94px;
   padding: 0;
   display: flex;
   flex-direction: row;
@@ -495,6 +495,12 @@ onBeforeUnmount(() => {
   flex-direction: column;
   justify-content: space-between;
   gap: 2px;
+}
+
+.cn-lane-header-controls.is-expanded .lane-header-main {
+  justify-content: center;
+  gap: 8px;
+  padding: 6px 5px;
 }
 
 .lane-micro-bar {

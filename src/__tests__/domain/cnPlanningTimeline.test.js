@@ -1,7 +1,7 @@
 import { it,expect,vi } from 'vitest';
 import { createCurrentCnPlanning,createCnPlanningActionDraft,createCnPlanningSwitchDraft,normalizeCnPlanningActionDrafts } from '../../domain/cnPlanningDraft';
 import { projectCnPlanningTimeline,snapCnPlanningInputMs,getCnPlanningActionPresentation,resolveCnPlanningMovedStarts,suggestCnPlanningAppendStart,suggestCnPlanningSwitchStart,
-  resolveCnPlanningAppendSuggestion,resolveCnPlanningSwitchSuggestion,projectCnHandoffRuler,snapCnHandoffRuler } from '../../domain/cnPlanningTimeline';
+  resolveCnPlanningAppendSuggestion,resolveCnPlanningSwitchSuggestion,projectCnHandoffRuler,snapCnHandoffRuler,resolveCnStaticHandoffGuide } from '../../domain/cnPlanningTimeline';
 import {cnHandoffNextActionKey} from '../../simulation/projection/cnHandoffGuides';
 import han from '../../data/generated/cn-character-sources/cnCharacterSource_101003.json';
 
@@ -241,6 +241,156 @@ it('keeps legacy switch cooldown and exit checks on ordinary 3217420 Worker repo
     const returnAt=suggestCnPlanningSwitchStart({actions:swapDuringSkill,report:full.report,targetCharacterId:101010,startMs});
     expect(returnAt).toBe(exit.leftAtMs+20);
     expect(await run([...swapDuringSkill,swap('return',112002,101010,returnAt)])).toMatchObject({ok:true});
+  }finally{
+    vi.unstubAllEnvs();
+  }
+});
+
+it('resolves 0ms static click-append for hero skills, switches, cooldown alignment, and unknown fallback',()=>{
+  const xiaoyuE=[{id:'xy-e',type:'skill',actorCharacterId:101010,skillId:10101012,startMs:0}];
+  const xyR=resolveCnPlanningAppendSuggestion({
+    actions:xiaoyuE,actorId:'actor-101010',skillId:10101013,actionKind:'ultimate',
+    sourceSnapshotId:'cn-pc-3217420-planning',staticHandoffCatalog:true,observationMs:30000,
+    // Idle-recovered snapshot at 4640ms for never-cast R must NOT push R from 1480ms to 4640ms
+    cooldownReadiness:[{
+      actorId:'actor-101010',inputSkillId:10101013,skillId:10101013,slot:4,
+      ready:true,initialReference:'idle-recovered',remainingRawQ16:'0',mode:'default',fromMs:4640,nextReadyAtMs:4640,
+    }],
+  });
+  expect(xyR).toMatchObject({startMs:1480,source:'safe',status:'verified',guide:{source:'static-catalog'}});
+
+  const aniseA1=[{id:'an-a1',type:'skill',actorCharacterId:112002,skillId:11200201,startMs:0}];
+  expect(resolveCnPlanningAppendSuggestion({
+    actions:aniseA1,actorId:'actor-112002',skillId:11200212,actionKind:'star-skill',
+    sourceSnapshotId:'cn-pc-3217420-planning',staticHandoffCatalog:true,observationMs:30000,
+  })).toMatchObject({startMs:120,source:'safe',status:'verified'});
+  expect(resolveCnPlanningAppendSuggestion({
+    actions:aniseA1,actorId:'actor-112002',skillId:11200201,actionKind:'normal-attack',
+    sourceSnapshotId:'cn-pc-3217420-planning',staticHandoffCatalog:true,observationMs:30000,
+  })).toMatchObject({startMs:200,source:'safe',status:'verified'});
+
+  // Xiaoyu E @ 0ms -> Switch (both verified 199001 and teammate 101003) lands at 20ms SwapCancel
+  expect(resolveCnPlanningSwitchSuggestion({
+    actions:xiaoyuE,actorId:'actor-101010',targetCharacterId:199001,
+    sourceSnapshotId:'cn-pc-3217420-planning',staticHandoffCatalog:true,observationMs:30000,
+  })).toMatchObject({startMs:20,source:'safe',status:'verified',guide:{stopsPredecessor:false}});
+  expect(resolveCnPlanningSwitchSuggestion({
+    actions:xiaoyuE,actorId:'actor-101010',targetCharacterId:101003,
+    sourceSnapshotId:'cn-pc-3217420-planning',staticHandoffCatalog:true,observationMs:30000,
+  })).toMatchObject({startMs:20,source:'safe',status:'verified',guide:{stopsPredecessor:false}});
+
+  // Previously-cast E on cooldown aligns to cooldown ready time instead of 22120ms
+  const aniseCooldown=resolveCnPlanningAppendSuggestion({
+    actions:[
+      {id:'an-e0',type:'skill',actorCharacterId:112002,skillId:11200212,startMs:0},
+      {id:'an-a1',type:'skill',actorCharacterId:112002,skillId:11200201,startMs:22000},
+    ],
+    actorId:'actor-112002',skillId:11200212,actionKind:'star-skill',
+    sourceSnapshotId:'cn-pc-3217420-planning',staticHandoffCatalog:true,observationMs:30000,
+    cooldownReadiness:[{
+      actorId:'actor-112002',inputSkillId:11200212,skillId:11200212,slot:3,
+      ready:true,initialReference:'idle-recovered',remainingRawQ16:'0',mode:'default',fromMs:26120,nextReadyAtMs:26120,
+    }],
+  });
+  expect(aniseCooldown).toMatchObject({startMs:26120,source:'cooldown-aligned',status:'candidate'});
+
+  // Ruby heavy (unknown) gracefully falls back to naturalStopMs 3500ms
+  expect(resolveCnPlanningAppendSuggestion({
+    actions:[{id:'rb-h',type:'skill',actorCharacterId:103002,skillId:10300210,startMs:0}],
+    actorId:'actor-103002',skillId:10300213,actionKind:'ultimate',
+    sourceSnapshotId:'cn-pc-3217420-planning',staticHandoffCatalog:true,observationMs:30000,
+  })).toMatchObject({startMs:3500,source:'natural-stop',status:'unknown'});
+
+  // Static guide ruler exposes all 3 markers and allows snapping to safe & earliest
+  const guide=resolveCnStaticHandoffGuide({
+    actions:xiaoyuE,actorId:'actor-101010',skillId:10101013,actionKind:'ultimate',
+    sourceSnapshotId:'cn-pc-3217420-planning',observationMs:30000,
+  });
+  const ruler=projectCnHandoffRuler({guide,timeToPx:ms=>ms/10});
+  expect(ruler.points.map(p=>p.kind)).toEqual(['earliest','sustained','safe']);
+  expect(snapCnHandoffRuler(ruler,148)).toMatchObject({kind:'safe',inputAtMs:1480});
+});
+
+it('truncates public-beta hero action bars to optimal cutoff from pending through settled while honoring SwapCancel, early interrupt, normal combo, unknown, and replay guards',async()=>{
+  vi.stubEnv('MODE','cn-boss-public-beta');
+  vi.resetModules();
+  try{
+    const [drafts,timeline]=await Promise.all([
+      import('../../domain/cnPlanningDraft'),
+      import('../../domain/cnPlanningTimeline'),
+    ]);
+    const planning=drafts.createCurrentCnPlanning();
+    const catalog=drafts.resolveCnPlanningSource(planning).catalog;
+
+    // 1) Pending Xiaoyu E (before Worker reply) already shows 1480ms displayDurationMs while durationMs remains 0
+    const xyE=drafts.createCnPlanningActionDraft({catalog,id:'xy-e',characterId:101010,skillId:10101012,startMs:0});
+    const [pendingE]=timeline.projectCnPlanningTimeline({planning,actions:[xyE]});
+    expect(pendingE).toMatchObject({durationMs:0,displayDurationMs:1480,optimalDisplayCutoffMs:1480,optimalDisplayNaturalDurationMs:4620});
+
+    // 2) Settled standalone Xiaoyu E (4620ms) displays 1480ms while keeping core durationMs = 4620
+    const settledReport={
+      actions:[{id:'xy-e',skillId:10101012,startMs:0,endMs:4620}],
+      mainSkillLifecycles:[{actionId:'xy-e',controlId:10101012,stoppedAtMs:4620,formIndex:0,termination:'configured-frame-count'}],
+    };
+    const [settledE]=timeline.projectCnPlanningTimeline({planning,actions:[xyE],report:settledReport,current:true});
+    expect(settledE).toMatchObject({durationMs:4620,displayDurationMs:1480,optimalDisplayCutoffMs:1480,optimalDisplayNaturalDurationMs:4620});
+
+    // 3) Xiaoyu E @ 0ms + SwapCancel Switch @ 20ms (stopsPredecessor: false) MUST stay 1480ms, NOT shrink to 20ms!
+    const swap20=drafts.createCnPlanningSwitchDraft({catalog,id:'sw-20',actorCharacterId:101010,targetCharacterId:101003,startMs:20});
+    const swapReport={
+      actions:[{id:'xy-e',skillId:10101012,startMs:0,endMs:1800}],
+      mainSkillLifecycles:[{actionId:'xy-e',controlId:10101012,stoppedAtMs:1800,formIndex:0,termination:'source-player-switch-stop'}],
+      teamSwitches:{requests:[{id:'sw-20',timeMs:20,sourceActorId:'actor-101010',targetActorId:'actor-101003'}],releases:[]},
+    };
+    const [pendingSwapE]=timeline.projectCnPlanningTimeline({planning,actions:[xyE,swap20]});
+    expect(pendingSwapE.displayDurationMs).toBe(1480);
+    const [settledSwapE]=timeline.projectCnPlanningTimeline({planning,actions:[xyE,swap20],report:swapReport,current:true});
+    expect(settledSwapE).toMatchObject({durationMs:1800,displayDurationMs:1480,optimalDisplayCutoffMs:1480});
+
+    // 4) Early interrupt Xiaoyu E @ 0ms -> R @ 800ms truncates to actual 800ms
+    const xyR800=drafts.createCnPlanningActionDraft({catalog,id:'xy-r',characterId:101010,skillId:10101013,startMs:800});
+    const earlyReport={
+      actions:[{id:'xy-e',skillId:10101012,startMs:0,endMs:800},{id:'xy-r',skillId:10101013,startMs:800,endMs:8600}],
+      mainSkillLifecycles:[
+        {actionId:'xy-e',controlId:10101012,stoppedAtMs:800,formIndex:0,termination:'source-skill-cancel'},
+        {actionId:'xy-r',controlId:10101013,stoppedAtMs:8600,formIndex:0,termination:'configured-frame-count'},
+      ],
+    };
+    const [earlyE]=timeline.projectCnPlanningTimeline({planning,actions:[xyE,xyR800],report:earlyReport,current:true});
+    expect(earlyE).toMatchObject({durationMs:800,displayDurationMs:800,optimalDisplayCutoffMs:1480});
+
+    // 5) Anise normal combo A1 @ 0ms -> A2 @ 200ms keeps A1 seamless at 200ms, while standalone A1 cuts at 120ms
+    const anA1=drafts.createCnPlanningActionDraft({catalog,id:'an-a1',characterId:112002,skillId:11200201,startMs:0});
+    const anA2=drafts.createCnPlanningActionDraft({catalog,id:'an-a2',characterId:112002,skillId:11200201,startMs:200});
+    const [standaloneA1]=timeline.projectCnPlanningTimeline({planning,actions:[anA1]});
+    expect(standaloneA1.displayDurationMs).toBe(120);
+    const comboReport={
+      actions:[{id:'an-a1',skillId:11200201,startMs:0,endMs:200},{id:'an-a2',skillId:11200202,startMs:200,endMs:4140}],
+      mainSkillLifecycles:[
+        {actionId:'an-a1',controlId:11200201,stoppedAtMs:200,formIndex:0,termination:'source-normal-chain'},
+        {actionId:'an-a2',controlId:11200202,stoppedAtMs:4140,formIndex:0,termination:'configured-frame-count'},
+      ],
+    };
+    const [comboA1,comboA2]=timeline.projectCnPlanningTimeline({planning,actions:[anA1,anA2],report:comboReport,current:true});
+    expect(comboA1).toMatchObject({durationMs:200,displayDurationMs:200,optimalDisplayCutoffMs:200});
+    expect(comboA2).toMatchObject({durationMs:3940,displayDurationMs:320,optimalDisplayCutoffMs:320});
+
+    // 6) Ruby heavy (bestCutoffDeltaMs === null) is NOT truncated; optimalDisplayCutoff:false (recovered replay) skips cutoff
+    const rbH=drafts.createCnPlanningActionDraft({catalog,id:'rb-h',characterId:103002,skillId:10300210,startMs:0});
+    const [rubyView]=timeline.projectCnPlanningTimeline({planning,actions:[rbH],report:{
+      actions:[{id:'rb-h',skillId:10300210,startMs:0,endMs:3500}],
+      mainSkillLifecycles:[{actionId:'rb-h',controlId:10300210,stoppedAtMs:3500,formIndex:0,termination:'configured-frame-count'}],
+    },current:true});
+    expect(rubyView).toMatchObject({durationMs:3500,displayDurationMs:3500,optimalDisplayCutoffMs:null});
+    const [replayE]=timeline.projectCnPlanningTimeline({planning,actions:[xyE],report:settledReport,current:true,optimalDisplayCutoff:false});
+    expect(replayE.displayDurationMs).toBeUndefined();
+    expect(replayE.durationMs).toBe(4620);
+
+    // 7) Presentation & warning use 奇波特技 / 奇波合击 with zero 奇波指挥
+    expect(timeline.getCnPlanningActionPresentation(999001,0,{actionKind:'pet-command',name:'奇波指挥',standardName:'奇波指挥'},'cn-pc-3217420-planning'))
+      .toMatchObject({name:'奇波特技',standardName:'奇波特技'});
+    expect(timeline.getCnPlanningActionPresentation(999002,0,{actionKind:'joint-attack',name:'星结合击',standardName:'星结合击'},'cn-pc-3217420-planning'))
+      .toMatchObject({name:'奇波合击',standardName:'奇波合击'});
   }finally{
     vi.unstubAllEnvs();
   }

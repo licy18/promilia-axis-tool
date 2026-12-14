@@ -14,6 +14,7 @@ import {collectCnPetDeployments,isCnPlanningPetCommand} from '../../domain/cnPet
 import {createCnPlanningActionDraft,createCnPlanningSwitchDraft,resolveCnPlanningSource,validateCnPlanningActions} from '../../domain/cnPlanningDraft';
 import {verifyCnHandoffGuide} from '../../simulation/projection/cnHandoffGuides';
 import {CN_PUBLIC_BETA_SOURCE_ID} from '../../simulation/compiler/cnSourceSnapshot';
+import {WORKBENCH_TIMELINE_DURATION_OPTIONS_MS} from '../../domain/workbenchTimelineDuration';
 
 const defaultTemplate=async()=>(await import('../../data/cnPlanningSupportedFreeInput.json')).default;
 export const defaultCharacterSource=async (id,sourceSnapshotId)=>(await import('../../data/cnCharacterRuntimeSource')).loadCnCharacterRuntimeSource(id,sourceSnapshotId);
@@ -106,6 +107,16 @@ export function createCnPlanningWorkerRuntime({loadTemplate=defaultTemplate,load
       let input,inputSource=null,staticPlan=null,runHeroActions=null,runCommands=null,runScheduledCommands=null,runPetReference=null,replayCandidateOptions=null;
       let key=null;
       const resultMode=['cn-planning','cn-character-source'].includes(data.kind)&&['timeline','normal-chain','verify-handoff'].includes(data.resultMode)?data.resultMode:'full';
+      const handoffQueries=data.kind==='cn-planning'&&Array.isArray(data.options?.handoffQueries)&&data.options.handoffQueries.length
+        ?data.options.handoffQueries:undefined;
+      const handoffObservationMs=handoffQueries?(data.options.observationMs??CN_DEFAULT_SOURCE_OBSERVATION_MS):undefined;
+      let handoffRequestIdentity,handoffKeyInput;
+      if(handoffQueries&&loadCharacterSource===defaultCharacterSource&&loadPetSource===defaultPetSource&&loadLoadout===defaultLoadout){
+        const {handoffQueries:_queries,observationMs:_window,...authored}=data.options;
+        handoffRequestIdentity={authored,bossScope:data.bossScope===true};
+      }
+      const needsHandoffKeyInput=effective=>handoffQueries&&resultMode==='timeline'&&!handoffRequestIdentity&&
+        effective.observationMs!==handoffObservationMs;
       if(data.kind==='cn-character-source'&&['normal-chain','verify-handoff'].includes(resultMode))
         throw new Error(resultMode==='normal-chain'?'通用角色连段尚需来源窗口接续绑定':'衔接验证需要规划配置参数');
       if(data.kind==='cn-planning'){
@@ -129,7 +140,8 @@ export function createCnPlanningWorkerRuntime({loadTemplate=defaultTemplate,load
               recordedDamageAudit:projectCnObservedAbyssDamageAudit({result,options:data.options,pending:input.pending})}};
         }
         key=JSON.stringify({options:data.options,bossScope:data.bossScope});
-        if(last?.key===key&&(resultMode==='timeline'?Array.isArray(last.report.displayFacts)&&last.resultMode!=='normal-chain':last.resultMode===resultMode))
+        if(last?.key===key&&(resultMode==='timeline'&&!handoffQueries
+          ?Array.isArray(last.report.displayFacts)&&last.resultMode!=='normal-chain':last.resultMode===resultMode))
           return {id:data.id,ok:true,...(resultMode==='verify-handoff'?{resultMode}:{}),report:{...last.report,inputPath:data.fileName},performance:{cacheHit:true,totalMs:performance.now()-started}};
         const hasLoadout=data.options.baseline?.nativeLoadout||Object.values(data.options.baselinesByCharacter??{}).some(baseline=>baseline.nativeLoadout);
         if(hasLoadout&&!loadoutBySource.has(sourceSnapshotId))loadoutBySource.set(sourceSnapshotId,
@@ -295,6 +307,8 @@ export function createCnPlanningWorkerRuntime({loadTemplate=defaultTemplate,load
             };
             const built=buildTeamInput(effectiveOptions);
             input=built.input;runHeroActions=built.heroActions;runCommands=built.commands;runScheduledCommands=built.scheduledCommands;runPetReference=petReference;
+            if(needsHandoffKeyInput(effectiveOptions))handoffKeyInput=()=>createPlanningInput(data.options,
+              opts=>createCnTeamPlanningInput(opts,staticPlan.sources,loadoutCatalog,sceneReference));
             if(resultMode==='verify-handoff')replayCandidateOptions=opts=>buildTeamInput(opts);
           }else{
             const sources=await Promise.all(data.options.teamSlots.filter(slot=>slot.characterId!=null).map(slot=>loadCharacterSource(Number(slot.characterId),sourceSnapshotId)));
@@ -303,6 +317,9 @@ export function createCnPlanningWorkerRuntime({loadTemplate=defaultTemplate,load
             const {bindCnRecoveredAbyssCasts}=await import('../../domain/cnRecoveredAbyssCalculation');
             input=bindCnRecoveredAbyssCasts(input,data.options.recoveredAbyssCasts);
             input=prepareDefinitions(input);
+            if(needsHandoffKeyInput(effectiveOptions))handoffKeyInput=()=>bindCnRecoveredAbyssCasts(
+              createPlanningInput(data.options,opts=>createCnTeamPlanningInput(opts,sources,loadoutCatalog,sceneReference)),
+              data.options.recoveredAbyssCasts);
           }
         }else if(characterId){
           const source=await loadCharacterSource(characterId,sourceSnapshotId);
@@ -328,6 +345,8 @@ export function createCnPlanningWorkerRuntime({loadTemplate=defaultTemplate,load
           const singleOptions=resultMode==='timeline'?genericPreviewOptions(data.options):data.options;
           input=createPlanningInput(singleOptions,
             options=>createCnCharacterPlanningInput(options,source,loadoutCatalog,sceneReference));
+          if(needsHandoffKeyInput(singleOptions))handoffKeyInput=()=>createPlanningInput(data.options,
+            options=>createCnCharacterPlanningInput(options,source,loadoutCatalog,sceneReference));
           if(resultMode==='verify-handoff')replayCandidateOptions=opts=>({
             input:createPlanningInput(opts,prepared=>createCnCharacterPlanningInput(prepared,source,loadoutCatalog,sceneReference)),
             scheduledCommands:opts.petCommands??petReference?.commands,
@@ -339,14 +358,18 @@ export function createCnPlanningWorkerRuntime({loadTemplate=defaultTemplate,load
       const core=inputSource?coreForSource(inputSource,input.gameData):
         data.kind==='cn-planning'&&resultMode==='timeline'&&input.cnCombatContract.teamSwitches?
           coreForTeamPreview(input):(staticPlan?.core??createCanonicalHeadlessCombatCore({gameData:input.gameData}));
-      const handoffQueries=data.kind==='cn-planning'&&Array.isArray(data.options?.handoffQueries)&&data.options.handoffQueries.length?data.options.handoffQueries:undefined;
       if(resultMode==='timeline'){
+        // Regular Workbench axes keep their explicitly chosen handoff horizon.
+        const preferExtendedHandoffWindow=handoffObservationMs<WORKBENCH_TIMELINE_DURATION_OPTIONS_MS[0];
         const preview=core.previewTimeline({project:input.project,cnCombatContract:input.cnCombatContract},
           {batchTeamNormals:true,...(staticPlan?{compileProject:staticPlan.compileProject,trustedContract:true,
             expandPrefixCache:staticPlan.expandPrefixCache,expandPrefixCacheScope:runScheduledCommands??[]}:{}),
-            ...(handoffQueries?{handoffQueries}:{})});
+            ...(handoffQueries?{handoffQueries,handoffRequestIdentity,handoffObservationMs,handoffKeyInput,
+              preferExtendedHandoffWindow}:{})});
         const report={...preview.report,inputPath:data.fileName};
-        Object.assign(sample,preview.performance);sample.totalMs=performance.now()-started;
+        Object.assign(sample,preview.performance);
+        if(handoffQueries)sample.handoffReplayCount=0;
+        sample.totalMs=performance.now()-started;
         last={key,report,resultMode};
         return {id:data.id,ok:true,report,performance:sample};
       }
@@ -355,7 +378,7 @@ export function createCnPlanningWorkerRuntime({loadTemplate=defaultTemplate,load
         if(!replayCandidateOptions)throw new Error('当前规划配置不支持衔接验证');
         const execOptions={batchTeamNormals:true,...(staticPlan?{compileProject:staticPlan.compileProject,trustedContract:true,
           expandPrefixCache:staticPlan.expandPrefixCache,expandPrefixCacheScope:runScheduledCommands??[]}:{}),
-          simulationOptions:{captureCnTimelineReview}};
+          handoffRequestIdentity,simulationOptions:{captureCnTimelineReview:false}};
         const baseResult=core.replayCnHandoffInput({project:input.project,cnCombatContract:input.cnCombatContract},execOptions);
         const prefixKey=core.handoffPrefixKey(baseResult.compilation,execOptions);
         const {handoffQueries:_ignored,...cleanBaseOptions}=data.options;
@@ -383,9 +406,10 @@ export function createCnPlanningWorkerRuntime({loadTemplate=defaultTemplate,load
             const nextBuilt=replayCandidateOptions(nextOptions);
             const nextExecOptions={batchTeamNormals:true,...(staticPlan?{compileProject:staticPlan.compileProject,trustedContract:true,
               expandPrefixCache:staticPlan.expandPrefixCache,expandPrefixCacheScope:nextBuilt.scheduledCommands??[]}:{}),
-              simulationOptions:{captureCnTimelineReview}};
+              simulationOptions:{captureCnTimelineReview:false}};
             return {result:core.replayCnHandoffInput({project:nextBuilt.input.project,cnCombatContract:nextBuilt.input.cnCombatContract},nextExecOptions),actionId};
           }catch(error){
+            if(error?.message===`CN insufficient SP for action ${actionId}`)return {rejected:true,reason:'insufficient-sp'};
             if(isPlannerCandidateRejection(error))return {rejected:true};
             throw error;
           }
@@ -395,6 +419,7 @@ export function createCnPlanningWorkerRuntime({loadTemplate=defaultTemplate,load
           handoffGuides.push(await verifyCnHandoffGuide({result:baseResult,prefixKey,query,replay,cache:handoffVerificationCache}));
         }
         while(handoffVerificationCache.size>128)handoffVerificationCache.delete(handoffVerificationCache.keys().next().value);
+        sample.handoffReplayCount=candidateSeq;
         sample.reportMs=performance.now()-time;sample.totalMs=performance.now()-started;
         const report={schemaVersion:1,kind:'cn-handoff-verification-report',inputPath:data.fileName,prefixKey,handoffGuides};
         last={key,report,resultMode};
@@ -403,7 +428,7 @@ export function createCnPlanningWorkerRuntime({loadTemplate=defaultTemplate,load
       const result=core.simulateForCnReport({project:input.project,cnCombatContract:input.cnCombatContract},
         {batchTeamNormals:true,canonicalizeTrace:false,...(staticPlan?{compileProject:staticPlan.compileProject,trustedContract:true,
           expandPrefixCache:staticPlan.expandPrefixCache,expandPrefixCacheScope:runScheduledCommands??[]}:{}),
-          ...(handoffQueries?{handoffQueries}:{}),simulationOptions:{captureCnTimelineReview}});
+          ...(handoffQueries?{handoffQueries,handoffRequestIdentity}:{}),simulationOptions:{captureCnTimelineReview}});
       Object.assign(sample,result.performance);time=performance.now();
       let nonCriticalReference=null;
       const usesOrdinaryCrit=input.project.actors?.some(actor=>

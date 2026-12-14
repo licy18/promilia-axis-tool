@@ -11,8 +11,13 @@
 
     <template v-else>
       <div class="cn-strip-metrics" :class="{ 'is-preserved-stale': usingPreservedReport }">
-        <div class="cn-metric-item is-dps">
-          <small>{{ dpsLabel }}</small>
+        <div
+          class="cn-metric-item is-dps"
+          :class="{ 'is-pre-kill': useKillDps }"
+          :data-dps-mode="useKillDps ? 'pre-kill' : 'window'"
+          :title="dpsTitle"
+        >
+          <small data-testid="cn-strip-dps-label">{{ dpsLabel }}</small>
           <strong data-testid="cn-strip-dps">{{ dpsText }}</strong>
         </div>
         <div class="cn-metric-item">
@@ -23,8 +28,8 @@
           <small>有效时长</small>
           <strong data-testid="cn-strip-clock-duration">{{ compactSeconds(basisMetrics.observationMs) }}</strong>
         </div>
-        <div v-if="basisMetrics?.firstLethal" class="cn-metric-item">
-          <small>首杀</small>
+        <div v-if="basisMetrics?.firstLethal" class="cn-metric-item is-kill-time" :title="killTimeTitle">
+          <small>击杀时间</small>
           <strong data-testid="cn-strip-first-lethal">{{ compactSeconds(basisMetrics.firstLethal[lethalTimeKey]) }}</strong>
         </div>
         <span v-if="basisMetrics?.pausedMs > 0" class="cn-strip-pause" data-testid="cn-strip-clock-paused">
@@ -198,7 +203,24 @@ const basisWindow = computed(() => {
     ?? windows?.at(-1);
 });
 const compactSeconds = ms => Number.isFinite(ms) ? `${formatStat(ms / 1000, 3)}s` : '—';
-const dpsLabel = computed(() => basisWindow.value ? `${compactSeconds(basisWindow.value.durationMs)} 窗 DPS` : 'DPS');
+const lethalTimeMs = computed(() => {
+  const ms = basisMetrics.value?.firstLethal?.[lethalTimeKey.value];
+  return Number.isFinite(ms) ? ms : null;
+});
+const useKillDps = computed(() => {
+  const metrics = basisMetrics.value;
+  if (!metrics?.firstLethal || !Number.isFinite(metrics.killDps) || !Number.isFinite(lethalTimeMs.value)) {
+    return false;
+  }
+  if (basisWindow.value && lethalTimeMs.value > basisWindow.value.durationMs) {
+    return false;
+  }
+  return true;
+});
+const dpsLabel = computed(() => {
+  if (useKillDps.value) return '击杀前 DPS';
+  return basisWindow.value ? `${compactSeconds(basisWindow.value.durationMs)} 窗 DPS` : 'DPS';
+});
 
 const totalDamage = computed(() => displayReport.value?.damageCurve?.total ??
   basisMetrics.value?.observedHpDamage ?? displayReport.value?.totals?.enemyHpDamage ?? null);
@@ -208,12 +230,41 @@ const totalDamageText = computed(() =>
 );
 
 const dpsText = computed(() => {
+  if (useKillDps.value) return formatDps(basisMetrics.value.killDps);
   if (basisWindow.value?.status === 'incomplete') {
     return activeClockBasis.value === 'campaign' ? '表显窗不足' : '经过窗不足';
   }
   if (basisWindow.value) return formatDps(basisWindow.value.status === 'complete' ? basisWindow.value.dps : null);
   if (basisMetrics.value) return formatDps(basisMetrics.value.observedDps);
   return formatDps(displayReport.value?.damageCurve?.dps);
+});
+
+const dpsTitle = computed(() => {
+  if (!useKillDps.value) return '';
+  const parts = [`按击杀前时间计算（击杀时间 ${compactSeconds(lethalTimeMs.value)}`];
+  if (Number.isFinite(basisMetrics.value?.killHpDamage)) {
+    parts[0] += ` · 实扣 ${formatInt(basisMetrics.value.killHpDamage)}`;
+  }
+  parts[0] += '）';
+  if (basisWindow.value) {
+    const winLabel = `${compactSeconds(basisWindow.value.durationMs)} 窗参考 DPS`;
+    if (basisWindow.value.status === 'complete' && Number.isFinite(basisWindow.value.dps)) {
+      parts.push(`${winLabel} ${formatDps(basisWindow.value.dps)}`);
+    } else if (basisWindow.value.status === 'incomplete') {
+      parts.push(`${winLabel}（${activeClockBasis.value === 'campaign' ? '表显窗不足' : '经过窗不足'}）`);
+    }
+  }
+  return parts.join(' · ');
+});
+
+const killTimeTitle = computed(() => {
+  const lethal = basisMetrics.value?.firstLethal;
+  if (!lethal) return '';
+  const parts = [];
+  if (Number.isFinite(lethal.elapsedMs)) parts.push(`真实经过 ${compactSeconds(lethal.elapsedMs)}`);
+  if (Number.isFinite(lethal.campaignMs)) parts.push(`扣停表 ${compactSeconds(lethal.campaignMs)}`);
+  if (Number.isFinite(basisMetrics.value?.killHpDamage)) parts.push(`击杀前实扣 ${formatInt(basisMetrics.value.killHpDamage)}`);
+  return parts.join(' · ');
 });
 
 const deltaPercentText = computed(() => {

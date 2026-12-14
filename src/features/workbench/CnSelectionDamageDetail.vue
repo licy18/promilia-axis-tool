@@ -258,6 +258,15 @@
         </div>
       </header>
 
+      <p
+        v-if="actionPostKillNotice"
+        class="detail-post-kill-note"
+        data-testid="cn-detail-action-post-kill-note"
+        role="status"
+      >
+        {{ actionPostKillNotice.message }}
+      </p>
+
       <dl class="detail-tri-metrics">
         <div>
           <dt>动作总伤</dt>
@@ -275,7 +284,7 @@
         </div>
       </dl>
 
-      <p v-if="actionSummary.isZeroDamageAction" class="detail-functional-note" data-testid="cn-detail-action-zero-dmg-note">
+      <p v-if="actionSummary.isZeroDamageAction && !actionPostKillNotice?.allPostKill" class="detail-functional-note" data-testid="cn-detail-action-zero-dmg-note">
         本动作为功能／增益／切人动作，未产生直接敌方扣血
       </p>
 
@@ -459,6 +468,8 @@ const props = defineProps({
   selectedActionId: { type: String, default: null },
   actors: { type: Array, default: () => [] },
   actions: { type: Array, default: () => [] },
+  firstLethal: { type: Object, default: null },
+  clockBasis: { type: String, default: 'elapsed' },
 });
 
 const emit = defineEmits(['select-action', 'seek-ms', 'update:focusItem', 'clear-focus']);
@@ -557,7 +568,7 @@ const ORIGIN_LABELS = Object.freeze({
   manual: '手动输入',
   'switch-entry': '切人入场星携',
   'switch-exit': '切人退场星携',
-  'kibo-command': '奇波指挥',
+  'kibo-command': '奇波特技',
   'kibo-auto': '奇波自动响应',
   derived: '连段派生',
 });
@@ -866,6 +877,43 @@ const actionSummary = computed(() => {
     totalDamage: singleHits[0]?.damage ?? null,
     teamSharePct: null,
     isZeroDamageAction: false,
+  };
+});
+
+const resolvedFirstLethal = computed(() => {
+  if (props.firstLethal && Number.isFinite(props.firstLethal.elapsedMs)) {
+    return props.firstLethal;
+  }
+  const elapsed = props.report?.metricsByBasis?.elapsed?.firstLethal;
+  if (elapsed && Number.isFinite(elapsed.elapsedMs)) return elapsed;
+  const ks = props.report?.fixedBossMetrics?.multiBarKill ?? props.report?.fixedBossMetrics?.singleBarKill;
+  if (ks?.status === 'killed' && Number.isFinite(ks.firstLethal?.timeMs)) {
+    return { elapsedMs: ks.firstLethal.timeMs, campaignMs: null };
+  }
+  return null;
+});
+
+const actionPostKillNotice = computed(() => {
+  const summary = actionSummary.value;
+  const lethal = resolvedFirstLethal.value;
+  if (!summary || !lethal || !Number.isFinite(lethal.elapsedMs)) return null;
+  const killElapsedMs = lethal.elapsedMs;
+  const hits = summary.hits ?? [];
+  const hasPostKillHit = hits.some(
+    hit => Number.isFinite(hit.timeMs) && hit.timeMs > killElapsedMs
+  );
+  const allPostKill = Boolean(
+    (hits.length > 0 && hits.every(hit => Number.isFinite(hit.timeMs) && hit.timeMs > killElapsedMs)) ||
+    (Number(summary.totalDamage ?? 0) === 0 && Number.isFinite(summary.startMs) && summary.startMs >= killElapsedMs)
+  );
+  if (!hasPostKillHit && !allPostKill) return null;
+  const displayMs = props.clockBasis === 'campaign' && Number.isFinite(lethal.campaignMs)
+    ? lethal.campaignMs
+    : killElapsedMs;
+  return {
+    killTimeText: `${(displayMs / 1000).toFixed(3)}s`,
+    allPostKill,
+    message: `目标已于 ${(displayMs / 1000).toFixed(3)}s 击杀，击杀后命中实扣为 0`,
   };
 });
 
@@ -1811,5 +1859,21 @@ button:focus-visible {
   background: var(--panel);
   color: var(--body);
   border-color: var(--line-strong);
+}
+
+.detail-post-kill-note {
+  margin: 0;
+  padding: 6px 8px;
+  border: 1px solid color-mix(in srgb, var(--mark) 38%, transparent);
+  border-radius: var(--r-btn, 4px);
+  background: var(--mark-soft);
+  color: #a82427;
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1.45;
+}
+
+:global([data-theme='dark'] .detail-post-kill-note) {
+  color: var(--mark);
 }
 </style>

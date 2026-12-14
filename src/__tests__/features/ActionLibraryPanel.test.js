@@ -423,6 +423,98 @@ describe('ActionLibraryPanel', () => {
     expect(wrapper.emitted('delete-selected-actions')).toBeUndefined();
     expect(wrapper.emitted('open-action-context-menu')).toBeUndefined();
   });
+
+  it('attenuates the dragged source library card with .is-dragging and clears on release', async () => {
+    const props = createActionLibraryProps();
+    const wrapper = mount(ActionLibraryPanel, {
+      props: {
+        ...props,
+        draggingEntryKey: 'skill:10900101:default',
+      },
+    });
+    const skillBtn = wrapper.get('[data-testid="workbench-skill-entry"][data-skill-id="10900101"]');
+    expect(skillBtn.classes()).toContain('is-dragging');
+    expect(skillBtn.attributes('data-dragging')).toBe('true');
+
+    const switchBtn = wrapper.get('[data-testid="workbench-add-switch-action"]');
+    expect(switchBtn.classes()).not.toContain('is-dragging');
+
+    await wrapper.setProps({ draggingEntryKey: 'switch' });
+    expect(skillBtn.classes()).not.toContain('is-dragging');
+    expect(switchBtn.classes()).toContain('is-dragging');
+
+    await wrapper.setProps({ draggingEntryKey: '' });
+    expect(switchBtn.classes()).not.toContain('is-dragging');
+    expect(switchBtn.attributes('data-dragging')).toBeUndefined();
+  });
+
+  it('shows 奇波特技 (Q) and 奇波合击 (F) with joint-strike target subtitle and optimal bestCutoff duration chip (WireStaticHandoffAndOptimalBarLength)', async () => {
+    const props = createActionLibraryProps();
+    const planningCatalog = {
+      characterId: 101010,
+      sourceSnapshotId: 'cn-pc-3217420-planning',
+      actions: [
+        {
+          skillId: 10101012,
+          name: '落花影',
+          standardName: '星鸣技',
+          actionKind: 'star-skill',
+          timelineEntryType: 'skill',
+          estimatedDurationMs: 1480,
+          bestCutoffDeltaMs: 1480,
+          naturalStopDeltaMs: 4620,
+        },
+        {
+          skillId: 90101001,
+          name: '奇波特技',
+          standardName: '奇波特技',
+          actionKind: 'pet-command',
+          timelineEntryType: 'kiboEvent',
+          slot: 206,
+          estimatedDurationMs: 1200,
+        },
+        {
+          skillId: 90101002,
+          name: '奇波合击',
+          standardName: '奇波合击',
+          actionKind: 'joint-attack',
+          timelineEntryType: 'skill',
+          estimatedDurationMs: 1200,
+          hasJointStrikeTarget: false,
+        },
+      ],
+    };
+    const wrapper = mount(ActionLibraryPanel, {
+      props: {
+        ...props,
+        compactPlanning: true,
+        planningCatalog,
+        activeActorCharacterId: 101010,
+        actions: [{ id: 'e1', actorCharacterId: 101010, skillId: 10101012, durationMs: 4620, displayDurationMs: 1480 }],
+      },
+    });
+    expect(wrapper.text()).not.toContain('奇波指挥');
+    const petBtn = wrapper.get('[data-testid="workbench-skill-entry"][data-skill-id="90101001"]');
+    expect(petBtn.find('.skill-entry-name').text()).toBe('奇波特技');
+    expect(petBtn.find('[data-testid="cn-skill-shortcut-badge"]').text()).toBe('Q');
+
+    const jointBtn = wrapper.get('[data-testid="workbench-skill-entry"][data-skill-id="90101002"]');
+    expect(jointBtn.find('.skill-entry-name').text()).toBe('奇波合击');
+    expect(jointBtn.find('[data-testid="cn-skill-shortcut-badge"]').text()).toBe('F');
+    expect(jointBtn.text()).toContain('角色与奇波共占轴（需含合击点目标）');
+
+    const eBtn = wrapper.get('[data-testid="workbench-skill-entry"][data-skill-id="10101012"]');
+    expect(eBtn.get('[data-testid="cn-skill-duration-chip"]').text()).toBe('1.5s');
+
+    await wrapper.setProps({
+      planningCatalog: {
+        ...planningCatalog,
+        actions: planningCatalog.actions.map(a => (a.actionKind === 'joint-attack' ? { ...a, hasJointStrikeTarget: true } : a)),
+      },
+    });
+    expect(wrapper.get('[data-testid="workbench-skill-entry"][data-skill-id="90101002"]').text()).toContain('角色与奇波共占轴');
+    expect(wrapper.get('[data-testid="workbench-skill-entry"][data-skill-id="90101002"]').text()).not.toContain('需含合击点目标');
+  });
 });
 
 function createActionLibraryProps() {

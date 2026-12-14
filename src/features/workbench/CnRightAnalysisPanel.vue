@@ -2,6 +2,7 @@
   <aside
     class="cn-right-analysis-panel"
     :data-theme="theme"
+    :data-report-status="reportStatus"
     aria-label="实时伤害分析"
     data-testid="cn-right-analysis-panel"
   >
@@ -10,6 +11,25 @@
         <div class="panel-title-wrap">
           <span class="panel-accent-bar" aria-hidden="true" />
           <h3>实时伤害分析</h3>
+          <span
+            v-if="loading && report"
+            class="panel-updating-pill"
+            role="status"
+            title="正在重算最新结果，当前保留上次结算分析"
+            data-testid="cn-analysis-updating"
+          >
+            <i class="updating-dot" aria-hidden="true" />
+            更新中…
+          </span>
+          <span
+            v-else-if="stale && report"
+            class="panel-stale-pill"
+            role="status"
+            title="轴已改动，当前展示上次结算结果；点击「立即计算」或按 Ctrl+Enter 更新"
+            data-testid="cn-analysis-stale"
+          >
+            旧结果 · 待重算
+          </span>
         </div>
         <button
           type="button"
@@ -22,7 +42,7 @@
         </button>
       </header>
 
-      <div v-if="report && !loading" class="donut-toolbar">
+      <div v-if="report" class="donut-toolbar">
         <div class="donut-lens-tabs" role="tablist" aria-label="伤害口径切换">
           <button
             type="button"
@@ -67,7 +87,7 @@
       </div>
     </div>
 
-    <div v-if="loading" class="panel-skeleton" role="status" data-testid="cn-analysis-loading">
+    <div v-if="loading && !report" class="panel-skeleton" role="status" data-testid="cn-analysis-loading">
       <div class="skeleton-bar" />
       <div class="skeleton-bar is-short" />
       <span>正在实时结算分析...</span>
@@ -102,6 +122,8 @@
           :selected-action-id="selectedActionId"
           :actors="actors"
           :actions="actions"
+          :first-lethal="firstLethal"
+          :clock-basis="clockBasis"
           @select-action="emit('select-action', $event)"
           @seek-ms="emit('seek-ms', $event)"
           @update:focus-item="emit('update:focusItem', $event)"
@@ -126,8 +148,11 @@ const props = defineProps({
   playheadMs: { type: Number, default: 0 },
   critMode: { type: Number, default: 2 },
   loading: { type: Boolean, default: false },
+  stale: { type: Boolean, default: false },
   actors: { type: Array, default: () => [] },
   actions: { type: Array, default: () => [] },
+  firstLethal: { type: Object, default: null },
+  clockBasis: { type: String, default: 'elapsed' },
 });
 
 const emit = defineEmits(['open-report', 'select-action', 'seek-ms', 'update:focusItem', 'clear-focus']);
@@ -136,6 +161,13 @@ const lens = ref('attribution');
 const detailSectionEl = ref(null);
 const detailFocusPulse = ref(false);
 let focusPulseTimer = null;
+
+const reportStatus = computed(() => {
+  if (props.loading) return props.report ? 'updating' : 'loading';
+  if (!props.report) return 'empty';
+  if (props.stale) return 'stale';
+  return 'ready';
+});
 
 const attribution = computed(() => props.report?.damageAttribution ?? null);
 const hasAttribution = computed(() => Boolean(attribution.value?.byProvider?.length));
@@ -237,8 +269,10 @@ const linkedProviderKey = computed(() => {
 <style scoped>
 .cn-right-analysis-panel {
   box-sizing: border-box;
+  flex: 1 1 auto;
   width: 100%;
   max-width: 100%;
+  min-height: 0;
   display: flex;
   flex-direction: column;
   gap: 10px;
@@ -271,6 +305,54 @@ const linkedProviderKey = computed(() => {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
+}
+
+.panel-updating-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 6px;
+  height: 18px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--focus) 42%, var(--line-strong));
+  background: var(--panel);
+  color: var(--focus);
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.panel-stale-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 6px;
+  height: 18px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--warn) 48%, var(--line-strong));
+  background: var(--warn-soft);
+  color: var(--warn);
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.updating-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: currentColor;
+  animation: cn-analysis-pulse 1.2s ease-in-out infinite;
+}
+
+@keyframes cn-analysis-pulse {
+  0%, 100% { opacity: 0.38; }
+  50% { opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .updating-dot { animation: none; opacity: 0.85; }
 }
 
 .donut-toolbar {

@@ -392,9 +392,17 @@ export function createCanonicalHeadlessCombatCore({
       ...simulationOptions,
       ...options.simulationOptions,
     };
+    // The default Worker binds the authored request to fixed source assets.
+    const requested=options.handoffKeyInput?.();
+    const identity=options.handoffRequestIdentity?{
+      source:compilation.scenario.sourceSnapshot,request:options.handoffRequestIdentity,
+      observationMs:options.handoffObservationMs??compilation.project.time.durationMs,
+    }:{
+      project:createCanonicalProjectInput(requested?normalizeCoreInput(requested).project:compilation.project),
+      contract:requested?.cnCombatContract??compilation.input.cnCombatContract,
+    };
     return hashCanonicalValue({
-      project:createCanonicalProjectInput(compilation.project),
-      contract:compilation.input.cnCombatContract,
+      ...identity,
       compileOptions:{...compileOptions,...options.compileOptions},
       simulationOptions:semanticSimulationOptions,
     });
@@ -402,8 +410,21 @@ export function createCanonicalHeadlessCombatCore({
 
   function projectHandoffs(compilation,simulation,options){
     if(!options.handoffQueries?.length)return null;
-    const prefixKey=handoffPrefixKey(compilation,options);
-    return projectCnHandoffGuides({result:{compilation,simulation},prefixKey,queries:options.handoffQueries});
+    const authoredWindow=options.handoffObservationMs;
+    const extended=options.preferExtendedHandoffWindow&&authoredWindow!=null&&authoredWindow<compilation.scenario.time.durationMs;
+    const lifecycles=simulation.cnActionProgramRuns?.mainSkillLifecycles;
+    const deltas=simulation.threeValueRuntimeProjection?.runtimeStateSnapshots?.runtimeDeltas;
+    // An extension used only for display can share the effective window's key.
+    // Keep the short key and view when that window cuts off prefix evidence.
+    const truncated=extended&&(compilation.scenario.actions.some(action=>action.startMs>=authoredWindow)||
+      lifecycles?.some(life=>life.stoppedAtMs==null||life.stoppedAtMs>authoredWindow)||
+      deltas?.some(delta=>delta.timeMs>authoredWindow));
+    const handoffOptions=extended&&!truncated?{
+      ...options,handoffObservationMs:undefined,handoffKeyInput:undefined,
+    }:options;
+    const prefixKey=handoffPrefixKey(compilation,handoffOptions);
+    return projectCnHandoffGuides({result:{compilation,simulation},prefixKey,
+      queries:options.handoffQueries,observationMs:handoffOptions.handoffObservationMs});
   }
 
   // On-demand full settlement for handoff verification without serializing

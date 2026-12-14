@@ -103,7 +103,9 @@
       </button>
       <button
         class="icon-button"
+        :class="{ 'is-dragging': isSwitchEntryDragging }"
         data-testid="workbench-add-switch-action"
+        :data-dragging="isSwitchEntryDragging ? 'true' : undefined"
         :disabled="Boolean(planningCatalog)&&actors.length<2"
         type="button"
         data-drag-enabled="true"
@@ -201,8 +203,10 @@
       >
         <button
           class="skill-entry"
+          :class="{ 'is-dragging': isSkillEntryDragging(entry) }"
           type="button"
           data-testid="workbench-skill-entry"
+          :data-dragging="isSkillEntryDragging(entry) ? 'true' : undefined"
           :data-skill-id="entry.skillId"
           :data-action-kind="entry.kind"
           :data-action-variant-index="entry.actionVariantIndex"
@@ -248,13 +252,16 @@
             <span v-if="entry.flavorName && entry.flavorName !== entry.label && (!compactPlanning || !/^Skill\d+\s*-/i.test(entry.flavorName))"
               class="skill-entry-flavor" data-testid="workbench-skill-flavor">{{ entry.flavorName }}</span>
             <small v-else-if="compactPlanning && entry.kind === 'pet-command'" class="skill-entry-flavor">奇波轴</small>
-            <small v-else-if="compactPlanning && entry.kind === 'joint-attack'" class="skill-entry-flavor">角色与奇波共占轴</small>
+            <small v-else-if="compactPlanning && entry.kind === 'joint-attack'" class="skill-entry-flavor">{{
+              entry.hasJointStrikeTarget === false ? '角色与奇波共占轴（需含合击点目标）' : '角色与奇波共占轴'
+            }}</small>
             <span v-if="!compactPlanning" class="skill-entry-meta">{{
               formatActionEntryMeta(entry)
             }}</span>
           </span>
         </button>
-        <button v-if="entry.normalAttackMode==='chain'" type="button" class="single-normal-entry" data-testid="cn-normal-single-entry"
+        <button v-if="entry.normalAttackMode==='chain'" type="button" class="single-normal-entry" :class="{ 'is-dragging': isSkillEntryDragging(entry, 'single') }" data-testid="cn-normal-single-entry"
+          :data-dragging="isSkillEntryDragging(entry, 'single') ? 'true' : undefined"
           :data-skill-id="entry.skillId" title="仅放置一次普攻输入，用于手动细调连段"
           aria-label="单次普攻"
           @pointerdown="beginSkillTimelineEntryDrag($event,{...entry,normalAttackMode:'single'})"
@@ -273,8 +280,10 @@
       >
         <button
           class="skill-entry kibo-skill-entry"
+          :class="{ 'is-dragging': isKiboEntryDragging(entry) }"
           type="button"
           data-testid="workbench-kibo-action-entry"
+          :data-dragging="isKiboEntryDragging(entry) ? 'true' : undefined"
           :data-kibo-id="activeKibo.id"
           :data-skill-id="entry.skillId"
           :data-action-kind="entry.eventType"
@@ -614,6 +623,10 @@ const props = defineProps({
     default: null,
   },
   compactPlanning: Boolean,
+  draggingEntryKey: {
+    type: String,
+    default: '',
+  },
   actors: {
     type: Array,
     required: true,
@@ -699,6 +712,17 @@ const emit = defineEmits([
 ]);
 
 const activeLibraryView = ref('actions');
+const isSwitchEntryDragging = computed(() => props.draggingEntryKey === 'switch');
+function isSkillEntryDragging(entry, mode = 'default') {
+  if (!props.draggingEntryKey || !entry) return false;
+  if (entry.timelineEntryType === 'kiboEvent' || entry.kind === 'pet-command') {
+    return props.draggingEntryKey === `kibo:${entry.skillId ?? ''}`;
+  }
+  return props.draggingEntryKey === `skill:${entry.skillId ?? ''}:${mode}`;
+}
+function isKiboEntryDragging(entry) {
+  return Boolean(props.draggingEntryKey && entry && props.draggingEntryKey === `kibo:${entry.skillId ?? ''}`);
+}
 const batchAlignStarts = reactive({});
 const batchShiftOffsets = reactive({});
 const batchShiftStepMs = computed(()=>props.planningCatalog?20:frameToMs(30));
@@ -745,6 +769,9 @@ const actionEntries = computed(() => {
       timelineEntryType: action.timelineEntryType,
       planningDurationFrames: action.planningDurationFrames ?? null,
       estimatedDurationMs: action.estimatedDurationMs ?? null,
+      bestCutoffDeltaMs: action.bestCutoffDeltaMs ?? null,
+      naturalStopDeltaMs: action.naturalStopDeltaMs ?? null,
+      hasJointStrikeTarget: action.hasJointStrikeTarget,
       ...(action.skillId===props.planningCatalog.normalChainSkillId?{normalAttackMode:'chain'}:{}),
       actionVariantIndex: 0,
       mechanicsClassification: 'planning',
@@ -766,7 +793,7 @@ const defaultTimelineSkillEntry = computed(
     ) ?? null
 );
 function planningKindOrder(kind){
-  const index=['normal-attack','charged-attack','star-skill','ultimate','entry-skill','dodge','dodge-attack','plunging-attack'].indexOf(kind);
+  const index=['normal-attack','charged-attack','star-skill','ultimate','pet-command','pet-summon','pet-recall','joint-attack','entry-skill','dodge','dodge-attack','plunging-attack'].indexOf(kind);
   return index<0?99:index;
 }
 function resolveCompactShortcutKey(entry) {
@@ -783,14 +810,23 @@ function resolveCompactShortcutKey(entry) {
   return binding?.keyLabel ?? '';
 }
 function formatCompactDurationChip(entry) {
+  if (entry.normalAttackMode === 'chain') {
+    const chainMs = Number(entry.estimatedDurationMs);
+    if (Number.isFinite(chainMs) && chainMs > 0) return `${(chainMs / 1000).toFixed(1)}s`;
+  }
+  const bestCutoffMs = Number(entry.bestCutoffDeltaMs);
+  if (Number.isFinite(bestCutoffMs) && bestCutoffMs > 0) {
+    return `${(bestCutoffMs / 1000).toFixed(1)}s`;
+  }
   const observed = (props.actions ?? []).find(
     action =>
       Number(action.skillId) === Number(entry.skillId) &&
-      Number(action.actorCharacterId) === Number(props.activeActorCharacterId) &&
-      Number.isFinite(Number(action.durationMs)) &&
-      Number(action.durationMs) > 0
+      (Number(action.actorCharacterId) === Number(props.activeActorCharacterId) ||
+        action.actorId === `actor-${props.activeActorCharacterId}`) &&
+      Number.isFinite(Number(action.displayDurationMs ?? action.durationMs)) &&
+      Number(action.displayDurationMs ?? action.durationMs) > 0
   );
-  const ms = Number(observed?.durationMs ?? entry.estimatedDurationMs);
+  const ms = Number(observed?.displayDurationMs ?? observed?.durationMs ?? entry.estimatedDurationMs);
   if (Number.isFinite(ms) && ms > 0) {
     return `${(ms / 1000).toFixed(1)}s`;
   }
@@ -1203,7 +1239,9 @@ function formatSigned(value) {
 function formatActionEntryMeta(entry) {
   if (entry.planningSource) {
     if (entry.kind === 'pet-command') return '点击追加，或拖入搭档的奇波轴';
-    if (entry.kind === 'joint-attack') return '拖入角色轴，角色与奇波同步占轴';
+    if (entry.kind === 'joint-attack') return entry.hasJointStrikeTarget === false
+      ? '点击追加或拖入角色轴，角色与奇波共占轴（需含合击点目标）'
+      : '点击追加或拖入角色轴，角色与奇波共占轴';
     return entry.normalAttackMode==='chain'?'点击或拖入整套连段':'点击追加 · 拖入时间轴';
   }
   const source =
@@ -1827,6 +1865,14 @@ h2 {
   cursor: grabbing;
 }
 
+.icon-button.is-dragging,
+.skill-entry.is-dragging,
+.single-normal-entry.is-dragging {
+  opacity: 0.38;
+  border-style: dashed;
+  border-color: var(--line-strong, rgba(121, 199, 185, 0.58));
+}
+
 .skill-entry[data-drag-enabled='true'] > * {
   pointer-events: none;
 }
@@ -2348,6 +2394,13 @@ dd {
 .compact-planning-library .single-normal-entry:active,
 .compact-planning-library .toolbox .icon-button[data-drag-enabled='true']:active {
   cursor: grabbing;
+}
+.compact-planning-library .skill-entry.is-dragging,
+.compact-planning-library .single-normal-entry.is-dragging,
+.compact-planning-library .toolbox .icon-button.is-dragging {
+  opacity: 0.38;
+  border-style: dashed;
+  border-color: var(--line-strong);
 }
 .compact-planning-library .library-ops-hint {
   flex: 0 0 auto;

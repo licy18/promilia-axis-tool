@@ -531,7 +531,8 @@
             :actions="cnPlanningActions" :action-count-summary="cnActionCountSummary" :active-actor-character-id="cnPlanningActiveHero.characterId"
             :selected-action-id="selectedActionId" :selected-action-ids="selectedActionIds"
             :planning-catalog="cnPlanningActionCatalog"
-            @add-skill-action="requestCnPlanningAction" @add-switch-action="addSwitchAction" @select-action="selectAction"
+            :dragging-entry-key="cnDraggingLibraryEntryKey"
+            @add-skill-action="requestCnPlanningAction" @add-switch-action="requestCnPlanningSwitch" @select-action="selectAction"
             @select-action-group="selectActionGroup" @open-action-context-menu="openActionContextMenu" @delete-selected-actions="deleteSelectedActions"
             @copy-action-batch="copyActionBatch" @delete-action-batch="deleteActionBatch" @shift-action-batch="shiftActionBatch" @align-action-batch="alignActionBatch"
             @update-active-actor="selectCnPlanningActor" @copy-action="copyAction" @delete-action="deleteAction"
@@ -619,8 +620,9 @@
             :effect-intervals="cnTimelineReviewLayers.effects ? cnVisibleTimelineReview?.effectIntervals : undefined"
             :runtime-state-curves="cnTimelineReviewLayers.curves ? cnVisibleTimelineReview?.runtimeStateCurves : undefined"
             :action-readiness-timeline="cnTimelineReviewReadiness"
-            :cn-timeline-overlays="cnCompactWorkbench ? (cnSettledDisplayReport?.timelineOverlays ?? null) : null"
-            :cn-resource-curves="cnCompactWorkbench ? (cnSettledDisplayReport?.resourceCurves ?? null) : null"
+            :cn-timeline-overlays="cnCompactWorkbench ? cnDisplayTimelineOverlays : null"
+            :cn-resource-curves="cnCompactWorkbench ? cnDisplayResourceCurves : null"
+            :cn-curves-status="cnCompactWorkbench ? cnCurvesStatus : 'ready'"
             :cn-default-hits="cnCompactWorkbench ? cnDefaultTimelineHits : null"
             :cn-overlay-layers="cnOverlayLayers"
             :cn-track-density="cnTrackDensity"
@@ -634,6 +636,13 @@
             :planning-context-key="`${scenarioWorkspace.activeScenarioId}:${cnTimelineInputKey}`"
             :snap-ms="CN_PLANNING_INPUT_STEP_MS"
             :planning-switch-markers="cnPlanningSwitchState.markers"
+            :cn-handoff-guides="cnActiveHandoffGuides"
+            :cn-handoff-prefix-key="cnActiveHandoffPrefixKey"
+            :cn-handoff-prefix-keys="cnActiveHandoffPrefixKeys"
+            :cn-static-handoff-catalog="isPublicCnPlanning && !cnRecoveredReplay"
+            :cn-static-handoff-hints="cnStaticHandoffHints"
+            :first-lethal="cnTimelineFirstLethal"
+            :clock-basis="cnClockBasis"
             :controlled-actor-timeline="cnPlanningControlledActorTimeline"
             :timeline-entry-catalog="cnPlanningTimelineEntries" :timeline-entry-default-actor-id="cnPlanningLibraryActorId"
             :external-timeline-entry-drag="actionLibraryTimelineEntryDrag"
@@ -704,7 +713,7 @@
               <button v-if="isPublicCnPlanning" class="cn-review-control" type="button" data-testid="cn-timeline-review-toggle"
                 :aria-pressed="Boolean(cnVisibleTimelineReview)"
                 :disabled="!cnVisibleTimelineReview && (cnRecoveredReplay ? !cnRecoveredReview :
-                  !cnPlanningCalculationSupport.supported || cnCalculationRunning || cnAppendQueue.length > 0 || cnNormalChainRunning)"
+                  !cnPlanningCalculationSupport.supported || cnCalculationRunning || cnAppendQueue.length > 0 || cnNormalChainRunning || cnHandoffVerifyRunning)"
                 @click="toggleCnTimelineReview">
                 {{ cnVisibleTimelineReview ? '收起复盘' : cnReviewEnabled ? '刷新复盘' : '轴上复盘' }}
               </button>
@@ -775,8 +784,8 @@
               {{ cnActionCountSummary.footerText }}
             </span>
             <p v-if="cnCompactWorkbench && cnTeamSlotNotice" class="cn-team-notice" role="status">{{ cnTeamSlotNotice }}</p>
-            <div v-if="cnAppendQueue.length || cnNormalChainRunning" class="cn-append-status" data-testid="cn-append-queue" aria-live="polite">
-              {{ cnNormalChainRunning ? '正在生成普攻连段' : `待追加 ${cnAppendQueue.length} 项` }}
+            <div v-if="cnAppendQueue.length || cnNormalChainRunning || cnHandoffVerifyRunning" class="cn-append-status" data-testid="cn-append-queue" aria-live="polite">
+              {{ cnNormalChainRunning ? '正在生成普攻连段' : cnHandoffVerifyRunning ? '正在核验最佳衔接' : `待追加 ${cnAppendQueue.length} 项` }}
               <button type="button" class="cn-tool-button" aria-label="取消剩余追加" @click="cancelCnPlanningAppends">取消</button>
             </div>
             <template v-if="cnSelectedPlanningAction">
@@ -786,17 +795,17 @@
               <label class="cn-planning-time-edit">
                 <span>{{ cnCompactWorkbench ? (cnTimeEditActions.length > 1 ? '整组起点 (ms)' : '起点 (ms)') : '当前动作开始时间（ms）' }}</span>
                 <input type="number" min="0" :step="CN_PLANNING_INPUT_STEP_MS" data-testid="cn-planning-start-ms"
-                  :disabled="cnAppendQueue.length > 0 || cnNormalChainRunning" :value="cnPlanningStartText"
+                  :disabled="cnAppendQueue.length > 0 || cnNormalChainRunning || cnHandoffVerifyRunning" :value="cnPlanningStartText"
                   @input="cnPlanningStartText = $event.target.value" @change="setCnPlanningActionStart($event.target.value)" />
               </label>
               <label v-if="cnSelectedChargingAction" class="cn-planning-time-edit">
                 <span>蓄力 (ms)</span>
                 <input type="number" min="0" step="20" data-testid="cn-planning-charge-ms" placeholder="自动"
-                  title="留空按来源自动释放或持续" :disabled="cnAppendQueue.length > 0 || cnNormalChainRunning"
+                  title="留空按来源自动释放或持续" :disabled="cnAppendQueue.length > 0 || cnNormalChainRunning || cnHandoffVerifyRunning"
                   :value="cnPlanningChargeText" @input="cnPlanningChargeText = $event.target.value" @change="setCnPlanningChargeDuration($event.target.value)" />
               </label>
               <button v-if="cnCompactWorkbench" class="cn-tool-button cn-selection-command" type="button"
-                :disabled="cnAppendQueue.length > 0 || cnNormalChainRunning"
+                :disabled="cnAppendQueue.length > 0 || cnNormalChainRunning || cnHandoffVerifyRunning"
                 aria-label="重复所选动作" title="将所选动作重复到轴尾 (Ctrl+D / ⌘D)" aria-keyshortcuts="Control+D Meta+D"
                 @click="duplicateCnPlanningActions(selectedActionIds)"><CopyDocument class="button-icon" /></button>
               <button v-if="cnCompactWorkbench" class="cn-tool-button cn-selection-command cn-delete-command" type="button"
@@ -869,8 +878,11 @@
             :playhead-ms="cnPlayheadMs"
             :crit-mode="cnCritMode"
             :loading="cnCalculationRunning || cnFullReportRefreshing"
+            :stale="cnShowingStaleReport"
             :actors="cnPlanningActors"
             :actions="cnPlanningActions"
+            :first-lethal="cnTimelineFirstLethal"
+            :clock-basis="cnClockBasis"
             @open-report="openCnCombatReportWithLens"
             @select-action="locateCnPlanningAction"
             @seek-ms="seekCnPlayheadMs"
@@ -962,7 +974,7 @@
             </div>
             <CnPlanningSwitchPanel v-if="!cnCompactWorkbench || cnInspectorMode === 'switch'" :plan="cnPlanningSwitchPlan" :external-heroes="cnPlanningSwitchExternalHeroes" :issues="cnPlanningSwitchState.issues" :entry-name="cnPlanningSwitchEntryName"
             :team-actors="cnPlanningActors" :switch-actions="actionDrafts.filter(action=>action.type==='switch')" @update-plan="updateCnPlanningSwitchPlan"
-            @add-team-switch="addSwitchAction" @update-team-switch="updateCnTeamSwitchAction" @remove-team-switch="deleteAction" />
+            @add-team-switch="requestCnPlanningSwitch" @update-team-switch="updateCnTeamSwitchAction" @remove-team-switch="deleteAction" />
             <CnPlanningCalculationPanel v-if="!cnCompactWorkbench || cnInspectorMode === 'target' || cnInspectorMode === 'build'"
               :section="cnCompactWorkbench ? cnInspectorMode : 'all'" :baseline="cnPlanningReferenceBaseline"
               :support="cnPlanningCalculationSupport" :public-source="isPublicCnPlanning" :running="cnCalculationRunning"
@@ -1070,6 +1082,7 @@
         :main-flow-command-surface="mainFlowCommandSurface"
         :runtime-action-results="runtimeActionResults"
         :action-readiness-timeline="simulationResult.actionReadinessTimeline"
+        :dragging-entry-key="cnDraggingLibraryEntryKey"
         :skills="actionLibrarySkills"
         :selected-action-id="selectedActionId"
         :selected-action-ids="selectedActionIds"
@@ -1083,7 +1096,7 @@
         @add-kibo-event-action="addKiboEventAction"
         @add-enemy-event-action="addEnemyEventAction"
         @add-resource-action="addResourceAction"
-        @add-switch-action="addSwitchAction"
+        @add-switch-action="requestCnPlanningSwitch"
         @add-wait-action="addWaitAction"
         @copy-action="copyAction"
         @copy-action-batch="copyActionBatch"
@@ -1191,6 +1204,7 @@
           :runtime-focus-source="runtimeFocusSource"
           :timeline-diagnostics="timelineDiagnostics"
           :action-readiness-timeline="simulationResult.actionReadinessTimeline"
+        :dragging-entry-key="cnDraggingLibraryEntryKey"
           :main-flow-command-surface="mainFlowCommandSurface"
           :external-timeline-entry-drag="actionLibraryTimelineEntryDrag"
           :action-placement-mode="actionPlacementMode"
@@ -1761,6 +1775,7 @@
         :effect-intervals="effectIntervalProjection.timelineIntervals"
         :timeline-diagnostics="timelineDiagnostics"
         :action-readiness-timeline="simulationResult.actionReadinessTimeline"
+        :dragging-entry-key="cnDraggingLibraryEntryKey"
       />
     </section>
   </main>
@@ -1987,6 +2002,10 @@ import {
   loadVerifiedCombatMechanicsPackage,
 } from '../data/verifiedCombatMechanicsPackage';
 import { getWorkbenchLoadoutDetailCatalogSnapshot } from '../data/workbenchLoadoutDetailCatalog';
+import {
+  EMPTY_CN_TIMELINE_OVERLAYS,
+  createCnBaselineResourceCurves,
+} from '../simulation/projection/cnTimelineOverlayProjection';
 import {
   Aim,
   ArrowDown,
@@ -2256,7 +2275,7 @@ import {
   resolveCnHomeTotemBonuses,
   resolveCnPetCodexBonus,
 } from '../domain/cnPanelCultivation';
-import {projectCnPlanningTimeline,getCnPlanningActionPresentation,CN_PLANNING_INPUT_STEP_MS,snapCnPlanningInputMs,resolveCnPlanningMovedStarts,suggestCnPlanningAppendStart,suggestCnPlanningSwitchStart} from '../domain/cnPlanningTimeline';
+import {projectCnPlanningTimeline,getCnPlanningActionPresentation,CN_PLANNING_INPUT_STEP_MS,snapCnPlanningInputMs,resolveCnPlanningMovedStarts,suggestCnPlanningAppendStart,suggestCnPlanningSwitchStart,resolveCnPlanningAppendSuggestion,resolveCnPlanningSwitchSuggestion,projectCnHandoffRuler,snapCnHandoffRuler,lookupCnStaticActionBestCutoffMs,resolveCnStaticHandoffGuide} from '../domain/cnPlanningTimeline';
 import { createCnRecoveredBattleAxis, loadCnRecoveredChargingPrograms, projectCnRecoveredActionBlocks, projectCnRecoveredBattleReview, selectCnRecoveredReplay } from '../domain/cnRecoveredBattleAxis';
 import {createCnTimelineGesturePreview} from '../features/workbench/cnTimelineGesturePreview';
 import {getCnPlanningNormalChain} from '../features/workbench/cnPlanningNormalChain';
@@ -2586,6 +2605,10 @@ const cnTimelineLayerOptions = [
 const cnAppendQueue=ref([]);
 const cnNormalChainRunning=ref(false);
 let cnNormalChainSequence=0,cnNormalChainJob=null;
+const cnHandoffVerifyRunning=ref(false);
+let cnHandoffVerifySequence=0,cnHandoffVerifyJob=null;
+const CN_HANDOFF_GUIDE_CACHE_LIMIT = 32;
+const cnVerifiedHandoffGuides=shallowRef({contextKey:'',buckets:new Map()});
 const cnAppendCompletion=new Set();
 let cnTimelineTimer=null,cnTimelineJob=null,cnTimelineSequence=0;
 let cnPlanningWorker=null,cnGesturePlanningWorker=null,cnPlanningWorkerDisposed=false;
@@ -2600,7 +2623,7 @@ const cnMovePreviewDisplay=computed(()=>{
     actions=[...preview.options.actions,...chain.map(action=>({...action,startMs:action.startMs+delta}))];
   }
   const current=preview.status==='ready'&&preview.reportKey===preview.key;
-  const projected=projectCnPlanningTimeline({planning:cnPlanning.value,actions,report:preview.report??cnTimelineReport.value,current});
+  const projected=projectCnPlanningTimeline({planning:cnPlanning.value,actions,report:preview.report??cnTimelineReport.value,current,optimalDisplayCutoff:!cnRecoveredReplay.value});
   const conflict=current&&projected.find(action=>action.timingWarning);
   return {...preview,actions:projected,...(conflict?{status:'blocked',error:conflict.timingWarning}:{})};
 });
@@ -2624,6 +2647,7 @@ const cnInspectorHeading = computed(() => {
 });
 const cnPlanningActions = computed(() => projectCnRecoveredActionBlocks(projectCnPlanningTimeline({planning:cnPlanning.value,actions:actionDrafts.value,
   report:cnRecoveredReplay.value ? null : cnTimelineReport.value,current:cnTimelineReportKey.value===cnTimelineInputKey.value,
+  optimalDisplayCutoff:!cnRecoveredReplay.value,
   actionIssues:cnCompactWorkbench.value && !cnRecoveredReplay.value ? cnPlanningCalculationSupport.value.actionIssues : undefined}),
   cnRecoveredReplay.value));
 const cnConflictActions = computed(() => cnPlanningActions.value.filter(action => action.timingWarning && !action.sourceTriggeredFragment));
@@ -2650,17 +2674,39 @@ const cnPlanningActionCatalog=computed(()=>cnPlanningActiveHero.value?{...cnPlan
   sourceSnapshotId:cnPlanning.value.source?.sourceSnapshotId,
   actions:cnPlanningActiveHero.value.actions.filter(action=>(cnPlanningActors.value.length<2||![201,203].includes(action.inputType))&&
     (action.actionKind!=='pet-command'||IS_CN_BOSS_RELEASE&&cnPlanningActivePet.value)&&
-    (action.actionKind!=='joint-attack'||IS_CN_BOSS_RELEASE&&cnPlanningActivePet.value&&cnPlanningGlobalBaseline.value.targetJointStrikeEnemyId!=null)&&
+    (action.actionKind!=='joint-attack'||IS_CN_BOSS_RELEASE&&cnPlanningActivePet.value)&&
     (!IS_CN_BOSS_RELEASE||isCnBossReleaseActionAllowed(cnPlanningActiveHero.value.characterId,action.skillId,cnPlanning.value.source?.sourceSnapshotId)))
     .map(action=>{
       const presented = getCnPlanningActionPresentation(action.skillId,0,action,cnPlanning.value.source?.sourceSnapshotId);
       const timelineEntryType = isPublicCnPlanning.value&&action.actionKind==='pet-command'?'kiboEvent':'skill';
       const isChain = action.skillId===cnPlanningNormalChainDefinition.value?.entrySkillId;
       const frames = Number(action.planningDurationFrames);
+      const staticCutoff = isPublicCnPlanning.value
+        ? lookupCnStaticActionBestCutoffMs({
+            characterId: cnPlanningActiveHero.value.characterId,
+            skillId: action.skillId,
+            formIndex: 0,
+            actionKind: action.actionKind,
+          })
+        : null;
+      const bestCutoffDeltaMs = staticCutoff?.bestCutoffDeltaMs ?? null;
+      const naturalStopDeltaMs = staticCutoff?.naturalStopDeltaMs ?? null;
+      const hasJointStrikeTarget = Boolean(
+        cnPlanningCalculationSupport.value.targetEnemyPreset?.jointStrikeTarget != null ||
+        cnPlanningGlobalBaseline.value.targetJointStrikeEnemyId != null
+      );
       const estimatedDurationMs = isChain
         ? Math.max(1600, Math.round((((Number.isFinite(frames) && frames > 0 ? frames : 30) * (cnPlanningNormalChainDefinition.value?.maxInputs ?? 4)) / 60) * 1000))
-        : (Number.isFinite(frames) && frames > 30 ? Math.round((frames / 60) * 1000) : 1200);
-      return {...presented, timelineEntryType, planningDurationFrames: action.planningDurationFrames ?? null, estimatedDurationMs};
+        : (bestCutoffDeltaMs ?? naturalStopDeltaMs ?? (Number.isFinite(frames) && frames > 30 ? Math.round((frames / 60) * 1000) : 1200));
+      return {
+        ...presented,
+        timelineEntryType,
+        planningDurationFrames: action.planningDurationFrames ?? null,
+        estimatedDurationMs,
+        bestCutoffDeltaMs,
+        naturalStopDeltaMs,
+        hasJointStrikeTarget,
+      };
     })}:null);
 const cnPlanningTimelineEntries=computed(()=>(cnPlanningActionCatalog.value?.actions??[]).map(action=>({type:action.timelineEntryType,skillId:action.skillId,
   label:action.standardName??action.name,icon:action.icon,timingSource:CN_PLANNING_MODE,
@@ -2906,6 +2952,364 @@ function closeCnActorPanelDetail() {
 const cnTimelineInputKey=computed(()=>JSON.stringify({planning:cnPlanning.value,actions:actionDrafts.value.map(a=>({id:a.id,type:a.type,skillId:a.skillId,actorCharacterId:a.actorCharacterId,targetCharacterId:a.targetCharacterId,startMs:a.startMs,chargeDurationMs:a.chargeDurationMs,normalInputMode:a.normalInputMode,source:a.timingSourceIdentity})),
   teamSlots:teamSlots.value,baseline:cnPlanningExecutionBaseline.value,baselinesByCharacter:cnPlanningBaselinesByCharacter.value,switches:cnPlanningSwitchPlan.value,
   ...cnCultivationPlanningOptions(),observationMs:timelineDurationMs.value}));
+const cnHandoffContextKey = computed(() => JSON.stringify({
+  planning: cnPlanning.value,
+  teamSlots: teamSlots.value,
+  baseline: cnPlanningExecutionBaseline.value,
+  baselinesByCharacter: cnPlanningBaselinesByCharacter.value,
+  switches: cnPlanningSwitchPlan.value,
+  ...cnCultivationPlanningOptions(),
+  observationMs: timelineDurationMs.value,
+}));
+function cnHandoffActionsSignature(actions = []) {
+  const semantic = (actions ?? [])
+    .filter(a => a && !a.sourceTriggeredFragment && !a.derivedReadonly && !a.nativePetAi)
+    .slice()
+    .sort((a, b) => a.startMs - b.startMs || String(a.id).localeCompare(String(b.id)));
+  return JSON.stringify(semantic.map(a => ({
+    id: a.id,
+    type: a.type ?? 'skill',
+    skillId: a.skillId ?? null,
+    actorCharacterId: a.actorCharacterId ?? null,
+    targetCharacterId: a.targetCharacterId ?? null,
+    startMs: a.startMs,
+    chargeDurationMs: a.chargeDurationMs ?? null,
+    normalInputMode: a.normalInputMode ?? null,
+    source: a.timingSourceIdentity ?? null,
+  })));
+}
+const CN_HANDOFF_INPUT_TYPES = Object.freeze({
+  'normal-attack': 1,
+  'charged-attack': 2,
+  'star-skill': 3,
+  ultimate: 4,
+});
+const CN_NON_SIGNATURE_PET_KINDS = new Set(['pet-summon', 'pet-recall', 'joint-attack', 'star-combo']);
+function cnHandoffGuideQualityRank(guide) {
+  if (!guide) return 0;
+  if (guide.status === 'verified' && Number.isFinite(guide.safe?.inputAtMs)) return 4;
+  if (guide.status === 'blocked') return 3;
+  if (guide.status === 'candidate' && Number.isFinite(guide.safe?.inputAtMs)) return 2.5;
+  if (guide.status === 'candidate') return 2;
+  return 1;
+}
+function upsertCnHandoffGuideByQuality(map, guide) {
+  if (!guide?.prefixKey) return;
+  const identity = JSON.stringify([guide.actorId, guide.actionId ?? null, guide.nextActionKey, guide.anchorMs ?? null]);
+  const existing = map.get(identity);
+  if (!existing || cnHandoffGuideQualityRank(guide) >= cnHandoffGuideQualityRank(existing)) {
+    map.set(identity, guide);
+  }
+}
+const cnActiveHandoffState = computed(() => {
+  if (!isCnPlanning.value) return { guides: [], prefixKey: '', prefixKeys: [] };
+  const currentKey = cnTimelineInputKey.value;
+  const contextKey = cnHandoffContextKey.value;
+  const reportGuides = cnTimelineReportKey.value === currentKey
+    ? (cnTimelineReport.value?.handoffGuides ?? [])
+    : [];
+  const semantic = actionDrafts.value
+    .filter(a => a && !a.sourceTriggeredFragment && !a.derivedReadonly && !a.nativePetAi)
+    .slice()
+    .sort((a, b) => a.startMs - b.startMs || String(a.id).localeCompare(String(b.id)));
+  const buckets = cnVerifiedHandoffGuides.value.contextKey === contextKey
+    ? cnVerifiedHandoffGuides.value.buckets
+    : null;
+  const byId = new Map();
+  const validPrefixKeys = new Set();
+  const addGuide = guide => {
+    if (!guide?.prefixKey) return;
+    validPrefixKeys.add(guide.prefixKey);
+    upsertCnHandoffGuideByQuality(byId, guide);
+  };
+  if (buckets && semantic.length > 1) {
+    for (let k = 1; k < semantic.length; k += 1) {
+      const slice = semantic.slice(0, k);
+      const bucket = buckets.get(cnHandoffActionsSignature(slice));
+      if (!bucket?.guides?.length) continue;
+      const tail = slice[k - 1];
+      const tailId = tail.type === 'switch' ? null : tail.id;
+      for (const guide of bucket.guides) {
+        if ((guide.actionId ?? null) === tailId) addGuide(guide);
+      }
+    }
+  }
+  const fullBucket = buckets?.get(cnHandoffActionsSignature(semantic)) ?? null;
+  for (const guide of [...reportGuides, ...(fullBucket?.guides ?? [])]) {
+    addGuide(guide);
+  }
+  const guides = [...byId.values()];
+  const fullPrefixKey = fullBucket?.prefixKey || reportGuides[0]?.prefixKey || '';
+  return {
+    guides,
+    prefixKey: fullPrefixKey,
+    prefixKeys: [...validPrefixKeys],
+  };
+});
+const cnActiveHandoffGuides = computed(() => cnActiveHandoffState.value.guides);
+const cnActiveHandoffPrefixKey = computed(() => cnActiveHandoffState.value.prefixKey);
+const cnActiveHandoffPrefixKeys = computed(() => cnActiveHandoffState.value.prefixKeys);
+const cnStaticHandoffHints = computed(() => {
+  if (!isCnPlanning.value || cnTimelineReportKey.value !== cnTimelineInputKey.value) return [];
+  return Array.isArray(cnTimelineReport.value?.staticHandoffHints)
+    ? cnTimelineReport.value.staticHandoffHints
+    : [];
+});
+function mergeCnVerifiedHandoffGuides(_legacyKey, incomingGuides = [], {
+  contextKey = cnHandoffContextKey.value,
+  actionsSig = cnHandoffActionsSignature(actionDrafts.value),
+} = {}) {
+  if (!contextKey || !actionsSig || !Array.isArray(incomingGuides) || !incomingGuides.length) return;
+  const nextBuckets = cnVerifiedHandoffGuides.value.contextKey === contextKey
+    ? new Map(cnVerifiedHandoffGuides.value.buckets)
+    : new Map();
+  const prevBucket = nextBuckets.get(actionsSig);
+  if (prevBucket) nextBuckets.delete(actionsSig);
+  const byId = new Map();
+  let prefixKey = prevBucket?.prefixKey ?? '';
+  for (const guide of [...(prevBucket?.guides ?? []), ...incomingGuides]) {
+    if (!guide?.prefixKey) continue;
+    prefixKey = guide.prefixKey;
+    upsertCnHandoffGuideByQuality(byId, guide);
+  }
+  if (!byId.size) return;
+  nextBuckets.set(actionsSig, { prefixKey, guides: markRaw([...byId.values()]) });
+  while (nextBuckets.size > CN_HANDOFF_GUIDE_CACHE_LIMIT) {
+    const oldestKey = nextBuckets.keys().next().value;
+    if (oldestKey === undefined) break;
+    nextBuckets.delete(oldestKey);
+  }
+  cnVerifiedHandoffGuides.value = { contextKey, buckets: markRaw(nextBuckets) };
+}
+function findCnHandoffPredecessor(actions, { actorId = null, beforeMs = null } = {}) {
+  const semantic = (actions ?? [])
+    .filter(action => !action.sourceTriggeredFragment && !action.derivedReadonly && !action.nativePetAi)
+    .filter(action => beforeMs == null || action.startMs <= beforeMs)
+    .sort((a, b) => a.startMs - b.startMs);
+  const lastSwitch = semantic.findLastIndex(action => action.type === 'switch');
+  const lastHero = semantic.slice(lastSwitch + 1).findLast(action => action.type === 'skill' || action.type == null);
+  const resolvedActorId = actorId ?? (lastSwitch < 0
+    ? (lastHero ? (lastHero.actorId ?? (lastHero.actorCharacterId != null ? `actor-${lastHero.actorCharacterId}` : null)) : null)
+    : (semantic[lastSwitch].targetActorId ?? `actor-${semantic[lastSwitch].targetCharacterId}`));
+  const predecessor = semantic.slice(lastSwitch + 1).findLast(action =>
+    (action.type === 'skill' || action.type == null) &&
+    (action.actorId ?? (action.actorCharacterId != null ? `actor-${action.actorCharacterId}` : null)) === resolvedActorId
+  );
+  return { actorId: resolvedActorId, actionId: predecessor?.id ?? null };
+}
+function buildCnHandoffQuery({
+  actions = actionDrafts.value,
+  type = 'skill',
+  actionKind = null,
+  inputType = null,
+  skillId = null,
+  actorCharacterId = null,
+  targetCharacterId = null,
+  petInstanceId = null,
+  gesture = null,
+  beforeMs = null,
+} = {}) {
+  if (!actions?.length) return null;
+  if (type === 'switch') {
+    const actorId = actorCharacterId != null
+      ? `actor-${actorCharacterId}`
+      : findCnHandoffPredecessor(actions, { beforeMs }).actorId;
+    if (!actorId || targetCharacterId == null) return null;
+    const { actionId } = findCnHandoffPredecessor(actions, { actorId, beforeMs });
+    return {
+      actorId,
+      actionId,
+      next: {
+        actorId,
+        inputType: 'switch',
+        targetActorId: `actor-${targetCharacterId}`,
+        gesture: 'command',
+      },
+    };
+  }
+  if (type === 'kiboEvent' || actionKind === 'pet-command') {
+    if (actionKind && CN_NON_SIGNATURE_PET_KINDS.has(actionKind)) return null;
+    if (actorCharacterId == null) return null;
+    const actorId = `actor-${actorCharacterId}`;
+    const petId = cnPlanningPetByCharacter.value[actorCharacterId]?.petId ?? null;
+    const resolvedPetInstanceId = petInstanceId ?? (petId != null ? `pet:${actorId}:${petId}` : null);
+    if (!resolvedPetInstanceId) return null;
+    const { actionId } = findCnHandoffPredecessor(actions, { actorId, beforeMs });
+    return {
+      actorId,
+      actionId,
+      next: {
+        actorId,
+        inputType: 'pet',
+        petInstanceId: resolvedPetInstanceId,
+        gesture: 'command',
+      },
+    };
+  }
+  const resolvedInputType = CN_HANDOFF_INPUT_TYPES[actionKind] ??
+    (Number.isInteger(inputType) && inputType >= 1 && inputType <= 4 ? inputType : null);
+  const numericSkillId = Number(skillId);
+  if (!resolvedInputType || actorCharacterId == null || !Number.isSafeInteger(numericSkillId)) return null;
+  const actorId = `actor-${actorCharacterId}`;
+  const { actionId } = findCnHandoffPredecessor(actions, { actorId, beforeMs });
+  return {
+    actorId,
+    actionId,
+    next: {
+      actorId,
+      inputType: resolvedInputType,
+      skillId: numericSkillId,
+      gesture: gesture ?? 'tap',
+    },
+  };
+}
+function formatCnHandoffBlockedReason(reasons = []) {
+  const list = Array.isArray(reasons) ? reasons : [];
+  if (list.includes('switch-target-unavailable')) return '当前无法切至目标角色，请检查队伍或换人状态。';
+  if (list.includes('pet-instance-unavailable')) return '当前角色未出战可用奇波，无法插入奇波特技。';
+  if (list.includes('native-pet-sp-or-cooldown')) return '当前观察窗内奇波能量不足或冷却未就绪，未写入奇波特技。';
+  return '当前前缀下该动作暂无合法衔接时点，请调整前置动作或观察窗口。';
+}
+function matchCnHandoffGuideInList(guides, query, { referenceMs = null } = {}) {
+  if (!guides?.length || !query?.next) return null;
+  const { next } = query;
+  const defaultGesture = next.inputType === 'switch' || next.inputType === 'pet' ? 'command' : 'tap';
+  const expectedGesture = next.gesture ?? defaultGesture;
+  const expectedHeldSinceMs = next.heldSinceMs ?? null;
+  const matches = guides.filter(guide =>
+    guide.actorId === query.actorId &&
+    (guide.actionId ?? null) === (query.actionId ?? null) &&
+    guide.next?.actorId === next.actorId &&
+    guide.next?.inputType === next.inputType &&
+    (next.inputType === 'switch'
+      ? guide.next?.targetActorId === next.targetActorId
+      : next.inputType === 'pet'
+        ? next.petInstanceId != null && guide.next?.petInstanceId === next.petInstanceId
+        : Number(guide.next?.skillId) === Number(next.skillId)) &&
+    (guide.next?.gesture ?? defaultGesture) === expectedGesture &&
+    (guide.next?.heldSinceMs ?? null) === expectedHeldSinceMs
+  );
+  if (!matches.length) return null;
+  if (query.anchorMs !== undefined) {
+    return matches.find(guide => (guide.anchorMs ?? null) === (query.anchorMs ?? null)) ?? null;
+  }
+  const unanchored = matches.find(guide => (guide.anchorMs ?? null) === null);
+  if (unanchored) return unanchored;
+  if (matches.length === 1) {
+    const sole = matches[0];
+    if (referenceMs != null && sole.anchorMs != null && referenceMs < sole.anchorMs) return null;
+    return sole;
+  }
+  return null;
+}
+function isCnHandoffGuideSettled(guide) {
+  if (!guide) return false;
+  if (guide.source === 'static-catalog') return true;
+  if (guide.status === 'verified' && Number.isFinite(guide.safe?.inputAtMs)) return true;
+  if (guide.status === 'blocked') return true;
+  if ((guide.next?.inputType === 'pet' || (guide.next?.inputType === 'switch' && guide.actionId == null)) &&
+    guide.earliest?.evidence === 'replayed' && Number.isFinite(guide.earliest?.effectiveAtMs)) return true;
+  return false;
+}
+function resolveCnStaticGuideForQuery(query, { actions = actionDrafts.value, referenceMs = null, cooldownMs = null } = {}) {
+  if (!isPublicCnPlanning.value || !query?.next || !actions?.length) return null;
+  const currentReport = cnTimelineReportKey.value === cnTimelineInputKey.value ? cnTimelineReport.value : null;
+  return resolveCnStaticHandoffGuide({
+    actions,
+    report: currentReport,
+    baseline: cnPlanningExecutionBaseline.value,
+    sourceSnapshotId: cnPlanning.value.source?.sourceSnapshotId,
+    handoffQuery: query,
+    prefixKey: cnActiveHandoffPrefixKey.value || 'static-catalog',
+    beforeMs: referenceMs,
+    cooldownReadiness: currentReport?.cooldownReadiness,
+    cooldownMs,
+    observationMs: timelineDurationMs.value,
+  });
+}
+function resolveCnPreferredHandoffGuide(query, { actions = actionDrafts.value, referenceMs = null, cooldownMs = null } = {}) {
+  if (!query?.next) return null;
+  const liveGuide = matchCnHandoffGuideInList(cnActiveHandoffGuides.value, query, { referenceMs });
+  const staticGuide = cnHandoffGuideQualityRank(liveGuide) < 4
+    ? resolveCnStaticGuideForQuery(query, { actions, referenceMs, cooldownMs })
+    : null;
+  return cnHandoffGuideQualityRank(staticGuide) > cnHandoffGuideQualityRank(liveGuide)
+    ? staticGuide
+    : (liveGuide ?? staticGuide);
+}
+function matchCnHandoffGuideForLibraryEntry(entry, targetLaneId, referenceMs) {
+  if (!entry || !targetLaneId) return null;
+  const lane = resolveWorkbenchTimelineLaneTarget(targetLaneId);
+  if (!lane) return null;
+  let query = null;
+  if (entry.type === 'switch') {
+    const foreground = cnSwitchSourceAt(referenceMs);
+    query = buildCnHandoffQuery({
+      actions: actionDrafts.value,
+      type: 'switch',
+      actorCharacterId: foreground,
+      targetCharacterId: lane.characterId,
+      beforeMs: referenceMs,
+    });
+  } else {
+    const heroId = cnPlanningActiveHero.value?.characterId;
+    if (entry.type === 'skill') {
+      const foreground = cnSwitchSourceAt(referenceMs);
+      if (foreground != null && Number(foreground) !== Number(heroId)) return null;
+    }
+    const heroAction = cnPlanningActiveHero.value?.actions?.find(action => Number(action.skillId) === Number(entry.skillId));
+    query = buildCnHandoffQuery({
+      actions: actionDrafts.value,
+      type: entry.type,
+      actionKind: heroAction?.actionKind,
+      inputType: heroAction?.inputType,
+      skillId: entry.skillId,
+      actorCharacterId: heroId,
+      beforeMs: referenceMs,
+    });
+  }
+  if (!query) return null;
+  return resolveCnPreferredHandoffGuide(query, { actions: actionDrafts.value, referenceMs });
+}
+function resolveActionLibraryEntryDropPosition(state, laneId, clientX, { altKey = false } = {}) {
+  const rawStartMs = resolveActionLibraryEntryDropTime(laneId, clientX);
+  if (!isCnPlanning.value || state?.kind !== 'entry' || !laneId) {
+    return { startMs: rawStartMs, handoffGuide: null, handoffSnap: null };
+  }
+  const guide = matchCnHandoffGuideForLibraryEntry(state.entry, laneId, rawStartMs);
+  if (!guide) {
+    return { startMs: rawStartMs, handoffGuide: null, handoffSnap: null };
+  }
+  const laneElement = workbenchRoot.value?.querySelector?.(
+    `[data-testid="workbench-timeline-row"][data-lane-id="${laneId}"]`
+  );
+  const rect = laneElement?.getBoundingClientRect?.();
+  const durationMs = Number(project.value.time.durationMs) || 0;
+  if (!rect?.width || durationMs <= 0) {
+    return { startMs: rawStartMs, handoffGuide: guide, handoffSnap: null };
+  }
+  const startPx = clampNumber(Number(clientX) - rect.left, 0, rect.width);
+  const ruler = projectCnHandoffRuler({
+    guide,
+    staticHints: cnStaticHandoffHints.value,
+    timeToPx: ms => (ms / durationMs) * rect.width,
+    minimumGapPx: 12,
+  });
+  const snapped = snapCnHandoffRuler(ruler, startPx, { windowPx: 6, disabled: Boolean(altKey) });
+  if (!snapped) {
+    return { startMs: rawStartMs, handoffGuide: guide, handoffSnap: null };
+  }
+  return {
+    startMs: clampNumber(snapped.inputAtMs, 0, Math.max(0, durationMs - CN_PLANNING_INPUT_STEP_MS)),
+    handoffGuide: guide,
+    handoffSnap: {
+      kind: snapped.kind,
+      label: snapped.label,
+      inputAtMs: snapped.inputAtMs,
+      warning: snapped.kind === 'earliest' ? '可能丢后端伤' : '',
+    },
+  };
+}
 const cnVisibleTimelineReview = computed(() => {
   if (!cnReviewEnabled.value || !isPublicCnPlanning.value) return null;
   if (cnRecoveredReplay.value) return cnRecoveredReview.value;
@@ -3168,13 +3572,75 @@ const cnPreservedStaleReport = computed(() => {
   }
   return cnLastFullResultReport.value;
 });
+const cnRetainedDisplayReport = computed(() => {
+  if (!cnCompactWorkbench.value || cnRecoveredReplay.value) return null;
+  const state = cnFullReportViewState.value;
+  if (state.blocked || state.errorMessage || state.status === 'empty' || actionDrafts.value.length === 0) {
+    return null;
+  }
+  if (state.status !== 'stale' && state.status !== 'loading') return null;
+  if (!cnLastFullResultReport.value) return null;
+  const activeCalc = cnCalculationRunning.value || cnFullReportRefreshing.value;
+  if (!activeCalc) {
+    const currentCritKey = `${cnCritMode.value}:${cnCritSeed.value}`;
+    if (cnLastFullResultCritKey.value !== currentCritKey) return null;
+  }
+  return cnLastFullResultReport.value;
+});
 const cnSettledDisplayReport = shallowRef(null);
 const cnTimelineClockTrace = computed(() => cnRecoveredReplay.value
   ? cnRecoveredLog.value?.clockTrace ?? null
-  : cnDisplayFullReport.value?.clockTrace ?? null);
+  : (cnDisplayFullReport.value?.clockTrace ?? cnSettledDisplayReport.value?.clockTrace ?? null));
+const cnTimelineFirstLethal = computed(() => {
+  const report = cnRecoveredReplay.value
+    ? cnRecoveredLog.value
+    : (cnDisplayFullReport.value ?? cnSettledDisplayReport.value ?? null);
+  if (!report) return null;
+  const elapsedLethal = report.metricsByBasis?.elapsed?.firstLethal ?? null;
+  if (elapsedLethal && Number.isFinite(elapsedLethal.elapsedMs)) return elapsedLethal;
+  const ks = report.fixedBossMetrics?.multiBarKill ?? report.fixedBossMetrics?.singleBarKill;
+  const fallbackMs = ks?.status === 'killed' ? ks.firstLethal?.timeMs : null;
+  return Number.isFinite(fallbackMs) ? { elapsedMs: fallbackMs, campaignMs: null } : null;
+});
 const cnTimelineClockSkillNames = computed(() => cnRecoveredReplay.value
   ? Object.fromEntries(cnRecoveredLog.value?.skillNames ?? [])
-  : cnDisplayFullReport.value?.planningAdapter?.inputSkillNames ?? null);
+  : (cnDisplayFullReport.value?.planningAdapter?.inputSkillNames ?? cnSettledDisplayReport.value?.planningAdapter?.inputSkillNames ?? null));
+const cnBaselineResourceCurves = computed(() =>
+  cnCompactWorkbench.value
+    ? createCnBaselineResourceCurves({
+        durationMs: timelineDurationMs.value,
+        targetToughness: cnEnemySummary.value.toughness,
+        actors: cnPlanningActors.value,
+        baselinesByCharacter: cnPlanningBaselinesByCharacter.value,
+        globalBaseline: cnPlanningGlobalBaseline.value,
+        laneHeaders: cnLaneHeaderSummaries.value,
+      })
+    : null,
+);
+const cnDisplayTimelineOverlays = computed(() =>
+  cnCompactWorkbench.value
+    ? (cnSettledDisplayReport.value?.timelineOverlays ?? EMPTY_CN_TIMELINE_OVERLAYS)
+    : null,
+);
+const cnDisplayResourceCurves = computed(() =>
+  cnCompactWorkbench.value
+    ? (cnSettledDisplayReport.value?.resourceCurves ?? cnBaselineResourceCurves.value)
+    : null,
+);
+const cnShowingStaleReport = computed(() => {
+  if (!cnCompactWorkbench.value || cnRecoveredReplay.value) return false;
+  if (!cnSettledDisplayReport.value) return false;
+  return !cnDisplayFullReport.value || Boolean(cnFullReportViewState.value.stale);
+});
+const cnCurvesStatus = computed(() => {
+  if (!cnCompactWorkbench.value) return 'ready';
+  if (cnCalculationRunning.value || cnFullReportRefreshing.value) {
+    return cnSettledDisplayReport.value ? 'updating' : 'calculating';
+  }
+  if (!cnSettledDisplayReport.value) return 'pending';
+  if (cnShowingStaleReport.value) return 'stale';
+  return 'ready';
+});
 const cnDefaultTimelineHits = computed(() =>
   cnCompactWorkbench.value
     ? projectCnDefaultTimelineHits({
@@ -4307,22 +4773,36 @@ function estimateCnLibraryEntryDurationMs(entry, characterId) {
   if (entry.type === 'switch') return 600;
   const charId = Number(characterId);
   const skillId = Number(entry.skillId);
-  if (entry.normalAttackMode === 'single') return 600;
-  const observed = (cnPlanningActions.value ?? []).find(
-    action =>
-      Number(action.actorCharacterId) === charId &&
-      Number(action.skillId) === skillId &&
-      Number.isFinite(Number(action.durationMs)) &&
-      Number(action.durationMs) > 0
-  );
-  if (observed && entry.normalAttackMode !== 'chain') {
-    return Number(observed.durationMs);
+  if (isPublicCnPlanning.value && entry.type === 'skill' && entry.normalAttackMode !== 'chain') {
+    const cutoff = lookupCnStaticActionBestCutoffMs({
+      characterId: charId,
+      skillId,
+      formIndex: 0,
+      actionKind: entry.normalAttackMode === 'single' ? 'normal-attack' : undefined,
+    });
+    if (Number.isFinite(cutoff?.bestCutoffDeltaMs) && cutoff.bestCutoffDeltaMs > 0) {
+      return cutoff.bestCutoffDeltaMs;
+    }
+    if (Number.isFinite(cutoff?.naturalStopDeltaMs) && cutoff.naturalStopDeltaMs > 0) {
+      return cutoff.naturalStopDeltaMs;
+    }
   }
+  if (entry.normalAttackMode === 'single') return 600;
   const catalogAction = cnPlanningActionCatalog.value?.actions?.find(
     action => Number(action.skillId) === skillId
   );
   if (Number.isFinite(Number(catalogAction?.estimatedDurationMs)) && Number(catalogAction.estimatedDurationMs) > 0) {
     return Number(catalogAction.estimatedDurationMs);
+  }
+  const observed = (cnPlanningActions.value ?? []).find(
+    action =>
+      (Number(action.actorCharacterId) === charId || action.actorId === `actor-${charId}`) &&
+      Number(action.skillId) === skillId &&
+      Number.isFinite(Number(action.displayDurationMs ?? action.durationMs)) &&
+      Number(action.displayDurationMs ?? action.durationMs) > 0
+  );
+  if (observed && entry.normalAttackMode !== 'chain') {
+    return Number(observed.displayDurationMs ?? observed.durationMs);
   }
   const frames = Number(catalogAction?.planningDurationFrames);
   if (Number.isFinite(frames) && frames > 30) {
@@ -4347,6 +4827,15 @@ function resolveCnEntrySlotMeta(entry, sourceActorId) {
   return { ownerName: actor?.name ?? '', slotColorVar: heroSlots[actorIndex % heroSlots.length] };
 }
 
+const cnDraggingLibraryEntryKey = computed(() => {
+  const drag = actionLibraryTimelineEntryDrag.value;
+  if (!drag?.active || !drag.entry) return '';
+  if (drag.entry.type === 'switch') return 'switch';
+  if (drag.entry.type === 'kiboEvent') return `kibo:${drag.entry.skillId ?? ''}`;
+  const mode = drag.entry.normalAttackMode === 'single' ? 'single' : 'default';
+  return `skill:${drag.entry.skillId ?? ''}:${mode}`;
+});
+
 const cnLibraryDragGhost = computed(() => {
   const drag = actionLibraryTimelineEntryDrag.value;
   if (!drag?.active || !drag.entry) {
@@ -4356,16 +4845,29 @@ const cnLibraryDragGhost = computed(() => {
     ? workbenchRoot.value?.querySelector?.(`[data-testid="workbench-timeline-lane-label"][data-lane-id="${drag.targetLaneId}"]`)
     : null;
   const targetActor = cnPlanningActors.value.find(actor => actor.id === drag.targetLaneId);
-  const targetLaneLabel =
+  const baseLaneLabel =
     drag.targetLaneLabel ||
     targetActor?.name ||
     (drag.entry.type === 'kiboEvent' ? drag.ownerName : '') ||
     targetRow?.querySelector?.('strong')?.textContent?.trim() ||
     '';
+  const snapBadge = drag.handoffSnap
+    ? `${drag.handoffSnap.label}${drag.handoffSnap.warning ? ` · ${drag.handoffSnap.warning}` : ''}`
+    : (drag.altKey && drag.handoffGuide ? 'Alt 已解除磁吸' : '');
+  const targetLaneLabel = [baseLaneLabel, snapBadge].filter(Boolean).join(' · ');
+  let ghostClientY = Number(drag.clientY) || 0;
+  if (drag.targetLaneId) {
+    const laneRowEl = workbenchRoot.value?.querySelector?.(`[data-testid="workbench-timeline-row"][data-lane-id="${drag.targetLaneId}"]`);
+    const rowTop = laneRowEl?.getBoundingClientRect?.()?.top;
+    if (Number.isFinite(rowTop) && rowTop > 0) {
+      // CnLibraryDragGhost offsets top by clientY - 24; keep top >= rowTop + 36 so it never covers Row 0/1 handoff tags.
+      ghostClientY = Math.max(ghostClientY, rowTop + 60);
+    }
+  }
   return {
     active: true,
     clientX: Number(drag.clientX) || 0,
-    clientY: Number(drag.clientY) || 0,
+    clientY: ghostClientY,
     label: drag.label || drag.entry.label || '',
     ownerName: drag.ownerName || '',
     estimatedDurationMs: Number(drag.estimatedDurationMs) || 1200,
@@ -4426,6 +4928,8 @@ function beginActionLibraryEntryPointerDrag(payload = {}) {
     'pointercancel',
     cancelActionLibraryEntryPointerDrag
   );
+  window?.addEventListener?.('keydown', handleActionLibraryDragModifierKey);
+  window?.addEventListener?.('keyup', handleActionLibraryDragModifierKey);
 }
 
 function beginTimelineFragmentPointerDrag(payload = {}) {
@@ -4477,6 +4981,8 @@ function beginTimelineFragmentPointerDrag(payload = {}) {
     'pointercancel',
     cancelActionLibraryEntryPointerDrag
   );
+  window?.addEventListener?.('keydown', handleActionLibraryDragModifierKey);
+  window?.addEventListener?.('keyup', handleActionLibraryDragModifierKey);
 }
 
 function handleActionLibraryEntryPointerMove(event) {
@@ -4498,6 +5004,14 @@ function handleActionLibraryEntryPointerMove(event) {
   event.preventDefault();
   state.clientX = event.clientX;
   state.clientY = event.clientY;
+  state.altKey = Boolean(event.altKey);
+  updateActionLibraryDrop(state);
+}
+
+function handleActionLibraryDragModifierKey(event) {
+  const state = actionLibraryEntryPointerState;
+  if (!state?.active || event.key !== 'Alt') return;
+  state.altKey = Boolean(event.altKey);
   updateActionLibraryDrop(state);
 }
 
@@ -4570,9 +5084,10 @@ function updateActionLibraryDrop(state) {
   state.targetLaneId = isInstantCnEntryDrag
     ? resolveCnMagneticDropLaneId(state, hoveredLaneId, state)
     : resolveLibraryDropLaneId(state, hoveredLaneId);
-  const startMs = state.targetLaneId
-    ? resolveActionLibraryEntryDropTime(state.targetLaneId, state.clientX)
-    : 0;
+  const dropPosition = state.targetLaneId
+    ? resolveActionLibraryEntryDropPosition(state, state.targetLaneId, state.clientX, { altKey: Boolean(state.altKey) })
+    : { startMs: 0, handoffGuide: null, handoffSnap: null };
+  const startMs = dropPosition.startMs;
   if (isInstantCnEntryDrag) {
     // 0ms synchronous magnetic ghost preview: never trigger Worker simulation during library drag.
     cancelCnQuietCalculation();
@@ -4623,6 +5138,9 @@ function updateActionLibraryDrop(state) {
     clientY: state.clientY,
     targetLaneId: state.targetLaneId,
     startMs,
+    altKey: Boolean(state.altKey),
+    handoffGuide: dropPosition.handoffGuide,
+    handoffSnap: dropPosition.handoffSnap,
     placementStatus: isInstantCnEntryDrag ? '' : (actionPlacementPreview.value?.proposal?.status ?? ''),
   };
 }
@@ -4641,9 +5159,10 @@ function completeActionLibraryEntryPointerDrag(event) {
   const targetLaneId = releaseLaneId || (state.active && !isCnPlanning.value ? state.targetLaneId : '');
   const entry = state.entry;
   const fragment = state.fragment;
-  const startMs = targetLaneId
-    ? resolveActionLibraryEntryDropTime(targetLaneId, event.clientX)
-    : 0;
+  const dropPosition = targetLaneId
+    ? resolveActionLibraryEntryDropPosition(state, targetLaneId, event.clientX, { altKey: Boolean(event.altKey) })
+    : { startMs: 0 };
+  const startMs = dropPosition.startMs;
   if (state.active) {
     event.preventDefault();
   }
@@ -4684,6 +5203,8 @@ function cancelActionLibraryEntryPointerDrag() {
     'pointercancel',
     cancelActionLibraryEntryPointerDrag
   );
+  window?.removeEventListener?.('keydown', handleActionLibraryDragModifierKey);
+  window?.removeEventListener?.('keyup', handleActionLibraryDragModifierKey);
 }
 
 function scheduleActionLibraryPlacementPreview(state, previewKey, payload) {
@@ -4842,14 +5363,116 @@ watch([()=>isCnPlanning.value,()=>cnRecoveredReplay.value?.captureId,()=>isCnPla
   if(cnRecoveredReplay.value){cnTimelineStatus.value='ready';cnTimelineError.value='';return;}
   if(!cnPlanningCalculationSupport.value.supported){cnTimelineStatus.value='blocked';cnTimelineError.value='';return;}
   if(cnTimelineReportKey.value===cnTimelineInputKey.value){cnTimelineStatus.value='ready';return;}
-  if(cnCalculationRunning.value||cnNormalChainRunning.value||typeof Worker!=='function')return;
+  if(cnCalculationRunning.value||cnNormalChainRunning.value||cnHandoffVerifyRunning.value||typeof Worker!=='function')return;
   cnTimelineStatus.value='running';cnTimelineError.value='';
   cnTimelineTimer=setTimeout(updateCnTimelinePreview,0);
 },{immediate:true});
 
-watch([cnTimelineStatus,cnTimelineReportKey,cnTimelineInputKey,()=>cnAppendQueue.value.length,cnNormalChainRunning],()=>{
-  if(cnNormalChainRunning.value)return;
-  if(!cnAppendQueue.value.length){const completions=[...cnAppendCompletion];cnAppendCompletion.clear();for(const complete of completions)complete();return;}
+function flushCnAppendCompletionsIfIdle() {
+  if (cnAppendQueue.value.length || cnNormalChainRunning.value || cnHandoffVerifyRunning.value) return;
+  const completions = [...cnAppendCompletion];
+  cnAppendCompletion.clear();
+  for (const complete of completions) complete();
+}
+
+function buildCnTimelineObserveQueries(prefixActions) {
+  if (!prefixActions?.length) return [];
+  const semantic = prefixActions
+    .filter(a => a && !a.sourceTriggeredFragment && !a.derivedReadonly && !a.nativePetAi)
+    .slice()
+    .sort((a, b) => a.startMs - b.startMs);
+  if (!semantic.length) return [];
+  const lastSwitch = semantic.findLastIndex(a => a.type === 'switch');
+  const fgCharId = lastSwitch >= 0
+    ? Number(semantic[lastSwitch].targetCharacterId)
+    : Number(cnPlanningSwitchPlan.value.initialCharacterId ?? semantic[0]?.actorCharacterId ?? cnPlanningActors.value[0]?.characterId);
+  const hero = (cnPlanningSource.value?.heroes ?? []).find(h => Number(h.characterId) === fgCharId);
+  if (!hero?.actions?.length) return [];
+  const wantedKinds = ['ultimate', 'star-skill', 'normal-attack', 'charged-attack'];
+  const queries = [];
+  const seenSkills = new Set();
+  for (const kind of wantedKinds) {
+    const heroAction = hero.actions.find(a => a.actionKind === kind && Number.isSafeInteger(Number(a.skillId)));
+    const skillId = Number(heroAction?.skillId);
+    if (!heroAction || seenSkills.has(skillId)) continue;
+    seenSkills.add(skillId);
+    const query = buildCnHandoffQuery({
+      actions: semantic,
+      type: 'skill',
+      actionKind: heroAction.actionKind,
+      inputType: heroAction.inputType,
+      skillId,
+      actorCharacterId: fgCharId,
+    });
+    if (query) queries.push(query);
+  }
+  return queries;
+}
+
+watch(cnActiveHandoffGuides, () => {
+  if (actionLibraryEntryPointerState?.active && actionLibraryEntryPointerState.kind === 'entry') {
+    updateActionLibraryDrop(actionLibraryEntryPointerState);
+  }
+});
+
+watch(cnHandoffContextKey, nextKey => {
+  if (cnVerifiedHandoffGuides.value.contextKey && cnVerifiedHandoffGuides.value.contextKey !== nextKey) {
+    cnVerifiedHandoffGuides.value = { contextKey: '', buckets: new Map() };
+  }
+});
+
+async function verifyCnHandoffAndCommitQueuedRequest(request, query) {
+  const sequence = ++cnHandoffVerifySequence;
+  const key = cnTimelineInputKey.value;
+  const contextKey = cnHandoffContextKey.value;
+  const actionsSig = cnHandoffActionsSignature(actionDrafts.value);
+  const scenarioId = scenarioWorkspace.value.activeScenarioId;
+  cnHandoffVerifyRunning.value = true;
+  let handoffFallbackNote = '';
+  try {
+    const { options } = prepareCnPlanningInputSnapshot();
+    const client = await getCnPlanningWorker();
+    if (sequence !== cnHandoffVerifySequence || key !== cnTimelineInputKey.value || scenarioId !== scenarioWorkspace.value.activeScenarioId) return;
+    cnHandoffVerifyJob = client.verifyHandoff(options, '衔接时点核验', {
+      bossScope: IS_CN_BOSS_RELEASE,
+      query,
+    });
+    const report = await cnHandoffVerifyJob.promise;
+    if (sequence !== cnHandoffVerifySequence || key !== cnTimelineInputKey.value || scenarioId !== scenarioWorkspace.value.activeScenarioId) return;
+    if (Array.isArray(report?.handoffGuides) && report.handoffGuides.length) {
+      mergeCnVerifiedHandoffGuides(key, report.handoffGuides, { contextKey, actionsSig });
+    }
+  } catch (error) {
+    if (sequence !== cnHandoffVerifySequence) return;
+    if (error?.name === 'AbortError') return;
+    handoffFallbackNote = error?.code === 'CN_HANDOFF_VERIFICATION_UNAVAILABLE'
+      ? '当前版本暂不支持自动衔接核验，已按自然停点保守落点'
+      : '衔接核验暂未就绪，已按自然停点保守落点';
+  } finally {
+    if (sequence === cnHandoffVerifySequence) {
+      cnHandoffVerifyJob = null;
+      cnHandoffVerifyRunning.value = false;
+    }
+  }
+  if (sequence !== cnHandoffVerifySequence || key !== cnTimelineInputKey.value || scenarioId !== scenarioWorkspace.value.activeScenarioId) return;
+  const commitOptions = {
+    queuedAppend: true,
+    handoffVerifiedAttempted: true,
+    ...(handoffFallbackNote ? { handoffFallbackNote } : {}),
+  };
+  const committed = request.kind === 'switch'
+    ? addSwitchAction({ ...request.options, ...commitOptions })
+    : addCnPlanningAction(request.entry, commitOptions);
+  if (!committed) {
+    cancelCnPlanningAppends({ preserveStatus: true });
+    return;
+  }
+  flushCnAppendCompletionsIfIdle();
+}
+
+watch([cnTimelineStatus,cnTimelineReportKey,cnTimelineInputKey,()=>cnAppendQueue.value.length,cnNormalChainRunning,cnHandoffVerifyRunning],()=>{
+  if(cnNormalChainRunning.value||cnHandoffVerifyRunning.value)return;
+  if(!cnAppendQueue.value.length){flushCnAppendCompletionsIfIdle();return;}
   if(cnTimelineStatus.value==='blocked'){
     const count=cnAppendQueue.value.length;cancelCnPlanningAppends();
     draftStatus.value=`当前轴未通过，已停止剩余 ${count} 条追加；请修复当前输入。`;return;
@@ -4857,11 +5480,38 @@ watch([cnTimelineStatus,cnTimelineReportKey,cnTimelineInputKey,()=>cnAppendQueue
   if(cnTimelineReportKey.value!==cnTimelineInputKey.value||cnTimelineStatus.value!=='ready')return;
   const [request,...rest]=cnAppendQueue.value;
   cnAppendQueue.value=rest;
-  if(request.scenarioId!==scenarioWorkspace.value.activeScenarioId||request.characterId!==cnPlanningActiveHero.value?.characterId||
-    !addCnPlanningAction(request.entry,{queuedAppend:true})){
+  if(request.scenarioId!==scenarioWorkspace.value.activeScenarioId){
     cancelCnPlanningAppends();return;
   }
-  if(!rest.length&&!cnNormalChainRunning.value){const completions=[...cnAppendCompletion];cnAppendCompletion.clear();for(const complete of completions)complete();}
+  if(request.kind==='switch'){
+    const query=actionDrafts.value.length?resolveCnSwitchAppendQuery(request.options):null;
+    const settledGuide=query?resolveCnPreferredHandoffGuide(query):null;
+    if(query&&!isCnHandoffGuideSettled(settledGuide)&&typeof Worker==='function'&&cnPlanningCalculationSupport.value.supported){
+      void verifyCnHandoffAndCommitQueuedRequest(request,query);
+      return;
+    }
+    if(!addSwitchAction({...request.options,queuedAppend:true,handoffVerifiedAttempted:true})){
+      cancelCnPlanningAppends({preserveStatus:true});return;
+    }
+    flushCnAppendCompletionsIfIdle();
+    return;
+  }
+  if(request.characterId!==cnPlanningActiveHero.value?.characterId){
+    cancelCnPlanningAppends();return;
+  }
+  const isNormalChain=request.entry?.normalAttackMode==='chain'&&request.entry?.skillId===cnPlanningNormalChainDefinition.value?.entrySkillId;
+  if(!isNormalChain&&actionDrafts.value.length&&typeof Worker==='function'&&cnPlanningCalculationSupport.value.supported){
+    const query=resolveCnActionAppendQuery(request.entry);
+    const settledGuide=query?resolveCnPreferredHandoffGuide(query):null;
+    if(query&&!isCnHandoffGuideSettled(settledGuide)){
+      void verifyCnHandoffAndCommitQueuedRequest(request,query);
+      return;
+    }
+  }
+  if(!addCnPlanningAction(request.entry,{queuedAppend:true,handoffVerifiedAttempted:true})){
+    cancelCnPlanningAppends({preserveStatus:true});return;
+  }
+  flushCnAppendCompletionsIfIdle();
 },{flush:'post'});
 
 watch([isCnPlanning,cnPlanningActions],()=>{
@@ -4953,23 +5603,23 @@ watch(
   [
     cnCompactWorkbench,
     () => (cnCompactWorkbench.value ? cnDisplayFullReport.value : null),
-    () => (cnCompactWorkbench.value ? cnPreservedStaleReport.value : null),
+    () => (cnCompactWorkbench.value ? cnRetainedDisplayReport.value : null),
     () => Boolean(cnMovePreview.value?.active),
   ],
-  ([compact, displayReport, preservedReport, dragActive]) => {
+  ([compact, displayReport, retainedReport, dragActive]) => {
     if (!compact) {
       cnSettledDisplayReport.value = null;
       return;
     }
     if (dragActive) return;
-    cnSettledDisplayReport.value = displayReport ?? preservedReport ?? null;
+    cnSettledDisplayReport.value = displayReport ?? retainedReport ?? null;
   },
   { immediate: true }
 );
-watch([cnCompactWorkbench, cnTimelineStatus, cnTimelineReportKey, cnTimelineInputKey, () => cnTimelineReport.value?.kind, () => cnRecoveredReplay.value?.captureId, cnCalculationRunning, cnNormalChainRunning, () => cnAppendQueue.value.length, () => Boolean(cnMovePreview.value), cnFullReportError, cnAutoCalc, cnPendingInitialFullCalc], ([compact, status, reportKey, inputKey, kind, recoveredId, calcRunning, chainRunning, appendLen, previewing, fullErr, autoCalc, pendingInitial]) => {
+watch([cnCompactWorkbench, cnTimelineStatus, cnTimelineReportKey, cnTimelineInputKey, () => cnTimelineReport.value?.kind, () => cnRecoveredReplay.value?.captureId, cnCalculationRunning, cnNormalChainRunning, cnHandoffVerifyRunning, () => cnAppendQueue.value.length, () => Boolean(cnMovePreview.value), cnFullReportError, cnAutoCalc, cnPendingInitialFullCalc], ([compact, status, reportKey, inputKey, kind, recoveredId, calcRunning, chainRunning, verifyRunning, appendLen, previewing, fullErr, autoCalc, pendingInitial]) => {
   clearTimeout(cnAutoFullTimer);
   cnAutoFullTimer = null;
-  if (previewing || appendLen > 0) {
+  if (previewing || appendLen > 0 || verifyRunning) {
     cancelCnQuietCalculation();
     return;
   }
@@ -4987,7 +5637,7 @@ watch([cnCompactWorkbench, cnTimelineStatus, cnTimelineReportKey, cnTimelineInpu
   if (!autoCalc) return;
   cnAutoFullTimer = setTimeout(() => {
     cnAutoFullTimer = null;
-    if (cnMovePreview.value?.active || cnAppendQueue.value.length || cnNormalChainRunning.value || cnCalculationRunning.value) return;
+    if (cnMovePreview.value?.active || cnAppendQueue.value.length || cnNormalChainRunning.value || cnHandoffVerifyRunning.value || cnCalculationRunning.value) return;
     void runCnPlanningCalculation({ openReport: false, quiet: true });
   }, 1200);
 });
@@ -6278,23 +6928,120 @@ function cnSwitchSourceAt(startMs) {
   return foreground?.characterId ?? cnPlanningSwitchPlan.value.initialCharacterId;
 }
 
+function resolveCnSwitchAppendTarget(options = {}) {
+  const provisionalMs = options.startMs ?? suggestCnPlanningAppendStart({
+    actions: actionDrafts.value,
+    projectedActions: cnPlanningActions.value,
+  });
+  const foreground = cnSwitchSourceAt(provisionalMs);
+  const target = options.targetCharacterId ?? (
+    cnPlanningActiveHero.value?.characterId !== foreground
+      ? cnPlanningActiveHero.value?.characterId
+      : cnPlanningActors.value.find(actor => actor.characterId !== foreground)?.characterId
+  );
+  return { provisionalMs, foreground, target };
+}
+
+function resolveCnSwitchAppendQuery(options = {}) {
+  const { foreground, target } = resolveCnSwitchAppendTarget(options);
+  if (!foreground || !target) return null;
+  return buildCnHandoffQuery({
+    actions: actionDrafts.value,
+    type: 'switch',
+    actorCharacterId: foreground,
+    targetCharacterId: target,
+  });
+}
+
+function requestCnPlanningSwitch(options = {}) {
+  if (!isCnPlanning.value || options.startMs != null || !actionDrafts.value.length) {
+    return addSwitchAction(options);
+  }
+  if (cnPlanningActors.value.length < 2) return false;
+  const query = resolveCnSwitchAppendQuery(options);
+  const settledGuide = query ? resolveCnPreferredHandoffGuide(query) : null;
+  const resolvedByStatic = settledGuide?.source === 'static-catalog';
+  if (
+    cnNormalChainRunning.value ||
+    cnHandoffVerifyRunning.value ||
+    cnAppendQueue.value.length ||
+    (!resolvedByStatic && typeof Worker === 'function' && cnPlanningCalculationSupport.value.supported &&
+      (cnTimelineReportKey.value !== cnTimelineInputKey.value || (query && !isCnHandoffGuideSettled(settledGuide))))
+  ) {
+    cnAppendQueue.value = [
+      ...cnAppendQueue.value,
+      {
+        kind: 'switch',
+        options: { targetCharacterId: options.targetCharacterId },
+        characterId: cnPlanningActiveHero.value?.characterId,
+        scenarioId: scenarioWorkspace.value.activeScenarioId,
+      },
+    ];
+    return true;
+  }
+  return addSwitchAction(options);
+}
+
 function addSwitchAction(options={}) {
   if(isCnPlanning.value){
     if(cnPlanningActors.value.length<2)return false;
-    let startMs=options.startMs??suggestCnPlanningAppendStart({actions:actionDrafts.value,projectedActions:cnPlanningActions.value});
-    const foreground=cnSwitchSourceAt(startMs);
-    const target=options.targetCharacterId??(cnPlanningActiveHero.value.characterId!==foreground?cnPlanningActiveHero.value.characterId:
-      cnPlanningActors.value.find(actor=>actor.characterId!==foreground)?.characterId);
+    const { provisionalMs, foreground, target } = resolveCnSwitchAppendTarget(options);
     if(!target)return false;
-    if(options.startMs==null){
-      startMs=suggestCnPlanningSwitchStart({actions:actionDrafts.value,projectedActions:cnPlanningActions.value,targetCharacterId:target,startMs,
-        sourceSnapshotId:cnPlanning.value.source?.sourceSnapshotId,
-        report:cnTimelineReportKey.value===cnTimelineInputKey.value?cnTimelineReport.value:null});
-      if(startMs==null){draftStatus.value='目标角色在当前观察窗内尚未完成离场，请调整动作或切人时点。';return false;}
+    let startMs = options.startMs;
+    let suggestion = null;
+    if(startMs==null){
+      const currentReport = cnTimelineReportKey.value === cnTimelineInputKey.value ? cnTimelineReport.value : null;
+      const handoffGuides = cnActiveHandoffGuides.value;
+      const activePrefixKey = cnActiveHandoffPrefixKey.value;
+      const handoffQuery = buildCnHandoffQuery({
+        actions: actionDrafts.value,
+        type: 'switch',
+        actorCharacterId: foreground,
+        targetCharacterId: target,
+      });
+      suggestion = resolveCnPlanningSwitchSuggestion({
+        actions: actionDrafts.value,
+        projectedActions: cnPlanningActions.value,
+        actorId: `actor-${foreground}`,
+        targetCharacterId: target,
+        sourceSnapshotId: cnPlanning.value.source?.sourceSnapshotId,
+        report: currentReport,
+        baseline: cnPlanningExecutionBaseline.value,
+        observationMs: timelineDurationMs.value,
+        staticHandoffCatalog: isPublicCnPlanning.value,
+        handoffGuides,
+        prefixKey: activePrefixKey || undefined,
+        handoffQuery,
+      });
+      startMs = suggestion.startMs;
+      if(startMs==null){
+        draftStatus.value = suggestion.status === 'blocked'
+          ? formatCnHandoffBlockedReason(suggestion.reasons)
+          : '目标角色在当前观察窗内尚未完成离场，请调整动作或切人时点。';
+        return false;
+      }
+      if(suggestion.source==='fallback'&&provisionalMs!=null){
+        const legacyChecked=suggestCnPlanningSwitchStart({
+          actions: actionDrafts.value,
+          projectedActions: cnPlanningActions.value,
+          targetCharacterId: target,
+          startMs: provisionalMs,
+          sourceSnapshotId: cnPlanning.value.source?.sourceSnapshotId,
+          report: currentReport,
+        });
+        if(legacyChecked==null){draftStatus.value='目标角色在当前观察窗内尚未完成离场，请调整动作或切人时点。';return false;}
+        startMs = legacyChecked;
+      }
     }
     const action=createCnPlanningSwitchDraft({id:createNextActionId(),catalog:cnPlanningSource.value.catalog,startMs:snapCnPlanningInputMs(startMs),
       actorCharacterId:foreground,targetCharacterId:target});
-    recordWorkbenchHistorySnapshot();actionDrafts.value=[...actionDrafts.value,action];selectedActionId.value=action.id;selectedActionIds.value=[action.id];markDraftDirty();return true;
+    recordWorkbenchHistorySnapshot();actionDrafts.value=[...actionDrafts.value,action];selectedActionId.value=action.id;selectedActionIds.value=[action.id];
+    markDraftDirty({preserveCnAppendQueue:options.queuedAppend===true});
+    if(options.handoffFallbackNote)draftStatus.value=options.handoffFallbackNote;
+    else if(suggestion?.source==='safe')draftStatus.value=`已按不丢伤最佳衔接切人（${(action.startMs/1000).toFixed(2)}s）`;
+    else if(suggestion?.source==='admission')draftStatus.value=`已按切人冷却就绪时刻插入切人（${(action.startMs/1000).toFixed(2)}s）`;
+    else if(suggestion?.guide&&suggestion.status==='unknown')draftStatus.value=`切人衔接保伤证据待确认，已按保守时刻插入（${(action.startMs/1000).toFixed(2)}s）`;
+    return true;
   }
   const actorCharacterId = Number(
     actionLibraryActor.value?.characterId ??
@@ -7766,18 +8513,48 @@ function leaveCnPlanning() {
   draftStatus.value = '二测历史预览；本方案动作已清空';
 }
 
-function cancelCnPlanningAppends(){
-  const count=cnAppendQueue.value.length+(cnNormalChainRunning.value?1:0);
+function cancelCnPlanningAppends({preserveStatus=false}={}){
+  const count=cnAppendQueue.value.length+(cnNormalChainRunning.value?1:0)+(cnHandoffVerifyRunning.value?1:0);
   cnNormalChainSequence++;cnNormalChainJob?.cancel();cnNormalChainJob=null;cnNormalChainRunning.value=false;
+  cnHandoffVerifySequence++;cnHandoffVerifyJob?.cancel();cnHandoffVerifyJob=null;cnHandoffVerifyRunning.value=false;
   cnAppendQueue.value=[];cnAppendCompletion.clear();
-  if(count)draftStatus.value=`已取消剩余 ${count} 条追加；有未保存改动`;
+  if(count&&!preserveStatus)draftStatus.value=`已取消剩余 ${count} 条追加；有未保存改动`;
+}
+function resolveCnActionAppendQuery(entry){
+  const hero=cnPlanningActiveHero.value;
+  if(!hero||!entry)return null;
+  const heroAction=hero.actions.find(action=>Number(entry.skillId)===action.skillId);
+  if(!heroAction)return null;
+  const entryType=cnPlanningTimelineEntries.value.find(item=>item.skillId===entry.skillId)?.type??'skill';
+  const actorId=`actor-${hero.characterId}`;
+  const petId=cnPlanningPetByCharacter.value[hero.characterId]?.petId??null;
+  const petInstanceId=entryType==='kiboEvent'&&petId!=null?`pet:${actorId}:${petId}`:undefined;
+  return buildCnHandoffQuery({
+    actions:actionDrafts.value,
+    type:entryType,
+    actionKind:heroAction.actionKind,
+    inputType:heroAction.inputType,
+    skillId:entry.skillId,
+    actorCharacterId:hero.characterId,
+    petInstanceId,
+  });
 }
 function requestCnPlanningAction(entry){
   // Queue only the append gesture. Explicit drops/edits keep their exact input;
   // a pending report must never supply a fake duration for the next click.
-  if(cnNormalChainRunning.value||cnAppendQueue.value.length||actionDrafts.value.length&&typeof Worker==='function'&&cnPlanningCalculationSupport.value.supported&&
-    cnTimelineReportKey.value!==cnTimelineInputKey.value){
-    cnAppendQueue.value=[...cnAppendQueue.value,{entry:{skillId:entry.skillId,normalAttackMode:entry.normalAttackMode},
+  const isNormalChain=entry?.normalAttackMode==='chain'&&entry?.skillId===cnPlanningNormalChainDefinition.value?.entrySkillId;
+  const query=actionDrafts.value.length&&!isNormalChain?resolveCnActionAppendQuery(entry):null;
+  const cooldownMs=cnPlanningActiveHero.value?.characterId===101010?cnPlanningSource.value.catalog?.calculationSupport?.skillProfiles?.[entry?.skillId]?.cooldownMs:null;
+  const settledGuide=query?resolveCnPreferredHandoffGuide(query,{cooldownMs}):null;
+  const resolvedByStatic=settledGuide?.source==='static-catalog';
+  const needsHandoffVerify=Boolean(
+    actionDrafts.value.length&&!isNormalChain&&query&&!isCnHandoffGuideSettled(settledGuide)&&
+    typeof Worker==='function'&&cnPlanningCalculationSupport.value.supported
+  );
+  if(cnNormalChainRunning.value||cnHandoffVerifyRunning.value||cnAppendQueue.value.length||needsHandoffVerify||
+    (!resolvedByStatic&&actionDrafts.value.length&&typeof Worker==='function'&&cnPlanningCalculationSupport.value.supported&&
+    cnTimelineReportKey.value!==cnTimelineInputKey.value)){
+    cnAppendQueue.value=[...cnAppendQueue.value,{kind:'action',entry:{skillId:entry.skillId,normalAttackMode:entry.normalAttackMode},
       characterId:cnPlanningActiveHero.value?.characterId,scenarioId:scenarioWorkspace.value.activeScenarioId}];
     return true;
   }
@@ -7785,24 +8562,62 @@ function requestCnPlanningAction(entry){
 }
 function addCnPlanningAction(entry,options={}) {
   if (IS_CN_BOSS_RELEASE && !isCnBossReleaseActionAllowed(cnPlanningActiveHero.value?.characterId,entry?.skillId,cnPlanning.value.source?.sourceSnapshotId)) return false;
-  if (cnPlanningSource.value.status !== 'ready' || !cnPlanningActorSelected.value ||
-      !cnPlanningActiveHero.value?.actions.some(action => Number(entry?.skillId) === action.skillId)) return false;
-  const cooldownReady=cnTimelineReportKey.value===cnTimelineInputKey.value?
-    cnTimelineReport.value?.cooldownReadiness?.find(row=>row.inputSkillId===entry.skillId):null;
+  const heroAction=cnPlanningActiveHero.value?.actions.find(action => Number(entry?.skillId) === action.skillId);
+  if (cnPlanningSource.value.status !== 'ready' || !cnPlanningActorSelected.value || !heroAction) return false;
+  const currentReport=cnTimelineReportKey.value===cnTimelineInputKey.value?cnTimelineReport.value:null;
+  const cooldownReadiness=currentReport?.cooldownReadiness??[];
+  const cooldownReady=cooldownReadiness.find(row=>row.inputSkillId===entry.skillId);
   if(options.startMs==null&&cooldownReady&&cooldownReady.nextReadyAtMs===null){
     draftStatus.value='当前观察窗口内该技能冷却尚未恢复，请调整动作或观察范围。';return false;
   }
   if(entry.normalAttackMode==='chain'&&entry.skillId===cnPlanningNormalChainDefinition.value?.entrySkillId){
-    void addCnNormalChain(options);return true;
+    void addCnNormalChain({...options,skillId:entry.skillId});return true;
+  }
+  const entryType=cnPlanningTimelineEntries.value.find(item=>item.skillId===entry.skillId)?.type??'skill';
+  const actorId=`actor-${cnPlanningActiveHero.value.characterId}`;
+  const petId=cnPlanningPetByCharacter.value[cnPlanningActiveHero.value.characterId]?.petId??null;
+  const petInstanceId=entryType==='kiboEvent'&&petId!=null?`pet:${actorId}:${petId}`:undefined;
+  const handoffGuides=cnActiveHandoffGuides.value;
+  const activePrefixKey=cnActiveHandoffPrefixKey.value;
+  const handoffQuery=options.startMs==null?buildCnHandoffQuery({
+    actions:actionDrafts.value,
+    type:entryType,
+    actionKind:heroAction.actionKind,
+    inputType:heroAction.inputType,
+    skillId:entry.skillId,
+    actorCharacterId:cnPlanningActiveHero.value.characterId,
+    petInstanceId,
+  }):null;
+  const suggestion=resolveCnPlanningAppendSuggestion({
+    actions:actionDrafts.value,
+    projectedActions:cnPlanningActions.value,
+    startMs:options.startMs,
+    skillId:entry.skillId,
+    type:entryType,
+    actionKind:heroAction.actionKind,
+    inputType:CN_HANDOFF_INPUT_TYPES[heroAction.actionKind]??(Number.isInteger(heroAction.inputType)&&heroAction.inputType>=1&&heroAction.inputType<=4?heroAction.inputType:undefined),
+    actorId,
+    petInstanceId,
+    report:currentReport,
+    baseline:cnPlanningExecutionBaseline.value,
+    observationMs:timelineDurationMs.value,
+    staticHandoffCatalog:isPublicCnPlanning.value,
+    handoffGuides,
+    prefixKey:activePrefixKey||undefined,
+    handoffQuery,
+    sourceSnapshotId:cnPlanning.value.source?.sourceSnapshotId,
+    cooldownReadiness,
+    cooldownMs:cnPlanningActiveHero.value.characterId===101010?cnPlanningSource.value.catalog?.calculationSupport?.skillProfiles?.[entry.skillId]?.cooldownMs:null,
+  });
+  if(suggestion.startMs==null){
+    draftStatus.value=formatCnHandoffBlockedReason(suggestion.reasons);
+    return false;
   }
   const id = createNextActionId();
   const draft = createCnPlanningActionDraft({ id,
     catalog: cnPlanningSource.value.catalog, characterId: cnPlanningActiveHero.value.characterId, skillId: entry.skillId,
     normalInputMode: entry.normalAttackMode === 'single' ? 'tap' : null,
-    startMs: options.startMs??suggestCnPlanningAppendStart({actions:actionDrafts.value,projectedActions:cnPlanningActions.value,skillId:entry.skillId,
-      type:cnPlanningTimelineEntries.value.find(item=>item.skillId===entry.skillId)?.type,actorId:`actor-${cnPlanningActiveHero.value.characterId}`,
-      cooldownReadiness:cnTimelineReportKey.value===cnTimelineInputKey.value?cnTimelineReport.value?.cooldownReadiness??[]:[],
-      cooldownMs:cnPlanningActiveHero.value.characterId===101010?cnPlanningSource.value.catalog?.calculationSupport?.skillProfiles?.[entry.skillId]?.cooldownMs:null}) });
+    startMs: suggestion.startMs });
   recordWorkbenchHistorySnapshot();
   if(!actionDrafts.value.length&&draft.skillId===cnPlanningSource.value.catalog?.calculationSupport?.entryReference?.skillId&&
       cnPlanningSwitchPlan.value.enabled&&!cnPlanningSwitchPlan.value.exits.length)
@@ -7811,20 +8626,89 @@ function addCnPlanningAction(entry,options={}) {
   selectedActionId.value = id;
   selectedActionIds.value = [id];
   markDraftDirty({preserveCnAppendQueue:options.queuedAppend===true});
+  if(options.handoffFallbackNote)draftStatus.value=options.handoffFallbackNote;
+  else if(options.startMs==null&&actionDrafts.value.length>1&&suggestion.source==='safe')draftStatus.value=`已按不丢伤最佳衔接加入（${(draft.startMs/1000).toFixed(2)}s）`;
+  else if(options.startMs==null&&actionDrafts.value.length>1&&suggestion.source==='cooldown-aligned')draftStatus.value=`已按冷却就绪最佳衔接加入（${(draft.startMs/1000).toFixed(2)}s）`;
+  else if(options.startMs==null&&suggestion.source==='admission')draftStatus.value=`已按可释放时刻加入（${(draft.startMs/1000).toFixed(2)}s）`;
+  else if(options.startMs==null&&suggestion.guide&&suggestion.status==='unknown')draftStatus.value=`衔接保伤证据待确认，已按${suggestion.source==='natural-stop'?'自然停点':'保守建议'}加入（${(draft.startMs/1000).toFixed(2)}s）`;
   return true;
 }
 
-async function addCnNormalChain({startMs}={}){
+async function addCnNormalChain({startMs,skillId}={}){
   const sequence=++cnNormalChainSequence,key=cnTimelineInputKey.value,scenarioId=scenarioWorkspace.value.activeScenarioId;
   const characterId=cnPlanningActiveHero.value.characterId,limit=cnPlanningNormalChainDefinition.value.maxInputs;
+  const resolvedSkillId=Number(skillId??cnPlanningNormalChainDefinition.value.entrySkillId);
   const used=new Set(actionDrafts.value.map(a=>a.id)),ids=Array.from({length:limit},()=>createNextActionIdFromUsedIds(used));
-  const options=JSON.parse(JSON.stringify({planning:cnPlanning.value,actions:actionDrafts.value,teamSlots:teamSlots.value,observationMs:timelineDurationMs.value,
-    ...cnCultivationPlanningOptions(),
-    baseline:cnPlanningExecutionBaseline.value,baselinesByCharacter:cnPlanningBaselinesByCharacter.value,initialActorId:cnPlanningSwitchState.value.initialActorId,playerSwitches:cnPlanningSwitchState.value.playerSwitches,
-    normalChain:{ids,characterId,startMs:startMs??suggestCnPlanningAppendStart({actions:actionDrafts.value,projectedActions:cnPlanningActions.value})}}));
+  const actorId=`actor-${characterId}`;
+  const handoffQuery=startMs==null&&actionDrafts.value.length?buildCnHandoffQuery({
+    actions:actionDrafts.value,
+    type:'skill',
+    actionKind:'normal-attack',
+    inputType:1,
+    skillId:resolvedSkillId,
+    actorCharacterId:characterId,
+    gesture:'tap',
+  }):null;
   cnNormalChainRunning.value=true;
+  let resolvedStartMs=startMs;
+  let handoffFallbackNote='';
   try{
     const client=await getCnPlanningWorker();if(sequence!==cnNormalChainSequence)return;
+    if(resolvedStartMs==null&&actionDrafts.value.length&&handoffQuery){
+      const existingGuide=resolveCnPreferredHandoffGuide(handoffQuery);
+      if(!isCnHandoffGuideSettled(existingGuide)){
+        try{
+          const {options:verifyOptions}=prepareCnPlanningInputSnapshot();
+          cnNormalChainJob=client.verifyHandoff(verifyOptions,'普攻连段起手核验',{bossScope:IS_CN_BOSS_RELEASE,query:handoffQuery});
+          const verifiedReport=await cnNormalChainJob.promise;
+          if(sequence!==cnNormalChainSequence||key!==cnTimelineInputKey.value||scenarioId!==scenarioWorkspace.value.activeScenarioId)return;
+          if(Array.isArray(verifiedReport?.handoffGuides)&&verifiedReport.handoffGuides.length){
+            mergeCnVerifiedHandoffGuides(key,verifiedReport.handoffGuides);
+          }
+        }catch(error){
+          if(sequence!==cnNormalChainSequence||error?.name==='AbortError')return;
+          if(error?.code==='CN_HANDOFF_VERIFICATION_UNAVAILABLE'){
+            handoffFallbackNote='（当前版本暂不支持自动衔接核验，起手已按自然停点保守落点）';
+          }
+        }
+      }
+      const guides=cnActiveHandoffGuides.value;
+      const activePrefixKey=cnActiveHandoffPrefixKey.value;
+      const suggestion=resolveCnPlanningAppendSuggestion({
+        actions:actionDrafts.value,
+        projectedActions:cnPlanningActions.value,
+        actorId,
+        skillId:resolvedSkillId,
+        inputType:1,
+        actionKind:'normal-attack',
+        report:cnTimelineReportKey.value===key?cnTimelineReport.value:null,
+        baseline:cnPlanningExecutionBaseline.value,
+        observationMs:timelineDurationMs.value,
+        staticHandoffCatalog:isPublicCnPlanning.value,
+        handoffGuides:guides,
+        prefixKey:activePrefixKey||undefined,
+        handoffQuery,
+        sourceSnapshotId:cnPlanning.value.source?.sourceSnapshotId,
+      });
+      if(suggestion.startMs==null){
+        draftStatus.value=formatCnHandoffBlockedReason(suggestion.reasons);
+        cancelCnPlanningAppends({preserveStatus:true});
+        return;
+      }
+      if(suggestion.source==='safe'||suggestion.source==='cooldown-aligned')resolvedStartMs=suggestion.startMs;
+    }
+    const activePrefixKey=cnActiveHandoffPrefixKey.value;
+    const options=JSON.parse(JSON.stringify({planning:cnPlanning.value,actions:actionDrafts.value,teamSlots:teamSlots.value,observationMs:timelineDurationMs.value,
+      ...cnCultivationPlanningOptions(),
+      baseline:cnPlanningExecutionBaseline.value,baselinesByCharacter:cnPlanningBaselinesByCharacter.value,initialActorId:cnPlanningSwitchState.value.initialActorId,playerSwitches:cnPlanningSwitchState.value.playerSwitches,
+      normalChain:{
+        ids,
+        characterId,
+        skillId:resolvedSkillId,
+        ...(resolvedStartMs!=null?{startMs:resolvedStartMs}:(!actionDrafts.value.length?{startMs:0}:{})),
+        ...(handoffQuery?{handoffQuery}:{}),
+        ...(activePrefixKey?{prefixKey:activePrefixKey}:{}),
+      }}));
     cnNormalChainJob=client.start(options,'完整普攻连段',{bossScope:IS_CN_BOSS_RELEASE,resultMode:'normal-chain'});
     const report=await cnNormalChainJob.promise;
     if(sequence!==cnNormalChainSequence||key!==cnTimelineInputKey.value||scenarioId!==scenarioWorkspace.value.activeScenarioId)return;
@@ -7832,14 +8716,14 @@ async function addCnNormalChain({startMs}={}){
     recordWorkbenchHistorySnapshot();actionDrafts.value=[...actionDrafts.value,...actions.map(a=>createWorkbenchActionDraft(a))];
     selectedActionId.value=actions[0].id;selectedActionIds.value=actions.map(a=>a.id);
     markDraftDirty({preserveCnAppendQueue:true});acceptCnTimelineReport(report,cnTimelineInputKey.value);
-    draftStatus.value=`已排入完整普攻连段（${actions.length}段），可整组移动或选择单段调整。`;
+    draftStatus.value=`已排入完整普攻连段（${actions.length}段），可整组移动或选择单段调整。${handoffFallbackNote}`;
   }catch(error){if(sequence===cnNormalChainSequence){cancelCnPlanningAppends();draftStatus.value=`普攻连段未写入：${error.message}`;}}
-  finally{if(sequence===cnNormalChainSequence){cnNormalChainJob=null;cnNormalChainRunning.value=false;}}
+  finally{if(sequence===cnNormalChainSequence){cnNormalChainJob=null;cnNormalChainRunning.value=false;flushCnAppendCompletionsIfIdle();}}
 }
 
 function previewCnPlanningMove(payload={}) {
   cancelCnQuietCalculation();
-  if(!isCnPlanning.value||cnRecoveredReplay.value||cnCalculationRunning.value||cnAppendQueue.value.length||cnNormalChainRunning.value)return;
+  if(!isCnPlanning.value||cnRecoveredReplay.value||cnCalculationRunning.value||cnAppendQueue.value.length||cnNormalChainRunning.value||cnHandoffVerifyRunning.value)return;
   let actions=actionDrafts.value,actionIds=payload.actionIds??[];
   if(payload.kind==='move') {
     const selected=new Set(actionIds);
@@ -7848,7 +8732,7 @@ function previewCnPlanningMove(payload={}) {
     if(!moved)return;
     const starts=new Map(moved.map(a=>[a.id,a.startMs]));
     actions=actions.map(a=>starts.has(a.id)?{...a,startMs:starts.get(a.id)}:a);
-    if (cnCompactWorkbench.value && !cnAutoCalc.value) {
+    if (cnCompactWorkbench.value) {
       cnMovePreview.value = {
         active: true,
         kind: 'move',
@@ -7915,7 +8799,7 @@ watch(()=>[cnSelectedChargingAction.value?.id,cnSelectedChargingAction.value?.ch
   cnPlanningChargeText.value=id&&duration!=null?String(duration):'';
 },{immediate:true});
 function setCnPlanningChargeDuration(value){
-  if(cnAppendQueue.value.length||cnNormalChainRunning.value)return;
+  if(cnAppendQueue.value.length||cnNormalChainRunning.value||cnHandoffVerifyRunning.value)return;
   const selected=cnSelectedChargingAction.value,number=value===''?null:Number(value);
   if(!selected||number!=null&&(!Number.isSafeInteger(number)||number<0))return;
   const duration=number==null?null:snapCnPlanningInputMs(number);
@@ -7940,7 +8824,7 @@ watch([selectedActionId, cnSelectionStartMs], ([, start]) => {
   cnPlanningStartText.value = start == null ? '' : String(start);
 },{immediate:true});
 function setCnPlanningActionStart(value) {
-  if(cnAppendQueue.value.length||cnNormalChainRunning.value)return;
+  if(cnAppendQueue.value.length||cnNormalChainRunning.value||cnHandoffVerifyRunning.value)return;
   const start = Number(value);
   const previous = cnSelectionStartMs.value;
   if (previous == null) return;
@@ -8102,7 +8986,7 @@ async function selectCnLaneIdentity({ characterId, openActionLibrary }) {
 }
 
 function duplicateCnPlanningActions(actionIds) {
-  if (cnAppendQueue.value.length || cnNormalChainRunning.value) return false;
+  if (cnAppendQueue.value.length || cnNormalChainRunning.value || cnHandoffVerifyRunning.value) return false;
   const originals = actionDrafts.value.filter(action => actionIds.includes(action.id));
   if (!originals.length || validateCnPlanningActions(cnPlanning.value, originals, teamSlots.value).length) return false;
   const used = new Set(actionDrafts.value.map(action => action.id));
@@ -8130,7 +9014,7 @@ function duplicateCnPlanningActions(actionIds) {
 }
 
 function saveDraft() {
-  if(cnAppendQueue.value.length||cnNormalChainRunning.value){cnAppendCompletion.add(saveDraft);draftStatus.value='等待动作追加完成后保存草稿';return;}
+  if(cnAppendQueue.value.length||cnNormalChainRunning.value||cnHandoffVerifyRunning.value){cnAppendCompletion.add(saveDraft);draftStatus.value='等待动作追加完成后保存草稿';return;}
   const snapshot = saveWorkbenchDraft(
     getLocalStorage(),
     getWorkbenchDraftState()
@@ -8888,7 +9772,7 @@ function getCurrentWorkbenchScenarioState() {
 }
 
 function exportProjectFile() {
-  if(cnAppendQueue.value.length||cnNormalChainRunning.value){cnAppendCompletion.add(exportProjectFile);draftStatus.value='等待动作追加完成后导出项目';return;}
+  if(cnAppendQueue.value.length||cnNormalChainRunning.value||cnHandoffVerifyRunning.value){cnAppendCompletion.add(exportProjectFile);draftStatus.value='等待动作追加完成后导出项目';return;}
   if (typeof document === 'undefined' || typeof Blob === 'undefined') {
     draftStatus.value = '导出不可用';
     return;
@@ -9584,7 +10468,7 @@ function openCnAutoSearch() {
   const blockedReason = cnRecoveredReplay.value
     ? '实录轴已锁定。请新建自由规划方案后搜索，保留原实录。'
     : !cnPlanningActors.value.length ? '请先在时间轴选择至少一名出战角色。'
-    : cnAppendQueue.value.length || cnNormalChainRunning.value ? '请等待动作追加完成，再打开自动搜轴。' : '';
+    : cnAppendQueue.value.length || cnNormalChainRunning.value || cnHandoffVerifyRunning.value ? '请等待动作追加完成，再打开自动搜轴。' : '';
   const teamLabel = cnPlanningActors.value.map(actor => {
     const petId = cnPlanningPetByCharacter.value[actor.characterId]?.petId;
     const pet = cnPlanningPets.value.find(row => row.id === petId);
@@ -9836,24 +10720,48 @@ function cancelCnTimelinePreview(){
 function acceptCnTimelineReport(report,key){
   // A full report may follow a whole-chain transaction with a different Worker
   // command key. Retain only the evidence for this exact committed input.
-  if(report.kind==='cn-headless-result-report'&&!report.displayFacts&&key===cnTimelineReportKey.value&&cnTimelineReport.value?.displayFacts){
+  if(report.kind==='cn-headless-result-report'&&key===cnTimelineReportKey.value&&cnTimelineReport.value){
     const display=cnTimelineReport.value;
-    report={...report,displayFacts:display.displayFacts,normalContinuations:display.normalContinuations,
-      actionCompletions:projectCnFullReportActionCompletions(report,display.displayFacts)};
+    const preservedHandoff=report.handoffGuides?.length?report.handoffGuides:display.handoffGuides;
+    const preservedStaticHints=report.staticHandoffHints?.length?report.staticHandoffHints:display.staticHandoffHints;
+    if(!report.displayFacts&&display.displayFacts){
+      report={...report,displayFacts:display.displayFacts,normalContinuations:display.normalContinuations,
+        actionCompletions:projectCnFullReportActionCompletions(report,display.displayFacts),
+        ...(preservedHandoff?{handoffGuides:preservedHandoff}:{}),
+        ...(preservedStaticHints?{staticHandoffHints:preservedStaticHints}:{})};
+    }else if((!report.handoffGuides?.length&&preservedHandoff)||(!report.staticHandoffHints?.length&&preservedStaticHints)){
+      report={...report,
+        ...(preservedHandoff?{handoffGuides:preservedHandoff}:{}),
+        ...(preservedStaticHints?{staticHandoffHints:preservedStaticHints}:{})};
+    }
   }
   const rawReport = report ? markRaw(report) : null;
+  const contextKey = cnHandoffContextKey.value;
+  if (cnVerifiedHandoffGuides.value.contextKey && cnVerifiedHandoffGuides.value.contextKey !== contextKey) {
+    cnVerifiedHandoffGuides.value = { contextKey: '', buckets: new Map() };
+  }
+  if (key === cnTimelineInputKey.value && Array.isArray(rawReport?.handoffGuides) && rawReport.handoffGuides.length) {
+    mergeCnVerifiedHandoffGuides(key, rawReport.handoffGuides, {
+      contextKey,
+      actionsSig: cnHandoffActionsSignature(actionDrafts.value),
+    });
+  }
   cnTimelineReport.value=rawReport;cnTimelineReportKey.value=key;cnTimelineStatus.value='ready';cnTimelineError.value='';
   if (rawReport?.kind === 'cn-headless-result-report') {
     cnLastFullResultReport.value = rawReport;
     cnLastFullResultCritKey.value = `${cnCritMode.value}:${cnCritSeed.value}`;
   }
 }
-function prepareCnPlanningInputSnapshot(){
+function prepareCnPlanningInputSnapshot(overrideActions = null){
   if(!cnPlanningCalculationSupport.value.supported)throw new Error(cnPlanningCalculationSupport.value.issues.join('；'));
   const key=cnTimelineInputKey.value;
-  const options=JSON.parse(JSON.stringify({planning:cnPlanning.value,actions:actionDrafts.value,teamSlots:teamSlots.value,observationMs:timelineDurationMs.value,
+  const actions=Array.isArray(overrideActions)?overrideActions:actionDrafts.value;
+  const switchState=Array.isArray(overrideActions)
+    ? inspectCnPlanningSwitchPlan({plan:cnPlanningSwitchPlan.value,planning:cnPlanning.value,actions,teamSlots:teamSlots.value})
+    : cnPlanningSwitchState.value;
+  const options=JSON.parse(JSON.stringify({planning:cnPlanning.value,actions,teamSlots:teamSlots.value,observationMs:timelineDurationMs.value,
     ...cnCultivationPlanningOptions(),
-    baseline:cnPlanningExecutionBaseline.value,baselinesByCharacter:cnPlanningBaselinesByCharacter.value,initialActorId:cnPlanningSwitchState.value.initialActorId,playerSwitches:cnPlanningSwitchState.value.playerSwitches}));
+    baseline:cnPlanningExecutionBaseline.value,baselinesByCharacter:cnPlanningBaselinesByCharacter.value,initialActorId:switchState.initialActorId,playerSwitches:switchState.playerSwitches}));
   return {key,options};
 }
 function openCnBattleLab() {
@@ -9950,7 +10858,12 @@ async function updateCnTimelinePreview(){
     if(sequence!==cnTimelineSequence||key!==cnTimelineInputKey.value)return;
     const client=await getCnPlanningWorker();
     if(sequence!==cnTimelineSequence)return;
-    cnTimelineJob=client.start(options,'工作台占轴预览',{bossScope:IS_CN_BOSS_RELEASE,resultMode:'timeline'});
+    const handoffQueries = buildCnTimelineObserveQueries(options.actions);
+    cnTimelineJob=client.start(options,'工作台占轴预览',{
+      bossScope:IS_CN_BOSS_RELEASE,
+      resultMode:'timeline',
+      ...(handoffQueries.length ? { handoffQueries } : {}),
+    });
     const report=await cnTimelineJob.promise;
     if(sequence===cnTimelineSequence&&key===cnTimelineInputKey.value)acceptCnTimelineReport(report,key);
   }catch(error){if(sequence===cnTimelineSequence){cnTimelineStatus.value='blocked';cnTimelineError.value=error.message;}}
@@ -10000,7 +10913,7 @@ function resumeCnPlanningCalculationInPlace() {
 
 async function runCnPlanningCalculation({ openReport = true, quiet = false } = {}) {
   const openSession = cnCombatReportSessionId.value;
-  if(cnAppendQueue.value.length||cnNormalChainRunning.value){
+  if(cnAppendQueue.value.length||cnNormalChainRunning.value||cnHandoffVerifyRunning.value){
     if(!quiet){
       cnAppendCompletion.add(
         openReport === 'if-open'
@@ -14150,12 +15063,21 @@ function getLocalStorage() {
   padding-inline-start: 10px;
   min-width: 0;
   min-height: 0;
-  overflow-y: auto;
+  overflow: hidden;
   display: flex;
   flex-direction: column;
   gap: 10px;
 }
-.cn-mobile-only-curves {
+.cn-right-analysis-column > :deep(.cn-right-analysis-panel) {
+  flex: 1 1 auto;
+  min-height: 0;
+  height: 100%;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--line-strong) var(--surface);
+}
+.cn-mobile-only-curves,
+.cn-right-analysis-column > :deep(.cn-mobile-only-curves) {
   display: none;
 }
 .cn-mobile-team-pane {
@@ -14560,9 +15482,16 @@ function getLocalStorage() {
     display: flex;
     width: 100%;
     padding-inline-start: 0;
+    overflow-y: auto;
   }
-  .cn-compact-workbench .workbench-grid[data-cn-mobile-tab='report'] .cn-mobile-only-curves {
-    display: block;
+  .cn-compact-workbench .workbench-grid[data-cn-mobile-tab='report'] .cn-right-analysis-column > :deep(.cn-right-analysis-panel) {
+    flex: 0 0 auto;
+    height: auto;
+    overflow-y: visible;
+  }
+  .cn-compact-workbench .workbench-grid[data-cn-mobile-tab='report'] .cn-mobile-only-curves,
+  .cn-compact-workbench .workbench-grid[data-cn-mobile-tab='report'] .cn-right-analysis-column > :deep(.cn-mobile-only-curves) {
+    display: flex;
   }
   .cn-compact-workbench .cn-configuration {
     inset: 0;

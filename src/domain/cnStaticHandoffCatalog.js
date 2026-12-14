@@ -1,0 +1,207 @@
+import data from '../data/cn3217420HandoffCatalog.json';
+
+const inputKinds = { 1: 'normal-attack', 2: 'charged-attack', 3: 'star-skill', 4: 'ultimate', switch: 'switch' };
+const inputTypes = { 'normal-attack': 1, 'charged-attack': 2, 'star-skill': 3, ultimate: 4, switch: 'switch' };
+const keyOf = (...parts) => parts.join(':');
+const noKeys = Object.freeze([]);
+const byControl = new Map();
+const bySkill = new Map();
+const byKind = new Map();
+const inputKindBySkill = new Map();
+const switchActorIds = new Set(data.characterIds.map(id => `actor-${id}`));
+
+function freeze(value) {
+  if (value && typeof value === 'object') {
+    for (const child of Object.values(value)) freeze(child);
+    Object.freeze(value);
+  }
+  return value;
+}
+
+export const CN_STATIC_HANDOFF_CATALOG = freeze(data);
+
+for (const entry of data.entries) {
+  const { characterId, skillId, controlId, formIndex, actionKind } = entry;
+  for (const [index, id] of [[byControl, controlId], [bySkill, skillId]]) {
+    const defaultKey = keyOf(characterId, id, formIndex);
+    if (!index.has(defaultKey)) index.set(defaultKey, entry);
+    const kindKey = keyOf(defaultKey, actionKind);
+    if (!index.has(kindKey)) index.set(kindKey, entry);
+  }
+  const kindKey = keyOf(characterId, actionKind, formIndex);
+  if (!byKind.has(kindKey)) byKind.set(kindKey, entry);
+  inputKindBySkill.set(keyOf(characterId, entry.inputSkillId), actionKind);
+}
+
+/**
+ * Read the selected source form. Skill or action-kind queries can resolve the
+ * default form before the action has a compiled control ID.
+ * @returns {Readonly<object> | null}
+ */
+export function lookupCnStaticHandoffEntry({ characterId, skillId, controlId, formIndex = 0, actionKind } = {}) {
+  const lookupKey = id => actionKind == null ? keyOf(characterId, id, formIndex) : keyOf(characterId, id, formIndex, actionKind);
+  if (controlId != null) {
+    const entry = byControl.get(lookupKey(controlId));
+    const matchesSkill = skillId == null || entry?.skillId === skillId || entry?.inputSkillId === skillId;
+    return entry && matchesSkill ? entry : null;
+  }
+  if (skillId != null) return bySkill.get(lookupKey(skillId)) ?? null;
+  return byKind.get(keyOf(characterId, actionKind, formIndex)) ?? null;
+}
+
+/**
+ * Read the verified baseline occupancy cutoff and the uncut source duration.
+ * A known action without an immediate, verified stop has a null cutoff.
+ * An unmatched action or form returns null.
+ */
+export function lookupCnStaticActionBestCutoffMs(selector) {
+  const entry = lookupCnStaticHandoffEntry(selector);
+  if (!entry) return null;
+  return Object.freeze({
+    bestCutoffDeltaMs: entry.bestCutoffDeltaMs,
+    naturalStopDeltaMs: entry.naturalStopDeltaMs,
+    verified: entry.bestCutoffDeltaMs != null,
+    entryKey: keyOf(entry.characterId, entry.skillId, entry.controlId, entry.formIndex, entry.actionKind),
+  });
+}
+
+function cooldownFor(readiness, next, kind) {
+  const rows = Array.isArray(readiness) ? readiness : readiness ? [readiness] : noKeys;
+  return rows.find(row => typeof row.ready === 'boolean' && row.actorId === next.actorId &&
+    (next.skillId != null && [row.inputSkillId, row.skillId].includes(next.skillId) ||
+      row.inputSkillId == null && row.skillId == null && inputKinds[row.slot] === kind));
+}
+
+function cooldownBoundary(cooldown, stepMs) {
+  if (!cooldown || cooldown.ready === false && !Number.isFinite(cooldown.nextReadyAtMs)) return null;
+  // A ready snapshot's charge state only applies starting at the sampled tick.
+  const boundary = Math.max(
+    Number.isFinite(cooldown.fromMs) ? cooldown.fromMs : -Infinity,
+    Number.isFinite(cooldown.nextReadyAtMs) ? cooldown.nextReadyAtMs : -Infinity,
+  );
+  return Number.isFinite(boundary) ? Math.ceil(boundary / stepMs) * stepMs : null;
+}
+
+function matchesReferenceOpening(cooldown, context, entry, { actorId, actionId, startedAtMs }) {
+  if (startedAtMs !== 0 || entry.formIndex !== 0 || cooldown?.ready !== true ||
+    cooldown.initialReference !== 'idle-recovered' || cooldown.remainingRawQ16 !== '0' ||
+    cooldown.mode !== 'default' || cooldown.inputSkillId !== cooldown.skillId ||
+    cooldown.fromMs !== cooldown.nextReadyAtMs) return false;
+
+  const { report, baseline } = context ?? {};
+  if (baseline?.initialEnergy !== data.reference.initialEnergy || baseline.grade !== data.reference.grade ||
+    baseline.nativePanel || baseline.nativeLoadout || baseline.firstPassiveStartup ||
+    baseline.capturedOpeningPanel || baseline.targetEnemyPreset != null) return false;
+  if (report?.identity?.sourceSnapshotId !== data.reference.planningSourceSnapshotId ||
+    report.planningAdapter?.characterId !== entry.characterId ||
+    report.teamSwitches || report.nativePets || report.triggeredSkillCasts?.length !== 0 ||
+    report.effects?.cooldownModifications?.length ||
+    !report.cooldownReadiness?.includes(cooldown)) return false;
+  if (report.actions?.length !== 1 || report.mainSkillLifecycles?.length !== 1) return false;
+
+  // Reuse the replayed opening, with its actual cast and form from the
+  // complete report. A recovered snapshot after other casts cannot qualify.
+  const [action] = report.actions;
+  const [life] = report.mainSkillLifecycles;
+  return action.id === actionId && action.actorId === actorId && action.skillId === entry.skillId &&
+    action.startMs === 0 && action.skillLevel === 1 && action.endMs === entry.naturalStopDeltaMs &&
+    life.actionId === actionId && life.controlId === entry.controlId && life.formIndex === entry.formIndex &&
+    life.startedAtMs === 0 && cooldown.fromMs === action.endMs + data.reference.stepMs;
+}
+
+/**
+ * Translate an offline source row into the live guide shape. Times run on the
+ * authored elapsed axis. Only the public skill or fixed switch partner from
+ * the replay can retain a verified safe point. Cooldown-aligned inputs are
+ * candidates until the adjusted time is replayed. To recognize the measured
+ * first cast, pass cooldownContext with the current, unfiltered Worker
+ * timeline report and the baseline used to request it. Its cooldownReadiness
+ * supplies the rows by default. A readiness array alone cannot prove an
+ * opening, even when a row reports zero remaining time.
+ * @returns {Readonly<object> | null}
+ */
+export function buildCnStaticHandoffGuide({
+  characterId, actorId, actionId, startedAtMs, skillId, controlId, formIndex, actionKind,
+  next, prefixKey, cooldownContext, cooldownReadiness = cooldownContext?.report?.cooldownReadiness, observationMs = Infinity,
+} = {}) {
+  if (!next || !Number.isSafeInteger(startedAtMs) || startedAtMs < 0 ||
+    next.actorId != null && next.actorId !== actorId || next.petInstanceId != null) return null;
+  const entry = lookupCnStaticHandoffEntry({ characterId, skillId, controlId, formIndex, actionKind });
+  const kind = next.inputType == null
+    ? next.actionKind ?? inputKindBySkill.get(keyOf(characterId, next.skillId)) : inputKinds[next.inputType];
+  if (!Object.hasOwn(inputTypes, kind) || next.actionKind != null && next.actionKind !== kind) return null;
+  const row = entry?.transitions[kind];
+  if (!row) return null;
+
+  const switching = kind === 'switch';
+  const target = next.targetActorId;
+  const inputSkillId = switching ? null : byKind.get(keyOf(characterId, kind, 0))?.inputSkillId;
+  if (switching) {
+    if (next.skillId != null || !switchActorIds.has(target) || target === actorId || target === `actor-${characterId}`) return null;
+  } else if (inputSkillId == null || target != null || next.skillId != null && next.skillId !== inputSkillId) return null;
+  const baseGesture = switching ? 'command' : 'tap';
+  const nextInput = Object.freeze({ ...next, actorId, inputType: inputTypes[kind],
+    gesture: next.gesture ?? baseGesture, ...(!switching ? { skillId: inputSkillId } : {}) });
+
+  // Same fixed pair as the catalog generator: 199001, or 101003 for 199001.
+  const partner = Number(characterId) === 199001 ? 'actor-101003' : 'actor-199001';
+  const differentPartner = switching && target !== partner;
+  const differentGesture = nextInput.gesture !== baseGesture;
+  const unmeasured = differentPartner || differentGesture;
+  const reasons = new Set(row.reasons);
+  if (differentPartner) reasons.add('static-handoff-switch-target-unmeasured');
+  if (differentGesture) reasons.add('static-handoff-gesture-unmeasured');
+  const cooldown = cooldownFor(cooldownReadiness, nextInput, kind);
+  const referenceOpening = row.status === 'verified' && !unmeasured &&
+    matchesReferenceOpening(cooldown, cooldownContext, entry, { actorId, actionId, startedAtMs });
+  const readyAtMs = referenceOpening ? null : cooldownBoundary(cooldown, data.reference.stepMs);
+  let aligned = false;
+  let clipped = false;
+  const point = (key, route, gesture) => {
+    const delta = row[`${key}DeltaMs`];
+    if (delta == null) return null;
+    const absolute = startedAtMs + delta;
+    const lead = (row[`${key}EffectiveDeltaMs`] ?? delta) - delta;
+    const inputAtMs = readyAtMs == null ? absolute : Math.max(absolute, readyAtMs - lead);
+    aligned ||= inputAtMs !== absolute;
+    const effectiveAtMs = inputAtMs + lead;
+    if (inputAtMs >= observationMs || effectiveAtMs > observationMs) {
+      clipped = true;
+      return null;
+    }
+    return Object.freeze({ inputAtMs, effectiveAtMs, frame: null, evidence: 'static', sourceKey: null, ordinal: null,
+      route, ...(gesture ? { gesture } : {}) });
+  };
+  const route = row.earliestRoute ?? (kind === 'switch' ? 'switch' : 'idle');
+  const earliest = point('earliest', route);
+  const sustained = point('sustained', row.sustainedGesture === 'hold' ? 'hold' : route, row.sustainedGesture);
+  const rawSafe = unmeasured ? null : point('safe', row.safeRoute ?? route);
+  const naturalEnd = entry.naturalStopDeltaMs == null ? null : startedAtMs + entry.naturalStopDeltaMs;
+  const naturalStopMs = naturalEnd != null && naturalEnd <= observationMs ? naturalEnd : null;
+  const observationIncomplete = rawSafe != null && (naturalStopMs == null ||
+    startedAtMs + (entry.lastDamageDeltaMs ?? 0) > observationMs);
+  if (aligned) reasons.add('static-handoff-cooldown-aligned');
+  const cooldownUnknown = Boolean(cooldown && !referenceOpening && readyAtMs == null);
+  if (cooldownUnknown) reasons.add('static-handoff-cooldown-readiness-unobserved');
+  if (clipped || observationIncomplete) reasons.add('static-handoff-observation-incomplete');
+  const safe = cooldownUnknown || observationIncomplete ? null : rawSafe;
+  const status = cooldownUnknown || observationIncomplete || clipped && !safe
+    ? 'unknown' : (aligned || unmeasured) && row.status === 'verified' ? 'candidate' : row.status;
+  const holdAttackConditions = row.holdAttackConditions?.filter(condition =>
+    startedAtMs + condition.conditionalDeltaMs < observationMs).map(condition => Object.freeze({
+      executingActionId: actionId, ordinal: condition.ordinal, frame: condition.frame, updateCount: condition.updateCount,
+      firstUpdateMs: startedAtMs + condition.firstUpdateDeltaMs, conditionalAtMs: startedAtMs + condition.conditionalDeltaMs,
+      dispatchKind: condition.dispatchKind, targetSkillId: condition.targetSkillId, targetFormIndex: condition.targetFormIndex,
+      sourceKey: null, evidence: 'static', gesture: 'hold',
+    }));
+  return Object.freeze({
+    source: 'static-catalog', sourceSnapshotId: data.reference.planningSourceSnapshotId, prefixKey,
+    actorId, actionId, anchorMs: null, executingActionId: actionId, controlId: entry.controlId, formIndex: entry.formIndex,
+    next: nextInput, nextActionKey: JSON.stringify([nextInput.actorId, nextInput.inputType, nextInput.skillId,
+      nextInput.targetActorId, nextInput.petInstanceId, nextInput.gesture, nextInput.heldSinceMs]),
+    naturalStopMs, earliest: cooldownUnknown ? null : earliest, sustained: cooldownUnknown ? null : sustained, safe, status,
+    stopsPredecessor: safe && !aligned ? row.stopsPredecessor : null,
+    reasons: Object.freeze([...reasons]), missingHitKeys: noKeys, tailContinues: row.tailContinues ?? null,
+    ...(holdAttackConditions?.length ? { holdAttackConditions: Object.freeze(holdAttackConditions) } : {}),
+  });
+}

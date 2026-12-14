@@ -134,7 +134,7 @@ describe('TimelineGridPreview', () => {
     wrapper.unmount();
   });
 
-  it('packs neighboring duration chips into separate ruler rows without stretching the curtains', async () => {
+  it('locks neighboring duration chips to a single ruler row and omits colliding text without stretching curtains', async () => {
     const intervals = [
       { clock: 'campaign', startElapsedMs: 0, endElapsedMs: 1000 },
       { clock: 'campaign', startElapsedMs: 1020, endElapsedMs: 1870 },
@@ -145,20 +145,38 @@ describe('TimelineGridPreview', () => {
       planningMode: true, compactPlanning: true, durationMs: 30000,
       clockTrace: { source: 'predicted', intervals },
     }) });
+    const scaleHeader = wrapper.get('.timeline-scale');
+    expect(scaleHeader.element.style.getPropertyValue('--timestop-ruler-rows')).toBe('1');
     const scale = wrapper.get('[data-testid="workbench-timeline-scale-track"]');
     const chips = scale.findAll('[data-testid="cn-timestop-ruler"]');
-    expect(chips.map(chip => chip.text())).toEqual(['1s', '0.85s', '1.65s', '0.1s']);
+    expect(chips).toHaveLength(4);
     const rows = chips.map(chip => Number(chip.element.style.getPropertyValue('--timestop-row')));
-    expect(new Set(rows.slice(0, 3)).size).toBeGreaterThan(1);
+    expect(rows).toEqual([0, 0, 0, 0]);
+    const visibleChips = chips.filter(chip => chip.attributes('data-text-omitted') !== 'true');
+    const omittedChips = chips.filter(chip => chip.attributes('data-text-omitted') === 'true');
+    expect(omittedChips.length).toBeGreaterThan(0);
+    expect(visibleChips.length).toBeGreaterThanOrEqual(2);
+    expect(visibleChips[0].text()).toBe('1s');
+    expect(visibleChips.at(-1).text()).toBe('0.1s');
     const width = parseFloat(scale.element.style.width);
-    chips.forEach((chip, i) => {
+    chips.forEach((chip) => {
       const { left, width: chipWidth } = chip.element.style;
       expect(parseFloat(left)).toBeGreaterThanOrEqual(0);
-      expect(parseFloat(left) + parseFloat(chipWidth)).toBeLessThanOrEqual(width);
-      const prior = chips.slice(0, i).filter((_, index) => rows[index] === rows[i]).at(-1);
-      if (prior) expect(parseFloat(left)).toBeGreaterThanOrEqual(
+      expect(parseFloat(left) + parseFloat(chipWidth)).toBeLessThanOrEqual(width + 0.01);
+      expect(chip.attributes('title')).toContain('停表');
+    });
+    visibleChips.forEach((chip, i) => {
+      expect(chip.find('[data-testid="cn-timestop-duration"]').exists()).toBe(true);
+      const prior = visibleChips[i - 1];
+      if (prior) expect(parseFloat(chip.element.style.left)).toBeGreaterThanOrEqual(
         parseFloat(prior.element.style.left) + parseFloat(prior.element.style.width) + 3);
     });
+    omittedChips.forEach((chip) => {
+      expect(chip.find('[data-testid="cn-timestop-duration"]').exists()).toBe(false);
+      expect(chip.text()).toBe('');
+      expect(chip.classes()).toContain('is-text-omitted');
+    });
+    expect(wrapper.findAll('[data-testid="cn-timestop-curtain"]')).toHaveLength(4);
     expect(wrapper.findAll('[data-testid="cn-timestop-curtain"]').every(curtain =>
       curtain.element.style.width.endsWith('%') && !curtain.text())).toBe(true);
     wrapper.unmount();
@@ -3046,6 +3064,1214 @@ describe('TimelineGridPreview', () => {
       id: 'kibo-auto-1',
       fromTimelineClick: true,
     });
+    wrapper.unmount();
+  });
+
+  it('keeps expanded lane vertical geometry aligned (action block, hit diamond, and CD rail) when curves are collapsed', async () => {
+    const wrapper = mount(TimelineGridPreview, {
+      attachTo: document.body,
+      props: {
+        ...createTimelineProps({
+          actions: [
+            createAction({ id: 'act-1', name: '星鸣技', actorId: 'actor-a', startMs: 0 }),
+          ],
+        }),
+        compactPlanning: true,
+        planningMode: true,
+        cnCurvesCollapsed: true,
+        cnCurvesStatus: 'updating',
+        cnTimelineOverlays: { buffBars: [], cooldownBars: [], markTracks: [], enemyDebuffs: [] },
+        cnResourceCurves: {
+          durationMs: 10000,
+          toughness: { max: 5000, points: [{ timeMs: 0, value: 5000 }], breakWindows: [], thresholds: { jointStrike: 0.7, critical: 0.25 } },
+          sp: { max: 100, series: [{ actorId: 'actor-a', points: [{ timeMs: 0, value: 50 }], events: [] }] },
+        },
+        cnDefaultHits: [
+          { hitKey: 'h-1', actorId: 'actor-a', laneKind: 'actor-action', timeMs: 300, damage: 1200, skillName: '星鸣技', ownerName: '末音' },
+        ],
+        durationMs: 10000,
+      },
+    });
+    await nextTick();
+    const row = wrapper.get('[data-testid="workbench-timeline-row"][data-lane-kind="actor-action"]');
+    const rowH = Number(row.attributes('style').match(/height:\s*(\d+)px/u)?.[1] ?? 0);
+    const cdTop = Number(row.attributes('style').match(/--cn-cd-top:\s*(\d+)px/u)?.[1] ?? 0);
+    const cdBottom = Number(row.attributes('style').match(/--cn-cd-bottom:\s*(\d+)px/u)?.[1] ?? 0);
+    const cdHeight = Number(row.attributes('style').match(/--cn-cd-height:\s*(\d+)px/u)?.[1] ?? 0);
+    const actionBlock = wrapper.get('[data-testid="workbench-timeline-action"][data-action-id="act-1"]');
+    const actionTop = Number(actionBlock.attributes('style').match(/top:\s*(\d+)px/u)?.[1] ?? 0);
+    const actionH = Number(actionBlock.attributes('style').match(/height:\s*(\d+)px/u)?.[1] ?? 0);
+    const hitEl = wrapper.get('[data-testid="cn-timeline-review-hit"]');
+    const hitTop = Number(hitEl.attributes('style').match(/top:\s*(\d+)px/u)?.[1] ?? 0);
+    expect(rowH).toBeGreaterThan(94);
+    expect(actionH).toBeGreaterThan(28);
+    expect(hitTop).toBeGreaterThanOrEqual(actionTop + actionH);
+    expect(cdTop).toBeGreaterThan(hitTop);
+    expect(cdTop).toBeLessThan(rowH);
+    expect(cdBottom).toBeGreaterThanOrEqual(6);
+    expect(cdTop + cdHeight + cdBottom).toBe(rowH);
+    expect(wrapper.get('[data-testid="cn-sync-curves-status"]').text()).toContain('更新中');
+    wrapper.unmount();
+  });
+
+  it('reserves 1 stop-watch ruler row in compactPlanning before clockTrace arrives so first settlement causes 0px ruler shift', async () => {
+    const wrapper = mount(TimelineGridPreview, {
+      attachTo: document.body,
+      props: createTimelineProps({
+        compactPlanning: true,
+        planningMode: true,
+        durationMs: 15000,
+        clockTrace: null,
+        cnOverlayLayers: { hits: true, buffs: true, cooldowns: true, marks: true, timeStop: true },
+      }),
+    });
+    await nextTick();
+    const scale = wrapper.get('.timeline-scale');
+    // Before first report arrives (clockTrace = null): 1 row reserved
+    expect(scale.element.style.getPropertyValue('--timestop-ruler-rows')).toBe('1');
+
+    // First report with 1-row clockTrace arrives: still 1 row -> 0px vertical shift
+    await wrapper.setProps({
+      clockTrace: {
+        source: 'predicted',
+        intervals: [
+          { clock: 'campaign', startElapsedMs: 2600, endElapsedMs: 3600 },
+          { clock: 'campaign', startElapsedMs: 7000, endElapsedMs: 7850 },
+        ],
+      },
+    });
+    await nextTick();
+    expect(scale.element.style.getPropertyValue('--timestop-ruler-rows')).toBe('1');
+    expect(wrapper.findAll('[data-testid="cn-timestop-ruler"]')).toHaveLength(2);
+
+    // Turning off timeStop layer collapses the reserved row to 0
+    await wrapper.setProps({
+      cnOverlayLayers: { hits: true, buffs: true, cooldowns: true, marks: true, timeStop: false },
+    });
+    await nextTick();
+    expect(scale.element.style.getPropertyValue('--timestop-ruler-rows')).toBe('0');
+    wrapper.unmount();
+  });
+
+  it('keeps stop-watch ruler strictly single-row at 0.5x zoom with 3 adjacent pauses and restores all labels when zoomed in', async () => {
+    const intervals = [
+      { clock: 'campaign', startElapsedMs: 1200, endElapsedMs: 2200 },
+      { clock: 'campaign', startElapsedMs: 2300, endElapsedMs: 3150 },
+      { clock: 'campaign', startElapsedMs: 3300, endElapsedMs: 5400 },
+    ];
+    const wrapper = mount(TimelineGridPreview, {
+      attachTo: document.body,
+      props: createTimelineProps({
+        compactPlanning: true,
+        planningMode: true,
+        durationMs: 30000,
+        clockTrace: null,
+        cnOverlayLayers: { hits: true, buffs: true, cooldowns: true, marks: true, timeStop: true },
+      }),
+    });
+    await nextTick();
+    const zoomInput = wrapper.get('[data-testid="workbench-timeline-zoom-input"]');
+    await zoomInput.setValue('0.5');
+    await nextTick();
+
+    const scale = wrapper.get('.timeline-scale');
+    expect(scale.element.style.getPropertyValue('--timestop-ruler-rows')).toBe('1');
+
+    // Arrival of 3 closely-spaced pauses at 0.5x must keep rows === 1 and omit colliding text
+    await wrapper.setProps({ clockTrace: { source: 'predicted', intervals } });
+    await nextTick();
+
+    expect(scale.element.style.getPropertyValue('--timestop-ruler-rows')).toBe('1');
+    const chipsAt05x = wrapper.findAll('[data-testid="cn-timestop-ruler"]');
+    expect(chipsAt05x).toHaveLength(3);
+    expect(chipsAt05x.map(c => Number(c.element.style.getPropertyValue('--timestop-row')))).toEqual([0, 0, 0]);
+    expect(chipsAt05x.some(c => c.attributes('data-text-omitted') === 'true')).toBe(true);
+    expect(chipsAt05x.some(c => c.attributes('data-text-omitted') !== 'true')).toBe(true);
+    expect(chipsAt05x.every(c => (c.attributes('title') || '').includes('停表'))).toBe(true);
+    expect(wrapper.findAll('[data-testid="cn-timestop-curtain"]')).toHaveLength(3);
+
+    // Zooming in to 2.75x shows all 3 duration labels cleanly on row 0
+    await zoomInput.setValue('2.75');
+    await nextTick();
+    expect(scale.element.style.getPropertyValue('--timestop-ruler-rows')).toBe('1');
+    const chipsAt275x = wrapper.findAll('[data-testid="cn-timestop-ruler"]');
+    expect(chipsAt275x.map(c => c.text())).toEqual(['1s', '0.85s', '2.1s']);
+    expect(chipsAt275x.every(c => c.attributes('data-text-omitted') !== 'true')).toBe(true);
+    expect(chipsAt275x.map(c => Number(c.element.style.getPropertyValue('--timestop-row')))).toEqual([0, 0, 0]);
+    wrapper.unmount();
+  });
+
+  it('renders 3 native handoff ruler marker kinds, merges close points with ms deltas, and omits unbacked sustained lines during drag', async () => {
+    const actions = [
+      {
+        ...createAction({ id: 'act-e', name: '星鸣技', actorId: 'actor-101010', startMs: 0 }),
+        actorCharacterId: 101010,
+        skillId: 10101012,
+        inputSkillId: 10101012,
+        actionKind: 'star-skill',
+        inputActionKind: 'star-skill',
+        durationMs: 1600,
+      },
+      {
+        ...createAction({ id: 'act-r', name: '星决技', actorId: 'actor-101010', startMs: 4620 }),
+        actorCharacterId: 101010,
+        skillId: 10101013,
+        inputSkillId: 10101013,
+        actionKind: 'ultimate',
+        inputActionKind: 'ultimate',
+        durationMs: 1200,
+      },
+    ];
+    const distinctGuide = {
+      sourceSnapshotId: 'cn-pc-3217420-planning',
+      prefixKey: 'pk-1',
+      actorId: 'actor-101010',
+      actionId: 'act-e',
+      next: { actorId: 'actor-101010', inputType: 4, skillId: 10101013, gesture: 'tap' },
+      nextActionKey: '["actor-101010",4,10101013,null,null,"tap",null]',
+      naturalStopMs: 4620,
+      earliest: { inputAtMs: 400, effectiveAtMs: 400, evidence: 'replayed', route: 'stop' },
+      sustained: { inputAtMs: 1200, effectiveAtMs: 1200, evidence: 'static', gesture: 'buffer', route: 'stop' },
+      safe: { inputAtMs: 2400, effectiveAtMs: 2400, evidence: 'replayed', route: 'stop' },
+      status: 'verified',
+      reasons: [],
+      missingHitKeys: [],
+      tailContinues: true,
+    };
+    const wrapper = mount(TimelineGridPreview, {
+      attachTo: document.body,
+      props: createTimelineProps({
+        compactPlanning: true,
+        planningMode: true,
+        durationMs: 10000,
+        snapMs: 20,
+        actors: [{ id: 'actor-101010', characterId: 101010, name: '涂山小玉' }],
+        actions,
+        selectedActionId: 'act-r',
+        selectedActionIds: ['act-r'],
+        cnHandoffGuides: [distinctGuide],
+        cnHandoffPrefixKey: 'pk-1',
+      }),
+    });
+    wrapper.get('[data-testid="workbench-timeline-lane"]').element.getBoundingClientRect = () => ({
+      left: 0, top: 0, right: 1000, bottom: 200, width: 1000, height: 200, x: 0, y: 0, toJSON: () => ({}),
+    });
+    await nextTick();
+
+    const blockR = wrapper.get('[data-testid="workbench-timeline-action"][data-action-id="act-r"]');
+    blockR.element.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, button: 0, clientX: 500, clientY: 60 }));
+    window.dispatchEvent(new MouseEvent('pointermove', { clientX: 480, clientY: 60 }));
+    await nextTick();
+
+    const markers = wrapper.findAll('[data-testid="cn-handoff-marker"]');
+    expect(markers).toHaveLength(3);
+    expect(markers.map(m => m.attributes('data-handoff-kind'))).toEqual(['earliest', 'sustained', 'safe']);
+    expect(markers[0].get('[data-testid="cn-handoff-marker-label"]').text()).toBe('最早可断');
+    expect(markers[0].attributes('title')).toContain('可能丢后端伤');
+    expect(markers[1].get('[data-testid="cn-handoff-marker-label"]').text()).toBe('预输入');
+    expect(markers[2].get('[data-testid="cn-handoff-marker-label"]').text()).toBe('不丢伤最佳衔接');
+    // 60fps Teleport floating ghost & dimmed origin outline & align line appear immediately
+    expect(document.body.querySelector('[data-testid="cn-action-drag-ghost"]')).not.toBeNull();
+    expect(wrapper.find('[data-testid="cn-action-drag-origin"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="cn-action-drag-align-line"]').exists()).toBe(true);
+
+    // Without sustained evidence, no sustained marker is fabricated
+    await wrapper.setProps({ cnHandoffGuides: [{ ...distinctGuide, sustained: null }] });
+    await nextTick();
+    const withoutSustained = wrapper.findAll('[data-testid="cn-handoff-marker"]');
+    expect(withoutSustained.map(m => m.attributes('data-handoff-kind'))).toEqual(['earliest', 'safe']);
+
+    // Clustered (<12px apart) points merge into one marker preserving ms deltas and favoring safe
+    await wrapper.setProps({
+      cnHandoffGuides: [{
+        ...distinctGuide,
+        earliest: { inputAtMs: 1440, effectiveAtMs: 1440, evidence: 'replayed', route: 'stop' },
+        sustained: { inputAtMs: 1440, effectiveAtMs: 1440, evidence: 'static', gesture: 'buffer', route: 'stop' },
+        safe: { inputAtMs: 1480, effectiveAtMs: 1480, evidence: 'replayed', route: 'stop' },
+      }],
+    });
+    await nextTick();
+    const merged = wrapper.findAll('[data-testid="cn-handoff-marker"]');
+    expect(merged).toHaveLength(1);
+    expect(merged[0].attributes('data-handoff-kind')).toBe('safe');
+    expect(merged[0].attributes('data-merged-count')).toBe('3');
+    expect(merged[0].attributes('data-delta-ms')).toBe('-40,-40,0');
+    expect(merged[0].get('[data-testid="cn-handoff-marker-label"]').text()).toContain('不丢伤最佳衔接');
+    expect(merged[0].get('[data-testid="cn-handoff-marker-label"]').text()).toContain('-40ms');
+
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    await nextTick();
+    expect(wrapper.find('[data-testid="cn-handoff-ruler"]').exists()).toBe(false);
+    expect(document.body.querySelector('[data-testid="cn-action-drag-ghost"]')).toBeNull();
+    expect(wrapper.emitted('move-selected-actions')).toBeUndefined();
+    wrapper.unmount();
+  });
+
+  it('micro-snaps block start within 6px preferring safe at equal distance, disables on Alt, rolls back on Esc, and keeps multi-select spacing', async () => {
+    const actions = [
+      {
+        ...createAction({ id: 'act-e', name: '星鸣技', actorId: 'actor-101010', startMs: 0 }),
+        actorCharacterId: 101010,
+        skillId: 10101012,
+        inputSkillId: 10101012,
+        actionKind: 'star-skill',
+        inputActionKind: 'star-skill',
+        durationMs: 1400,
+      },
+      {
+        ...createAction({ id: 'act-r', name: '星决技', actorId: 'actor-101010', startMs: 3000 }),
+        actorCharacterId: 101010,
+        skillId: 10101013,
+        inputSkillId: 10101013,
+        actionKind: 'ultimate',
+        inputActionKind: 'ultimate',
+        durationMs: 1000,
+      },
+      {
+        ...createAction({ id: 'act-a', name: '普攻', actorId: 'actor-101010', startMs: 4500 }),
+        actorCharacterId: 101010,
+        skillId: 10101001,
+        inputSkillId: 10101001,
+        actionKind: 'normal-attack',
+        inputActionKind: 'normal-attack',
+        durationMs: 600,
+      },
+    ];
+    // At durationMs=10000 and width=1000px: 1px = 10ms.
+    // earliest=1400ms (140px), safe=1480ms (148px). Equidistant midpoint = 144px (4px from each, both <= 6px).
+    const guide = {
+      sourceSnapshotId: 'cn-pc-3217420-planning',
+      prefixKey: 'pk-snap',
+      actorId: 'actor-101010',
+      actionId: 'act-e',
+      next: { actorId: 'actor-101010', inputType: 4, skillId: 10101013, gesture: 'tap' },
+      nextActionKey: '["actor-101010",4,10101013,null,null,"tap",null]',
+      naturalStopMs: 3000,
+      earliest: { inputAtMs: 1400, effectiveAtMs: 1400, evidence: 'replayed', route: 'stop' },
+      sustained: null,
+      safe: { inputAtMs: 1480, effectiveAtMs: 1480, evidence: 'replayed', route: 'stop' },
+      status: 'verified',
+      reasons: [],
+      missingHitKeys: [],
+      tailContinues: true,
+    };
+    const wrapper = mount(TimelineGridPreview, {
+      attachTo: document.body,
+      props: createTimelineProps({
+        compactPlanning: true,
+        planningMode: true,
+        durationMs: 10000,
+        snapMs: 20,
+        actors: [{ id: 'actor-101010', characterId: 101010, name: '涂山小玉' }],
+        actions,
+        selectedActionId: 'act-r',
+        selectedActionIds: ['act-r', 'act-a'],
+        cnHandoffGuides: [guide],
+        cnHandoffPrefixKey: 'pk-snap',
+      }),
+    });
+    wrapper.get('[data-testid="workbench-timeline-lane"]').element.getBoundingClientRect = () => ({
+      left: 0, top: 0, right: 1000, bottom: 200, width: 1000, height: 200, x: 0, y: 0, toJSON: () => ({}),
+    });
+    await nextTick();
+
+    // Grab act-r (start=3000ms -> 300px) in the MIDDLE of the block at clientX=350 (50px grab offset!)
+    const blockR = wrapper.get('[data-testid="workbench-timeline-action"][data-action-id="act-r"]');
+    blockR.element.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, button: 0, clientX: 350, clientY: 60 }));
+
+    // Move mouse to clientX=194 -> block start = 194 - 50 = 144px (equidistant 4px from earliest=140px and safe=148px!)
+    // Must snap BLOCK START (not mouse grab point) to SAFE (1480ms)!
+    window.dispatchEvent(new MouseEvent('pointermove', { clientX: 194, clientY: 60 }));
+    await nextTick();
+    expect(wrapper.get('[data-testid="cn-action-drag-align-line"]').attributes('data-start-ms')).toBe('1480');
+    expect(wrapper.get('[data-testid="cn-action-drag-align-line"]').attributes('data-handoff-snap')).toBe('safe');
+    expect(wrapper.get('[data-testid="cn-drag-feedback"]').text()).toContain('不丢伤最佳衔接 · 1.48s');
+    const ghost = document.body.querySelector('[data-testid="cn-action-drag-ghost"]');
+    expect(ghost?.textContent).toContain('不丢伤最佳衔接');
+
+    // Hold Alt -> temporarily disables micro-snapping, slides freely to 1440ms
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Alt', altKey: true }));
+    await nextTick();
+    expect(wrapper.get('[data-testid="cn-action-drag-align-line"]').attributes('data-start-ms')).toBe('1440');
+    expect(wrapper.get('[data-testid="cn-action-drag-align-line"]').attributes('data-handoff-snap')).toBe('');
+
+    // Release Alt -> snaps back to safe (1480ms), then commit with pointerup -> preserves multi-select relative spacing!
+    window.dispatchEvent(new KeyboardEvent('keyup', { key: 'Alt', altKey: false }));
+    await nextTick();
+    expect(wrapper.get('[data-testid="cn-action-drag-align-line"]').attributes('data-start-ms')).toBe('1480');
+    window.dispatchEvent(new MouseEvent('pointerup', { clientX: 194, clientY: 60, altKey: false }));
+    await nextTick();
+
+    const [movePayload] = wrapper.emitted('move-selected-actions').at(-1);
+    expect(movePayload).toMatchObject({
+      actionIds: ['act-r', 'act-a'],
+      primaryActionId: 'act-r',
+      offsetMs: -1520, // 3000 - 1520 = 1480ms; act-a stays 1500ms after act-r (4500 - 1520 = 2980ms)
+      exactTime: true,
+    });
+    wrapper.unmount();
+  });
+
+  it('rolls back single, multi-select, and switch drags when released outside visible timeline bounds (FixActionHandoffWorkbenchDragReview)', async () => {
+    const actions = [
+      {
+        ...createAction({ id: 'act-e', name: '星鸣技', actorId: 'actor-112002', startMs: 0 }),
+        actorCharacterId: 112002,
+        skillId: 11200212,
+        actionKind: 'star-skill',
+        durationMs: 1200,
+      },
+      {
+        ...createAction({ id: 'act-r', name: '星决技', actorId: 'actor-112002', startMs: 2000 }),
+        actorCharacterId: 112002,
+        skillId: 11200213,
+        actionKind: 'ultimate',
+        durationMs: 1200,
+      },
+      {
+        id: 'sw-1',
+        type: 'switch',
+        name: '切人',
+        actorId: 'actor-112002',
+        actorCharacterId: 112002,
+        targetActorId: 'actor-101010',
+        targetCharacterId: 101010,
+        startMs: 3600,
+        durationMs: 0,
+      },
+    ];
+    const wrapper = mount(TimelineGridPreview, {
+      attachTo: document.body,
+      props: createTimelineProps({
+        compactPlanning: true,
+        planningMode: true,
+        durationMs: 10000,
+        snapMs: 20,
+        actors: [
+          { id: 'actor-112002', characterId: 112002, name: '艾妮丝' },
+          { id: 'actor-101010', characterId: 101010, name: '涂山小玉' },
+        ],
+        actions,
+        selectedActionId: 'act-e',
+        selectedActionIds: ['act-e'],
+      }),
+    });
+    const laneEl = wrapper.get('[data-testid="workbench-timeline-lane"]').element;
+    laneEl.getBoundingClientRect = () => ({ left: 200, top: 200, right: 1200, bottom: 597, width: 1000, height: 397, x: 200, y: 200, toJSON: () => ({}) });
+    wrapper.get('[data-testid="workbench-timeline-viewport"]').element.getBoundingClientRect = () => ({ left: 200, top: 200, right: 1200, bottom: 597, width: 1000, height: 397, x: 200, y: 200, toJSON: () => ({}) });
+    wrapper.get('[data-testid="workbench-timeline-shell"]').element.getBoundingClientRect = () => ({ left: 0, top: 200, right: 1200, bottom: 597, width: 1200, height: 397, x: 0, y: 200, toJSON: () => ({}) });
+    wrapper.get('[data-testid="workbench-timeline-scale-viewport"]').element.getBoundingClientRect = () => ({ left: 200, top: 160, right: 1200, bottom: 200, width: 1000, height: 40, x: 200, y: 160, toJSON: () => ({}) });
+    await vi.dynamicImportSettled();
+    await flushPromises();
+    await nextTick();
+
+    // 1) Single action moved right, then dropped below timeline bottom (y=629 > 597, e.g. onto cn-marks-viewport) -> rollback!
+    const blockE = wrapper.get('[data-testid="workbench-timeline-action"][data-action-id="act-e"]');
+    blockE.element.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, button: 0, clientX: 220, clientY: 250 }));
+    window.dispatchEvent(new MouseEvent('pointermove', { clientX: 520, clientY: 250 }));
+    await nextTick();
+    window.dispatchEvent(new MouseEvent('pointermove', { clientX: 520, clientY: 629 }));
+    await nextTick();
+    expect(document.body.querySelector('[data-testid="cn-action-drag-ghost"]')?.getAttribute('data-out-of-bounds')).toBe('true');
+    expect(wrapper.get('[data-testid="cn-drag-feedback"]').text()).toContain('已拖出时间轴');
+    window.dispatchEvent(new MouseEvent('pointerup', { clientX: 520, clientY: 629 }));
+    await nextTick();
+    expect(wrapper.emitted('move-selected-actions')).toBeUndefined();
+    expect(document.body.querySelector('[data-testid="cn-action-drag-ghost"]')).toBeNull();
+
+    // 2) Multi-select batch released horizontally past right edge (x=1240 > 1200) -> rollback!
+    await wrapper.setProps({ selectedActionIds: ['act-e', 'act-r'] });
+    blockE.element.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, button: 0, clientX: 220, clientY: 250 }));
+    window.dispatchEvent(new MouseEvent('pointermove', { clientX: 1240, clientY: 250 }));
+    window.dispatchEvent(new MouseEvent('pointerup', { clientX: 1240, clientY: 250 }));
+    await nextTick();
+    expect(wrapper.emitted('move-selected-actions')).toBeUndefined();
+
+    // 3) Switch marker released left of timeline track (x=120 < 200) -> rollback!
+    await wrapper.setProps({ selectedActionId: 'sw-1', selectedActionIds: ['sw-1'] });
+    const swEl = wrapper.get('[data-testid="workbench-timeline-action"][data-action-id="sw-1"]');
+    swEl.element.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, button: 0, clientX: 560, clientY: 250 }));
+    window.dispatchEvent(new MouseEvent('pointermove', { clientX: 120, clientY: 250 }));
+    window.dispatchEvent(new MouseEvent('pointerup', { clientX: 120, clientY: 250 }));
+    await nextTick();
+    expect(wrapper.emitted('move-selected-actions')).toBeUndefined();
+
+    // 4) Valid release INSIDE bounds still commits cleanly!
+    await wrapper.setProps({ selectedActionId: 'act-e', selectedActionIds: ['act-e'] });
+    blockE.element.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, button: 0, clientX: 220, clientY: 250 }));
+    window.dispatchEvent(new MouseEvent('pointermove', { clientX: 290, clientY: 250 }));
+    window.dispatchEvent(new MouseEvent('pointerup', { clientX: 290, clientY: 250 }));
+    await nextTick();
+    expect(wrapper.emitted('move-selected-actions')).toHaveLength(1);
+    expect(wrapper.emitted('move-selected-actions')[0][0]).toMatchObject({ actionIds: ['act-e'], offsetMs: 700 });
+    wrapper.unmount();
+  });
+
+  it('never borrows another predecessor handoff guide (100/120/140ms counterexample) and isolates prefix/gesture/anchor (FixActionHandoffWorkbenchDragReview)', async () => {
+    const baseActions = [
+      {
+        ...createAction({ id: 'act-a1', name: '普攻1', actorId: 'actor-112002', startMs: 0 }),
+        actorCharacterId: 112002,
+        skillId: 11200201,
+        inputSkillId: 11200201,
+        actionKind: 'normal-attack',
+        inputActionKind: 'normal-attack',
+        durationMs: 120,
+      },
+      {
+        ...createAction({ id: 'act-e', name: '星鸣技', actorId: 'actor-112002', startMs: 120 }),
+        actorCharacterId: 112002,
+        skillId: 11200212,
+        inputSkillId: 11200212,
+        actionKind: 'star-skill',
+        inputActionKind: 'star-skill',
+        durationMs: 380,
+      },
+      {
+        ...createAction({ id: 'act-r', name: '星决技', actorId: 'actor-112002', startMs: 500 }),
+        actorCharacterId: 112002,
+        skillId: 11200213,
+        inputSkillId: 11200213,
+        actionKind: 'ultimate',
+        inputActionKind: 'ultimate',
+        durationMs: 800,
+      },
+    ];
+    // Only E -> R has evidence (earliest=140ms). A1 -> R has NO guide!
+    const eToRGuide = {
+      sourceSnapshotId: 'cn-pc-3217420-planning',
+      prefixKey: 'pk-anise',
+      actorId: 'actor-112002',
+      actionId: 'act-e',
+      anchorMs: null,
+      next: { actorId: 'actor-112002', inputType: 4, skillId: 11200213, gesture: 'tap' },
+      nextActionKey: '["actor-112002",4,11200213,null,null,"tap",null]',
+      naturalStopMs: 500,
+      earliest: { inputAtMs: 140, effectiveAtMs: 140, evidence: 'replayed', route: 'stop' },
+      sustained: null,
+      safe: null,
+      status: 'candidate',
+      reasons: [],
+      missingHitKeys: [],
+      tailContinues: null,
+    };
+    // durationMs=1000, width=1000 -> 1px = 1ms? Wait: use durationMs=10000, width=1000 -> 1px = 10ms, so 100ms=10px, 120ms=12px, 140ms=14px (4px from 100ms, within 6px!).
+    const wrapper = mount(TimelineGridPreview, {
+      attachTo: document.body,
+      props: createTimelineProps({
+        compactPlanning: true,
+        planningMode: true,
+        durationMs: 10000,
+        snapMs: 20,
+        actors: [{ id: 'actor-112002', characterId: 112002, name: '艾妮丝' }],
+        actions: baseActions,
+        selectedActionId: 'act-r',
+        selectedActionIds: ['act-r'],
+        cnHandoffGuides: [eToRGuide],
+        cnHandoffPrefixKey: 'pk-anise',
+      }),
+    });
+    wrapper.get('[data-testid="workbench-timeline-lane"]').element.getBoundingClientRect = () => ({
+      left: 0, top: 0, right: 1000, bottom: 200, width: 1000, height: 200, x: 0, y: 0, toJSON: () => ({}),
+    });
+    await nextTick();
+
+    const blockR = wrapper.get('[data-testid="workbench-timeline-action"][data-action-id="act-r"]');
+    // Grab act-r at its start (500ms -> 50px)
+    blockR.element.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, button: 0, clientX: 50, clientY: 60 }));
+
+    // Drag to 100ms (10px) -> predecessor is A1 (0ms), NOT E (120ms)!
+    // Even though 140ms (14px) is only 4px away, MUST NOT show E->R marker and MUST NOT snap to 140ms!
+    window.dispatchEvent(new MouseEvent('pointermove', { clientX: 10, clientY: 60 }));
+    await nextTick();
+    expect(wrapper.findAll('[data-testid="cn-handoff-marker"]')).toHaveLength(0);
+    expect(wrapper.get('[data-testid="cn-action-drag-align-line"]').attributes('data-start-ms')).toBe('100');
+    expect(wrapper.get('[data-testid="cn-action-drag-align-line"]').attributes('data-handoff-snap')).toBe('');
+
+    // Drag to 136ms (13.6px, after E at 120ms, 0.4px from 140ms) -> predecessor IS E -> shows E->R marker & snaps to 140ms!
+    window.dispatchEvent(new MouseEvent('pointermove', { clientX: 13.6, clientY: 60 }));
+    await nextTick();
+    expect(wrapper.findAll('[data-testid="cn-handoff-marker"]')).toHaveLength(1);
+    expect(wrapper.get('[data-testid="cn-action-drag-align-line"]').attributes('data-start-ms')).toBe('140');
+    expect(wrapper.get('[data-testid="cn-action-drag-align-line"]').attributes('data-handoff-snap')).toBe('earliest');
+
+    // Mismatched gesture ('hold' vs 'tap') must NOT match even when predecessor IS E!
+    await wrapper.setProps({
+      cnHandoffGuides: [{ ...eToRGuide, next: { ...eToRGuide.next, gesture: 'hold' } }],
+    });
+    window.dispatchEvent(new MouseEvent('pointermove', { clientX: 13.6, clientY: 60 }));
+    await nextTick();
+    expect(wrapper.findAll('[data-testid="cn-handoff-marker"]')).toHaveLength(0);
+    expect(wrapper.get('[data-testid="cn-action-drag-align-line"]').attributes('data-handoff-snap')).toBe('');
+
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    await nextTick();
+
+    // If dragged R originally started BEFORE E (e.g. R=80ms, E=120ms), dragging R past E alters E's prefix -> must NOT snap!
+    await wrapper.setProps({
+      cnHandoffGuides: [eToRGuide],
+      actions: [baseActions[0], { ...baseActions[2], startMs: 80 }, baseActions[1]],
+    });
+    await nextTick();
+    const movedBlockR = wrapper.get('[data-testid="workbench-timeline-action"][data-action-id="act-r"]');
+    movedBlockR.element.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, button: 0, clientX: 8, clientY: 60 }));
+    window.dispatchEvent(new MouseEvent('pointermove', { clientX: 13.6, clientY: 60 }));
+    await nextTick();
+    expect(wrapper.findAll('[data-testid="cn-handoff-marker"]')).toHaveLength(0);
+    expect(wrapper.get('[data-testid="cn-action-drag-align-line"]').attributes('data-handoff-snap')).toBe('');
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    wrapper.unmount();
+  });
+
+  it('requires >= 4px physical pointer displacement before activating drag, handoff micro-snap, or commit', async () => {
+    const baseActions = [
+      {
+        id: 'act-a1',
+        name: '普通攻击',
+        timelineName: '普通攻击',
+        type: 'skill',
+        actionKind: 'normal-attack',
+        actorId: 'actor-112002',
+        actorCharacterId: 112002,
+        skillId: 11200201,
+        inputSkillId: 11200201,
+        startMs: 0,
+        durationMs: 260,
+      },
+      {
+        id: 'act-e',
+        name: '星鸣技',
+        timelineName: '星鸣技',
+        type: 'skill',
+        actionKind: 'star-skill',
+        actorId: 'actor-112002',
+        actorCharacterId: 112002,
+        skillId: 11200212,
+        inputSkillId: 11200212,
+        startMs: 120,
+        durationMs: 1200,
+      },
+      {
+        id: 'act-r',
+        name: '星决技',
+        timelineName: '星决技',
+        type: 'skill',
+        actionKind: 'ultimate',
+        actorId: 'actor-112002',
+        actorCharacterId: 112002,
+        skillId: 11200213,
+        inputSkillId: 11200213,
+        startMs: 200,
+        durationMs: 1500,
+      },
+    ];
+    const eToRGuide = {
+      sourceSnapshotId: 'cn-pc-3217420-planning',
+      prefixKey: 'pk-anise-click',
+      actorId: 'actor-112002',
+      actionId: 'act-e',
+      anchorMs: null,
+      next: { actorId: 'actor-112002', inputType: 4, skillId: 11200213, gesture: 'tap' },
+      nextActionKey: '["actor-112002",4,11200213,null,null,"tap",null]',
+      naturalStopMs: 500,
+      earliest: { inputAtMs: 140, effectiveAtMs: 140, evidence: 'replayed', route: 'stop' },
+      sustained: null,
+      safe: null,
+      status: 'candidate',
+      reasons: [],
+      missingHitKeys: [],
+      tailContinues: null,
+    };
+    // durationMs=15000, width=1000 -> 60ms (200ms -> 140ms) is 4.0px <= 6px micro-snap window!
+    const wrapper = mount(TimelineGridPreview, {
+      attachTo: document.body,
+      props: createTimelineProps({
+        compactPlanning: true,
+        planningMode: true,
+        durationMs: 15000,
+        snapMs: 20,
+        actors: [{ id: 'actor-112002', characterId: 112002, name: '艾妮丝' }],
+        actions: baseActions,
+        selectedActionId: 'act-e',
+        selectedActionIds: ['act-e'],
+        cnHandoffGuides: [eToRGuide],
+        cnHandoffPrefixKey: 'pk-anise-click',
+      }),
+    });
+    wrapper.get('[data-testid="workbench-timeline-lane"]').element.getBoundingClientRect = () =>
+      createRect(0, 0, 1000, 200);
+    await nextTick();
+
+    const blockR = wrapper.get('[data-testid="workbench-timeline-action"][data-action-id="act-r"]');
+
+    // 1) Pure zero-displacement click (pointerdown + pointerup + click, NO pointermove):
+    // Even though 140ms is only 4px away from 200ms (inside 6px window), MUST NOT snap, preview, or move!
+    blockR.element.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, button: 0, clientX: 40, clientY: 60 }));
+    await nextTick();
+    expect(document.querySelector('[data-testid="cn-action-drag-ghost"]')).toBeNull();
+    expect(wrapper.findAll('[data-testid="cn-handoff-marker"]')).toHaveLength(0);
+    expect(wrapper.find('[data-testid="cn-action-drag-align-line"]').exists()).toBe(false);
+    window.dispatchEvent(new MouseEvent('pointerup', { clientX: 40, clientY: 60 }));
+    await blockR.trigger('click');
+    await nextTick();
+    expect(wrapper.emitted('move-selected-actions')).toBeUndefined();
+    expect(wrapper.emitted('preview-action-placement')).toBeUndefined();
+    expect(wrapper.emitted('clear-action-placement-preview')).toBeUndefined();
+    expect(wrapper.emitted('select-action')?.at(-1)?.[0]).toEqual({ actionId: 'act-r', mode: 'replace' });
+
+    // 2) Short jitter < 4px (dx=2, dy=2 -> dist=2.83px < 4) -> still NO drag activation, snap, preview, or move!
+    blockR.element.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, button: 0, clientX: 40, clientY: 60 }));
+    window.dispatchEvent(new MouseEvent('pointermove', { clientX: 42, clientY: 62 }));
+    await nextTick();
+    expect(document.querySelector('[data-testid="cn-action-drag-ghost"]')).toBeNull();
+    expect(wrapper.findAll('[data-testid="cn-handoff-marker"]')).toHaveLength(0);
+    window.dispatchEvent(new MouseEvent('pointerup', { clientX: 42, clientY: 62 }));
+    await nextTick();
+    expect(wrapper.emitted('move-selected-actions')).toBeUndefined();
+    expect(wrapper.emitted('preview-action-placement')).toBeUndefined();
+    expect(wrapper.emitted('clear-action-placement-preview')).toBeUndefined();
+
+    // 3) Alt keydown/keyup while holding before 4px -> NO drag activation, snap, preview, or move!
+    blockR.element.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, button: 0, clientX: 40, clientY: 60 }));
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Alt', altKey: true }));
+    window.dispatchEvent(new KeyboardEvent('keyup', { key: 'Alt', altKey: false }));
+    await nextTick();
+    expect(document.querySelector('[data-testid="cn-action-drag-ghost"]')).toBeNull();
+    expect(wrapper.findAll('[data-testid="cn-handoff-marker"]')).toHaveLength(0);
+    window.dispatchEvent(new MouseEvent('pointerup', { clientX: 40, clientY: 60 }));
+    await nextTick();
+    expect(wrapper.emitted('move-selected-actions')).toBeUndefined();
+    expect(wrapper.emitted('preview-action-placement')).toBeUndefined();
+
+    // 4) Ctrl+click and Shift+click -> selection only, NO drag/move!
+    blockR.element.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, button: 0, clientX: 40, clientY: 60, ctrlKey: true }));
+    await blockR.trigger('click', { ctrlKey: true });
+    blockR.element.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, button: 0, clientX: 40, clientY: 60, shiftKey: true }));
+    await blockR.trigger('click', { shiftKey: true });
+    await nextTick();
+    expect(wrapper.emitted('move-selected-actions')).toBeUndefined();
+    const selectModes = (wrapper.emitted('select-action') ?? []).map(args => args[0]?.mode);
+    expect(selectModes).toContain('toggle');
+    expect(selectModes).toContain('range');
+
+    // 5) Moving >= 4px activates immediately in the same frame with ghost, markers, 6px snap, Alt override, and valid commit!
+    blockR.element.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, button: 0, clientX: 40, clientY: 60 }));
+    window.dispatchEvent(new MouseEvent('pointermove', { clientX: 36, clientY: 60 }));
+    await nextTick();
+    expect(document.querySelector('[data-testid="cn-action-drag-ghost"]')).not.toBeNull();
+    expect(wrapper.findAll('[data-testid="cn-handoff-marker"]')).toHaveLength(1);
+    expect(wrapper.get('[data-testid="cn-action-drag-align-line"]').attributes('data-start-ms')).toBe('140');
+    expect(wrapper.get('[data-testid="cn-action-drag-align-line"]').attributes('data-handoff-snap')).toBe('earliest');
+
+    // Holding Alt disables micro-snap; releasing Alt restores it; pointerup commits exact 140ms (-60ms offset)
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Alt', altKey: true }));
+    await nextTick();
+    expect(wrapper.get('[data-testid="cn-action-drag-align-line"]').attributes('data-handoff-snap')).toBe('');
+    window.dispatchEvent(new KeyboardEvent('keyup', { key: 'Alt', altKey: false }));
+    await nextTick();
+    expect(wrapper.get('[data-testid="cn-action-drag-align-line"]').attributes('data-start-ms')).toBe('140');
+    window.dispatchEvent(new MouseEvent('pointerup', { clientX: 36, clientY: 60, altKey: false }));
+    await nextTick();
+    expect(wrapper.emitted('move-selected-actions')).toEqual([
+      [
+        {
+          actionIds: ['act-r'],
+          primaryActionId: 'act-r',
+          offsetMs: -60,
+          targetLaneId: null,
+          exactTime: true,
+        },
+      ],
+    ]);
+    wrapper.unmount();
+  });
+
+  it('renders coincident earliest+sustained dual glyphs, avoids 1.25x label/align-pill overlap, and matches preserved left-prefix keys', async () => {
+    const actions = [
+      {
+        id: 'act-e',
+        name: '星鸣技',
+        timelineName: '星鸣技',
+        type: 'skill',
+        actionKind: 'star-skill',
+        actorId: 'actor-101010',
+        actorCharacterId: 101010,
+        skillId: 10101012,
+        inputSkillId: 10101012,
+        startMs: 0,
+        durationMs: 4620,
+      },
+      {
+        id: 'act-r',
+        name: '星决技',
+        timelineName: '星决技',
+        type: 'skill',
+        actionKind: 'ultimate',
+        actorId: 'actor-101010',
+        actorCharacterId: 101010,
+        skillId: 10101013,
+        inputSkillId: 10101013,
+        startMs: 1480,
+        durationMs: 2400,
+      },
+    ];
+    const eToRGuide = {
+      sourceSnapshotId: 'cn-pc-3217420-planning',
+      prefixKey: 'pk-e-only',
+      actorId: 'actor-101010',
+      actionId: 'act-e',
+      anchorMs: null,
+      next: { actorId: 'actor-101010', inputType: 4, skillId: 10101013, gesture: 'tap' },
+      nextActionKey: '["actor-101010",4,10101013,null,null,"tap",null]',
+      naturalStopMs: 4620,
+      earliest: { inputAtMs: 20, effectiveAtMs: 20, evidence: 'replayed', route: 'stop' },
+      sustained: { inputAtMs: 20, effectiveAtMs: 20, gesture: 'buffer', evidence: 'replayed', route: 'stop' },
+      safe: { inputAtMs: 1480, effectiveAtMs: 1480, evidence: 'replayed', route: 'stop' },
+      status: 'verified',
+      reasons: [],
+      missingHitKeys: [],
+      tailContinues: true,
+    };
+    // 1.25x narrow spacing: 30000ms across 900px -> 20ms at 0.6px, 1480ms at 44.4px (~44px apart)
+    const wrapper = mount(TimelineGridPreview, {
+      attachTo: document.body,
+      props: createTimelineProps({
+        compactPlanning: true,
+        planningMode: true,
+        durationMs: 30000,
+        snapMs: 20,
+        actors: [{ id: 'actor-101010', characterId: 101010, name: '涂山小玉' }],
+        actions,
+        selectedActionId: 'act-r',
+        selectedActionIds: ['act-r'],
+        cnHandoffGuides: [eToRGuide],
+        // Current full-axis prefixKey is 'pk-er', while preserved left-prefix bucket key 'pk-e-only' is in cnHandoffPrefixKeys!
+        cnHandoffPrefixKey: 'pk-er',
+        cnHandoffPrefixKeys: ['pk-e-only', 'pk-er'],
+      }),
+    });
+    wrapper.get('[data-testid="workbench-timeline-lane"]').element.getBoundingClientRect = () =>
+      createRect(0, 0, 900, 200);
+    await nextTick();
+
+    const blockR = wrapper.get('[data-testid="workbench-timeline-action"][data-action-id="act-r"]');
+    // 1) Drag R far right (unsnapped) -> both markers visible with dual glyphs at 20ms and non-overlapping rows!
+    blockR.element.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, button: 0, clientX: 50, clientY: 50 }));
+    window.dispatchEvent(new MouseEvent('pointermove', { clientX: 250, clientY: 50 }));
+    await nextTick();
+
+    const markersUnsnapped = wrapper.findAll('[data-testid="cn-handoff-marker"]');
+    expect(markersUnsnapped).toHaveLength(2);
+    expect(markersUnsnapped[0].attributes('data-handoff-kinds')).toBe('earliest,sustained');
+    expect(markersUnsnapped[0].attributes('data-handoff-glyphs')).toBe('earliest,sustained');
+    expect(markersUnsnapped[0].find('[data-handoff-glyph-kind="earliest"]').exists()).toBe(true);
+    expect(markersUnsnapped[0].find('[data-handoff-glyph-kind="sustained"]').exists()).toBe(true);
+    expect(markersUnsnapped[0].get('[data-testid="cn-handoff-marker-label"]').text()).toBe('最早/预输入 0.02s');
+    expect(markersUnsnapped[1].attributes('data-handoff-glyphs')).toBe('safe');
+    expect(markersUnsnapped[1].find('[data-handoff-glyph-kind="safe"]').exists()).toBe(true);
+    // Markers at 0.6px and 44.4px must stagger onto different rows (row 0 vs row 1) so bounding boxes never overlap!
+    const row0 = markersUnsnapped[0].get('[data-testid="cn-handoff-marker-label"]').attributes('data-label-row');
+    const row1 = markersUnsnapped[1].get('[data-testid="cn-handoff-marker-label"]').attributes('data-label-row');
+    expect(row0).not.toBe(row1);
+
+    // 2) Drag R back into 6px snap window of 1480ms (44.4px) -> snapped marker hides redundant tag (replaced by align pill),
+    // and marker 0 moves cleanly to row 1 (top: 18px) so it has 0px overlap with the align pill on row 0 (top: 1px)!
+    window.dispatchEvent(new MouseEvent('pointermove', { clientX: 52, clientY: 50 }));
+    await nextTick();
+    const markersSnapped = wrapper.findAll('[data-testid="cn-handoff-marker"]');
+    expect(markersSnapped[1].attributes('data-snapped')).toBe('true');
+    expect(markersSnapped[1].find('[data-testid="cn-handoff-marker-label"]').exists()).toBe(false);
+    expect(markersSnapped[0].get('[data-testid="cn-handoff-marker-label"]').attributes('data-label-row')).toBe('1');
+    expect(markersSnapped[0].get('[data-testid="cn-handoff-marker-label"]').attributes('style')).toContain('top: 18px');
+
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    wrapper.unmount();
+  });
+
+  it('keeps 2.75x unsnapped safe label off 20ms dual glyphs, uses valid dark-theme handoff selectors, and layers tags above align line', async () => {
+    const actions = [
+      {
+        id: 'act-e',
+        name: '星鸣技',
+        timelineName: '星鸣技',
+        type: 'skill',
+        actionKind: 'star-skill',
+        actorId: 'actor-101010',
+        actorCharacterId: 101010,
+        skillId: 10101012,
+        inputSkillId: 10101012,
+        startMs: 0,
+        durationMs: 4620,
+      },
+      {
+        id: 'act-r',
+        name: '星决技',
+        timelineName: '星决技',
+        type: 'skill',
+        actionKind: 'ultimate',
+        actorId: 'actor-101010',
+        actorCharacterId: 101010,
+        skillId: 10101013,
+        inputSkillId: 10101013,
+        startMs: 1480,
+        durationMs: 2400,
+      },
+    ];
+    const eToRGuide = {
+      sourceSnapshotId: 'cn-pc-3217420-planning',
+      prefixKey: 'pk-e-only',
+      actorId: 'actor-101010',
+      actionId: 'act-e',
+      anchorMs: null,
+      next: { actorId: 'actor-101010', inputType: 4, skillId: 10101013, gesture: 'tap' },
+      nextActionKey: '["actor-101010",4,10101013,null,null,"tap",null]',
+      naturalStopMs: 4620,
+      earliest: { inputAtMs: 20, effectiveAtMs: 20, evidence: 'replayed', route: 'stop' },
+      sustained: { inputAtMs: 20, effectiveAtMs: 20, gesture: 'buffer', evidence: 'replayed', route: 'stop' },
+      safe: { inputAtMs: 1480, effectiveAtMs: 1480, evidence: 'replayed', route: 'stop' },
+      status: 'verified',
+      reasons: [],
+      missingHitKeys: [],
+      tailContinues: true,
+    };
+    // Simulate 2.75x width where 20ms is ~1.3px (dual glyph at x=1..27px) and 1480ms is ~98px;
+    // align pill sitting near x=102px forces safe label to check left-of-stem on Row 0 -> MUST avoid 20ms dual glyph box!
+    const wrapper = mount(TimelineGridPreview, {
+      attachTo: document.body,
+      props: createTimelineProps({
+        compactPlanning: true,
+        planningMode: true,
+        durationMs: 30000,
+        snapMs: 20,
+        actors: [{ id: 'actor-101010', characterId: 101010, name: '涂山小玉' }],
+        actions,
+        selectedActionId: 'act-r',
+        selectedActionIds: ['act-r'],
+        cnHandoffGuides: [eToRGuide],
+        cnHandoffPrefixKey: 'pk-er',
+        cnHandoffPrefixKeys: ['pk-e-only', 'pk-er'],
+      }),
+    });
+    wrapper.get('[data-testid="workbench-timeline-lane"]').element.getBoundingClientRect = () =>
+      createRect(0, 0, 1980, 200);
+    await nextTick();
+
+    const blockR = wrapper.get('[data-testid="workbench-timeline-action"][data-action-id="act-r"]');
+    blockR.element.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, button: 0, clientX: 98, clientY: 50 }));
+    // Drag R slightly right (~1580ms -> ~104px, outside 6px of 1480ms so unsnapped, with align pill blocking right of 1480ms)
+    window.dispatchEvent(new MouseEvent('pointermove', { clientX: 112, clientY: 50 }));
+    await nextTick();
+
+    const markers = wrapper.findAll('[data-testid="cn-handoff-marker"]');
+    expect(markers).toHaveLength(2);
+    const safeLabel = markers[1].get('[data-testid="cn-handoff-marker-label"]');
+    const safeRow = safeLabel.attributes('data-label-row');
+    const safeLeftOffset = Number.parseFloat(safeLabel.attributes('style')?.match(/left:\s*([-\d.]+)px/)?.[1] ?? '0');
+    const safeAbsLeft = (1480 / 30000) * 1980 + safeLeftOffset;
+    // Either placed on Row 1 (below glyphs y=3..14px) OR strictly clear of 20ms dual glyph box [1..27px]
+    expect(safeRow === '1' || safeAbsLeft >= 30).toBe(true);
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    wrapper.unmount();
+
+    // Verify source CSS has no broken cross-component `:global([data-theme='dark']) .compact-planning` selector
+    // and layers `.cn-handoff-ruler` above `.cn-library-align-line` so 2px line never cuts through tag text.
+    const fs = await import('node:fs');
+    const path = await import('node:path');
+    const vueSource = fs.readFileSync(
+      path.resolve(process.cwd(), 'src/features/workbench/TimelineGridPreview.vue'),
+      'utf8'
+    );
+    expect(vueSource).not.toContain(":global([data-theme='dark']) .compact-planning");
+    expect(vueSource).toContain(":global([data-theme='dark'] .timeline-panel.compact-planning .cn-library-align-line.is-snap-safe)");
+    expect(vueSource).toContain(":global([data-theme='dark'] .timeline-panel .cn-handoff-ruler)");
+    const alignLineZ = Number(vueSource.match(/\.compact-planning \.cn-library-align-line\s*\{[^}]*z-index:\s*(\d+)/)?.[1]);
+    const rulerZ = Number(vueSource.match(/\.cn-handoff-ruler\s*\{[^}]*z-index:\s*(\d+)/)?.[1]);
+    expect(rulerZ).toBeGreaterThan(alignLineZ);
+  });
+
+  it('projects 0ms static handoff ruler on placed block drag when cnStaticHandoffCatalog is enabled and shows transparent optimal-cutoff bar & tooltip (WireStaticHandoffAndOptimalBarLength)', async () => {
+    const actions = [
+      {
+        id: 'act-e',
+        name: '星鸣技',
+        flavorName: '落花影',
+        timelineName: '星鸣技',
+        shortName: 'E',
+        type: 'skill',
+        actorId: 'actor-101010',
+        actorCharacterId: 101010,
+        skillId: 10101012,
+        inputSkillId: 10101012,
+        actionKind: 'star-skill',
+        inputActionKind: 'star-skill',
+        startMs: 0,
+        durationMs: 4620,
+        sourceDurationMs: 4620,
+        displayDurationMs: 1480,
+        optimalDisplayCutoffMs: 1480,
+        optimalDisplayNaturalDurationMs: 4620,
+        mainLifecycle: { controlId: 10101012, formIndex: 0, termination: 'configured-frame-count' },
+        timing: { status: 'computed' },
+        completion: { status: 'natural-end', label: '自然结束' },
+      },
+      {
+        id: 'act-r',
+        name: '星决技',
+        timelineName: '星决技',
+        shortName: 'R',
+        type: 'skill',
+        actorId: 'actor-101010',
+        actorCharacterId: 101010,
+        skillId: 10101013,
+        inputSkillId: 10101013,
+        actionKind: 'ultimate',
+        inputActionKind: 'ultimate',
+        startMs: 1480,
+        durationMs: 7800,
+        sourceDurationMs: 7800,
+        displayDurationMs: 5160,
+        optimalDisplayCutoffMs: 5160,
+        optimalDisplayNaturalDurationMs: 7800,
+        timing: { status: 'computed' },
+        completion: { status: 'natural-end', label: '自然结束' },
+      },
+    ];
+    const wrapper = mount(TimelineGridPreview, {
+      attachTo: document.body,
+      props: createTimelineProps({
+        compactPlanning: true,
+        planningMode: true,
+        cnStaticHandoffCatalog: true,
+        durationMs: 15000,
+        snapMs: 20,
+        actors: [{ id: 'actor-101010', characterId: 101010, name: '涂山小玉' }],
+        actions,
+        selectedActionId: 'act-r',
+        selectedActionIds: ['act-r'],
+        cnHandoffGuides: [],
+        cnHandoffPrefixKey: '',
+      }),
+    });
+    wrapper.get('[data-testid="workbench-timeline-lane"]').element.getBoundingClientRect = () => ({
+      left: 0, top: 0, right: 1500, bottom: 200, width: 1500, height: 200, x: 0, y: 0, toJSON: () => ({}),
+    });
+    await nextTick();
+
+    const blockE = wrapper.get('[data-testid="workbench-timeline-action"][data-action-id="act-e"]');
+    expect(blockE.attributes('data-duration-ms')).toBe('4620');
+    expect(blockE.attributes('data-display-duration-ms')).toBe('1480');
+    expect(blockE.attributes('data-optimal-cutoff-ms')).toBe('1480');
+    expect(blockE.attributes('title')).toContain('占轴 1.48s（最佳衔接）· 完整收招 4.62s');
+
+    // Dragging placed R with ZERO live cnHandoffGuides immediately renders 0ms static ruler (earliest+sustained at 20ms, safe at 1480ms) & micro-snaps!
+    const blockR = wrapper.get('[data-testid="workbench-timeline-action"][data-action-id="act-r"]');
+    blockR.element.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, button: 0, clientX: 148, clientY: 60 }));
+    window.dispatchEvent(new MouseEvent('pointermove', { clientX: 150, clientY: 55 })); // dist = 5.39px >= 4px, 2px from 1480ms (148px)
+    await nextTick();
+    const markers = wrapper.findAll('[data-testid="cn-handoff-marker"]');
+    expect(markers).toHaveLength(2);
+    expect(markers[0].attributes('data-handoff-glyphs')).toBe('earliest,sustained');
+    expect(markers[1].attributes('data-handoff-kinds')).toBe('safe');
+    expect(markers[1].attributes('data-snapped')).toBe('true');
+    expect(wrapper.get('[data-testid="cn-action-drag-align-line"]').attributes('data-start-ms')).toBe('1480');
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    wrapper.unmount();
+  });
+
+  it('layers all handoff tags strictly above all stems/align-lines and staggers 0.5x narrow glyphs without shifting time anchor (FixRulerLayerAndNarrowGlyphs)', async () => {
+    const actions = [
+      {
+        id: 'act-e',
+        name: '星鸣技',
+        timelineName: '星鸣技',
+        shortName: 'E',
+        type: 'skill',
+        actorId: 'actor-101010',
+        actorCharacterId: 101010,
+        skillId: 10101012,
+        inputSkillId: 10101012,
+        actionKind: 'star-skill',
+        inputActionKind: 'star-skill',
+        startMs: 0,
+        durationMs: 4620,
+        displayDurationMs: 1480,
+        mainLifecycle: { controlId: 10101012, formIndex: 0 },
+        timing: { status: 'computed' },
+      },
+      {
+        id: 'act-r',
+        name: '星决技',
+        timelineName: '星决技',
+        shortName: 'R',
+        type: 'skill',
+        actorId: 'actor-101010',
+        actorCharacterId: 101010,
+        skillId: 10101013,
+        inputSkillId: 10101013,
+        actionKind: 'ultimate',
+        inputActionKind: 'ultimate',
+        startMs: 1480,
+        durationMs: 7800,
+        displayDurationMs: 5160,
+        timing: { status: 'computed' },
+      },
+    ];
+    // Narrow 0.5x trackWidth=360px on 30000ms -> 20ms=0.24px, 1480ms=17.76px (dx=17.52px >= 12px -> 2 separate markers whose glyphs collide horizontally!)
+    const wrapper = mount(TimelineGridPreview, {
+      attachTo: document.body,
+      props: createTimelineProps({
+        compactPlanning: true,
+        planningMode: true,
+        cnStaticHandoffCatalog: true,
+        durationMs: 30000,
+        snapMs: 20,
+        actors: [{ id: 'actor-101010', characterId: 101010, name: '涂山小玉' }],
+        actions,
+        selectedActionId: 'act-r',
+        selectedActionIds: ['act-r'],
+        cnHandoffGuides: [],
+      }),
+    });
+    wrapper.get('[data-testid="workbench-timeline-lane"]').element.getBoundingClientRect = () => ({
+      left: 0, top: 0, right: 360, bottom: 200, width: 360, height: 200, x: 0, y: 0, toJSON: () => ({}),
+    });
+    await nextTick();
+
+    const blockR = wrapper.get('[data-testid="workbench-timeline-action"][data-action-id="act-r"]');
+    blockR.element.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, button: 0, clientX: 18, clientY: 60 }));
+    window.dispatchEvent(new MouseEvent('pointermove', { clientX: 19, clientY: 54 })); // dist=6.08px >= 4px, snapped to 1480ms
+    await nextTick();
+
+    const markers = wrapper.findAll('[data-testid="cn-handoff-marker"]');
+    expect(markers).toHaveLength(2);
+    // Exact left% time anchors remain untouched
+    expect(markers[0].attributes('style')).toContain('left: 0.066666');
+    expect(markers[1].attributes('style')).toContain('left: 4.933333');
+    // 20ms △‖ stays on glyphRow=0, while colliding 1480ms ◆ staggers cleanly to glyphRow=1 (top: 16px)
+    expect(markers[0].attributes('data-glyph-row')).toBe('0');
+    expect(markers[1].attributes('data-glyph-row')).toBe('1');
+    expect(markers[1].get('[data-handoff-layer="glyph"]').attributes('style')).toContain('top: 16px');
+    expect(markers[1].get('[data-handoff-layer="stem"]').attributes('style')).toContain('top: 25px');
+    // Align pill shifts right past Row 0 △‖ glyph box so it doesn't cover ‖
+    const alignPillStyle = wrapper.get('[data-testid="cn-action-drag-align-line"] .cn-library-align-pill').attributes('style') || '';
+    expect(alignPillStyle).toMatch(/left:\s*(1[3-9]|[2-9]\d)px/);
+
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    wrapper.unmount();
+
+    // Verify strict 3-layer CSS stacking: .cn-handoff-marker creates NO stacking context (z-index: auto),
+    // and stem < glyph < tag strictly inside .cn-handoff-ruler (which is above .cn-library-align-line).
+    const fs = await import('node:fs');
+    const path = await import('node:path');
+    const vueSource = fs.readFileSync(
+      path.resolve(process.cwd(), 'src/features/workbench/TimelineGridPreview.vue'),
+      'utf8'
+    );
+    expect(vueSource).toMatch(/\.cn-handoff-marker\s*\{[^}]*z-index:\s*auto/);
+    expect(vueSource).not.toMatch(/\.cn-handoff-marker\.is-kind-(safe|earliest|sustained)\s*\{[^}]*z-index:/);
+    const stemZ = Number(vueSource.match(/\.cn-handoff-stem\s*\{[^}]*z-index:\s*(\d+)/)?.[1]);
+    const safeStemZ = Number(vueSource.match(/\.cn-handoff-marker\.is-kind-safe \.cn-handoff-stem\s*\{[^}]*z-index:\s*(\d+)/)?.[1]);
+    const glyphZ = Number(vueSource.match(/\.cn-handoff-glyph\s*\{[^}]*z-index:\s*(\d+)/)?.[1]);
+    const tagZ = Number(vueSource.match(/\.cn-handoff-tag\s*\{[^}]*z-index:\s*(\d+)/)?.[1]);
+    expect(stemZ).toBeGreaterThan(0);
+    expect(safeStemZ).toBeLessThan(glyphZ);
+    expect(glyphZ).toBeLessThan(tagZ);
+  });
+
+  it('renders a non-blocking kill-time vertical line and badge on the elapsed axis with dual-basis tooltip (WireKillTimeAndPreKillDpsUI)', async () => {
+    const wrapper = mount(TimelineGridPreview, {
+      attachTo: document.body,
+      props: createTimelineProps({
+        compactPlanning: true,
+        planningMode: true,
+        durationMs: 30000,
+        firstLethal: { elapsedMs: 3840, campaignMs: 2140 },
+        clockBasis: 'elapsed',
+      }),
+    });
+    await nextTick();
+
+    const line = wrapper.get('[data-testid="cn-timeline-kill-line"]');
+    const badge = wrapper.get('[data-testid="cn-timeline-kill-badge"]');
+    expect(line.attributes('data-elapsed-ms')).toBe('3840');
+    expect(line.attributes('style')).toContain('left: 12.8%');
+    expect(badge.text()).toBe('击杀 3.84s');
+    expect(line.attributes('title')).toContain('3.840s');
+    expect(line.attributes('title')).toContain('2.140s');
+
+    // Campaign basis keeps elapsedMs line position (same coordinate system as actions/curtains) while badge shows campaign time
+    await wrapper.setProps({ clockBasis: 'campaign' });
+    expect(line.attributes('style')).toContain('left: 12.8%');
+    expect(badge.text()).toBe('击杀 2.14s');
+
+    // Absent firstLethal renders no kill line
+    await wrapper.setProps({ firstLethal: null });
+    expect(wrapper.find('[data-testid="cn-timeline-kill-line"]').exists()).toBe(false);
+    wrapper.unmount();
+
+    // Verify CSS enforces pointer-events: none, splits stem below .action-block and badge above .action-block / below align & handoff layers
+    const fs = await import('node:fs');
+    const path = await import('node:path');
+    const vueSource = fs.readFileSync(
+      path.resolve(process.cwd(), 'src/features/workbench/TimelineGridPreview.vue'),
+      'utf8'
+    );
+    expect(vueSource).toMatch(/\.cn-kill-time-line\s*\{[^}]*z-index:\s*auto/);
+    expect(vueSource).toMatch(/\.cn-kill-time-line\s*\{[^}]*pointer-events:\s*none/);
+    expect(vueSource).toMatch(/\.cn-kill-time-stem\s*\{[^}]*pointer-events:\s*none/);
+    expect(vueSource).toMatch(/\.cn-kill-time-badge\s*\{[^}]*pointer-events:\s*none/);
+    const stemZ = Number(vueSource.match(/\.cn-kill-time-stem\s*\{[^}]*z-index:\s*(\d+)/)?.[1]);
+    const actionBlockZ = Number(vueSource.match(/\.action-block\s*\{[^}]*z-index:\s*(\d+)/)?.[1]);
+    const badgeZ = Number(vueSource.match(/\.cn-kill-time-badge\s*\{[^}]*z-index:\s*(\d+)/)?.[1]);
+    const alignLineZ = Number(vueSource.match(/\.compact-planning \.cn-library-align-line\s*\{[^}]*z-index:\s*(\d+)/)?.[1]);
+    expect(stemZ).toBeGreaterThan(0);
+    expect(stemZ).toBeLessThan(actionBlockZ);
+    expect(badgeZ).toBeGreaterThan(actionBlockZ);
+    expect(badgeZ).toBeLessThan(alignLineZ);
+  });
+
+  it('flips or drops the kill-time badge away from the red timeline cursor handle without shifting the kill anchor (FixKillLineLayerAndContrast)', async () => {
+    const wrapper = mount(TimelineGridPreview, {
+      attachTo: document.body,
+      props: createTimelineProps({
+        compactPlanning: true,
+        planningMode: true,
+        durationMs: 30000,
+        firstLethal: { elapsedMs: 7300, campaignMs: 5070 },
+        clockBasis: 'campaign',
+        cursorFrameIndex: 0,
+      }),
+    });
+    await nextTick();
+
+    const line = wrapper.get('[data-testid="cn-timeline-kill-line"]');
+    const stem = wrapper.get('[data-testid="cn-timeline-kill-stem"]');
+    const badge = wrapper.get('[data-testid="cn-timeline-kill-badge"]');
+    expect(stem.exists()).toBe(true);
+    expect(badge.text()).toBe('击杀 5.07s');
+    const expectedLeft = `left: ${(7300 / 30000) * 100}%`;
+    expect(line.attributes('style')).toContain(expectedLeft);
+    expect(badge.attributes('data-badge-side')).toBe('right');
+    expect(badge.attributes('data-badge-avoided')).toBe('none');
+    expect(line.classes()).not.toContain('label-before');
+    expect(line.classes()).not.toContain('badge-dropped');
+
+    // Move red playhead cursor to 7.90s (inside default right-side badge box) -> flips cleanly to left side
+    await wrapper.setProps({ cursorFrameIndex: Math.round(7.9 * 60) });
+    await nextTick();
+    expect(line.attributes('style')).toContain(expectedLeft);
+    expect(badge.attributes('data-badge-side')).toBe('left');
+    expect(badge.attributes('data-badge-avoided')).toBe('flip');
+    expect(line.classes()).toContain('label-before');
+    expect(line.classes()).not.toContain('badge-dropped');
+
+    // Move red playhead cursor directly onto the kill line (7.30s) -> drops below the 14px cursor handle
+    await wrapper.setProps({ cursorFrameIndex: Math.round(7.3 * 60) });
+    await nextTick();
+    expect(line.attributes('style')).toContain(expectedLeft);
+    expect(badge.attributes('data-badge-avoided')).toBe('drop');
+    expect(line.classes()).toContain('badge-dropped');
+
     wrapper.unmount();
   });
 });
