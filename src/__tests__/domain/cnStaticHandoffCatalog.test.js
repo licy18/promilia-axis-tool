@@ -2,6 +2,9 @@ import { describe, expect, it } from 'vitest';
 import roster from '../../data/cn3217420PlanningCatalog.json';
 import { CN_STATIC_HANDOFF_CATALOG, buildCnStaticHandoffGuide,
   lookupCnStaticActionBestCutoffMs, lookupCnStaticHandoffEntry } from '../../domain/cnStaticHandoffCatalog';
+import {projectCnPlanningTimeline,resolveCnNextPresentationHint,resolveCnPlanningAppendSuggestion,
+  resolveCnStaticHandoffGuide} from '../../domain/cnPlanningTimeline';
+import {CN_PLANNING_MODE,createCnPlanningActionDraft,normalizeCnPlanning} from '../../domain/cnPlanningDraft';
 
 const kinds = ['normal-attack', 'charged-attack', 'star-skill', 'ultimate', 'switch'];
 const lookup = (characterId, skillId) => lookupCnStaticHandoffEntry({ characterId, skillId });
@@ -13,7 +16,7 @@ describe('frozen 3217420 handoff catalog', () => {
     expect(sourceSnapshotId).toBe('cn-pc-3217420');
     expect(characterIds).toEqual(roster.characters.map(hero => hero.characterId).sort((a, b) => a - b));
     expect(characterIds).toHaveLength(23);
-    expect(entries).toHaveLength(173);
+    expect(entries.filter(entry=>!entry.sourceContext)).toHaveLength(173);
     const identities = new Set();
     const assertTime = value => {
       expect(Number.isSafeInteger(value)).toBe(true);
@@ -21,7 +24,7 @@ describe('frozen 3217420 handoff catalog', () => {
       expect(value).toBeLessThanOrEqual(reference.observationMs);
     };
     for (const entry of entries) {
-      const identity = [entry.characterId, entry.skillId, entry.controlId, entry.formIndex, entry.actionKind].join(':');
+      const identity = JSON.stringify([entry.characterId, entry.skillId, entry.controlId, entry.formIndex, entry.actionKind,entry.sourceContext]);
       expect(identities.has(identity)).toBe(false);
       identities.add(identity);
       if (entry.naturalStopDeltaMs != null) assertTime(entry.naturalStopDeltaMs);
@@ -50,6 +53,103 @@ describe('frozen 3217420 handoff catalog', () => {
     expect(new Set(entries.map(entry => entry.characterId))).toEqual(new Set(characterIds));
     for (const characterId of characterIds) expect(new Set(entries.filter(row => row.characterId === characterId)
       .map(row => row.actionKind))).toEqual(new Set(kinds.slice(0, 4)));
+  });
+
+  it('preserves the seven witnessed Xiaoyu forms and keeps different predecessors separate',()=>{
+    const entries=CN_STATIC_HANDOFF_CATALOG.entries.filter(entry=>entry.characterId===101010);
+    const derived=entries.filter(entry=>entry.sourceContext);
+    expect(entries.filter(entry=>!entry.sourceContext)).toHaveLength(8);
+    expect(new Set(derived.map(entry=>`${entry.controlId}/${entry.formIndex}`))).toEqual(new Set([
+      '10101042/0','10101042/1','10101010/1','10101010/2','10101001/1','10101004/1','10101005/1',
+    ]));
+    expect(derived.filter(entry=>entry.controlId===10101042&&entry.formIndex===0)
+      .map(entry=>entry.sourceContext.predecessorControlId).filter((id,index,ids)=>ids.indexOf(id)===index).sort()).toEqual([10101005,10101012]);
+    expect(derived.filter(entry=>entry.controlId===10101042&&entry.formIndex===1)
+      .map(entry=>entry.sourceContext.predecessorControlId).filter((id,index,ids)=>ids.indexOf(id)===index).sort()).toEqual([10101005,10101012,10101013]);
+    expect(new Set(derived.map(entry=>entry.sourceContext.grade))).toEqual(new Set([0,6]));
+    for(const entry of entries){
+      expect(Object.keys(entry.derivationWindows)).toEqual(kinds.slice(0,4));
+      for(const windows of Object.values(entry.derivationWindows))for(const window of windows){
+        expect(window.minDeltaMs).toBeGreaterThanOrEqual(0);
+        expect(window.maxDeltaMs).toBeGreaterThanOrEqual(window.minDeltaMs);
+        expect(window.maxDeltaMs%20).toBe(0);
+        if(window.bestCutoffDeltaMs!=null)expect(window.bestCutoffDeltaMs).toBeLessThanOrEqual(window.naturalStopDeltaMs);
+      }
+    }
+    expect(lookupCnStaticHandoffEntry({characterId:101010,controlId:10101042,formIndex:0,actionKind:'charged-attack'})).toBeNull();
+  });
+
+  it('resolves drag-time forms synchronously at measured bridge and stance boundaries',()=>{
+    const actorId='actor-101010';
+    const planning=normalizeCnPlanning({mode:CN_PLANNING_MODE,source:roster});
+    const move=(id,skillId,startMs=0)=>createCnPlanningActionDraft({catalog:roster,id,skillId,startMs,characterId:101010});
+    const e=move('e',10101012),r=move('r',10101013);
+    const h=(actions,targetStartMs,extra={})=>resolveCnNextPresentationHint({actions,targetStartMs,actorId,
+      next:{actorId,inputType:2,skillId:10101010},prefixKey:'axis',...extra});
+    expect(h([e],1740)).toMatchObject({controlId:10101042,formIndex:0,windowMinMs:1740,windowMaxMs:2400,
+      display:{variantKey:'special-heavy'},prefixKey:'axis'});
+    expect(h([e],2400)).toMatchObject({controlId:10101042,formIndex:0});
+    expect(h([e],2420)).toMatchObject({controlId:10101010,formIndex:0,display:{variantKey:'heavy'}});
+    const opener=[0,360,980,1780,2300].map((startMs,index)=>move('opening-'+index,10101001,startMs));
+    const a5=opener.at(-1);
+    expect(h(opener,3160,{report:{
+      actions:[{id:a5.id,startMs:2300,skillId:10101005}],
+      mainSkillLifecycles:[{actionId:a5.id,controlId:10101005,formIndex:0}],
+    }})).toMatchObject({controlId:10101042,formIndex:0,display:{variantKey:'special-heavy'}});
+    expect(h([r,move('e',10101012,5200)],6940)).toMatchObject({controlId:10101042,formIndex:1,display:{variantKey:'enhanced-special-heavy'}});
+    expect(h([r],5160)).toMatchObject({controlId:10101042,formIndex:1});
+    expect(h([r],5700)).toMatchObject({controlId:10101042,formIndex:1,windowMinMs:5160,windowMaxMs:5700});
+    expect(h([r],5720)).toMatchObject({controlId:10101010,formIndex:2});
+    expect(h([r],5160,{report:{actions:[],stanceWindows:[],observationEndMs:30000}}))
+      .toMatchObject({controlId:10101042,formIndex:1});
+    expect(h([move('h0',10101010),move('e',10101012,2000)],3740,
+      {report:{actions:[],stanceWindows:[],observationEndMs:30000}})).toBeNull();
+    expect(h([r],5800)).toMatchObject({controlId:10101010,formIndex:2});
+    const normal=targetStartMs=>resolveCnNextPresentationHint({actions:[r],targetStartMs,actorId,
+      next:{actorId,inputType:1,skillId:10101001}});
+    expect(normal(5160)).toMatchObject({controlId:10101042,formIndex:1});
+    expect(normal(5700)).toMatchObject({controlId:10101042,formIndex:1,windowMinMs:5160,windowMaxMs:5700});
+    expect(normal(5720)).toMatchObject({controlId:10101001,formIndex:1});
+    expect(normal(5800)).toMatchObject({controlId:10101001,formIndex:1});
+    expect(h([e],1740,{gesture:'hold'})).toBeNull();
+    const actions=[e,move('h',10101010,1740)];
+    const result=projectCnPlanningTimeline({planning,actions});
+    expect(result.find(action=>action.id==='h')).toMatchObject({provisionalDerived:true,skillId:10101042,
+      display:{variantKey:'special-heavy'},presentationHint:{naturalDurationMs:4660}});
+    const settled=projectCnPlanningTimeline({planning,actions,current:true,report:{
+      actions:[{id:'h',skillId:10101042,startMs:1740}],
+      mainSkillLifecycles:[{actionId:'h',controlId:10101042,formIndex:0,stoppedAtMs:6400,termination:'configured-frame-count'}],
+    }}).find(action=>action.id==='h');
+    expect(settled).toMatchObject({skillId:10101042,display:{variantKey:'special-heavy'},timing:{status:'computed'}});
+    expect(settled).not.toHaveProperty('provisionalDerived');
+    const chain=projectCnPlanningTimeline({planning,actions:[r,
+      ...[5800,7020,8500,9400].map((startMs,index)=>move('combo-'+index,10101001,startMs))]});
+    expect(chain.slice(1).map(action=>action.presentationHint?.controlId)).toEqual([10101001,10101004,10101005,10101042]);
+  });
+
+  it('keeps an unresolved derived form out of the verified base-heavy and switch rows',()=>{
+    const actorId='actor-101010';
+    const actions=[{id:'h',actorId,type:'skill',skillId:10101042,inputSkillId:10101010,startMs:1000,
+      inputActionKind:'charged-attack',mainLifecycle:{controlId:10101042,formIndex:42,stoppedAtMs:5000,termination:'configured-frame-count'}}];
+    const selector={actorId,actions,observationMs:30000};
+    for(const next of [{type:'skill',skillId:10101013,actionKind:'ultimate'},{type:'switch',targetCharacterId:199001}]){
+      expect(resolveCnStaticHandoffGuide({...selector,...next})).toMatchObject({
+        status:'candidate',reason:'unverified-derived-handoff',skipVerification:true,safe:null,naturalStopMs:5000,
+      });
+    }
+  });
+
+  it('keeps a verified live SP rejection even when the frozen opening has a safe point',()=>{
+    const actorId='actor-101010',actionId='e';
+    const actions=[createCnPlanningActionDraft({id:actionId,skillId:10101012,startMs:0,characterId:101010})];
+    const options={actions,actorId,skillId:10101013,actionKind:'ultimate',observationMs:30000,
+      prefixKey:'no-energy',staticHandoffCatalog:true};
+    const opening=resolveCnStaticHandoffGuide(options);
+    expect(opening).toMatchObject({status:'verified',safe:{inputAtMs:1480}});
+    const blocked={...opening,source:'core',status:'blocked',safe:null,earliest:null,reasons:['handoff-insufficient-sp']};
+    expect(resolveCnPlanningAppendSuggestion({...options,handoffGuides:[blocked],
+      handoffQuery:{actorId,actionId,next:opening.next}}))
+      .toMatchObject({startMs:null,status:'blocked',reasons:['handoff-insufficient-sp']});
   });
 
   it.each([

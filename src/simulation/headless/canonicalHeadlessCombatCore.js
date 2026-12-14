@@ -17,7 +17,7 @@ import {withCnNativePrefixReadCache} from '../mechanics/cnNativePrefixReadCache'
 import {projectCnNormalContinuations} from '../projection/cnNormalContinuations';
 import {projectCnHandoffGuides} from '../projection/cnHandoffGuides';
 import {projectCnHeroSpecialResources,projectCnStanceWindows} from '../projection/projectCnHeroSpecialResources';
-import {projectCnActionCompletions,getCnContextualDamageHitKeys} from '../projection/cnActionCompletions';
+import {projectCnActionCompletions,getCnContextualDamageHitKeys,projectCnStableDamageIdentities,projectCnCompletionStops,projectCnHandoffSourceContexts} from '../projection/cnActionCompletions';
 import {projectCnControlBindings,projectCnSummonedItems,projectCnTriggeredSkillGroups,projectCnTriggeredSkillFragments,projectCnTeamSwitches,projectCnNormalInputGestures} from '../projection/cnHeadlessResultReport';
 import {IS_CN_BOSS_RELEASE} from '../../domain/buildProfile';
 import {
@@ -74,20 +74,53 @@ function canExtendCnNormalInputGestures(previous,next,actionId){
       next.inputs.at(-1).actionId!==actionId||!previous.inputs.every((input,index)=>sameCnTimelineDefinition(input,next.inputs[index])))return false;
   return sameCnTimelineDefinition({...previous,inputs:[]},{...next,inputs:[]});
 }
+function canExtendCnChargingInputs(previous,next,actionId){
+  if(sameCnTimelineDefinition(previous,next))return true;
+  if(!Array.isArray(previous?.inputs)||!Array.isArray(next?.inputs)||
+      next.inputs.length!==previous.inputs.length+1||next.inputs.at(-1).actionId!==actionId||
+      !previous.inputs.every((input,index)=>sameCnTimelineDefinition(input,next.inputs[index])))return false;
+  return sameCnTimelineDefinition({...previous,inputs:[]},{...next,inputs:[]});
+}
+function sameCnExtendedInput(previous,next,oldEnd,newEnd){
+  if(sameCnTimelineDefinition(previous,next))return true;
+  if(newEnd<=oldEnd)return false;
+  const {durationMs:oldDuration,...old}=previous,{durationMs:newDuration,...current}=next;
+  const start=old.timeMs??old.startMs;
+  return oldDuration===oldEnd-start&&newDuration===newEnd-start&&sameCnTimelineDefinition(old,current);
+}
+function withoutCnPetObservationEnd(contract,endMs){
+  const pet=contract.nativePetCommands;
+  // The Boss adapter copies the project horizon here. Keep every deployment,
+  // command and other setting in the equivalence check.
+  return pet?.observationMs===endMs?{...contract,nativePetCommands:{...pet,observationMs:0}}:contract;
+}
+function canExtendCnSettledWorld(previous,last,added,newEnd){
+  const {scenario,pendingDamageActions,lifecycles}=previous;
+  if(added.timeMs>=scenario.time.durationMs||
+      scenario.actions.some(action=>action.startMs>last.timeMs))return false;
+  if(newEnd===scenario.time.durationMs)return true;
+  return pendingDamageActions?.length===0&&lifecycles?.length>0&&
+    lifecycles.every(life=>life.stoppedAtMs!=null)&&
+    (scenario.cnTimelineDisplayFacts??[]).every(fact=>fact.observationComplete!==false);
+}
 function canExtendCnTimelinePrefix(previous,input){
   const a=previous?.input?.cnCombatContract?.sourceInputSequence,b=input.cnCombatContract?.sourceInputSequence;
+  const oldEnd=previous?.input.project.time.durationMs,newEnd=input.project.time.durationMs;
+  const added=b?.inputs.at(-1);
   if(a?.policy!=='standing-general-source-input-sequence'||b?.policy!==a.policy||a.autoNormalChain||b.autoNormalChain||
       a.initialEntry||b.initialEntry||input.cnCombatContract.playerSwitches||b.inputs.length!==a.inputs.length+1||
-      b.inputs.at(-1).timeMs<=previous.scenario.actions.at(-1).startMs||
-      !a.inputs.every((item,index)=>sameCnTimelineDefinition(item,b.inputs[index]))||
-      !canExtendCnNormalInputGestures(previous.input.cnCombatContract.normalInputGestures,input.cnCombatContract.normalInputGestures,b.inputs.at(-1).actionId))return false;
-  const oldEnd=previous.input.project.time.durationMs,newEnd=input.project.time.durationMs;
-  if(newEnd===oldEnd)return sameCnTimelineDefinition(previous.input,input);
+      !added||added.timeMs<=previous.scenario.actions.at(-1).startMs||
+      !a.inputs.every((item,index)=>sameCnExtendedInput(item,b.inputs[index],oldEnd,newEnd))||
+      !canExtendCnSettledWorld(previous,a.inputs.at(-1)??{timeMs:previous.input.project.actions[0].startMs},added,newEnd)||
+      !canExtendCnNormalInputGestures(previous.input.cnCombatContract.normalInputGestures,input.cnCombatContract.normalInputGestures,added.actionId)||
+      !canExtendCnChargingInputs(previous.input.cnCombatContract.automaticChargingInputs,input.cnCombatContract.automaticChargingInputs,added.actionId))return false;
   if(newEnd<oldEnd||a.counterDurationMs!==oldEnd||b.counterDurationMs!==newEnd)return false;
   const oldRoot=previous.input.project.actions[0],newRoot=input.project.actions[0];
-  if(oldRoot.durationMs!==newRoot.durationMs&&!(oldRoot.startMs+oldRoot.durationMs===oldEnd&&newRoot.startMs+newRoot.durationMs===newEnd))return false;
+  if(!sameCnExtendedInput(oldRoot,newRoot,oldEnd,newEnd))return false;
   const definition=value=>({...value,project:{...value.project,time:{...value.project.time,durationMs:0},
-    actions:value.project.actions.map(action=>({...action,durationMs:0}))},cnCombatContract:{...value.cnCombatContract,
+    actions:value.project.actions.map(action=>({...action,durationMs:0}))},cnCombatContract:{
+      ...withoutCnPetObservationEnd(value.cnCombatContract,value.project.time.durationMs),
+      automaticChargingInputs:null,
       sourceInputSequence:{...value.cnCombatContract.sourceInputSequence,counterDurationMs:0}}});
   return sameCnTimelineDefinition(definition(previous.input),definition(input));
 }
@@ -108,8 +141,13 @@ function selectCnTeamTimelinePrefix(previous,input,batchNormals,compileOptions){
   const normalAppend=last.inputType===1&&added.inputType===1&&added.actorId===last.actorId&&added.skillId===last.skillId&&
     previous.scenario.actions.at(-1)?.id===last.actionId&&
     !previous.scenario.actions.some(action=>action.actorId!==added.actorId&&action.endMs>added.timeMs);
-  if((!afterSwitch&&!normalAppend)||added.timeMs<=last.timeMs||a.teamSwitches.inputs.some(switchInput=>switchInput.timeMs>=added.timeMs)||
+  const sameActorAppend=a.teamSwitches.inputs.length===0&&b.teamSwitches.inputs.length===0&&
+    added.actorId===last.actorId&&previous.scenario.actions.at(-1)?.id===last.actionId&&
+    previous.scenario.actions.every(action=>action.actorId===added.actorId)&&
+    canExtendCnSettledWorld(previous,last,added,input.project.time.durationMs);
+  if((!afterSwitch&&!normalAppend&&!sameActorAppend)||added.timeMs<=last.timeMs||a.teamSwitches.inputs.some(switchInput=>switchInput.timeMs>=added.timeMs)||
       !a.teamInputs.every((item,index)=>sameCnTimelineDefinition(item,b.teamInputs[index]))||
+      !canExtendCnChargingInputs(a.automaticChargingInputs,b.automaticChargingInputs,added.actionId)||
       !canExtendCnNormalInputGestures(a.normalInputGestures,b.normalInputGestures,added.actionId)||
       !Object.entries(a.teamSourcesByActorId??{}).every(([id,member])=>canExtendCnNormalInputGestures(
         member.normalInputGestures,b.teamSourcesByActorId?.[id]?.normalInputGestures,added.actionId)))return null;
@@ -129,8 +167,9 @@ function selectCnTeamTimelinePrefix(previous,input,batchNormals,compileOptions){
     const c=value.cnCombatContract,p=value.project;
     const members=Object.fromEntries(Object.entries(c.teamSourcesByActorId??{}).map(([id,member])=>[id,{...member,
       ...(member.sourceInputSequence?{sourceInputSequence:{...member.sourceInputSequence,counterDurationMs:0}}:{})}]));
-    return {...value,project:{...p,time:{...p.time,durationMs:0},actions:[]},cnCombatContract:{...c,
-      teamInputs:[],teamSwitchState:null,teamSourcesByActorId:members,
+    return {...value,project:{...p,time:{...p.time,durationMs:0},actions:[]},cnCombatContract:{
+      ...withoutCnPetObservationEnd(c,p.time.durationMs),
+      teamInputs:[],teamSwitchState:null,teamSourcesByActorId:members,automaticChargingInputs:null,
       ...(c.passiveStartup?{passiveStartup:{...c.passiveStartup,foregroundWindows:[]}}:{})}};
   };
   if(!sameCnTimelineDefinition(definition(previous.input),definition(input)))return null;
@@ -146,7 +185,7 @@ export function createCanonicalHeadlessCombatCore({
 } = {}) {
   assertGameData(gameData);
   const authoritativeCompilations = new WeakSet();
-  let timelinePrefix=null,extendedInputPrefix=false;
+  let timelinePrefix=null,extendedInputPrefix=false,prefixCacheRejectReason=null;
 
   function catalog() {
     const value = createCatalogProjection(gameData);
@@ -175,6 +214,7 @@ export function createCanonicalHeadlessCombatCore({
 
   function compileInternalBody(input, options = {}, fingerprints = true, previewObservations) {
     extendedInputPrefix=false;
+    prefixCacheRejectReason=null;
     if(IS_CN_BOSS_RELEASE&&gameData.kind!=='cn-headless-source')
       throw new Error('固定 Boss 工作台只接受当前国服来源');
     let cnCombatContract = resolveCnHeadlessContract(input, options, simulationOptions);
@@ -243,17 +283,19 @@ export function createCanonicalHeadlessCombatCore({
       }else if(cnCombatContract.teamSwitches){
         const batchNormals=options.batchTeamNormals===true;
         const prefix=fingerprints?null:selectCnTeamTimelinePrefix(timelinePrefix,normalizedInput,batchNormals,resolvedCompileOptions);
-        scenario=expandCnTeamInputs({project:normalizedInput.project,scenario,gameData,contract:cnCombatContract,collectTimelineDisplayFacts:!fingerprints,prefix,
+        scenario=expandCnTeamInputs({project:normalizedInput.project,scenario,gameData,contract:cnCombatContract,collectTimelineDisplayFacts:!fingerprints||options.collectTimelineDisplayFacts===true,prefix,
           batchNormals,compile:cnProjectCompiler,
           ...(options.expandPrefixCache?{prefixCache:options.expandPrefixCache,prefixCacheScope:options.expandPrefixCacheScope}:{}),
           onSwitchCheckpoint:previewObservations?checkpoint=>{
             previewObservations.switchCheckpoint={...checkpoint,batchNormals,compileOptions:structuredClone(resolvedCompileOptions)};
           }:undefined});
         extendedInputPrefix=prefix!=null;
+        if(previewObservations&&!prefix)prefixCacheRejectReason=timelinePrefix?'team-prefix-not-equivalent':'no-prior-preview';
       }else if(cnCombatContract.sourceInputSequence!=null){
         const prefix=!fingerprints&&canExtendCnTimelinePrefix(timelinePrefix,normalizedInput)?timelinePrefix:null;
-        scenario=expandCnSourceInputSequence({project:normalizedInput.project,scenario,gameData,contract:cnCombatContract,collectTimelineDisplayFacts:!fingerprints,prefix,compile:cnProjectCompiler});
+        scenario=expandCnSourceInputSequence({project:normalizedInput.project,scenario,gameData,contract:cnCombatContract,collectTimelineDisplayFacts:!fingerprints||options.collectTimelineDisplayFacts===true,prefix,compile:cnProjectCompiler});
         extendedInputPrefix=prefix!=null;
+        if(previewObservations&&!prefix)prefixCacheRejectReason=timelinePrefix?'source-prefix-not-equivalent':'no-prior-preview';
       }
       else {
         scenario=expandCnBridgeSuccessors({project:normalizedInput.project,scenario,gameData,contract:cnCombatContract});
@@ -464,7 +506,8 @@ export function createCanonicalHeadlessCombatCore({
     const simulateMs=performance.now()-at;
     // The ordinary source DTO is small; do not compare against caller edits
     // to a project that was already observed by the previous compilation.
-    timelinePrefix={...compilation,...observations,...(observations.switchCheckpoint?
+    timelinePrefix={...compilation,...observations,pendingDamageActions:simulation.cnPendingDamageActions,
+      lifecycles:simulation.cnActionProgramRuns?.mainSkillLifecycles,...(observations.switchCheckpoint?
       {input:{...compilation.input,project:structuredClone(compilation.input.project)}}:{})};
     const projectAction=action=>Object.fromEntries(['id','actorId','skillId','skillLevel','startMs','endMs','durationMs']
       .filter(key=>action[key]!==undefined).map(key=>[key,action[key]]));
@@ -482,6 +525,7 @@ export function createCanonicalHeadlessCombatCore({
       triggeredSkillGroups:projectCnTriggeredSkillGroups({scenario:compilation.scenario,lifecycles:simulation.cnActionProgramRuns?.mainSkillLifecycles}),
       triggeredSkillFragments:projectCnTriggeredSkillFragments({scenario:compilation.scenario,lifecycles:simulation.cnActionProgramRuns?.mainSkillLifecycles}),
       mainSkillLifecycles:structuredClone(simulation.cnActionProgramRuns?.mainSkillLifecycles??[]),
+      sourceHandoffContexts:projectCnHandoffSourceContexts(compilation.scenario,simulation.cnActionProgramRuns?.mainSkillLifecycles),
       teamSwitches:projectCnTeamSwitches(compilation.scenario),
       playerSwitchState:simulation.cnActionProgramRuns?.playerSwitchState??null,
       playerSwitchExits:simulation.cnActionProgramRuns?.playerSwitchExits??null,
@@ -492,6 +536,9 @@ export function createCanonicalHeadlessCombatCore({
         rejectedDamageHits:simulation.cnRejectedTargetDamageHits,
         supersededDamageHits:simulation.cnSupersededDamageHits,
         contextualDamageHitKeys:getCnContextualDamageHitKeys({sourceDamageEvents:simulation.cnSourceDamageEvents,markPackets:simulation.cnCommonMarkPackets}),
+        damageIdentities:projectCnStableDamageIdentities(simulation.cnBulletRuns?.journal),
+        completionStops:projectCnCompletionStops(compilation.scenario,simulation.cnActionProgramRuns?.mainSkillLifecycles),
+        observationEndMs:compilation.scenario.time.durationMs,
         nativePassiveCasts:simulation.cnActionProgramRuns?.journal??[],
         chargingInputs:simulation.cnActionBridges?.chargingPlans,
         triggeredSkillGroups:projectCnTriggeredSkillGroups({scenario:compilation.scenario,lifecycles:simulation.cnActionProgramRuns?.mainSkillLifecycles})}),
@@ -508,7 +555,7 @@ export function createCanonicalHeadlessCombatCore({
       cooldownReadiness:structuredClone(simulation.cnCooldownReadiness??[]),
       spatialProjections:structuredClone(simulation.cnBulletRuns?.spatialProjections??[]),
       scope:'同一核心的占轴投影；完整战斗报告按需生成',wholeCharacterAccepted:false,
-    },performance:{compileMs,simulateMs,extendedInputPrefix,nativePrefixReads:compileReadStatistics,
+    },performance:{compileMs,simulateMs,extendedInputPrefix,prefixCacheRejectReason,nativePrefixReads:compileReadStatistics,
       simulatedSourceReads:simulated.statistics.observedSourceReads??null,
       ...(simulation.cnConstantBeforeDamagePlanStatistics?{constantBeforeDamagePlan:simulation.cnConstantBeforeDamagePlanStatistics}:{})}};
   }
@@ -748,10 +795,12 @@ export function createCanonicalCombatTrace({ compilation, simulation }) {
 }
 
 function projectCnCombatTrace({compilation,simulation}){
+  const bulletRuns=simulation.cnBulletRuns;
   return {
     identity:compilation.dataIdentity.cnCombat??null,
     threeValue:simulation.threeValueRuntimeProjection?.runtimeStateSnapshots??null,
     ...Object.fromEntries(Object.entries(simulation).filter(([key])=>key.startsWith('cn'))),
+    ...(bulletRuns?.journal?{cnBulletRuns:{...bulletRuns,journal:bulletRuns.journal.filter(row=>row.kind!=='source-bullet-actuation-identity')}}:{}),
   };
 }
 

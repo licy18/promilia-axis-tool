@@ -202,8 +202,8 @@ function workerHandoff(characterId,firstSkillId,startMs,observationMs,anchorMs,r
 
 it.each([
   [107002,10700212,null,20,960],
-  [112002,11200212,null,20,1820],
-  [112002,11200212,180,180,1820],
+  [112002,11200212,null,20,180],
+  [112002,11200212,180,180,180],
   [107002,10700210,null,20,1640],
   [101010,10101010,null,20,1120],
 ])('verifies the first safe point for %i/%i from anchor %s',async(characterId,firstSkillId,anchor,earliest,safe)=>{
@@ -214,7 +214,7 @@ it.each([
   const [guide]=result.report.handoffGuides;
   if(characterId===112002){
     expect(guide.reasons).toContain('tail-continues-hit-keys-changed');
-    expect(guide.missingHitKeys.length).toBeGreaterThan(0);
+    expect(guide.missingHitKeys).toEqual([]);
   }
 });
 
@@ -311,12 +311,15 @@ it('requires the complete observation window for independently summoned damage',
   });
 });
 
-it('keeps a diagnostic for continuing damage with changed keys and verifies the stricter point',async()=>{
+it('verifies shifted independent damage by its stable source and retains the raw-key diagnostic',async()=>{
   const f=fixture(112002,11200212,4);
   const check=(anchorMs,maxReplays)=>verifyCnHandoffGuide({...f,prefixKey:'rekey',query:{...f.query,anchorMs},maxReplays});
-  expect(await check(180,1)).toMatchObject({safe:null,tailContinues:true,
-    reasons:expect.arrayContaining(['tail-continues-hit-keys-changed']),missingHitKeys:expect.arrayContaining([expect.any(String)])});
-  expect(await check(1800,2)).toMatchObject({safe:{inputAtMs:1820},status:'verified'});
+  expect(await check(160,1)).toMatchObject({safe:null});
+  const original=f.result.simulation.cnSourceDamageEvents.filter(event=>event.actionId==='a0');
+  const shifted=f.replay({inputAtMs:180}).result.simulation.cnSourceDamageEvents.filter(event=>event.actionId==='a0');
+  expect(shifted.map(event=>event.hitKey)).not.toEqual(original.map(event=>event.hitKey));
+  expect(await check(180,1)).toMatchObject({safe:{inputAtMs:180},status:'verified',tailContinues:true,
+    reasons:expect.arrayContaining(['tail-continues-hit-keys-changed']),missingHitKeys:[]});
 });
 
 it('requires the real switch-state recovery tick, including the 380/400ms boundary',async()=>{

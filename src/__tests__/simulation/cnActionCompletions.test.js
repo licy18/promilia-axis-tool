@@ -1,5 +1,21 @@
 import {it,expect} from 'vitest';
 import {projectCnActionCompletions,collectCnActionDamageFacts,getCnContextualDamageHitKeys} from '../../simulation/projection/cnActionCompletions';
+it('never substitutes a different branch or a duplicate for the same stable hit',()=>{
+  const life={actionId:'H',skillId:42,formIndex:0,termination:'source-input-interruption',stoppedAtMs:900};
+  const expected='H:bullet:1:1:damage:0',later='H:bullet:90:1:damage:0';
+  const displayFacts=[{actionId:'H',skillId:42,formIndex:0,damageHitKeys:[expected],
+    damageHitTimings:[{hitKey:expected,timeMs:1000}],damageIdentities:[{hitKey:expected,identity:'parent-0/branch-1/leaf-0'}]}];
+  const delta=hitKey=>({actionId:'H',trackKey:'enemyHpDamage',hitKey,timeMs:2500});
+  const project=(identity,deltas=[delta(later)])=>projectCnActionCompletions({
+    lifecycles:[life],displayFacts,deltas,
+    damageIdentities:identity?deltas.map(({hitKey})=>({hitKey,identity})):[],
+  })[0];
+  expect(project('parent-0/branch-1/leaf-0')).toMatchObject({status:'complete-follow-through',shiftedHitCount:1,confirmedMissingCount:0});
+  expect(project('parent-0/branch-2/leaf-0')).toMatchObject({status:'damage-interrupted',shiftedHitCount:0,confirmedMissingCount:1});
+  expect(project(null)).toMatchObject({status:'unverified',confirmedMissingCount:0});
+  expect(project('parent-0/branch-1/leaf-0',[delta(later),delta('H:bullet:91:1:damage:0')]))
+    .toMatchObject({status:'unverified',confirmedMissingCount:0});
+});
 it('merges qualified charging and shot expectations for a semantic input stopped after all shot hits',()=>{
   const lifecycles=[{actionId:'H',skillId:42,formIndex:1,termination:'source-input-interruption',stoppedAtMs:100},
     {actionId:'shot',skillId:43,formIndex:1,termination:'source-input-interruption',stoppedAtMs:400}];

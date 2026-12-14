@@ -642,4 +642,41 @@ describe('cnTimelineOverlayProjection overlays and resourceCurves', () => {
     expect(intOnlyBar.effectSummary).toContain('基础打断优先级');
     expect(mixedBar.isInternalControl).toBe(false);
   });
+
+  it('flags the short wind-refund counter and retains a sustained grade buff and stance',()=>{
+    const actorId='actor-101010';
+    const wind={effectId:'cn-native-counter:source/ast_101010219.asset|0',instanceId:'wind-refund',
+      effectName:'6弦 消耗2风 返还1',targetKind:'actor',targetId:actorId,stackAfter:1};
+    const sustained={...wind,instanceId:'sustained',effectName:'6弦 持续属性',
+      modifiers:[{attributeId:1,bucket:'dynamicPercent',valueRaw:1200}]};
+    const events=[{...wind,operation:'apply',timeMs:0},{...wind,operation:'expiry',timeMs:160},
+      {...sustained,operation:'apply',timeMs:0},{...sustained,operation:'expiry',timeMs:3000}];
+    const overlay=projectCnTimelineOverlays({observationEndMs:5000,effects:{buffLifecycles:events},
+      stanceWindows:[{actorId,elementId:101010129,applicationId:'stance',label:'与君结缘',startMs:400,endMs:3400}]});
+    expect(overlay.buffBars).toEqual(expect.arrayContaining([
+      expect.objectContaining({instanceId:'wind-refund',isInternalControl:true,durationMs:160}),
+      expect.objectContaining({instanceId:'sustained',isInternalControl:false,hasDirectAttributeModifiers:true}),
+      expect.objectContaining({isStance:true,isInternalControl:false}),
+    ]));
+    expect(events).toHaveLength(4);
+  });
+
+  it('flags enemy overdrive containers by their source and retains actual enemy debuffs',()=>{
+    const wind={type:'EFFECT_APPLIED',targetId:'enemy',timeMs:0,elementId:799,effectName:'风属性overdrive'};
+    const fire={...wind,elementId:199,effectName:'火属性overdrive'};
+    const debuff={effectId:'cn-native-counter:enemy-shred',instanceId:'shred',targetKind:'enemy',
+      targetId:'enemy',effectName:'防御降低',stackAfter:1,
+      modifiers:[{attributeId:3,bucket:'dynamicPercent',valueRaw:-1800}]};
+    const report={observationEndMs:5000,effects:{
+      commonMarkContainers:[wind,{...wind,type:'EFFECT_REMOVED',timeMs:100},fire,{...fire,type:'EFFECT_REMOVED',timeMs:100}],
+      buffLifecycles:[{...debuff,timeMs:0,operation:'apply'},{...debuff,timeMs:3200,operation:'expiry'}],
+    }};
+    const {enemyDebuffs}=projectCnTimelineOverlays(report);
+    expect(enemyDebuffs).toEqual(expect.arrayContaining([
+      expect.objectContaining({elementId:799,isInternalControl:true,durationMs:100}),
+      expect.objectContaining({elementId:199,isInternalControl:true,durationMs:100}),
+      expect.objectContaining({instanceId:'shred',isInternalControl:false,hasDirectAttributeModifiers:true}),
+    ]));
+    expect(report.effects.commonMarkContainers).toHaveLength(4);
+  });
 });

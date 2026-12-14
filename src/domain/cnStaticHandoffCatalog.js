@@ -7,6 +7,7 @@ const noKeys = Object.freeze([]);
 const byControl = new Map();
 const bySkill = new Map();
 const byKind = new Map();
+const byContext = new Map();
 const inputKindBySkill = new Map();
 const switchActorIds = new Set(data.characterIds.map(id => `actor-${id}`));
 
@@ -22,6 +23,13 @@ export const CN_STATIC_HANDOFF_CATALOG = freeze(data);
 
 for (const entry of data.entries) {
   const { characterId, skillId, controlId, formIndex, actionKind } = entry;
+  if(entry.sourceContext){
+    for(const key of [keyOf(characterId,controlId,formIndex),keyOf(characterId,controlId,formIndex,actionKind)]){
+      if(!byContext.has(key))byContext.set(key,[]);
+      byContext.get(key).push(entry);
+    }
+    continue;
+  }
   for (const [index, id] of [[byControl, controlId], [bySkill, skillId]]) {
     const defaultKey = keyOf(characterId, id, formIndex);
     if (!index.has(defaultKey)) index.set(defaultKey, entry);
@@ -38,9 +46,15 @@ for (const entry of data.entries) {
  * default form before the action has a compiled control ID.
  * @returns {Readonly<object> | null}
  */
-export function lookupCnStaticHandoffEntry({ characterId, skillId, controlId, formIndex = 0, actionKind } = {}) {
+export function lookupCnStaticHandoffEntry({ characterId, skillId, controlId, formIndex = 0, actionKind, sourceContext } = {}) {
   const lookupKey = id => actionKind == null ? keyOf(characterId, id, formIndex) : keyOf(characterId, id, formIndex, actionKind);
   if (controlId != null) {
+    const contextual = byContext.get(lookupKey(controlId));
+    if (contextual) {
+      const matches = contextual.filter(entry=>Object.entries(entry.sourceContext).every(([key,value])=>sourceContext?.[key]===value) &&
+        (skillId==null||entry.skillId===skillId||entry.inputSkillId===skillId));
+      return matches.length===1?matches[0]:null;
+    }
     const entry = byControl.get(lookupKey(controlId));
     const matchesSkill = skillId == null || entry?.skillId === skillId || entry?.inputSkillId === skillId;
     return entry && matchesSkill ? entry : null;
@@ -63,6 +77,27 @@ export function lookupCnStaticActionBestCutoffMs(selector) {
     verified: entry.bestCutoffDeltaMs != null,
     entryKey: keyOf(entry.characterId, entry.skillId, entry.controlId, entry.formIndex, entry.actionKind),
   });
+}
+
+export function lookupCnStaticDerivationWindow(selector,kind,deltaMs,{stanceActive=false,gesture='tap'}={}){
+  const exact=lookupCnStaticHandoffEntry(selector);
+  const key=keyOf(selector.characterId,selector.controlId,selector.formIndex);
+  const contextual=byContext.get(selector.actionKind==null?key:keyOf(key,selector.actionKind))??noKeys;
+  const entries=exact?[exact]:contextual.filter(entry=>
+    (selector.skillId==null||entry.skillId===selector.skillId||entry.inputSkillId===selector.skillId)&&
+    (selector.sourceContext==null||Object.entries(selector.sourceContext).every(([key,value])=>
+      key==='grade'||entry.sourceContext[key]===value)));
+  const windows=entries.map(entry=>(entry.derivationWindows?.[kind]??noKeys).filter(window=>
+    window.gesture===gesture&&deltaMs>=window.minDeltaMs&&deltaMs<=window.maxDeltaMs&&
+    (!window.requiresStanceElementId||stanceActive)&&(!window.absentStanceElementId||!stanceActive)));
+  if(!windows.length||windows.some(rows=>!rows.length))return null;
+  const candidates=windows.flat(),first=candidates[0];
+  if(candidates.some(row=>row.target.skillId!==first.target.skillId||row.target.controlId!==first.target.controlId||
+    row.target.formIndex!==first.target.formIndex))return null;
+  const common=key=>candidates.every(row=>row[key]===first[key])?first[key]??null:null;
+  return Object.freeze({...first,minDeltaMs:Math.max(...candidates.map(row=>row.minDeltaMs)),
+    maxDeltaMs:Math.min(...candidates.map(row=>row.maxDeltaMs)),bestCutoffDeltaMs:common('bestCutoffDeltaMs'),
+    naturalStopDeltaMs:common('naturalStopDeltaMs')});
 }
 
 function cooldownFor(readiness, next, kind) {
@@ -122,11 +157,11 @@ function matchesReferenceOpening(cooldown, context, entry, { actorId, actionId, 
  */
 export function buildCnStaticHandoffGuide({
   characterId, actorId, actionId, startedAtMs, skillId, controlId, formIndex, actionKind,
-  next, prefixKey, cooldownContext, cooldownReadiness = cooldownContext?.report?.cooldownReadiness, observationMs = Infinity,
+  next, prefixKey, sourceContext, cooldownContext, cooldownReadiness = cooldownContext?.report?.cooldownReadiness, observationMs = Infinity,
 } = {}) {
   if (!next || !Number.isSafeInteger(startedAtMs) || startedAtMs < 0 ||
     next.actorId != null && next.actorId !== actorId || next.petInstanceId != null) return null;
-  const entry = lookupCnStaticHandoffEntry({ characterId, skillId, controlId, formIndex, actionKind });
+  const entry = lookupCnStaticHandoffEntry({ characterId, skillId, controlId, formIndex, actionKind, sourceContext });
   const kind = next.inputType == null
     ? next.actionKind ?? inputKindBySkill.get(keyOf(characterId, next.skillId)) : inputKinds[next.inputType];
   if (!Object.hasOwn(inputTypes, kind) || next.actionKind != null && next.actionKind !== kind) return null;
@@ -202,6 +237,11 @@ export function buildCnStaticHandoffGuide({
     naturalStopMs, earliest: cooldownUnknown ? null : earliest, sustained: cooldownUnknown ? null : sustained, safe, status,
     stopsPredecessor: safe && !aligned ? row.stopsPredecessor : null,
     reasons: Object.freeze([...reasons]), missingHitKeys: noKeys, tailContinues: row.tailContinues ?? null,
+    ...(row.presentation?.length&&!unmeasured&&!aligned&&!cooldownUnknown&&!clipped?{
+      presentation: Object.freeze(row.presentation.map(({inputDeltaMs,...form})=>Object.freeze({
+        inputAtMs:startedAtMs+inputDeltaMs,...form,
+      })).filter(form=>form.inputAtMs<observationMs)),
+    }:{}),
     ...(holdAttackConditions?.length ? { holdAttackConditions: Object.freeze(holdAttackConditions) } : {}),
   });
 }

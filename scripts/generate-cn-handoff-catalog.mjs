@@ -11,6 +11,22 @@ const sourceSnapshotId = 'cn-pc-3217420-planning';
 const successorKinds = ['normal-attack', 'charged-attack', 'star-skill', 'ultimate', 'switch'];
 const observationMs = 30000;
 const stepMs = 20;
+// These inputs are the short, legal source witnesses in the 3217420 audit.
+// Each selected player and its predecessor are checked against execution.
+const xiaoyuDerivedWitnesses = [
+  { inputs: [[12,0],[10,1740]], control: 42, form: 0, source: 12 },
+  { inputs: [[1,0],[1,360],[1,980],[1,1780],[1,2300],[10,3160]], control: 42, form: 0, source: 5 },
+  { inputs: [[13,0],[10,5160]], control: 42, form: 1, source: 13 },
+  { inputs: [[13,0],[12,5200],[10,6940]], control: 42, form: 1, source: 12 },
+  { inputs: [[10,0],[10,1320]], control: 10, form: 1, source: 10 },
+  { inputs: [[13,0],[10,5800]], control: 10, form: 2, source: 13 },
+  { inputs: [[13,0],[1,5800]], control: 1, form: 1, source: 13 },
+  { inputs: [[13,0],[1,5800],[1,7020]], control: 4, form: 1, source: 1 },
+  { inputs: [[13,0],[1,5800],[1,7020],[1,8500]], control: 5, form: 1, source: 4 },
+  { inputs: [[13,0],[1,5800],[1,7020],[1,8500],[1,9400]], control: 42, form: 1, source: 5 },
+];
+const witnessBatchSize = 5;
+const witnessOffsets = xiaoyuDerivedWitnesses.flatMap((_, index) => index % witnessBatchSize === 0 ? [index] : []);
 const rejectedTiming = [
   /来源许可窗口|受到来源输入屏蔽限制|未通过：|前台窗口释放|同刻释放|冷却尚未恢复/,
   /cooldown .* is not ready|已有切人派生技能|离场过程尚未结束|CN owner switch is blocked by its executed source/,
@@ -21,7 +37,7 @@ const unboundReplay = error => error.name === 'Error' &&
   (/^CN /.test(error.message) || error.message === '队伍退场派生未在真实切人数量内收敛');
 
 async function sources() {
-  const [{ createCnNodeSources }, { CN_CURRENT_PLANNING_CATALOG: catalog }, draft, calculation, character, team, boss, engine, handoff, definitions, compiler, completion] =
+  const [{ createCnNodeSources }, { CN_CURRENT_PLANNING_CATALOG: catalog }, draft, calculation, character, team, boss, engine, handoff, definitions, compiler, completion, resources] =
     await Promise.all([
       import('../src/cn-search/cnSearchNodeEntry.js'), import('../src/data/cnCurrentPlanningCatalog.js'),
       import('../src/domain/cnPlanningDraft.js'), import('../src/domain/cnPlanningCalculation.js'),
@@ -30,10 +46,11 @@ async function sources() {
       import('../src/simulation/projection/cnHandoffGuides.js'), import('../src/domain/immutableRuntimeData.js'),
       import('../src/simulation/compiler/compileCnProject.js'),
       import('../src/simulation/projection/cnActionCompletions.js'),
+      import('../src/simulation/projection/projectCnHeroSpecialResources.js'),
     ]);
   assert.equal(catalog.sourceSnapshotId, sourceSnapshotId);
   return { catalog, draft, base: calculation.CN_PLANNING_REFERENCE_BASELINE,
-    ...character, ...team, ...boss, ...engine, ...handoff, ...definitions, ...compiler, ...completion,
+    ...character, ...team, ...boss, ...engine, ...handoff, ...definitions, ...compiler, ...completion, ...resources,
     load: createCnNodeSources(workerData.root) };
 }
 
@@ -76,7 +93,7 @@ function createRunner(api, bind, runOptions = {}) {
 
 const lifeFor = (result, id) => result.simulation.cnActionProgramRuns.mainSkillLifecycles.find(row => row.actionId === id);
 
-async function generateHero(api, characterId) {
+async function generateHero(api, { characterId, witnessGrade, witnessOffset }) {
   const hero = api.catalog.characters.find(row => row.characterId === characterId);
   assert(hero, `未找到公测角色 ${characterId}`);
   const actorId = `actor-${characterId}`;
@@ -87,36 +104,113 @@ async function generateHero(api, characterId) {
   const [normal] = standard;
   const options = {
     planning: api.draft.createCurrentCnPlanning(), observationMs,
-    baseline: { ...api.base, initialEnergy: 100, grade: 0 },
+    baseline: { ...api.base, initialEnergy: 100, grade: witnessGrade ?? 0,
+      ...(witnessGrade===6?{nativePanel:1,characterLevel:100}:{}) },
     teamSlots: [{ characterId }],
   };
   const draft = (skillId, id, startMs, tap = false) => api.draft.createCnPlanningActionDraft({
     catalog: api.catalog, characterId, skillId, id, startMs, ...(tap ? { normalInputMode: 'tap' } : {}),
   });
-  const solo = createRunner(api, (actions, extra) => api.applyCnBossReleaseScope(
-    api.createCnCharacterPlanningInput({ ...options, ...extra, actions }, source)));
-  const teamOptions = { ...options, teamSlots: [{ characterId }, { characterId: partner }] };
   const members = [source, partnerSource];
-  const teamBase = api.snapshotRuntimeDefinition(api.prepareCnTeamPlanningBase({ ...teamOptions, actions: [] }, members));
-  const compileProject = api.createCnStaticProjectCompiler(teamBase.project, teamBase.gameData);
-  const team = createRunner(api, actions => api.applyCnBossReleaseScope(
-    api.bindCnTeamPlanningActions({ ...teamOptions, actions }, teamBase, members, compileProject)),
-  { batchTeamNormals: true, compileProject, trustedContract: true });
+  const runners = (reference) => {
+    const solo = createRunner(api, (actions, extra) => api.applyCnBossReleaseScope(
+      api.createCnCharacterPlanningInput({ ...reference, ...extra, actions }, source)));
+    const teamOptions = { ...reference, teamSlots: [{ characterId }, { characterId: partner }] };
+    const teamBase = api.snapshotRuntimeDefinition(api.prepareCnTeamPlanningBase({ ...teamOptions, actions: [] }, members));
+    const compileProject = api.createCnStaticProjectCompiler(teamBase.project, teamBase.gameData);
+    const team = createRunner(api, actions => api.applyCnBossReleaseScope(
+      api.bindCnTeamPlanningActions({ ...teamOptions, actions }, teamBase, members, compileProject)),
+    { batchTeamNormals: true, compileProject, trustedContract: true });
+    return {solo,team};
+  };
+  const {solo,team}=runners(options);
   const entries = [];
   const seen = new Set();
   const replayErrors = new Set();
 
-  async function emit(prefix, kind, result = solo.run(prefix)) {
+  function measureDerivationWindows(prefix,result,kind,requireStance=false){
+    const predecessor=prefix.at(-1),life=lifeFor(result,predecessor.id),start=life.startedAtMs;
+    const inputType=successorKinds.indexOf(kind)+1,skillId=standard[inputType-1].skillId;
+    const stance=api.projectCnStanceWindows(result.compilation.scenario,result.simulation.cnBuffSkillIndices?.elementWindows);
+    const stanceAt=time=>stance.some(row=>row.actorId===actorId&&time>row.startMs&&time<row.endMs);
+    const observed=api.observeCnHandoffCandidates({result,query:{actorId,actionId:predecessor.id,next:{actorId,inputType,skillId,gesture:'tap'}}});
+    const position=new Map();
+    for(const point of observed?.candidates??[]){
+      if(point.route==='hold'||point.route==='idle'||point.effectiveAtMs!==point.inputAtMs)continue;
+      if(!position.has(point.inputAtMs))position.set(point.inputAtMs,[]);
+      position.get(point.inputAtMs).push([point.route,point.ordinal,point.sourceKey]);
+    }
+    // The core admits idle inputs once the main player stops. Bound this
+    // extra observation to the measured stance, where the form can differ.
+    const stop=observed?.guide.naturalStopMs;
+    if(stop!=null)for(const window of stance){
+      for(let t=Math.max(stop,window.startMs+stepMs);t<window.endMs;t+=stepMs)
+        if(!position.has(t))position.set(t,[['idle']]);
+    }
+    const changed=new Set([
+      ...(result.simulation.cnNativeCounters??[]).map(row=>row.timeMs),
+      ...(result.simulation.cnSkillIndices??[]).map(row=>row.timeMs),
+    ]);
+    const segments=[];
+    for(const [time,points] of [...position].sort(([a],[b])=>a-b)){
+      const active=stanceAt(time);
+      if(requireStance&&!active)continue;
+      const key=JSON.stringify([points,active]),tail=segments.at(-1);
+      if(tail?.key===key&&tail.times.at(-1)+stepMs===time&&!changed.has(time)&&!changed.has(time-stepMs))tail.times.push(time);
+      else segments.push({key,active,times:[time]});
+    }
+    const replayed=new Map();
+    const read=time=>{
+      if(replayed.has(time))return replayed.get(time);
+      let form=null;
+      try{
+        const successor=lifeFor(solo.run([...prefix,draft(skillId,'window-next',time,inputType===1)]),'window-next');
+        if(successor?.startedAtMs===time)form=[successor.skillId,successor.controlId,successor.formIndex];
+      }catch(error){
+        if(!rejectedTiming.some(pattern=>pattern.test(error.message))&&!unavailableTiming.test(error.message)&&!unboundReplay(error))
+          throw error;
+      }
+      replayed.set(time,form);
+      return form;
+    };
+    const rows=[];
+    const record=(times,active)=>{
+      const first=times[0],last=times.at(-1),middle=Math.floor(times.length/2);
+      const form=read(first),middleForm=read(times[middle]),lastForm=read(last);
+      const signature=JSON.stringify(form);
+      if(signature!==JSON.stringify(middleForm)||signature!==JSON.stringify(lastForm)){
+        record(times.slice(0,middle),active);
+        record(times.slice(middle),active);
+        return;
+      }
+      if(!form||form[0]===skillId&&form[2]===0)return;
+      const [targetSkillId,controlId,formIndex]=form;
+      const row={minDeltaMs:first-start,maxDeltaMs:last-start,gesture:'tap',
+        ...(active?{requiresStanceElementId:101010129}:{absentStanceElementId:101010129}),
+        target:{skillId:targetSkillId,controlId,formIndex},evidence:'source-window-replay'};
+      const previous=rows.at(-1);
+      if(previous&&previous.maxDeltaMs+stepMs===row.minDeltaMs&&
+          previous.requiresStanceElementId===row.requiresStanceElementId&&JSON.stringify(previous.target)===JSON.stringify(row.target))
+        previous.maxDeltaMs=row.maxDeltaMs;
+      else rows.push(row);
+    };
+    for(const {active,times} of segments)record(times,active);
+    return rows;
+  }
+
+  async function emit(prefix, kind, result = solo.run(prefix), sourceContext) {
     const predecessor = prefix.at(-1);
     const life = lifeFor(result, predecessor.id);
     assert(life && Number.isSafeInteger(life.formIndex), `${hero.name}/${predecessor.id} 未获得执行形态`);
-    const identity = `${characterId}:${life.skillId}:${life.controlId}:${life.formIndex}:${kind}`;
+    const identity = `${characterId}:${life.skillId}:${life.controlId}:${life.formIndex}:${kind}` +
+      (sourceContext ? ':' + JSON.stringify(sourceContext) : '');
     if (seen.has(identity)) return;
     seen.add(identity);
     const { startedAtMs: startMs } = life;
     const transitions = {};
     async function guideFor(next, base, runner, anchorMs) {
       const stops = new Map();
+      const successorForms = new Map();
       const unavailable = new Set();
       const guide = await api.verifyCnHandoffGuide({
         result: base, prefixKey: identity,
@@ -154,13 +248,17 @@ async function generateHero(api, characterId) {
           const group = api.projectCnSemanticMainSkillGroups({ scenario: result.compilation.scenario, lifecycles: lives })
             .find(row => row.actionId === predecessor.id);
           stops.set(point.inputAtMs, group ? group.stoppedAtMs : lifeFor(result, predecessor.id)?.stoppedAtMs);
+          const successor = lifeFor(result, actionId);
+          if (successor) successorForms.set(point.inputAtMs, {
+            skillId: successor.skillId, controlId: successor.controlId, formIndex: successor.formIndex,
+          });
           return { actionId, result };
         },
       });
-      return { guide, stoppedAtMs: stops.get(guide?.safe?.inputAtMs), unavailable };
+      return { guide, stoppedAtMs: stops.get(guide?.safe?.inputAtMs), unavailable, successorForms };
     }
     let naturalStopDeltaMs = null;
-    function record(successorKind, { guide, stoppedAtMs, unavailable }) {
+    function record(successorKind, { guide, stoppedAtMs, unavailable, successorForms }) {
       const row = compactGuide(guide, startMs);
       if (unavailable.size) row.reasons = [...new Set([...(row.reasons ?? []), ...unavailable])];
       if (row.safeDeltaMs != null) {
@@ -168,6 +266,16 @@ async function generateHero(api, characterId) {
         if (observedStop) row.predecessorStopDeltaMs = stoppedAtMs - startMs;
         row.stopsPredecessor = observedStop && stoppedAtMs <= guide.safe.inputAtMs &&
           naturalStopDeltaMs != null && row.predecessorStopDeltaMs < naturalStopDeltaMs;
+      }
+      if (characterId === 101010 && guide) {
+        const hints = new Map();
+        for (const point of [guide.earliest,guide.safe]) {
+          const form = successorForms?.get(point?.inputAtMs);
+          if (form && point?.effectiveAtMs === point.inputAtMs) hints.set(point.inputAtMs, {
+            inputDeltaMs: point.inputAtMs-startMs,...form,
+          });
+        }
+        if (hints.size) row.presentation = [...hints.values()];
       }
       transitions[successorKind] = row;
     }
@@ -195,29 +303,73 @@ async function generateHero(api, characterId) {
     const deltas = result.simulation.threeValueRuntimeProjection.runtimeStateSnapshots.runtimeDeltas;
     const damageTimes = deltas.filter(row => row.actorId === actorId && row.trackKey === 'enemyHpDamage' && row.timeMs >= startMs);
     const lastDamageDeltaMs = damageTimes.length ? Math.max(...damageTimes.map(row => row.timeMs)) - startMs : null;
+    const derivationWindows=characterId===101010
+      ?Object.fromEntries(successorKinds.slice(0,4).map(kind=>[kind,measureDerivationWindows(prefix,result,kind)])):undefined;
+    const stanceWindows=characterId===101010?api.projectCnStanceWindows(result.compilation.scenario,
+      result.simulation.cnBuffSkillIndices?.elementWindows).filter(window=>window.actionId===predecessor.id)
+      .map(window=>({elementId:window.elementId,startDeltaMs:window.startMs-startMs,endDeltaMs:window.endMs-startMs})):undefined;
     entries.push({ characterId, skillId: life.skillId, inputSkillId: predecessor.skillId, actionKind: kind,
-      controlId: life.controlId, formIndex: life.formIndex, naturalStopDeltaMs, bestCutoffDeltaMs, lastDamageDeltaMs, transitions });
+      controlId: life.controlId, formIndex: life.formIndex, naturalStopDeltaMs, bestCutoffDeltaMs, lastDamageDeltaMs,
+      ...(sourceContext ? { sourceContext, witness: prefix.map(action=>[action.skillId,action.startMs,action.normalInputMode??null]) } : {}),
+      ...(derivationWindows?{derivationWindows}:{}),...(stanceWindows?.length?{stanceWindows}:{}),
+      transitions });
   }
 
-  const chain = hero.normalChain;
-  const chainIds = Array.from({ length: chain.maxInputs }, (_, index) => `normal-${index + 1}`);
-  const seed = draft(normal.skillId, chainIds[0], 0, true);
-  const planned = solo.run([seed], { normalChainAuto: { seedActionId: seed.id, ids: chainIds,
-    ...(chain.repeatCounters?.length ? {} : { policy: 'source-window-bounded-normal-inputs' }) } });
-  const actualNormals = planned.compilation.scenario.actions.filter(row => chainIds.includes(row.id));
-  assert(actualNormals.length, `${hero.name} 未跑出普攻`);
-  const prefix = [];
-  for (const action of actualNormals) {
-    prefix.push(draft(normal.skillId, action.id, action.startMs, true));
-    await emit(prefix, normal.actionKind);
+  if (witnessGrade == null) {
+    const chain = hero.normalChain;
+    const chainIds = Array.from({ length: chain.maxInputs }, (_, index) => `normal-${index + 1}`);
+    const seed = draft(normal.skillId, chainIds[0], 0, true);
+    const planned = solo.run([seed], { normalChainAuto: { seedActionId: seed.id, ids: chainIds,
+      ...(chain.repeatCounters?.length ? {} : { policy: 'source-window-bounded-normal-inputs' }) } });
+    const actualNormals = planned.compilation.scenario.actions.filter(row => chainIds.includes(row.id));
+    assert(actualNormals.length, `${hero.name} 未跑出普攻`);
+    const prefix = [];
+    for (const action of actualNormals) {
+      prefix.push(draft(normal.skillId, action.id, action.startMs, true));
+      await emit(prefix, normal.actionKind);
+    }
+    for (const move of standard.slice(1)) await emit([draft(move.skillId, 'first', 0)], move.actionKind);
+    if (characterId === 101010) {
+      const enhancedE=[draft(10101013,'stance-r',0),draft(10101012,'stance-e',5200)];
+      const enhancedResult=solo.run(enhancedE),e=entries.find(entry=>entry.controlId===10101012&&entry.formIndex===0);
+      for(const kind of successorKinds.slice(0,4))
+        e.derivationWindows[kind].push(...measureDerivationWindows(enhancedE,enhancedResult,kind,true));
+    }
+  } else {
+    for (const witness of xiaoyuDerivedWitnesses.slice(witnessOffset,witnessOffset+witnessBatchSize)) {
+      const actions = witness.inputs.map(([slot,timeMs],index)=>draft(10101000+slot,`derived-${index}`,timeMs,slot===1));
+      const result = solo.run(actions);
+      const life = lifeFor(result,actions.at(-1).id), previous = lifeFor(result,actions.at(-2).id);
+      assert(life?.controlId===10101000+witness.control && life.formIndex===witness.form &&
+        previous?.controlId===10101000+witness.source,`小玉 ${witnessGrade} 弦见证执行偏离 ${JSON.stringify(witness)}`);
+      const inputKind = standard.find(row=>row.skillId===actions.at(-1).skillId).actionKind;
+      await emit(actions,inputKind,result,{predecessorControlId:previous.controlId,predecessorFormIndex:previous.formIndex,
+        inputGesture:'tap',grade:witnessGrade});
+    }
   }
-  for (const move of standard.slice(1)) await emit([draft(move.skillId, 'first', 0)], move.actionKind);
-  return { characterId, entries, replays: solo.count + team.count, replayErrors: [...replayErrors] };
+  return { characterId, witnessGrade, witnessOffset, entries, replays:solo.count+team.count, replayErrors:[...replayErrors] };
 }
 
-function runInThread(bundle, root, ids, onResult) {
+function attachXiaoyuDerivationLengths(entries) {
+  for (const entry of entries) {
+    const windows = Object.values(entry.derivationWindows).flat();
+    for (const window of windows) {
+      const targets = entries.filter(other => other.controlId === window.target.controlId &&
+        other.formIndex === window.target.formIndex && (!other.sourceContext ||
+          (other.sourceContext.predecessorControlId === entry.controlId &&
+          other.sourceContext.predecessorFormIndex === entry.formIndex &&
+          other.sourceContext.grade === (entry.sourceContext?.grade ?? 0))));
+      const lengths = new Set(targets.map(row => JSON.stringify([row.bestCutoffDeltaMs,row.naturalStopDeltaMs])));
+      if (lengths.size === 1) {
+        [window.bestCutoffDeltaMs, window.naturalStopDeltaMs] = JSON.parse([...lengths][0]);
+      }
+    }
+  }
+}
+
+function runInThread(bundle, root, batches, onResult) {
   return new Promise((resolve, reject) => {
-    const worker = new Worker(bundle, { workerData: { root, ids } });
+    const worker = new Worker(bundle, { workerData: { root, batches } });
     worker.on('message', onResult);
     worker.once('error', reject);
     worker.once('exit', code => code === 0 ? resolve() : reject(new Error(`生成线程退出 ${code}`)));
@@ -252,24 +404,40 @@ async function main() {
       alias: { '@': resolve(repository, 'src') },
       external: ['esbuild', '../../data/generated/cn-pet-sources/*', '*cnPlanningSupportedFreeInput.json'],
     });
-    const lanes = Array.from({ length: Math.min(ids.length, jobs) }, () => []);
-    ids.forEach((id, index) => lanes[index % lanes.length].push(id));
+    // Schedule Xiaoyu's independent witness batches first. Assemble rows in
+    // roster, witness-grade and source order regardless of completion order.
+    const batches = ids.includes(101010)
+      ? [...[6,0].flatMap(witnessGrade=>witnessOffsets.map(witnessOffset=>({characterId:101010,witnessGrade,witnessOffset}))),
+        { characterId:101010 },
+        ...ids.filter(id=>id!==101010).map(characterId=>({characterId}))]
+      : ids.map(characterId=>({characterId}));
+    const lanes = Array.from({ length: Math.min(batches.length, jobs) }, () => []);
+    batches.forEach((batch, index) => lanes[index % lanes.length].push(batch));
     const completed = new Map();
     const errors = [];
+    const batchKey = (characterId,witnessGrade,witnessOffset=0) => `${characterId}:${witnessGrade??'base'}:${witnessOffset}`;
     const runs = await Promise.allSettled(lanes.map(lane => runInThread(bundle, repository, lane, result => {
       if (result.error) {
         errors.push(result.error);
         console.error(result.error);
         return;
       }
-      completed.set(result.characterId, result);
+      completed.set(batchKey(result.characterId,result.witnessGrade,result.witnessOffset), result);
       if (result.replayErrors.length) console.error(result.replayErrors.join('\n'));
-      console.error(`${completed.size}/${ids.length} ${result.characterId} · ${result.entries.length} 形态 · ${result.replays} 次回放`);
+      const grade=result.witnessGrade==null?'':` ${result.witnessGrade} 弦 #${result.witnessOffset+1}`;
+      console.error(`${completed.size}/${batches.length} ${result.characterId}${grade} · ${result.entries.length} 形态 · ${result.replays} 次回放`);
     })));
     for (const run of runs) if (run.status === 'rejected') errors.push(run.reason);
-    assert(!errors.length, `已完成 ${completed.size}/${ids.length}，剩余角色生成失败`);
-    assert.equal(completed.size, ids.length);
-    const entries = ids.flatMap(id => completed.get(id).entries);
+    assert(!errors.length, `已完成 ${completed.size}/${batches.length}，剩余批次生成失败`);
+    assert.equal(completed.size, batches.length);
+    const entries = ids.flatMap(id => {
+      const base=completed.get(batchKey(id)).entries;
+      if(id!==101010)return base;
+      const derived=[0,6].flatMap(grade=>witnessOffsets.flatMap(offset=>completed.get(batchKey(id,grade,offset)).entries));
+      const combined=[...base,...derived];
+      attachXiaoyuDerivationLengths(combined);
+      return combined;
+    });
     const header = { schemaVersion: 1, sourceSnapshotId: 'cn-pc-3217420',
       reference: { planningSourceSnapshotId: sourceSnapshotId, observationMs, stepMs, attackSpeed: 1, initialEnergy: 100, grade: 0 },
       characterIds: ids };
@@ -296,11 +464,11 @@ async function main() {
 if (isMainThread) await main();
 else {
   const api = await sources();
-  for (const id of workerData.ids) {
+  for (const batch of workerData.batches) {
     try {
-      parentPort.postMessage(await generateHero(api, id));
+      parentPort.postMessage(await generateHero(api, batch));
     } catch (error) {
-      parentPort.postMessage({ error: `角色 ${id}：${error.message}${error.cause ? '\n' + error.cause.message : ''}` });
+      parentPort.postMessage({ error: `角色 ${batch.characterId}：${error.stack??error.message}${error.cause ? '\n' + error.cause.message : ''}` });
     }
   }
 }

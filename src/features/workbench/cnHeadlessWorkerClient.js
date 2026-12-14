@@ -31,9 +31,28 @@ const canceled=()=>{
   const error=new Error('三测计算已取消或被较新输入替代');error.name='AbortError';return error;
 };
 
-// One running request and one latest pending request, as in Endaxis's worker
-// service. Canceling an edit does not discard an already loaded worker realm.
 export function createCnPlanningWorkerClient({createWorker=()=>new Worker(new URL('./cnHeadlessWorker.js',import.meta.url),{type:'module'}),onPerformance=()=>{}}={}){
+  const interactive=createCnPlanningWorkerLane({createWorker,onPerformance});
+  const settlement=createCnPlanningWorkerLane({createWorker,onPerformance,settlement:true});
+  return {
+    start(options,fileName,settings={}){
+      const resultMode=settings.resultMode??'full';
+      if(resultMode==='full'||resultMode==='timeline')
+        settlement.cancelObsolete(editIdentity(options,settings.bossScope??false));
+      return (resultMode==='full'?settlement:interactive).start(options,fileName,settings);
+    },
+    verifyHandoff:interactive.verifyHandoff,
+    dispose(){interactive.dispose();settlement.dispose();},
+  };
+}
+
+function editIdentity(options,bossScope){
+  const {handoffQueries,...edit}=options??{};
+  return JSON.stringify({edit,bossScope});
+}
+
+// Each lane has one active request and one latest pending request.
+function createCnPlanningWorkerLane({createWorker,onPerformance,settlement=false}){
   let worker=null,active=null,pending=null,last=null,sequence=0,disposed=false;
   const settle=(task,error,report)=>{
     if(task.settled)return;
@@ -48,9 +67,10 @@ export function createCnPlanningWorkerClient({createWorker=()=>new Worker(new UR
     if(worker)return worker;
     const instance=createWorker();worker=instance;
     instance.onmessage=({data})=>{
-      if(worker!==instance||!active||data.id!==active.id)return;
+      if(worker!==instance||!active||data.id!==active.id||
+          settlement&&(data.ok||data.requestKey!==undefined)&&data.requestKey!==active.key)return;
       const task=active;active=null;
-      const sample={...data.performance,roundTripMs:performance.now()-task.postedAt,queueMs:task.postedAt-task.queuedAt,postMessageMs:task.postMessageMs,canceled:task.settled};
+      const sample={...data.performance,resultMode:task.resultMode,roundTripMs:performance.now()-task.postedAt,queueMs:task.postedAt-task.queuedAt,postMessageMs:task.postMessageMs,canceled:task.settled};
       if(data.ok&&task.resultMode==='verify-handoff'&&!matchesHandoffVerification(data,task.options.handoffQueries)){
         const error=new Error('当前计算 Worker 未返回匹配的衔接验证回执');
         error.code='CN_HANDOFF_VERIFICATION_UNAVAILABLE';
@@ -76,7 +96,8 @@ export function createCnPlanningWorkerClient({createWorker=()=>new Worker(new UR
     active=task;
     try{
       const instance=ensureWorker();task.postedAt=performance.now();
-      instance.postMessage({id:task.id,kind:'cn-planning',options:task.options,bossScope:task.bossScope,resultMode:task.resultMode,fileName:task.fileName});
+      instance.postMessage({id:task.id,kind:'cn-planning',options:task.options,bossScope:task.bossScope,resultMode:task.resultMode,fileName:task.fileName,
+        ...(settlement?{requestKey:task.key}:{})});
       task.postMessageMs=performance.now()-task.postedAt;
     }catch(error){fail(error);}
   }
@@ -86,6 +107,7 @@ export function createCnPlanningWorkerClient({createWorker=()=>new Worker(new UR
       // Bind the cache key, outgoing request and reply validation to the input at enqueue time.
       const requestOptions=resultMode==='verify-handoff'?structuredClone(suppliedOptions):suppliedOptions;
       const task={id:++sequence,options:requestOptions,fileName,bossScope,resultMode,queuedAt:performance.now(),settled:false,
+        ...(settlement?{editKey:editIdentity(requestOptions,bossScope)}:{}),
         key:JSON.stringify({options:requestOptions,bossScope,resultMode})};
       const promise=new Promise((resolve,reject)=>{task.resolve=resolve;task.reject=reject;});
       if(disposed)settle(task,canceled());
@@ -107,6 +129,10 @@ export function createCnPlanningWorkerClient({createWorker=()=>new Worker(new UR
     },
     verifyHandoff(options,fileName,{bossScope=false,query}={}){
       return client.start(options,fileName,{bossScope,resultMode:'verify-handoff',handoffQueries:[query]});
+    },
+    cancelObsolete(editKey){
+      if(active&&active.editKey!==editKey)fail(canceled());
+      else if(pending&&pending.editKey!==editKey){settle(pending,canceled());pending=null;}
     },
     dispose(){if(disposed)return;disposed=true;fail(canceled());},
   };

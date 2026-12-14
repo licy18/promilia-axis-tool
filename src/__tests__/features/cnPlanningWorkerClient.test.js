@@ -14,7 +14,7 @@ function harness(){
     const worker={postMessage:vi.fn(),terminate:vi.fn()};workers.push(worker);return worker;
   },onPerformance});
   const reply=(worker,index,report={kind:'full-report'},resultMode)=>{
-    const request=worker.postMessage.mock.calls[index][0];worker.onmessage({data:{id:request.id,ok:true,report,resultMode,performance:{compileMs:2}}});
+    const request=worker.postMessage.mock.calls[index][0];worker.onmessage({data:{id:request.id,requestKey:request.requestKey,ok:true,report,resultMode,performance:{compileMs:2}}});
   };
   return {client,workers,reply,onPerformance};
 }
@@ -32,9 +32,10 @@ it('reuses one worker and only returns a cached report for the identical semanti
 });
 it('drops intermediate pending requests and never tears down the running realm on edit cancellation',async()=>{
   const {client,workers,reply}=harness();
-  const a=client.start({value:1},'a');const aError=a.promise.catch(e=>e);
-  a.cancel();const b=client.start({value:2},'b');const bError=b.promise.catch(e=>e);
-  const c=client.start({value:3},'c');
+  const settings={resultMode:'timeline'};
+  const a=client.start({value:1},'a',settings);const aError=a.promise.catch(e=>e);
+  a.cancel();const b=client.start({value:2},'b',settings);const bError=b.promise.catch(e=>e);
+  const c=client.start({value:3},'c',settings);
   expect((await aError).name).toBe('AbortError');expect((await bError).name).toBe('AbortError');
   expect(workers[0].postMessage).toHaveBeenCalledTimes(1);expect(workers[0].terminate).not.toHaveBeenCalled();
   reply(workers[0],0,{stale:true});expect(workers[0].postMessage).toHaveBeenCalledTimes(2);
@@ -46,9 +47,43 @@ it('does not reuse a timing-only response as a full combat report',async()=>{
   const preview=client.start({actions:[]},'preview',{resultMode:'timeline'});
   reply(workers[0],0,{kind:'cn-headless-timeline-preview'});await preview.promise;
   const full=client.start({actions:[]},'full');
-  expect(workers[0].postMessage).toHaveBeenCalledTimes(2);
-  expect(workers[0].postMessage.mock.calls[1][0].resultMode).toBe('full');
-  reply(workers[0],1,{kind:'cn-headless-result-report'});await expect(full.promise).resolves.toHaveProperty('kind','cn-headless-result-report');client.dispose();
+  expect(workers).toHaveLength(2);
+  expect(workers[0].postMessage).toHaveBeenCalledTimes(1);
+  expect(workers[1].postMessage.mock.calls[0][0].resultMode).toBe('full');
+  reply(workers[1],0,{kind:'cn-headless-result-report'});await expect(full.promise).resolves.toHaveProperty('kind','cn-headless-result-report');client.dispose();
+});
+
+it('cancels obsolete full work without waiting for it or accepting a mismatched key',async()=>{
+  const {client,workers,reply,onPerformance}=harness();
+  const a=client.start({value:1},'full-a'),obsolete=expect(a.promise).rejects.toHaveProperty('name','AbortError');
+  const preview=client.start({value:2},'timeline-b',{resultMode:'timeline'});
+  await obsolete;
+  expect(workers[0].terminate).toHaveBeenCalledOnce();
+  expect(workers[1].postMessage).toHaveBeenCalledOnce();
+  reply(workers[0],0,{obsolete:true});
+  reply(workers[1],0,{preview:'b'});
+  await expect(preview.promise).resolves.toEqual({preview:'b'});
+  const b=client.start({value:2},'full-b');
+  const payload=workers[2].postMessage.mock.lastCall[0];
+  workers[2].onmessage({data:{id:payload.id,requestKey:'different',ok:true,report:{obsolete:true}}});
+  reply(workers[2],0,{full:'b'});
+  await expect(b.promise).resolves.toEqual({full:'b'});
+  expect(onPerformance).toHaveBeenCalledWith(expect.objectContaining({resultMode:'timeline',queueMs:expect.any(Number)}));
+  client.dispose();
+});
+
+it('posts a timeline of the same edit while its full report is still running',async()=>{
+  const {client,workers,reply}=harness(),options={actions:[{id:'E',startMs:0}]};
+  const full=client.start(options,'full');
+  const timeline=client.start({...options,handoffQueries:[]},'timeline',{resultMode:'timeline'});
+  expect(workers).toHaveLength(2);
+  expect(workers[0].terminate).not.toHaveBeenCalled();
+  expect(workers[1].postMessage).toHaveBeenCalledOnce();
+  reply(workers[1],0,{timeline:true});
+  await expect(timeline.promise).resolves.toEqual({timeline:true});
+  reply(workers[0],0,{full:true});
+  await expect(full.promise).resolves.toEqual({full:true});
+  client.dispose();
 });
 
 it('stops an abandoned gesture calculation and immediately runs the committed axis without losing the pending job',async()=>{
@@ -64,22 +99,24 @@ it('stops an abandoned gesture calculation and immediately runs the committed ax
 
 it('can interrupt an already soft-canceled active gesture, but never terminates another active job for a canceled pending one',async()=>{
   const {client,workers,reply}=harness();
-  const drag=client.start({position:20},'drag'),error=drag.promise.catch(value=>value);drag.cancel();await error;
-  const pending=client.start({position:400},'pending'),pendingError=pending.promise.catch(value=>value);
+  const settings={resultMode:'timeline'};
+  const drag=client.start({position:20},'drag',settings),error=drag.promise.catch(value=>value);drag.cancel();await error;
+  const pending=client.start({position:400},'pending',settings),pendingError=pending.promise.catch(value=>value);
   pending.cancel({terminateActive:true});await pendingError;expect(workers[0].terminate).not.toHaveBeenCalled();
   drag.cancel({terminateActive:true});expect(workers[0].terminate).toHaveBeenCalledOnce();
-  const current=client.start({position:800},'current');reply(workers[0],0,{stale:true});reply(workers[1],0,{fresh:true});
+  const current=client.start({position:800},'current',settings);reply(workers[0],0,{stale:true});reply(workers[1],0,{fresh:true});
   await expect(current.promise).resolves.toEqual({fresh:true});client.dispose();
 });
 it('rejects active and pending jobs on failure, can recover a worker, and disposes without late overwrites',async()=>{
   const {client,workers,reply}=harness();
-  const first=client.start({value:1},'a'),firstError=first.promise.catch(e=>e);
-  const pending=client.start({value:2},'b'),pendingError=pending.promise.catch(e=>e);
+  const settings={resultMode:'timeline'};
+  const first=client.start({value:1},'a',settings),firstError=first.promise.catch(e=>e);
+  const pending=client.start({value:2},'b',settings),pendingError=pending.promise.catch(e=>e);
   workers[0].onerror({message:'load failed'});
   expect((await firstError).message).toBe('load failed');expect((await pendingError).message).toBe('load failed');
-  const fresh=client.start({value:3},'c');expect(workers).toHaveLength(2);
+  const fresh=client.start({value:3},'c',settings);expect(workers).toHaveLength(2);
   reply(workers[0],0,{late:true});reply(workers[1],0,{fresh:true});await expect(fresh.promise).resolves.toEqual({fresh:true});
-  const canceled=client.start({value:4},'d'),error=canceled.promise.catch(e=>e);client.dispose();client.dispose();
+  const canceled=client.start({value:4},'d',settings),error=canceled.promise.catch(e=>e);client.dispose();client.dispose();
   expect((await error).name).toBe('AbortError');expect(workers[1].terminate).toHaveBeenCalledOnce();
   const closed=client.start({},'closed');await expect(closed.promise).rejects.toMatchObject({name:'AbortError'});expect(workers).toHaveLength(2);
 });
@@ -105,8 +142,8 @@ it('forwards timeline queries and separates cached full, preview, and verify-han
   expect(request()).toHaveProperty('options.handoffQueries.0.anchorMs',20);
   reply(workers[0],2,verification({...query,anchorMs:20}),'verify-handoff');await changed.promise;
   const full=client.start({...options,handoffQueries:[query]},'full',{bossScope:true});
-  expect(request()).toMatchObject({resultMode:'full',options:{handoffQueries:[query]}});
-  reply(workers[0],3);await full.promise;client.dispose();
+  expect(workers[1].postMessage.mock.lastCall[0]).toMatchObject({resultMode:'full',options:{handoffQueries:[query]}});
+  reply(workers[1],0);await full.promise;client.dispose();
 });
 
 it('drops an obsolete verification response and keeps its result out of the cache',async()=>{

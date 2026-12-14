@@ -3,7 +3,7 @@ import {resolveCnChargeSkillCooldown} from '../mechanics/cnSkillCooldown';
 import {resolveCnOwnedSkillLevel} from '../mechanics/cnSkillLevels';
 import {CN_PRELOADED_OWNER_PROPERTY_POLICY} from '../mechanics/cnAutomaticLoadoutElements';
 import {compareSourceSequencePaths} from '../../domain/actionSourceSequence';
-import {projectCnSemanticMainSkillGroups} from './cnActionCompletions';
+import {projectCnSemanticMainSkillGroups,projectCnStableDamageIdentities,projectCnCompletionStops,projectCnFullReportActionCompletions,projectCnHandoffSourceContexts} from './cnActionCompletions';
 import {NATIVE_OVERLYING_PAYLOAD_POLICY} from '../runtime/effectRuntimeTimeline';
 import {projectCnFixedBossMetrics,sumCnAppliedTotals} from './projectCnFixedBossMetrics';
 import {computeCnDamageAttribution} from './cnDamageAttribution';
@@ -562,6 +562,9 @@ export function createCnResultReport(result,inputPath,options={}) {
     teamSwitches:projectCnTeamSwitches(result.compilation.scenario),
     playerSwitchExits:cn.cnActionProgramRuns?.playerSwitchExits?structuredClone(cn.cnActionProgramRuns.playerSwitchExits):null,
     mainSkillLifecycles:structuredClone(cn.cnActionProgramRuns?.mainSkillLifecycles??[]),
+    damageIdentities:projectCnStableDamageIdentities(result.simulation?.cnBulletRuns?.journal),
+    completionStops:projectCnCompletionStops(result.compilation.scenario,cn.cnActionProgramRuns?.mainSkillLifecycles),
+    sourceHandoffContexts:projectCnHandoffSourceContexts(result.compilation.scenario,cn.cnActionProgramRuns?.mainSkillLifecycles),
     targetWeakBreak:cn.cnActionProgramRuns?.targetWeakBreak?structuredClone(cn.cnActionProgramRuns.targetWeakBreak):null,
     actorShields:structuredClone(cn.cnActorShieldSettlement??{}),
     enemyShields:structuredClone(cn.cnShieldSettlement??{finalState:[],history:[]}),
@@ -751,6 +754,10 @@ export function createCnResultReport(result,inputPath,options={}) {
       targetEffects:(cn.cnUnhandledTargetEffects??[]).map(event),buffChildren:(cn.cnBuffSkillIndices?.unhandled??[]).map(event),
       counterDispels:(cn.cnCounterDispels?.unhandled??[]).map(event),bullets:(cn.cnBulletRuns?.unhandled??[]).map(event)},
     pendingCounterCasts:(cn.cnCounterTriggers?.pendingExecutions??[]).map(p=>pick(p,['actorId','skillId','controlId','formIndex','startMs','executionPending']))};
+  if(result.compilation.scenario.cnTimelineDisplayFacts){
+    report.displayFacts=structuredClone(result.compilation.scenario.cnTimelineDisplayFacts);
+    report.actionCompletions=projectCnFullReportActionCompletions(report);
+  }
   report.damageAttribution=computeCnDamageAttribution(report);
   report.timelineOverlays=projectCnTimelineOverlays(report,{
     timelineCooldownReview:result.simulation?.timelineCooldownReview,

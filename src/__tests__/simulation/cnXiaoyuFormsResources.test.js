@@ -47,8 +47,60 @@ async function run(options, resultMode = 'full') {
 }
 
 const forms = report => report.mainSkillLifecycles.map(row => [row.actionId, row.controlId, row.formIndex]);
+const xiaoyuRegressionAxis = [
+  [1,0],[1,360],[1,980],[1,1780],[1,2300],[10,3160],[12,4280],[10,6020],
+  [13,7140],[10,12300],[1,13620],[1,14840],[1,16320],[10,17220],
+];
+const xiaoyuReplayOptions = (axis,extra={}) => {
+  const result=options(axis,{observationMs:30000,baseline:{grade:6,nativePanel:1,characterLevel:100},...extra});
+  return {...result,actions:result.actions.map(action=>action.skillId===10101001?{...action,normalInputMode:'tap'}:action)};
+};
 
 describe('3217420 小玉来源形态与缘结值', () => {
+  it.each([[7140,'complete-follow-through',0,7],[6900,'damage-interrupted',8,0]])(
+    'reports native stop and stable damage evidence when R is at %d', async (timing,status,missing,shifted) => {
+      const input=xiaoyuReplayOptions([...xiaoyuRegressionAxis.slice(0,8),[13,timing]]);
+      const preview=await run(input,'timeline');
+      const response=await createRuntime()({kind:'cn-planning',bossScope:true,resultMode:'full',options:input});
+      expect(response.ok,response.error).toBe(true);
+      const full=response.report;
+      const completion=full.actionCompletions.find(row=>row.actionId==='a7');
+      expect(completion).toEqual(preview.actionCompletions.find(row=>row.actionId==='a7'));
+      expect(completion).toMatchObject({status,expectedHitCount:8,observedHitCount:8-missing,
+        confirmedMissingCount:missing,shiftedHitCount:shifted,interruptedByActionId:'a8',stoppedAtMs:timing,
+        safeInputAtMs:missing?null:timing,safeEvidence:missing?null:'observed-source-stop-and-matched-hits',
+        reason:missing?'source-damage-missing':'source-damage-shifted'});
+      expect(timeline.projectCnPlanningTimeline({planning:input.planning,actions:input.actions,report:preview,current:true})
+        .find(action=>action.id==='a7').completion).toMatchObject({status,confirmedMissingCount:missing,shiftedHitCount:shifted});
+    },30000,
+  );
+  it.each([[false,false],[true,false],[true,true]])(
+    'extends a same-actor tail through a growing window (team=%s, pet=%s)', async (team,pet)=>{
+    const teamSlots=(team?[hero,107002,199001]:[hero]).map(characterId=>({characterId}));
+    const next=xiaoyuReplayOptions(xiaoyuRegressionAxis,{teamSlots,
+      ...(pet?{petDeployments:[{ownerActorId:actorId,petId:500001,petLevel:1,initialSp:100}]}:{})});
+    const previous={...next,actions:next.actions.slice(0,13)};
+    const request=opts=>({kind:'cn-planning',bossScope:true,resultMode:'timeline',options:opts});
+    const warm=createRuntime();
+    const first=await warm(request(previous));
+    const second=await warm(request(next));
+    const cold=await createRuntime()(request(next));
+    expect(first.ok,first.error).toBe(true);
+    expect(second.ok,second.error).toBe(true);
+    expect(cold.ok,cold.error).toBe(true);
+    expect(second.performance).toMatchObject({extendedInputPrefix:true,prefixCacheRejectReason:null});
+    expect(second.report).toEqual(cold.report);
+    expect(second.report.observationEndMs).toBeGreaterThan(first.report.observationEndMs);
+  },60000);
+  it('does not enumerate online candidates for a derived form without a matching context',async()=>{
+    const input=xiaoyuReplayOptions([[10,0],[10,1320]],{baseline:{grade:3,nativePanel:1,characterLevel:100}});
+    input.handoffQueries=[{actorId,actionId:'a1',next:{actorId,skillId:10101013,inputType:4}}];
+    const response=await createRuntime()({kind:'cn-planning',bossScope:true,resultMode:'verify-handoff',options:input});
+    expect(response.ok,response.error).toBe(true);
+    expect(response.performance.handoffReplayCount).toBe(0);
+    expect(response.report.handoffGuides[0]).toMatchObject({status:'candidate',controlId:10101010,formIndex:1,
+      safe:null,reason:'unverified-derived-handoff',skipVerification:true});
+  });
   it.each([
     [[[13, 0], [12, 5200], [10, 6940]], 10101042, 1],
     [[[13, 0], [10, 5160], [1, 6180]], 10101001, 1],

@@ -2,7 +2,7 @@ import {CN_PUBLIC_BETA_SOURCE_ID} from '../compiler/cnSourceSnapshot';
 import {getCnPendingContactFreezeBlocks,getCnSourceInputBlocks} from '../mechanics/cnInputControls';
 import {cnProgramBridgeId,resolveCnSourceInterruptTarget} from '../mechanics/cnActionBridges';
 import {resolveCnPlayerControlAt} from '../mechanics/cnPlayerSwitchState';
-import {collectCnActionDamageFacts,getCnContextualDamageHitKeys,projectCnActionCompletions,
+import {collectCnActionDamageFacts,getCnContextualDamageHitKeys,projectCnActionCompletions,projectCnStableDamageIdentities,projectCnCompletionStops,
   projectCnSemanticMainSkillGroups} from './cnActionCompletions';
 import {projectCnNormalContinuations} from './cnNormalContinuations';
 import {stableStringify} from '../headless/canonicalSerialization';
@@ -360,7 +360,7 @@ function naturalEvidence(scope,observed){
   const fact={actionId:root.actionId,skillId:root.skillId,formIndex:root.formIndex,
     ...(group?{source:'executed-triggered-main-chain-natural-stop'}:{}),
     ...collectCnActionDamageFacts({packets,sourceDamageEvents:simulation.cnSourceDamageEvents,
-      programRuns:scope.runs},members)};
+      programRuns:scope.runs,bulletRuns:simulation.cnBulletRuns},members)};
   const reason=pending?.reason??(!fact.programDamageHitKeys.length&&!root.sourceControlOnly?'no-comparable-source-damage':null);
   return {fact,members,reason};
 }
@@ -437,8 +437,10 @@ function inspectDamage(scope,reference,guide){
     rejectedDamageHits:simulation.cnRejectedTargetDamageHits,supersededDamageHits:simulation.cnSupersededDamageHits,
     contextualDamageHitKeys:getCnContextualDamageHitKeys({sourceDamageEvents:simulation.cnSourceDamageEvents,
       markPackets:simulation.cnCommonMarkPackets}),nativePassiveCasts:runs.journal??[],
-    chargingInputs:simulation.cnActionBridges?.chargingPlans,observationEndMs:end}).find(row=>row.actionId===guide.actionId);
-  const reason=compare?.pendingReason??(!compare||compare.expectedHitCount==null?'damage-evidence-unbound':null);
+    damageIdentities:projectCnStableDamageIdentities(simulation.cnBulletRuns?.journal,reference.members),
+    completionStops:projectCnCompletionStops(scope.scenario,lives),
+    chargingInputs:simulation.cnActionBridges?.chargingPlans,observationEndMs:end,onlyActionId:guide.actionId})[0];
+  const reason=compare?.pendingReason??(!compare||compare.expectedHitCount==null||compare.reason==='damage-evidence-unbound'?'damage-evidence-unbound':null);
   return {complete:!reason&&['complete-follow-through','natural-end'].includes(compare.status)&&
     compare.missingHitKeys?.length===0&&(compare.expectedHitCount>0||compare.completionKind==='source-control-ended'||reference.fact.programDamageHitKeys.length===0),
     reason,missing:compare?.missingHitKeys??empty,tail:compare?.tailContinues??null,compare};
@@ -546,15 +548,14 @@ export async function verifyCnHandoffGuide({result,prefixKey,query,replay,cache,
       }
     }
     if(damage.reason){reasons.add(damage.reason);uncertain=true;}
+    if(damage.tail&&damage.compare?.rekeyedHitKeys?.length)reasons.add('tail-continues-hit-keys-changed');
     if(damage.missing.length){
-      const changedTail=damage.tail&&damage.compare.observedHitCount===damage.compare.expectedHitCount;
-      if(changedTail||!reasons.has('tail-continues-hit-keys-changed'))missing=damage.missing;
-      if(changedTail)reasons.add('tail-continues-hit-keys-changed');
+      missing=damage.missing;
       tail=damage.tail;
     }
     if(damage.complete){
       safe=admitted;tail=damage.tail;
-      if(!reasons.has('tail-continues-hit-keys-changed'))missing=empty;
+      missing=empty;
       break;
     }
   }

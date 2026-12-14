@@ -269,7 +269,7 @@ it('resolves 0ms static click-append for hero skills, switches, cooldown alignme
     sourceSnapshotId:'cn-pc-3217420-planning',staticHandoffCatalog:true,observationMs:30000,
   })).toMatchObject({startMs:200,source:'safe',status:'verified'});
 
-  // Xiaoyu E @ 0ms -> Switch (both verified 199001 and teammate 101003) lands at 20ms SwapCancel
+  // The measured switch partner gets the SwapCancel point.
   expect(resolveCnPlanningSwitchSuggestion({
     actions:xiaoyuE,actorId:'actor-101010',targetCharacterId:199001,
     sourceSnapshotId:'cn-pc-3217420-planning',staticHandoffCatalog:true,observationMs:30000,
@@ -277,7 +277,8 @@ it('resolves 0ms static click-append for hero skills, switches, cooldown alignme
   expect(resolveCnPlanningSwitchSuggestion({
     actions:xiaoyuE,actorId:'actor-101010',targetCharacterId:101003,
     sourceSnapshotId:'cn-pc-3217420-planning',staticHandoffCatalog:true,observationMs:30000,
-  })).toMatchObject({startMs:20,source:'safe',status:'verified',guide:{stopsPredecessor:false}});
+  })).toMatchObject({startMs:4620,source:'natural-stop',status:'candidate',
+    guide:{safe:null,reasons:expect.arrayContaining(['static-handoff-switch-target-unmeasured'])}});
 
   // Previously-cast E on cooldown aligns to cooldown ready time instead of 22120ms
   const aniseCooldown=resolveCnPlanningAppendSuggestion({

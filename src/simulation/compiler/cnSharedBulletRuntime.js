@@ -206,7 +206,37 @@ export function createCnSharedBulletRuntime({scenario,binding,freezeWorld,freeze
       agent:createCnBulletShootAgent(request.shooter,{ringReference:clock.ringReference,linked:link!==null}),updates:[]};
     emitters.push(entry);emit(entry,entry.agent.init(),currentTime,[...request.sourceSequencePath,0],'init');
   };
+  // A raw request ID addresses the receipt. Its tick never enters the
+  // source path. The flattened action index uniquely binds its branch.
+  function sourceActuation(entry, id, kind) {
+    if (!id.startsWith(entry.run.id + ':')) return null;
+    const match = /^\d+:(\d+)(?::contact:\d+)?$/.exec(id.slice(entry.run.id.length + 1));
+    if (!match) return null;
+    const root = entry.context.rootBornRequest, born = entry.context.currentBornRequest;
+    const prefix = root?.actionId + ':emitter:';
+    const emission = root?.id.startsWith(prefix) ? root.id.slice(prefix.length) : '';
+    const lineage = entry.context.depth ? entry.context.sourceLineage :
+      /^\d+:\d+(?::(?:ring-born|born):\d+)?$/.test(emission)
+        ? [root.sourceKey, emission, root.bulletId, root.shootSlotId, root.bornIndex ?? 0] : null;
+    if (!lineage || !born.sourceKey) return null;
+    const action = Number(match[1]), key = kind + ':' + action;
+    const counts = entry.sourceActuatorCounts ??= new Map(), last = counts.get(key);
+    const request = id.replace(/:contact:\d+$/, '');
+    const ordinal = last?.id === request ? last.ordinal : (last?.ordinal ?? -1) + 1;
+    counts.set(key, {id:request,ordinal});
+    return [[lineage,born.sourceKey,born.bulletId,born.shootSlotId,born.bornIndex??0],action,ordinal];
+  }
   function collect(entry,delta){
+    for (const event of delta.events) {
+      if (!event.targetAdmitted) continue;
+      const leaves = event.targetElements.flatMap((ref, index) =>
+        ref.type==='ConfigTDamageElementParams' && ref.resolved && Number.isSafeInteger(ref.elementId)
+          ? [{index, elementId:ref.elementId}] : []);
+      if (!leaves.length) continue;
+      const sourceIdentityPath = sourceActuation(entry,event.id,'damage');
+      if (sourceIdentityPath) result.journal.push({kind:'source-bullet-actuation-identity',id:event.id,actorId:event.actorId,
+        actionId:event.actionId,skillId:event.skillId,targetId:scenario.enemy.id,leaves,sourceIdentityPath});
+    }
     for(const row of delta.ownEvents??[])row.controlSourceSequencePath=[Math.floor(row.timeMs/binding.stepMs),5,entry.rank];
     for(const row of delta.friendlyEvents??[])row.controlSourceSequencePath=[Math.floor(row.timeMs/binding.stepMs),5,entry.rank];
     const injections=[...delta.events.map(event=>({event,own:false})),...(delta.ownEvents??[]).filter(event=>event.ownReceiverPolicy==='main-hero-owner').map(event=>({event,own:true}))]
@@ -244,11 +274,17 @@ export function createCnSharedBulletRuntime({scenario,binding,freezeWorld,freeze
     for(const request of delta.spawns){
       const frame=request.nativePetParentShootFrame;
       const rangeTarget=request.nativeRangeTargetId??entry.request.nativePetRangeLineageTargetId;
+      const prefix = entry.run.id + ':summon:';
+      const tail = request.id.startsWith(prefix) ? request.id.slice(prefix.length) : '';
+      const slot = /:(\d+)$/.exec(tail);
+      const parentRequest = slot ? tail.slice(0, slot.index) : '';
+      const parentPath = slot ? sourceActuation(entry,parentRequest,'descendant') : null;
       add({...request,...petOwner,...(request.nativeRangeTargetId?{nativePetLockTargetId:request.nativeRangeTargetId}:{}),
         ...(rangeTarget?{nativePetRangeLineageTargetId:rangeTarget}:{}),
         ...(frame?{nativePetParentShootFrame:{...frame,timeMs:request.requestTimeMs,
         bulletInstanceId:entry.run.id,actorId:request.actorId,petInstanceId:petOwner.nativePetInstanceId,castId:petOwner.nativePetCastId}}:{})},
-      {...entry.context,depth:entry.context.depth+1,...(frame?{parentSession:entry.session}:{})});
+      {...entry.context,depth:entry.context.depth+1,sourceLineage:parentPath&&[parentPath,Number(slot[1])],
+        ...(frame?{parentSession:entry.session}:{})});
     }
   }
   return {

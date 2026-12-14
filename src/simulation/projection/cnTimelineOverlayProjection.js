@@ -41,11 +41,18 @@ function hasNonZeroModifiers(modifiers) {
   return getNonZeroModifiers(modifiers).length > 0;
 }
 
-function isInternalControlState({ rawLabel, cleanedLabel, effectSummary, modifiers }) {
+function isInternalControlState({ rawLabel, cleanedLabel, effectSummary, modifiers, effectId, elementId, targetKind }) {
   const nonZero = getNonZeroModifiers(modifiers);
   if (nonZero.length > 0) {
     return nonZero.every(m => Number(m?.attributeId) === INTERRUPT_PRIORITY_ATTR_ID);
   }
+  // The 3217420 wind-refund listener is a counter controller. The common
+  // consumption containers register before injecting their separate effects.
+  if (targetKind === 'hero' &&
+      (/^cn-native-counter:.*\/ast_101010219\.asset\|0$/.test(effectId ?? '') ||
+        Number(elementId) === 101010219 && String(effectId ?? '').startsWith('cn-native-counter:'))) return true;
+  if (targetKind === 'enemy' && String(effectId ?? '').startsWith('cn-mark-container:') &&
+      /^[1-9]99$/.test(String(elementId ?? ''))) return true;
   const combined = `${rawLabel ?? ''} ${cleanedLabel ?? ''} ${effectSummary ?? ''}`;
   return INTERNAL_CONTROL_STATE_RE.test(combined);
 }
@@ -547,6 +554,9 @@ function projectBuffAndDebuffBars(report, observationEndMs, extra = {}) {
       cleanedLabel: label,
       effectSummary,
       modifiers,
+      effectId: first.effectId,
+      elementId: first.elementId ?? first.sourceIdentity?.elementConfigId,
+      targetKind,
     });
     const bar = {
       id: `buff:${instanceId}`,
