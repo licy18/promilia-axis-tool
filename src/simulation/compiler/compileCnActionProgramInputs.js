@@ -311,10 +311,14 @@ export function compileCnActionProgramInputs({ scenario, binding, contract={},ac
                   const bound=bindCnActionLayerInjections({scenario,binding:own});
                   const clears=[...(contract.counterDispels??[]),...bound.dispels];
                   const dispels=compileCnCounterDispels({scenario,events:clears,allowCoverBuffs:true});
+                  const elementWindows=bound.buffSkillApplications?.length?compileCnBuffSkillIndices({
+                    scenario:scope,applications:bound.buffSkillApplications,clears,objects:own.objects,
+                    availability:own.skillAvailabilityByActor,gradeByActor:own.gradeByActor,formulas:own.formulas,
+                  }).elementWindows:undefined;
                   const timedOwn=bindCnWorldElementClock({scenario:scope,binding:own,operations:observedOperations,
                     lifecycles:own.mainSkillLifecycles,targetElementState:contract.targetInjections?.elementState}).binding;
                   const inputs={scenario:scope,loadoutElements:contract.automaticLoadoutElements,binding:{...timedOwn,playerControlState:contract.teamSwitchState?.state??own.playerControlState,
-                    playerSwitchExits:priorPlayerSwitchExits},bound,
+                    playerSwitchExits:priorPlayerSwitchExits},bound,...(elementWindows?{elementWindows}:{}),
                     baseCommands:[...(separatePassive?.buffCommands??[]),...(separatePassive?.commands??[]),...(bound.buffLifecycleCommands??[]),...dispels.commands]};
                   readProperty=createCnNativePrefixReader(inputs,nextQuery=>{
                     state??=compileCnNativeLayerState(inputs);return state.resolveProperty(nextQuery);

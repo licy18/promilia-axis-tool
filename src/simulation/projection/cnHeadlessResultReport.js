@@ -9,6 +9,7 @@ import {projectCnFixedBossMetrics,sumCnAppliedTotals} from './projectCnFixedBoss
 import {computeCnDamageAttribution} from './cnDamageAttribution';
 import {projectCnTimelineOverlays,projectCnResourceCurves} from './cnTimelineOverlayProjection';
 import {integerizeCnCombatValue} from '../mechanics/cnCombatCalculations';
+import {projectCnHeroSpecialResources,projectCnStanceWindows} from './projectCnHeroSpecialResources';
 
 export function projectCnDamageCurve(source){
   const windowMs=source?.observationEndMs??source?.compilation?.scenario?.time?.durationMs??0;
@@ -509,6 +510,8 @@ export function createCnResultReport(result,inputPath,options={}) {
     requestedWindows:Number.isSafeInteger(windowMs)&&windowMs>0?[windowMs]:[]});
   const criticalConfiguration=resolveCnCriticalConfiguration(result,options);
   const report={schemaVersion:1,kind:'cn-headless-result-report',inputPath,identity:cn.identity,observationEndMs:result.compilation.scenario.time?.durationMs,
+    stanceWindows:projectCnStanceWindows(result.compilation.scenario,cn.cnBuffSkillIndices?.elementWindows),
+    specialResources:projectCnHeroSpecialResources(result.compilation.scenario,cn.cnNativeCounters),
     ...(targetEnemyPreset?{targetEnemyPreset:structuredClone(targetEnemyPreset)}:{}),
     ...(contactAdmissionMeta?{contactAdmission:structuredClone(contactAdmissionMeta)}:{}),
     ...(fixedBossMetrics?{fixedBossMetrics,clockTrace:fixedBossMetrics.clockTrace,metricsByBasis:fixedBossMetrics.metricsByBasis}:{}),

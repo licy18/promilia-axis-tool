@@ -2,6 +2,7 @@ import { AZPR_PC_DEFAULT_INPUT_PROFILE } from '../../domain/azprInputCommandProf
 import { compareSourceSequencePaths } from '../../domain/actionSourceSequence';
 import { describeCnNativeProperty, formatCnNativePropertyDelta } from '../../data/cnBattlePropertyDisplay';
 import { normalizeCnHeroId, parseCnPetInstanceId } from './cnDamageAttribution';
+import { getCnHeroSpecialResources } from '../../domain/cnHeroSpecialResources';
 
 const compareEventOrder = (a, b) =>
   (a.timeMs ?? 0) - (b.timeMs ?? 0) ||
@@ -296,7 +297,8 @@ function resolveOverlayCategoryAndProvider({ event, loadoutMatch, timelineEv, ta
 }
 
 function assignGreedySubRows(bars) {
-  const sorted = [...bars].sort((a, b) => a.startMs - b.startMs || a.endMs - b.endMs || a.id.localeCompare(b.id));
+  const sorted = [...bars].sort((a, b) => a.startMs - b.startMs ||
+    Number(Boolean(b.isStance)) - Number(Boolean(a.isStance)) || a.endMs - b.endMs || a.id.localeCompare(b.id));
   const laneEnds = [];
   for (const bar of sorted) {
     let assigned = -1;
@@ -321,6 +323,14 @@ function projectBuffAndDebuffBars(report, observationEndMs, extra = {}) {
   const actionById = new Map((report?.actions ?? []).map(a => [a.id, a]));
   const roomId = report?.targetEnemyPreset?.abyss?.roomId ?? null;
   const loadoutEvents = report?.effects?.loadoutLifecycle ?? [];
+  const specialResourceBars = new Set((report?.specialResources ?? []).map(row => `${row.actorId}|${row.elementId}`));
+  const isSpecialResourceBar = ev => {
+    if (!specialResourceBars.size) return false;
+    // A layer event may identify the gain instruction, not its target Buff.
+    const elementId = /^cn-native-counter:.*\/ast_(\d+)\.asset\|0$/.exec(ev.effectId ?? '')?.[1] ??
+      ev.sourceIdentity?.elementConfigId ?? ev.elementId;
+    return specialResourceBars.has(`${ev.targetId}|${elementId}`);
+  };
   const loadoutByKey = new Map();
   for (const ev of loadoutEvents) {
     if (ev.eventId) loadoutByKey.set(`id:${ev.eventId}`, ev);
@@ -341,7 +351,7 @@ function projectBuffAndDebuffBars(report, observationEndMs, extra = {}) {
   const seenKeys = new Set();
   const seenMarkContainerKeys = new Set();
   for (const ev of report?.effects?.buffLifecycles ?? []) {
-    if (!ev || isMarkProxy(ev.effectId)) continue;
+    if (!ev || isMarkProxy(ev.effectId) || isSpecialResourceBar(ev)) continue;
     rawEvents.push(ev);
     if (ev.eventId) seenKeys.add(`id:${ev.eventId}`);
     seenKeys.add(`${ev.targetId ?? ''}|${ev.effectId ?? ''}|${ev.timeMs ?? 0}`);
@@ -353,7 +363,7 @@ function projectBuffAndDebuffBars(report, observationEndMs, extra = {}) {
   // Also absorb standalone loadoutLifecycle events when buffLifecycles wasn't populated (e.g. unit fixtures).
   const fallbackSeq = new Map();
   for (const ev of loadoutEvents) {
-    if (!ev || isMarkProxy(ev.effectId)) continue;
+    if (!ev || isMarkProxy(ev.effectId) || isSpecialResourceBar(ev)) continue;
     const byId = ev.eventId && seenKeys.has(`id:${ev.eventId}`);
     const byTuple = seenKeys.has(`${ev.targetId ?? ''}|${ev.effectId ?? ''}|${ev.timeMs ?? 0}`);
     if (byId || byTuple) continue;
@@ -582,6 +592,19 @@ function projectBuffAndDebuffBars(report, observationEndMs, extra = {}) {
   }
 
   const buffBars = [];
+  for (const window of report?.stanceWindows ?? []) {
+    const { actorId, elementId, applicationId, actionId, label, startMs, endMs, rawEndMs, reason } = window;
+    const groupKey = `hero|${actorId}`;
+    if (!heroKiboByTarget.has(groupKey)) heroKiboByTarget.set(groupKey, []);
+    heroKiboByTarget.get(groupKey).push({
+      id: `stance:${applicationId}`, instanceId: applicationId, instanceKey: applicationId,
+      effectId: `stance:${elementId}`, elementId, targetKind: 'hero', targetId: actorId, sourceActorId: actorId,
+      actionId, providerKey: `hero:${window.characterId}`, category: 'self', sourceKind: 'skill', sourceKindLabel: '角色技能',
+      isStance: true, isInternalControl: false, isDebuff: false, hasDirectAttributeModifiers: false,
+      label, rawLabel: label, effectSummary: label, startMs, endMs, rawEndMs, durationMs: endMs - startMs,
+      stacks: 1, maxStacks: 1, refreshTimesMs: [], endReason: reason, subRow: 0,
+    });
+  }
   for (const list of heroKiboByTarget.values()) {
     buffBars.push(...assignGreedySubRows(list));
   }
@@ -943,6 +966,41 @@ function appendCurvePoint(points, timeMs, value) {
     return;
   }
   points.push({ timeMs, value });
+}
+
+export function projectCnSpecialResourceCurves(report) {
+  return Object.freeze((report?.specialResources ?? []).map(resource => {
+    const points = [];
+    appendCurvePoint(points, 0, resource.initial);
+    for (const sample of resource.samples) appendCurvePoint(points, sample.timeMs, sample.after);
+    appendCurvePoint(points, report.observationEndMs, resource.finalValue);
+    return Object.freeze({ ...resource, points: Object.freeze(points.map(Object.freeze)) });
+  }));
+}
+
+export function createCnBaselineSpecialResourceCurves({
+  durationMs = 30000, actors = [], baselinesByCharacter = {}, globalBaseline = {}, sourceSnapshotId,
+} = {}) {
+  const specialResources = actors.flatMap((actor, index) =>
+    getCnHeroSpecialResources(actor.characterId, sourceSnapshotId).map(definition => {
+      const baseline = baselinesByCharacter[actor.characterId] ?? (index===0?globalBaseline:null);
+      const value = baseline?.initialSpecialResources?.[definition.elementId];
+      const initial = Number.isSafeInteger(value) && value >= definition.min && value <= definition.capacity
+        ? value : definition.min;
+      return { actorId: actor.id, characterId: actor.characterId, ...definition,
+        initial, finalValue: initial, samples: Object.freeze([]) };
+    }));
+  return projectCnSpecialResourceCurves({ specialResources, observationEndMs: durationMs });
+}
+
+export function readCnSpecialResourceCurveAt(curve, timeMs) {
+  let low = 0, high = curve.points.length;
+  while (low < high) {
+    const middle = Math.floor((low + high) / 2);
+    if (curve.points[middle].timeMs <= timeMs) low = middle + 1;
+    else high = middle;
+  }
+  return curve.points[low - 1]?.value ?? curve.initial;
 }
 
 function projectPetSp(report, rawStates, teamSlots = []) {

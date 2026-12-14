@@ -39,6 +39,7 @@ export function prepareCnTeamPlanningBase(options,sources,loadoutCatalog=options
     const source=sources.find(source=>source.bundle.hero.id===Number(slot.characterId));
     if(!source||source.sourceSnapshotId!==current.catalog.sourceSnapshotId)throw new Error('队伍成员缺少当前客户端来源');
     const baseline={...(options.baselinesByCharacter?.[slot.characterId]??options.baseline),
+      ...(slot!==selected[0]&&!options.baselinesByCharacter?.[slot.characterId]?{initialSpecialResources:undefined}:{}),
       targetToughness:options.baseline.targetToughness??10000,targetShieldValue:options.baseline.targetShieldValue??0,
       targetJointStrikeEnemyId:options.baseline.targetJointStrikeEnemyId,targetEnemyPreset:options.baseline.targetEnemyPreset,
       ...(options.baseline.targetAvailableAtMs!==undefined?{targetAvailableAtMs:options.baseline.targetAvailableAtMs}:{})};

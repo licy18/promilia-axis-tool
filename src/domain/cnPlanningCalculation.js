@@ -11,6 +11,7 @@ import {inspectCnCharacterPlanning,inspectCnTeamPlanning,CN_NEW_SCENARIO_DEFAULT
 import {CN_PANEL_CULTIVATION_DEFAULTS} from './cnPanelCultivation';
 
 export {CN_NEW_SCENARIO_DEFAULT_ORDINARY_CRITICAL};
+export {CN_HERO_SPECIAL_RESOURCES,getCnHeroSpecialResources} from './cnHeroSpecialResources';
 
 export const CN_PLANNING_REFERENCE_BASELINE = Object.freeze({ attack: 1000, actorDefense:1000, actorMaxHp:10000, actorInitialHpPercent:100, targetDefense: 0, targetToughness:10000, targetShieldValue:0,
   targetJointStrikeEnemyId:null,targetEnemyPreset:null,maxHp: 100000, skillLevel: 1, initialEnergy:0,
@@ -25,7 +26,7 @@ export function inspectCnPlanningCalculation({ planning, actions = [], teamSlots
   if(teamSlots.filter(slot=>slot.characterId!=null).length>1)return inspectCnTeamPlanning({planning,actions,teamSlots,baseline,loadoutCatalog,baselinesByCharacter,initialActorId,activeCharacterId,observationMs,...panelOptions});
   if(planning?.source?.mechanicsBuild===CN_PUBLIC_BETA_BUILD||
       teamSlots.some(slot=>slot.characterId!=null&&Number(slot.characterId)!==101010))
-    return inspectCnCharacterPlanning({planning,actions,teamSlots,baseline,playerSwitches,loadoutCatalog,...panelOptions});
+    return inspectCnCharacterPlanning({planning,actions,teamSlots,baseline,baselinesByCharacter,playerSwitches,loadoutCatalog,...panelOptions});
   const issues = validateCnPlanningActions(planning, actions, teamSlots);
   if(baseline.firstPassiveStartup===1&&playerSwitches)issues.push('开场第一被动当前按固定主控参考，切人时序尚未接入');
   const source = resolveCnPlanningSource(planning);

@@ -34,7 +34,8 @@ export function compileCnSharedIndependentPrograms({runs,scenario,contract,petEn
   if(!runs.length&&!team&&!contract.nativePetCommands)return compileCnV2ProgramRuns([]);
   const originals=new Map(runs.map(r=>[r.actionId,r])),actions=scenario.actions.filter(a=>originals.has(a.id)).sort((a,b)=>a.startMs-b.startMs);
   if(originals.size!==runs.length||actions.length!==runs.length||actions.some((a,i)=>!team&&a.actorId!==scenario.actors[0].id||
-      a.startMs%step!==0||a.endMs%step!==0||a.endMs<=a.startMs||actions.slice(0,i).some(previous=>previous.actorId===a.actorId&&a.startMs<previous.endMs)))
+      a.startMs%step!==0||a.endMs%step!==0||a.endMs<a.startMs||a.endMs===a.startMs&&a.cnInstantCounterSource!==true||
+      actions.slice(0,i).some(previous=>previous.actorId===a.actorId&&a.startMs<previous.endMs)))
     throw new Error('CN shared independent main actions require unique sequential source actions on the world grid');
   const config=runs[0]?.clock?.freezeFeedback??((team||contract.nativePetCommands)?contract.automaticActionPrograms?.freezeFeedback:null);
   if(!config||runs.some(r=>r.clock?.freezeFeedback?.enemyId!==config.enemyId||r.executionEntityId&&r.executionEntityId!==r.actorId))
@@ -335,6 +336,7 @@ export function compileCnSharedIndependentPrograms({runs,scenario,contract,petEn
       const entry={run,original,action,birth:timeMs,rank:index,closed:false};
       if(run.trackGroupSelection?.includeCurrentReceipts)run.trackGroupSelection={...run.trackGroupSelection,...trackObservations};
       entry.session=createCnFeedbackProgramSession(run,undefined,{freezeWorld:world,resolveFriendlyTargets});active.push(entry);append(entry,entry.session.drain());
+      if(action.cnInstantCounterSource===true)close(entry);
     }
   };
   openAt(0,0);

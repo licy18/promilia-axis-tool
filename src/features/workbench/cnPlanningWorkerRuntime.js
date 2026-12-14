@@ -15,6 +15,7 @@ import {createCnPlanningActionDraft,createCnPlanningSwitchDraft,resolveCnPlannin
 import {verifyCnHandoffGuide} from '../../simulation/projection/cnHandoffGuides';
 import {CN_PUBLIC_BETA_SOURCE_ID} from '../../simulation/compiler/cnSourceSnapshot';
 import {WORKBENCH_TIMELINE_DURATION_OPTIONS_MS} from '../../domain/workbenchTimelineDuration';
+import {normalizeCnPlanningResourceBaselines} from '../../domain/cnHeroSpecialResources';
 
 const defaultTemplate=async()=>(await import('../../data/cnPlanningSupportedFreeInput.json')).default;
 export const defaultCharacterSource=async (id,sourceSnapshotId)=>(await import('../../data/cnCharacterRuntimeSource')).loadCnCharacterRuntimeSource(id,sourceSnapshotId);
@@ -104,6 +105,10 @@ export function createCnPlanningWorkerRuntime({loadTemplate=defaultTemplate,load
   return async data=>{
     const started=performance.now(),sample={cacheHit:false};
     try{
+      if(data.kind==='cn-planning'&&data.options){
+        const options=normalizeCnPlanningResourceBaselines(data.options);
+        if(options!==data.options)data={...data,options};
+      }
       let input,inputSource=null,staticPlan=null,runHeroActions=null,runCommands=null,runScheduledCommands=null,runPetReference=null,replayCandidateOptions=null;
       let key=null;
       const resultMode=['cn-planning','cn-character-source'].includes(data.kind)&&['timeline','normal-chain','verify-handoff'].includes(data.resultMode)?data.resultMode:'full';

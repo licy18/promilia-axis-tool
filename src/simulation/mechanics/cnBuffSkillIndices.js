@@ -3,6 +3,15 @@ import {evaluateCnNativeFormula} from './cnNativeFormula';
 import {qFromFloat,qAdd} from './verifiedCombatFormulaRuntime';
 import {CN_PUBLIC_BETA_BUILD} from '../compiler/cnSourceSnapshot';
 import {getCnActionLayerSourceNodes,isCnIndexedSourceObjects} from './cnLayerInjections';
+
+export function countCnBoundElementLayersAt(windows, {actorId,elementId,timeMs,sourceSequencePath}) {
+  return windows.filter(window=>window.actorId===actorId&&window.elementId===elementId&&
+    (window.startMs<timeMs||window.startMs===timeMs&&compareSourceSequencePaths(window.startSourceSequencePath,sourceSequencePath)<0)&&
+    (timeMs<window.endMs||timeMs===window.endMs&&window.reason==='dispel'&&
+      compareSourceSequencePaths(sourceSequencePath,window.endSourceSequencePath.slice(0,-1))<=0))
+    .reduce((sum,window)=>sum+window.layerCount,0);
+}
+
 // The current Block buff owns its skill-index children. Other children are
 // reported separately; this is not a complete implementation of the buff.
 export function compileCnBuffSkillIndices({scenario,applications=[],clears=[],objects=[],availability={},gradeByActor={},formulas=[],timers,persistentWindGains=false}) {
@@ -26,7 +35,7 @@ export function compileCnBuffSkillIndices({scenario,applications=[],clears=[],ob
   }
   queue.sort((a,b)=>a.timeMs-b.timeMs||compareSourceSequencePaths(a.sourceSequencePath,b.sourceSequencePath));
   const close=(state,timeMs,path,reason)=>{
-    elementWindows.push({applicationId:state.id,actorId:state.actorId,elementId:101010129,layerCount:1,
+    elementWindows.push({applicationId:state.id,actionId:state.actionId,actorId:state.actorId,elementId:101010129,layerCount:1,
       startMs:state.timeMs,endMs:timeMs,startSourceSequencePath:state.sourceSequencePath,endSourceSequencePath:path,reason});
     if(state.immunity) immunityWindows.push({...state.immunity,endMs:timeMs,
       endSourceSequencePath:reason==='expiry'?null:path.slice(0,-1),reason});

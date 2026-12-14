@@ -9,6 +9,7 @@ import {createControlledActorTimeline} from '../simulation/runtime/controlledAct
 import {CN_CONTROLLED_HERO_ACTION_POLICY} from '../simulation/mechanics/cnPlayerSwitchState';
 import {CN_ALREADY_IN_FIELD_LOADOUT_POLICY,CN_FIXED_SCENE_LOADOUT_POLICY} from '../simulation/mechanics/cnLoadoutAttributes';
 import {getCnPetCommandAction,inspectCnPetPlanning} from './cnPetPlanning';
+import {normalizeCnInitialSpecialResources} from './cnHeroSpecialResources';
 
 export const CN_NEW_SCENARIO_DEFAULT_ORDINARY_CRITICAL = 2;
 
@@ -88,6 +89,7 @@ export function inspectCnTeamPlanning(options){
       id:`prepare-${characterId}`,characterId,skillId:hero.normalChain.entrySkillId,startMs:0});
     return inspectCnCharacterPlanning({...options,teamSlots:[slot],actions:[first],playerSwitches:undefined,
       baseline:{...(options.baselinesByCharacter?.[characterId]??options.baseline),
+        ...(slot!==selected[0]&&!options.baselinesByCharacter?.[characterId]?{initialSpecialResources:undefined}:{}),
         targetEnemyPreset:options.baseline?.targetEnemyPreset}},{playerSwitchPolicy:CN_CONTROLLED_HERO_ACTION_POLICY});
   });
   for(const support of supports)issues.push(...support.issues);
@@ -97,7 +99,7 @@ export function inspectCnTeamPlanning(options){
     scope:'队伍按各角色前台窗口释放普通动作，切人自动派生可用星携；仍为2米静止默认命中与20ms时钟参考，完整队伍机制验收中'};
 }
 
-export function inspectCnCharacterPlanning({planning,actions=[],teamSlots=[],baseline={},contactAdmission=null,targetAvailableAtMs,playerSwitches,loadoutCatalog,
+export function inspectCnCharacterPlanning({planning,actions=[],teamSlots=[],baseline={},baselinesByCharacter,contactAdmission=null,targetAvailableAtMs,playerSwitches,loadoutCatalog,
   petDeployments,petCommands=[],petCatalogue,projectTransport,cnHomeTotems=projectTransport?.cnHomeTotems}={},
   {playerSwitchPolicy=null}={}){
   const source=resolveCnPlanningSource(planning),issues=validateCnPlanningActions(planning,actions,teamSlots);
@@ -110,6 +112,11 @@ export function inspectCnCharacterPlanning({planning,actions=[],teamSlots=[],bas
   }
   const selected=teamSlots.filter(slot=>slot.characterId!=null);
   const hero=source.heroes?.find(hero=>hero.characterId===Number(selected[0]?.characterId));
+  let initialSpecialResources;
+  try {
+    initialSpecialResources=normalizeCnInitialSpecialResources(hero?.characterId,
+      (baselinesByCharacter?.[hero?.characterId]??baseline).initialSpecialResources,source.catalog?.sourceSnapshotId??null);
+  } catch(error) { issues.push(error.message); }
   issues.push(...inspectCnPetPlanning({actions,teamSlots,petDeployments,petCatalogue,sourceSnapshotId:source.catalog?.sourceSnapshotId}));
   if(selected.length!==1||!hero)issues.push('当前参考计算需选择一个观察角色，队伍联动仍在接入');
   if(source.historical)issues.push('该角色通用接口只接受当前客户端来源');
@@ -167,7 +174,7 @@ export function inspectCnCharacterPlanning({planning,actions=[],teamSlots=[],bas
     skillPlan=cultivation?.skillPlan??resolveCnPlanningSkillLevels(baseline,{},hero.skillLevelSlots);issues.push(...skillPlan.issues);
   }catch(error){issues.push(error.message);}
   if(!hero?.skillLevelSlots)issues.push('角色技能等级来源尚未接入');
-  return {supported:issues.length===0,issues:[...new Set(issues)],cultivation,skillPlan,targetEnemyPreset,skillLevels:skillPlan?.uniformOptions??[],
+  return {supported:issues.length===0,issues:[...new Set(issues)],cultivation,skillPlan,targetEnemyPreset,initialSpecialResources,skillLevels:skillPlan?.uniformOptions??[],
     talentRanks:cultivationCatalog.tables.talent_rank.filter(row=>row.heroId===hero?.characterId)
       .map(row=>({rank:row.rank,levelLimit:source.catalog?.sourceSnapshotId===publicCultivationCatalog.sourceSnapshotId?null:row.rankLevelLimit})),
     genericCharacter:true,characterId:hero?.characterId,partialReference:true,
@@ -249,6 +256,8 @@ export function createCnCharacterPlanningInput(options,source,loadoutCatalog=opt
     skillSlots:support.skillPlan.slots,playerSwitchPolicy:support.cultivation?.actor.playerSwitchPolicy,
     petSelection:options.petDeployments?.find(row=>row.ownerActorId===`actor-${support.characterId}`),
     cnHomeTotems:options.cnHomeTotems??options.projectTransport?.cnHomeTotems});
+  if(Object.keys(support.initialSpecialResources).length)
+    result.project.actors[0].initialSpecialResources=support.initialSpecialResources;
   if(capturedOpeningPanel){
     const actor=result.project.actors[0];
     actor.cnReferenceAttributes=structuredClone(capturedOpeningPanel);

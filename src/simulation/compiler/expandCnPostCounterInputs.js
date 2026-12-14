@@ -220,7 +220,7 @@ export function expandCnLinearInputs({sourceProject,scenario,gameData,contract,i
       const cached=readPreview(state);
       if(cached)return cached;
       const preview=(state===scenario&&working===initialWorking?openingObservation:null)??createCnCombatTimelineAdapter({scenario:state,contract:working,
-        observedProgramPrefix});
+        observedProgramPrefix,stopAtPendingCounterCast:true});
       const observed=captureCnProgramFormPrefix({scenario:state,contract:working,formSelections:preview.programRuns.formSelections,journal:preview.programRuns.journal});
       if(observed&&!formFactContracts.has(working))formFactContracts.set(working,isCnObservedSourceData({scenario:state,contract:working}));
       if(observed&&formFactContracts.get(working)){
@@ -253,6 +253,8 @@ export function expandCnLinearInputs({sourceProject,scenario,gameData,contract,i
       for(;;){
         const preview=previewPrefix(state);
         const request=findCnPendingSourceMainSkillCast({scenario:state,state:preview,contract:working,gameData});
+        const pendingCounter=preview.counterTriggers.pendingExecutions[0];
+        if(pendingCounter&&(!request||pendingCounter.startMs<=request.timeMs))return state;
         if(!request||request.timeMs>beforeMs)return state;
         if(request.timeMs===beforeMs&&request.triggerPhase!=='charging')
           throw new Error(`${beforeMs}ms 的输入与自动派生技能 ${request.skillId} 同帧，需要明确先后顺序`);
@@ -306,7 +308,7 @@ export function expandCnLinearInputs({sourceProject,scenario,gameData,contract,i
       // cast, replaying the world cannot discover one.
       const observed=readPreview(state);
       if(observed&&!observed.counterTriggers.requests.some(r=>r.kind==='cast-skill'&&r.sourceActionId===source.id))return state;
-      const preview=createCnCombatTimelineAdapter({scenario:state,contract:working,counterPreviewActionId:source.id});
+      const preview=observed??createCnCombatTimelineAdapter({scenario:state,contract:working,counterPreviewActionId:source.id});
       const requests=preview.counterTriggers.requests.filter(r=>r.kind==='cast-skill'&&r.sourceActionId===source.id&&
         !state.cnCounterDerivations?.some(d=>d.eventId===r.eventId));
       if(!requests.length||requests[0].timeMs>beforeMs)return state;
@@ -321,7 +323,11 @@ export function expandCnLinearInputs({sourceProject,scenario,gameData,contract,i
       ids.add(actionId);return expanded;
     };
     for(let i=1;;i++) {
-      next=expandPendingSkillCasts(next,i<binding.inputs.length?binding.inputs[i].timeMs:beforeMs);
+      const nextInputTime=i<binding.inputs.length?binding.inputs[i].timeMs:beforeMs;
+      next=expandPendingSkillCasts(next,nextInputTime);
+      // Consume the first pending counter cast before reading a later
+      // listener against the same unspent resource.
+      next=expandPendingCounter(next,nextInputTime);
       let inputPreviewState,inputPreviewScenario;
       if(i===binding.inputs.length){
         if(!autoNormalChain)break;

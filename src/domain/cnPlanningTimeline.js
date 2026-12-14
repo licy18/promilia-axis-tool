@@ -434,7 +434,28 @@ export function snapCnHandoffRuler({points=[]}={},startPx,{windowPx=6,disabled=f
   return best;
 }
 
-export function getCnPlanningActionPresentation(skillId,formIndex=0,sourceAction=null,sourceSnapshotId){
+const xiaoyuEnhancedStages = {10101001:1,10101004:2,10101005:3};
+const xiaoyuHeavyForms = {
+  '10101010:0':['重击','heavy',null], '10101010:1':['重击','heavy',null],
+  '10101010:2':['强化重击','enhanced-heavy','强'],
+  '10101042:0':['特殊重击','special-heavy','特'], '10101042:1':['强化特殊重击','enhanced-special-heavy','强特'],
+};
+
+function getCnXiaoyuDisplay(skillId, controlId, formIndex, rawName) {
+  if (skillId!==controlId) return null;
+  const heavy=xiaoyuHeavyForms[`${controlId}:${formIndex}`];
+  const stage=formIndex===0&&controlId>=10101001&&controlId<=10101005?controlId-10101000:
+    formIndex===1?xiaoyuEnhancedStages[controlId]:null;
+  if (!heavy&&!stage) return null;
+  const stageCount=stage?(formIndex===1?3:5):null;
+  const [variantName,variantKey,badge]=heavy??(formIndex===1?
+    [`强化普攻 ${stage}/${stageCount}`,'enhanced-normal',`强${stage}`]:[`普攻 ${stage}段`,'normal',null]);
+  return Object.freeze({familyName:heavy?'重击':'普攻',variantName,variantKey,stage:stage??null,stageCount,badge,rawName,
+    evidence:Object.freeze({sourceSnapshotId:CN_PUBLIC_BETA_SOURCE_ID,skillId,controlId,formIndex,
+      namingSkillId:10101001,namingTextId:'43383468951864576'})});
+}
+
+export function getCnPlanningActionPresentation(skillId,formIndex=0,sourceAction=null,sourceSnapshotId,controlId=skillId){
   const item=sourceSnapshotId===CN_PUBLIC_BETA_SOURCE_ID?undefined:presentation.actions[skillId];
   const merged={...sourceAction,...item};
   if(merged.actionKind==='pet-command'){
@@ -444,6 +465,10 @@ export function getCnPlanningActionPresentation(skillId,formIndex=0,sourceAction
     return {...merged,name:'奇波合击',standardName:'奇波合击'};
   }
   const name=item?.name??sourceAction?.name??`动作 ${skillId}`;
+  if(sourceSnapshotId===CN_PUBLIC_BETA_SOURCE_ID&&Math.floor(skillId/100)===101010){
+    const display=getCnXiaoyuDisplay(skillId,controlId,formIndex,name);
+    return display?{...merged,name:'画扇春',display}:{...merged,name};
+  }
   return {...merged,name:formIndex===1?`${name}（强化）`:name};
 }
 
@@ -552,32 +577,39 @@ export function projectCnPlanningTimeline({planning,actions=[],report=null,curre
         note:'切换前台；入场和退场星携由核心按实际冷却、合轴与离场状态派生'};
     }
     const output=outputs.get(action.id),triggerGroup=report?.triggeredSkillGroups?.find(group=>group.actionId===action.id);
-    const life=triggerGroup?{...lives.get(action.id),stoppedAtMs:triggerGroup.stoppedAtMs,termination:triggerGroup.termination}:lives.get(action.id);
+    const inputLife=lives.get(action.id);
+    const life=triggerGroup?{...inputLife,stoppedAtMs:triggerGroup.stoppedAtMs,termination:triggerGroup.termination}:inputLife;
     const sourceHero=source.heroes?.find(hero=>hero.characterId===action.actorCharacterId);
     const sourceAction=sourceHero?.actions.find(entry=>entry.skillId===action.skillId);
     const priorInput=report?.planningAdapter?.actions?.find(item=>item.actionId===action.id);
     const canDisplay=output&&(!priorInput||priorInput.skillId===action.skillId)&&Number.isFinite(life?.stoppedAtMs)&&life.stoppedAtMs>=output.startMs;
     const durationMs=canDisplay?life.stoppedAtMs-output.startMs:0;
     const tap=report?.normalInputGestures?.find(input=>input.actionId===action.id);
-    const terminal=tap&&triggerGroup?outputs.get(triggerGroup.finalActionId):null;
+    const instantCounter=action.actorCharacterId===101010&&inputLife?.stoppedAtMs===output?.startMs;
+    const terminal=(tap||instantCounter)&&triggerGroup?outputs.get(triggerGroup.finalActionId):null;
     const terminalPresentation=terminal?report?.planningAdapter?.actionPresentations?.[terminal.skillId]:null;
     const normalTerminal=terminalPresentation?.actionKind==='normal-attack'?terminal:null;
-    const presentationSkillId=normalTerminal?.skillId??output?.skillId;
-    const presentationFormIndex=normalTerminal?lives.get(normalTerminal.id)?.formIndex:life?.formIndex;
+    const presentationOutput=normalTerminal??(instantCounter?terminal:null)??output;
+    const presentationLife=presentationOutput!==output?lives.get(presentationOutput?.id):life;
+    const displayedLife=instantCounter&&terminal?presentationLife:life;
+    const presentationSkillId=presentationOutput?.skillId;
+    const presentationFormIndex=presentationLife?.formIndex;
     const actualPresentation=canDisplay?report?.planningAdapter?.actionPresentations?.[presentationSkillId]:null;
     const item=getCnPlanningActionPresentation(canDisplay?presentationSkillId:action.skillId,canDisplay?presentationFormIndex:0,
-      actualPresentation??sourceAction,source.catalog?.sourceSnapshotId);
+      actualPresentation??sourceAction,source.catalog?.sourceSnapshotId,canDisplay?(presentationLife?.controlId??presentationSkillId):null);
     if(action.sourceSwitchTriggerPhase){
       item.standardName=action.sourceSwitchTriggerPhase==='on-enter'?'入场星携':'退场星携';item.actionKind='star-carry';
     }
-    if(!item.sourceSkillId&&sourceAction?.name)item.name=sourceAction.name;
+    if(!item.display&&!item.sourceSkillId&&sourceAction?.name)item.name=sourceAction.name;
     const group=action.generationBatch?.source==='cn-normal-input-chain'?actions.filter(a=>a.generationBatch?.batchId===action.generationBatch.batchId).sort((a,b)=>a.startMs-b.startMs):[];
-    let name=`${canDisplay&&presentationFormIndex===1?'强化':''}${item.standardName??item.name}`;
+    const xiaoyu=source.catalog?.sourceSnapshotId===CN_PUBLIC_BETA_SOURCE_ID&&action.actorCharacterId===101010;
+    const enhanced=canDisplay&&presentationFormIndex===1&&!xiaoyu;
+    let name=item.display?.variantName??`${enhanced?'强化':''}${item.standardName??item.name}`;
     const sourceSequence=sourceHero?.normalChain?.sequenceBySkill?.[presentationSkillId];
-    const sequence=canDisplay&&item.actionKind==='normal-attack'?(normalTerminal?sourceSequence:
+    const sequence=item.display?item.display.stage:canDisplay&&item.actionKind==='normal-attack'?(normalTerminal?sourceSequence:
       group.length?group.findIndex(a=>a.id===action.id)+1:
       sourceSequence??(output.skillId===sourceHero?.normalChain?.entrySkillId?1:null)):null;
-    if(sequence!=null&&!action.sourceTriggeredFragment)name+=` · 第${sequence}段`;
+    if(!item.display&&sequence!=null&&!action.sourceTriggeredFragment)name+=` · 第${sequence}段`;
     if(action.sourceTriggeredFragment&&!action.sourceSwitchTriggerPhase)name+=` · 追击`;
     const timingStatus=canDisplay?(current?'computed':'stale'):'pending';
     const displayFact=displayFacts.get(action.id);
@@ -590,11 +622,13 @@ export function projectCnPlanningTimeline({planning,actions=[],report=null,curre
       completion?.pendingReason==='bullet-firing-observation-incomplete'?'观察窗口内未发完':status==='natural-end'?'自然结束':status==='complete-follow-through'?
       (item.actionKind==='normal-attack'?'连段衔接 · 伤害完整':'完整出伤后衔接'):
       status==='damage-interrupted'?`打断 · 少${completion.missingHitKeys.length}次伤害`:'衔接结果待确认';
-    return {id:action.id,type:'skill',actorId:`actor-${action.actorCharacterId}`,skillId:canDisplay?output.skillId:action.skillId,
+    return {id:action.id,type:'skill',actorId:`actor-${action.actorCharacterId}`,skillId:canDisplay?(instantCounter&&terminal?terminal.skillId:output.skillId):action.skillId,
       inputSkillId:action.skillId,name,flavorName:item.name??sourceAction?.name,actionKind:item.actionKind,icon:item.icon,
+      ...(item.display?{display:item.display}:{}),
       inputActionKind:sourceAction?.actionKind,
       ...(action.chargeDurationMs != null ? { chargeDurationMs: action.chargeDurationMs } : {}),
-      timelineName:action.sourceSwitchTriggerPhase?item.standardName:action.sourceTriggeredFragment?`${item.standardName??item.name}追击`:sequence!=null?`${presentationFormIndex===1?'强化':''}普攻${sequence}`:item.standardName??item.name,
+      timelineName:action.sourceSwitchTriggerPhase?item.standardName:action.sourceTriggeredFragment?`${item.display?.variantName??item.standardName??item.name}追击`:
+        item.display?.variantName??(sequence!=null?`${enhanced?'强化':''}普攻${sequence}`:item.standardName??item.name),
       shortName:action.sourceSwitchTriggerPhase?(action.sourceSwitchTriggerPhase==='on-enter'?'入':'退'):action.sourceTriggeredFragment?'追':`${ACTION_SHORT_NAMES[item.actionKind]??item.standardName??item.name}${sequence??''}`,
       sourceTriggeredFragment:action.sourceTriggeredFragment===true,sourceInputActionId:action.sourceInputActionId??null,
       sourceSwitchTriggerPhase:action.sourceSwitchTriggerPhase??null,
@@ -606,7 +640,8 @@ export function projectCnPlanningTimeline({planning,actions=[],report=null,curre
       displayNaturalDurationMs:canDisplay&&displayFact?.skillId===output.skillId&&displayFact?.formIndex===life.formIndex?
         displayFact.naturalDurationMs:canDisplay&&life.termination==='configured-frame-count'?durationMs:null,
       timing:{source:action.timingSource,sourceIdentity:action.timingSourceIdentity,needsTimingData:timingStatus!=='computed',status:timingStatus},
-      mainLifecycle:canDisplay?{termination:life.termination,configuredFrameCount:life.configuredFrameCount,formIndex:life.formIndex,controlId:life.controlId??null}:null,
+      mainLifecycle:canDisplay?{termination:life.termination,configuredFrameCount:displayedLife?.configuredFrameCount??life.configuredFrameCount,
+        formIndex:displayedLife?.formIndex??life.formIndex,controlId:displayedLife?.controlId??life.controlId??null}:null,
       note:action.sourceSwitchTriggerPhase?'切人自动派生星携；只读并随来源切人重新计算，不单独保存':action.sourceTriggeredFragment?'自动追击片段；点击选择来源输入，随来源移动，不单独保存':timingStatus==='computed'?(report?.planningAdapter?.genericCharacter?'该角色接入中的参考占轴，完整机制尚未验收':'本次核心主技能占轴；独立尾段另行结算'):timingStatus==='stale'?'上次计算占轴，当前编辑待重算':'等待核心计算实际占轴',
     };
   });

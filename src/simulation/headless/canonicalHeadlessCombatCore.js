@@ -15,6 +15,7 @@ import {prepareCnRuntimeDefinitions} from '../../domain/cnRuntimeDefinitions';
 import {withCnNativePrefixReadCache} from '../mechanics/cnNativePrefixReadCache';
 import {projectCnNormalContinuations} from '../projection/cnNormalContinuations';
 import {projectCnHandoffGuides} from '../projection/cnHandoffGuides';
+import {projectCnHeroSpecialResources,projectCnStanceWindows} from '../projection/projectCnHeroSpecialResources';
 import {projectCnActionCompletions,getCnContextualDamageHitKeys} from '../projection/cnActionCompletions';
 import {projectCnControlBindings,projectCnSummonedItems,projectCnTriggeredSkillGroups,projectCnTriggeredSkillFragments,projectCnTeamSwitches,projectCnNormalInputGestures} from '../projection/cnHeadlessResultReport';
 import {IS_CN_BOSS_RELEASE} from '../../domain/buildProfile';
@@ -495,6 +496,8 @@ export function createCanonicalHeadlessCombatCore({
       normalContinuations:projectCnNormalContinuations({scenario:compilation.scenario,contract:compilation.input.cnCombatContract,simulation}),
       handoffGuides:projectHandoffs(compilation,simulation,options)??Object.freeze([]),
       nativeCounters:structuredClone(simulation.cnNativeCounters??[]),
+      stanceWindows:projectCnStanceWindows(compilation.scenario,simulation.cnBuffSkillIndices?.elementWindows),
+      specialResources:projectCnHeroSpecialResources(compilation.scenario,simulation.cnNativeCounters),
       cooldownReadiness:structuredClone(simulation.cnCooldownReadiness??[]),
       spatialProjections:structuredClone(simulation.cnBulletRuns?.spatialProjections??[]),
       scope:'同一核心的占轴投影；完整战斗报告按需生成',wholeCharacterAccepted:false,

@@ -1,6 +1,6 @@
 import {describe,it,expect} from 'vitest';
 import source from '../../../fixtures/client-intake/cn-xiaoyu-bond-skill-indices-2160028.json';
-import {compileCnBuffSkillIndices} from '../../simulation/mechanics/cnBuffSkillIndices';
+import {compileCnBuffSkillIndices,countCnBoundElementLayersAt} from '../../simulation/mechanics/cnBuffSkillIndices';
 import {compileCnSkillIndexState} from '../../simulation/mechanics/cnSkillIndexState';
 import layers from '../../../fixtures/client-intake/cn-xiaoyu-layer-injections-2160028.json';
 import {compileCnLayerInjections,evaluateCnCounterCondition} from '../../simulation/mechanics/cnLayerInjections';
@@ -15,6 +15,20 @@ const availability={a:{10101010:true,10101001:true,10101042:true}};
 const apply=(id,timeMs)=>({id,actorId:'a',actionId:'q',timeMs,sourceSequencePath:[timeMs],element:parent});
 const resolve=(result,skillId,timeMs)=>compileCnSkillIndexState({scenario,events:result.events}).resolve({actorId:'a',skillId,timeMs,sourceSequencePath:[99999]});
 describe('CN bound buff skill-index children',()=>{
+  it('queries the parent across same-frame application, dispel, reapplication and expiry in source order',()=>{
+    const {elementWindows}=compileCnBuffSkillIndices({scenario,objects:source.objects,availability,
+      applications:[{...apply('first',100),sourceSequencePath:[1]},{...apply('again',500),sourceSequencePath:[3]}],
+      clears:[{id:'clear-parent',actorId:'a',actionId:'q',timeMs:500,sourceSequencePath:[2],admitted:true,targets:[parent]}]});
+    const count=(timeMs,sequence,actorId='a')=>countCnBoundElementLayersAt(elementWindows,
+      {actorId,elementId:101010129,timeMs,sourceSequencePath:sequence});
+    expect(count(100,[0])).toBe(0);
+    expect(count(100,[2])).toBe(1);
+    expect(count(500,[1])).toBe(1);
+    expect(count(500,[2,1])).toBe(0);
+    expect(count(500,[4])).toBe(1);
+    expect(count(500,[4],'other')).toBe(0);
+    expect(count(10500,[0])).toBe(0);
+  });
   it('receipts the actual Block-buff clear without broadly accepting Block targets as counters',()=>{
     const sourceKey=`${parent.source.assetPath}|${parent.source.localId}`;
     const element=current.objects.find(object=>object.source.type==='ConfigTImmuneElementParams'&&

@@ -10,6 +10,7 @@ import {compileCnCultivationAttributes} from '../mechanics/cnCultivationAttribut
 import {compileCnGradeAttributes,resolveCnGradeSkillId} from '../mechanics/cnGradeAttributes';
 import {resolveCnSkillConfiguration} from '../mechanics/cnSkillLevels';
 import {isImmutableRuntimeDefinition,snapshotRuntimeDefinition} from '../../domain/immutableRuntimeData';
+import {getCnHeroSpecialResources,normalizeCnInitialSpecialResources} from '../../domain/cnHeroSpecialResources';
 
 const fail = (path, message) => { throw new CompileProjectError([{ code: 'cn-project-invalid', path, message }]); };
 const finite = (value, min = 0) => Number.isFinite(value) && value >= min;
@@ -150,7 +151,10 @@ function compileStaticProject(project, gameData) {
     }:cnCultivationAttributes;
     const resolvedMaxHp=effectiveCnCultivationAttributes?.attributes?.find(a=>a.id===5)?.effectiveValue
       ??capturedOpening?.attributes?.find(a=>a.id===5)?.effectiveValue;
-    return { ...structuredClone(actor), name: bundle.name,
+    const {initialSpecialResources:declaredResources,...actorInput}=actor;
+    const initialSpecialResources=normalizeCnInitialSpecialResources(actor.characterId,declaredResources,sourceSnapshot?.id??null);
+    return { ...structuredClone(actorInput), name: bundle.name,
+      ...(Object.keys(initialSpecialResources).length?{initialSpecialResources}:{}),
       ...(cnStaticProperties ? { cnStaticProperties } : {}),
       ...(cnProtocolAttributes?{cnProtocolAttributes}:{}),
       ...(cnGradeAttributes?{cnGradeAttributes}:{}),
@@ -256,6 +260,19 @@ function compileActions(project, gameData, {sourceSnapshot,cnDamageProfile,bundl
   const tracks = Object.fromEntries(['enemyHpDamage', 'enemyToughnessDamage', 'selfEnergyChange'].map(key => [key, {
     stateEffect: THREE_VALUE_STATE_EFFECT_BY_TRACK_KEY[key], appliedLayers: [], unappliedLayers: [],
   }]));
+  const activeEffects=actors.flatMap(actor=>Object.entries(actor.initialSpecialResources??{}).map(([elementId,stacks])=>{
+    const definition=getCnHeroSpecialResources(actor.characterId,sourceSnapshot?.id).find(row=>String(row.elementId)===elementId);
+    const asset=`Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_${elementId}.asset`;
+    const sourceKey=`${asset}|0`;
+    return {
+      effectId:`cn-native-counter:${sourceKey}`,effectName:definition.name,
+      targetKind:'actor',targetId:actor.id,sourceActorId:actor.id,stacks,maxStacks:definition.capacity,
+      remainingDurationMs:null,appliedToCalculators:true,sourceStatus:'verified-battle-effect-generated',
+      confidence:'verified',trackingStatus:'applied',tags:['cn-native-counter'],modifiers:[],
+      sourceIdentity:{asset,localId:'0',elementConfigId:Number(elementId),packageId:sourceSnapshot.id,
+        effectIdentity:sourceKey,actionBindingIdentity:'declared-initial-special-resource'},
+    };
+  }));
   return {
     rulesetId: gameData.rulesetId, build: gameData.build,
     ...(cnDamageProfile?{cnDamageProfile}:{}),
@@ -267,7 +284,7 @@ function compileActions(project, gameData, {sourceSnapshot,cnDamageProfile,bundl
     mechanicsProfile: { schemaVersion: 1, contractName: 'AzPrMechanicsProfile', contractVersion: 2,
       profileId: `${gameData.rulesetId}-native-packets`, profileVersion: 1,
       sourceKind: 'cn-native-contract', ready: true, operandKinds: {}, supportedOperandKinds: [], tracks },
-    actionRelations: [], cycleBoundaries: [], runtimeSampleCaptures: [], initialRuntimeState: null,
+    actionRelations: [], cycleBoundaries: [], runtimeSampleCaptures: [], initialRuntimeState: activeEffects.length?{activeEffects}:null,
     diagnostics: { validationWarnings: [{ code: 'cn-explicit-event-input', message: 'Native event input; full action generation not implied' }], missingTimingActionIds: [] },
   };
 }

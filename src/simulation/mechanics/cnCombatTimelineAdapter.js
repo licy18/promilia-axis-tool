@@ -226,7 +226,7 @@ export function observeCnJointStrikeInput({scenario,contract,timeMs}){
   return {jointStrike:binding.weakBreak?.snapshot().jointStrike,petCommands:binding.programRuns.nativePetCommands};
 }
 
-function createCnCombatTimelineBinding({scenario,contract,actionExecutionPlan=null,counterPreviewEventId=null,counterPreviewActionId=null,allowPendingPlayerEntries=false,allowPendingSkillCasts=false,observedProgramPrefix=null,preplanConstantBeforeDamage=false,captureCnTimelineReview=false},petEnergyContext) {
+function createCnCombatTimelineBinding({scenario,contract,actionExecutionPlan=null,counterPreviewEventId=null,counterPreviewActionId=null,stopAtPendingCounterCast=false,allowPendingPlayerEntries=false,allowPendingSkillCasts=false,observedProgramPrefix=null,preplanConstantBeforeDamage=false,captureCnTimelineReview=false},petEnergyContext) {
   contract=resolveCnCultivationContexts({scenario,contract});
   if(contract?.nativeEquipment&&scenario.actors.some(a=>a.staticScope==='protocol-attributes'))
     throw new Error('CN protocol attributes cannot mix separately compiled equipment panels');
@@ -1394,7 +1394,8 @@ function createCnCombatTimelineBinding({scenario,contract,actionExecutionPlan=nu
   const effectTimeline=createEffectRuntimeTimeline({scenario,actionExecutionPlan,generatedCommands:commands});
   const counterDefinitions=new Map((ownBinding?.objects??[]).filter(object=>object.source.type==='ConfigTBuffElementParams'&&object.data.fields.combineType?.rawValue===4)
     .map(object=>[`cn-native-counter:${object.source.assetPath}|${object.source.localId}`,object]));
-  const nativeCounters=effectTimeline.events.filter(event=>counterDefinitions.has(event.effectId)&&event.stackBefore!==event.stackAfter).map(event=>{
+  const nativeCounters=effectTimeline.events.filter(event=>counterDefinitions.has(event.effectId)&&event.stackBefore!==event.stackAfter&&
+    event.type!=='EFFECT_INHERITED').map(event=>{
     const definition=counterDefinitions.get(event.effectId),field=definition.data.fields;
     return {id:event.eventId,actorId:event.targetId,actionId:event.actionId,timeMs:event.timeMs,sourceSequencePath:event.sourceSequencePath,
       kind:event.type,elementId:field.elementConfigId,effectName:field.elementNameVS?.value??String(field.elementConfigId),
@@ -2162,7 +2163,8 @@ function createCnCombatTimelineBinding({scenario,contract,actionExecutionPlan=nu
           }
         }
       }
-      if(counterPreviewEventId===event.id||counterPreviewActionId===event.actionId&&result.requests?.some(r=>r.kind==='cast-skill')) break;
+      if(stopAtPendingCounterCast&&pendingActors.has(listener.actorId)||
+          counterPreviewEventId===event.id||counterPreviewActionId===event.actionId&&result.requests?.some(r=>r.kind==='cast-skill')) break;
     }
     for(const d of scenario.cnCounterDerivations??[]) if(!counterTriggers.requests.some(r=>r.actionId===d.actionId&&r.executionStatus==='expanded-action'))
       throw new Error('CN counter-derived action lost its actual trigger');

@@ -2,6 +2,7 @@ import {createEffectRuntimeTimeline,resolveActiveEffectsAt,snapshotEffectRuntime
 import {compileCnLayerInjections,compileCnCounterDispels,supportsCnNativeTrackGroupSource,createCnElementReferenceRandom,supportsCnSingleLayerDispel,supportsCnSourceCameraShake,supportsCnOwnHealingSource,
   supportsCnOwnedImmunity} from './cnLayerInjections';
 import {evaluateCnNativeFormula} from './cnNativeFormula';
+import {countCnBoundElementLayersAt} from './cnBuffSkillIndices';
 import {compareSourceSequencePaths} from '../../domain/actionSourceSequence';
 import {annotateCnNativeLoadoutEffect,CN_AFTER_DAMAGE_OWNED_BUFF_POLICY,CN_PRELOADED_OWNER_PROPERTY_POLICY,cnLoadoutElementKey,createCnNativeLoadoutSkillStopRuntime,resolveCnNativeLoadoutTriggerPlan} from './cnAutomaticLoadoutElements';
 import {CN_FIXED_SCENE_LOADOUT_POLICY} from './cnLoadoutAttributes';
@@ -273,7 +274,7 @@ function createCnPetExtendedPassiveProfile({element,objects,formulas,battleActiv
 
 // Replay admitted source occurrences into the existing effect timeline. This
 // is a declared empty-initial-state reference, not an inferred client state.
-export function compileCnNativeLayerState({scenario,binding,bound,baseCommands=[],immunityWindows=[],actionExecutionPlan,loadoutElements,actorHpBaselines={},actualOwnerReceipts=[],abyssEnvironment=null}={}){
+export function compileCnNativeLayerState({scenario,binding,bound,baseCommands=[],immunityWindows=[],elementWindows=[],actionExecutionPlan,loadoutElements,actorHpBaselines={},actualOwnerReceipts=[],abyssEnvironment=null}={}){
   const policy=binding?.nativeLayerState;
   if(policy?.policy!=='declared-empty-source-effect-reference'||policy.sourceSnapshotId!==scenario.sourceSnapshot?.id||
       !Array.isArray(policy.actorIds)||scenario.actors.some(actor=>!policy.actorIds.includes(actor.id)))
@@ -692,7 +693,8 @@ export function compileCnNativeLayerState({scenario,binding,bound,baseCommands=[
       readSharedMarkCount(mark,timeMs,sourceSequencePath):0;
     const active=resolveActiveEffectsAt(queryTimeline??effects(),timeMs,{targetKind:'actor',targetId:actorId,calculatorOnly:true,settlingSourceSequencePath:sourceSequencePath});
     const activeIds=new Set(active.map(effect=>effect.effectId));
-    return resourceCount+active
+    const parentLayers=elementWindows.length?countCnBoundElementLayersAt(elementWindows,{actorId,elementId,timeMs,sourceSequencePath}):0;
+    return resourceCount+parentLayers+active
       .filter(effect=>effectIds.has(effect.effectId)||
         keys.has(`${effect.sourceIdentity?.targetAsset}|${effect.sourceIdentity?.targetLocalId}`))
       .filter(effect=>!effect.sourceIdentity?.ownedParentEffectId||activeIds.has(effect.sourceIdentity.ownedParentEffectId))
