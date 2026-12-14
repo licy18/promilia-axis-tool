@@ -89,7 +89,8 @@ describe('frozen 3217420 handoff catalog', () => {
     expect(h([e],1740)).toMatchObject({controlId:10101042,formIndex:0,windowMinMs:1740,windowMaxMs:2400,
       display:{variantKey:'special-heavy'},prefixKey:'axis'});
     expect(h([e],2400)).toMatchObject({controlId:10101042,formIndex:0});
-    expect(h([e],2420)).toMatchObject({controlId:10101010,formIndex:0,display:{variantKey:'heavy'}});
+    expect(h([e],1720)).toBeNull();
+    expect(h([e],2420)).toBeNull();
     const opener=[0,360,980,1780,2300].map((startMs,index)=>move('opening-'+index,10101001,startMs));
     const a5=opener.at(-1);
     expect(h(opener,3160,{report:{

@@ -57,6 +57,44 @@ const xiaoyuReplayOptions = (axis,extra={}) => {
 };
 
 describe('3217420 小玉来源形态与缘结值', () => {
+  it('uses only the observed empty-stock E opening for the ordinary heavy hint at 2420ms', async () => {
+    const emptyOpening = options([[12, 0]], { initial: 0 });
+    const fullOpening = options([[12, 0]], { initial: 100 });
+    const emptyReport = await run(emptyOpening, 'timeline');
+    const fullReport = await run(fullOpening, 'timeline');
+    const hintAt = (report, targetStartMs) => timeline.resolveCnNextPresentationHint({
+      actions: emptyOpening.actions, actorId, report, targetStartMs,
+      next: { actorId, inputType: 2, skillId: 10101010 },
+    });
+
+    const rejected = await runtime({ kind: 'cn-planning', bossScope: true, resultMode: 'timeline',
+      options: options([[12, 0], [10, 1720]], { initial: 0 }) });
+    expect(rejected).toMatchObject({ ok: false, error: expect.stringContaining('未经过来源许可窗口') });
+    expect(hintAt(emptyReport, 1720)).toBeNull();
+    expect(hintAt(emptyReport, 2420)).toMatchObject({ controlId: 10101010, formIndex: 0, display: { variantKey: 'heavy' } });
+    expect(hintAt(emptyReport, 2440)).toBeNull();
+    expect(hintAt({ ...emptyReport, specialResources: [] }, 2420)).toBeNull();
+    expect(hintAt({ ...emptyReport, observationEndMs: 2420 }, 2420)).toBeNull();
+    expect(hintAt(fullReport, 2420)).toBeNull();
+
+    const edited = options([[12, 0], [10, 2420]], { initial: 100 });
+    const pendingHeavy = timeline.projectCnPlanningTimeline({
+      planning: edited.planning, actions: edited.actions, report: emptyReport, current: false,
+    }).find(action => action.id === 'a1');
+    expect(pendingHeavy).toMatchObject({ timing: { status: 'pending' } });
+    expect(pendingHeavy).not.toHaveProperty('presentationHint');
+
+    for (const [initial, variantKey] of [[0, 'heavy'], [100, 'enhanced-heavy']]) {
+      const input = options([[12, 0], [10, 2420]], { initial });
+      const report = await run(input, 'timeline');
+      const heavy = timeline.projectCnPlanningTimeline({
+        planning: input.planning, actions: input.actions, report, current: true,
+      }).find(action => action.id === 'a1');
+      expect(heavy).toMatchObject({ display: { variantKey }, timing: { status: 'computed' } });
+      expect(heavy).not.toHaveProperty('provisionalDerived');
+    }
+  });
+
   it.each([[7140,'complete-follow-through',0,7],[6900,'damage-interrupted',8,0]])(
     'reports native stop and stable damage evidence when R is at %d', async (timing,status,missing,shifted) => {
       const input=xiaoyuReplayOptions([...xiaoyuRegressionAxis.slice(0,8),[13,timing]]);

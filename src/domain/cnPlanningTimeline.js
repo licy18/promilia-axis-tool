@@ -237,13 +237,24 @@ export function resolveCnStaticHandoffGuide(options={}){
   return guide;
 }
 
+function matchesCnXiaoyuEmptyEOpening(report, predecessor, actorId, targetStartMs, naturalStopDeltaMs) {
+  const [observed] = report?.actions ?? [];
+  if (!observed || report.actions.length !== 1 || observed.id !== predecessor.id || observed.actorId !== actorId ||
+      observed.skillId !== 10101012 || observed.startMs !== predecessor.startMs ||
+      observed.durationMs !== naturalStopDeltaMs || !(report.observationEndMs > targetStartMs) ||
+      report.stanceWindows?.length !== 0) return false;
+  const stock = report.specialResources?.find(row => row.actorId === actorId && row.elementId === 101010115);
+  return stock?.initial === 0 && stock.samples?.every(sample => sample.timeMs > targetStartMs) === true;
+}
+
 /**
  * Identify a provisional execution form at the exact elapsed input time.
  * Calls use only the authored axis, its latest receipts and the offline table.
+ * A stale report cannot certify the opening stock for an out-of-window hint.
  * The requested time is the planned input on the 20 ms grid.
  */
 export function resolveCnNextPresentationHint({
-  actions=[],report=null,stanceWindows=report?.stanceWindows,targetStartMs,next,skillId=next?.skillId,
+  actions=[],report=null,current=true,stanceWindows=report?.stanceWindows,targetStartMs,next,skillId=next?.skillId,
   actorId=next?.actorId,characterId=actorId?.startsWith('actor-')?Number(actorId.slice(6)):undefined,
   actionKind=next?.actionKind,gesture=next?.gesture??'tap',sourceSnapshotId=CN_PUBLIC_BETA_SOURCE_ID,
   prefixKey=report?.handoffGuides?.[0]?.prefixKey??null,actionId,
@@ -298,14 +309,16 @@ export function resolveCnNextPresentationHint({
     earlierUltimate.startMs+window.startDeltaMs<targetStartMs&&earlierUltimate.startMs+window.endDeltaMs>targetStartMs));
   const deltaMs=targetStartMs-predecessor.startMs;
   const window=lookupCnStaticDerivationWindow(selector,kind,deltaMs,{stanceActive,gesture});
-  const possibleWindows=entry?.derivationWindows?.[kind]??[];
-  const compatible=possibleWindows.filter(row=>Boolean(row.requiresStanceElementId)===Boolean(stanceActive));
-  const outsideHeavyBridge=!window&&kind==='charged-attack'&&form.skillId===10101012&&compatible.length>0&&
-    !compatible.some(row=>deltaMs>=row.minDeltaMs&&deltaMs<=row.maxDeltaMs);
-  const fallback=outsideHeavyBridge?stanceActive
-    ?(!earlierHeavy?compatible.find(row=>row.target.controlId===10101010&&row.target.formIndex===2):null)
-    :{target:origin,bestCutoffDeltaMs:origin.bestCutoffDeltaMs,naturalStopDeltaMs:origin.naturalStopDeltaMs}:null;
-  const selected=window??fallback;
+  // The 3217420 opening replay admits ordinary H at 2420 ms with empty
+  // stock. A bridge ending at 2400 ms only bounds that derived route.
+  const ordinaryOpeningHeavy = !window && current && !stanceActive && kind==='charged-attack' &&
+    entry?.controlId===10101012 && entry.formIndex===0 && deltaMs===2420 &&
+    actions.every(action=>action.id===actionId || action.id===predecessor.id ||
+      action.sourceTriggeredFragment || action.derivedReadonly || action.startMs>targetStartMs) &&
+    matchesCnXiaoyuEmptyEOpening(report,predecessor,actorId,targetStartMs,entry.naturalStopDeltaMs);
+  const selected=window??(ordinaryOpeningHeavy?{
+    target:origin,minDeltaMs:deltaMs,maxDeltaMs:deltaMs,evidence:'source-window-replay',
+  }:null);
   if(!selected)return null;
   const {skillId:targetSkillId,controlId,formIndex}=selected.target;
   const display=getCnPlanningActionPresentation(targetSkillId,formIndex,null,sourceSnapshotId,controlId).display;
@@ -313,9 +326,8 @@ export function resolveCnNextPresentationHint({
   return Object.freeze({skillId:targetSkillId,controlId,formIndex,display,prefixKey,
     bestCutoffDeltaMs:selected.bestCutoffDeltaMs??null,
     naturalDurationMs:selected.naturalStopDeltaMs??null,
-    windowMinMs:window?predecessor.startMs+window.minDeltaMs:null,
-    windowMaxMs:window?predecessor.startMs+window.maxDeltaMs:null,
-    evidence:window?.evidence??'source-input-default-outside-bridge'});
+    windowMinMs:predecessor.startMs+selected.minDeltaMs,
+    windowMaxMs:predecessor.startMs+selected.maxDeltaMs,evidence:selected.evidence});
 }
 
 function selectCnPlanningHandoff(options){
@@ -659,7 +671,7 @@ export function projectCnPlanningTimeline({planning,actions=[],report=null,curre
       if(action.type==='skill'&&action.actorCharacterId===101010&&
         !(lives.has(action.id)&&output?.startMs===action.startMs&&(!prior||prior.skillId===action.skillId))){
         const kind=hero?.actions.find(entry=>entry.skillId===action.skillId)?.actionKind;
-        const hint=resolveCnNextPresentationHint({actions:previous,report,targetStartMs:action.startMs,skillId:action.skillId,
+        const hint=resolveCnNextPresentationHint({actions:previous,report,current,targetStartMs:action.startMs,skillId:action.skillId,
           characterId:101010,actionKind:kind,prefixKey,gesture:action.chargeDurationMs>0?'hold':'tap'});
         if(hint){
           hints.set(action.id,hint);
