@@ -12,6 +12,7 @@ import {CN_CONSTANT_BEFORE_DAMAGE_PLAN_FALLBACK} from '../mechanics/cnAutomaticL
 import {isCnRuntimeIdentity,resolveCnSourceSnapshot} from '../compiler/cnSourceSnapshot';
 import {cloneRuntimeData, isImmutableRuntimeDefinition} from '../../domain/immutableRuntimeData';
 import {prepareCnRuntimeDefinitions} from '../../domain/cnRuntimeDefinitions';
+import { normalizeCnInitialSpecialResources } from '../../domain/cnHeroSpecialResources';
 import {withCnNativePrefixReadCache} from '../mechanics/cnNativePrefixReadCache';
 import {projectCnNormalContinuations} from '../projection/cnNormalContinuations';
 import {projectCnHandoffGuides} from '../projection/cnHandoffGuides';
@@ -279,7 +280,10 @@ export function createCanonicalHeadlessCombatCore({
     // multi-megabyte contract here duplicated that work on every edit.
     const inputProjection = computeHashes ? {
       schemaVersion: normalizedInput.schemaVersion,
-      project: createCanonicalProjectInput(normalizedInput.project),
+      project: createCanonicalProjectInput(
+        normalizedInput.project,
+        gameData.kind === 'cn-headless-source' ? scenario.sourceSnapshot?.id ?? null : undefined,
+      ),
       critical: scenario.combatScenario?.critical ?? null,
       dataIdentity,
       kiboAutoCastDerivationAuthority,
@@ -399,7 +403,10 @@ export function createCanonicalHeadlessCombatCore({
       source:compilation.scenario.sourceSnapshot,request:options.handoffRequestIdentity,
       observationMs:options.handoffObservationMs??compilation.project.time.durationMs,
     }:{
-      project:createCanonicalProjectInput(requested?normalizeCoreInput(requested).project:compilation.project),
+      project:createCanonicalProjectInput(
+        requested ? normalizeCoreInput(requested).project : compilation.project,
+        gameData.kind === 'cn-headless-source' ? compilation.scenario.sourceSnapshot?.id ?? null : undefined,
+      ),
       contract:requested?.cnCombatContract??compilation.input.cnCombatContract,
     };
     return hashCanonicalValue({
@@ -2060,16 +2067,26 @@ function normalizeCoreInput(input) {
   };
 }
 
-function createCanonicalProjectInput(project) {
+function createCanonicalProjectInput(project, cnSourceSnapshotId) {
   const metadata = { ...(project?.metadata ?? {}) };
   delete metadata.createdAt;
   delete metadata.updatedAt;
   delete metadata.transport;
-  return {
+  const canonical = {
     ...project,
     actions: (project?.actions ?? []).map(createCanonicalActionInput),
     metadata,
   };
+  // The CN compiler drops zero stock. Give both fingerprints the same input.
+  if (cnSourceSnapshotId !== undefined && project.actors?.some(actor => Object.hasOwn(actor, 'initialSpecialResources'))) {
+    canonical.actors = project.actors.map(actor => {
+      if (!Object.hasOwn(actor, 'initialSpecialResources')) return actor;
+      const { initialSpecialResources, ...actorInput } = actor;
+      const values = normalizeCnInitialSpecialResources(actor.characterId, initialSpecialResources, cnSourceSnapshotId);
+      return Object.keys(values).length ? { ...actorInput, initialSpecialResources: values } : actorInput;
+    });
+  }
+  return canonical;
 }
 
 function createCanonicalActionInput(action) {

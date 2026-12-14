@@ -185,6 +185,60 @@ describe('3217420 小玉来源形态与缘结值', () => {
     expect(full.hashes.input).not.toBe(zero.hashes.input);
   }, 30000);
 
+  it('canonicalizes raw actor zero resources for compilation, reports, and direct handoff keys', async () => {
+    const [
+      { createCnCharacterPlanningInput }, { applyCnBossReleaseScope }, { loadCnCharacterRuntimeSource },
+      { createCanonicalHeadlessCombatCore }, { createCnResultReport },
+    ] = await Promise.all([
+      import('../../domain/cnCharacterPlanning'), import('../../domain/cnBossRelease'), import('../../data/cnCharacterRuntimeSource'),
+      import('../../simulation/headless/canonicalHeadlessCombatCore'), import('../../simulation/projection/cnHeadlessResultReport'),
+    ]);
+    const inputOptions = {
+      planning: draft.createCurrentCnPlanning(), observationMs: 30000, baseline: base,
+      teamSlots: [{ characterId: hero }],
+      actions: [draft.createCnPlanningActionDraft({ id: 'e', characterId: hero, skillId: 10101012, startMs: 0 })],
+    };
+    const source = await loadCnCharacterRuntimeSource(hero, inputOptions.planning.source.sourceSnapshotId);
+    const input = applyCnBossReleaseScope(createCnCharacterPlanningInput(inputOptions, source));
+    const core = createCanonicalHeadlessCombatCore({ gameData: input.gameData });
+    const makeInput = resources => {
+      const project = structuredClone(input.project);
+      if (resources !== undefined) project.actors[0].initialSpecialResources = resources;
+      return { project, cnCombatContract: input.cnCombatContract };
+    };
+    const handoffQueries = [{ actorId, actionId: 'e', next: { actorId, skillId: 10101013, inputType: 4 } }];
+    const evaluate = resources => {
+      const payload = makeInput(resources);
+      const compilation = core.compile(payload);
+      const report = createCnResultReport(core.simulateForCnReport(compilation), 'xiaoyu-raw');
+      const preview = core.previewTimeline(payload, { handoffQueries });
+      const prefixKey = preview.report.handoffGuides[0].prefixKey;
+      expect(core.handoffPrefixKey(compilation, { handoffKeyInput: () => payload })).toBe(prefixKey);
+      expect(report.hashes).toEqual(compilation.hashes);
+      expect(payload.project.actors[0].initialSpecialResources).toEqual(resources);
+      return { report, prefixKey };
+    };
+    const missing = evaluate(undefined);
+    expect(missing.report.hashes).toMatchObject({ input: '2444872b8e46aa36', data: 'dc2ad233d6863f88' });
+    expect(missing.prefixKey).toBe('4968889191389489');
+    for (const resources of [{}, { [elementId]: 0 }]) {
+      const actual = evaluate(resources);
+      expect(actual.prefixKey).toBe(missing.prefixKey);
+      expect(actual.report.hashes).toEqual(missing.report.hashes);
+      expect(actual.report.deltas).toEqual(missing.report.deltas);
+      expect(actual.report.specialResources).toEqual(missing.report.specialResources);
+    }
+    const positive = evaluate({ [elementId]: 60 });
+    expect(positive.report.hashes.data).toBe(missing.report.hashes.data);
+    expect(positive.report.hashes.input).not.toBe(missing.report.hashes.input);
+    expect(positive.prefixKey).not.toBe(missing.prefixKey);
+    expect(positive.report.deltas).toEqual(missing.report.deltas);
+    expect(positive.report.specialResources[0]).toMatchObject({ initial: 60, finalValue: 60, samples: [] });
+    expect(positive.report.effects.counters).toEqual([]);
+    expect(() => core.compile(makeInput({ [elementId]: 101 }))).toThrow('初始缘结值');
+    expect(() => core.compile(makeInput({ 101010129: 0 }))).toThrow('初始专属资源未登记');
+  }, 30000);
+
   it('initializes stock without a gain and without granting a stance at capacity', async () => {
     const accumulating = await run(options([[10, 0]], { initial: 60 }));
     expect(accumulating.specialResources[0]).toMatchObject({ initial: 60, finalValue: 95 });
