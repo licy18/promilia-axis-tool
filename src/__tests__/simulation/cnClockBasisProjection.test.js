@@ -153,6 +153,51 @@ describe('CN clock scoring projection', () => {
     expect(clockTrace.intervals.map(row => [row.clock, row.startElapsedMs, row.endElapsedMs]))
       .toEqual([['combat', 100, 200], ['campaign', 400, 500]]);
   });
+
+  it('closes a zero-span sync on each clock without adding pause time or invalidating later pairs', () => {
+    const sync = (line, name, sync_time_ms, now_ms, paused) => ({
+      source: { line, direction: 's2c' }, kind: 'SCPausableClockSync',
+      data: { name, sync_time_ms, now_ms, paused, total_paused_ms: sync_time_ms - now_ms },
+    });
+    const battle = { serverStartTimeMs: 1000 };
+    const rows = [
+      sync(1, 'campaign', 1000, 1000, false), sync(2, 'combat', 1000, 1000, false),
+      sync(3, 'campaign', 1100, 1100, true), sync(4, 'combat', 1100, 1100, true),
+      sync(5, 'campaign', 1100, 1100, true), sync(6, 'campaign', 1100, 1100, false),
+      sync(7, 'combat', 1100, 1100, false), sync(8, 'combat', 1100, 1100, false),
+      sync(9, 'campaign', 1200, 1200, true), sync(10, 'campaign', 1250, 1200, false),
+    ];
+    const log = createRecoveredBattleClock(rows, battle);
+    expect(log.clockTrace).toMatchObject({ source: 'protocol', issues: [] });
+    expect(log.clockTrace.intervals.map(row => [row.clock, row.startElapsedMs, row.endElapsedMs]))
+      .toEqual([['campaign', 200, 250]]);
+    expect(log.pauseDurationMs).toBe(50);
+    const invalid = createRecoveredBattleClock(rows.slice(0, 5).concat(sync(6, 'campaign', 1100, 1099, false)), battle);
+    expect(invalid.clockTrace).toMatchObject({ source: 'unavailable' });
+    expect(invalid.clockTrace.issues).toContain('第 6 行 campaign 停表累计无法配对');
+    expect(createRecoveredBattleClock(rows.slice(0, 5), battle).clockTrace.intervals
+      .map(row => [row.clock, row.startElapsedMs, row.endElapsedMs])).toEqual([['campaign', 100, null], ['combat', 100, null]]);
+  });
+});
+
+const yanxiongCapture = fileURLToPath(new URL(
+  '../../../work/cn-open-beta-3217420/abyss-replay/captures/34930-34940/34930-yanxiong-single-boss.json', import.meta.url,
+));
+
+it.runIf(existsSync(yanxiongCapture))('recovers the archived single boss clock and counts its one-way server receipt once', () => {
+  const catalog = CN_PLANNING_CATALOGS.find(row => row.sourceSnapshotId === 'cn-pc-3217420-planning');
+  const [round] = createCnRecoveredAbyssRounds(JSON.parse(readFileSync(yanxiongCapture, 'utf8')), catalog);
+  const { clockTrace, battle, events } = round.log;
+  expect(clockTrace).toMatchObject({ source: 'protocol', scoringStartElapsedMs: 6827, coverageEndElapsedMs: 109703 });
+  expect(battle.pauseDurationMs).toBe(10881);
+  expect(createCnClockProjection(clockTrace).at(clockTrace.coverageEndElapsedMs))
+    .toMatchObject({ elapsedMs: 102876, campaignMs: 91995, pausedMs: 10881 });
+  const [target] = round.enemies;
+  const hits = events.filter(row => row.type === 'damage' && row.targetId === target.unitId);
+  expect(hits.filter(row => row.payload.dmg_inc_id === 7104).map(row => [row.sourceLine, row.hpDamage]))
+    .toEqual([[93999, 1446]]);
+  expect(hits.find(row => row.sourceLine === 96440).payload.is_break).toBe(false);
+  expect(hits.find(row => row.sourceLine === 97013).payload).toMatchObject({ is_break: true, change_break_val: -34 });
 });
 
 const recordings = [

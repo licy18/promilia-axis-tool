@@ -50,6 +50,14 @@
       </div>
     </div>
 
+    <CnDamageCompositionChart
+      v-if="!recovered"
+      :report="report"
+      :report-revision="reportRevision"
+      :theme="theme"
+      variant="report"
+    />
+
     <section v-if="hasClockMetrics" class="clock-comparison" data-testid="cn-report-clock-bases" aria-label="时间口径对照">
       <header class="clock-comparison-heading">
         <h3>时间口径对照</h3>
@@ -127,17 +135,28 @@
       <div v-if="!hasClockMetrics" class="boss-score">
         <div class="boss-score-heading">
           <h3>固定窗口 DPS</h3>
-          <label>窗口
-            <select
+          <div class="boss-window-field">
+            <span class="boss-window-label">窗口</span>
+            <div
+              class="boss-window-group"
+              role="group"
+              aria-label="固定窗口时长"
               data-testid="cn-score-dps-window"
-              :value="fixedDpsWindow?.durationMs"
-              @change="emit('update:windowMs', Number($event.target.value))"
             >
-              <option v-for="row in fixedBossMetrics.fixedWindowDps.windows" :key="row.durationMs" :value="row.durationMs">
+              <button
+                v-for="row in fixedBossMetrics.fixedWindowDps.windows"
+                :key="row.durationMs"
+                type="button"
+                class="boss-window-btn"
+                :class="{ 'is-active': row.durationMs === fixedDpsWindow?.durationMs }"
+                :aria-pressed="row.durationMs === fixedDpsWindow?.durationMs"
+                :data-window-ms="row.durationMs"
+                @click="emit('update:windowMs', row.durationMs)"
+              >
                 {{ formatLegacy(row.durationMs / 1000) }} 秒
-              </option>
-            </select>
-          </label>
+              </button>
+            </div>
+          </div>
         </div>
         <strong class="boss-score-value" data-testid="cn-score-dps">{{ formatDps(fixedDpsWindow?.dps) }}</strong>
         <p v-if="fixedDpsWindow?.hpDamage != null">
@@ -170,10 +189,13 @@
 
 <script setup>
 import { computed } from 'vue';
+import CnDamageCompositionChart from './CnDamageCompositionChart.vue';
 import { formatDps, formatInt, formatPercent, formatSeconds } from './cnDisplayFormat';
 
 const props = defineProps({
   report: { type: Object, required: true },
+  reportRevision: { type: [String, Number], default: '' },
+  theme: { type: String, default: 'light' },
   fixedBossMetrics: { type: Object, default: null },
   killScore: { type: Object, default: null },
   fixedDpsWindow: { type: Object, default: null },
@@ -367,17 +389,50 @@ const breakCount = computed(() => {
   color: var(--ink);
 }
 
-.boss-score label {
+.boss-window-field {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.boss-window-label {
   font-size: 12px;
   color: var(--muted);
 }
 
-.boss-score select {
-  padding: 4px 6px;
-  color: var(--ink);
+.boss-window-group {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.boss-window-btn {
+  min-height: 26px;
+  padding: 2px 8px;
+  color: var(--body);
   background: var(--surface);
   border: 1px solid var(--line-field);
   border-radius: var(--r-btn);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.boss-window-btn:hover {
+  border-color: var(--line-strong);
+  color: var(--ink);
+}
+
+.boss-window-btn.is-active {
+  border-color: var(--mark);
+  background: var(--mark-soft);
+  color: var(--mark);
+  font-weight: 600;
+}
+
+.boss-window-btn:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: 2px;
 }
 
 .boss-score-value {

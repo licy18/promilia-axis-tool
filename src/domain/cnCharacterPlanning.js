@@ -128,11 +128,11 @@ export function inspectCnCharacterPlanning({planning,actions=[],teamSlots=[],bas
     catch(error){issues.push(error.message);}
   }
   const hasOpeningPanel=capturedOpeningPanel!==null;
-  if(baseline.nativeLoadout&&!baseline.nativePanel&&!hasOpeningPanel)issues.push('灵子和装备需要使用等级与星赋面板');
-  if(baseline.ordinaryCritical&&!baseline.nativePanel&&!hasOpeningPanel)issues.push('普通暴击采样需要等级与星赋来源面板');
+  if(baseline.nativeLoadout&&!baseline.nativePanel&&!hasOpeningPanel)issues.push('灵子和装备需要使用等级与星赐面板');
+  if(baseline.ordinaryCritical&&!baseline.nativePanel&&!hasOpeningPanel)issues.push('普通暴击采样需要等级与星赐来源面板');
   if(baseline.nativeLoadout&&!loadoutCatalog)issues.push('正在加载当前客户端装配数据');
   if(!Number.isSafeInteger(baseline.grade??0)||(baseline.grade??0)<0||(baseline.grade??0)>6)issues.push('定弦需在当前来源的零至六弦之间');
-  if((baseline.grade??0)>0&&!baseline.nativePanel&&!hasOpeningPanel)issues.push('非零定弦需要使用等级与星赋面板');
+  if((baseline.grade??0)>0&&!baseline.nativePanel&&!hasOpeningPanel)issues.push('非零定弦需要使用等级与星赐面板');
   if(playerSwitches)issues.push('该角色实际切人状态仍在接入');
   if(![0,1].includes(baseline.firstPassiveStartup??0))issues.push('第一被动开场选项无效');
   if(![0,1].includes(baseline.npcCombatFrame??1))issues.push('召唤物目标参考选项无效');

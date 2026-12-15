@@ -32,7 +32,7 @@ export function inspectCnPlanningCultivation(baseline,loadoutCatalog,sourceSnaps
     actor.loadoutCriticalPolicy='expected-critical-reference';
   }
   if(baseline.nativeLoadout) {
-    if(!baseline.nativePanel)throw new Error('灵子和装备需要使用等级与星赋面板');
+    if(!baseline.nativePanel)throw new Error('灵子和装备需要使用等级与星赐面板');
     actor.loadout={nativeEquipment:structuredClone(baseline.nativeEquipment??[]),soulessenceId:baseline.soulessenceId??null,
       soulessenceLevel:baseline.soulessenceLevel,soulessenceRank:baseline.soulessenceRank,soulessenceGrade:baseline.soulessenceGrade};
     actor.loadoutCriticalPolicy??='non-critical-reference';
@@ -147,7 +147,7 @@ export function applyCnPlanningCultivation(input,baseline,loadoutCatalog,
   input.gameData.nativeCultivationCatalog=structuredClone(catalog);
   input.project.metadata.planningAdapter.cultivation={level:actor.level,talentRank:actor.cultivation.rank,runeIds:actor.cultivation.runeIds,
     grade,breakLevel:0,attack:selection.attack,mastery:selection.mastery,breakValue:selection.breakValue,skillLevels:levels,
-    scope:characterId===101010?'等级、星赋和零至六弦已接入；装配按当前配置的来源属性聚合，未支持效果明确阻止计算。定弦初始元素按来源声明预载，服务端模块及回执尚未对照。':
-      `等级、星赋和当前${grade}弦参考；定弦初始化与装配按实际来源检查，未支持效果明确阻止计算。`,secondPassiveWired:false};
+    scope:characterId===101010?'等级、星赐和零至六弦已接入；装配按当前配置的来源属性聚合，未支持效果明确阻止计算。定弦初始元素按来源声明预载，服务端模块及回执尚未对照。':
+      `等级、星赐和当前${grade}弦参考；定弦初始化与装配按实际来源检查，未支持效果明确阻止计算。`,secondPassiveWired:false};
   return input;
 }

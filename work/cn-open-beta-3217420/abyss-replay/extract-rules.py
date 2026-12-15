@@ -1,5 +1,6 @@
 """Extract and cross-check all Mode 1 & Mode 2 Abyss rooms from CN 3217420 against the installed client."""
 from collections import Counter
+from hashlib import sha256
 import json
 from pathlib import Path
 import re
@@ -66,21 +67,86 @@ def pick(rows, ids, key='id'):
     return [row for row in rows if int(row[key]) in ids]
 
 
-def read_environment_definitions():
+def read_element_sources():
     azur_cfg = (NATIVE / 'combat-containers/azurconfig.bin').read_bytes()
     layout = json.loads((NATIVE / 'managed-layout-runtime-stacks.json').read_bytes())
     assert layout['build'] == '3217420'
     graph = AzurObjects(azur_cfg, VStrings(VSTRINGS.read_bytes()[4120:]))
     reader = NativeFields(graph, layout['types'], layout['readers'], layout['enums'])
-    by_element = {}
+    sources = {}
     for node in graph.by_key.values():
         if node['localId'] != 0:
             continue
         path = graph.strings.get(node['assetPathId']) or ''
-        match = re.search(r'/Battle/Element/Assets/ast_(17001\d+)\.asset$', path)
+        match = re.search(r'/Battle/Element/Assets/ast_(\d+)\.asset$', path)
         if match:
-            by_element[int(match[1])] = (node, reader.object(node['pointer'], node['type'])['fields'])
-    return by_element
+            element_id = int(match[1])
+            if element_id in sources:
+                raise ValueError(f'Ambiguous native element {element_id}')
+            sources[element_id] = (path, node)
+    return sources, reader, sha256(azur_cfg).hexdigest()
+
+
+def read_environment_definitions():
+    sources, reader, _ = read_element_sources()
+    return {
+        element_id: (node, reader.object(node['pointer'], node['type'])['fields'])
+        for element_id, (path, node) in sources.items()
+        if re.search(r'/ast_17001\d+\.asset$', path)
+    }
+
+
+def update_observed_elements(captures, *, check=False):
+    observed_path = ROOT / 'src/data/cn3217420ObservedElements.json'
+    original = observed_path.read_bytes()
+    observed = json.loads(original)
+    sources, reader, digest = read_element_sources()
+    if observed['build'] != '3217420' or observed['azurConfigSha256'] != digest:
+        raise ValueError('Observed element catalog does not match the frozen 3217420 configuration')
+    used_ids = set()
+    for capture in captures:
+        for row in json.loads(capture.read_bytes())['timeline']:
+            if row['kind'] == 'element_info':
+                buff = (row.get('expanded') or {}).get('buff') or {}
+                if type(buff.get('cfg_id')) is int:
+                    used_ids.add(buff['cfg_id'])
+    ids_by_type = {}
+    for element_id, (_, node) in sorted(sources.items()):
+        ids_by_type.setdefault(node['type'], []).append(element_id)
+    observed['nativeElementIdsByType'] = dict(sorted(ids_by_type.items()))
+    property_ids = used_ids.intersection(ids_by_type['ConfigTChangePropertyElementParams'])
+    for element_id in sorted(property_ids):
+        path, node = sources[element_id]
+        fields = reader.object(node['pointer'], node['type'])['fields']
+        if fields['elementConfigId'] != element_id:
+            raise ValueError(f'Native element key mismatch for {path}')
+        entry = {
+            'source': {'assetPath': path, 'localId': str(node['localId']), 'type': node['type']},
+            'data': {'fields': fields},
+        }
+        saved = observed['elements'].setdefault(str(element_id), entry)
+        if saved['source'] != entry['source'] or any(fields.get(key) != value for key, value in saved['data']['fields'].items()):
+            raise ValueError(f'Observed definition differs from frozen source: {path}')
+    rows_path = NATIVE / 'native-tables/Assets/ResourcesAssets/Config/NewTable/skillsub_ele_value.json'
+    existing = {row['id']: row for row in observed['overrides']}
+    frozen_rows = json.loads(rows_path.read_bytes())['rows']
+    for row in frozen_rows:
+        if row['elementId'] not in property_ids:
+            continue
+        previous = existing.get(row['id'])
+        if previous is None:
+            observed['overrides'].append(row)
+        elif previous != row:
+            raise ValueError(f'Observed override differs from frozen rows: {row["id"]}')
+    generated = (json.dumps(observed, ensure_ascii=False, separators=(',', ':')) + '\n').encode('utf-8')
+    if check:
+        if generated != original:
+            raise ValueError('Observed element catalog differs from the frozen capture extraction')
+    else:
+        observed_path.write_bytes(generated)
+    print(json.dumps({'build': observed['build'], 'nativeTypes': len(ids_by_type), 'nativeElements': len(sources),
+                      'observedPropertyElements': len(property_ids), 'definitions': len(observed['elements']),
+                      'overrides': len(observed['overrides']), 'bytes': len(generated)}))
 
 
 def build_environment(buff_row, buff_name, by_element):
@@ -345,4 +411,12 @@ def main():
 
 
 if __name__ == '__main__':
-    main()
+    if len(sys.argv) > 1:
+        from argparse import ArgumentParser
+        parser = ArgumentParser()
+        parser.add_argument('--observed-elements', nargs='+', type=Path, required=True)
+        parser.add_argument('--check', action='store_true')
+        args = parser.parse_args()
+        update_observed_elements(args.observed_elements, check=args.check)
+    else:
+        main()

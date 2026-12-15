@@ -6,7 +6,7 @@
     aria-label="实时伤害分析"
     data-testid="cn-right-analysis-panel"
   >
-    <div class="panel-sticky-chrome" data-testid="cn-analysis-sticky-header">
+    <div ref="stickyHeaderEl" class="panel-sticky-chrome" data-testid="cn-analysis-sticky-header">
       <header class="panel-header">
         <div class="panel-title-wrap">
           <span class="panel-accent-bar" aria-hidden="true" />
@@ -15,7 +15,7 @@
             v-if="loading && report"
             class="panel-updating-pill"
             role="status"
-            title="正在重算最新结果，当前保留上次结算分析"
+            data-cn-tooltip="正在重算最新结果，当前保留上次结算分析"
             data-testid="cn-analysis-updating"
           >
             <i class="updating-dot" aria-hidden="true" />
@@ -25,7 +25,7 @@
             v-else-if="stale && report"
             class="panel-stale-pill"
             role="status"
-            title="轴已改动，当前展示上次结算结果；点击「立即计算」或按 Ctrl+Enter 更新"
+            data-cn-tooltip="轴已改动，当前展示上次结算结果；点击「立即计算」或按 Ctrl+Enter 更新"
             data-testid="cn-analysis-stale"
           >
             旧结果 · 待重算
@@ -115,9 +115,14 @@
         ref="detailSectionEl"
         class="panel-section is-detail"
         :class="{ 'is-focus-flash': detailFocusPulse }"
+        :style="{ scrollMarginTop: `${stickyHeaderHeightPx + 8}px` }"
       >
         <CnSelectionDamageDetail
           :report="report"
+          :report-revision="reportRevision"
+          :theme="theme"
+          :stale="stale"
+          :updating="Boolean(loading && report)"
           :focus-item="focusItem"
           :selected-action-id="selectedActionId"
           :actors="actors"
@@ -127,7 +132,20 @@
           @select-action="emit('select-action', $event)"
           @update:focus-item="emit('update:focusItem', $event)"
           @clear-focus="emit('clear-focus')"
-        />
+          @open-graph="emit('open-graph', $event)"
+          @locate-source="emit('locate-source', $event)"
+        >
+          <template #composition>
+            <CnDamageCompositionChart
+              :report="report"
+              :report-revision="reportRevision"
+              :theme="theme"
+              :stale="stale"
+              :updating="Boolean(loading && report)"
+              variant="sidebar"
+            />
+          </template>
+        </CnSelectionDamageDetail>
       </section>
     </div>
   </aside>
@@ -135,12 +153,14 @@
 
 <script setup>
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
+import CnDamageCompositionChart from './CnDamageCompositionChart.vue';
 import CnDamageDonutPanel from './CnDamageDonutPanel.vue';
 import CnSelectionDamageDetail from './CnSelectionDamageDetail.vue';
 import { formatInt } from './cnDisplayFormat';
 
 const props = defineProps({
   report: { type: Object, default: null },
+  reportRevision: { type: [String, Number], default: '' },
   theme: { type: String, default: 'light' },
   selectedActionId: { type: String, default: null },
   focusItem: { type: Object, default: null },
@@ -154,12 +174,58 @@ const props = defineProps({
   clockBasis: { type: String, default: 'elapsed' },
 });
 
-const emit = defineEmits(['open-report', 'select-action', 'seek-ms', 'update:focusItem', 'clear-focus']);
+const emit = defineEmits([
+  'open-report',
+  'select-action',
+  'seek-ms',
+  'update:focusItem',
+  'clear-focus',
+  'open-graph',
+  'locate-source',
+]);
 
 const lens = ref('attribution');
+const stickyHeaderEl = ref(null);
 const detailSectionEl = ref(null);
 const detailFocusPulse = ref(false);
+const stickyHeaderHeightPx = ref(88);
 let focusPulseTimer = null;
+
+function findNearestScrollContainer(el) {
+  let node = el?.parentElement ?? null;
+  while (node && node !== document.body && node !== document.documentElement) {
+    if (typeof window !== 'undefined' && typeof window.getComputedStyle === 'function') {
+      const ov = window.getComputedStyle(node).overflowY;
+      if ((ov === 'auto' || ov === 'scroll' || ov === 'overlay') && node.scrollHeight > node.clientHeight + 1) {
+        return node;
+      }
+    }
+    node = node.parentElement;
+  }
+  return null;
+}
+
+function alignDetailBelowStickyHeader() {
+  const el = detailSectionEl.value;
+  if (!el) return;
+  const stickyH = Math.ceil(
+    stickyHeaderEl.value?.getBoundingClientRect?.().height ||
+    stickyHeaderEl.value?.offsetHeight ||
+    stickyHeaderHeightPx.value ||
+    88,
+  );
+  if (stickyH > 0) stickyHeaderHeightPx.value = stickyH;
+  const scroller = findNearestScrollContainer(el);
+  if (scroller) {
+    const scrollerRect = scroller.getBoundingClientRect();
+    const detailRect = el.getBoundingClientRect();
+    const targetTop = scroller.scrollTop + (detailRect.top - scrollerRect.top) - stickyH - 8;
+    const maxScroll = Math.max(0, scroller.scrollHeight - scroller.clientHeight);
+    scroller.scrollTop = Math.max(0, Math.min(maxScroll, Math.round(targetTop)));
+  } else if (typeof el.scrollIntoView === 'function') {
+    el.scrollIntoView({ block: 'start', behavior: 'auto' });
+  }
+}
 
 const reportStatus = computed(() => {
   if (props.loading) return props.report ? 'updating' : 'loading';
@@ -193,9 +259,9 @@ watch(
       focusPulseTimer = null;
     }, 650);
     nextTick(() => {
-      const el = detailSectionEl.value;
-      if (el && typeof el.scrollIntoView === 'function') {
-        el.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+      alignDetailBelowStickyHeader();
+      if (typeof window !== 'undefined' && typeof window.requestAnimationFrame === 'function') {
+        window.requestAnimationFrame(() => alignDetailBelowStickyHeader());
       }
     });
   },

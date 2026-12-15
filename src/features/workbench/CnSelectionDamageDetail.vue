@@ -1,8 +1,8 @@
 <template>
   <section class="cn-selection-detail" data-testid="cn-selection-damage-detail">
-    <div v-if="mode !== 'top'" class="detail-topbar">
+    <div v-if="mode !== 'top' && mode !== 'hit'" class="detail-topbar">
       <button type="button" class="detail-back-btn" data-testid="cn-detail-clear-focus" @click="clearFocus">
-        ← 返回 Top 技能排行
+        ← 返回全队概览
       </button>
     </div>
 
@@ -251,14 +251,44 @@
       </div>
     </article>
 
-    <!-- Mode: Action / Hit -->
+    <!-- Mode: Single Hit Drill-down Ledger -->
+    <article v-else-if="mode === 'hit'" class="detail-hit-ledger-wrap" data-testid="cn-detail-hit">
+      <CnHitDamageLedger
+        :report="report"
+        :report-revision="effectiveReportRevision"
+        :selection="focusedHitSelection"
+        :siblings="focusedHitSiblings"
+        :theme="theme"
+        :stale="stale"
+        :updating="updating"
+        :actors="actors"
+        :actions="actions"
+        origin="panel"
+        :show-back-button="true"
+        :back-label="focusedHitBackLabel"
+        @select-hit="handleLedgerSelectHit"
+        @back="handleLedgerBack"
+        @open-graph="emit('open-graph', $event)"
+        @locate-source="emit('locate-source', $event)"
+      />
+    </article>
+
+    <!-- Mode: Action -->
     <article v-else-if="mode === 'action' && actionSummary" class="detail-card" data-testid="cn-detail-action">
       <header class="detail-header">
         <div class="detail-header-main">
           <span class="detail-eyebrow" data-testid="cn-detail-action-source">
             {{ actionSummary.display ? actionSummary.casterName : `${actionSummary.casterName} · 技能 ${actionSummary.skillId ?? '—'}` }}
           </span>
-          <h4 data-testid="cn-detail-action-title">{{ actionSummary.name }}</h4>
+          <div class="detail-title-row">
+            <span
+              v-if="actionSummary.display?.badge"
+              class="detail-form-badge"
+              :class="actionSummary.display.variantKey === 'special-heavy' ? 'is-outlined' : 'is-solid'"
+              data-testid="cn-detail-action-form-badge"
+            >{{ actionSummary.display.badge }}</span>
+            <h4 data-testid="cn-detail-action-title">{{ actionSummary.name }}</h4>
+          </div>
           <small
             v-if="actionSummary.flavorName && actionSummary.flavorName !== actionSummary.name"
             class="detail-flavor"
@@ -314,19 +344,24 @@
         {{ actionPostKillNotice.message }}
       </p>
 
-      <dl class="detail-tri-metrics">
-        <div>
+      <dl class="detail-tri-metrics" data-testid="cn-detail-action-kpi-strip">
+        <div class="tri-cell is-primary">
           <dt>动作总伤</dt>
           <dd data-testid="cn-detail-action-total">{{ formatInt(actionSummary.totalDamage) }}</dd>
         </div>
-        <div>
+        <div class="tri-cell">
           <dt>全队占比</dt>
           <dd data-testid="cn-detail-action-share">{{ formatPercent(actionSummary.teamSharePct) }}</dd>
         </div>
-        <div>
-          <dt>命中段数</dt>
+        <div class="tri-cell">
+          <dt>{{ actionSummary.hasDistinctCounts ? '动作 / 结算' : '命中段数' }}</dt>
           <dd data-testid="cn-detail-action-hits">
-            {{ actionSummary.hitCount != null ? `${formatInt(actionSummary.hitCount)} 段` : '—' }}
+            <template v-if="actionSummary.hasDistinctCounts">
+              {{ formatInt(actionSummary.actionHitCount) }} 段 / {{ formatInt(actionSummary.settledHitCount) }} 笔
+            </template>
+            <template v-else>
+              {{ actionSummary.hitCount != null ? `${formatInt(actionSummary.hitCount)} 段` : '—' }}
+            </template>
           </dd>
         </div>
       </dl>
@@ -339,23 +374,82 @@
         本动作为功能／增益／切人动作，未产生直接敌方扣血
       </p>
 
+      <p
+        v-if="!actionSummary.hits.length && actionCompletionNotice?.kind === 'interrupted'"
+        class="detail-muted"
+        data-testid="cn-detail-action-no-hits"
+      >
+        没有已结算的命中
+      </p>
+
       <div v-if="actionSummary.hits.length" class="detail-section" data-testid="cn-detail-action-hits-section">
-        <span class="detail-section-title">命中段（点击查看乘区溯源）</span>
-        <div class="detail-hit-pills">
-          <button
-            v-for="(hit, idx) in actionSummary.hits"
-            :key="hit.hitKey"
-            type="button"
-            class="hit-pill"
-            :class="{ 'is-active': selectedHit?.hitKey === hit.hitKey }"
-            data-testid="cn-detail-hit-pill"
-            @click="selectHit(hit)"
-          >
-            <span v-if="hit.critical" class="crit-dot" data-cn-tooltip="普通暴击" data-testid="cn-detail-hit-crit-dot" />
-            <span>#{{ idx + 1 }} · {{ formatSeconds(hit.timeMs) }}</span>
-            <strong class="mono">{{ formatInt(hit.damage) }}</strong>
-          </button>
+        <div class="detail-section-head">
+          <span class="detail-section-title">逐段命中（点击查看单笔账本）</span>
+          <span class="detail-section-count mono">
+            {{ actionSummary.hasDistinctCounts
+              ? `动作 ${actionSummary.actionHitCount} 段 · 结算 ${actionSummary.hits.length} 笔`
+              : `${actionSummary.hits.length} 笔结算` }}
+          </span>
         </div>
+        <ul class="detail-hit-rows" role="list">
+          <li
+            v-for="(hit, idx) in actionSummary.hits"
+            :key="`${hit.snapshotIndex ?? idx}:${hit.hitKey}`"
+            class="detail-hit-row"
+            :class="{ 'is-active': highlightedActionHitKey === hit.hitKey }"
+          >
+            <button
+              type="button"
+              class="hit-row-main-btn"
+              data-testid="cn-detail-hit-pill"
+              :data-hit-key="hit.hitKey"
+              :data-snapshot-index="hit.snapshotIndex ?? ''"
+              :aria-label="hitRowAriaLabel(hit, idx)"
+              @click="selectHit(hit)"
+              @keydown.down.prevent="moveActionHitFocus(idx + 1, $event)"
+              @keydown.up.prevent="moveActionHitFocus(idx - 1, $event)"
+            >
+              <span class="hit-col-ord mono">#{{ idx + 1 }}</span>
+              <span class="hit-col-time mono">{{ formatTimePrecise(hit.timeMs) }}</span>
+              <span class="hit-col-type">
+                <span class="hit-micro-badges">
+                  <span
+                    class="hit-micro-badge is-mode"
+                    :style="hitModeBadgeStyle(hit)"
+                    :data-damage-mode="hitModeBadge(hit).key"
+                    data-testid="cn-detail-hit-mode-badge"
+                  >{{ hitModeBadge(hit).label }}</span>
+                  <span
+                    class="hit-micro-badge is-element"
+                    :style="hitElementBadgeStyle(hit)"
+                    :data-element-key="hitElementBadge(hit).key"
+                    data-testid="cn-detail-hit-element-badge"
+                  >{{ hitElementBadge(hit).label }}</span>
+                </span>
+                <span v-if="hitDecisionLabel(hit)" class="hit-decision-chip">
+                  <span v-if="hit.critical" class="crit-dot" data-cn-tooltip="普通暴击" data-testid="cn-detail-hit-crit-dot" />
+                  <span>{{ hitDecisionLabel(hit) }}</span>
+                </span>
+              </span>
+              <strong class="hit-col-dmg mono">{{ formatInt(hit.damage) }}</strong>
+            </button>
+            <button
+              type="button"
+              class="hit-row-graph-btn"
+              data-testid="cn-detail-hit-graph-btn"
+              :aria-label="`查看第 ${idx + 1} 段来源图`"
+              :data-cn-tooltip="`查看第 ${idx + 1} 段来源图`"
+              @click.stop="openHitGraphDirectly(hit, $event)"
+            >
+              <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
+                <circle cx="3.2" cy="8" r="2" fill="currentColor" />
+                <circle cx="12.5" cy="3.8" r="1.8" fill="none" stroke="currentColor" stroke-width="1.4" />
+                <circle cx="12.5" cy="12.2" r="1.8" fill="none" stroke="currentColor" stroke-width="1.4" />
+                <path d="M5.2 7.1L10.7 4.6M5.2 8.9L10.7 11.4" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" />
+              </svg>
+            </button>
+          </li>
+        </ul>
       </div>
 
       <div class="detail-section" data-testid="cn-detail-attribution-split">
@@ -373,22 +467,6 @@
           <p v-if="!attributionSplit.external.length" class="detail-muted">无外部提供者增伤贡献。</p>
         </div>
       </div>
-
-      <details
-        v-if="selectedHit?.snapshot"
-        class="detail-trace-fold"
-        data-testid="cn-detail-trace-fold"
-        :open="traceFoldOpen"
-        @toggle="onTraceFoldToggle"
-      >
-        <summary>乘区溯源（当前命中 #{{ selectedHitIndex + 1 }} · {{ formatInt(selectedHit.damage) }}）</summary>
-        <CnMultiplierTrace
-          :hit="selectedHit.snapshot"
-          :attribution-hit="selectedHitAttribution"
-          :report="report"
-          :actors="actors"
-        />
-      </details>
 
       <div
         v-if="actionLinkedEffects.hasAny"
@@ -477,8 +555,9 @@
       </details>
     </article>
 
-    <!-- Default Mode: Top 6 Skills + Key Status Summary -->
+    <!-- Default Mode: Composition + Top 6 Skills + Key Status Summary -->
     <div v-else class="detail-top" data-testid="cn-detail-top-skills">
+      <slot name="composition" />
       <div class="detail-top-header">
         <h4>本轴 Top 技能伤害</h4>
         <span class="detail-muted">点击选中动作</span>
@@ -536,11 +615,16 @@ import { computed, ref, watch } from 'vue';
 import { CN_PLANNING_CATALOGS } from '../../data/cnCurrentPlanningCatalog';
 import { getCnPlanningPets } from '../../domain/cnPetPlanning';
 import { CN_MARK_LABELS } from '../../domain/cnCommonMarks';
+import { getCnHitIndex, listActionHits, projectHitDetail } from '../../simulation/projection/cnHitProvenanceProjection';
 import { formatInt, formatMs, formatPercent, formatSeconds } from './cnDisplayFormat';
-import CnMultiplierTrace from './CnMultiplierTrace.vue';
+import CnHitDamageLedger from './CnHitDamageLedger.vue';
 
 const props = defineProps({
   report: { type: Object, default: null },
+  reportRevision: { type: [String, Number], default: '' },
+  theme: { type: String, default: 'light' },
+  stale: { type: Boolean, default: false },
+  updating: { type: Boolean, default: false },
   focusItem: { type: Object, default: null },
   selectedActionId: { type: String, default: null },
   actors: { type: Array, default: () => [] },
@@ -549,7 +633,29 @@ const props = defineProps({
   clockBasis: { type: String, default: 'elapsed' },
 });
 
-const emit = defineEmits(['select-action', 'seek-ms', 'update:focusItem', 'clear-focus']);
+const emit = defineEmits(['select-action', 'seek-ms', 'update:focusItem', 'clear-focus', 'open-graph', 'locate-source']);
+
+const fallbackRevisions = new WeakMap();
+let fallbackRevSeq = 0;
+const effectiveReportRevision = computed(() => {
+  if (props.reportRevision !== '' && props.reportRevision != null) return props.reportRevision;
+  if (!props.report) return 'detail-rev-none';
+  let rev = fallbackRevisions.get(props.report);
+  if (!rev) {
+    rev = `detail-rev-${++fallbackRevSeq}`;
+    fallbackRevisions.set(props.report, rev);
+  }
+  return rev;
+});
+
+const cnHitIndex = computed(() => (
+  props.report ? getCnHitIndex(props.report, effectiveReportRevision.value) : null
+));
+
+const lastActionHitByActionId = ref(new Map());
+watch(effectiveReportRevision, () => {
+  lastActionHitByActionId.value = new Map();
+});
 
 function normalizeHeroNumericId(raw) {
   if (Number.isSafeInteger(raw)) return raw;
@@ -974,14 +1080,68 @@ const mode = computed(() => {
   if (props.focusItem?.kind === 'mark' && focusedMark.value) return 'mark';
   if (props.focusItem?.kind === 'cd' && focusedCd.value) return 'cd';
   if (props.focusItem?.kind === 'hit') {
+    const snapIndex = props.focusItem.data?.snapshotIndex ?? props.focusItem.data?.selection?.snapshotIndex;
     const hasHitInReport =
+      (snapIndex != null && props.report?.snapshots?.[snapIndex]?.trackKey === 'enemyHpDamage') ||
       hpSnapshots.value.some(s => s.hitKey === props.focusItem.id) ||
       (props.report?.damageAttribution?.hits ?? []).some(h => h.hitKey === props.focusItem.id);
-    return hasHitInReport ? 'action' : 'top';
+    return hasHitInReport ? 'hit' : 'top';
   }
   if (effectiveActionId.value != null) return 'action';
   return 'top';
 });
+
+const focusedHitSelection = computed(() => {
+  if (mode.value !== 'hit') return null;
+  const data = props.focusItem?.data ?? {};
+  const explicitSel = data.selection ?? null;
+  const hitKey = explicitSel?.hitKey ?? data.hitKey ?? props.focusItem?.id ?? null;
+  if (hitKey == null) return null;
+  let snapshotIndex = explicitSel?.snapshotIndex ?? data.snapshotIndex ?? null;
+  let targetId = explicitSel?.targetId ?? data.targetId ?? null;
+  if (snapshotIndex == null) {
+    const snaps = props.report?.snapshots ?? [];
+    const matching = [];
+    for (let i = 0; i < snaps.length; i++) {
+      const s = snaps[i];
+      if (s?.trackKey === 'enemyHpDamage' && s.hitKey === hitKey) {
+        if (targetId == null || s.targetId == null || s.targetId === targetId) matching.push(i);
+      }
+    }
+    if (matching.length === 1) {
+      snapshotIndex = matching[0];
+      targetId = targetId ?? snaps[snapshotIndex]?.targetId ?? null;
+    }
+  } else if (targetId == null) {
+    targetId = props.report?.snapshots?.[snapshotIndex]?.targetId ?? null;
+  }
+  return {
+    reportRevision: effectiveReportRevision.value,
+    trackKey: 'enemyHpDamage',
+    hitKey,
+    targetId,
+    snapshotIndex,
+  };
+});
+
+const focusedHitActionId = computed(() => {
+  if (mode.value !== 'hit') return null;
+  const sel = focusedHitSelection.value;
+  if (sel?.snapshotIndex != null) {
+    const snap = props.report?.snapshots?.[sel.snapshotIndex];
+    if (snap?.actionId != null) return snap.actionId;
+  }
+  return effectiveActionId.value;
+});
+
+const focusedHitSiblings = computed(() => {
+  if (mode.value !== 'hit' || focusedHitActionId.value == null || !cnHitIndex.value) return [];
+  return listActionHits(cnHitIndex.value, focusedHitActionId.value);
+});
+
+const focusedHitBackLabel = computed(() => (
+  focusedHitActionId.value != null ? '返回动作' : '返回全队概览'
+));
 
 watch(
   [() => props.report, () => props.focusItem, mode],
@@ -996,28 +1156,82 @@ watch(
 const actionSummary = computed(() => {
   if (mode.value !== 'action') return null;
   const aid = effectiveActionId.value;
-  const snapByHit = new Map(hpSnapshots.value.map(s => [s.hitKey, s]));
+  const snaps = props.report?.snapshots ?? [];
+  const snapIndexByHit = new Map();
+  const snapByHit = new Map();
+  for (let i = 0; i < snaps.length; i++) {
+    const s = snaps[i];
+    if (s?.trackKey === 'enemyHpDamage' && s.hitKey && !snapByHit.has(s.hitKey)) {
+      snapByHit.set(s.hitKey, s);
+      snapIndexByHit.set(s.hitKey, i);
+    }
+  }
   const deltaByHit = new Map(hpDeltas.value.map(d => [d.hitKey, d]));
   const attr = props.report?.damageAttribution ?? null;
+  const projectedRows = aid != null && cnHitIndex.value ? listActionHits(cnHitIndex.value, aid) : [];
 
   if (attr) {
     const attrHits = aid != null
-      ? (attr.hits ?? []).filter(h => h.actionId === aid)
-      : (props.focusItem?.kind === 'hit' ? (attr.hits ?? []).filter(h => h.hitKey === props.focusItem.id) : []);
-    const byAct = aid != null ? (attr.byAction ?? []).find(a => a.actionId === aid) : null;
+      ? (attr?.hits ?? []).filter(h => h.actionId === aid)
+      : (props.focusItem?.kind === 'hit' ? (attr?.hits ?? []).filter(h => h.hitKey === props.focusItem.id) : []);
+    const byAct = aid != null ? (attr?.byAction ?? []).find(a => a.actionId === aid) : null;
 
-    const hits = attrHits.map(h => {
-      const snap = snapByHit.get(h.hitKey) ?? null;
-      const d = deltaByHit.get(h.hitKey) ?? null;
-      return {
-        hitKey: h.hitKey,
-        timeMs: snap?.timeMs ?? d?.timeMs ?? 0,
-        damage: Number.isFinite(h.final) ? h.final : null,
-        critical: Boolean(snap?.critical ?? d?.critical),
-        skillId: snap?.skillId ?? d?.skillId ?? null,
-        snapshot: snap,
-      };
-    });
+    const attrHitByKey = new Map(attrHits.map(h => [h.hitKey, h]));
+    const hits = projectedRows.length
+      ? projectedRows.map(row => {
+          const snap = snaps[row.selection.snapshotIndex] ?? null;
+          const attrHit = attrHitByKey.get(row.selection.hitKey) ?? null;
+          const decision = row.crit?.decision ?? 'unknown';
+          const isLegacyCrit = decision === 'unknown' && Boolean(snap?.critical);
+          const detail = cnHitIndex.value ? projectHitDetail(cnHitIndex.value, row.selection) : null;
+          return {
+            hitKey: row.selection.hitKey,
+            snapshotIndex: row.selection.snapshotIndex,
+            targetId: row.selection.targetId ?? null,
+            selection: row.selection,
+            timeMs: row.timeMs ?? snap?.timeMs ?? 0,
+            damage: Number.isFinite(attrHit?.final) ? attrHit.final : (row.applied?.raw ?? null),
+            critical: decision === 'critical' || isLegacyCrit,
+            critDecision: isLegacyCrit ? 'critical' : decision,
+            critMode: row.crit?.mode ?? 'unknown',
+            damageMode: row.damageMode ?? detail?.context?.damageMode ?? null,
+            damageModeLabel: row.damageModeLabel ?? detail?.context?.damageModeLabel ?? null,
+            elementKey: row.elementKey ?? detail?.context?.elementKey ?? detail?.context?.element ?? null,
+            elementLabel: row.elementLabel ?? detail?.context?.elementLabel ?? null,
+            skillId: row.skill?.id ?? snap?.skillId ?? null,
+            snapshot: snap,
+          };
+        })
+      : attrHits.map(h => {
+          const snap = snapByHit.get(h.hitKey) ?? null;
+          const sIdx = snapIndexByHit.get(h.hitKey) ?? null;
+          const d = deltaByHit.get(h.hitKey) ?? null;
+          const selection = {
+            reportRevision: effectiveReportRevision.value,
+            trackKey: 'enemyHpDamage',
+            hitKey: h.hitKey,
+            targetId: snap?.targetId ?? null,
+            snapshotIndex: sIdx,
+          };
+          const detail = cnHitIndex.value ? projectHitDetail(cnHitIndex.value, selection) : null;
+          return {
+            hitKey: h.hitKey,
+            snapshotIndex: sIdx,
+            targetId: snap?.targetId ?? null,
+            selection,
+            timeMs: snap?.timeMs ?? d?.timeMs ?? 0,
+            damage: Number.isFinite(h.final) ? h.final : null,
+            critical: Boolean(snap?.critical ?? d?.critical),
+            critDecision: (snap?.critical ?? d?.critical) ? 'critical' : 'non-critical',
+            critMode: 'unknown',
+            damageMode: detail?.context?.damageMode ?? null,
+            damageModeLabel: detail?.context?.damageModeLabel ?? null,
+            elementKey: detail?.context?.elementKey ?? detail?.context?.element ?? null,
+            elementLabel: detail?.context?.elementLabel ?? null,
+            skillId: snap?.skillId ?? d?.skillId ?? null,
+            snapshot: snap,
+          };
+        });
 
     const firstHit = hits[0];
     const firstSnap = firstHit?.snapshot ?? (aid != null ? hpSnapshots.value.find(s => s.actionId === aid) : null) ?? null;
@@ -1032,6 +1246,19 @@ const actionSummary = computed(() => {
       : (props.focusItem?.kind === 'hit'
         ? (hits[0]?.damage ?? null)
         : (summedAttrHits != null ? summedAttrHits : (isZeroDamageAction ? 0 : null)));
+    const completionRow = aid != null
+      ? (props.report?.actionCompletions ?? []).find(c => c.actionId === aid) ?? null
+      : null;
+    const actionHitCount = Number.isFinite(completionRow?.observedHitCount)
+      ? completionRow.observedHitCount
+      : (byAct?.hitCount ?? (attrHits.length || (isZeroDamageAction ? 0 : null)));
+    const settledHitCount = hits.length || actionHitCount;
+    const hasDistinctCounts = Boolean(
+      Number.isFinite(actionHitCount) &&
+      Number.isFinite(settledHitCount) &&
+      actionHitCount !== settledHitCount &&
+      hits.length > 0,
+    );
     const hitCount = byAct?.hitCount ?? (attrHits.length || (isZeroDamageAction ? 0 : null));
     const teamSharePct = (
       Number.isFinite(totalDamage) &&
@@ -1047,6 +1274,9 @@ const actionSummary = computed(() => {
       actorName: resolveActorName(meta.actorId ?? deltaByHit.get(firstHit?.hitKey)?.actorId),
       hits,
       hitCount,
+      actionHitCount,
+      settledHitCount,
+      hasDistinctCounts,
       totalDamage,
       teamSharePct,
       isZeroDamageAction,
@@ -1621,8 +1851,163 @@ function markEndLabel(seg) {
   return '状态变更';
 }
 
+const highlightedActionHitKey = computed(() => {
+  const summary = actionSummary.value;
+  if (!summary?.hits?.length) return null;
+  const remembered = summary.actionId != null ? lastActionHitByActionId.value.get(summary.actionId) : null;
+  if (remembered && summary.hits.some(h => h.hitKey === remembered)) return remembered;
+  return summary.hits[0].hitKey;
+});
+
+function formatTimePrecise(ms) {
+  if (!Number.isFinite(Number(ms))) return '—';
+  return `${(Number(ms) / 1000).toFixed(3)}s`;
+}
+
+const HIT_MODE_LABELS = {
+  direct: '直伤',
+  overdrive: '超限',
+  real: '真伤',
+  other: '未归类',
+};
+
+const HIT_MODE_COLORS = {
+  direct: 'var(--sec01)',
+  overdrive: 'var(--cn-special)',
+  real: 'var(--warn)',
+  other: 'var(--muted)',
+};
+
+const BRANCH_ELEMENT_SHORT = {
+  fire: '火', wind: '风', earth: '地', wood: '木', ice: '冰',
+  water: '水', thunder: '雷', light: '光', dark: '暗', wu: '无', physical: '物理',
+};
+
+const HIT_ELEMENT_COLORS = {
+  wind: 'var(--el-wind)',
+  light: 'var(--el-light)',
+  fire: 'var(--el-fire)',
+  water: 'var(--el-water)',
+  wood: 'var(--el-wood)',
+  thunder: 'var(--el-thunder)',
+  ice: 'var(--el-ice)',
+  earth: 'var(--el-earth)',
+  dark: 'var(--el-dark)',
+  physical: 'var(--env)',
+  wu: 'var(--el-wu)',
+  unknown: 'var(--muted)',
+};
+
+function hitModeBadge(hit) {
+  const raw = hit?.damageMode;
+  const key = raw === 'direct' || raw === 'overdrive' || raw === 'real' ? raw : 'other';
+  const label = (typeof hit?.damageModeLabel === 'string' && hit.damageModeLabel.trim())
+    ? hit.damageModeLabel.trim()
+    : (HIT_MODE_LABELS[key] ?? '未归类');
+  return { key, label, colorVar: HIT_MODE_COLORS[key] ?? 'var(--muted)' };
+}
+
+function hitElementBadge(hit) {
+  const rawKey = hit?.elementKey ?? null;
+  const key = rawKey && Object.hasOwn(HIT_ELEMENT_COLORS, rawKey) ? rawKey : 'unknown';
+  const label = (typeof hit?.elementLabel === 'string' && hit.elementLabel.trim())
+    ? hit.elementLabel.trim()
+    : (rawKey && BRANCH_ELEMENT_SHORT[rawKey] ? BRANCH_ELEMENT_SHORT[rawKey] : '未记录');
+  return { key, label, colorVar: HIT_ELEMENT_COLORS[key] ?? 'var(--muted)' };
+}
+
+function hitModeBadgeStyle(hit) {
+  const c = hitModeBadge(hit).colorVar;
+  return { backgroundColor: c, borderColor: c, color: 'var(--surface)' };
+}
+
+function hitElementBadgeStyle(hit) {
+  const c = hitElementBadge(hit).colorVar;
+  return { backgroundColor: 'var(--surface)', borderColor: c, color: c };
+}
+
+function hitDecisionLabel(hit) {
+  if (hit.critDecision === 'expected' || hit.critMode === 'expected') return '期望';
+  if (hit.critDecision === 'critical' || hit.critical) return '暴击';
+  if (hit.critDecision === 'not-applicable') return '';
+  return '常规';
+}
+
+function hitRowAriaLabel(hit, idx) {
+  const modeText = hitModeBadge(hit).label;
+  const elText = hitElementBadge(hit).label;
+  const decision = hitDecisionLabel(hit);
+  return [
+    `第 ${idx + 1} 段`,
+    formatTimePrecise(hit.timeMs),
+    `${modeText} ${elText}`,
+    decision || null,
+    `实扣 ${formatInt(hit.damage)}`,
+  ].filter(Boolean).join(' · ');
+}
+
+function moveActionHitFocus(nextIdx, event) {
+  const list = event?.currentTarget?.closest('.detail-hit-rows');
+  if (!list) return;
+  const btns = [...list.querySelectorAll('.hit-row-main-btn')];
+  if (nextIdx >= 0 && nextIdx < btns.length) btns[nextIdx]?.focus();
+}
+
 function selectHit(hit) {
-  emit('update:focusItem', { kind: 'hit', id: hit.hitKey, data: hit });
+  if (actionSummary.value?.actionId != null && hit?.hitKey) {
+    lastActionHitByActionId.value.set(actionSummary.value.actionId, hit.hitKey);
+  }
+  const selection = hit.selection ?? {
+    reportRevision: effectiveReportRevision.value,
+    trackKey: 'enemyHpDamage',
+    hitKey: hit.hitKey,
+    targetId: hit.targetId ?? null,
+    snapshotIndex: hit.snapshotIndex ?? null,
+  };
+  emit('update:focusItem', {
+    kind: 'hit',
+    id: selection.hitKey,
+    data: { ...selection, selection, actionId: actionSummary.value?.actionId ?? null },
+  });
+}
+
+function openHitGraphDirectly(hit, event) {
+  if (actionSummary.value?.actionId != null && hit?.hitKey) {
+    lastActionHitByActionId.value.set(actionSummary.value.actionId, hit.hitKey);
+  }
+  const selection = hit.selection ?? {
+    reportRevision: effectiveReportRevision.value,
+    trackKey: 'enemyHpDamage',
+    hitKey: hit.hitKey,
+    targetId: hit.targetId ?? null,
+    snapshotIndex: hit.snapshotIndex ?? null,
+  };
+  emit('open-graph', {
+    selection,
+    origin: 'panel',
+    opener: event?.currentTarget ?? null,
+    nodeId: null,
+  });
+}
+
+function handleLedgerSelectHit(selection) {
+  if (!selection) return;
+  if (focusedHitActionId.value != null && selection.hitKey) {
+    lastActionHitByActionId.value.set(focusedHitActionId.value, selection.hitKey);
+  }
+  emit('update:focusItem', {
+    kind: 'hit',
+    id: selection.hitKey,
+    data: { ...selection, selection, actionId: focusedHitActionId.value ?? null },
+  });
+}
+
+function handleLedgerBack() {
+  if (focusedHitActionId.value != null) {
+    emit('update:focusItem', { kind: 'action', id: focusedHitActionId.value });
+    return;
+  }
+  clearFocus();
 }
 
 function onSelectTopSkill(row) {
@@ -1763,20 +2148,34 @@ function clearFocus() {
 
 .detail-tri-metrics {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 6px;
+  grid-template-columns: 40% 30% 30%;
+  align-items: center;
+  min-height: 48px;
   margin: 0;
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+  background: transparent;
 }
 
-.detail-tri-metrics > div {
+.detail-tri-metrics > .tri-cell {
+  min-width: 0;
   padding: 6px 8px;
-  background: var(--panel);
-  border: 1px solid var(--line);
-  border-radius: var(--r-btn);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+
+.detail-tri-metrics > .tri-cell:first-child {
+  padding-left: 0;
+}
+
+.detail-tri-metrics > .tri-cell + .tri-cell {
+  border-left: 1px solid var(--line);
 }
 
 .detail-tri-metrics dt {
   font-size: 11px;
+  line-height: 15px;
   color: var(--muted);
 }
 
@@ -1784,8 +2183,12 @@ function clearFocus() {
   margin: 2px 0 0;
   font-family: var(--f-mono);
   font-size: 13px;
+  line-height: 18px;
   font-weight: 650;
   color: var(--ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .detail-section {
@@ -2327,5 +2730,185 @@ button:focus-visible {
 
 :global([data-theme='dark'] .detail-post-kill-note) {
   color: var(--mark);
+}
+
+.detail-hit-ledger-wrap {
+  min-width: 0;
+}
+
+.detail-title-row {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+}
+
+.detail-form-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  height: 16px;
+  min-width: 16px;
+  padding: 0 3px;
+  border-radius: 2px;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.detail-form-badge.is-outlined {
+  border: 1px solid var(--cn-special);
+  background: var(--cn-special-soft);
+  color: var(--cn-special);
+}
+
+.detail-form-badge.is-solid {
+  border: 1px solid var(--cn-special);
+  background: var(--cn-special);
+  color: var(--cn-on-special);
+}
+
+.detail-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.detail-section-count {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.detail-hit-rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.detail-hit-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 32px;
+  align-items: center;
+  gap: 4px;
+  min-height: 34px;
+  border-radius: var(--r-btn);
+  border-left: 2px solid transparent;
+}
+
+.detail-hit-row:hover {
+  background: var(--panel);
+}
+
+.detail-hit-row.is-active {
+  background: var(--focus-soft);
+  border-left-color: var(--mark);
+}
+
+.hit-row-main-btn {
+  min-width: 0;
+  min-height: 32px;
+  padding: 4px;
+  border: 0;
+  border-radius: var(--r-btn);
+  background: transparent;
+  color: var(--ink);
+  display: grid;
+  grid-template-columns: 28px 60px minmax(0, 1fr) 72px;
+  align-items: center;
+  gap: 4px;
+  font-family: var(--f-sans);
+  font-size: 12px;
+  cursor: pointer;
+  text-align: left;
+}
+
+.hit-row-main-btn:focus-visible,
+.hit-row-graph-btn:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.hit-col-ord {
+  color: var(--muted);
+  font-size: 11.5px;
+}
+
+.hit-col-time {
+  color: var(--body);
+  font-size: 11.5px;
+}
+
+.hit-col-type {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 2px 4px;
+  min-width: 0;
+  color: var(--body);
+  font-size: 11px;
+  line-height: 16px;
+}
+
+.hit-micro-badges {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  flex: 0 0 auto;
+}
+
+.hit-micro-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 18px;
+  padding: 0 3px;
+  border: 1px solid currentColor;
+  border-radius: 3px;
+  font-size: 11px;
+  line-height: 16px;
+  font-weight: 700;
+  white-space: nowrap;
+  box-sizing: border-box;
+}
+
+.hit-decision-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  color: var(--body);
+  font-size: 11px;
+  line-height: 16px;
+  white-space: nowrap;
+}
+
+.hit-col-dmg {
+  text-align: right;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.hit-row-graph-btn {
+  width: 32px;
+  height: 32px;
+  border: 1px solid transparent;
+  border-radius: var(--r-btn);
+  background: transparent;
+  color: var(--body);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.hit-row-graph-btn:hover {
+  background: var(--surface);
+  border-color: var(--line-field);
+  color: var(--ink);
 }
 </style>

@@ -30474,3 +30474,9 @@ cnNativeLayerState复用当前共享印记／resolveProperty，按实际AfterSki
 - `projectTransport.cnPlanningPetByCharacter` 的出战条目可声明 `signatureLevel` 和以原生属性 ID 索引的 `combatAttributes`。属性使用战斗面板单位，逐属性覆盖同一奇波的模板。旧方案中的奇波等级和初始能量照常可读。
 - 深渊继续使用 `targetEnemyPreset.abyssRoomId` 和 `spawnObjectId`。目标预设投影新增 `restraintByElement`，房间开场属性进入统一效果时间轴。
 - 已确认相连的蓄力和松手恢复成一个带 `chargeDurationMs` 的普通动作。复盘块的可选 `chargeReleaseOf` 记录实测松手对应的编辑动作。
+
+### 逐击伤害账本与来源图
+
+- `cnHitProvenanceProjection.js` 为右栏和完整战报提供同一只读视图。定位键含发布版本、HP 轨、命中键、目标与原快照下标。索引按报告对象持有原记录引用，旧版和多解分别返回状态。
+- 账本从同次回执读取基础、乘区、护盾及生命结算、直接归属。数值保留原值、单位、可用性和证据位置。来源图只按当前选中的命中投影，节点和边保留来源引用，筛选保留有证连接路径。
+- 这些字段属于投影视图，项目保存 schema 与原战报序列化合同沿用既有格式。

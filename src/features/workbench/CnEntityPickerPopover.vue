@@ -80,6 +80,7 @@ export function resolveCnPetElementIds(petId, fallbackElementLabel = '') {
 
 <script setup>
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
+import CnWorkbenchTooltip from './CnWorkbenchTooltip.vue';
 
 const props = defineProps({
   open: { type: Boolean, default: false },
@@ -93,11 +94,22 @@ const props = defineProps({
   searchPlaceholder: { type: String, default: '搜索名称或编号…' },
   emptyText: { type: String, default: '没有符合条件的条目' },
   testId: { type: String, default: 'cn-entity-picker-popover' },
+  theme: { type: String, default: '' },
 });
 
 const emit = defineEmits(['select', 'close']);
 
 const popoverRef = ref(null);
+const resolvedTheme = computed(() => {
+  if (props.theme === 'dark' || props.theme === 'light') return props.theme;
+  if (typeof document !== 'undefined') {
+    const ancestorTheme = props.anchorEl?.closest?.('[data-theme]')?.getAttribute?.('data-theme');
+    if (ancestorTheme === 'dark' || ancestorTheme === 'light') return ancestorTheme;
+    const rootTheme = document.documentElement?.getAttribute?.('data-theme');
+    if (rootTheme === 'dark' || rootTheme === 'light') return rootTheme;
+  }
+  return 'light';
+});
 const searchInputRef = ref(null);
 const searchQuery = ref('');
 const activeFilter = ref('all');
@@ -295,7 +307,8 @@ onBeforeUnmount(() => {
     <div
       v-if="open"
       ref="popoverRef"
-      class="cn-entity-picker"
+      class="cn-entity-picker cn-compact-workbench"
+      :data-theme="resolvedTheme"
       role="dialog"
       :aria-label="title"
       :data-testid="testId"
@@ -411,7 +424,7 @@ onBeforeUnmount(() => {
           }"
           :aria-selected="item.isSelected"
           :disabled="item.disabled || undefined"
-          :title="item.disabledReason || item.name"
+          :data-cn-tooltip="item.disabledReason || item.name"
           :data-testid="`cn-picker-option-${item.id ?? item.valueKey}`"
           :data-same-element="item.isSameElement ? 'true' : 'false'"
           @click="handleSelect(item)"
@@ -454,6 +467,7 @@ onBeforeUnmount(() => {
           {{ emptyText }}
         </p>
       </div>
+      <CnWorkbenchTooltip :theme="resolvedTheme" />
     </div>
   </Teleport>
 </template>

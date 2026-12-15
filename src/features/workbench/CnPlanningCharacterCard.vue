@@ -46,7 +46,7 @@
           <div class="cn-identity-sub">
             <span>Lv.{{ baseline.nativePanel ? baseline.characterLevel : (baseline.referenceCharacterLevel ?? 50) }}</span>
             <span>· {{ baseline.grade ?? 0 }} 弦</span>
-            <span v-if="baseline.nativePanel">· 星赋阶段 {{ baseline.talentRank }}</span>
+            <span v-if="baseline.nativePanel">· 星赐阶段 {{ baseline.talentRank }}</span>
             <span v-if="activePet">· 奇波 {{ activePet.name }}</span>
           </div>
         </div>
@@ -100,7 +100,7 @@
               :checked="Boolean(baseline.nativePanel)"
               @change="update('nativePanel', $event.target.checked ? 1 : 0)"
             />
-            <span>公测原表直选（等级与星赋面板）</span>
+            <span>公测原表直选（等级与星赐面板）</span>
           </label>
           <div class="cn-mode-pills" role="group" aria-label="面板来源模式">
             <button type="button" :class="{ active: Boolean(baseline.nativePanel) }" @click="update('nativePanel', 1)">公测原表</button>
@@ -153,7 +153,7 @@
           </div>
           <div class="cn-span-full cn-segmented-block">
             <div class="cn-grade-header">
-              <span>星赋阶段（临阶）</span>
+              <span>星赐阶段（临阶）</span>
               <small v-if="talentRank?.levelLimit != null">上限 Lv.{{ talentRank.levelLimit }}</small>
               <select
                 class="cn-sr-only"
@@ -166,7 +166,7 @@
                 </option>
               </select>
             </div>
-            <div class="cn-segment-row" role="group" aria-label="星赋阶段分段选择">
+            <div class="cn-segment-row" role="group" aria-label="星赐阶段分段选择">
               <button
                 v-for="rank in talentRanks"
                 :key="`rank-${rank.rank}`"

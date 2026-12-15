@@ -6076,6 +6076,439 @@ describe('TimelineGridPreview', () => {
       wrapper.unmount();
     }
   });
+
+  it('opens dense ♦ rotated-bbox candidate popover for overlapping same-lane diamonds (1220ms/1480ms), picks exact 1220ms hit without moving cursor, opens graph directly, and suppresses during drag', async () => {
+    const actions = [
+      {
+        id: 'act-e',
+        name: '星鸣技',
+        type: 'skill',
+        actorId: 'actor-101010',
+        actor: { id: 'actor-101010', name: '涂山小玉' },
+        startMs: 0,
+        durationMs: 1480,
+      },
+      {
+        id: 'act-r',
+        name: '星决技',
+        type: 'ultimate',
+        actorId: 'actor-101010',
+        actor: { id: 'actor-101010', name: '涂山小玉' },
+        startMs: 1480,
+        durationMs: 2200,
+      },
+    ];
+    const cnDefaultHits = [
+      {
+        id: 'hit-1220',
+        hitKey: 'hk-1220',
+        snapshotIndex: 3,
+        targetId: 'boss-1',
+        actorId: 'actor-101010',
+        actionId: 'act-e',
+        timeMs: 1220,
+        damage: 1420,
+        ownerName: '涂山小玉',
+        skillName: '星鸣技',
+        selection: { snapshotIndex: 3, hitKey: 'hk-1220', targetId: 'boss-1' },
+      },
+      {
+        id: 'hit-1480',
+        hitKey: 'hk-1480',
+        snapshotIndex: 4,
+        targetId: 'boss-1',
+        actorId: 'actor-101010',
+        actionId: 'act-r',
+        timeMs: 1480,
+        damage: 3850,
+        ownerName: '涂山小玉',
+        skillName: '星决技',
+        selection: { snapshotIndex: 4, hitKey: 'hk-1480', targetId: 'boss-1' },
+      },
+      {
+        id: 'hit-6000',
+        hitKey: 'hk-6000',
+        snapshotIndex: 5,
+        targetId: 'boss-1',
+        actorId: 'actor-101010',
+        actionId: 'act-r',
+        timeMs: 6000,
+        damage: 900,
+        ownerName: '涂山小玉',
+        skillName: '星决技',
+        selection: { snapshotIndex: 5, hitKey: 'hk-6000', targetId: 'boss-1' },
+      },
+    ];
+
+    const wrapper = mount(TimelineGridPreview, {
+      attachTo: document.body,
+      props: createTimelineProps({
+        compactPlanning: true,
+        planningMode: true,
+        durationMs: 30000,
+        actors: [{ id: 'actor-101010', characterId: 101010, name: '涂山小玉' }],
+        actions,
+        cnDefaultHits,
+        cnOverlayLayers: { hits: true, buffs: true, cooldowns: true, marks: true },
+      }),
+    });
+    try {
+      await nextTick();
+      const diamonds = wrapper.findAll('[data-testid="cn-timeline-review-hit"]');
+      expect(diamonds).toHaveLength(3);
+      const d1220 = diamonds.find(d => d.attributes('data-hit-key') === 'hk-1220');
+      const d1480 = diamonds.find(d => d.attributes('data-hit-key') === 'hk-1480');
+      const d6000 = diamonds.find(d => d.attributes('data-hit-key') === 'hk-6000');
+
+      // Mock overlapping rotated bounding boxes for 1220ms and 1480ms at 1.25x, isolated box for 6000ms
+      d1220.element.getBoundingClientRect = () => createRect(195, 160, 12, 12);
+      d1480.element.getBoundingClientRect = () => createRect(202, 160, 12, 12);
+      d6000.element.getBoundingClientRect = () => createRect(420, 160, 12, 12);
+
+      // 1) Isolated 6000ms diamond selects directly without opening popover or moving cursor
+      d6000.element.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: 426, clientY: 166 }));
+      await nextTick();
+      expect(document.body.querySelector('[data-testid="cn-hit-candidate-popover"]')).toBeNull();
+      expect(wrapper.emitted('select-timeline-frame')).toBeUndefined();
+      expect(wrapper.emitted('select-focus-item')?.[0]?.[0]).toMatchObject({
+        kind: 'hit',
+        id: 'hk-6000',
+      });
+
+      // 2) Clicking overlap zone between 1220ms and 1480ms opens candidate popover with 合计
+      d1480.element.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: 204, clientY: 166 }));
+      await nextTick();
+      const pop = document.body.querySelector('[data-testid="cn-hit-candidate-popover"]');
+      expect(pop).toBeTruthy();
+      expect(pop.textContent).toContain('此处 2 笔命中');
+      expect(pop.textContent).toContain('合计 5,270');
+      expect(pop.querySelectorAll('[title]')).toHaveLength(0);
+      expect(pop.querySelectorAll('select')).toHaveLength(0);
+
+      // Picking 1220ms selects hk-1220 explicitly (never hijacked to 1480ms) and does NOT move cursor
+      const opts = [...pop.querySelectorAll('[data-testid="cn-hit-candidate-option"]')];
+      expect(opts).toHaveLength(2);
+      // Action-scoped ordinal (#1 for act-e hit #1, #1 for act-r hit #1) + closest-to-click highlight badge
+      const ordinals = [...pop.querySelectorAll('[data-testid="cn-hit-candidate-ordinal"]')].map(el => el.textContent.trim());
+      expect(ordinals).toEqual(['#1', '#1']);
+      const closestOpts = opts.filter(el => el.getAttribute('data-closest') === 'true');
+      expect(closestOpts).toHaveLength(1);
+      expect(closestOpts[0].classList.contains('is-closest')).toBe(true);
+      expect(closestOpts[0].querySelector('[data-testid="cn-hit-candidate-closest-badge"]')?.textContent.trim()).toBe('最近');
+      opts[0].click();
+      await nextTick();
+      expect(wrapper.emitted('select-timeline-frame')).toBeUndefined();
+      expect(wrapper.emitted('select-focus-item')?.at(-1)?.[0]).toMatchObject({
+        kind: 'hit',
+        id: 'hk-1220',
+        data: expect.objectContaining({ timeMs: 1220, snapshotIndex: 3 }),
+      });
+
+      // 3) Reopen and click candidate's independent graph button -> emits open-hit-graph with persistent timeline diamond opener
+      d1480.element.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: 204, clientY: 166 }));
+      await nextTick();
+      const graphBtns = [...document.body.querySelectorAll('[data-testid="cn-hit-candidate-graph-btn"]')];
+      expect(graphBtns).toHaveLength(2);
+      graphBtns[0].click();
+      await nextTick();
+      const openGraphPayload = wrapper.emitted('open-hit-graph')?.[0]?.[0];
+      expect(openGraphPayload).toMatchObject({
+        origin: 'panel',
+        selection: expect.objectContaining({ snapshotIndex: 3, hitKey: 'hk-1220' }),
+      });
+      expect(openGraphPayload.opener).toBe(d1480.element);
+      expect(openGraphPayload.opener?.isConnected).toBe(true);
+
+      // 4) Pointer drag >= 4px suppresses candidate popover
+      d1480.element.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, clientX: 204, clientY: 166 }));
+      d1480.element.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: 214, clientY: 166 }));
+      await nextTick();
+      expect(document.body.querySelector('[data-testid="cn-hit-candidate-popover"]')).toBeNull();
+
+      // 5) Pointer drag out (55x24px) and back to exact origin before release MUST also cancel click (no popover)
+      const downOut = new MouseEvent('pointerdown', { bubbles: true, clientX: 204, clientY: 166 });
+      Object.defineProperty(downOut, 'pointerId', { value: 9 });
+      d1480.element.dispatchEvent(downOut);
+      const moveFar = new MouseEvent('pointermove', { bubbles: true, clientX: 259, clientY: 142 });
+      Object.defineProperty(moveFar, 'pointerId', { value: 9 });
+      window.dispatchEvent(moveFar);
+      const moveBack = new MouseEvent('pointermove', { bubbles: true, clientX: 204, clientY: 166 });
+      Object.defineProperty(moveBack, 'pointerId', { value: 9 });
+      window.dispatchEvent(moveBack);
+      const upBack = new MouseEvent('pointerup', { bubbles: true, clientX: 204, clientY: 166 });
+      Object.defineProperty(upBack, 'pointerId', { value: 9 });
+      window.dispatchEvent(upBack);
+      d1480.element.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: 204, clientY: 166 }));
+      await nextTick();
+      expect(document.body.querySelector('[data-testid="cn-hit-candidate-popover"]')).toBeNull();
+
+      // 6) Genuine short press (< 4px jitter) still opens candidate popover cleanly
+      const downShort = new MouseEvent('pointerdown', { bubbles: true, clientX: 204, clientY: 166 });
+      Object.defineProperty(downShort, 'pointerId', { value: 10 });
+      d1480.element.dispatchEvent(downShort);
+      const moveTiny = new MouseEvent('pointermove', { bubbles: true, clientX: 206, clientY: 167 });
+      Object.defineProperty(moveTiny, 'pointerId', { value: 10 });
+      window.dispatchEvent(moveTiny);
+      const upShort = new MouseEvent('pointerup', { bubbles: true, clientX: 206, clientY: 167 });
+      Object.defineProperty(upShort, 'pointerId', { value: 10 });
+      window.dispatchEvent(upShort);
+      d1480.element.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: 206, clientY: 167 }));
+      await nextTick();
+      expect(document.body.querySelector('[data-testid="cn-hit-candidate-popover"]')).toBeTruthy();
+    } finally {
+      wrapper.unmount();
+    }
+  });
+
+  it('R4: unifies candidate popover ordinals with action hit indices (#4/#5/#6/#7 and 快照 #13 fallback), raises closest badge contrast to --slot-a, and prevents A4/A5 truncation when net width < 16px', async () => {
+    const actions = [
+      {
+        id: 'act-multi',
+        name: '星鸣技',
+        timelineName: '星鸣技',
+        shortName: 'E',
+        type: 'skill',
+        actorId: 'actor-101010',
+        actor: { id: 'actor-101010', name: '涂山小玉' },
+        startMs: 0,
+        durationMs: 2600,
+        displayDurationMs: 2600,
+        timing: { status: 'computed' },
+      },
+      {
+        id: 'act-a1',
+        name: '普攻1',
+        timelineName: '普攻1',
+        shortName: 'A1',
+        actionKind: 'normal-attack',
+        type: 'skill',
+        actorId: 'actor-101010',
+        actor: { id: 'actor-101010', name: '涂山小玉' },
+        startMs: 3000,
+        durationMs: 700,
+        displayDurationMs: 700,
+        timing: { status: 'computed' },
+      },
+      {
+        id: 'act-a4',
+        name: '普攻4',
+        timelineName: '普攻4',
+        shortName: 'A4',
+        actionKind: 'normal-attack',
+        type: 'skill',
+        actorId: 'actor-101010',
+        actor: { id: 'actor-101010', name: '涂山小玉' },
+        startMs: 4000,
+        durationMs: 500,
+        displayDurationMs: 500,
+        timing: { status: 'computed' },
+      },
+      {
+        id: 'act-a5',
+        name: '普攻5',
+        timelineName: '普攻5',
+        shortName: 'A5',
+        actionKind: 'normal-attack',
+        type: 'skill',
+        actorId: 'actor-101010',
+        actor: { id: 'actor-101010', name: '涂山小玉' },
+        startMs: 4600,
+        durationMs: 600,
+        displayDurationMs: 600,
+        timing: { status: 'computed' },
+      },
+      {
+        id: 'act-a-tiny',
+        name: '普攻2',
+        timelineName: '普攻2',
+        shortName: 'A2',
+        actionKind: 'normal-attack',
+        type: 'skill',
+        actorId: 'actor-101010',
+        actor: { id: 'actor-101010', name: '涂山小玉' },
+        startMs: 5400,
+        durationMs: 280,
+        displayDurationMs: 280,
+        timing: { status: 'computed' },
+      },
+    ];
+
+    // 7 hits belonging to act-multi (snapshots 5..11) + 1 detached hit without actionId (snapshot 12 -> 快照 #13)
+    const cnDefaultHits = [
+      { id: 'h1', hitKey: 'hk-1', snapshotIndex: 5, targetId: 'boss-1', actorId: 'actor-101010', actionId: 'act-multi', timeMs: 200, damage: 100, ownerName: '涂山小玉', skillName: '星鸣技', selection: { snapshotIndex: 5, hitKey: 'hk-1', targetId: 'boss-1' } },
+      { id: 'h2', hitKey: 'hk-2', snapshotIndex: 6, targetId: 'boss-1', actorId: 'actor-101010', actionId: 'act-multi', timeMs: 400, damage: 100, ownerName: '涂山小玉', skillName: '星鸣技', selection: { snapshotIndex: 6, hitKey: 'hk-2', targetId: 'boss-1' } },
+      { id: 'h3', hitKey: 'hk-3', snapshotIndex: 7, targetId: 'boss-1', actorId: 'actor-101010', actionId: 'act-multi', timeMs: 600, damage: 100, ownerName: '涂山小玉', skillName: '星鸣技', selection: { snapshotIndex: 7, hitKey: 'hk-3', targetId: 'boss-1' } },
+      { id: 'h4', hitKey: 'hk-4', snapshotIndex: 8, targetId: 'boss-1', actorId: 'actor-101010', actionId: 'act-multi', timeMs: 1200, damage: 220, ownerName: '涂山小玉', skillName: '星鸣技', selection: { snapshotIndex: 8, hitKey: 'hk-4', targetId: 'boss-1' } },
+      { id: 'h5', hitKey: 'hk-5', snapshotIndex: 9, targetId: 'boss-1', actorId: 'actor-101010', actionId: 'act-multi', timeMs: 1205, damage: 230, ownerName: '涂山小玉', skillName: '星鸣技', selection: { snapshotIndex: 9, hitKey: 'hk-5', targetId: 'boss-1' } },
+      { id: 'h6', hitKey: 'hk-6', snapshotIndex: 10, targetId: 'boss-1', actorId: 'actor-101010', actionId: 'act-multi', timeMs: 1250, damage: 240, ownerName: '涂山小玉', skillName: '星鸣技', selection: { snapshotIndex: 10, hitKey: 'hk-6', targetId: 'boss-1' } },
+      { id: 'h7', hitKey: 'hk-7', snapshotIndex: 11, targetId: 'boss-1', actorId: 'actor-101010', actionId: 'act-multi', timeMs: 1255, damage: 250, ownerName: '涂山小玉', skillName: '星鸣技', selection: { snapshotIndex: 11, hitKey: 'hk-7', targetId: 'boss-1' } },
+      { id: 'h-orphan', hitKey: 'hk-orphan', snapshotIndex: 12, targetId: 'boss-1', actorId: 'actor-101010', actionId: null, timeMs: 1260, damage: 413, ownerName: '涂山小玉', skillName: '印记追加', selection: { snapshotIndex: 12, hitKey: 'hk-orphan', targetId: 'boss-1' } },
+    ];
+
+    const wrapper = mount(TimelineGridPreview, {
+      attachTo: document.body,
+      props: createTimelineProps({
+        compactPlanning: true,
+        planningMode: true,
+        durationMs: 30000,
+        actors: [{ id: 'actor-101010', characterId: 101010, name: '涂山小玉' }],
+        actions,
+        cnDefaultHits,
+        cnOverlayLayers: { hits: true, buffs: true, cooldowns: true, marks: true },
+      }),
+    });
+    try {
+      await nextTick();
+      // Zoom to 1.25x: 30s * 24px/s * 1.25 = 900px track -> 30px/s (100ms = 3px)
+      // A1=700ms (21px, net 17px >= 16 -> 'A1'), A4=500ms (15px, net 11px < 16 -> '4'), A5=600ms (18px, net 14px < 16 -> '5'), A2=280ms (8.4px -> '')
+      await wrapper.get('[data-testid="workbench-timeline-zoom-input"]').setValue('1.25');
+      await nextTick();
+
+      const blockA1 = wrapper.get('[data-testid="workbench-timeline-action"][data-action-id="act-a1"]');
+      const blockA4 = wrapper.get('[data-testid="workbench-timeline-action"][data-action-id="act-a4"]');
+      const blockA5 = wrapper.get('[data-testid="workbench-timeline-action"][data-action-id="act-a5"]');
+      const blockTiny = wrapper.get('[data-testid="workbench-timeline-action"][data-action-id="act-a-tiny"]');
+
+      expect(blockA1.get('.action-block-copy strong').text()).toBe('A1');
+      expect(blockA4.get('.action-block-copy strong').text()).toBe('4');
+      expect(blockA5.get('.action-block-copy strong').text()).toBe('5');
+      expect(blockTiny.get('.action-block-copy strong').text()).toBe('');
+
+      // Full titles remain intact in data-cn-tooltip and aria-label
+      expect(blockA4.attributes('data-cn-tooltip')).toContain('普攻4');
+      expect(blockA4.attributes('aria-label')).toContain('普攻4');
+      expect(blockA5.attributes('data-cn-tooltip')).toContain('普攻5');
+      expect(blockA5.attributes('aria-label')).toContain('普攻5');
+
+      // Open overlapping candidate popover containing act-multi hits #4..#7 and orphan snapshot #13
+      const diamonds = wrapper.findAll('[data-testid="cn-timeline-review-hit"]');
+      const d1200 = diamonds.find(d => d.attributes('data-time-ms') === '1200');
+      const d1250 = diamonds.find(d => d.attributes('data-time-ms') === '1250');
+      expect(d1200).toBeTruthy();
+      expect(d1250).toBeTruthy();
+      d1200.element.getBoundingClientRect = () => createRect(200, 160, 12, 12);
+      d1250.element.getBoundingClientRect = () => createRect(203, 160, 12, 12);
+
+      d1250.element.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: 206, clientY: 166 }));
+      await nextTick();
+
+      const pop = document.body.querySelector('[data-testid="cn-hit-candidate-popover"]');
+      expect(pop).toBeTruthy();
+      const ordinals = [...pop.querySelectorAll('[data-testid="cn-hit-candidate-ordinal"]')].map(el => el.textContent.trim());
+      expect(ordinals).toEqual(['#4', '#5', '#6', '#7', '快照 #13']);
+    } finally {
+      wrapper.unmount();
+    }
+
+    // Verify compiled CSS uses --slot-a (AA >= 4.5:1 in both themes) on .cn-hit-cand-closest-badge with 0 bare dark root leak
+    const fs = await import('node:fs');
+    const path = await import('node:path');
+    const { parse, compileStyle } = await import('@vue/compiler-sfc');
+    const rel = 'src/features/workbench/TimelineGridPreview.vue';
+    const src = fs.readFileSync(path.resolve(process.cwd(), rel), 'utf8');
+    const { descriptor, errors } = parse(src, { filename: rel });
+    expect(errors).toEqual([]);
+    const css = descriptor.styles.map((s, i) => {
+      const res = compileStyle({ source: s.content, filename: rel, id: `data-v-r4-${i}`, scoped: Boolean(s.scoped) });
+      expect(res.errors).toEqual([]);
+      return res.code;
+    }).join('\n');
+    expect(css).toMatch(/\.cn-hit-cand-closest-badge\[data-v-r4-\d+\][^}]*color:\s*var\(--slot-a\)/);
+    expect(css).not.toMatch(/(?:^|[},;\n])\s*\[data-theme=['"]dark['"]\]\s*(?:\[data-v-[^\]]+\])?\s*[{,]/);
+  });
+
+  it('validates real DOM visibility & uniqueness in resolveVisibleLocateTarget and focuses/flashes visible buff & action targets without moving cursor', async () => {
+    const actions = [
+      {
+        id: 'act-e',
+        name: '星鸣技',
+        type: 'skill',
+        actorId: 'actor-101010',
+        actor: { id: 'actor-101010', name: '涂山小玉' },
+        startMs: 0,
+        durationMs: 1480,
+      },
+    ];
+    const cnTimelineOverlays = {
+      buffBars: [
+        {
+          id: 'buff:inst-visible-1',
+          instanceId: 'inst-visible-1',
+          targetKind: 'hero',
+          targetId: 'actor-101010',
+          label: '攻击 +8%',
+          category: 'self',
+          startMs: 0,
+          endMs: 8000,
+          isInternalControl: false,
+        },
+        {
+          id: 'buff:inst-internal-1',
+          instanceId: 'inst-internal-1',
+          targetKind: 'hero',
+          targetId: 'actor-101010',
+          label: '内部标记',
+          category: 'self',
+          startMs: 0,
+          endMs: 4000,
+          isInternalControl: true,
+        },
+      ],
+      enemyDebuffs: [],
+      cooldownBars: [],
+      markTracks: [],
+    };
+    const wrapper = mount(TimelineGridPreview, {
+      attachTo: document.body,
+      props: createTimelineProps({
+        compactPlanning: true,
+        planningMode: true,
+        durationMs: 30000,
+        actors: [{ id: 'actor-101010', characterId: 101010, name: '涂山小玉' }],
+        actions,
+        cnTimelineOverlays,
+        cnOverlayLayers: { hits: true, buffs: true, cooldowns: true, marks: true, internalBuffs: false },
+      }),
+    });
+    try {
+      await nextTick();
+
+      // 1) Visible unique buff resolves ok & revealLocatedTimelineTarget focuses exact buff bar + flash without moving cursor
+      const okBuff = wrapper.vm.resolveVisibleLocateTarget({ kind: 'buff', id: 'inst-visible-1' });
+      expect(okBuff.canLocate).toBe(true);
+      expect(okBuff.id).toBe('buff:inst-visible-1');
+      const revealBuff = await wrapper.vm.revealLocatedTimelineTarget({ kind: 'buff', id: 'inst-visible-1' });
+      expect(revealBuff.ok).toBe(true);
+      expect(document.activeElement?.getAttribute('data-buff-id')).toBe('buff:inst-visible-1');
+      expect(document.activeElement?.getAttribute('data-cn-locate-flash')).toBe('true');
+      expect(wrapper.emitted('select-timeline-frame')).toBeUndefined();
+
+      // 2) Internal control buff hidden when internalBuffs=false
+      const hiddenInternal = wrapper.vm.resolveVisibleLocateTarget({ kind: 'buff', id: 'inst-internal-1' });
+      expect(hiddenInternal.canLocate).toBe(false);
+      expect(hiddenInternal.reason).toContain('内部');
+
+      // 3) Turning off Buff layer disables locating even previously visible buff with clear reason
+      await wrapper.setProps({
+        cnOverlayLayers: { hits: true, buffs: false, cooldowns: true, marks: true, internalBuffs: false },
+      });
+      await nextTick();
+      const hiddenLayer = wrapper.vm.resolveVisibleLocateTarget({ kind: 'buff', id: 'inst-visible-1' });
+      expect(hiddenLayer.canLocate).toBe(false);
+      expect(hiddenLayer.reason).toContain('「Buff」图层当前已关闭');
+
+      // 4) Visible unique action block resolves ok & receives focus + flash
+      const okAction = wrapper.vm.resolveVisibleLocateTarget({ kind: 'action', id: 'act-e' });
+      expect(okAction.canLocate).toBe(true);
+      const revealAction = await wrapper.vm.revealLocatedTimelineTarget({ kind: 'action', id: 'act-e' });
+      expect(revealAction.ok).toBe(true);
+      expect(document.activeElement?.getAttribute('data-action-id')).toBe('act-e');
+      expect(document.activeElement?.getAttribute('data-cn-locate-flash')).toBe('true');
+      expect(wrapper.emitted('select-timeline-frame')).toBeUndefined();
+    } finally {
+      wrapper.unmount();
+    }
+  });
 });
 
 function createTimelineProps(overrides = {}) {

@@ -22,9 +22,9 @@ export function compileCnCultivationAttributes({actor,catalog,loadoutCatalog}) {
   const gradeAttributes=compileCnGradeAttributes({actor,catalog});
   one('hero_level',r=>r.lv===actor.level);
   const rank=one('talent_rank',r=>r.heroId===hero.id&&r.rank===c.rank);
-  // 公测锁定配置独立同步 hero_lv 与 hero_rank。星赋阶段不限制战斗面板等级。
+  // 公测锁定配置独立同步 hero_lv 与 hero_rank。星赐阶段不限制战斗面板等级。
   const rankLimitsLevel=catalog.sourceSnapshotId!==CN_PUBLIC_BETA_SOURCE_ID;
-  if(rankLimitsLevel&&actor.level>rank.rankLevelLimit)throw new Error('角色等级超过当前星赋阶段的来源上限');
+  if(rankLimitsLevel&&actor.level>rank.rankLevelLimit)throw new Error('角色等级超过当前星赐阶段的来源上限');
   const components=[],sources=[],bonuses=new Map();
   sources.push(...gradeAttributes.sources);
   const parse=raw=>{
@@ -50,7 +50,7 @@ export function compileCnCultivationAttributes({actor,catalog,loadoutCatalog}) {
   const allowed=rank.rankBreakthroughItem.split('|').filter(Boolean).map(Number),selected=new Map();
   for(const id of c.runeIds) {
     const count=(selected.get(id)??0)+1;
-    if(!integer(id)||count>allowed.filter(value=>value===id).length)throw new Error('星赋节点不属于当前阶段或数量超过来源节点数');
+    if(!integer(id)||count>allowed.filter(value=>value===id).length)throw new Error('星赐节点不属于当前阶段或数量超过来源节点数');
     selected.set(id,count);rune(id,rank.rank,'selected-current-rune');
   }
   components.push(...gradeAttributes.components);

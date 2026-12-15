@@ -346,6 +346,78 @@ function reconcilePostDefeatBatch(contacts, defeatBatch) {
   }
 }
 
+function readHpDamageBatch(events, startIndex) {
+  const first = events[startIndex];
+  if (first?.type !== 'damage') return [];
+  let end = startIndex + 1;
+  while (events[end]?.type === 'damage' && events[end].sourceLine === first.sourceLine) end++;
+  return events.slice(startIndex, end);
+}
+
+const damageIncId = event => Number.isSafeInteger(event?.payload?.dmg_inc_id) ? event.payload.dmg_inc_id : null;
+
+function readBatchDeduction(batch) {
+  let hpDamage = 0, previousEntryIndex = -1;
+  for (const event of batch) {
+    if (event.hpLocked || !Number.isSafeInteger(event.hpDamage) || event.hpDamage < 0 ||
+        !Number.isSafeInteger(event.entryIndex) || event.entryIndex <= previousEntryIndex) return null;
+    previousEntryIndex = event.entryIndex;
+    hpDamage += event.hpDamage;
+  }
+  return batch.length ? hpDamage : null;
+}
+
+function bindHpDamageBatch(batch, before, after) {
+  const hpBefore = new Map();
+  for (const row of batch) {
+    hpBefore.set(row, before);
+    if (before != null) before -= row.hpDamage;
+  }
+  return { hpBefore, last: batch.at(-1), newHpAfterTail: after };
+}
+
+function assessEarlyHpBar(events, index, currentHp, previousDamage) {
+  const event = events[index];
+  const phase = event.type === 'hp-bar' ? event : null;
+  const syncIndex = phase ? index + 1 : index;
+  const sync = events[syncIndex]?.type === 'hp-state' ? events[syncIndex] : null;
+  const newHp = sync ? sync.hpAfter : phase?.maxHp;
+  if (!(newHp > 0) || (!phase && !(currentHp > 0 && newHp > currentHp))) return null;
+  let tailIndex = sync ? syncIndex + 1 : syncIndex;
+  while (events[tailIndex]?.type === 'hp-state' && events[tailIndex].hpAfter === newHp) tailIndex++;
+  const tail = readHpDamageBatch(events, tailIndex);
+  if (!tail.length) return null;
+  const tailDeduction = readBatchDeduction(tail);
+  const adjacentPhase = Number.isSafeInteger(phase?.fromIndex) && phase.toIndex === phase.fromIndex + 1;
+  if (tailDeduction != null && tailDeduction <= newHp && tail.every(row => row.hpAfter === newHp - tailDeduction)) {
+    // Without an HP sync, positive deductions and the shared receipt must establish
+    // the first packet's starting HP independently of the old bar.
+    if (!sync && adjacentPhase && tailDeduction > 0 && Number.isSafeInteger(tail[0].sourceLine) &&
+        tail.every((row, offset) => damageIncId(row) != null &&
+          (offset === 0 || damageIncId(row) > damageIncId(tail[offset - 1])))) {
+      return bindHpDamageBatch(tail, newHp, newHp - tailDeduction);
+    }
+    return null;
+  }
+  if (!(currentHp > 0)) return null;
+
+  const matchesNewFullReceipt = tail.every(row => row.hpAfter === newHp);
+  // With one receipt missing, a positive batch reporting unchanged HP is evidence
+  // of ambiguity. An ordinary heal or repeated sync alone does not identify a new bar.
+  if ((!phase || !sync) && !(matchesNewFullReceipt && tail.some(row => row.hpDamage > 0))) return null;
+
+  const next = readHpDamageBatch(events, tailIndex + tail.length);
+  const nextDeduction = readBatchDeduction(next);
+  const nextProvesNewBar = nextDeduction > 0 && nextDeduction <= newHp &&
+    next.every(row => row.hpAfter === newHp - nextDeduction);
+  const lastOldId = damageIncId(previousDamage);
+  const proved = adjacentPhase && sync && phase.maxHp === newHp &&
+    previousDamage?.hpAfter === currentHp && !previousDamage.hpLocked && lastOldId != null &&
+    tailDeduction === currentHp && matchesNewFullReceipt && tail.every(row => row.hpDamage > 0) &&
+    nextProvesNewBar && [...tail, ...next].every((row, offset) => damageIncId(row) === lastOldId + offset + 1);
+  return bindHpDamageBatch(tail, proved ? currentHp : null, matchesNewFullReceipt && nextProvesNewBar ? newHp : null);
+}
+
 export function selectCnObservedAbyssContacts(round, target) {
   const heroes = new Map(round.combatants.map(hero => [hero.unitId, hero]));
   const companions = new Map((round.companions ?? []).map((pet, index) => [pet.unitId, index]));
@@ -355,11 +427,27 @@ export function selectCnObservedAbyssContacts(round, target) {
     enemyUnitIds: new Set((round.enemies ?? [target]).map(enemy => enemy.unitId)),
   });
   let hp = target.maxHp, breakState = target.native?.break_info?.weak_state === 0 ? 'none' : null;
-  let defeatBatch = null, lastDmgIncId = null;
+  let defeatBatch = null, lastDmgIncId = null, previousDamage = null, earlyBar = null;
   const contacts = [];
-  for (const event of round.log.events) {
-    if (event.targetId !== target.unitId) continue;
-    if (event.type === 'toughness') breakState = event.state;
+  const events = round.log.events.filter(event => event.targetId === target.unitId &&
+    (['damage', 'toughness', 'hp-bar'].includes(event.type) ||
+      (event.type === 'hp-state' || event.type === 'defeat') && Number.isSafeInteger(event.hpAfter)));
+  const hpEvents = events.filter(event => event.type !== 'toughness');
+  let hpIndex = -1;
+  for (const event of events) {
+    if (event.type === 'toughness') {
+      breakState = event.state;
+      continue;
+    }
+    hpIndex++;
+    if (event.type === 'hp-bar') {
+      earlyBar = assessEarlyHpBar(hpEvents, hpIndex, hp, previousDamage);
+      if (hpEvents[hpIndex + 1]?.type !== 'hp-state') {
+        reconcilePostDefeatBatch(contacts, defeatBatch);
+        defeatBatch = null;
+        hp = null;
+      }
+    }
     if (event.type === 'defeat' && Number.isSafeInteger(event.hpAfter)) {
       if (event.hpAfter === 0 && hp > 0 && !defeatBatch) {
         defeatBatch = { preDefeatHp: hp, startContactIndex: contacts.length, lastPreDefeatDmgIncId: lastDmgIncId, ambiguous: false };
@@ -374,6 +462,9 @@ export function selectCnObservedAbyssContacts(round, target) {
         reconcilePostDefeatBatch(contacts, defeatBatch);
         defeatBatch = null;
       }
+      if (!earlyBar && hpEvents[hpIndex - 1]?.type !== 'hp-bar') {
+        earlyBar = assessEarlyHpBar(hpEvents, hpIndex, hp, previousDamage);
+      }
       hp = event.hpAfter;
     }
     if (event.type !== 'damage') continue;
@@ -387,7 +478,7 @@ export function selectCnObservedAbyssContacts(round, target) {
     const sourceUnitId = originEntry?.sourceUnitId ?? null;
     const sourceHero = sourceUnitId ? heroes.get(sourceUnitId) : null;
     const sourcePetIndex = sourceUnitId ? companions.get(sourceUnitId) : null;
-    const dmgIncId = Number.isSafeInteger(event.payload?.dmg_inc_id) ? event.payload.dmg_inc_id : null;
+    const dmgIncId = damageIncId(event);
     if (!defeatBatch && dmgIncId != null) lastDmgIncId = dmgIncId;
     contacts.push({
       id: `recorded-hurt:${event.sourceLine}:${event.entryIndex}`, sourceLine: event.sourceLine,
@@ -403,12 +494,19 @@ export function selectCnObservedAbyssContacts(round, target) {
       ...(originEntry?.sourceConsumePackCounts ? { sourceConsumePackCounts: originEntry.sourceConsumePackCounts } : {}),
       skillId: event.skillId, elementId: element?.configurationId, criticalRollRaw: element?.criticalRollRaw,
       dmgIncId,
-      hpBefore: hp, hpAfterReceipt: event.hpAfter, hpLocked: event.hpLocked, breakState,
+      hpBefore: earlyBar?.hpBefore.has(event) ? earlyBar.hpBefore.get(event) : hp,
+      hpAfterReceipt: event.hpAfter, hpLocked: event.hpLocked, breakState,
       nativeInBreak: typeof event.payload.is_break === 'boolean' ? event.payload.is_break : null,
       hpDamage: event.hpDamage, realDamage: Number.isSafeInteger(event.payload.real_damage)
         ? -event.payload.real_damage : null,
     });
-    hp = Math.max(0, hp - event.hpDamage);
+    previousDamage = event;
+    if (earlyBar?.last === event) {
+      hp = earlyBar.newHpAfterTail;
+      earlyBar = null;
+    } else if (!earlyBar?.hpBefore.has(event) && hp != null) {
+      hp = Math.max(0, hp - event.hpDamage);
+    }
   }
   reconcilePostDefeatBatch(contacts, defeatBatch);
   return contacts;

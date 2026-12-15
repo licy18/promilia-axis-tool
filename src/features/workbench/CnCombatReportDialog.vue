@@ -1,6 +1,6 @@
 <template>
   <Teleport to="body">
-    <div class="cn-report-overlay" :data-theme="theme" @click.self="emit('close')">
+    <div class="cn-report-overlay cn-compact-workbench" :data-theme="theme" @click.self="emit('close')">
       <section class="cn-report" :data-theme="theme" role="dialog" aria-modal="true" aria-labelledby="cn-report-title" data-testid="cn-combat-report">
         <header class="cn-report-header">
           <div>
@@ -28,6 +28,8 @@
 
         <CnReportSummary
           :report="report"
+          :report-revision="reportRevision"
+          :theme="theme"
           :fixed-boss-metrics="fixedBossMetrics"
           :kill-score="killScore"
           :fixed-dps-window="fixedDpsWindow"
@@ -73,9 +75,12 @@
 
         <CnHitList
           :report="report"
+          :report-revision="reportRevision"
           :selected-snapshot-index="cursor"
+          :theme="theme"
           :actors="actors"
           @select-hit="cursor = $event"
+          @open-graph="emit('open-graph', $event)"
         />
 
         <details class="cn-evidence-collapse" data-testid="cn-report-mechanism-evidence">
@@ -541,7 +546,7 @@
         <details v-if="skillStopEvents.length" data-testid="cn-report-skill-stop-events"><summary>技能结束事件</summary><pre v-memo="[report]">{{ JSON.stringify(skillStopEvents,null,2) }}</pre></details>
         <section v-if="report.planningAdapter?.skillConfiguration" data-testid="cn-report-skill-levels">
           <h3>拥有技能等级</h3>
-          <table><thead><tr><th>技能</th><th>基础</th><th>星赋加级</th><th>实际</th></tr></thead><tbody>
+          <table><thead><tr><th>技能</th><th>基础</th><th>星赐加级</th><th>实际</th></tr></thead><tbody>
             <tr v-for="slot in report.planningAdapter.skillConfiguration.slots" :key="slot.skillId"><td>{{ slot.label }}</td><td>{{ report.planningAdapter.skillConfiguration.baseLevels[slot.skillId] }}</td><td>{{ report.planningAdapter.skillConfiguration.runeBonuses[slot.skillId] }}</td><td>{{ report.planningAdapter.skillConfiguration.levels[slot.skillId] }}</td></tr>
           </tbody></table><p>重击与连段派生按所属技能等级计算。</p>
         </section>
@@ -604,7 +609,7 @@
         <details v-if="report.effects?.counters?.length||layerControlRequests.length" data-testid="cn-report-native-counters"><summary>资源与状态层数（{{ report.effects.counters?.length??0 }}条状态变化／{{ layerControlRequests.length }}条技能请求）</summary>
           <table v-if="report.effects?.counters?.length" class="native-counter-table"><thead><tr><th>时间（秒）</th><th>来源状态</th><th>层数</th></tr></thead><tbody>
             <tr v-for="event in report.effects.counters" :key="event.id" :data-element-id="event.elementId"><td>{{ format(event.timeMs / 1000) }}</td>
-              <td :title="event.effectName">{{ counterName(event.effectName) }}</td><td>{{ event.before }} → {{ event.after }} / {{ event.maxStacks }}</td></tr>
+              <td :data-cn-tooltip="event.effectName">{{ counterName(event.effectName) }}</td><td>{{ event.before }} → {{ event.after }} / {{ event.maxStacks }}</td></tr>
           </tbody></table>
           <section v-if="layerControlRequests.length" data-testid="cn-report-layer-control-requests">
             <h4>技能层数操作</h4><p>实际持有量受层数上限与接收状态等条件影响。</p>
@@ -791,7 +796,7 @@
         </details>
         <section v-if="report.effects.layers?.some(event=>event.kind==='native-property-layer-injection')" data-testid="cn-report-native-property-layers">
           <h3>角色／召唤物属性变化</h3>
-          <div class="report-table-scroll"><table><thead><tr><th>时间（秒）</th><th>对象</th><th>效果</th><th title="有叠层结算时显示结算后的层数，其他行显示本次注入层数">层数</th><th>结果</th></tr></thead><tbody>
+          <div class="report-table-scroll"><table><thead><tr><th>时间（秒）</th><th>对象</th><th>效果</th><th data-cn-tooltip="有叠层结算时显示结算后的层数，其他行显示本次注入层数">层数</th><th>结果</th></tr></thead><tbody>
             <tr v-for="event in nativePropertyRows" :key="event.id" :data-native-property-operation="event.propertyRemoval?'remove':'apply'" :data-native-element-id="event.elementId"><td>{{ format(event.timeMs/1000) }}</td><td>{{ propertyRecipient(event) }}</td><td>{{ event.effectName }}<span v-if="event.calculationCondition">（{{ damagePropertyConditionName(event) }}）</span><details v-if="event.properties?.length"><summary>{{ propertyChanges(event).length }}项属性</summary><ul><li v-for="property in propertyChanges(event)" :key="property.index">{{ property.effectName }}</li></ul></details></td><td>{{ event.propertyRemoval?'—':event.stackAfter??event.layerCount }}</td><td>{{ event.propertyRemoval?(event.kind==='native-behavior-element-free'?'动作窗口结束':event.kind==='native-element-expiry'?'到期结束':event.kind==='native-source-exit-property-clear'?'来源离场':event.kind==='native-owned-property-remove'?'来源移除':'来源驱散'):event.blocked?'保留已有实例':event.applied?(event.calculationCondition?'按目标条件生效':event.combineType===3?'覆盖生效':event.combineType===1?'共存生效':event.combineType===5?'阻挡生效':'叠层生效'):'条件未满足' }}</td></tr>
           </tbody></table></div><details><summary>属性叠层来源</summary><pre v-memo="[report]">{{ JSON.stringify(report.effects.layers.filter(event=>event.kind==='native-property-layer-injection'),null,2) }}</pre></details>
         </section>
@@ -878,6 +883,7 @@
         <details><summary>未选择的指令</summary><pre v-memo="[report]">{{ JSON.stringify(report.instructionCoverage || [],null,2) }}</pre></details>
         </details>
         </template>
+        <CnWorkbenchTooltip :theme="theme" />
       </section>
     </div>
   </Teleport>
@@ -895,8 +901,10 @@ import CnDamageDonutPanel from './CnDamageDonutPanel.vue';
 import CnDamageCurve from './CnDamageCurve.vue';
 import CnReportResourceCurves from './CnReportResourceCurves.vue';
 import CnHitList from './CnHitList.vue';
+import CnWorkbenchTooltip from './CnWorkbenchTooltip.vue';
 const props=defineProps({
   report:{type:Object,required:true},
+  reportRevision:{type:String,default:''},
   recomputed:{type:Boolean,default:false},
   recovered:{type:Boolean,default:false},
   inputOrigin:{type:String,default:'导入输入'},
@@ -909,7 +917,7 @@ const props=defineProps({
   initialLens:{type:String,default:'attribution'},
   actors:{type:Array,default:()=>[]},
 });
-const emit=defineEmits(['close','open-replay-log','update:windowMs','update:critMode','update:critSeed']);
+const emit=defineEmits(['close','open-replay-log','open-graph','update:windowMs','update:critMode','update:critSeed']);
 const closeButton=ref(null);
 onMounted(()=>{if(props.recovered)closeButton.value?.focus();});
 const lens=ref(props.initialLens==='source'?'source':'attribution');
@@ -925,6 +933,8 @@ const effectiveCritSeed=computed(()=>props.critSeed??props.report?.criticalConfi
 function seekToMs(ms){
   const snaps=props.report?.snapshots??[];
   if(!snaps.length)return;
+  const hpIdx=snaps.findIndex(s=>s.trackKey==='enemyHpDamage'&&s.timeMs>=ms);
+  if(hpIdx>=0){cursor.value=hpIdx;return;}
   const idx=snaps.findIndex(s=>s.timeMs>=ms);
   cursor.value=idx>=0?idx:snaps.length-1;
 }
@@ -970,6 +980,7 @@ function showFirstLethal(){
   const lethal=killScore.value?.firstLethal;
   const snapshot=props.report.snapshots[lethal?.snapshotIndex];
   if(!snapshot||snapshot.hitKey!==lethal.hitKey||snapshot.trackKey!=='enemyHpDamage')return;
+  if(lethal?.targetId&&snapshot.targetId&&snapshot.targetId!==lethal.targetId)return;
   cursor.value=lethal.snapshotIndex;
   settlementDetail.value?.focus({preventScroll:true});
   settlementDetail.value?.scrollIntoView({block:'start'});
@@ -1278,7 +1289,7 @@ const curvePaths=computed(()=>Object.fromEntries(metrics.map(metric=>[metric.key
 .cn-evidence-collapse>summary{font-family:var(--f-display);font-size:14px;font-weight:600;color:var(--ink)}
 .life-action-name{display:grid;gap:2px}.life-action-name small{font-size:11px;color:var(--muted)}
 .report-table-scroll .weak-break-table,.report-table-scroll .enemy-shield-table,.report-table-scroll .ring-shoot-table{min-width:0}
-.report-table-scroll{max-width:100%;overflow-x:auto}.report-table-scroll table{min-width:620px}.report-table-scroll th,.report-table-scroll td{white-space:nowrap}
+.report-table-scroll{max-width:100%;overflow-x:auto;scrollbar-width:thin;scrollbar-color:var(--line-field) var(--panel)}.report-table-scroll table{min-width:620px}.report-table-scroll th,.report-table-scroll td{white-space:nowrap}
 .report-table-scroll .projectile-contact-table{min-width:0;table-layout:fixed}
 .projectile-contact-table th:first-child{width:27%}
 .report-table-scroll .projectile-contact-table th,.report-table-scroll .projectile-contact-table td{white-space:normal;overflow-wrap:anywhere;padding:8px 6px}
@@ -1287,7 +1298,15 @@ const curvePaths=computed(()=>Object.fromEntries(metrics.map(metric=>[metric.key
 .loadout-lifecycle-table th,.loadout-lifecycle-table td{padding:10px 6px}.loadout-lifecycle-table th:nth-child(3),.loadout-lifecycle-table td:nth-child(3){white-space:nowrap}
 .player-switch-table th,.player-switch-table td{padding:10px 6px;overflow-wrap:anywhere}.player-switch-table th:nth-child(3),.player-switch-table td:nth-child(3),.player-switch-table td:nth-child(4){white-space:nowrap}.player-switch-table th:nth-child(4){min-width:2em}
 .cn-report-overlay{position:fixed;inset:0;z-index:3000;background:var(--overlay-backdrop);display:grid;place-items:center;padding:24px}
-.cn-report{width:min(100%,1120px);max-height:92vh;overflow:auto;background:var(--surface);color:var(--ink);border:1px solid var(--line-strong);border-radius:var(--r-dialog);padding:20px;font-family:var(--f-sans);font-variant-numeric:tabular-nums;display:flex;flex-direction:column;gap:10px}
+.cn-report{width:min(100%,1120px);max-height:92vh;overflow:auto;background:var(--surface);color:var(--ink);border:1px solid var(--line-strong);border-radius:var(--r-dialog);padding:20px;font-family:var(--f-sans);font-variant-numeric:tabular-nums;display:flex;flex-direction:column;gap:10px;scrollbar-width:thin;scrollbar-color:var(--line-field) var(--panel)}
+.cn-report::-webkit-scrollbar,.report-table-scroll::-webkit-scrollbar{width:8px;height:8px}
+.cn-report::-webkit-scrollbar-track,.report-table-scroll::-webkit-scrollbar-track{background:var(--panel)}
+.cn-report::-webkit-scrollbar-thumb,.report-table-scroll::-webkit-scrollbar-thumb{background:var(--line-field);border-radius:4px;border:1px solid var(--panel)}
+.cn-report::-webkit-scrollbar-corner,.report-table-scroll::-webkit-scrollbar-corner{background:var(--panel)}
+:global([data-theme='dark'] .cn-report),:global([data-theme='dark'] .cn-report .report-table-scroll){color-scheme:dark;scrollbar-color:var(--line-field) var(--panel)}
+:global([data-theme='dark'] .cn-report::-webkit-scrollbar-track),:global([data-theme='dark'] .cn-report .report-table-scroll::-webkit-scrollbar-track){background:var(--panel)}
+:global([data-theme='dark'] .cn-report::-webkit-scrollbar-thumb),:global([data-theme='dark'] .cn-report .report-table-scroll::-webkit-scrollbar-thumb){background:var(--line-field);border:1px solid var(--panel)}
+:global([data-theme='dark'] .cn-report::-webkit-scrollbar-corner),:global([data-theme='dark'] .cn-report .report-table-scroll::-webkit-scrollbar-corner){background:var(--panel)}
 .cn-report h2{margin:0;font-family:var(--f-display);color:var(--ink)}.cn-report p{color:var(--body);font-size:13px;margin:4px 0}.cn-report button{min-height:32px;padding:0 14px;background:var(--panel);color:var(--ink);border:1px solid var(--line-field);border-radius:var(--r-btn);cursor:pointer}
 .cn-report button:focus-visible,.cn-report summary:focus-visible{outline:var(--focus-ring);outline-offset:2px}
 .notice{padding:10px 12px;background:var(--panel);border:1px solid var(--line);border-radius:var(--r-card)}

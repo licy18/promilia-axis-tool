@@ -16,6 +16,37 @@ afterEach(() => {
 
 const catalog = { sourceSnapshotId: 'cn-pc-3217420-planning', characters: [{ characterId: 101010, name: '涂山小玉' }] };
 
+it('binds frozen observed properties and distinguishes missing definitions from non-property events', () => {
+  const unitId = '30', enemyId = '40';
+  const entries = [
+    [520201004, 520201, unitId], [199999108, 19998211, unitId], [199999189, 19998221, unitId],
+    [199999171, 19991009, unitId], [199999172, 19991009, unitId], [17001326, null, unitId],
+    [41000051, null, enemyId], [41000052, null, enemyId], [1, null, unitId], [999999999, null, unitId],
+  ];
+  const properties = compileCnObservedBattleProperties({
+    sourceSnapshotId: catalog.sourceSnapshotId, target: { unitId: enemyId },
+    units: { [unitId]: { actorId: 'actor-101010', skills: { 520201: 1, 19998211: 1, 19998221: 1, 19991009: 2 } } },
+    events: entries.map(([buffId, skillId, targetId], sequence) => ({
+      type: 'buff', instanceId: String(sequence), targetId, attackerId: unitId, buffId, skillId,
+      axisMs: 100, sequence, sourceLine: sequence + 20, payload: { op: 1, buff: { source_id: unitId, layer: 1 } },
+    })),
+  });
+  const observations = Object.fromEntries(properties.commands.map(command => [
+    command.sourceIdentity.elementConfigId, command,
+  ]));
+  for (const [id, attr, raw] of [
+    [520201004, 1, 80], [199999108, 21, 2000], [199999189, 1, 1500],
+    [199999171, 7, 500], [199999172, 8, 1000], [17001326, 222, 3000], [41000052, 113, 40],
+  ]) expect(observations[id]?.modifiers).toEqual([expect.objectContaining({ attributeId: attr, valueRaw: raw })]);
+  expect(observations[520201004].sourceIdentity.overrideRowIds).toEqual([107730]);
+  expect(observations[199999108].modifiers[0].propertyTags).toEqual([307, 308]);
+  expect(observations[41000051]).toBeUndefined();
+  expect(properties.pending).toEqual([
+    { elementId: 1, sourceLine: 28, nativeType: 'ConfigTChangePropertyElementParams', reason: '同版属性元素缺少观测定义' },
+    { elementId: 999999999, sourceLine: 29, nativeType: null, reason: '同版未记录原生元素类型' },
+  ]);
+});
+
 it('uses round-local appearance receipts when the same entity IDs identify different Abyss enemies', () => {
   const timeline = [];
   const append = (kind, data, expanded) => timeline.push({
@@ -642,6 +673,68 @@ it('reconstructs out-of-order post-defeat final-batch HP only for a single verif
   ]) {
     expect(selectCnObservedAbyssContacts(mkRound(events), target).every(row => row.hpBefore === 0)).toBe(true);
   }
+});
+
+it('reconciles an old-bar batch only with a phase receipt, a consecutive hurt batch and a reconciled new-bar receipt', () => {
+  const target = { unitId: '2001', maxHp: 1000 };
+  const round = events => ({ combatants: [{ unitId: '1001', configurationId: 101010 }], enemies: [target], log: { events } });
+  const hit = (sequence, sourceLine, entryIndex, hpDamage, dmgIncId, hpAfter) => makeContactEvent({
+    sequence, sourceLine, entryIndex, hpDamage, dmgIncId, hpAfter,
+    targetId: target.unitId, attackerId: '1001', instanceId: String(sequence), elementId: 101010026,
+  });
+  const phase = { type: 'hp-bar', targetId: target.unitId, fromIndex: 0, toIndex: 1, maxHp: 1200, sourceLine: 2 };
+  const hpSync = { type: 'hp-state', targetId: target.unitId, hpAfter: 1200, sourceLine: 3 };
+  const oldPrefix = hit(1, 1, 0, 700, 7101, 300);
+  const oldTail = [hit(4, 4, 0, 100, 7102, 1200), hit(5, 4, 1, 200, 7103, 1200)];
+  const newBatch = [hit(7, 6, 0, 40, 7104, 1150), hit(8, 6, 1, 10, 7105, 1150)];
+  const clientEcho = { ...newBatch[0], type: 'unconfirmed-damage', sourceLine: 5, hpDamage: null };
+  const contacts = events => selectCnObservedAbyssContacts(round(events), target);
+  const proved = contacts([oldPrefix, phase, hpSync, ...oldTail, clientEcho, ...newBatch]);
+  expect(proved.map(row => [row.dmgIncId, row.hpBefore, row.hpDamage])).toEqual(
+    [[7101, 1000, 700], [7102, 300, 100], [7103, 200, 200], [7104, 1200, 40], [7105, 1160, 10]],
+  );
+  expect(contacts([oldPrefix, phase, hpSync, { ...hpSync, sourceLine: 4 }, ...oldTail, ...newBatch])
+    .map(row => row.hpBefore)).toEqual([1000, 300, 200, 1200, 1160]);
+  for (const evidence of [[hpSync], [phase], [hpSync, { ...hpSync, sourceLine: 4 }]]) {
+    expect(contacts([oldPrefix, ...evidence, ...oldTail, clientEcho, ...newBatch])
+      .map(row => [row.dmgIncId, row.hpBefore])).toEqual(
+      [[7101, 1000], [7102, null], [7103, null], [7104, 1200], [7105, 1160]],
+    );
+  }
+  expect(contacts([oldPrefix, phase, ...oldTail, hit(7, 6, 0, 50, 7104, 1149)])
+    .map(row => row.hpBefore)).toEqual([1000, null, null, null]);
+  const afterNewBatch = hit(9, 7, 0, 25, 7106, 1125);
+  expect(contacts([oldPrefix, phase, clientEcho, ...newBatch, afterNewBatch])
+    .map(row => [row.dmgIncId, row.hpBefore])).toEqual(
+    [[7101, 1000], [7104, 1200], [7105, 1160], [7106, 1150]],
+  );
+  for (const evidence of [
+    [phase, newBatch[0], { ...newBatch[1], hpAfter: 1149 }],
+    [{ ...phase, toIndex: 2 }, ...newBatch],
+    [{ ...phase, maxHp: null }, ...newBatch],
+    [phase, newBatch[0], { ...newBatch[1], payload: { dmg_inc_id: 7104 } }],
+    [phase, newBatch[0], { ...newBatch[1], hpLocked: true }],
+  ]) expect(contacts([oldPrefix, ...evidence, afterNewBatch]).map(row => row.hpBefore))
+    .toEqual([1000, null, null, null]);
+  expect(contacts([oldPrefix, phase, newBatch[0], { ...newBatch[1], hpAfter: 1149 },
+    { ...hpSync, hpAfter: 1150 }, afterNewBatch]).map(row => row.hpBefore))
+    .toEqual([1000, null, null, 1150]);
+  for (const broken of [
+    [{ ...oldPrefix, hpAfter: 400 }, phase, hpSync, ...oldTail, ...newBatch],
+    [oldPrefix, { ...phase, toIndex: 2 }, hpSync, ...oldTail, ...newBatch],
+    [oldPrefix, { ...phase, fromIndex: null }, hpSync, ...oldTail, ...newBatch],
+    [oldPrefix, phase, hpSync, oldTail[0], { ...oldTail[1], sourceLine: 5 }, ...newBatch],
+    [oldPrefix, phase, hpSync, oldTail[0], { ...oldTail[1], hpLocked: true }, ...newBatch],
+    [oldPrefix, phase, hpSync, ...oldTail, hit(7, 6, 0, 50, 7105, 1150)],
+    [oldPrefix, phase, hpSync, ...oldTail, hit(7, 6, 0, 50, 7104, 1149)],
+    [oldPrefix, phase, hpSync, ...oldTail],
+  ]) expect(contacts(broken).slice(1, 3).map(row => row.hpBefore)).toEqual([null, null]);
+  expect(contacts([oldPrefix, phase, hpSync, hit(4, 4, 0, 50, 7102, 1150)]).at(-1).hpBefore).toBe(1200);
+  expect(contacts([oldPrefix, hpSync, { ...hpSync, sourceLine: 4 }, ...newBatch])
+    .map(row => row.hpBefore)).toEqual([1000, 1200, 1160]);
+  const sameHpSync = { ...hpSync, hpAfter: 300 };
+  expect(contacts([oldPrefix, sameHpSync, { ...sameHpSync, sourceLine: 4 }, hit(5, 5, 0, 50, 7102, 250)])
+    .map(row => row.hpBefore)).toEqual([1000, 300]);
 });
 
 it('isolates checkType=2 and propertyTags across enemy, separate-source, real-damage, layer-change and same-packet order, and rejects unknown policies', async () => {

@@ -13,12 +13,12 @@ export function resolveCnPlanningSkillLevels(baseline,bonuses={},slots=CN_PLANNI
   for(const slot of slots) {
     const base=Object.hasOwn(overrides,slot.skillId)?overrides[slot.skillId]:baseline.skillLevel;
     const bonus=bonuses[slot.systemIndex]??0;
-    if(!Number.isSafeInteger(bonus)||bonus<0)throw new Error('星赋技能加级来源无效');
+    if(!Number.isSafeInteger(bonus)||bonus<0)throw new Error('星赐技能加级来源无效');
     baseLevels[slot.skillId]=base;levels[slot.skillId]=base+bonus;bonusesBySkill[slot.skillId]=bonus;
     optionsBySkill[slot.skillId]=slot.levels.map(r=>r.level).filter(n=>slot.levels.some(r=>r.level===n+bonus));
     const row=slot.levels.find(r=>r.level===base+bonus);
     if(!Number.isSafeInteger(base)||base<1||!row)
-      issues.push(`${slot.label}星赋加级后超过来源技能上限，基础技能等级最高为${Math.max(...optionsBySkill[slot.skillId])}`);
+      issues.push(`${slot.label}星赐加级后超过来源技能上限，基础技能等级最高为${Math.max(...optionsBySkill[slot.skillId])}`);
     else if(row.heroRank!==0)issues.push(`${slot.label}含尚未绑定的来源突破前置`);
     else if(row.heroLevel>(baseline.nativePanel?baseline.characterLevel:baseline.referenceCharacterLevel??50))issues.push(`${slot.label}未满足来源角色等级要求`);
   }

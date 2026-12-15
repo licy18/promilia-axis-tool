@@ -394,6 +394,7 @@
       v-if="cnActiveCombatReport"
       v-model:window-ms="cnScoreWindowMs"
       :report="cnActiveCombatReport"
+      :report-revision="cnActiveCombatReportRevision"
       :recovered="cnShowingRecoveredClockReport"
       :recomputed="cnReportRecomputed"
       :input-origin="cnReportInputOrigin"
@@ -403,10 +404,29 @@
       :crit-locked="cnCombatReportDialogCrit.critLocked"
       :crit-locked-reason="cnCombatReportDialogCrit.critLockedReason"
       :initial-lens="cnReportInitialLens"
+      :actors="cnPlanningActors"
       @update:crit-mode="handleCnReportDialogCritMode"
       @update:crit-seed="handleCnReportDialogCritSeed"
       @open-replay-log="openRawCnReplayReport"
+      @open-graph="openCnHitOriginGraph"
       @close="closeCnCombatReport"
+    />
+    <CnHitOriginGraphDialog
+      v-if="cnHitOriginGraphSession"
+      :report="cnHitOriginGraphSession.report"
+      :report-revision="cnHitOriginGraphSession.reportRevision"
+      :selection="cnHitOriginGraphSession.selection"
+      :origin="cnHitOriginGraphSession.origin"
+      :opener="cnHitOriginGraphSession.opener"
+      :initial-node-id="cnHitOriginGraphSession.nodeId"
+      :theme="cnCompactWorkbench ? cnWorkbenchTheme : 'dark'"
+      :actors="cnPlanningActors"
+      :actions="cnPlanningActions"
+      :can-locate-in-workbench="cnHitOriginGraphCanLocate"
+      :locate-disabled-reason="cnHitOriginGraphLocateDisabledReason"
+      :resolve-locate-target="resolveCnHitOriginLocateTarget"
+      @locate-source="handleCnHitOriginLocateSource"
+      @close="closeCnHitOriginGraph"
     />
     <CnActorPanelDetailModal
       v-if="cnActorPanelDetail"
@@ -673,6 +693,7 @@
             @refresh-library-drop="refreshActionLibraryDrop"
             @select-timeline-review="selectCnTimelineReview"
             @select-focus-item="selectCnFocusItem"
+            @open-hit-graph="openCnHitOriginGraph"
             @update:cn-curves-collapsed="cnCurvesCollapsed = $event"
             @update-cn-initial-energy="handleCnLaneUpdateInitialEnergy"
             @update-cn-pet-initial-energy="handleCnLaneUpdatePetInitialEnergy"
@@ -900,6 +921,7 @@
         <div v-if="cnCompactWorkbench" class="cn-right-analysis-column" data-testid="cn-right-analysis-column">
           <CnRightAnalysisPanel
             :report="cnSettledDisplayReport"
+            :report-revision="cnSettledDisplayReportRevision"
             :theme="cnWorkbenchTheme"
             :selected-action-id="selectedActionId || null"
             :focus-item="cnFocusItem"
@@ -912,9 +934,11 @@
             :first-lethal="cnTimelineFirstLethal"
             :clock-basis="cnClockBasis"
             @open-report="openCnCombatReportWithLens"
+            @open-graph="openCnHitOriginGraph"
+            @locate-source="handleCnHitOriginLocateSource"
             @select-action="locateCnPlanningAction"
             @update:focus-item="cnFocusItem = $event"
-            @clear-focus="cnFocusItem = null"
+            @clear-focus="clearCnAnalysisFocus"
           />
           <CnReportResourceCurves
             v-if="cnSettledDisplayReport?.resourceCurves"
@@ -1809,9 +1833,15 @@
 </template>
 
 <script>
-export function projectCnDefaultTimelineHits({ report, actors = [], actions = [], pets = [] } = {}) {
+export function projectCnDefaultTimelineHits({ report, actors = [], actions = [], pets = [], reportRevision = null } = {}) {
   if (!report) return [];
-  const hpSnapshots = (report.snapshots ?? []).filter(s => s?.trackKey === 'enemyHpDamage');
+  const allSnapshots = Array.isArray(report.snapshots) ? report.snapshots : [];
+  const hpSnapshotEntries = [];
+  for (let i = 0; i < allSnapshots.length; i++) {
+    const s = allSnapshots[i];
+    if (s?.trackKey === 'enemyHpDamage') hpSnapshotEntries.push({ snapshot: s, snapshotIndex: i });
+  }
+  const hpSnapshots = hpSnapshotEntries.map(e => e.snapshot);
   const hpDeltas = (report.deltas ?? []).filter(
     d => d?.trackKey === 'enemyHpDamage' && Number(d?.delta) > 0,
   );
@@ -1819,8 +1849,12 @@ export function projectCnDefaultTimelineHits({ report, actors = [], actions = []
   if (!attrHits.length && !hpDeltas.length && !hpSnapshots.length) return [];
 
   const snapByHitKey = new Map();
-  for (const snap of hpSnapshots) {
-    if (snap?.hitKey && !snapByHitKey.has(snap.hitKey)) snapByHitKey.set(snap.hitKey, snap);
+  const snapIndexByHitKey = new Map();
+  for (const { snapshot: snap, snapshotIndex } of hpSnapshotEntries) {
+    if (snap?.hitKey && !snapByHitKey.has(snap.hitKey)) {
+      snapByHitKey.set(snap.hitKey, snap);
+      snapIndexByHitKey.set(snap.hitKey, snapshotIndex);
+    }
   }
   const deltaByHitKey = new Map();
   for (const delta of hpDeltas) {
@@ -1931,9 +1965,28 @@ export function projectCnDefaultTimelineHits({ report, actors = [], actions = []
       inputName ??
       (skillId != null ? `技能 #${skillId}` : '攻击命中');
 
+    const resolvedSnapshotIndex = snapIndexByHitKey.has(key) ? snapIndexByHitKey.get(key) : null;
+    const resolvedTargetId = snap?.targetId ?? delta?.targetId ?? null;
+    const resolvedTargetName =
+      reviewDetail?.targetName ??
+      report.targetEnemyPreset?.name ??
+      (report.timelineReview?.enemy?.id === resolvedTargetId ? report.timelineReview?.enemy?.name : null) ??
+      '';
+    const selection = {
+      ...(reportRevision != null ? { reportRevision } : {}),
+      trackKey: 'enemyHpDamage',
+      hitKey: key,
+      targetId: resolvedTargetId,
+      snapshotIndex: resolvedSnapshotIndex,
+    };
+
     rawRows.push({
       hitKey: key,
       reviewId,
+      snapshotIndex: resolvedSnapshotIndex,
+      targetId: resolvedTargetId,
+      targetName: resolvedTargetName,
+      selection,
       timeMs: resolvedTimeMs,
       damage: resolvedDamage,
       critical: Boolean(critical),
@@ -2367,6 +2420,7 @@ const WorkbenchAnalysisReportDialog = defineAsyncComponent(
 );
 const CnAutoSearchModal = defineAsyncComponent(() => import('../features/workbench/CnAutoSearchModal.vue'));
 const CnCombatReportDialog=defineAsyncComponent(()=>import('../features/workbench/CnCombatReportDialog.vue'));
+const CnHitOriginGraphDialog=defineAsyncComponent(()=>import('../features/workbench/CnHitOriginGraphDialog.vue'));
 const CnBattleLabDialog=defineAsyncComponent(()=>import('../features/workbench/CnBattleLabDialog.vue'));
 const CnTimelineReviewDetail=defineAsyncComponent(()=>import('../features/workbench/CnTimelineReviewDetail.vue'));
 const CnRightAnalysisPanel=defineAsyncComponent(()=>import('../features/workbench/CnRightAnalysisPanel.vue'));
@@ -3835,6 +3889,118 @@ const cnCurvesStatus = computed(() => {
   if (cnShowingStaleReport.value) return 'stale';
   return 'ready';
 });
+const cnReportRevisionEpoch = ref(1);
+let cnReportRevisionSeq = 0;
+const cnReportRevisionByObject = new WeakMap();
+function resolveCnReportRevision(report, epoch) {
+  if (!report || typeof report !== 'object') return `empty-${epoch}`;
+  let record = cnReportRevisionByObject.get(report);
+  if (!record || record.epoch !== epoch) {
+    record = { epoch, id: `cn-rep-${++cnReportRevisionSeq}` };
+    cnReportRevisionByObject.set(report, record);
+  }
+  return record.id;
+}
+const cnSettledDisplayReportRevision = computed(() =>
+  resolveCnReportRevision(cnSettledDisplayReport.value, cnReportRevisionEpoch.value),
+);
+const cnActiveCombatReportRevision = computed(() =>
+  resolveCnReportRevision(cnActiveCombatReport.value, cnReportRevisionEpoch.value),
+);
+const cnHitOriginGraphSession = ref(null);
+const cnHitOriginGraphCanLocate = computed(() => {
+  const s = cnHitOriginGraphSession.value;
+  if (!s) return false;
+  if (cnShowingStaleReport.value) return false;
+  if (!cnSettledDisplayReport.value) return false;
+  return s.report === cnSettledDisplayReport.value && s.reportRevision === cnSettledDisplayReportRevision.value;
+});
+const cnHitOriginGraphLocateDisabledReason = computed(() => {
+  if (cnShowingStaleReport.value) return '轴已改动（旧结果 · 待重算），请先重新计算再定位时间轴对象';
+  if (cnHitOriginGraphSession.value?.report !== cnSettledDisplayReport.value) {
+    return '当前查看的是独立导入或历史报告，不可跨项目跳转时间轴，可复制 ID 核对';
+  }
+  return '当前对象在时间轴中无唯一可定位项';
+});
+function openCnHitOriginGraph(payload = {}) {
+  const origin = payload.origin === 'report' ? 'report' : 'panel';
+  const report = origin === 'report'
+    ? (cnActiveCombatReport.value ?? cnSettledDisplayReport.value)
+    : (cnSettledDisplayReport.value ?? cnActiveCombatReport.value);
+  if (!report || !payload.selection?.hitKey) return;
+  const reportRevision = origin === 'report'
+    ? cnActiveCombatReportRevision.value
+    : cnSettledDisplayReportRevision.value;
+  const selection = {
+    reportRevision,
+    trackKey: payload.selection.trackKey ?? 'enemyHpDamage',
+    hitKey: payload.selection.hitKey,
+    targetId: payload.selection.targetId ?? null,
+    snapshotIndex: payload.selection.snapshotIndex ?? null,
+  };
+  cnHitOriginGraphSession.value = {
+    report,
+    reportRevision,
+    selection,
+    origin,
+    opener: payload.opener ?? null,
+    nodeId: payload.nodeId ?? null,
+  };
+}
+function closeCnHitOriginGraph() {
+  cnHitOriginGraphSession.value = null;
+}
+function resolveCnHitOriginLocateTarget(locator) {
+  // Touch reactive layer/action/report state so CnHitOriginGraphDialog updates whenever visibility changes
+  const layers = cnOverlayLayers.value;
+  void layers?.buffs;
+  void layers?.marks;
+  void layers?.internalBuffs;
+  void cnPlanningActions.value;
+  void cnSettledDisplayReport.value;
+
+  if (!locator || !locator.id) {
+    return { canLocate: false, reason: '无对应可定位对象' };
+  }
+  if (!cnHitOriginGraphCanLocate.value) {
+    return { canLocate: false, reason: cnHitOriginGraphLocateDisabledReason.value };
+  }
+  if (locator.reportRevision !== cnSettledDisplayReportRevision.value) {
+    return { canLocate: false, reason: cnHitOriginGraphLocateDisabledReason.value };
+  }
+  const grid = cnTimelineGrid.value;
+  if (typeof grid?.resolveVisibleLocateTarget === 'function') {
+    return grid.resolveVisibleLocateTarget(locator);
+  }
+  return { canLocate: false, reason: '当前时间轴不可见，仅支持回看与复制 ID' };
+}
+
+async function handleCnHitOriginLocateSource(locator) {
+  const verified = resolveCnHitOriginLocateTarget(locator);
+  if (!verified.canLocate) return;
+
+  if (verified.kind === 'action' && verified.action) {
+    closeCnHitOriginGraph();
+    if (cnActiveCombatReport.value) closeCnCombatReport();
+    selectAction({ actionId: verified.action.id, mode: 'replace' });
+    if (cnInspectorMode.value === 'review') closeCnInspector({ restoreFocus: false });
+    // Wait two ticks so useCnLoadoutModalFocus unmount cleanup runs first, then focus the actual timeline target
+    await nextTick();
+    await nextTick();
+    await cnTimelineGrid.value?.revealLocatedTimelineTarget?.(locator);
+    return;
+  }
+
+  if (verified.kind === 'buff' && verified.bar) {
+    closeCnHitOriginGraph();
+    if (cnActiveCombatReport.value) closeCnCombatReport();
+    selectCnFocusItem({ kind: 'buff', id: verified.bar.id, data: verified.bar });
+    await nextTick();
+    await nextTick();
+    await cnTimelineGrid.value?.revealLocatedTimelineTarget?.(locator);
+  }
+}
+
 const cnDefaultTimelineHits = computed(() =>
   cnCompactWorkbench.value
     ? projectCnDefaultTimelineHits({
@@ -3842,6 +4008,7 @@ const cnDefaultTimelineHits = computed(() =>
         actors: cnPlanningActors.value,
         actions: cnPlanningActions.value,
         pets: cnPlanningPets.value,
+        reportRevision: cnSettledDisplayReportRevision.value,
       })
     : [],
 );
@@ -5878,10 +6045,15 @@ watch(
   ([compact, displayReport, retainedReport, dragActive]) => {
     if (!compact) {
       cnSettledDisplayReport.value = null;
+      cnHitOriginGraphSession.value = null;
       return;
     }
     if (dragActive) return;
-    cnSettledDisplayReport.value = displayReport ?? retainedReport ?? null;
+    const nextReport = displayReport ?? retainedReport ?? null;
+    if (nextReport !== cnSettledDisplayReport.value && cnHitOriginGraphSession.value?.origin === 'panel') {
+      cnHitOriginGraphSession.value = null;
+    }
+    cnSettledDisplayReport.value = nextReport;
   },
   { immediate: true }
 );
@@ -6001,6 +6173,8 @@ watch(() => scenarioWorkspace.value.activeScenarioId, () => {
   clearCnPlanningActionNotice();
   cnFullReportError.value = '';
   cnFocusItem.value = null;
+  cnHitOriginGraphSession.value = null;
+  cnReportRevisionEpoch.value += 1;
   cnLastFullResultReport.value = null;
   cnLastFullResultCritKey.value = '';
   closeCnDirectLoadoutModal();
@@ -11337,6 +11511,12 @@ function selectCnFocusItem(item) {
   }
 }
 
+function clearCnAnalysisFocus() {
+  cnFocusItem.value = null;
+  selectedActionId.value = '';
+  selectedActionIds.value = [];
+}
+
 function openCnCombatReportWithLens({ lens = 'attribution' } = {}) {
   cnReportInitialLens.value = lens === 'source' ? 'source' : 'attribution';
   if (cnRecoveredReplay.value) {
@@ -11347,6 +11527,9 @@ function openCnCombatReportWithLens({ lens = 'attribution' } = {}) {
 }
 
 function closeCnCombatReport() {
+  if (cnHitOriginGraphSession.value?.origin === 'report') {
+    cnHitOriginGraphSession.value = null;
+  }
   cnOpenRecoveredClockCaptureId.value = null;
   cnCombatReport.value = null;
   cnCombatReportKey.value = '';
@@ -12034,6 +12217,8 @@ function applyWorkbenchScenarioDraftState(draft) {
   cancelCnPlanningAppends();
   cnTimelineReport.value=null;cnTimelineReportKey.value='';
   cnFocusItem.value = null;
+  cnHitOriginGraphSession.value = null;
+  cnReportRevisionEpoch.value += 1;
   cnLastFullResultReport.value = null;
   cnLastFullResultCritKey.value = '';
   cnFullReportError.value = '';
@@ -12115,6 +12300,8 @@ function clearWorkbenchProjectTransientState() {
   pauseTimelinePlayback();
   clearCnPlanningActionNotice();
   cnFocusItem.value = null;
+  cnHitOriginGraphSession.value = null;
+  cnReportRevisionEpoch.value += 1;
   cnLastFullResultReport.value = null;
   cnLastFullResultCritKey.value = '';
   cnFullReportError.value = '';
@@ -12211,6 +12398,15 @@ function redoWorkbenchEdit() {
 }
 
 function handleWorkbenchKeyboardShortcut(event) {
+  if (cnHitOriginGraphSession.value) {
+    // Mounted graph dialog handles Escape in capture (pan -> filter -> dialog).
+    // Guard lazy-mount window and prevent any workbench shortcut from leaking through.
+    if (event.key === 'Escape' && !event.defaultPrevented && !event.isComposing) {
+      event.preventDefault();
+      closeCnHitOriginGraph();
+    }
+    return;
+  }
   if (cnAutoSearchSession.value) {
     // The mounted dialog handles Escape in capture. Cover the lazy mount here.
     if (event.key === 'Escape' && !event.defaultPrevented && !event.isComposing) {

@@ -1,0 +1,698 @@
+import { beforeAll, afterAll, describe, expect, it, vi } from 'vitest';
+import { CN_HIT_ORIGIN_FILTERS, CN_HIT_ORIGIN_RELATIONS, getCnHitIndex, listActionHits,
+  projectCnDamageComposition, projectHitDetail, projectHitOrigins } from '../../simulation/projection/cnHitProvenanceProjection';
+
+const HP='enemyHpDamage';
+const actorId='actor-101010';
+const seq=[1,1,1,1,1,10,12,10,13,10,1,1,1,1];
+const times=[0,360,980,1780,2300,3160,4280,6020,7140,12300,13620,14840,16280,17180];
+const kit={nativeLoadout:1,soulessenceId:10014,soulessenceLevel:1,soulessenceRank:1,soulessenceGrade:0,
+  nativeEquipment:[1010211,1020111,1030111,1040111,1050111].map(id=>({id,level:0,quality:0,grade:0}))};
+const fixtures=[
+  {keys:[10],times:[0],extra:{initialSpecialResources:{101010115:100}}},
+  {id:108002,keys:[12],times:[0]},
+  {keys:[12],times:[0],extra:{targetShieldValue:1000,maxHp:500,ordinaryCritical:1,ordinaryCriticalSeed:12345}},
+  {team:true,extra:{...kit,ordinaryCritical:2,heroFavorabilityLevel:5,maxHp:10000000}},
+  {team:true,extra:{...kit,ordinaryCritical:0,heroFavorabilityLevel:5,maxHp:10000000},
+    keys:[...seq,1,1,1,1,1,10,12],times:[...times,22600,22960,23580,24380,24900,25760,26900]},
+  {team:true,extra:{...kit,initialEnergy:0,maxHp:10000000},keys:seq.slice(0,8),times:times.slice(0,8)},
+];
+
+let runtime, draft, base;
+function makeOptions({keys=seq,times:at=times,team=false,extra={},id=101010,pet=500001}={}) {
+  const actions=keys.map((k,i)=>draft.createCnPlanningActionDraft({characterId:id,id:'a'+i,
+    skillId:id*100+k,startMs:at[i],...(k===1?{normalInputMode:'tap'}:{})}));
+  const baseline={...base,nativePanel:1,initialEnergy:100,characterLevel:100,grade:6,...extra};
+  const teamIds=team?[id,107002,199001]:[id];
+  const options={planning:draft.createCurrentCnPlanning(),teamSlots:teamIds.map(characterId=>({characterId})),baseline,actions,observationMs:30000};
+  if(team&&keys.length!==14)Object.assign(options,{
+    baselinesByCharacter:Object.fromEntries(teamIds.map(characterId=>[characterId,{...baseline}])),
+    petDeployments:[pet,500537,500092].map((petId,i)=>({ownerActorId:`actor-${teamIds[i]}`,petId,petLevel:100,initialSp:100})),
+  });
+  else if(team)Object.assign(options,{
+    baselinesByCharacter:{[id]:baseline,107002:{...base,nativePanel:1,initialEnergy:100},199001:{...base,nativePanel:1,initialEnergy:100}},
+    petDeployments:[{ownerActorId:`actor-${id}`,petId:pet,petLevel:1,initialSp:100}],
+  });
+  return options;
+}
+
+const makeSelection=(index,entry)=>({
+  reportRevision:index.reportRevision,trackKey:HP,hitKey:entry.snapshot.hitKey,
+  targetId:entry.snapshot.targetId??null,snapshotIndex:entry.snapshotIndex,
+});
+const findHit=(index,match)=>makeSelection(index,index.hpEntries.find(({snapshot})=>match(snapshot)));
+const keysOf=detail=>detail.steps.map(row=>row.stepKind);
+const flatRows=rows=>rows.flatMap(row=>[row,...flatRows(row.children??[]),...flatRows(row.inputs??[])]);
+function expectConservation(composition,total,count){
+  expect(composition).toMatchObject({totalDamage:total,hitCount:count});
+  for(const group of [composition.byDamageMode,composition.byElement]){
+    expect(group.reduce((sum,row)=>sum+row.damage,0)).toBe(total);
+    expect(group.reduce((sum,row)=>sum+row.hitCount,0)).toBe(count);
+    expect(group.every(row=>row.share===(total>0?row.damage/total:0))).toBe(true);
+    expect(group.map(row=>row.damage)).toEqual(group.map(row=>row.damage).sort((a,b)=>b-a));
+  }
+}
+
+describe('3217420 full Worker hit provenance A–F',()=>{
+  const reports=[];
+  const indexes=[];
+  beforeAll(async()=>{
+    vi.stubEnv('MODE','cn-boss-public-beta');
+    vi.resetModules();
+    const [worker,drafts,calc]=await Promise.all([
+      import('../../features/workbench/cnPlanningWorkerRuntime'),import('../../domain/cnPlanningDraft'),import('../../domain/cnPlanningCalculation'),
+    ]);
+    draft=drafts;
+    base=calc.CN_PLANNING_REFERENCE_BASELINE;
+    runtime=worker.createCnPlanningWorkerRuntime();
+    for(const [i,config] of fixtures.entries()){
+      const result=await runtime({id:i,kind:'cn-planning',bossScope:true,resultMode:'full',options:makeOptions(config)});
+      expect(result.ok,result.error).toBe(true);
+      reports.push(result.report);
+      indexes.push(getCnHitIndex(result.report,String.fromCharCode(65+i)));
+    }
+  },120000);
+  afterAll(()=>{vi.unstubAllEnvs();vi.resetModules();});
+
+  it('preserves every HP row, its original snapshot index, exact points and provider totals',()=>{
+    const expected=[[5,2790],[80,14960],[8,500],[154,104346],[209,124469],[87,23076]];
+    for(const [i,index] of indexes.entries()){
+      const [count,total]=expected[i];
+      expect(index.hpEntries).toHaveLength(count);
+      let applied=0;
+      for(const entry of index.hpEntries){
+        const selection=makeSelection(index,entry);
+        const detail=projectHitDetail(index,selection);
+        expect(detail.status).not.toMatch(/stale|missing|ambiguous/);
+        expect(detail.selection).toEqual(selection);
+        expect(index.report.snapshots[entry.snapshotIndex]).toBe(entry.snapshot);
+        expect(detail.context).toMatchObject({target:{id:entry.snapshot.targetId},actionId:entry.snapshot.actionId,timeMs:entry.snapshot.timeMs});
+        const {self,ext,final}=detail.attribution;
+        expect(self+ext.reduce((sum,row)=>sum+row.value,0)).toBe(final);
+        expect(detail.result.applied.raw).toBe(final);
+        expect(detail.context.elementKey).not.toBeNull();
+        expect(detail.context.damageMode).not.toBeNull();
+        applied+=final;
+      }
+      expect(applied).toBe(total);
+      expect(getCnHitIndex(reports[i],index.reportRevision)).toBe(index);
+      const composition=projectCnDamageComposition(index);
+      expectConservation(composition,total,count);
+      expect(composition.totalDamage).toBe(index.report.appliedTotals.enemyHpDamage);
+      expect(composition.actorOptions.slice(1).reduce((sum,row)=>sum+row.totalDamage,0)).toBe(total);
+      for(const source of index.report.damageAttribution.bySource.filter(row=>row.total>0)){
+        const ownerId=`actor-${source.heroId}`;
+        const owned=projectCnDamageComposition(index,{actorId:ownerId});
+        const ownedHits=index.hpEntries.filter(entry=>projectHitDetail(index,makeSelection(index,entry)).context.ownerActorId===ownerId);
+        expectConservation(owned,source.total,ownedHits.length);
+      }
+    }
+  });
+
+  it('retains execution identity across a triggered group and a detached summon',()=>{
+    const [a,b]=indexes;
+    const hits=listActionHits(a,'a0');
+    expect(hits).toHaveLength(5);
+    expect(hits.every(row=>row.actionId==='auto-burst-a0'&&row.skill.formIndex===2)).toBe(true);
+    const dag=projectHitOrigins(a,hits[0].selection,'all');
+    expect(dag.nodes).toEqual(expect.arrayContaining([expect.objectContaining({kind:'action',fields:expect.objectContaining({actionId:'auto-burst-a0'})})]));
+    expect(dag.nodes.find(row=>row.kind==='action')?.fields.actionId).not.toBe('a0');
+    const castIds=dag.nodes.filter(node=>node.kind==='cast').map(node=>node.fields.actionId);
+    expect(castIds).toEqual(['auto-burst-a0','a0']);
+
+    const selection=findHit(b,row=>row.timeMs===1240);
+    const detail=projectHitDetail(b,selection);
+    expect(detail.context).toMatchObject({actionId:'a0',source:{kind:'summon',ownerActorId:'actor-108002'},skill:{id:48006101},
+      damageMode:'direct',damageModeLabel:'直伤',elementKey:'water',elementLabel:'水'});
+    expect(detail.result.applied.raw).toBe(187);
+    const graph=projectHitOrigins(b,selection);
+    const summon=graph.nodes.find(row=>row.kind==='summon');
+    expect(summon).toMatchObject({timeMs:520,fields:{skillId:48006101}});
+    expect(graph.edges).toEqual(expect.arrayContaining([
+      expect.objectContaining({from:graph.rootId,to:summon.id,relation:'carriedBy'}),
+      expect.objectContaining({from:summon.id,relation:'spawnedBy'}),
+    ]));
+  });
+
+  it('shows the seeded shield and lethal chronology while keeping the post-kill formula',()=>{
+    const index=indexes[2];
+    const expected=[
+      [260,0,0,'shield-absorbed'],[520,376,376,'partial-shield'],
+      [620,124,688,'first-lethal'],[1000,0,null,'post-kill'],
+    ];
+    for(const [at,hp,remaining,kind] of expected){
+      const detail=projectHitDetail(index,findHit(index,row=>row.timeMs===at));
+      expect(detail.result).toMatchObject({applied:{raw:hp},settlementKind:kind,crit:{mode:'seed',seed:12345}});
+      expect(detail.settlement.find(row=>row.id==='before-shield').value.raw).toBe(at===1000?413:688);
+      expect(detail.settlement.find(row=>row.id==='after-shield')?.value.raw??null).toBe(remaining);
+      expect(keysOf(detail)).toContain('native-base-formula');
+      expect(detail.result.comparison.critical.raw).toBeNull();
+      expect(detail.result.comparison.nonCritical.raw).toBe(hp);
+    }
+    const lethal=projectHitDetail(index,findHit(index,row=>row.timeMs===620));
+    expect(lethal.settlement.find(row=>row.id==='target-hp')).toMatchObject({before:{raw:124},value:{raw:0}});
+    const first=projectHitDetail(index,findHit(index,row=>row.timeMs===260));
+    expect(first.settlement.find(row=>row.id==='shield-absorbed')).toMatchObject({
+      before:1000,after:312,shieldBefore:1000,shieldAfter:312,summary:'护盾 1,000 → 312',
+    });
+    const partial=projectHitDetail(index,findHit(index,row=>row.timeMs===520));
+    expect(partial.settlement.find(row=>row.id==='shield-absorbed')).toMatchObject({
+      before:312,after:0,summary:'护盾 312 → 0',
+    });
+    expect(first.result.crit).toMatchObject({randomRaw:5827,chanceRaw:500,decision:'non-critical'});
+    expect(first.baseRows.find(row=>row.id==='skill-multiplier').value.availability).toBe('missing');
+    expect(flatRows(first.baseRows).find(row=>row.id==='formulaId').value.raw).toBe(2);
+  });
+
+  it('reads expected multiplier and both self modifiers without partitioning damage again',()=>{
+    const index=indexes[3];
+    const detail=projectHitDetail(index,makeSelection(index,index.hpEntries[0]));
+    expect(detail.result).toMatchObject({applied:{raw:345},critMode:'expected',decision:'expected',
+      comparison:{critical:{raw:null},nonCritical:{raw:null}}});
+    const ordinary=detail.steps.find(row=>row.stepKind==='ordinary-critical');
+    expect(ordinary.factor.raw).toBeCloseTo(1.025,7);
+    expect(detail.result.crit.critical).toBeNull();
+    const selection=findHit(index,h=>h.calculationTrace?.find(step=>step.name==='general')?.bucketInputs
+      ?.filter(input=>input.providerKey==='hero:101010'&&input.attributeId===21).length===2);
+    const modifiers=projectHitDetail(index,selection).steps.find(row=>row.stepKind==='general').inputs;
+    const own=modifiers.filter(input=>input.providerKey==='hero:101010');
+    expect(own.map(input=>input.value.raw).sort((a,b)=>a-b)).toEqual([300,2000]);
+    expect(own.every(input=>input.value.unit==='basis-points')).toBe(true);
+    const graph=projectHitOrigins(index,selection,'all');
+    const timeMs=index.bySnapshotIndex.get(selection.snapshotIndex).snapshot.timeMs;
+    const increase=graph.nodes.find(node=>node.kind==='modifier'&&node.fields.attributeId===21&&node.fields.raw===300);
+    expect(increase).toMatchObject({title:'怀疑',timeMs,timeLabel:`读取 ${(timeMs/1000).toFixed(3)}s`,subtitle:'伤害增幅 +3%',
+      fields:{value:'+3%',raw:300,readAtMs:timeMs},recordRef:{table:'snapshots',index:selection.snapshotIndex,field:'bucketInputs'}});
+    expect(graph.nodes.some(node=>node.kind==='staticSource')).toBe(false);
+    expect(graph.availableFilters.find(row=>row.id==='modifiers')).toMatchObject({label:'战斗修正',disabled:false});
+  });
+
+  it('names both executed 10101042 forms in the ledger and on their action and cast nodes',()=>{
+    const index=indexes[4];
+    for(const [formIndex,variantName] of [[0,'特殊重击'],[1,'强化特殊重击']]){
+      const life=index.report.mainSkillLifecycles.find(row=>row.controlId===10101042&&row.formIndex===formIndex);
+      expect(life).toBeDefined();
+      const hit=index.hpEntries.find(entry=>entry.snapshot.actionId===life.actionId&&entry.snapshot.sourceIdentity?.skillId===10101042);
+      expect(hit).toBeDefined();
+      const selection=makeSelection(index,hit);
+      const expectedName=`${variantName} · 画扇春`;
+      expect(projectHitDetail(index,selection).context).toMatchObject({variantName,familyName:'画扇春',
+        skill:{name:expectedName,formIndex}});
+      const graph=projectHitOrigins(index,selection,'production');
+      for(const kind of ['action','cast']){
+        expect(graph.nodes.find(node=>node.kind===kind&&node.fields.actionId===life.actionId))
+          .toMatchObject({title:expectedName,subtitle:'画扇春',fields:{variantName,familyName:'画扇春'}});
+      }
+    }
+  });
+
+  it('renders base-minimum-only wind, light and true damage without inventing steps or mark packs',()=>{
+    const index=indexes[4];
+    for(const elementId of [796,951,997,996]){
+      const selection=findHit(index,h=>h.elementId===elementId);
+      const detail=projectHitDetail(index,selection);
+      expect(detail.baseRows).toEqual(expect.arrayContaining([expect.objectContaining({label:'基础伤害（保底后）'})]));
+      expect(keysOf(detail)).toContain('base-minimum');
+      expect(keysOf(detail)).not.toContain('native-base-formula');
+      expect(keysOf(detail)).not.toContain('ordinary-critical');
+      expect(detail.result.decision).toBe('not-applicable');
+      expect(detail.context.element).toBe(elementId===796?'wind':'light');
+      expect(detail.context).toMatchObject({elementKey:elementId===796?'wind':'light',elementLabel:elementId===796?'风':'光',
+        damageMode:elementId===996?'real':'overdrive',damageModeLabel:elementId===996?'真伤':'超限'});
+      const graph=projectHitOrigins(index,selection,'all');
+      if(elementId===951){
+        expect(graph.edges.some(edge=>edge.relation==='causedBy')).toBe(true);
+        expect(graph.nodes.find(row=>row.fields.acquisitionId)?.fields.actionId).toBe('a8');
+      } else {
+        expect(graph.edges.some(edge=>edge.relation==='consumedMark'||edge.relation==='causedBy')).toBe(false);
+      }
+      if(elementId===996){
+        expect(detail.context.damageMode).toBe('real');
+        expect(keysOf(detail)).not.toContain('unified-defense');
+        expect(keysOf(detail).indexOf('hit-location')).toBeLessThan(keysOf(detail).indexOf('mastery'));
+      }
+    }
+    const wind=projectHitDetail(index,findHit(index,h=>h.elementId===796));
+    expect(wind.baseRows[0].value.raw).toBeCloseTo(1078.56,2);
+    const panel=flatRows(wind.baseRows).find(row=>row.id==='panel');
+    expect(panel.value.raw).toBe(963);
+    expect(panel.children.map(row=>row.value.raw)).toEqual([930,0,33]);
+    expect(panel.inputs.filter(row=>row.attributeId===1).map(row=>row.value.raw).sort((a,b)=>a-b)).toEqual([32,47,56,795]);
+    expect(panel.inputs.filter(row=>row.attributeId===2001).reduce((sum,row)=>sum+row.value.raw,0)).toBe(33);
+  });
+
+  it('keeps E combat origins and removes all cultivation nodes from every E root',()=>{
+    const index=indexes[4];
+    const selection=findHit(index,hit=>hit.elementId===101010130);
+    const detail=projectHitDetail(index,selection);
+    expect(detail.context).toMatchObject({elementKey:'wind',elementLabel:'风',damageMode:'direct',damageModeLabel:'直伤'});
+    expect(listActionHits(index,detail.context.actionId).find(row=>row.selection.snapshotIndex===selection.snapshotIndex))
+      .toMatchObject({elementKey:'wind',elementLabel:'风',damageMode:'direct',damageModeLabel:'直伤'});
+    expect(projectHitDetail(index,findHit(index,hit=>hit.elementId===101010165)).context)
+      .toMatchObject({elementKey:'fire',elementLabel:'火',damageMode:'direct'});
+    const relations=new Set();
+    let maxNodes=0,maxEdges=0;
+    for(const entry of index.hpEntries){
+      const graph=projectHitOrigins(index,makeSelection(index,entry),'all');
+      expect(graph.nodes.every(node=>node.kind!=='staticSource'||node.title==='创建时属性快照')).toBe(true);
+      expect(graph.edges.some(edge=>edge.relation==='equippedBy')).toBe(false);
+      for(const edge of graph.edges)relations.add(edge.relation);
+      maxNodes=Math.max(maxNodes,graph.nodes.length);
+      maxEdges=Math.max(maxEdges,graph.edges.length);
+    }
+    expect([...relations]).toEqual(expect.arrayContaining(['producedBy','originCast','bulletFrom','modifiedBy','providedBy','ownedBy','causedBy','stackedBy']));
+    expect(maxNodes).toBeLessThan(55);
+    expect(maxEdges).toBeLessThan(94);
+    const {byDamageMode,byElement}=projectCnDamageComposition(index);
+    console.log('E combat origins and damage',JSON.stringify({nodes:maxNodes,edges:maxEdges,byDamageMode,byElement}));
+  });
+
+  it('keeps the pet hit independent and rejects old results for a 0 SP R',async()=>{
+    const index=indexes[3];
+    const selection=findHit(index,h=>h.timeMs===1340&&h.actionId==null&&h.skillId===504004);
+    const detail=projectHitDetail(index,selection);
+    expect(detail.context).toMatchObject({actionId:null,source:{kind:'pet',ownerActorId:actorId},skill:{id:504004},
+      elementKey:'wind',elementLabel:'风',damageMode:'direct',damageModeLabel:'直伤'});
+    expect(detail.result.applied.raw).toBe(18);
+    const dag=projectHitOrigins(index,selection,'all');
+    expect(dag.nodes.some(row=>row.kind==='action')).toBe(false);
+    expect(dag.edges.some(edge=>edge.relation==='ownedBy')).toBe(true);
+    expect(listActionHits(index,null).some(row=>row.selection.snapshotIndex===selection.snapshotIndex)).toBe(true);
+    const old=indexes[5];
+    const failure=await runtime({id:'F+',kind:'cn-planning',bossScope:true,resultMode:'full',
+      options:makeOptions({...fixtures[5],keys:seq.slice(0,9),times:times.slice(0,9)})});
+    expect(failure).toMatchObject({ok:false,error:expect.stringContaining('CN insufficient SP for action a8')});
+    expect(getCnHitIndex(failure.report,'F+')).toBeNull();
+    expect(listActionHits(old,'a8')).toEqual([]);
+    expect(projectHitDetail(old,{...makeSelection(old,old.hpEntries[0]),reportRevision:'F+'}).status).toBe('stale');
+  });
+
+  it('measures sample E without cloning reports and reports cold per-root cost',()=>{
+    const report=reports[4],samples={index:[],detail:[],dag:[],composition:[]};
+    const clone=vi.spyOn(globalThis,'structuredClone');
+    let nodes=0,edges=0;
+    try {
+      for(let i=0;i<60;i++){
+        let t=performance.now();
+        const index=getCnHitIndex(report,`measure-${i}`);
+        samples.index.push(performance.now()-t);
+        const selection=findHit(index,hit=>hit.elementId===796);
+        t=performance.now();
+        expect(projectHitDetail(index,selection).result.applied.raw).toBeGreaterThan(0);
+        samples.detail.push(performance.now()-t);
+        t=performance.now();
+        const graph=projectHitOrigins(index,selection,'all');
+        samples.dag.push(performance.now()-t);
+        nodes=graph.nodes.length;edges=graph.edges.length;
+        t=performance.now();
+        expect(projectCnDamageComposition(index).totalDamage).toBe(124469);
+        samples.composition.push(performance.now()-t);
+      }
+      expect(clone).not.toHaveBeenCalled();
+    }finally{clone.mockRestore();}
+    const metrics=Object.fromEntries(Object.entries(samples).map(([k,v])=>{
+      v.sort((a,b)=>a-b);
+      return [k,[v[Math.ceil(v.length*.5)-1],v[Math.ceil(v.length*.95)-1]].map(n=>Number(n.toFixed(3)))];
+    }));
+    console.log('E P50/P95 ms',JSON.stringify({bytes:Buffer.byteLength(JSON.stringify(report)),...metrics,nodes,edges}));
+  });
+});
+
+function frame(hitKey,timeMs,extra={}) {
+  return {hitKey,timeMs,trackKey:HP,targetId:'target',actionId:'a',actorId,
+    before:{enemyHp:{currentValue:100}},after:{enemyHp:{currentValue:90}},
+    calculationTrace:[{name:'base-minimum',value:10}],...extra};
+}
+const delta=(hit,damage=10)=>({trackKey:HP,hitKey:hit.hitKey,timeMs:hit.timeMs,actionId:hit.actionId,actorId,
+  ...(hit.targetId!=null?{targetId:hit.targetId}:{}),delta:damage});
+const attribution=(hit,final=10)=>({hitKey:hit.hitKey,actionId:hit.actionId,targetId:hit.targetId,selfKey:'hero:101010',self:final,final,ext:[]});
+function deepFreeze(obj){
+  if(obj&&typeof obj==='object'&&!Object.isFrozen(obj)){
+    for(const child of Object.values(obj))deepFreeze(child);
+    Object.freeze(obj);
+  }
+  return obj;
+}
+
+describe('read-only joins and bounded origin graphs',()=>{
+  it('uses elemental tags and explicit calculator evidence with unknown and conflicting inputs kept visible',()=>{
+    const expected=[['physical','物理'],['fire','火'],['wind','风'],['earth','地'],['wood','木'],['ice','冰'],
+      ['water','水'],['thunder','雷'],['light','光'],['dark','暗']];
+    const snapshots=expected.map((_,i)=>frame('typed-'+i,i,{
+      calculationBreakdown:{propertyTags:{tags:[22,30+i,301,0]}},sourceIdentity:{damageMode:'normal'},
+    })).concat([
+      frame('step-wind',10,{calculationTrace:[{name:'element',stepContext:{elementType:2,damageType:10}}]}),
+      frame('untagged',11,{sourceIdentity:{tags:[0,22,301]}}),
+      frame('conflict',12,{sourceIdentity:{tags:[32,38]}}),
+    ]);
+    const index=getCnHitIndex({snapshots},'typed');
+    const details=index.hpEntries.map(entry=>projectHitDetail(index,makeSelection(index,entry)).context);
+    expect(details.slice(0,10).map(row=>[row.elementKey,row.elementLabel])).toEqual(expected);
+    expect(details.slice(0,10).every(row=>row.damageMode==='direct'&&row.damageModeLabel==='直伤')).toBe(true);
+    expect(details[10]).toMatchObject({elementKey:'wind',damageMode:'overdrive'});
+    expect(details.slice(11).map(row=>[row.elementKey,row.damageMode,row.damageModeLabel]))
+      .toEqual([[null,null,'未归类'],[null,null,'未归类']]);
+  });
+
+  it('partitions applied damage by explicit owner without merging pets across characters or reallocating buffs',()=>{
+    const other='actor-112002';
+    const body=frame('body',1,{sourceIdentity:{tags:[32],damageType:1}});
+    const pet=frame('pet',2,{actorId:'pet-runtime',actionId:null,
+      sourceIdentity:{nativePetInstanceId:'pet-runtime',tags:[31],damageMode:'overlimit'}});
+    const summon=frame('summon',3,{actorId:'summon-runtime',
+      sourceIdentity:{summonedItemInstanceId:'summon-runtime',tags:[38],damageType:6}});
+    const unassigned=frame(null,4,{actorId:null,actionId:null,
+      before:{enemyHp:{currentValue:11}},after:{enemyHp:{currentValue:9}}});
+    const zero=frame('zero',5,{actorId:other,sourceIdentity:{tags:[39],damageType:6}});
+    const missing=frame('missing',6,{actorId:other,before:null,after:null});
+    const report=deepFreeze({snapshots:[body,pet,summon,unassigned,zero,missing,{...body,trackKey:'enemyToughnessDamage'}],
+      deltas:[delta(body,30),{...delta(pet,12),actorId:pet.actorId},{...delta(zero,0),actorId:other}],
+      damageAttribution:{hits:[{...attribution(body,31),self:11,ext:[{value:20,providerKey:'hero:112002'}]},attribution(summon,9)]},
+      nativePets:{instances:[{instanceId:'pet-runtime',ownerActorId:actorId}]},
+      summonedItems:[{instanceId:'summon-runtime',actorId:other}],
+      playerSwitchState:{roster:[{actorId,displayName:'涂山小玉'},{actorId:other,displayName:'艾妮丝'}]},
+    });
+    const index=getCnHitIndex(report,'composition');
+    const result=projectCnDamageComposition(index);
+    expectConservation(result,53,5);
+    expect(result).toMatchObject({scope:'team',attributionBasis:'owner-actor',unavailableHitCount:1,actorOptions:[
+      {id:null,label:'全队',totalDamage:53},{id:actorId,label:'涂山小玉',totalDamage:42},
+      {id:other,label:'艾妮丝',totalDamage:9},{id:'unassigned',label:'归属未记录',totalDamage:2},
+    ]});
+    expect(result.byElement).toEqual(expect.arrayContaining([expect.objectContaining({key:'dark',damage:0,share:0,hitCount:1}),
+      expect.objectContaining({key:'unknown',damage:2,hitCount:1})]));
+    const selected=projectCnDamageComposition(index,{actorId:other});
+    expectConservation(selected,9,2);
+    expect(selected).toMatchObject({scope:'actor',actorId:other,unavailableHitCount:1});
+    expect(selected.actorOptions).toBe(result.actorOptions);
+    expect(projectCnDamageComposition(index)).toBe(result);
+    expect([result,result.actorOptions,...result.actorOptions,result.byElement,...result.byElement].every(Object.isFrozen)).toBe(true);
+    getCnHitIndex(report,'replacement');
+    expect(projectCnDamageComposition(index)).toBeNull();
+  });
+
+  it('returns candidates for duplicate HP keys and joins only target-bound rows',()=>{
+    const first=frame('same',100),second=frame('same',100,{targetId:'other'});
+    const report={snapshots:[{...first,trackKey:'enemyToughnessDamage'},first,second],deltas:[delta(first,16),delta(second,7)],
+      damageAttribution:{hits:[attribution(first,16),attribution(second,7)]}};
+    const index=getCnHitIndex(report,'duplicates');
+    const incomplete={reportRevision:'duplicates',trackKey:HP,hitKey:'same'};
+    expect(projectHitDetail(index,incomplete)).toMatchObject({status:'ambiguous',candidates:[
+      {selection:{targetId:'target',snapshotIndex:1}},{selection:{targetId:'other',snapshotIndex:2}},
+    ]});
+    expect(projectHitOrigins(index,incomplete).status).toBe('ambiguous');
+    expect(projectHitDetail(index,{...incomplete,targetId:'other'}).result.applied.raw).toBe(7);
+    expect(projectHitDetail(index,{...incomplete,snapshotIndex:1}).result.applied.raw).toBe(16);
+    expect(projectHitDetail(index,{...incomplete,targetId:'other',snapshotIndex:1}).status).toBe('missing');
+    expect(projectHitDetail(index,{...incomplete,snapshotIndex:0}).status).toBe('missing');
+    expect(projectHitDetail(index,{...incomplete,snapshotIndex:1,actorId:'actor-112002'}).status).toBe('missing');
+    expect(projectHitDetail(index,{...incomplete,snapshotIndex:1,actionId:'another'}).status).toBe('missing');
+
+    const unbound=getCnHitIndex({snapshots:[first,second],deltas:[{...delta(first),targetId:null}]},'unbound');
+    expect(projectHitDetail(unbound,makeSelection(unbound,unbound.hpEntries[0])).result.applied.raw).toBeNull();
+    const repeated=getCnHitIndex({snapshots:[first,{...first}],deltas:[delta(first)]},'repeated');
+    expect(projectHitDetail(repeated,makeSelection(repeated,repeated.hpEntries[0])).status).toBe('partial');
+    expect(projectHitDetail(repeated,makeSelection(repeated,repeated.hpEntries[0])).result.applied.raw).toBeNull();
+  });
+
+  it('degrades historical reports and never reuses selections across publication revisions',()=>{
+    const hit=frame('older',0,{targetId:undefined,calculationTrace:undefined,calculationBreakdown:{baseMinimum:9,world:9}});
+    const report=deepFreeze({snapshots:[hit],deltas:[delta(hit,0)]});
+    const before=JSON.stringify(report);
+    const old=getCnHitIndex(report,'old'),selection=makeSelection(old,old.hpEntries[0]);
+    const detail=projectHitDetail(old,selection);
+    expect(detail).toMatchObject({status:'partial',context:{frame:0,target:{id:null}},result:{applied:{raw:0,availability:'known'}}});
+    expect(detail.warnings).toContain('没有记录本击的计算步骤顺序');
+    expect(detail.baseRows).toEqual(expect.arrayContaining([expect.objectContaining({label:'基础伤害（保底后）'})]));
+    expect(detail.steps.every(step=>step.factor==null)).toBe(true);
+    expect(projectHitDetail(old,selection)).toEqual(detail);
+    expect(projectHitOrigins(old,selection)).toEqual(projectHitOrigins(old,selection));
+    const next=getCnHitIndex(report,'new');
+    expect(next).not.toBe(old);
+    expect(projectHitDetail(old,selection).status).toBe('stale');
+    expect(projectHitDetail(next,selection).status).toBe('stale');
+    expect(listActionHits(old,'a')).toEqual([]);
+    expect(JSON.stringify(report)).toBe(before);
+    expect(next.hpEntries[0].snapshot).toBe(hit);
+  });
+
+  it('makes settlement conflicts explicit, reads only recorded factors and respects count shields and HP floors',()=>{
+    const hit=frame('exact',100,{calculationTrace:[
+      {name:'world',value:100},{name:'miscellaneous',value:20},{name:'break',value:40,factor:2},
+      {name:'hp-settlement',damageBeforeAbsorption:40,shieldAbsorbed:20,value:10},
+      {name:'source-mercy-hp-floor',hpBefore:11,value:10},
+      {name:'recorded-impact-settlement',generatedBeforeShield:40,calculatedAppliedDamage:10},
+    ]});
+    const index=getCnHitIndex({
+      snapshots:[hit],deltas:[delta(hit,8)],damageAttribution:{hits:[attribution(hit,10)]},
+      enemyShields:{history:[{hitKey:'exact',timeMs:100,targetId:'target',requestedDamage:40,remainingDamage:20,countShieldBlocked:true}]},
+    },'conflict');
+    const detail=projectHitDetail(index,makeSelection(index,index.hpEntries[0]));
+    expect(detail.status).toBe('partial');
+    expect(detail.warnings).toContain('结算记录不一致');
+    expect(detail.attribution).toMatchObject({self:10,final:10,canTotal:false,availability:'unverified'});
+    expect(detail.result).toMatchObject({delta:{raw:8},attributionFinal:{raw:10},applied:{raw:8,availability:'unverified'},settlementKind:'count-shield'});
+    expect(detail.settlement.map(row=>row.id)).toEqual(['before-shield','shield-absorbed','after-shield','hp-floor','target-hp','recorded-reference','applied']);
+    expect(detail.settlement.find(row=>row.id==='shield-absorbed')).toMatchObject({before:null,after:null,summary:null});
+    expect(detail.steps.map(row=>row.factor.raw)).toEqual([null,null,2]);
+  });
+
+  it('takes shield balances from the changed shield instances or recorded scalar values',()=>{
+    const hit=frame('shields',100);
+    const base={hitKey:hit.hitKey,timeMs:100,requestedDamage:70,remainingDamage:20};
+    const countShield={id:'count',remaining:2};
+    const read=fields=>{
+      const index=getCnHitIndex({snapshots:[hit],deltas:[delta(hit)],enemyShields:{history:[{...base,...fields}]}},'shields');
+      return projectHitDetail(index,makeSelection(index,index.hpEntries[0])).settlement.find(row=>row.id==='shield-absorbed');
+    };
+    expect(read({remainingBefore:100,remainingAfter:50})).toMatchObject({before:100,after:50,summary:'护盾 100 → 50'});
+    expect(read({before:[countShield,{id:'hp',remaining:50}],after:[countShield,{id:'hp',remaining:0}]}))
+      .toMatchObject({before:50,after:0,summary:'护盾 50 → 0'});
+    expect(read({before:[countShield,{id:'hp',remaining:50}],after:[countShield]}))
+      .toMatchObject({before:null,after:null,summary:null});
+  });
+
+  it('keeps an unknown modifier read time distinct from a pre-battle source',()=>{
+    for(const [timeMs,timeLabel] of [[18760,'读取 18.760s'],[null,'时刻未记录']]){
+      const hit=frame('read',timeMs,{calculationTrace:[{name:'general',bucketInputs:[
+        {attributeId:21,bucket:'dynamicExtra',value:300},
+      ]}]});
+      const index=getCnHitIndex({snapshots:[hit],deltas:[delta(hit)]},'read');
+      const graph=projectHitOrigins(index,makeSelection(index,index.hpEntries[0]),'modifiers');
+      expect(graph.nodes.find(row=>row.kind==='modifier')).toMatchObject({
+        timeMs,timeLabel,subtitle:'伤害增幅 +3%',fields:{readAtMs:timeMs,raw:300,value:'+3%'},
+        recordRef:{table:'snapshots',index:0,stepOrdinal:0,inputOrdinal:0,field:'bucketInputs'},
+        evidence:[{raw:300,unit:'basis-points'}],
+      });
+    }
+  });
+
+  it('does not assume same-tick zero is post-kill without comparable native order and ignores a mismatched lethal locator',()=>{
+    const lethal=frame('kill',500,{before:{enemyHp:{currentValue:10}},after:{enemyHp:{currentValue:0}}});
+    const zero=frame('zero',500,{before:{enemyHp:{currentValue:0}},after:{enemyHp:{currentValue:0}}});
+    const build=(rows,firstLethal)=>getCnHitIndex({
+      snapshots:rows,deltas:[delta(lethal),delta(zero,0)],damageAttribution:{hits:[attribution(lethal),attribution(zero,0)]},
+      fixedBossMetrics:{singleBarKill:{firstLethal}},
+    },'lethal');
+    const proof={snapshotIndex:0,hitKey:'kill',targetId:'target',timeMs:500,beforeHp:10,afterHp:0,runtimeSequenceIndex:7};
+    const initial=build([lethal,zero],proof);
+    expect(projectHitDetail(initial,makeSelection(initial,initial.hpEntries[1])).result.settlementKind).toBeNull();
+    const ordered=build([lethal,{...zero,runtimeSequenceIndex:8}],proof);
+    expect(projectHitDetail(ordered,makeSelection(ordered,ordered.hpEntries[1])).result.settlementKind).toBe('post-kill');
+    const wrong=build([lethal,{...zero,runtimeSequenceIndex:8}],{...proof,snapshotIndex:1});
+    expect(projectHitDetail(wrong,makeSelection(wrong,wrong.hpEntries[1])).result.settlementKind).toBeNull();
+  });
+
+  const effect=(eventId,instanceId,timeMs,operation,stackBefore,stackAfter,extra={})=>({
+    eventId,instanceId,instanceKey:'buffKey',effectId:'buff',targetId:actorId,sourceActorId:'provider',
+    timeMs,operation,stackBefore,stackAfter,appliedToCalculators:true,...extra,
+  });
+  const mod={instanceKey:'buffKey',effectId:'buff',value:20,side:'attacker',attributeId:21,bucket:'dynamicExtra'};
+  function graphOf(hit,effects,filter='all'){
+    const index=getCnHitIndex({snapshots:[hit],deltas:[delta(hit)],effects:{buffLifecycles:effects}},'history');
+    return projectHitOrigins(index,makeSelection(index,index.hpEntries[0]),filter);
+  }
+
+  it('joins only the active interval, leaves same-tick history unknown unless native order proves it and preserves bridge paths',()=>{
+    const hit=frame('buffed',100,{calculationTrace:[{name:'general',value:10,bucketInputs:[mod]}]});
+    const earlier=effect('old-apply','old',20,'apply',0,1);
+    const expired=effect('old-end','old',30,'expiry',1,0);
+    const apply=effect('new-apply','new',40,'apply',0,1);
+    const stack=effect('new-stack','new',60,'stack',1,2);
+    const atRead=effect('new-late','new',100,'stack',2,3);
+    const later=effect('new-end','new',120,'expiry',3,0);
+    const history=graphOf(hit,[earlier,expired,apply,stack,later],'history');
+    expect(history.nodes.filter(node=>node.kind==='effectState').map(node=>node.fields.eventId)).toEqual(['new-stack','new-apply']);
+    expect(history.edges.map(edge=>[edge.relation,edge.isBridge])).toEqual([
+      ['modifiedBy',true],['providedBy',true],['previousState',false],
+    ]);
+    expect(history.availableFilters.find(row=>row.id==='history')).toMatchObject({directCount:1,bridgeCount:2,disabled:false});
+    const ambiguous=graphOf(hit,[earlier,expired,apply,stack,atRead,later]);
+    expect(ambiguous.nodes.some(row=>row.kind==='effectState')).toBe(false);
+    const knownLater=graphOf({...hit,sourceSequencePath:[100,1]},[apply,stack,{...atRead,sourceSequencePath:[100,2]}]);
+    expect(knownLater.nodes.filter(row=>row.kind==='effectState').map(row=>row.fields.eventId)).toEqual(['new-stack','new-apply']);
+    const unknownHistory=graphOf(hit,[effect('same','new',60,'apply',0,1),stack]);
+    expect(unknownHistory.edges.some(row=>row.relation==='previousState')).toBe(false);
+    expect(graphOf(hit,[earlier,expired]).nodes.some(row=>row.kind==='effectState')).toBe(false);
+    expect(graphOf({...hit,calculationTrace:[{name:'general',value:10,bucketInputs:[{...mod,side:'target'}]}]},[apply,stack])
+      .nodes.some(row=>row.kind==='effectState')).toBe(false);
+    expect(graphOf(frame('unrelated',100),[apply]).edges.some(row=>row.relation==='modifiedBy')).toBe(false);
+  });
+
+  it('requires an explicitly referenced effect to survive the read within its own interval',()=>{
+    const hit=frame('explicit-effect',100,{sourceSequencePath:[10,5],
+      calculationTrace:[{name:'general',bucketInputs:[{...mod,instanceId:'one',effectEventId:'start'}]}]});
+    const start=effect('start','one',20,'apply',0,1);
+    const close=effect('close','one',100,'remove',1,0);
+    const otherClose=effect('other-close','two',100,'remove',1,0);
+    for(const end of [close,{...close,operation:'expiry',sourceSequencePath:[10,3]}]){
+      const graph=graphOf(hit,[start,end]);
+      expect(graph).toMatchObject({status:'partial',warnings:['修正读取的效果状态未记录或无法定序']});
+      expect(graph.nodes.find(node=>node.kind==='modifier')?.fields).toMatchObject({value:'+0.2%',raw:20});
+      expect(graph.nodes.some(node=>node.kind==='effectState')).toBe(false);
+    }
+    for(const end of [{...close,sourceSequencePath:[10,6]},otherClose]){
+      const graph=graphOf(hit,[start,end]);
+      expect(graph.nodes.filter(node=>node.kind==='effectState').map(node=>node.fields.eventId)).toEqual(['start']);
+      expect(graph.warnings).toEqual([]);
+    }
+  });
+
+  it('keeps parallel relationships, merges evidence and refuses cycles or cross-target causality',()=>{
+    const first=frame('first',50,{sourceIdentity:{causedByHitKey:'second'}});
+    const second=frame('second',50,{sourceIdentity:{causedByHitKey:'first'}});
+    const index=getCnHitIndex({
+      snapshots:[first,second,frame('other',40,{targetId:'elsewhere'})],
+      deltas:[delta(first),delta(second)],
+      effects:{sourceDamageEvents:[{hitKey:'first',timeMs:50,causedByHitKey:'second'}]},
+    },'cycle');
+    const graph=projectHitOrigins(index,makeSelection(index,index.hpEntries[0]),'all');
+    expect(graph.warnings).toContain('已省略循环来源关系');
+    const causes=graph.edges.filter(row=>row.relation==='causedBy');
+    expect(causes).toHaveLength(1);
+    expect(causes[0].evidenceRef).toHaveLength(2);
+    const parallel=graph.edges.filter(row=>row.from===graph.rootId&&row.to===graph.nodes.find(row=>row.kind==='entity').id);
+    expect(new Set(parallel.map(row=>row.relation))).toEqual(new Set(['runtimeSource','ownedBy']));
+    expect(new Set(graph.nodes.map(row=>row.id)).size).toBe(graph.nodes.length);
+
+    const cross={...first,sourceIdentity:{causedByHitKey:'other'}};
+    const targets=getCnHitIndex({snapshots:[cross,frame('other',40,{targetId:'elsewhere'})]},'cross-target');
+    expect(projectHitOrigins(targets,makeSelection(targets,targets.hpEntries[0]),'all').edges.some(row=>row.relation==='causedBy')).toBe(false);
+    const future=getCnHitIndex({snapshots:[first,{...second,timeMs:51}]},'future');
+    expect(projectHitOrigins(future,makeSelection(future,future.hpEntries[0]),'all').edges.some(row=>row.relation==='causedBy')).toBe(false);
+  });
+
+  it('uses an explicit creation-snapshot cutoff for a summon and keeps a bare action association out of production',()=>{
+    const creation={id:'created-panel',instanceId:'spawn',actorId,timeMs:50};
+    const hit=frame('spawned-hit',100,{skillId:50,sourceIdentity:{summonedItemInstanceId:'spawn'},
+      calculationTrace:[{name:'general',value:10,bucketInputs:[mod]},
+        {name:'independent-creation-attributes',snapshotId:creation.id,timeMs:50}]});
+    const start=effect('start','one',20,'apply',0,1);
+    const later=effect('late','one',80,'stack',1,2);
+    const index=getCnHitIndex({
+      snapshots:[hit],deltas:[delta(hit)],summonedItems:[{instanceId:'spawn',actorId,actionId:'a',timeMs:50,skillId:50,attributeSnapshot:creation}],
+      effects:{buffLifecycles:[start,later],independentAttributeSnapshots:[creation]},
+      actions:[{id:'a',actorId,startMs:0,skillId:51}],
+    },'creation');
+    const graph=projectHitOrigins(index,makeSelection(index,index.hpEntries[0]),'all');
+    expect(graph.nodes.filter(row=>row.kind==='effectState').map(row=>row.fields.eventId)).toEqual(['start']);
+    expect(graph.nodes.find(row=>row.kind==='staticSource')).toMatchObject({title:'创建时属性快照',timeMs:50,
+      timeLabel:'创建 0.050s',fields:{snapshotId:'created-panel'},recordRef:{table:'snapshots',stepOrdinal:1}});
+    expect(graph.nodes.find(row=>row.kind==='modifier')).toMatchObject({timeMs:50,timeLabel:'读取 0.050s',fields:{readAtMs:50}});
+    const bare=getCnHitIndex({snapshots:[frame('bare',100,{skillId:51})],actions:[{id:'a',actorId,startMs:0,skillId:51}]},'bare');
+    expect(projectHitOrigins(bare,makeSelection(bare,bare.hpEntries[0]),'production').nodes).toHaveLength(1);
+  });
+
+  it('only follows explicit bullet and mark consumption identities',()=>{
+    const hit=frame('source',100,{sourceIdentity:{bulletInstanceId:'child'}});
+    const index=getCnHitIndex({
+      snapshots:[hit],deltas:[delta(hit)],
+      bulletSpawns:[{instanceId:'child',bornTimeMs:40,bulletId:12,parentBulletInstanceId:'parent'},
+        {instanceId:'parent',bornTimeMs:10,bulletId:11}],
+      effects:{
+        commonMarkHits:[{hitKey:'source',timeMs:100,kind:'consumed',element:'wind',packId:'pack'}],
+        consumePacks:[{id:'pack',timeMs:80,consumedCount:1,consumedEntries:[{acquisitionId:'one'}]}],
+        commonMarks:[{id:'one',timeMs:60,element:'wind',amount:1}],
+      },
+    },'explicit');
+    const selection=makeSelection(index,index.hpEntries[0]);
+    const marks=projectHitOrigins(index,selection,'marks');
+    expect(marks.edges.map(edge=>edge.relation)).toEqual(['producedBy','consumedMark','consumedMark']);
+    expect(marks.nodes.some(row=>row.fields.acquisitionId==='one')).toBe(true);
+    const bullets=projectHitOrigins(index,selection,'production');
+    expect(bullets.edges.filter(edge=>edge.relation==='bulletFrom')).toHaveLength(2);
+    expect(bullets.nodes.some(row=>row.fields.instanceId==='parent')).toBe(true);
+  });
+
+  it('retains the ordered cutoff across a same-tick bullet with no sequence',()=>{
+    const hit=frame('ordered-hit',100,{sourceSequencePath:[5,1],sourceIdentity:{bulletInstanceId:'child'}});
+    const child={instanceId:'child',bornTimeMs:100,bulletId:12,parentBulletInstanceId:'parent'};
+    const parent={instanceId:'parent',bornTimeMs:100,bulletId:11};
+    for(const [order,expected] of [[2,['child']],[0,['child','parent']]]){
+      const index=getCnHitIndex({snapshots:[hit],bulletSpawns:[child,{...parent,sourceSequencePath:[5,order]}]},`cutoff-${order}`);
+      const graph=projectHitOrigins(index,makeSelection(index,index.hpEntries[0]),'all');
+      expect(graph.nodes.filter(node=>node.kind==='bullet').map(node=>node.fields.instanceId)).toEqual(expected);
+      expect(graph.edges.filter(edge=>edge.relation==='bulletFrom')).toHaveLength(expected.length);
+      expect(graph.warnings).toEqual(order===2?['来源事件发生在读取之后或时序不可比']:[]);
+    }
+  });
+
+  it('uses the earlier read for an upstream bullet reached from two paths',()=>{
+    const hit=frame('late-read',100,{sourceSequencePath:[5,5],
+      sourceIdentity:{bulletInstanceId:'shared',causedByHitKey:'early-read'}});
+    const early=frame('early-read',100,{sourceSequencePath:[5,1],sourceIdentity:{bulletInstanceId:'shared'}});
+    const shared={instanceId:'shared',bornTimeMs:100,bulletId:12,parentBulletInstanceId:'parent'};
+    const parent={instanceId:'parent',bornTimeMs:100,bulletId:11};
+    for(const [order,expected] of [[2,['shared']],[0,['shared','parent']]]){
+      const index=getCnHitIndex({snapshots:[hit,early],bulletSpawns:[shared,{...parent,sourceSequencePath:[5,order]}]},`shared-${order}`);
+      const graph=projectHitOrigins(index,makeSelection(index,index.hpEntries[0]),'all');
+      const bullets=graph.nodes.filter(node=>node.kind==='bullet');
+      expect(bullets.map(node=>node.fields.instanceId)).toEqual(expected);
+      expect(graph.edges.filter(edge=>edge.to===bullets[0].id&&edge.relation==='bulletFrom')).toHaveLength(2);
+      expect(graph.warnings).toEqual(order===2?['来源事件发生在读取之后或时序不可比']:[]);
+    }
+  });
+
+  it.each(['snapshots','deltas','nativePets.hitSources'])('cites hit identity from the actual %s row',table=>{
+    const cause=frame('cause',80),hit=frame('child',100);
+    const sourceIdentity={causedByHitKey:'cause',bulletInstanceId:'bullet',attackRatioBasisPoints:2500,
+      skillLevel:3,levelSourceSkillId:42,overrideRowIds:[7],elementConfigId:99};
+    const report={
+      snapshots:[cause,table==='snapshots'?{...hit,sourceIdentity}:hit],
+      deltas:table==='deltas'?[{...delta(hit),sourceIdentity}]:[],
+      nativePets:{hitSources:table==='nativePets.hitSources'?[{...delta(hit),sourceIdentity}]:[]},
+      bulletSpawns:[{instanceId:'bullet',bornTimeMs:80,bulletId:10}],
+    };
+    const index=getCnHitIndex(report,'identity-evidence'),selection=makeSelection(index,index.hpEntries[1]);
+    const rowIndex=table==='snapshots'?1:0;
+    const proof=field=>({table,index:rowIndex,field:field?`sourceIdentity.${field}`:'sourceIdentity'});
+    const graph=projectHitOrigins(index,selection,'all');
+    expect(graph.edges.find(edge=>edge.relation==='causedBy')?.evidenceRef).toEqual([proof('causedByHitKey')]);
+    expect(graph.edges.find(edge=>edge.relation==='bulletFrom')?.evidenceRef).toEqual([proof('bulletInstanceId')]);
+    const detail=projectHitDetail(index,selection);
+    const multiplier=detail.baseRows.find(row=>row.id==='skill-multiplier');
+    expect(multiplier.value).toMatchObject({raw:2500,evidenceRef:proof('attackRatioBasisPoints')});
+    expect(multiplier.children.map(row=>row.value.evidenceRef)).toEqual([
+      proof('skillLevel'),proof('levelSourceSkillId'),proof('overrideRowIds'),proof('elementConfigId'),
+    ]);
+    expect(detail.evidence).toContainEqual(proof());
+  });
+
+  it('caps each filtered graph without dangling edges and exposes all seven menu items',()=>{
+    const hit=frame('large',100,{calculationTrace:[{name:'general',value:10,bucketInputs:Array.from({length:150},()=>mod)}]});
+    const index=getCnHitIndex({snapshots:[hit],deltas:[delta(hit)]},'large');
+    const selection=makeSelection(index,index.hpEntries[0]);
+    const graph=projectHitOrigins(index,selection);
+    expect(graph.nodes).toHaveLength(128);
+    expect(graph.truncated).toBe(true);
+    const ids=new Set(graph.nodes.map(row=>row.id));
+    expect(graph.edges.every(row=>ids.has(row.from)&&ids.has(row.to))).toBe(true);
+    expect(graph.availableFilters.map(row=>row.id)).toEqual(CN_HIT_ORIGIN_FILTERS.map(row=>row.id));
+    expect(Object.keys(CN_HIT_ORIGIN_RELATIONS)).toHaveLength(16);
+    expect(graph.availableFilters.find(row=>row.id==='modifiers')?.directCount).toBe(150);
+    const history=projectHitOrigins(index,selection,'history');
+    expect(history.nodes).toHaveLength(1);
+    expect(history.availableFilters.find(row=>row.id==='history')).toMatchObject({disabled:true,disabledReason:'本击无记录'});
+    expect(projectHitOrigins(index,selection,'all',2)).toMatchObject({truncated:true,nodes:expect.arrayContaining([expect.any(Object)])});
+  });
+});

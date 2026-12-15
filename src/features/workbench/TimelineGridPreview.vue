@@ -1,5 +1,6 @@
 <template>
   <section
+    ref="timelinePanelRef"
     class="panel timeline-panel"
     :class="{
       'timeline-export-mode': exportMode,
@@ -1264,7 +1265,7 @@
               @select-cooldown="handleSelectCnCooldown($event)"
             />
             <button
-              v-for="hit in (compactPlanning && !cnOverlayLayers?.hits) ? [] : lane.reviewHits"
+              v-for="(hit, hitIndex) in (compactPlanning && !cnOverlayLayers?.hits) ? [] : lane.reviewHits"
               :key="`${hit.timeMs}-${hit.primaryHitKey ?? hit.ids[0] ?? ''}`"
               type="button"
               class="cn-review-hit cn-review-interaction"
@@ -1284,9 +1285,10 @@
               :data-hit-count="hit.hitCount ?? hit.ids.length"
               :data-hit-key="hit.primaryHitKey ?? hit.ids[0] ?? ''"
               :data-damage="hit.totalDamage ?? ''"
+              :data-hit-index="hitIndex"
               data-testid="cn-timeline-review-hit"
-              @pointerdown.stop
-              @click.stop="handleSelectCnHit(hit)"
+              @pointerdown.stop="onCnHitPointerDown($event)"
+              @click.stop="handleSelectCnHit(hit, lane, $event)"
             >
               <span v-if="!compactPlanning && hit.ids.length > 1">{{ hit.ids.length }}</span>
             </button>
@@ -1929,6 +1931,96 @@
         </div>
       </div>
     </Teleport>
+
+    <!-- Dense ♦ Hit Candidate Picker Popover (§2.3) -->
+    <Teleport to="body">
+      <div
+        v-if="cnHitCandidatePopover"
+        ref="cnHitCandidatePopoverRef"
+        class="cn-hit-candidate-popover cn-compact-workbench"
+        :data-theme="cnHitCandidatePopover.theme"
+        :style="cnHitCandidatePopoverStyle"
+        role="dialog"
+        aria-label="此处命中候选"
+        data-testid="cn-hit-candidate-popover"
+        @keydown="handleCnHitCandidateKeydown"
+      >
+        <CnWorkbenchTooltip :theme="cnHitCandidatePopover.theme" />
+        <header class="cn-hit-cand-head">
+          <strong>此处 {{ cnHitCandidatePopover.candidates.length }} 笔命中</strong>
+          <span v-if="cnHitCandidatePopover.totalDamage != null" class="cn-hit-cand-total mono">
+            合计 {{ Math.round(cnHitCandidatePopover.totalDamage).toLocaleString('zh-CN') }}
+          </span>
+          <button
+            type="button"
+            class="cn-hit-cand-close"
+            aria-label="关闭候选命中列表"
+            @click="closeCnHitCandidatePopover(true)"
+          >
+            ×
+          </button>
+        </header>
+        <ul class="cn-hit-cand-list" role="listbox" aria-label="重叠命中列表">
+          <li
+            v-for="(cand, idx) in cnHitCandidatePopover.candidates"
+            :key="`${cand.snapshotIndex ?? idx}:${cand.hitKey}`"
+            class="cn-hit-cand-item"
+          >
+            <button
+              type="button"
+              role="option"
+              class="cn-hit-cand-btn"
+              :class="{ 'is-closest': idx === cnHitCandidatePopover.closestIndex }"
+              :aria-selected="idx === cnHitCandidatePopover.focusIndex"
+              :data-closest="idx === cnHitCandidatePopover.closestIndex ? 'true' : undefined"
+              :data-hit-key="cand.hitKey"
+              :data-snapshot-index="cand.snapshotIndex ?? ''"
+              :data-time-ms="cand.timeMs"
+              data-testid="cn-hit-candidate-option"
+              @click="pickCnHitCandidate(cand)"
+            >
+              <span class="cn-hit-cand-time-col mono">
+                <span class="cn-hit-cand-time">{{ (cand.timeMs / 1000).toFixed(3) }}s</span>
+                <span class="cn-hit-cand-ord" data-testid="cn-hit-candidate-ordinal">
+                  {{ formatCnHitCandidateOrdinal(cand, idx) }}
+                </span>
+              </span>
+              <span class="cn-hit-cand-copy">
+                <span class="cn-hit-cand-title-row">
+                  <strong>{{ cand.skillName || '攻击命中' }}</strong>
+                  <span
+                    v-if="idx === cnHitCandidatePopover.closestIndex"
+                    class="cn-hit-cand-closest-badge"
+                    data-testid="cn-hit-candidate-closest-badge"
+                  >
+                    最近
+                  </span>
+                </span>
+                <small>{{ [cand.ownerName, cand.targetName].filter(Boolean).join(' · ') }}</small>
+              </span>
+              <strong class="cn-hit-cand-dmg mono">
+                {{ Number.isFinite(Number(cand.damage)) ? Math.round(Number(cand.damage)).toLocaleString('zh-CN') : '—' }}
+              </strong>
+            </button>
+            <button
+              type="button"
+              class="cn-hit-cand-graph-btn"
+              data-testid="cn-hit-candidate-graph-btn"
+              :aria-label="`查看 ${(cand.timeMs / 1000).toFixed(3)}s 命中来源图`"
+              :data-cn-tooltip="'查看伤害来源图'"
+              @click.stop="openCnHitCandidateGraph(cand, $event)"
+            >
+              <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
+                <circle cx="3.2" cy="8" r="2" fill="currentColor" />
+                <circle cx="12.5" cy="3.8" r="1.8" fill="none" stroke="currentColor" stroke-width="1.4" />
+                <circle cx="12.5" cy="12.2" r="1.8" fill="none" stroke="currentColor" stroke-width="1.4" />
+                <path d="M5.2 7.1L10.7 4.6M5.2 8.9L10.7 11.4" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" />
+              </svg>
+            </button>
+          </li>
+        </ul>
+      </div>
+    </Teleport>
   </section>
 </template>
 
@@ -2007,6 +2099,7 @@ import CnTimelineBuffBand from './CnTimelineBuffBand.vue';
 import CnTimelineCooldownRail from './CnTimelineCooldownRail.vue';
 import CnTimelineMarksTrack from './CnTimelineMarksTrack.vue';
 import CnSyncResourceCurves from './CnSyncResourceCurves.vue';
+import CnWorkbenchTooltip from './CnWorkbenchTooltip.vue';
 import CnLaneHeaderControls from './CnLaneHeaderControls.vue';
 import TimelineOperationAxis from './TimelineOperationAxis.vue';
 import {
@@ -2399,6 +2492,7 @@ const emit = defineEmits([
   'select-effect-interval',
   'select-timeline-review',
   'select-focus-item',
+  'open-hit-graph',
   'update:cnCurvesCollapsed',
   'update-cn-initial-energy',
   'update-cn-pet-initial-energy',
@@ -2833,7 +2927,7 @@ let specialResourceOpener = null;
 let specialResourceThemeObserver = null;
 
 function resolveCnModalThemeSource(el = null) {
-  return el?.closest?.('[data-theme]') ?? timelinePanelRef.value?.closest?.('[data-theme]') ?? (typeof document !== 'undefined' ? document.documentElement : null);
+  return el?.closest?.('[data-theme]') ?? (typeof document !== 'undefined' ? document.documentElement : null);
 }
 
 function stopSpecialResourceThemeObserver() {
@@ -4143,8 +4237,10 @@ const timelineLanes = computed(() => {
     if (hit.reviewId) defaultMetaByReviewId.set(hit.reviewId, hit);
     if (hit.hitKey) defaultMetaByHitKey.set(hit.hitKey, hit);
   }
+  const actionHitOrdinalMap = buildCnActionHitOrdinalMap(props.cnDefaultHits ?? []);
   const reviewHitsByLane = new Map();
   if (props.planningReview) {
+    const rawReviewEntries = [];
     for (const hit of props.planningReview.hits ?? []) {
       const laneId = hit.ownerKind === 'kibo' ? kiboLaneIdByActorId.value.get(hit.actorId) : hit.actorId;
       const lane = allLanesById.get(laneId) ?? enemyLane;
@@ -4152,20 +4248,35 @@ const timelineLanes = computed(() => {
         ? hit.id.replace(/^hit:\d+:/, '')
         : null;
       const meta = defaultMetaByReviewId.get(hit.id) ?? (strippedKey ? defaultMetaByHitKey.get(strippedKey) : null);
-      const list = reviewHitsByLane.get(lane) ?? [];
-      list.push({
-        id: hit.id,
-        reviewId: hit.id,
-        hitKey: meta?.hitKey ?? strippedKey ?? hit.id,
-        timeMs: Number(hit.timeMs) || 0,
-        damage: meta?.damage ?? null,
-        critical: Boolean(meta?.critical),
-        isHighDamage: Boolean(meta?.isHighDamage),
-        actionId: meta?.actionId ?? null,
-        ownerName: meta?.ownerName ?? '',
-        skillName: meta?.skillName ?? '',
-        recordedEvent: Boolean(hit.kind && hit.kind !== 'hit'),
+      rawReviewEntries.push({
+        lane,
+        entry: {
+          id: hit.id,
+          reviewId: hit.id,
+          hitKey: meta?.hitKey ?? strippedKey ?? hit.id,
+          snapshotIndex: meta?.snapshotIndex ?? null,
+          targetId: meta?.targetId ?? null,
+          targetName: meta?.targetName ?? '',
+          selection: meta?.selection ?? null,
+          timeMs: Number(hit.timeMs) || 0,
+          damage: meta?.damage ?? null,
+          critical: Boolean(meta?.critical),
+          isHighDamage: Boolean(meta?.isHighDamage),
+          actionId: meta?.actionId ?? null,
+          actionHitOrdinal: meta?.actionHitOrdinal ?? null,
+          ownerName: meta?.ownerName ?? '',
+          skillName: meta?.skillName ?? '',
+          recordedEvent: Boolean(hit.kind && hit.kind !== 'hit'),
+        },
       });
+    }
+    const effectiveOrdinalMap = props.cnDefaultHits?.length
+      ? actionHitOrdinalMap
+      : buildCnActionHitOrdinalMap(rawReviewEntries.map(row => row.entry));
+    for (const { lane, entry } of rawReviewEntries) {
+      entry.actionHitOrdinal = resolveCnActionHitOrdinal(entry, effectiveOrdinalMap);
+      const list = reviewHitsByLane.get(lane) ?? [];
+      list.push(entry);
       reviewHitsByLane.set(lane, list);
     }
     for (const [lane, rawList] of reviewHitsByLane) {
@@ -4202,11 +4313,16 @@ const timelineLanes = computed(() => {
         id: hit.hitKey,
         reviewId: hit.reviewId ?? null,
         hitKey: hit.hitKey,
+        snapshotIndex: hit.snapshotIndex ?? null,
+        targetId: hit.targetId ?? null,
+        targetName: hit.targetName ?? '',
+        selection: hit.selection ?? null,
         timeMs: Number(hit.timeMs) || 0,
-        damage: Number(hit.damage) || 0,
+        damage: Number.isFinite(Number(hit.damage)) ? Number(hit.damage) : 0,
         critical: Boolean(hit.critical),
         isHighDamage: Boolean(hit.isHighDamage),
         actionId: hit.actionId ?? null,
+        actionHitOrdinal: resolveCnActionHitOrdinal(hit, actionHitOrdinalMap),
         ownerName: hit.ownerName ?? '',
         skillName: hit.skillName ?? '',
         recordedEvent: false,
@@ -5314,20 +5430,350 @@ function handleSelectCnMark(item) {
   emit('select-focus-item', { kind: 'mark', id: item.segment.id, data: item });
 }
 
-function handleSelectCnHit(hit) {
-  const reviewIds = hit.reviewIds?.length ? hit.reviewIds : hit.ids;
-  selectReviewPoint(reviewIds, hit.timeMs);
-  const focusId = hit.primaryHitKey ?? hit.hitKey ?? hit.ids?.[0] ?? `hit:${hit.timeMs}`;
+const cnHitCandidatePopover = ref(null);
+const cnHitCandidatePopoverRef = ref(null);
+let cnHitPointerGesture = null;
+let cnHitSuppressNextClick = false;
+let cnHitSuppressClickTimer = null;
+
+function stopCnHitPointerTracking() {
+  if (typeof window !== 'undefined') {
+    window.removeEventListener('pointermove', onCnHitPointerMove, true);
+    window.removeEventListener('pointerup', onCnHitPointerUp, true);
+    window.removeEventListener('pointercancel', onCnHitPointerCancel, true);
+    window.removeEventListener('blur', onCnHitWindowBlur, false);
+  }
+}
+
+function scheduleSuppressCnHitClick() {
+  cnHitSuppressNextClick = true;
+  if (cnHitSuppressClickTimer) clearTimeout(cnHitSuppressClickTimer);
+  cnHitSuppressClickTimer = setTimeout(() => {
+    cnHitSuppressNextClick = false;
+    cnHitSuppressClickTimer = null;
+  }, 0);
+}
+
+function onCnHitPointerMove(event) {
+  if (!cnHitPointerGesture) return;
+  if (cnHitPointerGesture.pointerId != null && event.pointerId != null && event.pointerId !== cnHitPointerGesture.pointerId) return;
+  const dist = Math.hypot(event.clientX - cnHitPointerGesture.startX, event.clientY - cnHitPointerGesture.startY);
+  if (dist > cnHitPointerGesture.maxMoved) {
+    cnHitPointerGesture.maxMoved = dist;
+  }
+  if (cnHitPointerGesture.maxMoved >= 4 || dragState.value?.moved || boxSelectionState.value?.active) {
+    cnHitPointerGesture.cancelled = true;
+  }
+}
+
+function onCnHitPointerUp(event) {
+  if (!cnHitPointerGesture) return;
+  if (cnHitPointerGesture.pointerId != null && event.pointerId != null && event.pointerId !== cnHitPointerGesture.pointerId) return;
+  const finalDist = Number.isFinite(event.clientX) && Number.isFinite(event.clientY)
+    ? Math.hypot(event.clientX - cnHitPointerGesture.startX, event.clientY - cnHitPointerGesture.startY)
+    : 0;
+  const exceeded = Math.max(cnHitPointerGesture.maxMoved, finalDist) >= 4 ||
+    cnHitPointerGesture.cancelled ||
+    Boolean(dragState.value?.moved) ||
+    Boolean(boxSelectionState.value?.active);
+  stopCnHitPointerTracking();
+  cnHitPointerGesture = null;
+  if (exceeded) {
+    scheduleSuppressCnHitClick();
+  }
+}
+
+function onCnHitPointerCancel() {
+  if (!cnHitPointerGesture) return;
+  stopCnHitPointerTracking();
+  cnHitPointerGesture = null;
+  scheduleSuppressCnHitClick();
+}
+
+function onCnHitWindowBlur(event) {
+  if (event?.target && event.target !== window) return;
+  onCnHitPointerCancel();
+}
+
+function onCnHitPointerDown(event) {
+  stopCnHitPointerTracking();
+  cnHitSuppressNextClick = false;
+  if (cnHitSuppressClickTimer) {
+    clearTimeout(cnHitSuppressClickTimer);
+    cnHitSuppressClickTimer = null;
+  }
+  cnHitPointerGesture = {
+    startX: event.clientX,
+    startY: event.clientY,
+    maxMoved: 0,
+    pointerId: event.pointerId ?? null,
+    cancelled: false,
+  };
+  if (typeof window !== 'undefined') {
+    window.addEventListener('pointermove', onCnHitPointerMove, true);
+    window.addEventListener('pointerup', onCnHitPointerUp, true);
+    window.addEventListener('pointercancel', onCnHitPointerCancel, true);
+    window.addEventListener('blur', onCnHitWindowBlur, false);
+  }
+}
+
+const cnHitCandidatePopoverStyle = computed(() => {
+  const pop = cnHitCandidatePopover.value;
+  if (!pop) return {};
+  const vw = typeof window !== 'undefined' ? (window.innerWidth || 1440) : 1440;
+  const vh = typeof window !== 'undefined' ? (window.innerHeight || 900) : 900;
+  const w = Math.min(320, vw - 16);
+  const estH = Math.min(300, 44 + pop.candidates.length * 44);
+  const left = Math.max(8, Math.min(vw - w - 8, pop.anchorX - w / 2));
+  const belowTop = pop.anchorY + 6;
+  const top = belowTop + estH <= vh - 8 ? belowTop : Math.max(8, pop.anchorY - estH - 6);
+  return {
+    left: `${Math.round(left)}px`,
+    top: `${Math.round(top)}px`,
+    width: `${Math.round(w)}px`,
+  };
+});
+
+function handleCnHitCandidateOutsidePointerDown(event) {
+  if (!cnHitCandidatePopover.value) return;
+  if (cnHitCandidatePopoverRef.value?.contains(event.target)) return;
+  closeCnHitCandidatePopover(false);
+}
+
+function closeCnHitCandidatePopover(restoreFocus = false) {
+  const opener = cnHitCandidatePopover.value?.opener;
+  cnHitCandidatePopover.value = null;
+  if (typeof document !== 'undefined') {
+    document.removeEventListener('pointerdown', handleCnHitCandidateOutsidePointerDown, true);
+  }
+  if (restoreFocus && opener?.isConnected) {
+    nextTick(() => opener.focus?.({ preventScroll: true }));
+  }
+}
+
+function handleCnHitCandidateKeydown(event) {
+  const pop = cnHitCandidatePopover.value;
+  if (!pop) return;
+  const opts = [...(cnHitCandidatePopoverRef.value?.querySelectorAll?.('[data-testid="cn-hit-candidate-option"]') ?? [])];
+  if (event.key === 'Escape') {
+    event.preventDefault();
+    event.stopPropagation();
+    closeCnHitCandidatePopover(true);
+    return;
+  }
+  if (!opts.length) return;
+  const curIdx = opts.indexOf(document.activeElement);
+  if (event.key === 'ArrowDown') {
+    event.preventDefault();
+    const next = curIdx >= 0 ? (curIdx + 1) % opts.length : 0;
+    pop.focusIndex = next;
+    opts[next]?.focus();
+  } else if (event.key === 'ArrowUp') {
+    event.preventDefault();
+    const prev = curIdx >= 0 ? (curIdx - 1 + opts.length) % opts.length : opts.length - 1;
+    pop.focusIndex = prev;
+    opts[prev]?.focus();
+  } else if (event.key === 'Home') {
+    event.preventDefault();
+    pop.focusIndex = 0;
+    opts[0]?.focus();
+  } else if (event.key === 'End') {
+    event.preventDefault();
+    pop.focusIndex = opts.length - 1;
+    opts.at(-1)?.focus();
+  }
+}
+
+function emitSingleCnHitFocus(cand, fallbackHit = null) {
+  const reviewIds = cand.reviewId ? [cand.reviewId] : (fallbackHit?.reviewIds?.length ? fallbackHit.reviewIds : fallbackHit?.ids ?? []);
+  if (reviewIds.length) selectReviewPoint(reviewIds, cand.timeMs);
+  const focusId = cand.hitKey ?? fallbackHit?.primaryHitKey ?? fallbackHit?.ids?.[0] ?? `hit:${cand.timeMs}`;
   emit('select-focus-item', {
     kind: 'hit',
     id: focusId,
     data: {
-      ...hit,
+      ...(fallbackHit ?? {}),
+      ...cand,
       hitKey: focusId,
-      actionId: hit.actionId ?? null,
+      hitKeys: [focusId],
+      selections: cand.selection ? [cand.selection] : [],
+      selection: cand.selection ?? null,
+      snapshotIndex: cand.snapshotIndex ?? cand.selection?.snapshotIndex ?? null,
+      targetId: cand.targetId ?? cand.selection?.targetId ?? null,
+      actionId: cand.actionId ?? fallbackHit?.actionId ?? null,
     },
   });
 }
+
+function pickCnHitCandidate(cand) {
+  closeCnHitCandidatePopover(false);
+  emitSingleCnHitFocus(cand);
+}
+
+function openCnHitCandidateGraph(cand) {
+  const popoverOpener = cnHitCandidatePopover.value?.opener ?? null;
+  const persistentOpener = popoverOpener?.isConnected
+    ? popoverOpener
+    : (typeof document !== 'undefined'
+        ? (cand.hitKey
+            ? document.querySelector(`[data-testid="cn-timeline-review-hit"][data-hit-key="${String(cand.hitKey).replace(/"/g, '\\"')}"]`)
+            : null)
+          ?? (cand.timeMs != null
+            ? document.querySelector(`[data-testid="cn-timeline-review-hit"][data-time-ms="${cand.timeMs}"]`)
+            : null)
+        : null);
+  closeCnHitCandidatePopover(false);
+  const selection = cand.selection
+    ? { trackKey: 'enemyHpDamage', ...cand.selection }
+    : {
+        trackKey: 'enemyHpDamage',
+        hitKey: cand.hitKey,
+        targetId: cand.targetId ?? null,
+        snapshotIndex: cand.snapshotIndex ?? null,
+      };
+  emit('open-hit-graph', {
+    selection,
+    origin: 'panel',
+    opener: persistentOpener,
+    nodeId: null,
+  });
+}
+
+function formatCnHitCandidateOrdinal(cand, idx = 0) {
+  if (Number.isSafeInteger(cand?.actionHitOrdinal) && cand.actionHitOrdinal > 0) {
+    return `#${cand.actionHitOrdinal}`;
+  }
+  if (cand?.snapshotIndex != null && Number.isFinite(Number(cand.snapshotIndex))) {
+    return `快照 #${Number(cand.snapshotIndex) + 1}`;
+  }
+  return `快照 #${idx + 1}`;
+}
+
+function handleSelectCnHit(hit, lane, event) {
+  if (dragState.value?.moved || boxSelectionState.value?.active) return;
+  if (cnHitSuppressNextClick) {
+    cnHitSuppressNextClick = false;
+    if (cnHitSuppressClickTimer) {
+      clearTimeout(cnHitSuppressClickTimer);
+      cnHitSuppressClickTimer = null;
+    }
+    stopCnHitPointerTracking();
+    cnHitPointerGesture = null;
+    return;
+  }
+  if (cnHitPointerGesture) {
+    const endDist = event && Number.isFinite(event.clientX) && Number.isFinite(event.clientY)
+      ? Math.hypot(event.clientX - cnHitPointerGesture.startX, event.clientY - cnHitPointerGesture.startY)
+      : 0;
+    const exceeded = Math.max(cnHitPointerGesture.maxMoved, endDist) >= 4 || cnHitPointerGesture.cancelled;
+    stopCnHitPointerTracking();
+    cnHitPointerGesture = null;
+    if (exceeded) return;
+  }
+
+  // Collect all overlapping diamond markers in the SAME lane at the click point using actual rotated bounding boxes
+  const clickX = event?.clientX;
+  const clickY = event?.clientY;
+  const hasRealPointerCoords = Number.isFinite(clickX) && Number.isFinite(clickY) && (clickX !== 0 || clickY !== 0);
+  const matchedHits = [{ hit, centerDist: 0 }];
+
+  if (props.compactPlanning && hasRealPointerCoords && lane && event?.currentTarget) {
+    const rowEl = event.currentTarget.closest('[data-testid="workbench-timeline-row"]');
+    if (rowEl) {
+      const buttons = rowEl.querySelectorAll('[data-testid="cn-timeline-review-hit"]');
+      matchedHits.length = 0;
+      buttons.forEach(btn => {
+        const idx = Number(btn.dataset.hitIndex);
+        const laneHit = Number.isInteger(idx) ? lane.reviewHits?.[idx] : null;
+        if (!laneHit) return;
+        const r = btn.getBoundingClientRect();
+        const isClickedEl = btn === event.currentTarget;
+        const hasBox = r.width > 0 && r.height > 0;
+        const containsPoint = hasBox &&
+          clickX >= r.left - 1 && clickX <= r.right + 1 &&
+          clickY >= r.top - 1 && clickY <= r.bottom + 1;
+        if (isClickedEl || containsPoint) {
+          const cx = r.left + r.width / 2;
+          matchedHits.push({ hit: laneHit, centerDist: hasBox ? Math.abs(clickX - cx) : 0 });
+        }
+      });
+      if (!matchedHits.length) matchedHits.push({ hit, centerDist: 0 });
+    }
+  }
+
+  // Expand members of every matched diamond and deduplicate by selection (snapshotIndex + hitKey + targetId)
+  const deduped = [];
+  const seen = new Set();
+  for (const { hit: mHit, centerDist } of matchedHits) {
+    const members = Array.isArray(mHit.members) && mHit.members.length
+      ? mHit.members
+      : [{
+          hitKey: mHit.primaryHitKey ?? mHit.hitKey ?? mHit.ids?.[0] ?? `hit:${mHit.timeMs}`,
+          reviewId: mHit.reviewIds?.[0] ?? mHit.ids?.[0] ?? null,
+          snapshotIndex: mHit.snapshotIndex ?? null,
+          targetId: mHit.targetId ?? null,
+          targetName: mHit.targetName ?? '',
+          selection: mHit.selection ?? null,
+          timeMs: mHit.timeMs,
+          damage: mHit.totalDamage ?? mHit.primaryDamage ?? null,
+          actionId: mHit.actionId ?? null,
+          actionHitOrdinal: Number.isSafeInteger(mHit.actionHitOrdinal) && mHit.actionHitOrdinal > 0 ? mHit.actionHitOrdinal : null,
+          ownerName: mHit.ownerName ?? '',
+          skillName: mHit.skillName ?? '',
+        }];
+    for (const member of members) {
+      const selKey = member.selection
+        ? `${member.selection.snapshotIndex ?? ''}|${member.selection.hitKey ?? ''}|${member.selection.targetId ?? ''}`
+        : `${member.snapshotIndex ?? ''}|${member.hitKey ?? ''}|${member.targetId ?? ''}`;
+      if (seen.has(selKey)) continue;
+      seen.add(selKey);
+      deduped.push({ ...member, _centerDist: centerDist, _order: deduped.length });
+    }
+  }
+
+  if (deduped.length <= 1) {
+    closeCnHitCandidatePopover(false);
+    const single = deduped[0];
+    if (single) emitSingleCnHitFocus(single, hit);
+    return;
+  }
+
+  // Sort candidates chronologically for clean reading, and focus the one closest to click center (tie-broken by order)
+  deduped.sort((a, b) => (a.timeMs - b.timeMs) || (a._order - b._order));
+  let bestIdx = 0;
+  for (let i = 1; i < deduped.length; i++) {
+    if (deduped[i]._centerDist < deduped[bestIdx]._centerDist - 0.5) bestIdx = i;
+  }
+  const hasDamage = deduped.some(c => Number.isFinite(Number(c.damage)));
+  const totalDamage = hasDamage ? deduped.reduce((sum, c) => sum + (Number(c.damage) || 0), 0) : null;
+  const anchorRect = event?.currentTarget?.getBoundingClientRect?.();
+  const hostThemeEl = resolveCnModalThemeSource(event?.currentTarget ?? null);
+  const popoverTheme = hostThemeEl?.getAttribute?.('data-theme') === 'dark' ? 'dark' : 'light';
+  cnHitCandidatePopover.value = {
+    candidates: deduped,
+    focusIndex: bestIdx,
+    closestIndex: bestIdx,
+    totalDamage,
+    theme: popoverTheme,
+    anchorX: hasRealPointerCoords ? clickX : (anchorRect ? anchorRect.left + anchorRect.width / 2 : 300),
+    anchorY: hasRealPointerCoords ? clickY : (anchorRect ? anchorRect.bottom : 200),
+    opener: event?.currentTarget ?? null,
+  };
+  if (typeof document !== 'undefined') {
+    document.addEventListener('pointerdown', handleCnHitCandidateOutsidePointerDown, true);
+  }
+  nextTick(() => {
+    const opts = cnHitCandidatePopoverRef.value?.querySelectorAll?.('[data-testid="cn-hit-candidate-option"]');
+    opts?.[bestIdx]?.focus?.({ preventScroll: true });
+  });
+}
+
+watch(
+  [() => props.planningContextKey, () => props.cnDefaultHits, timelineZoom],
+  () => {
+    if (cnHitCandidatePopover.value) closeCnHitCandidatePopover(false);
+  },
+);
 
 function actionStyle(action, lane) {
   const previewOffsetMs = !props.planningMode && isDraggingAction(action.id)
@@ -6121,7 +6567,14 @@ function actionLabel(action) {
       action.sourceTriggeredFragment && action.display?.variantName
         ? action.display.variantName
         : (action.timelineName ?? action.name);
-    return availableWidth >= name.length * 12 + 12 ? name : action.shortName ?? name;
+    if (availableWidth >= name.length * 12 + 12) return name;
+    const short = action.shortName ?? name;
+    const netContentWidth = Math.max(0, width - (hasDamageWarning ? 12 : 4));
+    const normalSeqMatch = /^A(\d+)$/.exec(String(short));
+    if (normalSeqMatch && netContentWidth < 16) {
+      return normalSeqMatch[1].length === 1 ? normalSeqMatch[1] : 'A';
+    }
+    return short;
   }
   if (action.attackSequenceIndex != null) {
     return action.attackInput?.label ?? `A${action.attackSequenceIndex}`;
@@ -6430,6 +6883,77 @@ function isTimelineCurveNodeSelected(lane, point) {
   return point.statePointIds.includes(flowSelectedStateCurvePointId.value);
 }
 
+function buildCnHitSelectionKey(item) {
+  const snapIdx = item?.snapshotIndex ?? item?.selection?.snapshotIndex ?? '';
+  const hitKey = item?.hitKey ?? item?.selection?.hitKey ?? item?.id ?? '';
+  const targetId = item?.targetId ?? item?.selection?.targetId ?? '';
+  return `${snapIdx}|${hitKey}|${targetId}`;
+}
+
+function buildCnActionHitOrdinalMap(rawHits) {
+  const byAction = new Map();
+  let seq = 0;
+  for (const hit of rawHits ?? []) {
+    if (!hit) continue;
+    const aid = hit.actionId != null ? String(hit.actionId).trim() : '';
+    if (!aid) continue;
+    const selKey = buildCnHitSelectionKey(hit);
+    const bucket = byAction.get(aid) ?? { seen: new Set(), items: [] };
+    if (bucket.seen.has(selKey)) continue;
+    bucket.seen.add(selKey);
+    const rawSnap = hit.snapshotIndex ?? hit.selection?.snapshotIndex;
+    const snapNum = rawSnap != null && Number.isFinite(Number(rawSnap)) ? Number(rawSnap) : null;
+    bucket.items.push({
+      selKey,
+      hitKey: hit.hitKey ?? hit.selection?.hitKey ?? hit.id ?? null,
+      timeMs: Number(hit.timeMs) || 0,
+      snapNum,
+      order: seq++,
+    });
+    byAction.set(aid, bucket);
+  }
+  const bySelectionKey = new Map();
+  const byHitKey = new Map();
+  const ambiguousHitKeys = new Set();
+  for (const { items } of byAction.values()) {
+    items.sort((a, b) => {
+      if (a.timeMs !== b.timeMs) return a.timeMs - b.timeMs;
+      if (a.snapNum != null && b.snapNum != null && a.snapNum !== b.snapNum) return a.snapNum - b.snapNum;
+      return a.order - b.order;
+    });
+    items.forEach((item, index) => {
+      const ordinal = index + 1;
+      bySelectionKey.set(item.selKey, ordinal);
+      if (item.hitKey) {
+        if (byHitKey.has(item.hitKey) && byHitKey.get(item.hitKey) !== ordinal) {
+          ambiguousHitKeys.add(item.hitKey);
+        } else {
+          byHitKey.set(item.hitKey, ordinal);
+        }
+      }
+    });
+  }
+  for (const key of ambiguousHitKeys) byHitKey.delete(key);
+  return { bySelectionKey, byHitKey };
+}
+
+function resolveCnActionHitOrdinal(item, ordinalMap) {
+  if (Number.isSafeInteger(item?.actionHitOrdinal) && item.actionHitOrdinal > 0) {
+    return item.actionHitOrdinal;
+  }
+  const aid = item?.actionId != null ? String(item.actionId).trim() : '';
+  if (!aid || !ordinalMap) return null;
+  const selKey = buildCnHitSelectionKey(item);
+  if (ordinalMap.bySelectionKey.has(selKey)) {
+    return ordinalMap.bySelectionKey.get(selKey);
+  }
+  const hitKey = item?.hitKey ?? item?.selection?.hitKey ?? item?.id ?? null;
+  if (hitKey && ordinalMap.byHitKey.has(hitKey)) {
+    return ordinalMap.byHitKey.get(hitKey);
+  }
+  return null;
+}
+
 function clusterTimelineHitMarkers(rawHits, { clusterGapMs = 10, preserveReviewIdInIds = false } = {}) {
   const sorted = [...rawHits].sort(
     (a, b) => (a.timeMs - b.timeMs) || ((Number(b.damage) || 0) - (Number(a.damage) || 0)),
@@ -6439,10 +6963,28 @@ function clusterTimelineHitMarkers(rawHits, { clusterGapMs = 10, preserveReviewI
     const group = groups.at(-1);
     const hitId = preserveReviewIdInIds ? (item.id ?? item.hitKey) : (item.hitKey ?? item.id);
     const dmg = Number.isFinite(Number(item.damage)) && Number(item.damage) > 0 ? Number(item.damage) : 0;
+    const member = {
+      hitKey: item.hitKey ?? item.id ?? null,
+      reviewId: item.reviewId ?? null,
+      snapshotIndex: item.snapshotIndex ?? item.selection?.snapshotIndex ?? null,
+      targetId: item.targetId ?? item.selection?.targetId ?? null,
+      targetName: item.targetName ?? '',
+      selection: item.selection ?? null,
+      timeMs: item.timeMs,
+      damage: Number.isFinite(Number(item.damage)) ? Number(item.damage) : null,
+      critical: Boolean(item.critical),
+      actionId: item.actionId ?? null,
+      actionHitOrdinal: Number.isSafeInteger(item.actionHitOrdinal) && item.actionHitOrdinal > 0 ? item.actionHitOrdinal : null,
+      ownerName: item.ownerName ?? '',
+      skillName: item.skillName ?? '',
+    };
     if (group && item.timeMs - group.timeMs <= clusterGapMs) {
       if (hitId && !group.ids.includes(hitId)) group.ids.push(hitId);
       if (item.hitKey && !group.ids.includes(item.hitKey) && !preserveReviewIdInIds) group.ids.push(item.hitKey);
+      if (item.hitKey && !group.hitKeys.includes(item.hitKey)) group.hitKeys.push(item.hitKey);
       if (item.reviewId && !group.reviewIds.includes(item.reviewId)) group.reviewIds.push(item.reviewId);
+      if (member.selection) group.selections.push(member.selection);
+      group.members.push(member);
       group.endTimeMs = Math.max(group.endTimeMs, item.timeMs);
       group.hitCount += 1;
       if (dmg > 0) group.totalDamage = (group.totalDamage ?? 0) + dmg;
@@ -6461,7 +7003,10 @@ function clusterTimelineHitMarkers(rawHits, { clusterGapMs = 10, preserveReviewI
         timeMs: item.timeMs,
         endTimeMs: item.timeMs,
         ids: hitId ? [hitId] : [],
+        hitKeys: item.hitKey ? [item.hitKey] : [],
         reviewIds: item.reviewId ? [item.reviewId] : [],
+        selections: member.selection ? [member.selection] : [],
+        members: [member],
         primaryHitKey: item.hitKey ?? item.id ?? null,
         primaryDamage: dmg,
         totalDamage: dmg > 0 ? dmg : null,
@@ -7653,7 +8198,215 @@ async function revealPlanningAction(action) {
   else if (target.bottom > viewport.bottom) shell.scrollTop += target.bottom - viewport.bottom;
 }
 
-defineExpose({ revealPlanningAction });
+const timelinePanelRef = ref(null);
+let cnLocateFlashEl = null;
+let cnLocateFlashTimer = null;
+
+function clearCnLocateFlash() {
+  if (cnLocateFlashTimer) {
+    clearTimeout(cnLocateFlashTimer);
+    cnLocateFlashTimer = null;
+  }
+  if (cnLocateFlashEl) {
+    cnLocateFlashEl.classList.remove('is-cn-locate-flash');
+    cnLocateFlashEl.removeAttribute('data-cn-locate-flash');
+    cnLocateFlashEl = null;
+  }
+}
+
+function isDomTargetVisibleInTimeline(el) {
+  if (!el || !el.isConnected) return false;
+  if (typeof window !== 'undefined' && typeof window.getComputedStyle === 'function') {
+    const style = window.getComputedStyle(el);
+    if (style.display === 'none' || style.visibility === 'hidden') return false;
+  }
+  const rect = typeof el.getBoundingClientRect === 'function' ? el.getBoundingClientRect() : null;
+  if (rect && (rect.width > 0 || rect.height > 0)) {
+    return rect.width > 0 && rect.height > 0;
+  }
+  // JSDOM has no layout engine (all rects are 0x0); rely on connected DOM + ancestor visibility check
+  const panelRect = timelinePanelRef.value?.getBoundingClientRect?.();
+  if (panelRect && (panelRect.width > 0 || panelRect.height > 0)) {
+    return false;
+  }
+  return true;
+}
+
+function resolveVisibleLocateTarget(locator) {
+  if (!locator || !locator.id) {
+    return { canLocate: false, status: 'missing', reason: '无对应可定位对象' };
+  }
+  const root = timelinePanelRef.value;
+  if (!root) {
+    return { canLocate: false, status: 'missing', reason: '当前时间轴尚未挂载，无法定位，可复制上方编号核对' };
+  }
+
+  if (locator.kind === 'action') {
+    const actionMatches = (props.actions ?? []).filter(a => a.id === locator.id);
+    if (actionMatches.length === 0) {
+      return { canLocate: false, status: 'missing', reason: '该动作不在当前工作台编辑轴中，可复制上方动作编号核对' };
+    }
+    if (actionMatches.length > 1) {
+      return { canLocate: false, status: 'ambiguous', reason: '当前轴中存在多个同编号动作，无法唯一定位，可复制上方动作编号核对' };
+    }
+    const domMatches = Array.from(root.querySelectorAll('[data-testid="workbench-timeline-action"][data-action-id]'))
+      .filter(el => el.dataset.actionId === locator.id && isDomTargetVisibleInTimeline(el));
+    if (domMatches.length === 1) {
+      return {
+        canLocate: true,
+        status: 'ok',
+        kind: 'action',
+        id: locator.id,
+        action: actionMatches[0],
+        element: domMatches[0],
+        reason: '',
+      };
+    }
+    if (domMatches.length > 1) {
+      return { canLocate: false, status: 'ambiguous', reason: '时间轴中存在多个同名动作块，无法唯一定位，可复制上方动作编号核对' };
+    }
+    return { canLocate: false, status: 'hidden', reason: '该动作未在当前可见时间轴轨道中显示，可复制上方动作编号核对' };
+  }
+
+  if (locator.kind === 'buff') {
+    const allBuffBars = props.cnTimelineOverlays?.buffBars ?? [];
+    const allDebuffBars = props.cnTimelineOverlays?.enemyDebuffs ?? [];
+    const matchedBuffs = allBuffBars.filter(
+      b => b && (b.id === locator.id || b.instanceId === locator.id || b.applicationId === locator.id),
+    );
+    const matchedDebuffs = allDebuffBars.filter(
+      b => b && (b.id === locator.id || b.instanceId === locator.id || b.applicationId === locator.id),
+    );
+    const allMatched = [...matchedBuffs, ...matchedDebuffs];
+    if (allMatched.length === 0) {
+      return {
+        canLocate: false,
+        status: 'missing',
+        reason: '该状态在当前时间轴中无对应 Buff 条，可复制上方实例编号核对',
+      };
+    }
+
+    const matchedIds = new Set(allMatched.map(b => b.id).filter(Boolean));
+    const domMatches = Array.from(
+      root.querySelectorAll('[data-testid="cn-timeline-buff-bar"], [data-testid="cn-timeline-stance-bar"]'),
+    ).filter(el => matchedIds.has(el.dataset.buffId) && isDomTargetVisibleInTimeline(el));
+
+    if (domMatches.length === 1) {
+      const domEl = domMatches[0];
+      const bar = allMatched.find(b => b.id === domEl.dataset.buffId) ?? allMatched[0];
+      return {
+        canLocate: true,
+        status: 'ok',
+        kind: 'buff',
+        id: bar.id,
+        bar,
+        element: domEl,
+        reason: '',
+      };
+    }
+    if (domMatches.length > 1) {
+      return {
+        canLocate: false,
+        status: 'ambiguous',
+        reason: '时间轴中存在多条匹配的可见效果条，无法唯一定位，可复制上方实例编号核对',
+      };
+    }
+
+    // Give an exact, honest reason why the bar is not visible in the live DOM
+    const hasHeroOrKiboMatch = matchedBuffs.length > 0;
+    const hasEnemyMatch = matchedDebuffs.length > 0;
+    if (hasHeroOrKiboMatch && !props.cnOverlayLayers?.buffs) {
+      return {
+        canLocate: false,
+        status: 'hidden',
+        reason: '「Buff」图层当前已关闭，开启后方可定位到该条，或复制上方实例编号核对',
+      };
+    }
+    if (hasEnemyMatch && !hasHeroOrKiboMatch && !props.cnOverlayLayers?.marks) {
+      return {
+        canLocate: false,
+        status: 'hidden',
+        reason: '「印记」图层当前已关闭，开启后方可定位到该条，或复制上方实例编号核对',
+      };
+    }
+    if (allMatched.every(b => b.isInternalControl === true) && !props.cnOverlayLayers?.internalBuffs) {
+      return {
+        canLocate: false,
+        status: 'hidden',
+        reason: '该效果属于内部控制状态，当前未开启内部 Buff 显示，可复制上方实例编号核对',
+      };
+    }
+    return {
+      canLocate: false,
+      status: 'hidden',
+      reason: '该效果条当前被折叠或不在可见时间轴轨道中，可复制上方实例编号核对',
+    };
+  }
+
+  return { canLocate: false, status: 'missing', reason: '无对应可定位对象' };
+}
+
+async function revealLocatedTimelineTarget(locator) {
+  const resolved = resolveVisibleLocateTarget(locator);
+  if (!resolved.canLocate || !resolved.element) {
+    return { ok: false, reason: resolved.reason };
+  }
+  const el = resolved.element;
+  const viewport = timelineViewportRef.value;
+  const track = laneRef.value;
+  if (viewport && track && viewport.clientWidth > 0) {
+    const trackRect = track.getBoundingClientRect();
+    const elRect = el.getBoundingClientRect();
+    let targetLeft = null;
+    let targetWidth = elRect.width || 0;
+    if (trackRect.width > 0 && elRect.width > 0 && viewport.contains(el)) {
+      targetLeft = elRect.left - trackRect.left;
+    } else if (trackRect.width > 0 && Number.isFinite(resolved.bar?.startMs ?? resolved.action?.startMs)) {
+      const startMs = resolved.bar?.startMs ?? resolved.action?.startMs ?? 0;
+      const dur = Math.max(1, Number(props.durationMs) || 30000);
+      targetLeft = (startMs / dur) * trackRect.width;
+    }
+    if (targetLeft != null) {
+      const margin = Math.min(48, viewport.clientWidth * 0.12);
+      const visibleLeft = viewport.scrollLeft + margin;
+      const visibleRight = viewport.scrollLeft + viewport.clientWidth - margin;
+      if (targetLeft < visibleLeft || targetLeft + targetWidth > visibleRight) {
+        viewport.scrollLeft = Math.max(0, targetLeft - Math.round(viewport.clientWidth * 0.25));
+        synchronizeTimelineScroll('timeline');
+      }
+    }
+  }
+
+  const shell = timelineShellRef.value;
+  if (shell && shell.contains(el)) {
+    const targetRect = el.getBoundingClientRect();
+    const shellRect = shell.getBoundingClientRect();
+    if (targetRect.height > 0 && shellRect.height > 0) {
+      if (targetRect.top < shellRect.top + 8) {
+        shell.scrollTop += targetRect.top - shellRect.top - 16;
+      } else if (targetRect.bottom > shellRect.bottom - 8) {
+        shell.scrollTop += targetRect.bottom - shellRect.bottom + 16;
+      }
+    }
+  } else {
+    el.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+  }
+
+  await nextTick();
+  el.focus?.({ preventScroll: true });
+
+  clearCnLocateFlash();
+  el.classList.add('is-cn-locate-flash');
+  el.setAttribute('data-cn-locate-flash', 'true');
+  cnLocateFlashEl = el;
+  cnLocateFlashTimer = setTimeout(() => {
+    clearCnLocateFlash();
+  }, 1600);
+
+  return { ok: true, kind: resolved.kind, id: resolved.id, bar: resolved.bar ?? null, action: resolved.action ?? null };
+}
+
+defineExpose({ revealPlanningAction, resolveVisibleLocateTarget, revealLocatedTimelineTarget });
 
 watch(
   () => props.boxSelectionMode,
@@ -7887,7 +8640,11 @@ function clampNumber(value, min, max) {
 }
 
 onBeforeUnmount(() => {
+  clearCnLocateFlash();
   closeDurationPopover();
+  closeCnHitCandidatePopover(false);
+  stopCnHitPointerTracking();
+  if (cnHitSuppressClickTimer) clearTimeout(cnHitSuppressClickTimer);
   stopSpecialResourceThemeObserver();
   cancelCnSlotReorder();
   endDrag();
@@ -11612,5 +12369,212 @@ h2 {
   .compact-planning .lane-label[data-lane-kind='actor-action'] :deep(.lane-quick-slots) { display: none; }
   .compact-planning .lane-label.kibo { padding-left: 4px; }
   .compact-planning .lane-identity-copy strong { font-size: 11px; }
+}
+
+.cn-hit-candidate-popover {
+  position: fixed;
+  z-index: 3500;
+  box-sizing: border-box;
+  border: 1px solid var(--line-field);
+  border-radius: var(--r-card);
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: 0 10px 28px rgba(42, 40, 37, 0.18);
+  font-family: var(--f-sans);
+  font-variant-numeric: tabular-nums;
+  overflow: hidden;
+}
+
+:global([data-theme='dark'] .cn-hit-candidate-popover) {
+  box-shadow: 0 10px 28px rgba(9, 8, 7, 0.5);
+}
+
+.cn-hit-cand-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 34px;
+  padding: 4px 8px 4px 10px;
+  border-bottom: 1px solid var(--line);
+  background: var(--panel);
+  font-size: 12px;
+}
+
+.cn-hit-cand-head strong {
+  flex: 1 1 auto;
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.cn-hit-cand-total {
+  color: var(--body);
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.cn-hit-cand-close {
+  width: 24px;
+  height: 24px;
+  border: 1px solid transparent;
+  border-radius: var(--r-btn);
+  background: transparent;
+  color: var(--muted);
+  font-size: 15px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.cn-hit-cand-close:hover {
+  background: var(--surface);
+  color: var(--ink);
+}
+
+.cn-hit-cand-list {
+  list-style: none;
+  margin: 0;
+  padding: 4px;
+  max-height: 264px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.cn-hit-cand-item {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 32px;
+  align-items: center;
+  gap: 4px;
+}
+
+.cn-hit-cand-btn {
+  min-height: 40px;
+  padding: 5px 8px;
+  border: 1px solid transparent;
+  border-radius: var(--r-btn);
+  background: transparent;
+  color: var(--ink);
+  display: grid;
+  grid-template-columns: minmax(58px, auto) minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 6px;
+  text-align: left;
+  font-family: var(--f-sans);
+  cursor: pointer;
+}
+
+.cn-hit-cand-btn.is-closest {
+  background: var(--focus-soft);
+  border-color: color-mix(in srgb, var(--focus) 32%, transparent);
+}
+
+.cn-hit-cand-btn:hover {
+  background: var(--panel);
+}
+
+.cn-hit-cand-btn.is-closest:hover {
+  background: color-mix(in srgb, var(--focus-soft) 80%, var(--panel));
+}
+
+.cn-hit-cand-btn:focus-visible,
+.cn-hit-cand-graph-btn:focus-visible,
+.cn-hit-cand-close:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.cn-hit-cand-time-col {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1px;
+  line-height: 1.25;
+}
+
+.cn-hit-cand-time {
+  font-size: 12px;
+  color: var(--body);
+}
+
+.cn-hit-cand-ord {
+  font-size: 10.5px;
+  color: var(--muted);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.cn-hit-cand-copy {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.cn-hit-cand-title-row {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+}
+
+.cn-hit-cand-copy strong {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.cn-hit-cand-closest-badge {
+  flex: 0 0 auto;
+  padding: 0 5px;
+  height: 16px;
+  line-height: 16px;
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--slot-a) 10%, var(--surface));
+  border: 1px solid color-mix(in srgb, var(--slot-a) 34%, transparent);
+  color: var(--slot-a);
+  font-size: 10px;
+  font-weight: 600;
+}
+
+.cn-hit-cand-copy small {
+  font-size: 11px;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.cn-hit-cand-dmg {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--mark-deep);
+}
+
+.cn-hit-cand-graph-btn {
+  width: 32px;
+  height: 32px;
+  border: 1px solid transparent;
+  border-radius: var(--r-btn);
+  background: transparent;
+  color: var(--body);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.cn-hit-cand-graph-btn:hover {
+  background: var(--panel);
+  border-color: var(--line-field);
+  color: var(--ink);
+}
+:deep(.is-cn-locate-flash) {
+  outline: 2px solid var(--mark);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--mark) 24%, transparent);
+  z-index: 12;
 }
 </style>

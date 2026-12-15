@@ -345,12 +345,12 @@ describe('W2-B CnRightAnalysisPanel & 3-Layer CnCombatReportDialog', () => {
     expect(wrapper.emitted('update:focusItem')?.at(-1)?.[0]).toMatchObject({ kind: 'hit', id: 'h-hero-1' });
     expect(wrapper.emitted('seek-ms')).toBeUndefined();
 
-    // Kind 2: hit + multiplier trace with neutral fold
+    // Kind 2: hit -> CnHitDamageLedger with real calculation steps & graph trigger
     await wrapper.setProps({ focusItem: { kind: 'hit', id: 'h-hero-1' } });
-    expect(wrapper.get('[data-testid="cn-trace-formula"]').text()).toContain('基础 600');
-    expect(wrapper.findAll('[data-trace-step="world"]')).toHaveLength(0);
-    expect(wrapper.get('[data-testid="cn-trace-neutral-fold"]').text()).toContain('中性乘区 ×1.000（2 项）');
-    expect(wrapper.get('[data-testid="cn-trace-active-cards"]').text()).toContain('防御区');
+    const ledgerText = wrapper.get('[data-testid="cn-hit-damage-ledger"]').text();
+    expect(ledgerText).toContain('600');
+    expect(ledgerText).toContain('防御区');
+    expect(wrapper.find('[data-testid="cn-ledger-open-graph"]').exists()).toBe(true);
 
     // Kind 3: buff -> highlights kibo:500933 in donut
     await wrapper.setProps({ focusItem: { kind: 'buff', id: 'buff:kibo-1' } });
@@ -515,8 +515,9 @@ describe('W2-B CnRightAnalysisPanel & 3-Layer CnCombatReportDialog', () => {
     expect(donutWrapper.get('[data-testid="cn-donut-empty"]').text()).toContain('damageAttribution.bySource');
 
     const summaryWrapper = mount(CnReportSummary, { props: { report: conflictingReport } });
-    expect(summaryWrapper.text()).toContain('1,500');
-    expect(summaryWrapper.text()).not.toContain('99,999');
+    const kpiStrip = summaryWrapper.get('[data-testid="cn-report-kpi-strip"]');
+    expect(kpiStrip.text()).toContain('1,500');
+    expect(kpiStrip.text()).not.toContain('99,999');
 
     const hitListWrapper = mount(CnHitList, { props: { report: conflictingReport } });
     const hitRows = hitListWrapper.findAll('[data-testid="cn-hit-row"]');
@@ -618,8 +619,8 @@ describe('W2-B CnRightAnalysisPanel & 3-Layer CnCombatReportDialog', () => {
       expect(realHitRows.length).toBeGreaterThan(0);
       expect(realHitRows[0].text()).toContain('夏儿');
       expect(realHitRows.some(r => r.text().includes('未知'))).toBe(false);
-      expect(dialog.get('[data-testid="cn-hit-selected-trace"] .hit-trace-title').text()).toContain('夏儿');
-      expect(dialog.get('[data-testid="cn-hit-selected-trace"] .hit-trace-title').text()).not.toContain('未知');
+      expect(dialog.get('[data-testid="cn-hit-selected-trace"]').text()).toContain('夏儿');
+      expect(dialog.get('[data-testid="cn-hit-selected-trace"]').text()).not.toContain('未知');
     } finally {
       vi.unstubAllEnvs();
       vi.resetModules();
@@ -820,9 +821,18 @@ describe('W2-B CnRightAnalysisPanel & 3-Layer CnCombatReportDialog', () => {
     expect(rows[2].text()).toContain('柯瑞夏');
     expect(rows.some(r => r.text().includes('未知'))).toBe(false);
 
-    expect(hitList.get('[data-testid="cn-hit-selected-trace"] .hit-trace-title').text()).toBe('艾妮丝 · 星鸣技0.200 秒 · 1,200');
-    const filterOpts = hitList.findAll('[data-testid="cn-hit-filter-actor"] option').map(o => o.text());
+    const traceText = hitList.get('[data-testid="cn-hit-selected-trace"]').text();
+    expect(traceText).toContain('艾妮丝');
+    expect(traceText).toContain('星鸣技');
+    expect(traceText).toContain('0.200s');
+    expect(traceText).toContain('1,200');
+    expect(hitList.find('select').exists()).toBe(false);
+    await hitList.get('[data-testid="cn-hit-filter-actor"]').trigger('click');
+    const filterOpts = hitList
+      .findAll('[data-testid="cn-hit-filter-option"]')
+      .map(o => o.find('span').text());
     expect(filterOpts).toEqual(['全部成员', '艾妮丝', '涂山小玉', '柯瑞夏']);
+    await hitList.get('[data-testid="cn-hit-filter-actor"]').trigger('click');
 
     // Custom actors prop overrides catalog names when passed
     await hitList.setProps({ actors: [{ id: 'actor-112002', characterId: 112002, name: '艾妮丝·队长' }] });
@@ -1151,30 +1161,22 @@ describe('W2-B CnRightAnalysisPanel & 3-Layer CnCombatReportDialog', () => {
     expect(stickyHeader.find('[data-testid="cn-lens-rdps"]').exists()).toBe(true);
     expect(stickyHeader.find('[data-testid="cn-conservation-badge"]').exists()).toBe(true);
 
-    // DOM order: hits -> attribution split -> trace fold -> linked effects
+    // DOM order in action mode: hits -> attribution split -> linked effects
     const hitsEl = panel.get('[data-testid="cn-detail-action-hits-section"]').element;
     const splitEl = panel.get('[data-testid="cn-detail-attribution-split"]').element;
-    const traceEl = panel.get('[data-testid="cn-detail-trace-fold"]').element;
     const effectsEl = panel.get('[data-testid="cn-detail-action-effects"]').element;
     expect(Boolean(hitsEl.compareDocumentPosition(splitEl) & Node.DOCUMENT_POSITION_FOLLOWING)).toBe(true);
-    expect(Boolean(splitEl.compareDocumentPosition(traceEl) & Node.DOCUMENT_POSITION_FOLLOWING)).toBe(true);
-    expect(Boolean(traceEl.compareDocumentPosition(effectsEl) & Node.DOCUMENT_POSITION_FOLLOWING)).toBe(true);
+    expect(Boolean(splitEl.compareDocumentPosition(effectsEl) & Node.DOCUMENT_POSITION_FOLLOWING)).toBe(true);
+    expect(panel.find('[data-testid="cn-detail-hit-graph-btn"]').exists()).toBe(true);
 
-    // Action focus starts trace fold closed
-    expect(traceEl.hasAttribute('open')).toBe(false);
-
-    // Hit focus (e.g. clicking timeline hit diamond) auto-expands cn-detail-trace-fold
+    // Hit focus (e.g. clicking timeline hit diamond) drills directly into CnHitDamageLedger with graph trigger
     await panel.setProps({ focusItem: { kind: 'hit', id: 'h-hero-1' } });
-    expect(panel.get('[data-testid="cn-detail-trace-fold"]').element.hasAttribute('open')).toBe(true);
+    expect(panel.get('[data-testid="cn-hit-damage-ledger"]').text()).toContain('风华引');
+    expect(panel.find('[data-testid="cn-ledger-open-graph"]').exists()).toBe(true);
 
-    // User manually collapses it
-    traceEl.open = false;
-    await panel.get('[data-testid="cn-detail-trace-fold"]').trigger('toggle');
-    expect(panel.get('[data-testid="cn-detail-trace-fold"]').element.hasAttribute('open')).toBe(false);
-
-    // Switching to another hit auto-expands again without second click
+    // Switching to another hit immediately updates the ledger without second click
     await panel.setProps({ focusItem: { kind: 'hit', id: 'h-hero-2' } });
-    expect(panel.get('[data-testid="cn-detail-trace-fold"]').element.hasAttribute('open')).toBe(true);
+    expect(panel.get('[data-testid="cn-hit-damage-ledger"]').text()).toContain('风华引');
   });
 
   it('reads saved opening pet SP in the real Worker and changes Q admission', async () => {
@@ -1917,6 +1919,278 @@ describe('W2-B CnRightAnalysisPanel & 3-Layer CnCombatReportDialog', () => {
       expect(wrapper.find('[data-testid="cn-detail-action-zero-dmg-note"]').exists()).toBe(false);
     } finally {
       wrapper.unmount();
+    }
+  });
+
+  it('R2 signoff: aligns detail section below sticky header, renders inline action KPI bar with distinct settled-hit count & explicit branch tags (never 直结), and right-aligns CnHitList numeric columns', async () => {
+    const base = buildSampleReport();
+    const report = {
+      ...base,
+      playerSwitchState: {
+        roster: [{ actorId: 'actor-101010', characterId: 101010, displayName: '涂山小玉' }],
+      },
+      actions: [
+        { id: 'act-combo', actorId: 'actor-101010', skillId: 10101012, startMs: 0, endMs: 1200, durationMs: 1200, name: '星鸣技' },
+      ],
+      actionCompletions: [
+        { actionId: 'act-combo', status: 'complete', observedHitCount: 3, expectedHitCount: 3, settledHitCount: 2, confirmedMissingCount: 0, shiftedHitCount: 0 },
+      ],
+      snapshots: [
+        {
+          hitKey: 'hk-direct',
+          actionId: 'act-combo',
+          actorId: 'actor-101010',
+          skillId: 10101012,
+          trackKey: 'enemyHpDamage',
+          timeMs: 300,
+          targetId: 'boss-1',
+          targetName: '固定木桩',
+          critical: false,
+          sourceIdentity: { damageMode: 'direct', elementKey: 'wind' },
+          calculationTrace: [{ name: 'native-base-formula', before: 0, after: 1000, multiplier: 1 }],
+        },
+        {
+          hitKey: 'hk-true',
+          actionId: 'act-combo',
+          actorId: 'actor-101010',
+          skillId: 996,
+          trackKey: 'enemyHpDamage',
+          timeMs: 600,
+          targetId: 'boss-1',
+          targetName: '固定木桩',
+          critical: false,
+          sourceIdentity: { damageMode: 'real' },
+          calculationTrace: [{ name: 'base-minimum', before: 0, after: 500, multiplier: 1 }],
+        },
+      ],
+      deltas: [
+        { hitKey: 'hk-direct', actionId: 'act-combo', trackKey: 'enemyHpDamage', timeMs: 300, targetId: 'boss-1', delta: 1000 },
+        { hitKey: 'hk-true', actionId: 'act-combo', trackKey: 'enemyHpDamage', timeMs: 600, targetId: 'boss-1', delta: 500 },
+      ],
+      damageAttribution: {
+        total: 1500,
+        hits: [
+          { hitKey: 'hk-direct', actionId: 'act-combo', final: 1000, selfKey: 'hero:101010', self: 1000, ext: [] },
+          { hitKey: 'hk-true', actionId: 'act-combo', final: 500, selfKey: 'hero:101010', self: 500, ext: [] },
+        ],
+        byAction: [{ actionId: 'act-combo', total: 1500, hitCount: 2 }],
+        bySource: [{ key: 'hero:101010', total: 1500, self: 1500, ext: 0 }],
+        conservation: { ok: true, diff: 0 },
+      },
+    };
+
+    const panel = mount(CnRightAnalysisPanel, {
+      props: {
+        report,
+        reportRevision: 'rev-r2-panel',
+        theme: 'dark',
+        actors: report.playerSwitchState.roster,
+        actions: report.actions,
+        selectedActionId: 'act-combo',
+        focusItem: { kind: 'action', id: 'act-combo', data: report.actions[0] },
+      },
+    });
+    try {
+      const detailSection = panel.get('.panel-section.is-detail');
+      expect(detailSection.attributes('style')).toContain('scroll-margin-top');
+
+      // Single inline KPI bar distinguishes 动作段 / 结算笔 -> 3 段 / 2 笔
+      const kpiStrip = panel.get('[data-testid="cn-detail-action-kpi-strip"]');
+      expect(kpiStrip.exists()).toBe(true);
+      expect(kpiStrip.text()).toContain('动作 / 结算');
+      expect(panel.get('[data-testid="cn-detail-action-hits"]').text()).toBe('3 段 / 2 笔');
+
+      // Per-hit tags use explicit branch labels (直伤 / 真伤), NEVER ambiguous 直结
+      const pills = panel.findAll('[data-testid="cn-detail-hit-pill"]').map(p => p.text());
+      expect(pills.join(' ')).not.toContain('直结');
+      expect(pills[0]).toContain('直伤');
+      expect(pills[1]).toContain('真伤');
+    } finally {
+      panel.unmount();
+    }
+
+    // CnHitList right-aligns numeric columns (.col-num)
+    const hitList = mount(CnHitList, {
+      props: { report, reportRevision: 'rev-r2-panel', theme: 'dark' },
+    });
+    try {
+      const thNums = hitList.findAll('thead th.col-num').map(el => el.text().trim());
+      expect(thNums).toEqual(['实扣伤害', '自身 / 外部']);
+      expect(hitList.findAll('tbody td.col-num').length).toBeGreaterThanOrEqual(4);
+    } finally {
+      hitList.unmount();
+    }
+  });
+
+  it('R3: dark scoped scrollbars on CnCombatReportDialog (.cn-report) and CnHitOriginGraphDialog (.graph-inspector / .inspector-scroll) compile cleanly with zero root dark-selector leakage', async () => {
+    const fs = await import('node:fs');
+    const path = await import('node:path');
+    const { parse, compileStyle } = await import('@vue/compiler-sfc');
+
+    const files = [
+      {
+        rel: 'src/features/workbench/CnCombatReportDialog.vue',
+        expectedSelectors: [
+          "[data-theme='dark'] .cn-report",
+          "[data-theme='dark'] .cn-report::-webkit-scrollbar-track",
+          "[data-theme='dark'] .cn-report::-webkit-scrollbar-thumb",
+        ],
+      },
+      {
+        rel: 'src/features/workbench/CnHitOriginGraphDialog.vue',
+        expectedSelectors: [
+          "[data-theme='dark'] .cn-origin-graph-dialog .graph-inspector",
+          "[data-theme='dark'] .cn-origin-graph-dialog .inspector-scroll",
+          "[data-theme='dark'] .cn-origin-graph-dialog .inspector-scroll::-webkit-scrollbar-track",
+          "[data-theme='dark'] .cn-origin-graph-dialog .inspector-scroll::-webkit-scrollbar-thumb",
+        ],
+      },
+    ];
+
+    for (const item of files) {
+      const fullPath = path.resolve(process.cwd(), item.rel);
+      const source = fs.readFileSync(fullPath, 'utf8');
+      const { descriptor, errors } = parse(source, { filename: item.rel });
+      expect(errors).toEqual([]);
+      const compiledCss = descriptor.styles.map((style, idx) => {
+        const res = compileStyle({
+          source: style.content,
+          filename: item.rel,
+          id: `data-v-r3-${idx}`,
+          scoped: Boolean(style.scoped),
+        });
+        expect(res.errors).toEqual([]);
+        return res.code;
+      }).join('\n');
+
+      for (const selector of item.expectedSelectors) {
+        expect(compiledCss).toContain(selector);
+      }
+      expect(compiledCss).toMatch(/color-scheme:\s*dark/);
+      // Guard against vue-scoped-dark-global-rule violation: no bare [data-theme='dark'] { ... } or [data-theme='dark'][data-v-...]
+      expect(compiledCss).not.toMatch(/\[data-theme=['"]dark['"]\]\s*(?:\[data-v-[^\]]+\])?\s*[{,]/);
+    }
+  });
+
+  it('embeds CnDamageCompositionChart in right overview & full report summary, shows action per-hit dual micro-badges without duplicating 风超限, and uses 星赐加级', async () => {
+    const base = buildSampleReport();
+    const report = {
+      ...base,
+      planningAdapter: {
+        ...base.planningAdapter,
+        skillConfiguration: {
+          slots: [{ skillId: 10101012, label: '星鸣技' }],
+          baseLevels: { 10101012: 8 },
+          runeBonuses: { 10101012: 2 },
+          levels: { 10101012: 10 },
+        },
+      },
+      effects: {
+        commonMarkHits: [
+          { hitKey: 'hk-od', element: 'wind', kind: 'consumed', damageMode: 'overdrive', timeMs: 450 },
+        ],
+      },
+      snapshots: [
+        {
+          hitKey: 'hk-direct',
+          actionId: 'a-1',
+          actorId: 'actor-101010',
+          skillId: 10101012,
+          trackKey: 'enemyHpDamage',
+          timeMs: 200,
+          targetId: 'boss-1',
+          targetName: '固定木桩',
+          sourceIdentity: { elementId: 101010130, damageType: 2, elementType: 2 },
+          before: { enemyHp: { currentValue: 10000, maxValue: 10000 } },
+          after: { enemyHp: { currentValue: 9000, maxValue: 10000 } },
+          calculationTrace: [{ name: 'native-base-formula', before: 0, after: 1000, multiplier: 1 }],
+        },
+        {
+          hitKey: 'hk-od',
+          actionId: 'a-1',
+          actorId: 'actor-101010',
+          skillId: 796,
+          trackKey: 'enemyHpDamage',
+          timeMs: 450,
+          targetId: 'boss-1',
+          targetName: '固定木桩',
+          before: { enemyHp: { currentValue: 9000, maxValue: 10000 } },
+          after: { enemyHp: { currentValue: 8400, maxValue: 10000 } },
+          calculationTrace: [{ name: 'mastery', before: 500, after: 600, multiplier: 1.2 }],
+        },
+      ],
+      deltas: [
+        { hitKey: 'hk-direct', actionId: 'a-1', actorId: 'actor-101010', trackKey: 'enemyHpDamage', timeMs: 200, targetId: 'boss-1', delta: 1000 },
+        { hitKey: 'hk-od', actionId: 'a-1', actorId: 'actor-101010', trackKey: 'enemyHpDamage', timeMs: 450, targetId: 'boss-1', delta: 600 },
+      ],
+      damageAttribution: {
+        total: 1600,
+        hits: [
+          { hitKey: 'hk-direct', actionId: 'a-1', final: 1000, selfKey: 'hero:101010', self: 1000, ext: [] },
+          { hitKey: 'hk-od', actionId: 'a-1', final: 600, selfKey: 'hero:101010', self: 600, ext: [] },
+        ],
+        byAction: [{ actionId: 'a-1', total: 1600, hitCount: 2 }],
+        bySource: [{ key: 'hero:101010', total: 1600, self: 1600, ext: 0 }],
+        conservation: { ok: true, diff: 0 },
+      },
+    };
+
+    // 1) Right analysis overview shows CnDamageCompositionChart first, hides when action selected, and shows dual micro-badges
+    const panel = mount(CnRightAnalysisPanel, {
+      props: {
+        report,
+        reportRevision: 'rev-comp-dual',
+        theme: 'light',
+        actors: report.playerSwitchState.roster,
+        actions: report.actions,
+        selectedActionId: null,
+        focusItem: null,
+      },
+    });
+    try {
+      const sidebarComp = panel.get('[data-testid="cn-damage-composition"]');
+      expect(sidebarComp.get('[data-testid="cn-comp-total"]').text()).toContain('1,600');
+      expect(sidebarComp.findAll('[title]')).toHaveLength(0);
+      expect(sidebarComp.findAll('select')).toHaveLength(0);
+
+      // Select action a-1 -> overview composition hides, action per-hit rows show dual micro-badges without duplicate 风超限
+      await panel.setProps({ selectedActionId: 'a-1', focusItem: { kind: 'action', id: 'a-1', data: report.actions[0] } });
+      await nextTick();
+      expect(panel.find('[data-testid="cn-damage-composition"]').exists()).toBe(false);
+
+      const pills = panel.findAll('[data-testid="cn-detail-hit-pill"]');
+      expect(pills).toHaveLength(2);
+      expect(pills[0].get('[data-testid="cn-detail-hit-mode-badge"]').text()).toBe('直伤');
+      expect(pills[0].get('[data-testid="cn-detail-hit-element-badge"]').text()).toBe('风');
+      expect(pills[1].get('[data-testid="cn-detail-hit-mode-badge"]').text()).toBe('超限');
+      expect(pills[1].get('[data-testid="cn-detail-hit-element-badge"]').text()).toBe('风');
+      expect(pills[1].text()).not.toContain('风超限');
+    } finally {
+      panel.unmount();
+    }
+
+    // 2) Full report dialog renders CnDamageCompositionChart in CnReportSummary and uses 星赐加级
+    const dialog = mount(CnCombatReportDialog, {
+      attachTo: document.body,
+      props: {
+        report,
+        reportRevision: 'rev-comp-dual',
+        theme: 'dark',
+        actors: report.playerSwitchState.roster,
+      },
+    });
+    try {
+      const reportEl = document.body.querySelector('[data-testid="cn-combat-report"]');
+      expect(reportEl).toBeTruthy();
+      const summaryComp = reportEl.querySelector('[data-testid="cn-report-summary"] [data-testid="cn-damage-composition"]');
+      expect(summaryComp).toBeTruthy();
+      expect(summaryComp.querySelector('[data-testid="cn-comp-total"]')?.textContent).toContain('1,600');
+      expect(summaryComp.querySelectorAll('[title]')).toHaveLength(0);
+      expect(summaryComp.querySelectorAll('select')).toHaveLength(0);
+      expect(reportEl.textContent).toContain('星赐加级');
+      expect(reportEl.textContent).not.toContain('星赋');
+    } finally {
+      dialog.unmount();
     }
   });
 });

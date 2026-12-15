@@ -1,14 +1,14 @@
 <template>
   <section class="cn-planning-calculation" :class="{ 'in-inspector': section !== 'all' }" data-testid="cn-planning-calculation">
     <h3 v-if="section === 'all'">支持子集参考计算</h3>
-    <p v-if="section === 'all'">静止单目标默认命中。可选手填参考面板或当前客户端的等级与星赋面板。</p>
+    <p v-if="section === 'all'">静止单目标默认命中。可选手填参考面板或当前客户端的等级与星赐面板。</p>
     <p v-if="section === 'all' && support.genericCharacter" data-testid="cn-character-integration-note">{{ support.scope }}</p>
     <details v-if="section === 'all' && !publicSource && !support.genericCharacter"><summary>计算范围与参考条件</summary>
     <p>也可从普通重击起手；默认近身及两枚弹体命中时，零弦每次获得35点资源，一弦获得56点，达到来源阈值时自动触发爆发并获得结缘。爆发后按实际窗口继续输入，再次满资源会自动触发爆发。采用站立、无额外控制的参考场景。</p>
     <p>E／Q与普攻、重击现可按来源窗口连续混排，核心区分连续桥接、直接派生与恢复输入许可，再选择真实技能和形态。Q起手需初始能量100；轴中获得的能量由核心连续结算。站立、无额外控制、20ms网格参考，移动和完整长循环仍待验收。</p>
     <p>前闪／后闪按有方向／无方向的地面点按参考选择。闪避中按普攻会选择闪避攻击，主技能停止后恢复普通起手；两种闪避共用连续使用限制，次数与冷却记录在报告中。初始按已闲置可用处理，无来袭、完美闪避、魔女时间、长按冲刺及空中派生尚未接入。</p>
     <p>普通五段、结缘增强普攻与重击使用真实续接窗口。A3采用固定球形目标接触参考，A4父弹默认接触；A5尾段保留创建时属性和自身时钟，获风按无额外免疫准入。主技能按来源配置帧数停止，随后可待机再次释放；使用20ms网格和显式实体顺序的共享参考调度。</p>
-    <p>目前支持小玉单角色，默认不暴击参考。手填面板采用50级、削韧基础375；等级与星赋面板按当前客户端来源计算属性及技能加级，开放零至六弦。可统一或分别配置各技能基础等级，星赋按各自槽位加级，最终等级逐项核对来源上限。定弦静态属性按已解锁条目累计，六弦初始元素按来源声明预载，服务端模块及初始回执尚未对照；四弦结缘回能使用静止、不变速参考时钟。目标韧性可调整，默认10000；含终结技时初始能量须为100，参考轴短于40秒。装备静态属性已接入；灵子、星级及四件套的未支持触发效果会明确阻止计算。</p>
+    <p>目前支持小玉单角色，默认不暴击参考。手填面板采用50级、削韧基础375；等级与星赐面板按当前客户端来源计算属性及技能加级，开放零至六弦。可统一或分别配置各技能基础等级，星赐按各自槽位加级，最终等级逐项核对来源上限。定弦静态属性按已解锁条目累计，六弦初始元素按来源声明预载，服务端模块及初始回执尚未对照；四弦结缘回能使用静止、不变速参考时钟。目标韧性可调整，默认10000；含终结技时初始能量须为100，参考轴短于40秒。装备静态属性已接入；灵子、星级及四件套的未支持触发效果会明确阻止计算。</p>
     <p>未开启切人状态计算时，入场技作为首个动作并显式假定前置满足；开启后可安排切出及再次入场，核心检查主控、冷却、能量与离场完成状态。二弦的四层攻击Buff与额外风印记持续参与后续结算，已创建的独立尾击保留自身时钟。外部队员动作与完整队伍尚未计算。</p>
     <p>技能镜头使用按来源指令即时接管的逻辑参考；镜头期间仍需通过来源输入屏蔽检查。可切换为跳过技能镜头，比较两种设置下的输入时点。实际镜头异步加载与接管时点尚未实测。</p>
     <p>战技或终结技后的重击由真实窗口派生普通或增强特殊重击，结缘获得的风继续参与结算。初始风为空，自身注入按无额外免疫的参考场景准入；资源监听使用不变速参考时钟，完整长循环仍待验收。</p>
@@ -223,7 +223,7 @@
           <small v-else data-testid="cn-hero-favorability-bonus">{{ heroFavorabilitySummary || '当前无加成' }}</small>
           <small v-if="!cultivationLocked && heroFavorability.supported && !baseline.nativePanel">好感加成在公测原表面板中生效</small>
         </section>
-    <label class="check"><input type="checkbox" data-testid="cn-use-cultivation" :checked="Boolean(baseline.nativePanel)" @change="update('nativePanel', $event.target.checked ? 1 : 0)" />使用等级与星赋面板</label>
+    <label class="check"><input type="checkbox" data-testid="cn-use-cultivation" :checked="Boolean(baseline.nativePanel)" @change="update('nativePanel', $event.target.checked ? 1 : 0)" />使用等级与星赐面板</label>
     <label class="check"><input type="checkbox" data-testid="cn-first-passive-startup" :checked="baseline.firstPassiveStartup === 1" @change="update('firstPassiveStartup', $event.target.checked ? 1 : 0)" />开场第一被动</label>
     <div v-if="baseline.nativePanel" class="fields">
       <div class="picker-field span-full">
@@ -245,13 +245,13 @@
       </div>
       <div class="picker-field span-full">
         <div class="field-head">
-          <span>星赋阶段（临阶）</span>
+          <span>星赐阶段（临阶）</span>
           <small v-if="talentRank?.levelLimit != null">等级上限 {{ talentRank.levelLimit }}</small>
           <select class="cn-sr-only" data-testid="cn-talent-rank" :value="baseline.talentRank" @change="update('talentRank', $event.target.value)">
             <option v-for="rank in talentRanks" :key="rank.rank" :value="rank.rank">阶段{{ rank.rank }}{{ rank.levelLimit == null ? '' : ` · 等级上限${rank.levelLimit}` }}</option>
           </select>
         </div>
-        <div class="cn-seg-group" role="group" aria-label="星赋阶段选择">
+        <div class="cn-seg-group" role="group" aria-label="星赐阶段选择">
           <button
             v-for="rank in talentRanks"
             :key="rank.rank"

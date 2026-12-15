@@ -6513,3 +6513,24 @@ AFTER_COMMON_CORE_PROGRESS.md／after-common-core-review.json记录本批24参�
 - **全线验证通过**：
   - `排轴器-Tester`（`#27b7189b` `ready`）：7 套联合单测 **248/248** + 旧版 `2451868` 定向回归 **1/1**、双静态门禁 `0/0` 与 `7/7`、`git diff --check` 通过；四场深渊 **5,761** 逐击实跑复验与冻结基线 **逐字节一致**（`35,145,892 B / 153AC85A…98F7`）；公测构建 `dist-cn-development`（入口 `index-CJfGatxe.js`）通过，22 份构建 CSS 暗夜根污染 **0 条**，`5186`（pid `47300`）热切冒烟 `0` 报错；
   - `排轴器-Inspector` R4（`#cdbae4df` `ready`，0 阻断、0 Nit）：宣纸 `1440×900` + 暗夜 `1920×1080` 实拍验证强重击后 `9.90s` 0ms 落点与 `◆` 磁吸、0ms 纯 3 段强化普攻与 `1.10/1.00/0.50s` 截尾、双人非空轴 `10.00s` 0ms 5 段常规普攻及 0 报错/0 溢出硬门禁全过（`17.00s` 跨 `18.60s` 姿态过期边界走 Worker 兜底已获用户豁免记入 P2 候补）；历史分波均经 `Reviewer-2` 与 `Designer-Astra` 复审闭环。角色第二被动（P2）继续保持 `uniformly-unwired`。
+
+## 2026-12-15（续）：Endaxis 级伤害详情账本与战斗来源图（DAG）、实扣构成图、全局「星赐」定名、单 Boss 34930/34940 观测复算三修与连续点击防堆叠
+
+- **Endaxis 级双主题伤害详情账本与交互式战斗来源图（DAG）**：
+  - 新增纯只读投影 `src/simulation/projection/cnHitProvenanceProjection.js`（`getCnHitIndex`、`listActionHits`、`projectHitDetail`、`projectHitOrigins`、`projectCnDamageComposition`，`DATA_STRUCTURE_CHANGES.md` 同步登记只读视图合同）：复用同版 HP 快照、delta 与归属索引，零 UI 重算、0 次报告克隆；按 `sourceIdentity.tags` / `calculationBreakdown.propertyTags.tags` 原生解码全部真实元素（`风/光/火/水/木/雷/冰/地/暗/物理`，修复 `101010130` 缺元素，A–F 543/543 笔全有准确分类与模式 `直伤/超限/真伤`）；显式外键与可证时序建边（拒同帧猜边与跨次重挂）；对齐上游 Endaxis 设计移除 DAG 中静态战前养成卡（仅留战斗内修正、动作、弹体、印记与创建快照，样本 E 最大 DAG 从 `55 节点 / 94 边` 收敛至 `35 节点 / 71 边`，首次构图 P95 `0.111ms`）；
+  - 新增共用组件 `src/features/workbench/CnHitDamageLedger.vue`（右栏 334px 与完整战报 400px 共用）：首屏置顶「直伤/超限/真伤」实底徽章 + 真实元素描边徽章 + 实扣主数字，展示普通/暴击对照（期望口径诚实显 `— / —`，超限无普通暴击区）、真实护盾余额与过盾结算（如 `1,000 → 312 → 0`）、按真实 `calculationTrace` 顺序展开的基础面板/乘区树（含自身修正，支持 `↗` 直跳 DAG 对应修正节点）与 `10101042/0,1` 官方形态名；
+  - 新增懒加载组件 `src/features/workbench/CnHitOriginGraphDialog.vue` 与 `src/features/workbench/cnHitOriginGraphLayout.js`：独立动态 chunk 首屏不加载，跨层 0 穿卡/0px² 重叠；画布局部夹紧 `68×42` 平移原点虚框 + 连线、顶栏收起提示、屏幕空间非缩放 SVG 边层与暗夜反缩放边框（实拍宣纸弱线 `3.1223:1`、暗夜 `3.7305–5.6999:1`、高亮 `4.68 / 7.18:1`，双主题全缩放 `≥3:1`）、修正卡单位格式化与读取时刻（如 `伤害增幅 +3% / 读取 18.760s`）、状态/印记全中文化（`刷新 · 4→4层`、`风印记命中`）、动作卡去重与同版安全「定位到轴上」（`0` 新增 Worker、4 层 `Esc` 回焦）。
+- **双入口守恒「实扣构成」统计图与全局「星赋 → 星赐」术语统一**：
+  - 新增 `src/features/workbench/CnDamageCompositionChart.vue`，在右栏全队概览与完整战报总览双入口展示「直伤 / 超限 / 真伤」与「各元素」堆叠占比图，支持全队/按角色（归并本体+奇波+召唤物）芯片切换（`0` Worker 发包，总实扣严格守恒，如样本 E `124,469` 与样本 D `104,346` 逐项闭口）；
+  - 统一 `src/features/`、`src/views/`、`src/domain/`、`src/simulation/` 及产物 JS/CSS/HTML 全部用户可见与无障碍文案为官方术语 **「星赐」**（可见「星赋」清零，同步写入工作区规范记忆 `azpr-star-gift-naming`）。
+- **密集 `♦` 候选浮层、连续点击防堆叠与前端交互收口**：
+  - `TimelineGridPreview.vue` 新增密集 `♦` 重叠区候选选择器（统一右栏 `#4–#7` 动作段号与 `快照 #N` 降级，宣纸/暗夜「最近」徽标实测 `5.11:1 / 8.04:1`）、极窄 `A4/A5` 防裁字与清理指定原生 `[title]`/`<select>`；`Workbench.vue` 与 `CnCombatReportDialog.vue` 修复「← 返回全队概览」同步清空选中态、吸顶顶栏 0px 裁切及暗夜外层/检查器滚动条；
+  - `cnPlanningTimeline.js` 修复 6 弦 + 迅狼两条未结算整段普攻 0ms 静态落轴（`0` Worker 发包）以及关闭自动重算连续点击 7 类动作时的 20ms 堆叠（`E / 单次普攻 / 普通重击 / R` 现按有证衔接或正占轴间隔落至 `4060 / 6360 / 9980 / 11120ms`，`11/11` 块中心实点精确回选）。
+- **单 Boss `34930`（炎鬃霸主）与 `34940` 观测态三项复算修复**：
+  - 通过 `work/cn-open-beta-3217420/abyss-replay/extract-rules.py` 从冻结 3217420 表增补 14 个观测属性定义与 26 条等级覆盖（`cn3217420ObservedElements.json`、`cnObservedBattleProperties.js`）；
+  - 修复 `cnObservedAbyssDamage.js` 换血条乱序回执提前覆盖旧管余额（恢复 `L93975` 旧管 `32,127` 与截断 `5,453`，缺证继续保持 `pending`）与 `cnRecoveredBattleEvents.js` 同钟同刻零跨度停表闭合；
+  - 盲测达成 **`34930` 486/486 正扣血全精确**（实录=复算 `1,075,594`，协议扣停表 `10,881 ms`）、**`34940` 1,256/1,256 正扣血全精确**（实录=复算 `2,020,178`），原四场深渊 **5,761** 逐击与冻结基线逐字节一致。
+- **全线验证通过**：
+  - `排轴器-Reviewer-2` 三路复审（`#6590c1ac` 投影、`#b96ea54d` `34930/34940`、`#f5fcef44` 前端账本与来源图）全 **`ready`**；
+  - `排轴器-Tester` 全量联合（`#7adadcd2` 15 套 387/387、`#10543cfe` 10 套 216/216 + 旧版 `1/1` + 5,761 逐击 `35,145,892 B / 153AC85A…98F7` 逐字节一致 + `34930/34940` 全对、`#508883c2` 终审 4 处修补 5 套 64/64、三道静态门禁归零、保护面零变动、暗夜 CSS 根污染 `0` 条、懒加载 chunk 验证、产物 JS/CSS/HTML 零「星赋」、公测构建 `dist-cn-development` 入口 `index-saOiVi4a.js` 并热切 `5186` 13/13 字节一致、冒烟 `0` 报错）全 **`ready`**；
+  - `排轴器-Inspector` R1–R5（`#56299ba8`、`#e9fe960d` `ready`）与 `排轴器-Designer-Astra` R4–R5 终审（`#d87c7697`、`#7bfaa25d` **`ready`**）双屏双主题像素级全数签核放行。角色第二被动（P2）继续保持 `uniformly-unwired`。

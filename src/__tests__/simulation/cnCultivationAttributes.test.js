@@ -24,8 +24,8 @@ it('supports the current level cap and rejects illegal rank, level or rune selec
   expect(compileCnCultivationAttributes({actor:actor(100,9),catalog}).levelLimit).toBe(100);
   expect(()=>compileCnCultivationAttributes({actor:actor(51,1),catalog})).toThrow('来源上限');
   expect(()=>compileCnCultivationAttributes({actor:actor(101,9),catalog})).toThrow('hero_level');
-  expect(()=>compileCnCultivationAttributes({actor:actor(50,5,[1]),catalog})).toThrow('星赋节点');
-  expect(()=>compileCnCultivationAttributes({actor:actor(50,5,[24,24]),catalog})).toThrow('星赋节点');
+  expect(()=>compileCnCultivationAttributes({actor:actor(50,5,[1]),catalog})).toThrow('星赐节点');
+  expect(()=>compileCnCultivationAttributes({actor:actor(50,5,[24,24]),catalog})).toThrow('星赐节点');
 });
 it('uses the independent public-beta level of a real locked build',()=>{
   const source=publicCatalog.tables.talent_rank.find(row=>row.heroId===101010&&row.rank===7);

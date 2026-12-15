@@ -155,9 +155,9 @@ export function createRecoveredBattleClock(timeline, battle, { sourcePackets, en
       state.open = { startElapsedMs: time, endElapsedMs: null, clock: data.name, cause: 'unknown', evidence: 'sync', refs,
         pausedNowMs: data.now_ms };
     } else if (!data.paused && state.open && state.open.pausedNowMs === data.now_ms &&
-        time > state.open.startElapsedMs && data.total_paused_ms - state.total === time - state.open.startElapsedMs) {
+        time >= state.open.startElapsedMs && data.total_paused_ms - state.total === time - state.open.startElapsedMs) {
       const { pausedNowMs, ...span } = state.open;
-      intervals.push({ ...span, endElapsedMs: time, refs: [...span.refs, ...refs] });
+      if (time > span.startElapsedMs) intervals.push({ ...span, endElapsedMs: time, refs: [...span.refs, ...refs] });
       state.open = null;
       state.total = data.total_paused_ms;
     } else if (!(data.paused && state.open && state.open.pausedNowMs === data.now_ms) &&

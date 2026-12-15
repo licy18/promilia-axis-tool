@@ -15,6 +15,9 @@ for (const row of elements.overrides) {
   overrides.get(key).push(row);
 }
 const programs = new Map(elements.formulas.map(row => [row.id, row]));
+const nativeElementTypes = new Map(Object.entries(elements.nativeElementIdsByType)
+  .flatMap(([type, ids]) => ids.map(id => [id, type])));
+const propertyType = 'ConfigTChangePropertyElementParams';
 const catalogEnemyElementTypes = new Map(enemyCatalog.enemies.map(enemy => [enemy.id, enemy.elementTypes]));
 export const getCnObservedElement = id => elements.elements[id];
 export const getCnObservedFormula = id => programs.get(id);
@@ -142,7 +145,12 @@ export function compileCnObservedBattleProperties({ events, units, target, sourc
     }
     if (![1, 10, 11].includes(op)) continue;
     const definition = getCnObservedElement(event.buffId);
-    if (definition?.source.type !== 'ConfigTChangePropertyElementParams') continue;
+    const nativeType = definition?.source.type ?? nativeElementTypes.get(event.buffId);
+    if (!definition && Number.isSafeInteger(event.buffId) && (nativeType == null || nativeType === propertyType)) {
+      pending.push({ elementId: event.buffId, sourceLine: event.sourceLine, nativeType: nativeType ?? null,
+        reason: nativeType ? '同版属性元素缺少观测定义' : '同版未记录原生元素类型' });
+    }
+    if (definition?.source.type !== propertyType) continue;
     const fields = definition.data.fields;
     // Room 20002 already sets property 221 on the selected template.
     if (event.buffId === 17001314) continue;

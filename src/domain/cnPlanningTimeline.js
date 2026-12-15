@@ -31,13 +31,23 @@ export function resolveCnPlanningMovedStarts(actions,offsetMs,{exact=false}={}){
 }
 // Keep the existing numeric entry points available to callers which do not
 // yet consume handoff evidence.
-function suggestCnPlanningAppendFallback({actions=[],projectedActions=[],skillId,type='skill',actorId,cooldownMs=null,cooldownReadiness=[]}={}){
+function suggestCnPlanningAppendFallback({actions=[],projectedActions=[],skillId,type='skill',actorId,cooldownMs=null,
+  cooldownReadiness=[],staticHandoffCatalog=false}={}){
   if(!actions.length)return 0;
   const projectedIds=new Set(projectedActions.map(action=>action.id));
   const onLane=projectedActions.filter(action=>type==='kiboEvent'?
     action.type==='kiboEvent'&&action.actorId===actorId:action.type!=='kiboEvent');
-  const lastEnd=Math.max(-CN_PLANNING_INPUT_STEP_MS,...onLane.map(action=>action.startMs+action.durationMs),
-    ...actions.filter(action=>!projectedIds.has(action.id)).map(action=>action.startMs));
+  const occupiedMs=(action,projected)=>{
+    if(!staticHandoffCatalog)return projected?action.durationMs??0:0;
+    if(projected&&(action.sourceDurationMs!=null||action.durationMs>0))return action.durationMs??0;
+    const displayed=[action.displayDurationMs,action.optimalDisplayCutoffMs,action.optimalDisplayNaturalDurationMs]
+      .find(ms=>Number.isFinite(ms)&&ms>0);
+    if(displayed!=null)return displayed;
+    const entry=lookupCnStaticHandoffEntry({characterId:cnHandoffCharacterId(action),skillId:action.inputSkillId??action.skillId});
+    return entry?.bestCutoffDeltaMs??entry?.naturalStopDeltaMs??0;
+  };
+  const lastEnd=Math.max(-CN_PLANNING_INPUT_STEP_MS,...onLane.map(action=>action.startMs+occupiedMs(action,true)),
+    ...actions.filter(action=>!projectedIds.has(action.id)).map(action=>action.startMs+occupiedMs(action,false)));
   return snapCnPlanningInputMs(Math.max(lastEnd+CN_PLANNING_INPUT_STEP_MS,cnHandoffReadyAt({
     actions,skillId,actorId,cooldownMs,cooldownReadiness,
   })));
@@ -223,7 +233,7 @@ function selectStaticCooldownReadiness({actions=[],report=null,cooldownReadiness
   return filtered;
 }
 
-export function resolveCnStaticHandoffGuide(options={}){
+export function resolveCnStaticHandoffGuide(options={}, {proveOrdinaryAppend=false}={}){
   const {actions=[],projectedActions=[],report=null,baseline=null,baselinesByCharacter,sourceSnapshotId,handoffQuery,prefixKey='static-catalog',
     skillId,type,actionKind,inputType=handoffInputTypes[actionKind],targetCharacterId,
     anchorMs,beforeMs,cooldownReadiness,cooldownMs,observationMs=Infinity,gesture}=options;
@@ -268,6 +278,8 @@ export function resolveCnStaticHandoffGuide(options={}){
   const life=(matchingPlanningOutput(phase,report)?report?.mainSkillLifecycles?.find(item=>item.actionId===phase.id):null)??phase.mainLifecycle??null;
   const form=planningHandoffForm(phase,report);
   form.actionKind??=lookupCnStaticHandoffEntry({characterId,skillId:Number(phase.inputSkillId??phase.skillId)})?.actionKind;
+  const hasPrior=semantic.some(action=>action!==predecessor&&action.startMs<startedAtMs&&
+    (action.type==='skill'||action.type==null)&&cnHandoffActorId(action)===resolvedActorId);
   if(!compound&&!form.proved&&characterId===101010){
     const prefix=semantic.slice(0,semantic.indexOf(predecessor)+1);
     const relevant=action=>!action.sourceTriggeredFragment&&!action.derivedReadonly&&
@@ -287,6 +299,15 @@ export function resolveCnStaticHandoffGuide(options={}){
       ?cachedHint:projectCnPlanningHints(prefix,{report,prefixKey}).get(predecessor.id);
     if(hint?.sourceContext){
       Object.assign(form,{skillId:hint.skillId,controlId:hint.controlId,formIndex:hint.formIndex,sourceContext:hint.sourceContext,proved:true});
+    }
+  }
+  const nextIsNormal=(handoffQuery?.next?.inputType??inputType)===handoffInputTypes['normal-attack'];
+  if(proveOrdinaryAppend&&nextIsNormal&&!report&&!form.proved&&hasPrior&&characterId===101010){
+    const ordinary=resolveCnXiaoyuOrdinaryPrefix(semantic,resolvedActorId,startedAtMs+CN_PLANNING_INPUT_STEP_MS,
+      {...baseline,...baselinesByCharacter?.[characterId]},true);
+    if(ordinary?.startMs===startedAtMs){
+      const {skillId,controlId,formIndex,sourceContext}=ordinary.entry;
+      Object.assign(form,{skillId,controlId,formIndex,sourceContext,proved:true});
     }
   }
   if(form.sourceContext&&!life&&!compound){
@@ -324,8 +345,6 @@ export function resolveCnStaticHandoffGuide(options={}){
     cooldownReadiness:effectiveReadiness,
     observationMs:Number.isFinite(observationMs)&&observationMs>0?observationMs:Infinity,
   };
-  const hasPrior=semantic.some(action=>action!==predecessor&&action.startMs<startedAtMs&&
-    (action.type==='skill'||action.type==null)&&cnHandoffActorId(action)===resolvedActorId);
   const unresolvedForm=compound&&!compoundTail||!form.proved&&(phase.timing?.status==='stale'||hasPrior&&
     (characterId===101010||form.actionKind==='normal-attack'||form.actionKind==='charged-attack'));
   const derived=Boolean(form.sourceContext||form.formIndex>0||
@@ -581,12 +600,38 @@ function staticNormalRestartAt(actions,predecessor,actorId,characterId,definitio
   return readyAt;
 }
 
-// In the ordinary Xiaoyu prefix, fresh A/E use their base forms, and a
-// second A inside its predecessor's observed combo window uses that target.
-// Bond stocks after earlier actions or switches cannot prove a heavy's form.
-function resolveCnXiaoyuOrdinaryIdleAt(actions,actorId,startMs,baseline,allowOpeningHeavy){
+// These ordinary forms reopen the default slot after their derived A window.
+// In the frozen 3217420 interrupt trace this is 42/0 #4 (A), 10/0 #3 (A),
+// and 01/0 #3 (H). Keep the earlier combo/cast window authoritative.
+function cnXiaoyuOrdinarySlotStop(entry,kind,deltaMs){
+  const control=entry.controlId;
+  const reopens=kind==='normal-attack'&&(control===10101042||control===10101010)||
+    kind==='charged-attack'&&control===10101001;
+  if(!reopens||entry.formIndex!==0)return false;
+  const windows=entry.derivationWindows?.['normal-attack']?.filter(row=>row.absentStanceElementId===101010129);
+  return windows?.length>0&&deltaMs>Math.max(...windows.map(row=>row.maxDeltaMs));
+}
+
+function cnXiaoyuOrdinaryTarget(entry,kind,deltaMs){
+  const window=lookupCnStaticDerivationWindow(entry,kind,deltaMs);
+  if(window)return window.target;
+  const transition=entry.transitions?.[kind];
+  const atSafePoint=transition?.status==='verified'&&transition.safeDeltaMs===deltaMs&&
+    transition.presentation?.find(row=>row.inputDeltaMs===deltaMs);
+  if(atSafePoint)return atSafePoint;
+  if(cnXiaoyuOrdinarySlotStop(entry,kind,deltaMs))return {
+    skillId:kind==='normal-attack'?10101001:10101010,formIndex:0,
+  };
+  return null;
+}
+
+// Prove each authored form and conservatively bound bond before allowing an
+// ordinary H. The counter listeners can fire on its opening or late frame.
+function resolveCnXiaoyuOrdinaryPrefix(actions,actorId,startMs,baseline,allowHeavy){
   const prefix=actions.filter(row=>row.startMs<startMs).sort((a,b)=>a.startMs-b.startMs);
-  if(!prefix.length||baseline?.firstPassiveStartup)return null;
+  let bond=baseline?.initialSpecialResources?.[101010115]??0;
+  const grade=baseline?.grade??0;
+  if(!prefix.length||baseline?.firstPassiveStartup||!Number.isInteger(bond)||bond<0||bond>=100)return null;
   let previous=null,previousAt=-Infinity,starCast=false;
   for(const input of prefix){
     if((input.type!=null&&input.type!=='skill')||cnHandoffActorId(input)!==actorId||
@@ -595,26 +640,33 @@ function resolveCnXiaoyuOrdinaryIdleAt(actions,actorId,startMs,baseline,allowOpe
 
     const skillId=input.skillId;
     if(skillId===10101010){
-      // A witnessed opening H from empty stock can gain at most 56 bond,
-      // below the threshold of either native burst listener.
-      if(!allowOpeningHeavy||previous||(baseline?.initialSpecialResources?.[101010115]??0)!==0)return null;
+      if(!allowHeavy)return null;
     }else if(skillId===10101012){
       if(starCast)return null;
       starCast=true;
     }else if(skillId!==10101001||input.normalInputMode!=='tap')return null;
 
     let selector={characterId:101010,skillId};
-    if(previous&&input.startMs<=previousAt+previous.naturalStopDeltaMs){
-      if(skillId!==10101001||previous.actionKind!=='normal-attack')return null;
-      const window=lookupCnStaticDerivationWindow(previous,'normal-attack',input.startMs-previousAt);
-      if(window?.target.formIndex!==0)return null;
-      selector={characterId:101010,...window.target};
+    const active=previous&&input.startMs<=previousAt+previous.naturalStopDeltaMs;
+    if(skillId===10101010&&previous&&!active)return null;
+    if(active){
+      const kind=skillId===10101001?'normal-attack':skillId===10101010?'charged-attack':'star-skill';
+      const target=cnXiaoyuOrdinaryTarget(previous,kind,input.startMs-previousAt);
+      if(target?.formIndex!==0)return null;
+      selector={characterId:101010,...target};
+      if(target.controlId===10101042)selector.sourceContext={grade,inputGesture:'tap',
+        predecessorControlId:previous.controlId,predecessorFormIndex:previous.formIndex};
     }
     previous=lookupCnStaticHandoffEntry(selector);
     if(!Number.isFinite(previous?.naturalStopDeltaMs)||previous.stanceWindows?.length)return null;
+    // See xiaoyu-forms-resource-audit §4. 42/0 has eight +5 leaves;
+    // 10/0 has seven +5 leaves, each with an additional +3 from grade 1.
+    if(previous.controlId===10101042)bond+=40;
+    if(previous.controlId===10101010)bond+=grade>0?56:35;
+    if(bond>=100)return null;
     previousAt=input.startMs;
   }
-  return previousAt+previous.naturalStopDeltaMs+CN_PLANNING_INPUT_STEP_MS;
+  return {entry:previous,startMs:previousAt,idleAt:previousAt+previous.naturalStopDeltaMs+CN_PLANNING_INPUT_STEP_MS};
 }
 
 function cnFinalNormalCastAtStanceExpiry(window,report,route,times){
@@ -706,7 +758,33 @@ export function resolveCnStaticNormalChainPlan({planning,actions=[],report=null,
   const form=phase&&planningHandoffForm(phase,report);
   const observedStop=evidence?report.mainSkillLifecycles?.find(row=>row.actionId===phase.id)?.stoppedAtMs:null;
   const guide=!normalAt.length&&predecessor&&resolveCnStaticHandoffGuide({...selector,beforeMs:startMs});
-  const nextReadyMs=normalAt.length?Math.min(...normalAt):staticRestart??guide?.earliest?.inputAtMs;
+  let ordinaryPrefix=null;
+  // An equipped Xunlang without an authored pet input preserves the hero
+  // windows and bond bounds. Other deployments and explicit commands still
+  // need source evidence; authored commands also fail the prefix walk.
+  const passivePetLoadout=petDeployments.length===0||petDeployments.length===1&&
+    petDeployments[0]?.petId===500001&&petDeployments[0]?.ownerActorId===actorId&&
+    !petDeployments[0].capturedModuleSkills?.length;
+  if(characterId===101010&&predecessor&&!evidence&&!stanceWindows?.length&&
+    passivePetLoadout&&!petCommands.length&&!report?.nativePets&&
+    !teamSlots.some(slot=>baselinesByCharacter?.[slot?.characterId]?.firstPassiveStartup)){
+    // Other roster members alone do not change this prefix. Every earlier
+    // input still has to match the witnessed Xiaoyu forms and timings.
+    const solo=teamSlots.filter(slot=>slot?.characterId!=null).length<=1;
+    ordinaryPrefix=resolveCnXiaoyuOrdinaryPrefix(semantic,actorId,startMs,{...baseline,...baselinesByCharacter?.[characterId]},solo);
+  }
+  const prefixNormal=ordinaryPrefix?.entry.actionKind===kind?ordinaryPrefix.entry:null;
+  const prefixTransition=prefixNormal?.transitions?.[kind];
+  const prefixReady=prefixTransition?.status==='verified'&&prefixTransition.earliestRoute==='combo'&&
+    lookupCnStaticDerivationWindow(prefixNormal,kind,prefixTransition.earliestDeltaMs)?
+    ordinaryPrefix.startMs+prefixTransition.earliestDeltaMs:null;
+  if(autoStart&&prefixReady>startMs){
+    if(semantic.some(row=>row.startMs>=startMs&&row.startMs<prefixReady))return null;
+    startMs=prefixReady;
+  }
+  const prefixTarget=ordinaryPrefix&&startMs<ordinaryPrefix.idleAt&&
+    cnXiaoyuOrdinaryTarget(ordinaryPrefix.entry,kind,startMs-ordinaryPrefix.startMs);
+  const nextReadyMs=normalAt.length?Math.min(...normalAt):staticRestart??prefixReady??guide?.earliest?.inputAtMs;
   if(Number.isFinite(nextReadyMs)&&startMs<nextReadyMs&&(!tail||startMs>=tail.startMs)){
     return {status:'blocked',reason:`当前 ${(startMs/1000).toFixed(2)}s 仍处于前招不可打断前摇，最早可从 ${(nextReadyMs/1000).toFixed(2)}s 接普攻`,nextReadyMs};
   }
@@ -715,8 +793,8 @@ export function resolveCnStaticNormalChainPlan({planning,actions=[],report=null,
   const observedStart=observedWindows.filter(row=>row.timesMs?.includes(startMs));
   const observedForm=observedStart.length&&observedStart.every(row=>row.nextSkillId===observedStart[0].nextSkillId&&
     row.nextSkillIndex===observedStart[0].nextSkillIndex)?observedStart[0]:null;
-  const firstSkill=observedForm?.nextSkillId??firstHint?.skillId;
-  const firstForm=observedForm?.nextSkillIndex??firstHint?.formIndex??0;
+  const firstSkill=observedForm?.nextSkillId??prefixTarget?.skillId??firstHint?.skillId;
+  const firstForm=observedForm?.nextSkillIndex??prefixTarget?.formIndex??firstHint?.formIndex??0;
   if(characterId===101010&&firstSkill===10101042){
     const entry=lookupCnStaticHandoffEntry({characterId,...form});
     const later=entry?.derivationWindows?.[kind]?.find(row=>row.target.skillId===skillId&&
@@ -739,14 +817,7 @@ export function resolveCnStaticNormalChainPlan({planning,actions=[],report=null,
       guide.formIndex===0&&semantic.every(row=>row===predecessor||row.startMs>=startMs||cnHandoffActorId(row)!==actorId)&&
       lookupCnStaticHandoffEntry({characterId,skillId:predecessor.skillId})?.stanceWindows?.every(row=>
         predecessor.startMs+row.endDeltaMs<=startMs)!==false;
-    if(!settledIdle&&!staticIdle&&characterId===101010&&!evidence&&!stanceWindows?.length&&
-      !petDeployments.length&&!petCommands.length&&!report?.nativePets&&
-      !teamSlots.some(slot=>baselinesByCharacter?.[slot?.characterId]?.firstPassiveStartup)){
-      // Other roster members alone do not change this prefix. The walk
-      // still requires every prior input to be a proven action by Xiaoyu.
-      const solo=teamSlots.filter(slot=>slot?.characterId!=null).length<=1;
-      ordinaryIdleAt=resolveCnXiaoyuOrdinaryIdleAt(semantic,actorId,startMs,{...baseline,...baselinesByCharacter?.[characterId]},solo);
-    }
+    if(!settledIdle&&!staticIdle)ordinaryIdleAt=ordinaryPrefix?.idleAt??null;
     if(!settledIdle&&!staticIdle&&!(Number.isFinite(ordinaryIdleAt)&&startMs>=ordinaryIdleAt)){
       if(autoStart&&ordinaryIdleAt>startMs&&!semantic.some(row=>row.startMs>=startMs&&row.startMs<ordinaryIdleAt)){
         return resolveCnStaticNormalChainPlan({planning,actions,report,current,reportContextKey,contextKey,stanceWindows,
@@ -786,7 +857,7 @@ export function resolveCnStaticNormalChainPlan({planning,actions=[],report=null,
     startMs:time,normalInputMode:'tap'}),generationBatch}));
   const presentationHints=route.map((row,i)=>{
     const display=getCnPlanningActionPresentation(row.skillId,row.formIndex,null,source.catalog.sourceSnapshotId,row.controlId).display;
-    return {skillId:row.skillId,controlId:row.controlId,formIndex:row.formIndex,display,sequence:i+1,
+    return {skillId:row.skillId,controlId:row.controlId,formIndex:row.formIndex,display,sequence:seed+i+1,
       evidence:'static-normal-chain',bestCutoffDeltaMs:row.bestCutoffDeltaMs,naturalDurationMs:row.naturalStopDeltaMs,
       sourceContext:i===0&&firstHint?.sourceContext?firstHint.sourceContext:row.sourceContext};
   });
@@ -870,7 +941,7 @@ export function resolveCnPlanningAppendSuggestion(options={}){
 
   const liveGuide=selectCnPlanningHandoff(options);
   const staticGuide=options.staticHandoffCatalog&&liveGuide?.status!=='blocked'&&cnHandoffGuideQuality(liveGuide)<4
-    ?resolveCnStaticHandoffGuide(options):null;
+    ?resolveCnStaticHandoffGuide(options,{proveOrdinaryAppend:true}):null;
   const guide=chooseCnPlanningHandoff(liveGuide,staticGuide);
   const safe=cnHandoffSafeStart(guide);
   if(safe!=null)return cnHandoffSuggestion(safe,'safe',guide);
@@ -1051,9 +1122,12 @@ function applyCnOptimalDisplayCutoffs(projected,compoundTails,pendingDurations,b
   const semantic=projected
     .filter(action=>action&&(!action.sourceTriggeredFragment||action.derivedFromActionId)&&action.type!=='kiboEvent')
     .sort((a,b)=>a.startMs-b.startMs);
+  const previousSkillByActor=new Set();
   for(let i=0;i<semantic.length;i+=1){
     const action=semantic[i];
     if(action.type!=='skill')continue;
+    const hasPriorSkill=previousSkillByActor.has(action.actorId);
+    previousSkillByActor.add(action.actorId);
     const kind=action.inputActionKind??action.actionKind;
     if(!staticHeroHandoffKinds.has(kind))continue;
     const charId=cnHandoffCharacterId(action,action.actorId);
@@ -1134,7 +1208,11 @@ function applyCnOptimalDisplayCutoffs(projected,compoundTails,pendingDurations,b
         action.displayNaturalDurationMs=fullNaturalDurationMs!=null?Math.min(fullNaturalDurationMs,cutoffDeltaMs):cutoffDeltaMs;
       }
     }else{
-      const pendingBase=cutoffDeltaMs??entry.naturalStopDeltaMs??pendingDurations.get(action.id);
+      // A1's short cutoff assumes that the input resolved to the opening
+      // form. Until a pending Xiaoyu tap is bound to a form by a combo or
+      // receipt, use its natural occupancy as the conservative estimate.
+      const pendingCutoff=charId===101010&&kind==='normal-attack'&&hasPriorSkill?null:cutoffDeltaMs;
+      const pendingBase=pendingCutoff??entry.naturalStopDeltaMs??pendingDurations.get(action.id);
       if(pendingBase!=null){
         const stoppingGap=nextStopping?.action.startMs>action.startMs?nextStopping.action.startMs-action.startMs:Infinity;
         action.displayDurationMs=Math.min(pendingBase,pendingGap,stoppingGap);

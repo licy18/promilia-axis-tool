@@ -626,7 +626,7 @@ describe('Stage 3A production simulation core alignment',()=>{
       actions:mapleActions,
     });
     expect(rejectLoadout.ok).toBe(false);
-    expect(rejectLoadout.error).toContain('灵子和装备需要使用等级与星赋面板');
+    expect(rejectLoadout.error).toContain('灵子和装备需要使用等级与星赐面板');
 
     const rejectGrade=await runPublicBetaWorker({
       teamSlots:[{characterId:199008}],
@@ -635,7 +635,7 @@ describe('Stage 3A production simulation core alignment',()=>{
       actions:mapleActions,
     });
     expect(rejectGrade.ok).toBe(false);
-    expect(rejectGrade.error).toContain('非零定弦需要使用等级与星赋面板');
+    expect(rejectGrade.error).toContain('非零定弦需要使用等级与星赐面板');
   },90000);
 
   it('validates team-shared (shareType=2) AfterElementGet SP recovery across 3 heroes while rejecting forged receiver, executor, source, actionId, timeMs, or dead actor',async()=>{

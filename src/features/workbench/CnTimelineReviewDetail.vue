@@ -4,14 +4,29 @@
       <strong>{{ detail.title ?? (detail.kind === 'hit' ? '命中结算' : '状态变化') }} · {{ formatTime(detail.timeMs) }}</strong>
       <button type="button" aria-label="关闭复盘详情" @click="emit('close')">关闭</button>
     </header>
-    <label v-if="entries.length > 1" class="event-selector">
-      {{ eventSelectorName }}
-      <select v-model.number="index" :aria-label="eventSelectorName" data-testid="cn-timeline-review-event">
-        <option v-for="(entry, i) in entries" :key="entry.id" :value="i">
+    <div v-if="entries.length > 1" class="event-selector">
+      <span class="event-selector-label">{{ eventSelectorName }}</span>
+      <div
+        class="event-selector-list"
+        role="listbox"
+        :aria-label="eventSelectorName"
+        data-testid="cn-timeline-review-event"
+      >
+        <button
+          v-for="(entry, i) in entries"
+          :key="entry.id"
+          type="button"
+          role="option"
+          class="event-selector-btn"
+          :class="{ 'is-active': index === i }"
+          :aria-selected="index === i"
+          :data-entry-index="i"
+          @click="index = i"
+        >
           {{ i + 1 }} · {{ entry.title ?? entry.sourceName ?? entry.changes?.[0]?.label }}<template v-if="eventSelectorName === '附近回执'"> · {{ formatTime(entry.timeMs) }}</template>
-        </option>
-      </select>
-    </label>
+        </button>
+      </div>
+    </div>
     <CnRecoveredEventDetail v-if="detail.capturedEvent" :key="detail.id" :event="detail.capturedEvent" :participants="detail.participants" />
     <dl v-if="!detail.capturedEvent || sourceAction">
       <template v-if="detail.sourceName"><dt>施放者</dt><dd>{{ detail.sourceName }}</dd></template>
@@ -112,24 +127,41 @@ const cooldownEventName = { initial: '初始冷却', cast: '施放', modify: '�
 }
 .review-detail header { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
 .review-detail strong { color: var(--ink, #ffddbb); font-weight: 700; }
-.review-detail button,
-.review-detail select {
+.review-detail button {
   padding: 2px 7px;
   border: 1px solid var(--line-field, #61747e);
   border-radius: var(--r-btn, 4px);
   background: var(--panel, #263841);
-  color: var(--ink, inherit);
+  color: var(--ink, #e8eef2);
   font: inherit;
+  cursor: pointer;
+}
+.event-selector {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin-top: 8px;
+}
+.event-selector-label {
+  font-size: 11px;
+  color: var(--muted, #9fb0ba);
+}
+.event-selector-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.event-selector-btn.is-active {
+  border-color: var(--mark, #b8332a);
+  background: var(--mark-soft, rgba(184, 51, 42, 0.14));
+  color: var(--mark, #b8332a);
+  font-weight: 600;
 }
 .review-detail button:hover,
 .review-detail button:focus-visible {
   border-color: var(--focus, #79c7b9);
   background: var(--focus-soft, rgba(121, 199, 185, 0.14));
   outline: none;
-}
-.review-detail select option {
-  background: var(--surface, #202b33);
-  color: var(--ink, #e8eef2);
 }
 .review-detail button, .review-detail summary { cursor: pointer; }
 .review-detail dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 4px 10px; margin: 8px 0 4px; }
@@ -138,5 +170,4 @@ const cooldownEventName = { initial: '初始冷却', cast: '施放', modify: '�
 .review-detail dd button { margin-inline-start: 6px; }
 .review-detail ul { padding-inline-start: 18px; margin: 4px 0; color: var(--body, inherit); }
 .review-detail p { margin: 4px 0; color: var(--body, inherit); }
-.event-selector { display: flex; align-items: center; gap: 6px; margin-top: 5px; }
 </style>

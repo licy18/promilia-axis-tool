@@ -1,9 +1,175 @@
 import { it,expect,vi } from 'vitest';
 import { createCurrentCnPlanning,createCnPlanningActionDraft,createCnPlanningSwitchDraft,normalizeCnPlanningActionDrafts } from '../../domain/cnPlanningDraft';
 import { projectCnPlanningTimeline,snapCnPlanningInputMs,getCnPlanningActionPresentation,resolveCnPlanningMovedStarts,suggestCnPlanningAppendStart,suggestCnPlanningSwitchStart,
-  resolveCnPlanningAppendSuggestion,resolveCnPlanningSwitchSuggestion,projectCnHandoffRuler,snapCnHandoffRuler,resolveCnStaticHandoffGuide } from '../../domain/cnPlanningTimeline';
+  resolveCnPlanningAppendSuggestion,resolveCnPlanningSwitchSuggestion,projectCnHandoffRuler,snapCnHandoffRuler,
+  resolveCnStaticHandoffGuide,resolveCnStaticNormalChainPlan } from '../../domain/cnPlanningTimeline';
 import {cnHandoffNextActionKey} from '../../simulation/projection/cnHandoffGuides';
 import han from '../../data/generated/cn-character-sources/cnCharacterSource_101003.json';
+
+it.each([false,true])('continues the unsettled E and single A prefix on the native tap windows (Xunlang: %s)',async equipped=>{
+  vi.stubEnv('MODE','cn-boss-public-beta');
+  vi.resetModules();
+  try{
+    const [{createCnPlanningWorkerRuntime},drafts,{CN_PLANNING_REFERENCE_BASELINE}]=await Promise.all([
+      import('../../features/workbench/cnPlanningWorkerRuntime'),import('../../domain/cnPlanningDraft'),
+      import('../../domain/cnPlanningCalculation'),
+    ]);
+    const characterId=101010,actorId='actor-101010',skillId=10101001;
+    const planning=drafts.createCurrentCnPlanning(), sourceSnapshotId=planning.source.sourceSnapshotId;
+    const baseline={...CN_PLANNING_REFERENCE_BASELINE,nativePanel:1,characterLevel:100,grade:6,initialEnergy:100};
+    const teamSlots=[{characterId}],initialActorId=actorId;
+    const petDeployments=equipped?[{ownerActorId:actorId,petId:500001,petLevel:100,initialSp:100}]:[];
+    const project=actions=>projectCnPlanningTimeline({planning,actions,baseline,teamSlots,initialActorId,petDeployments,report:null});
+    const appendAt=actions=>resolveCnPlanningAppendSuggestion({actions,projectedActions:project(actions),
+      actorId,skillId,actionKind:'normal-attack',inputType:1,baseline,staticHandoffCatalog:true,sourceSnapshotId}).startMs;
+    const e=drafts.createCnPlanningActionDraft({id:'e',characterId,skillId:10101012,startMs:0});
+    const a=drafts.createCnPlanningActionDraft({id:'a',characterId,skillId,normalInputMode:'tap',startMs:appendAt([e])});
+    expect(a.startMs).toBe(2300);
+    const actions=[e,a],startMs=appendAt(actions),ids=['a2','a3','a4','a5','reserve'];
+    const options={planning,teamSlots,initialActorId,baseline,actions,observationMs:12000,...(equipped?{petDeployments}:{})};
+    const input={...options,characterId,skillId,ids,startMs};
+    expect(startMs).toBe(2660);
+    expect(resolveCnStaticNormalChainPlan({...input,startMs:2320})).toMatchObject({status:'blocked',nextReadyMs:2660});
+    expect(resolveCnStaticNormalChainPlan({...input,actions:[e,{...a,startMs:2280}],autoStart:true})).toBeNull();
+    expect(resolveCnStaticNormalChainPlan({...input,petCommands:[{startMs:0}],autoStart:true})).toBeNull();
+    const plan=resolveCnStaticNormalChainPlan({...input,autoStart:true});
+    expect(plan).toMatchObject({status:'ready',startMs:2660});
+    const expected=[[10101002,2660],[10101003,3280],[10101004,4080],[10101005,4600]];
+    const all=[...actions,...plan.actions];
+    const projected=project(all).slice(2);
+    expect(projected.map(row=>[row.skillId,row.startMs])).toEqual(expected);
+    expect(projected.every(row=>row.sourceDurationMs==null&&row.provisionalDerived&&row.displayDurationMs>0)).toBe(true);
+    const response=await createCnPlanningWorkerRuntime()({kind:'cn-planning',bossScope:true,resultMode:'timeline',
+      options:{...options,actions:all}});
+    expect(response.ok,response.error).toBe(true);
+    expect(response.report.actions.slice(2).map(row=>[row.skillId,row.startMs])).toEqual(expected);
+    expect(response.report.mainSkillLifecycles.slice(2).map(row=>[row.controlId,row.formIndex]))
+      .toEqual(expected.map(([id])=>[id,0]));
+  }finally{
+    vi.unstubAllEnvs();
+    vi.resetModules();
+  }
+});
+
+it('drops a static ordinary chain after the six-grade Xunlang prefix while preserving the full-bond form',async()=>{
+  vi.stubEnv('MODE','cn-boss-public-beta');
+  vi.resetModules();
+  try{
+    const [{createCnPlanningWorkerRuntime},drafts,{CN_PLANNING_REFERENCE_BASELINE}]=await Promise.all([
+      import('../../features/workbench/cnPlanningWorkerRuntime'),import('../../domain/cnPlanningDraft'),
+      import('../../domain/cnPlanningCalculation'),
+    ]);
+    const characterId=101010,actorId='actor-101010',skillId=10101001;
+    const planning=drafts.createCurrentCnPlanning(),teamSlots=[{characterId}];
+    const baseline={...CN_PLANNING_REFERENCE_BASELINE,nativePanel:1,characterLevel:100,grade:6,initialEnergy:100};
+    const petDeployments=[{ownerActorId:actorId,petId:500001,petLevel:100,initialSp:100}];
+    const actions=[[10101012,0],[10101010,2000],[skillId,4500],[10101010,7000]].map(([id,startMs],i)=>
+      drafts.createCnPlanningActionDraft({id:`p${i}`,characterId,skillId:id,startMs,...(id===skillId?{normalInputMode:'tap'}:{})}));
+    const options={planning,actions,teamSlots,initialActorId:actorId,baseline,petDeployments,observationMs:30000};
+    const input={...options,characterId,skillId,startMs:10000,ids:['n1','n2','n3','n4','n5']};
+    const plan=resolveCnStaticNormalChainPlan(input);
+    expect(plan).toMatchObject({status:'ready',startMs:10000});
+    const times=[10000,10360,10980,11780,12300];
+    const expected=times.map((ms,i)=>[input.ids[i],ms,skillId+i,0]);
+    expect(plan.actions.map((row,i)=>[row.id,row.startMs,plan.presentationHints[i].controlId,plan.presentationHints[i].formIndex]))
+      .toEqual(expected);
+    const all=[...actions,...plan.actions];
+    const projected=projectCnPlanningTimeline({...options,actions:all}).slice(-5);
+    expect(projected.map(row=>[row.skillId,row.startMs])).toEqual(times.map((ms,i)=>[skillId+i,ms]));
+    expect(projected.every(row=>row.provisionalDerived&&row.displayDurationMs>0)).toBe(true);
+    const runtime=createCnPlanningWorkerRuntime();
+    const run=async (extra)=>{
+      const response=await runtime({kind:'cn-planning',bossScope:true,resultMode:'timeline',options:{...options,...extra}});
+      expect(response.ok,response.error).toBe(true);
+      return response.report;
+    };
+    const forms=report=>report.mainSkillLifecycles.map(row=>[row.actionId,
+      report.actions.find(action=>action.id===row.actionId).startMs,row.controlId,row.formIndex]);
+    const report=await run({actions:all});
+    expect(forms(report)).toEqual([
+      ['p0',0,10101012,0],['p1',2000,10101042,0],['p2',4500,skillId,0],['p3',7000,10101010,0],...expected,
+    ]);
+    expect(report.stanceWindows).toEqual([]);
+    expect(report.specialResources[0].finalValue).toBe(96);
+    for(const initial of [4,100]){
+      const fullBond={...baseline,initialSpecialResources:{101010115:initial}};
+      expect(resolveCnStaticNormalChainPlan({...input,baseline:fullBond})).toBeNull();
+      const burst=await run({baseline:fullBond});
+      expect(burst.stanceWindows).toEqual([expect.objectContaining({actionId:'auto-burst-p3',elementId:101010129})]);
+      const ready=resolveCnStaticNormalChainPlan({...input,baseline:fullBond,report:burst,current:true});
+      expect(ready).toMatchObject({status:'ready',startMs:10000});
+      expect(ready.actions.map(row=>row.startMs)).toEqual([10000,11220,12660]);
+      expect(ready.presentationHints.map(row=>[row.controlId,row.formIndex])).toEqual([[skillId,1],[10101004,1],[10101005,1]]);
+      const enhanced=await run({baseline:fullBond,actions:[...actions,...ready.actions]});
+      expect(forms(enhanced).slice(-3)).toEqual([
+        ['n1',10000,skillId,1],['n2',11220,10101004,1],['n3',12660,10101005,1],
+      ]);
+    }
+  }finally{
+    vi.unstubAllEnvs();
+    vi.resetModules();
+  }
+});
+
+it('spaces consecutive unsettled clicks with verified handoffs or positive static occupancy',async()=>{
+  vi.stubEnv('MODE','cn-boss-public-beta');
+  vi.resetModules();
+  try{
+    const [drafts,{CN_PLANNING_REFERENCE_BASELINE},{getCnPetCommandAction},{createCnPlanningWorkerRuntime}]=await Promise.all([
+      import('../../domain/cnPlanningDraft'),import('../../domain/cnPlanningCalculation'),
+      import('../../domain/cnPetPlanning'),import('../../features/workbench/cnPlanningWorkerRuntime'),
+    ]);
+    const characterId=101010,actorId='actor-101010',a=10101001,h=10101010,e=10101012,r=10101013;
+    const planning=drafts.createCurrentCnPlanning();
+    const sourceSnapshotId=planning.source.sourceSnapshotId;
+    const q=getCnPetCommandAction(characterId,sourceSnapshotId).skillId;
+    const baseline={...CN_PLANNING_REFERENCE_BASELINE,nativePanel:1,characterLevel:100,grade:6,initialEnergy:100};
+    const options={planning,baseline,teamSlots:[{characterId}],initialActorId:actorId,observationMs:30000,
+      petDeployments:[{ownerActorId:actorId,petId:500001,petLevel:100,initialSp:100}]};
+    const make=(id,skillId,startMs)=>drafts.createCnPlanningActionDraft({id,characterId,skillId,startMs,
+      ...(skillId===a?{normalInputMode:'tap'}:{})});
+    let actions=[];
+    const view=()=>projectCnPlanningTimeline({...options,actions,report:null});
+    const suggest=(skillId,actionKind,inputType,extra={})=>resolveCnPlanningAppendSuggestion({actions,
+      projectedActions:view(),baseline,actorId,skillId,actionKind,inputType,sourceSnapshotId,staticHandoffCatalog:true,
+      handoffQuery:actions.length?{actorId,actionId:actions.reduce((last,row)=>row.startMs>=last.startMs?row:last).id,
+        next:{actorId,inputType,skillId,gesture:'tap'}}:null,...extra});
+    const click=(id,skillId,kind,inputType)=>{
+      const suggestion=suggest(skillId,kind,inputType);
+      actions.push(make(id,skillId,suggestion.startMs));
+      return suggestion;
+    };
+    expect(click('a1',a,'normal-attack',1).startMs).toBe(0);
+    const chain=resolveCnStaticNormalChainPlan({...options,actions,characterId,skillId:a,startMs:suggest(a,'normal-attack',1).startMs,
+      autoStart:true,ids:['a2','a3','a4','a5']});
+    expect(chain).toMatchObject({status:'ready',startMs:360});
+    actions=[...actions,...chain.actions];
+    expect(click('special',h,'charged-attack',2)).toMatchObject({startMs:3160,source:'safe'});
+    expect(click('e',e,'star-skill',3)).toMatchObject({startMs:4060,source:'safe'});
+    expect(click('a',a,'normal-attack',1)).toMatchObject({startMs:6360,source:'safe'});
+    expect(click('heavy',h,'charged-attack',2)).toMatchObject({startMs:9980,source:'fallback'});
+    // Production admits the opening Q independently of the hero lane.
+    actions.push(make('q',q,0));
+    expect(suggest(r,'ultimate',4,{startMs:10000})).toMatchObject({startMs:10000,source:'explicit'});
+    expect(click('r',r,'ultimate',4)).toMatchObject({startMs:11120,source:'fallback'});
+    const heroTail=view().filter(row=>['e','a','heavy','r'].includes(row.id));
+    expect(heroTail.map(row=>[row.startMs,row.durationMs,row.displayDurationMs])).toEqual([
+      [4060,0,1480],[6360,0,3600],[9980,0,1120],[11120,0,5160],
+    ]);
+    expect(heroTail.slice(0,-1).every((row,i)=>row.startMs+row.displayDurationMs<=heroTail[i+1].startMs)).toBe(true);
+    // The preflight above used no runtime or report. Replay its drafted axis
+    // once against the source to independently check the actual forms.
+    const response=await createCnPlanningWorkerRuntime()({kind:'cn-planning',bossScope:true,resultMode:'timeline',options:{...options,actions}});
+    expect(response.ok,response.error).toBe(true);
+    const lives=response.report.mainSkillLifecycles;
+    for(const [id,controlId] of [['special',10101042],['e',e],['a',a],['heavy',h],['r',r]]){
+      expect(lives.find(row=>row.actionId===id)).toMatchObject({controlId,formIndex:0});
+    }
+  }finally{
+    vi.unstubAllEnvs();
+    vi.resetModules();
+  }
+});
 
 it('uses the observed short cooldown and target exit completion for a valid switch append suggestion',()=>{
   expect(suggestCnPlanningSwitchStart({actions:[{id:'last',type:'switch',startMs:4000}],projectedActions:[],targetCharacterId:101010,startMs:4020,

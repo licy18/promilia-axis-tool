@@ -135,7 +135,7 @@ describe('公测面板培养交互', () => {
       'features/workbench/CnPlanningCharacterCard.vue',
       'features/workbench/CnPlanningCalculationPanel.vue',
       'features/workbench/CnCombatReportDialog.vue',
-      'features/workbench/CnMultiplierTrace.vue',
+      'features/workbench/CnHitDamageLedger.vue',
       'views/Handbook.vue',
     ]) {
       const source = readFileSync(resolve('src', file), 'utf8');

@@ -34,8 +34,8 @@ export function inspectCnPlanningCalculation({ planning, actions = [], teamSlots
   if(!CN_SUPPORTED_XIAOYU_GRADES.includes(baseline.grade??0))issues.push('定弦需在当前来源的零至六弦之间');
   if(![0,1].includes(baseline.skillTimelineEnabled??1))issues.push('技能镜头参考需选择启用或跳过');
   if(![0,1].includes(baseline.npcCombatFrame??1))issues.push('召唤物目标参考选项无效');
-  if(baseline.nativeLoadout&&!baseline.nativePanel)issues.push('灵子和装备需要使用等级与星赋面板');
-  if(baseline.ordinaryCritical&&!baseline.nativePanel)issues.push('普通暴击采样需要等级与星赋来源面板');
+  if(baseline.nativeLoadout&&!baseline.nativePanel)issues.push('灵子和装备需要使用等级与星赐面板');
+  if(baseline.ordinaryCritical&&!baseline.nativePanel)issues.push('普通暴击采样需要等级与星赐来源面板');
   if(baseline.nativeLoadout&&!loadoutCatalog)issues.push('正在加载当前客户端装配数据');
   if(baseline.nativePanel&&(!baseline.nativeLoadout||loadoutCatalog))try{cultivation=inspectCnPlanningCultivation(baseline,loadoutCatalog,source.catalog?.sourceSnapshotId,playerSwitches?.actionPolicy);issues.push(...cultivation.issues);}catch(error){issues.push(error.message);}
   const normal=actions.length>0&&actions.every(a=>a.skillId===10101001);

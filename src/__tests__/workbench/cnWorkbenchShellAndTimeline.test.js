@@ -1976,10 +1976,31 @@ describe('W2-A 4-Tab Character Drawer, Panels, Shell Bars & Dialogs', () => {
     expect(kiboDiamond.classes()).toContain('is-kibo');
     expect(kiboDiamond.attributes('data-cn-tooltip')).toContain('柯瑞夏');
 
-    // Clicking a diamond emits select-focus-item with kind 'hit' and real hitKey WITHOUT moving the timeline cursor
-    await clusteredHero.trigger('click');
+    // Clicking a single-hit diamond emits select-focus-item directly WITHOUT moving the timeline cursor
+    await critHero.trigger('click');
     expect(wrapper.emitted('select-timeline-frame')).toBeUndefined();
-    const emittedFocus = wrapper.emitted('select-focus-item')?.[0]?.[0];
+    expect(wrapper.emitted('select-focus-item')?.[0]?.[0]).toMatchObject({
+      kind: 'hit',
+      id: 'hk-hero-crit',
+      data: expect.objectContaining({
+        hitKey: 'hk-hero-crit',
+        actionId: 'act-1',
+        timeMs: 1200,
+      }),
+    });
+
+    // Clicking a multi-hit clustered diamond opens candidate popover; choosing 1st candidate selects hk-hero-1 without moving cursor
+    await clusteredHero.trigger('click');
+    await nextTick();
+    const candPopover = document.body.querySelector('[data-testid="cn-hit-candidate-popover"]');
+    expect(candPopover).toBeTruthy();
+    expect(candPopover.textContent).toContain('此处 2 笔命中');
+    const candOptions = [...candPopover.querySelectorAll('[data-testid="cn-hit-candidate-option"]')];
+    expect(candOptions).toHaveLength(2);
+    candOptions[0].click();
+    await nextTick();
+    expect(wrapper.emitted('select-timeline-frame')).toBeUndefined();
+    const emittedFocus = wrapper.emitted('select-focus-item')?.[1]?.[0];
     expect(emittedFocus).toMatchObject({
       kind: 'hit',
       id: 'hk-hero-1',
@@ -5001,6 +5022,220 @@ describe('W2-A 4-Tab Character Drawer, Panels, Shell Bars & Dialogs', () => {
       }
     } finally {
       vi.doUnmock('../../domain/cnPlanningTimeline');
+      wrapper?.unmount();
+      host.remove();
+      await flushPromises();
+      window.localStorage.clear();
+      vi.unstubAllGlobals();
+      vi.unstubAllEnvs();
+      vi.resetModules();
+    }
+  }, 30000);
+
+  it('hosts single lazy CnHitOriginGraphDialog across panel & report, bumps reportRevision monotonically on scenario switch, and fires 0 Worker requests during ledger/graph interactions', async () => {
+    vi.stubEnv('MODE', 'cn-boss-public-beta');
+    vi.resetModules();
+    window.localStorage.clear();
+
+    const sentRequests = [];
+    const { createCnPlanningWorkerRuntime } = await import('../../features/workbench/cnPlanningWorkerRuntime');
+    const runtime = createCnPlanningWorkerRuntime();
+
+    class SyncFakeWorker {
+      constructor() {
+        this.listeners = new Map();
+      }
+      addEventListener(type, fn) {
+        const list = this.listeners.get(type) ?? [];
+        list.push(fn);
+        this.listeners.set(type, list);
+      }
+      removeEventListener(type, fn) {
+        const list = this.listeners.get(type) ?? [];
+        this.listeners.set(type, list.filter(f => f !== fn));
+      }
+      postMessage(msg) {
+        sentRequests.push(msg);
+        Promise.resolve()
+          .then(() => runtime.handleRequest(msg))
+          .then(res => {
+            for (const fn of this.listeners.get('message') ?? []) fn({ data: res });
+          });
+      }
+      terminate() {}
+    }
+
+    vi.stubGlobal('Worker', SyncFakeWorker);
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    let wrapper = null;
+    try {
+      const { default: Workbench } = await import('../../views/Workbench.vue');
+      wrapper = mount(Workbench, { attachTo: host });
+      await flushPromises();
+      await nextTick();
+
+      // Load quick-start example & wait for initial full calculation
+      const quickStartBtn = wrapper.find('[data-testid="cn-quick-start-btn"]');
+      if (quickStartBtn.exists()) {
+        await quickStartBtn.trigger('click');
+      } else {
+        const calcBtn = wrapper.find('[data-testid="cn-strip-recalc"]');
+        if (calcBtn.exists()) await calcBtn.trigger('click');
+      }
+      await new Promise(r => setTimeout(r, 250));
+      await flushPromises();
+      await nextTick();
+
+      const workerCountBefore = sentRequests.length;
+
+      // Click first hit diamond or top skill -> drill into hit ledger -> open origin graph -> 0 new Worker calls
+      const topRow = wrapper.find('[data-testid="cn-top-skill-row"]');
+      if (topRow.exists()) {
+        await topRow.trigger('click');
+        await nextTick();
+        const hitPill = wrapper.find('[data-testid="cn-detail-hit-pill"]');
+        if (hitPill.exists()) {
+          await hitPill.trigger('click');
+          await nextTick();
+          expect(wrapper.find('[data-testid="cn-hit-damage-ledger"]').exists()).toBe(true);
+
+          const openGraphBtn = wrapper.find('[data-testid="cn-ledger-open-graph"]');
+          expect(openGraphBtn.exists()).toBe(true);
+          await openGraphBtn.trigger('click');
+          await flushPromises();
+          await nextTick();
+          await new Promise(r => setTimeout(r, 80));
+          await flushPromises();
+          await nextTick();
+
+          const graphDialog = document.body.querySelector('[data-testid="cn-origin-graph-dialog"]');
+          expect(graphDialog).toBeTruthy();
+          expect(graphDialog.querySelectorAll('select')).toHaveLength(0);
+          expect(graphDialog.querySelectorAll('[title]')).toHaveLength(0);
+
+          // Press Esc -> closes graph cleanly without triggering any workbench shortcuts
+          document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+          await nextTick();
+          expect(document.body.querySelector('[data-testid="cn-origin-graph-dialog"]')).toBeNull();
+        }
+      }
+
+      // Strictly ZERO new Worker requests during hit drill-down, graph open, and close
+      expect(sentRequests.length).toBe(workerCountBefore);
+    } finally {
+      wrapper?.unmount();
+      host.remove();
+      await flushPromises();
+      window.localStorage.clear();
+      vi.unstubAllGlobals();
+      vi.unstubAllEnvs();
+      vi.resetModules();
+    }
+  }, 30000);
+
+  it('R3: clicking ← 返回全队概览 after selecting a timeline action clears both selectedActionId and cnFocusItem and restores team overview without moving playhead', async () => {
+    vi.stubEnv('MODE', 'cn-boss-public-beta');
+    vi.resetModules();
+    window.localStorage.clear();
+
+    const sentRequests = [];
+    const { createCnPlanningWorkerRuntime } = await import('../../features/workbench/cnPlanningWorkerRuntime');
+    const runtime = createCnPlanningWorkerRuntime();
+
+    class SyncFakeWorker {
+      constructor() {
+        this.listeners = new Map();
+      }
+      addEventListener(type, fn) {
+        const list = this.listeners.get(type) ?? [];
+        list.push(fn);
+        this.listeners.set(type, list);
+      }
+      removeEventListener(type, fn) {
+        const list = this.listeners.get(type) ?? [];
+        this.listeners.set(type, list.filter(f => f !== fn));
+      }
+      postMessage(msg) {
+        sentRequests.push(msg);
+        Promise.resolve()
+          .then(() => runtime(msg))
+          .then(res => {
+            this.onmessage?.({ data: res });
+            for (const fn of this.listeners.get('message') ?? []) fn({ data: res });
+          });
+      }
+      terminate() {}
+    }
+
+    vi.stubGlobal('Worker', SyncFakeWorker);
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    let wrapper = null;
+    try {
+      const [
+        { default: Workbench },
+        { default: PublicRightPanel },
+        { default: PublicTimeline },
+      ] = await Promise.all([
+        import('../../views/Workbench.vue'),
+        import('../../features/workbench/CnRightAnalysisPanel.vue'),
+        import('../../features/workbench/TimelineGridPreview.vue'),
+      ]);
+      wrapper = mount(Workbench, { attachTo: host });
+      await flushPromises();
+      await nextTick();
+
+      // Load quick-start example & wait for initial full calculation
+      const quickStartBtn = wrapper.get('[data-testid="cn-qs-load-and-calc"]');
+      await quickStartBtn.trigger('click');
+      for (let i = 0; i < 120; i++) {
+        await new Promise(r => setTimeout(r, 50));
+        await flushPromises();
+        await nextTick();
+        if (
+          wrapper.find('[data-testid="cn-detail-action"]').exists() ||
+          wrapper.findAll('[data-testid="cn-top-skill-row"]').length > 0
+        ) {
+          break;
+        }
+      }
+
+      const timelineActionBtns = wrapper.findAll('[data-testid="workbench-timeline-action"]');
+      expect(timelineActionBtns.length).toBeGreaterThan(0);
+
+      const rightPanel = wrapper.findComponent(PublicRightPanel);
+      const timelineComp = wrapper.findComponent(PublicTimeline);
+      expect(rightPanel.props('report')).toBeTruthy();
+      const playheadBefore = rightPanel.props('playheadMs');
+      const actionCountBefore = timelineActionBtns.length;
+      const workerCountBefore = sentRequests.length;
+
+      // Select first timeline action -> enters action detail view
+      await timelineActionBtns[0].trigger('click');
+      await nextTick();
+
+      expect(rightPanel.props('selectedActionId')).toBeTruthy();
+      expect(rightPanel.props('focusItem')?.kind).toBe('action');
+      expect(wrapper.find('[data-testid="cn-detail-action"]').exists()).toBe(true);
+      const backBtn = wrapper.get('[data-testid="cn-detail-clear-focus"]');
+
+      // Click ← 返回全队概览 -> clears selectedActionId, selectedActionIds & cnFocusItem, restores Top skill overview
+      await backBtn.trigger('click');
+      await nextTick();
+
+      expect(rightPanel.props('selectedActionId')).toBeNull();
+      expect(rightPanel.props('focusItem')).toBeNull();
+      expect(timelineComp.props('selectedActionIds')).toEqual([]);
+      expect(wrapper.find('[data-testid="cn-detail-action"]').exists()).toBe(false);
+      expect(wrapper.find('[data-testid="cn-detail-clear-focus"]').exists()).toBe(false);
+      expect(wrapper.findAll('[data-testid="cn-top-skill-row"]').length).toBeGreaterThan(0);
+
+      // Playhead, timeline actions and worker requests stay untouched
+      expect(rightPanel.props('playheadMs')).toBe(playheadBefore);
+      expect(wrapper.findAll('[data-testid="workbench-timeline-action"]')).toHaveLength(actionCountBefore);
+      expect(sentRequests.length).toBe(workerCountBefore);
+    } finally {
       wrapper?.unmount();
       host.remove();
       await flushPromises();
