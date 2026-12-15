@@ -22,7 +22,7 @@
           v-if="statusPillText"
           class="cn-curves-status-pill"
           :class="`is-${effectiveStatus}`"
-          :title="statusPillTitle"
+          :data-cn-tooltip="statusPillTitle || undefined"
           role="status"
           data-testid="cn-sync-curves-status"
         >
@@ -30,7 +30,7 @@
           {{ statusPillText }}
         </span>
       </div>
-      <output class="cn-curves-readout" :title="playheadReadout" data-testid="cn-sync-curves-readout">
+      <output class="cn-curves-readout" :data-cn-tooltip="playheadReadout || undefined" data-testid="cn-sync-curves-readout">
         {{ playheadReadout }}
       </output>
     </header>
@@ -52,7 +52,7 @@
             data-testid="cn-toughness-viewport"
             @scroll="onScroll('tough')"
           >
-            <div class="cn-curve-canvas" :style="trackStyle" @click="onCanvasClick">
+            <div class="cn-curve-canvas" :style="trackStyle">
               <svg viewBox="0 0 1000 60" preserveAspectRatio="none" class="cn-curve-svg">
                 <!-- Break highlight windows -->
                 <rect
@@ -120,7 +120,7 @@
                 class="cn-sp-focus-btn is-pet" :class="{ active: focusedSeriesId === series.petInstanceId }"
                 :style="{ '--slot-accent': petColor(series.slotIndex) }"
                 :aria-pressed="focusedSeriesId === series.petInstanceId"
-                :title="`奇波 · ${series.petName}`" :aria-label="`聚焦奇波 ${series.petName}`"
+                :data-cn-tooltip="`奇波 · ${series.petName}`" :aria-label="`聚焦奇波 ${series.petName}`"
                 :data-testid="`cn-sp-focus-pet-${series.petInstanceId}`"
                 @click="focusedSeriesId = focusedSeriesId === series.petInstanceId ? '' : series.petInstanceId">
                 奇·{{ series.petName?.slice(0, 1) }}
@@ -132,7 +132,7 @@
                 class="cn-sp-focus-btn is-special"
                 :class="{ active: focusedSeriesId === curve.focusKey }"
                 :aria-pressed="focusedSeriesId === curve.focusKey"
-                :title="`${actorFullName(curve.actorId)} · ${curve.name}`"
+                :data-cn-tooltip="`${actorFullName(curve.actorId)} · ${curve.name}`"
                 :aria-label="`聚焦 ${actorFullName(curve.actorId)} ${curve.name}`"
                 :data-testid="`cn-sp-focus-special-${curve.actorId}-${curve.elementId}`"
                 @click="focusedSeriesId = focusedSeriesId === curve.focusKey ? '' : curve.focusKey"
@@ -151,7 +151,6 @@
             <div
               class="cn-curve-canvas"
               :style="trackStyle"
-              @click="onCanvasClick"
               @pointermove="onSpCanvasPointerMove"
               @pointerleave="clearHoveredSpecialCluster"
             >
@@ -178,9 +177,8 @@
                   :points="buildStepLine(series.points, series.maxSp, 58, 13, 7)"
                   class="cn-sp-line is-pet" :class="{ dimmed: focusedSeriesId && focusedSeriesId !== series.petInstanceId }"
                   :style="{ stroke: petColor(series.slotIndex) }"
-                  data-testid="cn-pet-sp-line" :data-pet-instance-id="series.petInstanceId">
-                  <title>{{ series.petName }} · {{ petSpAt(series, playheadMs) }}</title>
-                </polyline>
+                  data-testid="cn-pet-sp-line" :data-pet-instance-id="series.petInstanceId"
+                  :data-cn-tooltip="`${series.petName} · ${petSpAt(series, playheadMs)}`" />
                 <polyline
                   v-for="curve in normalizedSpecialCurves"
                   :key="curve.focusKey"
@@ -195,9 +193,7 @@
                   :data-actor-id="curve.actorId"
                   :data-element-id="curve.elementId"
                   :data-is-baseline="effectiveSpecialBaseline ? 'true' : 'false'"
-                >
-                  <title>{{ specialCurveSvgTitle(curve) }}</title>
-                </polyline>
+                />
               </svg>
               <span
                 class="cn-threshold-tag is-full-sp"
@@ -215,7 +211,7 @@
                   class="cn-sp-event-dot is-pet"
                   :class="{ dimmed: focusedSeriesId && focusedSeriesId !== series.petInstanceId, 'is-cost': ev.delta < 0 }"
                   :style="spEventStyle(ev, ev.valueAfter, series.maxSp, 0, petColor(series.slotIndex))"
-                  :title="petEventTitle(series, ev)" data-testid="cn-pet-sp-event"
+                  :data-cn-tooltip="petEventTitle(series, ev) || undefined" data-testid="cn-pet-sp-event"
                 />
               </template>
               <template v-for="(series, idx) in spSeries" :key="`ev-${series.actorId}`">
@@ -225,7 +221,7 @@
                   class="cn-sp-event-dot"
                   :class="{ dimmed: focusedSeriesId && focusedSeriesId !== series.actorId, 'is-cost': ev.delta < 0 }"
                   :style="spEventStyle(ev, sampleStepValue(series.points, ev.timeMs), spMax, spSeriesYOffset(idx), `var(${slotColorVar(idx)})`)"
-                  :title="`${actorShortName(series.actorId)} · ${ev.label} ${ev.delta > 0 ? '+' : ''}${Math.round(ev.delta)} SP (${(ev.timeMs / 1000).toFixed(2)}s)`"
+                  :data-cn-tooltip="`${actorShortName(series.actorId)} · ${ev.label} ${ev.delta > 0 ? '+' : ''}${Math.round(ev.delta)} SP (${(ev.timeMs / 1000).toFixed(2)}s)`"
                 />
               </template>
               <template v-if="!effectiveSpecialBaseline">
@@ -241,7 +237,6 @@
                     'is-active': activeSpecialClusterKey === cluster.key,
                   }"
                   :style="cluster.style"
-                  :title="cluster.title"
                   :aria-label="cluster.title"
                   :data-actor-id="cluster.actorId"
                   :data-element-id="cluster.elementId"
@@ -532,15 +527,6 @@ const actionLabelById = computed(() => {
   return map;
 });
 
-function specialCurveSvgTitle(curve) {
-  const hero = actorFullName(curve.actorId);
-  if (effectiveSpecialBaseline.value) {
-    return `${hero} · ${curve.name} 待计算（初始 ${Math.round(curve.initial ?? 0)}/${curve.capacity}）`;
-  }
-  const cur = readCnSpecialResourceCurveAt(curve, props.playheadMs ?? 0);
-  return `${hero} · ${curve.name} ${Math.round(cur ?? curve.initial ?? 0)}/${curve.capacity}`;
-}
-
 function sampleStepValue(points, timeMs) {
   if (!points?.length) return null;
   let value = points[0].value;
@@ -801,10 +787,7 @@ function dismissSpecialTooltip() {
 
 function onSelectSpecialCluster(cluster) {
   if (!cluster) return;
-  emit('seek-ms', cluster.primaryTimeMs, {
-    alignAtOrAfter: true,
-    source: 'special-resource-marker',
-  });
+  focusedSpecialClusterKey.value = cluster.key;
 }
 
 watch(
@@ -899,14 +882,6 @@ function setScrollLeft(px) {
   if (spViewportRef.value && spViewportRef.value.scrollLeft !== px) spViewportRef.value.scrollLeft = px;
   syncingScroll = false;
   if (activeSpecialCluster.value) updateSpecialTooltipPosition();
-}
-
-function onCanvasClick(event) {
-  const rect = event.currentTarget.getBoundingClientRect();
-  if (!rect.width) return;
-  const ratio = Math.max(0, Math.min(1, (event.clientX - rect.left) / rect.width));
-  const snapped = Math.round((ratio * effectiveDurationMs.value) / 20) * 20;
-  emit('seek-ms', snapped);
 }
 
 defineExpose({ setScrollLeft });
@@ -1167,7 +1142,6 @@ defineExpose({ setScrollLeft });
   position: relative;
   height: 100%;
   min-height: 52px;
-  cursor: crosshair;
 }
 
 .cn-curve-svg {

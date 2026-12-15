@@ -643,40 +643,56 @@ describe('cnTimelineOverlayProjection overlays and resourceCurves', () => {
     expect(mixedBar.isInternalControl).toBe(false);
   });
 
-  it('flags the short wind-refund counter and retains a sustained grade buff and stance',()=>{
+  it('flags hero native counters without modifiers and retains the stance and attribute buffs',()=>{
     const actorId='actor-101010';
     const wind={effectId:'cn-native-counter:source/ast_101010219.asset|0',instanceId:'wind-refund',
       effectName:'6弦 消耗2风 返还1',targetKind:'actor',targetId:actorId,stackAfter:1};
+    const light={...wind,effectId:'cn-native-counter:Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_101010221.asset|0',
+      instanceId:'light-refund',effectName:'4弦 放大招回光印记',elementId:101010221};
     const sustained={...wind,instanceId:'sustained',effectName:'6弦 持续属性',
       modifiers:[{attributeId:1,bucket:'dynamicPercent',valueRaw:1200}]};
+    const mastery={...wind,effectId:'cn-buff-property:stance:property:0',instanceId:'bond-mastery',
+      effectName:'结缘超限强度',modifiers:[{attributeId:229,bucket:'dynamicPercent',valueRaw:2500}]};
     const events=[{...wind,operation:'apply',timeMs:0},{...wind,operation:'expiry',timeMs:160},
-      {...sustained,operation:'apply',timeMs:0},{...sustained,operation:'expiry',timeMs:3000}];
+      {...light,operation:'apply',timeMs:200},{...light,operation:'expiry',timeMs:360},
+      {...sustained,operation:'apply',timeMs:0},{...sustained,operation:'expiry',timeMs:3000},
+      {...mastery,operation:'apply',timeMs:400},{...mastery,operation:'expiry',timeMs:3400}];
     const overlay=projectCnTimelineOverlays({observationEndMs:5000,effects:{buffLifecycles:events},
       stanceWindows:[{actorId,elementId:101010129,applicationId:'stance',label:'与君结缘',startMs:400,endMs:3400}]});
     expect(overlay.buffBars).toEqual(expect.arrayContaining([
       expect.objectContaining({instanceId:'wind-refund',isInternalControl:true,durationMs:160}),
+      expect.objectContaining({instanceId:'light-refund',rawLabel:'4弦 放大招回光印记',isInternalControl:true}),
       expect.objectContaining({instanceId:'sustained',isInternalControl:false,hasDirectAttributeModifiers:true}),
-      expect.objectContaining({isStance:true,isInternalControl:false}),
+      expect.objectContaining({instanceId:'bond-mastery',label:'结缘超限强度',isInternalControl:false,
+        hasDirectAttributeModifiers:true,effectSummary:'超限强度 +25%'}),
+      expect.objectContaining({label:'与君结缘',isStance:true,isInternalControl:false}),
     ]));
-    expect(events).toHaveLength(4);
+    expect(events).toHaveLength(8);
   });
 
   it('flags enemy overdrive containers by their source and retains actual enemy debuffs',()=>{
     const wind={type:'EFFECT_APPLIED',targetId:'enemy',timeMs:0,elementId:799,effectName:'风属性overdrive'};
     const fire={...wind,elementId:199,effectName:'火属性overdrive'};
-    const debuff={effectId:'cn-native-counter:enemy-shred',instanceId:'shred',targetKind:'enemy',
+    const windPack={...wind,elementId:undefined,effectId:'cn-mark-container:a0:wind:consume-pack:0:inject:0'};
+    const lightPack={...wind,elementId:undefined,effectName:'光属性overdrive',
+      effectId:'cn-mark-container:a0:light:consume-pack:0:inject:0'};
+    const debuff={effectId:'cn-mark-container:a0:consume-pack:0:inject:1',instanceId:'shred',targetKind:'enemy',
       targetId:'enemy',effectName:'防御降低',stackAfter:1,
       modifiers:[{attributeId:3,bucket:'dynamicPercent',valueRaw:-1800}]};
     const report={observationEndMs:5000,effects:{
-      commonMarkContainers:[wind,{...wind,type:'EFFECT_REMOVED',timeMs:100},fire,{...fire,type:'EFFECT_REMOVED',timeMs:100}],
-      buffLifecycles:[{...debuff,timeMs:0,operation:'apply'},{...debuff,timeMs:3200,operation:'expiry'}],
+      commonMarkContainers:[wind,fire,windPack,lightPack].flatMap(container=>[
+        container,{...container,type:'EFFECT_REMOVED',timeMs:100},
+      ]),
+      buffLifecycles:[{...debuff,timeMs:20,operation:'apply'},{...debuff,timeMs:3220,operation:'expiry'}],
     }};
     const {enemyDebuffs}=projectCnTimelineOverlays(report);
     expect(enemyDebuffs).toEqual(expect.arrayContaining([
       expect.objectContaining({elementId:799,isInternalControl:true,durationMs:100}),
       expect.objectContaining({elementId:199,isInternalControl:true,durationMs:100}),
+      expect.objectContaining({effectId:windPack.effectId,isInternalControl:true,durationMs:100}),
+      expect.objectContaining({effectId:lightPack.effectId,isInternalControl:true,durationMs:100}),
       expect.objectContaining({instanceId:'shred',isInternalControl:false,hasDirectAttributeModifiers:true}),
     ]));
-    expect(report.effects.commonMarkContainers).toHaveLength(4);
+    expect(report.effects.commonMarkContainers).toHaveLength(8);
   });
 });

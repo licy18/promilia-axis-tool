@@ -312,6 +312,54 @@ it('resolves 0ms static click-append for hero skills, switches, cooldown alignme
   expect(snapCnHandoffRuler(ruler,148)).toMatchObject({kind:'safe',inputAtMs:1480});
 });
 
+it('cuts A5 special heavy and snaps E to the verified point at grades 0, 1, and 6', async () => {
+  vi.stubEnv('MODE', 'cn-boss-public-beta');
+  vi.resetModules();
+  try {
+    const [{createCnPlanningWorkerRuntime}, drafts, {CN_PLANNING_REFERENCE_BASELINE}] = await Promise.all([
+      import('../../features/workbench/cnPlanningWorkerRuntime'), import('../../domain/cnPlanningDraft'),
+      import('../../domain/cnPlanningCalculation'),
+    ]);
+    const planning = drafts.createCurrentCnPlanning(), actorId = 'actor-101010';
+    const draft = (skillId, id, startMs) => drafts.createCnPlanningActionDraft({
+      id, characterId:101010, skillId, startMs, ...(skillId === 10101001 ? {normalInputMode:'tap'} : {}),
+    });
+    const actions = [0,360,980,1780,2300].map((timeMs, index) => draft(10101001, 'a'+index, timeMs));
+    actions.push(draft(10101010, 'h', 3160));
+    for (const grade of [0,1,6]) {
+      const baseline = { ...CN_PLANNING_REFERENCE_BASELINE, initialEnergy:100, grade,
+        ...(grade ? {nativePanel:1,characterLevel:100} : {}) };
+      const runtime = createCnPlanningWorkerRuntime();
+      const run = actions => runtime({kind:'cn-planning',bossScope:true,resultMode:'timeline',
+        options:{planning,actions,baseline,observationMs:30000,teamSlots:[{characterId:101010}]}});
+      const before = await run(actions);
+      expect(before.ok, before.error).toBe(true);
+      const report = before.report;
+      const heavy = projectCnPlanningTimeline({planning,actions,report,current:true}).find(action => action.id === 'h');
+      expect(heavy).toMatchObject({mainLifecycle:{controlId:10101042,formIndex:0},sourceDurationMs:4660});
+      expect(heavy.optimalDisplayCutoffMs).toBeGreaterThan(0);
+      expect(heavy.displayDurationMs).toBe(heavy.optimalDisplayCutoffMs);
+      expect(heavy.displayDurationMs).toBeLessThan(4660);
+      const guide = resolveCnStaticHandoffGuide({
+        actions,report,baseline,actorId,skillId:10101012,actionKind:'star-skill',observationMs:30000,
+      });
+      expect(guide).toMatchObject({status:'verified',controlId:10101042,formIndex:0});
+      const timeToPx = ms => ms / 20;
+      const ruler = projectCnHandoffRuler({guide,timeToPx});
+      const safeMs = guide.safe.inputAtMs;
+      expect(snapCnHandoffRuler(ruler,timeToPx(safeMs)+1)).toMatchObject({
+        inputAtMs:safeMs,kind:'safe',label:'不丢伤最佳衔接',
+      });
+      const after = await run([...actions,draft(10101012,'e',safeMs)]);
+      expect(after.ok, after.error).toBe(true);
+      expect(after.report.actionCompletions.find(row => row.actionId === 'h'))
+        .toMatchObject({status:'complete-follow-through',confirmedMissingCount:0,expectedHitCount:9,observedHitCount:9});
+    }
+  } finally {
+    vi.unstubAllEnvs();
+  }
+}, 60000);
+
 it('truncates public-beta hero action bars to optimal cutoff from pending through settled while honoring SwapCancel, early interrupt, normal combo, unknown, and replay guards',async()=>{
   vi.stubEnv('MODE','cn-boss-public-beta');
   vi.resetModules();
@@ -393,6 +441,33 @@ it('truncates public-beta hero action bars to optimal cutoff from pending throug
     expect(timeline.getCnPlanningActionPresentation(999002,0,{actionKind:'joint-attack',name:'星结合击',standardName:'星结合击'},'cn-pc-3217420-planning'))
       .toMatchObject({name:'奇波合击',standardName:'奇波合击'});
   }finally{
+    vi.unstubAllEnvs();
+  }
+});
+
+it('adds the observed terminal offset to a compound action cutoff', async () => {
+  vi.stubEnv('MODE','cn-boss-public-beta');
+  vi.resetModules();
+  try {
+    const [drafts,timeline]=await Promise.all([import('../../domain/cnPlanningDraft'),import('../../domain/cnPlanningTimeline')]);
+    const planning=drafts.createCurrentCnPlanning(), actorId='actor-101010';
+    const action=drafts.createCnPlanningActionDraft({id:'source',characterId:101010,skillId:10101010,startMs:7320});
+    const report={
+      actions:[{id:action.id,actorId,skillId:10101010,startMs:7320},{id:'tail',actorId,skillId:10101010,startMs:8600}],
+      mainSkillLifecycles:[
+        {actionId:action.id,actorId,controlId:10101010,formIndex:0,stoppedAtMs:8600},
+        {actionId:'tail',actorId,controlId:10101010,formIndex:2,stoppedAtMs:12980},
+      ],
+      triggeredSkillGroups:[{actionId:action.id,finalActionId:'tail',stoppedAtMs:12980,termination:'configured-frame-count'}],
+      sourceHandoffContexts:[{actionId:'tail',predecessorControlId:10101013,predecessorFormIndex:0,inputGesture:'tap',grade:6}],
+    };
+    const project=report=>timeline.projectCnPlanningTimeline({planning,actions:[action],report,current:true})[0];
+    expect(project(report)).toMatchObject({durationMs:5660,displayDurationMs:2280,optimalDisplayCutoffMs:2280});
+    expect(project({...report,sourceHandoffContexts:[]})).toMatchObject({displayDurationMs:2280,optimalDisplayCutoffMs:2280});
+    const unknown=report.mainSkillLifecycles.map(row=>row.actionId==='tail'?{...row,formIndex:99}:row);
+    expect(project({...report,mainSkillLifecycles:unknown,sourceHandoffContexts:[]}))
+      .toMatchObject({displayDurationMs:5660,optimalDisplayCutoffMs:null});
+  } finally {
     vi.unstubAllEnvs();
   }
 });

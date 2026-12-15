@@ -46,13 +46,10 @@ function isInternalControlState({ rawLabel, cleanedLabel, effectSummary, modifie
   if (nonZero.length > 0) {
     return nonZero.every(m => Number(m?.attributeId) === INTERRUPT_PRIORITY_ATTR_ID);
   }
-  // The 3217420 wind-refund listener is a counter controller. The common
-  // consumption containers register before injecting their separate effects.
-  if (targetKind === 'hero' &&
-      (/^cn-native-counter:.*\/ast_101010219\.asset\|0$/.test(effectId ?? '') ||
-        Number(elementId) === 101010219 && String(effectId ?? '').startsWith('cn-native-counter:'))) return true;
-  if (targetKind === 'enemy' && String(effectId ?? '').startsWith('cn-mark-container:') &&
-      /^[1-9]99$/.test(String(elementId ?? ''))) return true;
+  const sourceId = String(effectId ?? '');
+  if (targetKind === 'hero' && sourceId.startsWith('cn-native-counter:')) return true;
+  if (targetKind === 'enemy' && sourceId.startsWith('cn-mark-container:') &&
+      (/^[1-9]99$/.test(String(elementId ?? '')) || sourceId.includes(':consume-pack:'))) return true;
   const combined = `${rawLabel ?? ''} ${cleanedLabel ?? ''} ${effectSummary ?? ''}`;
   return INTERNAL_CONTROL_STATE_RE.test(combined);
 }

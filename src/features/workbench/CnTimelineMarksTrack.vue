@@ -40,7 +40,6 @@
       <div
         class="cn-marks-canvas"
         :style="trackStyle"
-        @click="onCanvasClick"
       >
         <div
           v-for="(rowTracks, rowIndex) in markRows"
@@ -59,7 +58,7 @@
               'is-selected': selectedFocus?.kind === 'mark' && selectedFocus.id === item.segment.id,
             }"
             :style="segmentStyle(item)"
-            :title="formatSegmentTitle(item)"
+            :data-cn-tooltip="formatSegmentTitle(item) || undefined"
             :aria-label="formatSegmentTitle(item)"
             :data-segment-id="item.segment.id"
             :data-element-id="item.segment.elementId ?? ''"
@@ -290,14 +289,6 @@ function setScrollLeft(px) {
   syncingScroll = false;
 }
 
-function onCanvasClick(event) {
-  const rect = event.currentTarget.getBoundingClientRect();
-  if (!rect.width) return;
-  const ratio = Math.max(0, Math.min(1, (event.clientX - rect.left) / rect.width));
-  const snapped = Math.round((ratio * props.durationMs) / 20) * 20;
-  emit('seek-ms', snapped);
-}
-
 defineExpose({ setScrollLeft });
 </script>
 
@@ -395,7 +386,6 @@ defineExpose({ setScrollLeft });
 .cn-marks-canvas {
   position: relative;
   height: 100%;
-  cursor: crosshair;
 }
 
 .cn-mark-row {

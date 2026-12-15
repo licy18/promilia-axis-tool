@@ -19,7 +19,7 @@
         class="lane-arrow-btn is-up"
         data-testid="cn-lane-move-up"
         :disabled="isReorderLocked || slotIndex <= 0"
-        title="上移角色顺位"
+        data-cn-tooltip="上移角色顺位"
         aria-label="上移角色顺位"
         @click.stop="moveSlot(-1)"
         @pointerdown.stop
@@ -34,7 +34,7 @@
         class="lane-reorder-handle"
         data-testid="cn-lane-reorder-handle"
         :disabled="isReorderLocked"
-        title="上下拖动或按 ↑/↓ 调整角色站位顺序"
+        data-cn-tooltip="上下拖动或按 ↑/↓ 调整角色站位顺序"
         aria-label="上下拖动或按方向键调整角色顺位"
         @click.stop
         @pointerdown.stop="onReorderPointerDown"
@@ -56,7 +56,7 @@
         class="lane-arrow-btn is-down"
         data-testid="cn-lane-move-down"
         :disabled="isReorderLocked || slotIndex >= slotCount - 1"
-        title="下移角色顺位"
+        data-cn-tooltip="下移角色顺位"
         aria-label="下移角色顺位"
         @click.stop="moveSlot(1)"
         @pointerdown.stop
@@ -79,7 +79,7 @@
           data-testid="cn-lane-initial-energy"
           :disabled="energyDisabled"
           :aria-expanded="energyPopoverOpen"
-          :title="`初始能量 ${clampedEnergy}/${maxEnergy}（点击调整）`"
+          :data-cn-tooltip="`初始能量 ${clampedEnergy}/${maxEnergy}（点击调整）`"
           @click.stop="toggleEnergyPopover"
         >
           <span class="energy-bolt" aria-hidden="true">⚡</span>
@@ -98,7 +98,7 @@
           :data-element-id="specialResource.elementId"
           :data-resource-pending="specialResource.isBaseline ? 'true' : 'false'"
           :disabled="energyDisabled"
-          :title="specialResourceTitle"
+          :data-cn-tooltip="specialResourceTitle || undefined"
           :aria-label="specialResourceTitle"
           aria-haspopup="dialog"
           @click.stop="emit('open-special-resource', { resource: specialResource, openerEl: $event.currentTarget })"
@@ -110,13 +110,13 @@
           v-if="isOpeningHero && !specialResource"
           class="lane-opening-badge"
           data-testid="cn-lane-opening-badge"
-          title="本轴初始首发前台角色"
+          data-cn-tooltip="本轴初始首发前台角色"
         >
           首发
         </span>
 
         <div v-if="!specialResource" class="lane-micro-actions">
-          <span v-if="level != null" class="lane-lv-chip" :title="grade != null ? `Lv.${level} · ${grade}弦` : `Lv.${level}`">
+          <span v-if="level != null" class="lane-lv-chip" :data-cn-tooltip="grade != null ? `Lv.${level} · ${grade}弦` : `Lv.${level}`">
             Lv.{{ level }}
           </span>
           <button
@@ -124,7 +124,7 @@
             type="button"
             class="lane-micro-btn lane-detail-btn"
             data-testid="cn-lane-panel-detail"
-            :title="`查看 ${characterName || '角色'} 属性详情`"
+            :data-cn-tooltip="`查看 ${characterName || '角色'} 属性详情`"
             :aria-label="`查看 ${characterName || '角色'} 属性详情`"
             aria-haspopup="dialog"
             @click.stop="emit('open-panel-detail', $event.currentTarget)"
@@ -139,7 +139,7 @@
             type="button"
             class="lane-micro-btn"
             data-testid="cn-lane-build"
-            :title="`${characterName || '角色'} 配装抽屉`"
+            :data-cn-tooltip="`${characterName || '角色'} 配装抽屉`"
             :aria-label="`打开${characterName || '角色'}配装抽屉`"
             @click.stop="emit('open-drawer', { tab: 'role' })"
           >
@@ -163,7 +163,7 @@
               v-if="isOpeningHero && specialResource"
               class="lane-opening-badge"
               data-testid="cn-lane-opening-badge"
-              title="本轴初始首发前台角色"
+              data-cn-tooltip="本轴初始首发前台角色"
             >
               首发
             </span>
@@ -172,7 +172,7 @@
             v-if="specialResource && level != null"
             class="lane-lv-subline"
             data-testid="cn-lane-level-subline"
-            :title="grade != null ? `Lv.${level} · ${grade}弦` : `Lv.${level}`"
+            :data-cn-tooltip="grade != null ? `Lv.${level} · ${grade}弦` : `Lv.${level}`"
           >
             {{ grade != null ? `Lv.${level} · ${grade}弦` : `Lv.${level}` }}
           </span>
@@ -183,7 +183,7 @@
             type="button"
             class="lane-micro-btn lane-detail-btn is-hit-24"
             data-testid="cn-lane-panel-detail"
-            :title="`查看 ${characterName || '角色'} 属性详情`"
+            :data-cn-tooltip="`查看 ${characterName || '角色'} 属性详情`"
             :aria-label="`查看 ${characterName || '角色'} 属性详情`"
             aria-haspopup="dialog"
             @click.stop="emit('open-panel-detail', $event.currentTarget)"
@@ -198,7 +198,7 @@
             type="button"
             class="lane-micro-btn is-hit-24"
             data-testid="cn-lane-build"
-            :title="`${characterName || '角色'} 配装抽屉`"
+            :data-cn-tooltip="`${characterName || '角色'} 配装抽屉`"
             :aria-label="`打开${characterName || '角色'}配装抽屉`"
             @click.stop="emit('open-drawer', { tab: 'role' })"
           >
@@ -221,7 +221,7 @@
             soulessence?.rarity ? `is-r-${soulessence.rarity}` : '',
           ]"
           data-testid="cn-lane-slot-soulessence"
-          :title="soulessenceTitle"
+          :data-cn-tooltip="soulessenceTitle || undefined"
           :aria-label="soulessenceTitle"
           @click.stop="emit('open-drawer', { tab: 'soulessence' })"
         >
@@ -248,7 +248,7 @@
               slot.rarity ? `is-r-${slot.rarity}` : '',
             ]"
             :data-testid="`cn-lane-slot-equip-${slot.slotId}`"
-            :title="equipSlotTitle(slot)"
+            :data-cn-tooltip="equipSlotTitle(slot) || undefined"
             :aria-label="equipSlotTitle(slot)"
             @click.stop="emit('open-drawer', { tab: 'equipment', equipSlotId: slot.slotId })"
           >

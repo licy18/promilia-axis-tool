@@ -1416,7 +1416,8 @@ describe('Workbench view', () => {
     await entry.trigger('click');
     await nextTick();
     const action = wrapper.get('[data-testid="workbench-timeline-action"]');
-    expect(action.attributes('title')).toContain('等待计算占轴');
+    expect(action.attributes('data-cn-tooltip')).toContain('等待计算占轴');
+    expect(action.attributes('title')).toBeUndefined();
     expect(action.attributes('data-readiness-executable')).toBe('false');
     expect(wrapper.find('[data-lane-kind="enemy-hp-curve"]').exists()).toBe(false);
     const id = action.attributes('data-action-id');
@@ -9700,7 +9701,8 @@ describe('Workbench view', () => {
     const chargedBlock = wrapper.get(
       `[data-testid="workbench-timeline-action"][data-action-id="${chargedDraft.id}"]`
     );
-    expect(chargedBlock.attributes('title')).toContain('特殊重击');
+    expect(chargedBlock.attributes('data-cn-tooltip')).toContain('特殊重击');
+    expect(chargedBlock.attributes('title')).toBeUndefined();
     expect(chargedBlock.text()).toContain('特殊重击');
     expect(chargedBlock.text()).toContain('90F');
     expect(chargedBlock.text()).toContain('control 10101042/sub0');

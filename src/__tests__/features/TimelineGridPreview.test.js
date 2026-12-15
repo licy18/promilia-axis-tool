@@ -111,7 +111,8 @@ describe('TimelineGridPreview', () => {
     const scale = wrapper.get('[data-testid="workbench-timeline-scale-track"]');
     const ruler = scale.get('[data-testid="cn-timestop-ruler"]');
     expect(ruler.get('[data-testid="cn-timestop-duration"]').text()).toBe('2.1s');
-    expect(ruler.attributes('title')).toContain('按原表 Cull 估算 · 星决演出 · 0.5–2.6s');
+    expect(ruler.attributes('data-cn-tooltip')).toContain('按原表 Cull 估算 · 星决演出 · 0.5–2.6s');
+    expect(ruler.attributes('title')).toBeUndefined();
     const action = wrapper.get('[data-testid="workbench-timeline-action"][data-action-id="action-a"]');
     await action.trigger('click');
     expect(wrapper.emitted('select-action').at(-1)?.[0]).toMatchObject({ actionId: 'action-a' });
@@ -119,8 +120,8 @@ describe('TimelineGridPreview', () => {
     await wrapper.setProps({ clockTrace: { source: 'protocol', origin: 'room-sync', intervals } });
     expect(curtains()).toHaveLength(1);
     const recorded = wrapper.get('[data-testid="cn-recorded-pause"]');
-    expect(recorded.attributes('title')).toContain('实录同步停表');
-    expect(recorded.attributes('title')).toContain('按到包时刻对齐');
+    expect(recorded.attributes('data-cn-tooltip')).toContain('实录同步停表');
+    expect(recorded.attributes('data-cn-tooltip')).toContain('按到包时刻对齐');
     expect(recorded.attributes('data-start-ms')).toBe('620');
     await recorded.trigger('click');
     expect(wrapper.emitted('select-timeline-review').at(-1)?.[0]).toEqual({ ids: ['start', 'end'], timeMs: 620 });
@@ -163,7 +164,7 @@ describe('TimelineGridPreview', () => {
       const { left, width: chipWidth } = chip.element.style;
       expect(parseFloat(left)).toBeGreaterThanOrEqual(0);
       expect(parseFloat(left) + parseFloat(chipWidth)).toBeLessThanOrEqual(width + 0.01);
-      expect(chip.attributes('title')).toContain('停表');
+      expect(chip.attributes('data-cn-tooltip')).toContain('停表');
     });
     visibleChips.forEach((chip, i) => {
       expect(chip.find('[data-testid="cn-timestop-duration"]').exists()).toBe(true);
@@ -307,8 +308,9 @@ describe('TimelineGridPreview', () => {
     expect(block.text()).toContain('特殊重击');
     expect(block.text()).toContain('90F');
     expect(block.text()).toContain('control 10101042/sub0');
-    expect(block.attributes('title')).toContain('特殊重击');
-    expect(block.attributes('title')).toContain('control 10101042/sub0');
+    expect(block.attributes('data-cn-tooltip')).toContain('特殊重击');
+    expect(block.attributes('data-cn-tooltip')).toContain('control 10101042/sub0');
+    expect(block.attributes('title')).toBeUndefined();
     expect(readStyleNumber(block.attributes('style'), 'width')).toBeCloseTo(
       (90 / 600) * 100,
       4
@@ -1532,7 +1534,7 @@ describe('TimelineGridPreview', () => {
         'data-before-stacks': '1',
         'data-after-stacks': '2',
         'data-time-ms': '1000',
-        title: '专注 · 刷新 · 1 -> 2 层 · 60F',
+        'data-cn-tooltip': '专注 · 刷新 · 1 -> 2 层 · 60F',
       }),
       expect.objectContaining({
         'data-effect-event-id': 'focus-expire',
@@ -1540,7 +1542,7 @@ describe('TimelineGridPreview', () => {
         'data-before-stacks': '2',
         'data-after-stacks': '0',
         'data-time-ms': '2000',
-        title: '专注 · 到期 · 2 -> 0 层 · 120F',
+        'data-cn-tooltip': '专注 · 到期 · 2 -> 0 层 · 120F',
       }),
     ]);
 
@@ -2180,7 +2182,7 @@ describe('TimelineGridPreview', () => {
       'data-frame-index': '60',
       'data-event-kinds': 'gain',
     });
-    expect(node.attributes('title')).toContain('子弹 获取');
+    expect(node.attributes('data-cn-tooltip')).toContain('子弹 获取');
     await node.trigger('click');
     expect(wrapper.emitted('select-action')?.at(-1)?.[0]).toEqual({
       actionId: 'action-a',
@@ -3187,7 +3189,7 @@ describe('TimelineGridPreview', () => {
     expect(chipsAt05x.map(c => Number(c.element.style.getPropertyValue('--timestop-row')))).toEqual([0, 0, 0]);
     expect(chipsAt05x.some(c => c.attributes('data-text-omitted') === 'true')).toBe(true);
     expect(chipsAt05x.some(c => c.attributes('data-text-omitted') !== 'true')).toBe(true);
-    expect(chipsAt05x.every(c => (c.attributes('title') || '').includes('停表'))).toBe(true);
+    expect(chipsAt05x.every(c => (c.attributes('data-cn-tooltip') || '').includes('停表'))).toBe(true);
     expect(wrapper.findAll('[data-testid="cn-timestop-curtain"]')).toHaveLength(3);
 
     // Zooming in to 2.75x shows all 3 duration labels cleanly on row 0
@@ -3267,7 +3269,7 @@ describe('TimelineGridPreview', () => {
     expect(markers).toHaveLength(3);
     expect(markers.map(m => m.attributes('data-handoff-kind'))).toEqual(['earliest', 'sustained', 'safe']);
     expect(markers[0].get('[data-testid="cn-handoff-marker-label"]').text()).toBe('最早可断');
-    expect(markers[0].attributes('title')).toContain('可能丢后端伤');
+    expect(markers[0].attributes('data-cn-tooltip')).toContain('可能丢后端伤');
     expect(markers[1].get('[data-testid="cn-handoff-marker-label"]').text()).toBe('预输入');
     expect(markers[2].get('[data-testid="cn-handoff-marker-label"]').text()).toBe('不丢伤最佳衔接');
     // 60fps Teleport floating ghost & dimmed origin outline & align line appear immediately
@@ -4061,7 +4063,7 @@ describe('TimelineGridPreview', () => {
     expect(blockE.attributes('data-duration-ms')).toBe('4620');
     expect(blockE.attributes('data-display-duration-ms')).toBe('1480');
     expect(blockE.attributes('data-optimal-cutoff-ms')).toBe('1480');
-    expect(blockE.attributes('title')).toContain('占轴 1.48s（最佳衔接）· 完整收招 4.62s');
+    expect(blockE.attributes('data-cn-tooltip')).toContain('占轴 1.48s（最佳衔接）· 完整收招 4.62s');
 
     // Dragging placed R with ZERO live cnHandoffGuides immediately renders 0ms static ruler (earliest+sustained at 20ms, safe at 1480ms) & micro-snaps!
     const blockR = wrapper.get('[data-testid="workbench-timeline-action"][data-action-id="act-r"]');
@@ -4147,14 +4149,15 @@ describe('TimelineGridPreview', () => {
     // Exact left% time anchors remain untouched
     expect(markers[0].attributes('style')).toContain('left: 0.066666');
     expect(markers[1].attributes('style')).toContain('left: 4.933333');
-    // 20ms △‖ stays on glyphRow=0, while colliding 1480ms ◆ staggers cleanly to glyphRow=1 (top: 16px)
-    expect(markers[0].attributes('data-glyph-row')).toBe('0');
-    expect(markers[1].attributes('data-glyph-row')).toBe('1');
-    expect(markers[1].get('[data-handoff-layer="glyph"]').attributes('style')).toContain('top: 16px');
-    expect(markers[1].get('[data-handoff-layer="stem"]').attributes('style')).toContain('top: 25px');
-    // Align pill shifts right past Row 0 △‖ glyph box so it doesn't cover ‖
+    // 20ms △‖ collides with the 0s cursor handle -> staggers cleanly to glyphRow=1 (top: 16px),
+    // leaving 1480ms ◆ on glyphRow=0 (top: 3px) with zero vertical overlap!
+    expect(markers[0].attributes('data-glyph-row')).toBe('1');
+    expect(markers[1].attributes('data-glyph-row')).toBe('0');
+    expect(markers[0].get('[data-handoff-layer="glyph"]').attributes('style')).toContain('top: 16px');
+    expect(markers[0].get('[data-handoff-layer="stem"]').attributes('style')).toContain('top: 25px');
+    // Align pill shifts right past Row 0 ◆ glyph box so it doesn't cover ◆
     const alignPillStyle = wrapper.get('[data-testid="cn-action-drag-align-line"] .cn-library-align-pill').attributes('style') || '';
-    expect(alignPillStyle).toMatch(/left:\s*(1[3-9]|[2-9]\d)px/);
+    expect(alignPillStyle).toMatch(/left:\s*(1[0-9]|[2-9]\d)px/);
 
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
     wrapper.unmount();
@@ -4196,8 +4199,8 @@ describe('TimelineGridPreview', () => {
     expect(line.attributes('data-elapsed-ms')).toBe('3840');
     expect(line.attributes('style')).toContain('left: 12.8%');
     expect(badge.text()).toBe('击杀 3.84s');
-    expect(line.attributes('title')).toContain('3.840s');
-    expect(line.attributes('title')).toContain('2.140s');
+    expect(line.attributes('data-cn-tooltip')).toContain('3.840s');
+    expect(line.attributes('data-cn-tooltip')).toContain('2.140s');
 
     // Campaign basis keeps elapsedMs line position (same coordinate system as actions/curtains) while badge shows campaign time
     await wrapper.setProps({ clockBasis: 'campaign' });
@@ -4508,7 +4511,7 @@ describe('TimelineGridPreview', () => {
     expect(wide.get('[data-testid="cn-action-form-badge"]').text()).toBe('特');
     expect(wide.get('[data-testid="cn-action-form-badge"]').classes()).toContain('is-outlined');
     expect(wide.text()).toContain('重击');
-    expect(wide.attributes('title')).toContain('涂山小玉 · 特殊重击 · 画扇春');
+    expect(wide.attributes('data-cn-tooltip')).toContain('涂山小玉 · 特殊重击 · 画扇春');
 
     const mid = wrapper.get('[data-action-id="act-enh-special-mid"]');
     // ~33.6px available (28..37px tier) -> solid '特' + 'H'
@@ -4521,7 +4524,7 @@ describe('TimelineGridPreview', () => {
     expect(narrow.find('[data-testid="cn-action-form-badge"]').exists()).toBe(false);
     expect(narrow.findAll('.cn-form-top-tick')).toHaveLength(3);
     expect(narrow.get('strong').text()).toBe('A');
-    expect(narrow.attributes('title')).toContain('涂山小玉 · 强化普攻 3/3 · 画扇春');
+    expect(narrow.attributes('data-cn-tooltip')).toContain('涂山小玉 · 强化普攻 3/3 · 画扇春');
 
     // No action.display -> NEVER guesses badge from formIndex!
     const unprojected = wrapper.get('[data-action-id="act-no-display-form-index"]');
@@ -4888,7 +4891,7 @@ describe('TimelineGridPreview', () => {
     expect(stanceBars[1].attributes('data-sub-row')).toBe('0');
     expect(stanceBars[1].attributes('data-end-reason')).toBe('observation-end');
     expect(stanceBars[1].attributes('data-visual-seam')).toBe('true');
-    expect(stanceBars[1].attributes('title')).toContain('原计划结束 12.000 秒');
+    expect(stanceBars[1].attributes('data-cn-tooltip')).toContain('原计划结束 12.000 秒');
 
     // 结缘超限强度 wins subRow 1 while 普通攻击增伤 goes to clickable +1 overflow
     const regularBars = wrapper.findAll('[data-testid="cn-timeline-buff-bar"]');
@@ -4907,6 +4910,154 @@ describe('TimelineGridPreview', () => {
       kind: 'buff',
       id: 'buff:reg-1',
     });
+
+    wrapper.unmount();
+  });
+
+  it('retains 特+H badge on 33.6px interrupted special-heavy, staggers ◆ glyph below colliding cursor handle, and insets drag-origin 1px from left (ImplTooltipWarningCardAndDragMicroFix)', async () => {
+    const actors = [{ id: 'actor-101010', characterId: 101010, name: '涂山小玉' }];
+    const actions = [
+      {
+        id: 'act-e-prev',
+        name: '星鸣技',
+        timelineName: '星鸣技',
+        shortName: 'E',
+        type: 'skill',
+        actorId: 'actor-101010',
+        actorCharacterId: 101010,
+        skillId: 10101012,
+        inputSkillId: 10101012,
+        actionKind: 'star-skill',
+        inputActionKind: 'star-skill',
+        startMs: 0,
+        durationMs: 4620,
+        displayDurationMs: 1480,
+        mainLifecycle: { controlId: 10101012, formIndex: 0 },
+        timing: { status: 'computed' },
+      },
+      {
+        id: 'act-sh-336-warn',
+        name: '特殊重击',
+        flavorName: '画扇春',
+        timelineName: '特殊重击',
+        shortName: 'H',
+        type: 'skill',
+        actorId: 'actor-101010',
+        actorCharacterId: 101010,
+        skillId: 10101042,
+        inputSkillId: 10101010,
+        actionKind: 'charged-attack',
+        inputActionKind: 'charged-attack',
+        startMs: 6020,
+        durationMs: 4660,
+        displayDurationMs: 1120,
+        timing: { status: 'computed' },
+        completion: { status: 'damage-interrupted', label: '打断 · 确认丢失 2 段伤害', confirmedMissingCount: 2 },
+        display: {
+          familyName: '重击',
+          variantName: '特殊重击',
+          variantKey: 'special-heavy',
+          badge: '特',
+          rawName: '画扇春',
+        },
+      },
+      {
+        id: 'act-r-drag',
+        name: '星决技',
+        timelineName: '星决技',
+        shortName: 'R',
+        type: 'skill',
+        actorId: 'actor-101010',
+        actorCharacterId: 101010,
+        skillId: 10101013,
+        inputSkillId: 10101013,
+        actionKind: 'ultimate',
+        inputActionKind: 'ultimate',
+        startMs: 1480,
+        durationMs: 7800,
+        displayDurationMs: 5160,
+        timing: { status: 'computed' },
+      },
+    ];
+    // 30000ms at trackWidth=900px (1.25x): 1120ms -> 33.6px; cursor at 1480ms (89F -> x=44.5px) overlaps ◆ at 1480ms (x=44.4px)
+    const wrapper = mount(TimelineGridPreview, {
+      attachTo: document.body,
+      props: createTimelineProps({
+        compactPlanning: true,
+        planningMode: true,
+        cnStaticHandoffCatalog: true,
+        durationMs: 30000,
+        snapMs: 20,
+        cursorFrameIndex: Math.round((1480 / 1000) * 60),
+        actors,
+        actions,
+        selectedActionId: 'act-r-drag',
+        selectedActionIds: ['act-r-drag'],
+        cnHandoffGuides: [],
+      }),
+    });
+    wrapper.get('[data-testid="workbench-timeline-lane"]').element.getBoundingClientRect = () => ({
+      left: 0, top: 0, right: 900, bottom: 200, width: 900, height: 200, x: 0, y: 0, toJSON: () => ({}),
+    });
+    await wrapper.get('[data-testid="workbench-timeline-zoom-input"]').setValue('1.25');
+    await nextTick();
+
+    // 1) Compact 33.6px interrupted special-heavy keeps '特' badge + 'H' + '!' (not swallowed to plain H)
+    const shBlock = wrapper.get('[data-action-id="act-sh-336-warn"]');
+    expect(shBlock.find('[data-testid="cn-action-damage-warning"]').exists()).toBe(true);
+    expect(shBlock.get('[data-testid="cn-action-form-badge"]').text()).toBe('特');
+    expect(shBlock.get('strong').text()).toBe('H');
+    // Compact warning block typography gives H unclipped width beside 特 and !
+    const fsCheck = await import('node:fs');
+    const pathCheck = await import('node:path');
+    const previewSfc = fsCheck.readFileSync(pathCheck.resolve(process.cwd(), 'src/features/workbench/TimelineGridPreview.vue'), 'utf8');
+    expect(previewSfc).toMatch(/\.compact-planning \.action-block\.has-cn-damage-warning \.action-block-copy\s*\{[^}]*padding:\s*0 6px 0 1px;/);
+    expect(previewSfc).toMatch(/\.compact-planning \.action-block\.has-cn-damage-warning \.action-block-copy strong\s*\{[^}]*flex:\s*0 0 auto;[^}]*font-size:\s*10\.5px;/);
+    // Zero native title on block, warning, and lane header
+    expect(shBlock.attributes('title')).toBeUndefined();
+    expect(shBlock.get('[data-testid="cn-action-damage-warning"]').attributes('title')).toBeUndefined();
+    expect(shBlock.get('[data-testid="cn-action-damage-warning"]').attributes('data-cn-tooltip')).toContain('确认丢失 2 段伤害');
+    expect(wrapper.findAll('[data-testid="workbench-timeline-lane-label"]').every(l => l.attributes('title') === undefined)).toBe(true);
+
+    // 2) Drag act-r-drag while cursor handle sits directly on 1480ms ◆ -> ◆ staggers to glyphRow=1 & drag-origin insets 1px from left
+    const blockR = wrapper.get('[data-action-id="act-r-drag"]');
+    blockR.element.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, button: 0, clientX: 60, clientY: 60 }));
+    window.dispatchEvent(new MouseEvent('pointermove', { clientX: 80, clientY: 60 }));
+    await nextTick();
+
+    const safeMarker = wrapper.findAll('[data-testid="cn-handoff-marker"]').find(m => (m.attributes('data-handoff-kinds') || '').includes('safe'));
+    expect(safeMarker).toBeTruthy();
+    expect(safeMarker.attributes('style')).toContain('left: 4.933333');
+    expect(safeMarker.attributes('data-glyph-row')).toBe('1');
+    expect(safeMarker.get('[data-handoff-layer="glyph"]').attributes('style')).toContain('top: 16px');
+
+    const originStyle = wrapper.get('[data-testid="cn-action-drag-origin"]').attributes('style') || '';
+    expect(originStyle).toContain('left: calc(');
+    expect(originStyle).toContain('+ 1px)');
+    expect(originStyle).toContain('- 1px)');
+
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    await nextTick();
+
+    // 3) Even when Buff layer is hidden (laneActionTop = 16px standard / 12px compact < 33px),
+    //    colliding safe ◆ still staggers to glyphRow=1 (top: 16px) so it never overlaps the 14px cursor handle
+    for (const density of ['standard', 'compact']) {
+      await wrapper.setProps({
+        cnTrackDensity: density,
+        cnOverlayLayers: { buffs: false, internalBuffs: false, cooldowns: true, hits: true, marks: true },
+      });
+      await nextTick();
+      blockR.element.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, button: 0, clientX: 60, clientY: 60 }));
+      window.dispatchEvent(new MouseEvent('pointermove', { clientX: 65, clientY: 60 }));
+      await nextTick();
+      const hiddenBuffSafe = wrapper.findAll('[data-testid="cn-handoff-marker"]').find(m => (m.attributes('data-handoff-kinds') || '').includes('safe'));
+      expect(hiddenBuffSafe).toBeTruthy();
+      expect(hiddenBuffSafe.attributes('style')).toContain('left: 4.933333');
+      expect(hiddenBuffSafe.attributes('data-glyph-row')).toBe('1');
+      expect(hiddenBuffSafe.get('[data-handoff-layer="glyph"]').attributes('style')).toContain('top: 16px');
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+      await nextTick();
+    }
 
     wrapper.unmount();
   });
@@ -5053,6 +5204,877 @@ describe('TimelineGridPreview', () => {
 
     wrapper.unmount();
     host.remove();
+  });
+
+  it('updates floating drag ghost and block form badge at 0ms when dragging an existing Xiaoyu heavy into and out of the E static derivation window (WireStaticDerivedPreviewAndWorkerLane)', async () => {
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const actors = [{ id: 'actor-101010', characterId: 101010, name: '涂山小玉' }];
+    const actions = [
+      {
+        id: 'act-e',
+        type: 'skill',
+        actorId: 'actor-101010',
+        actorCharacterId: 101010,
+        skillId: 10101012,
+        inputSkillId: 10101012,
+        actionKind: 'star-skill',
+        inputActionKind: 'star-skill',
+        name: '星鸣技',
+        timelineName: '星鸣技',
+        shortName: 'E',
+        startMs: 0,
+        durationMs: 4620,
+        displayDurationMs: 1480,
+        displayNaturalDurationMs: 1480,
+        timing: { status: 'computed' },
+      },
+      {
+        id: 'act-h',
+        type: 'skill',
+        actorId: 'actor-101010',
+        actorCharacterId: 101010,
+        skillId: 10101042,
+        inputSkillId: 10101010,
+        actionKind: 'charged-attack',
+        inputActionKind: 'charged-attack',
+        name: '特殊重击',
+        timelineName: '特殊重击',
+        shortName: 'H',
+        display: {
+          familyName: '重击',
+          variantName: '特殊重击',
+          variantKey: 'special-heavy',
+          badge: '特',
+        },
+        startMs: 1740,
+        durationMs: 4660,
+        displayDurationMs: 4660,
+        displayNaturalDurationMs: 4660,
+        timing: { status: 'computed' },
+      },
+    ];
+    const wrapper = mount(TimelineGridPreview, {
+      attachTo: host,
+      props: {
+        ...createTimelineProps({
+          actors,
+          actions,
+        }),
+        compactPlanning: true,
+        planningMode: true,
+        durationMs: 10000,
+        snapMs: 20,
+        cnStaticHandoffCatalog: true,
+      },
+    });
+    try {
+      await nextTick();
+      const trackEl = wrapper.get('[data-testid="workbench-timeline-lane"]').element;
+      trackEl.getBoundingClientRect = () => createRect(0, 100, 1000, 94);
+      const rowEl = wrapper.get('[data-testid="workbench-timeline-row"][data-lane-id="actor-101010"]').element;
+      rowEl.getBoundingClientRect = () => createRect(0, 100, 1000, 94);
+
+      const hBlock = wrapper.get('[data-testid="workbench-timeline-action"][data-action-id="act-h"]');
+      expect(hBlock.get('[data-testid="cn-action-form-badge"]').text()).toBe('特');
+
+      // Drag settled special-heavy H from 1740ms (174px) right to 2500ms (250px, outside 1740..2400ms window)
+      hBlock.element.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, button: 0, clientX: 174, clientY: 130 }));
+      window.dispatchEvent(new MouseEvent('pointermove', { bubbles: true, clientX: 250, clientY: 130, altKey: true }));
+      await nextTick();
+
+      const ghostOut = document.body.querySelector('[data-testid="cn-action-drag-ghost"]');
+      expect(ghostOut).not.toBeNull();
+      expect(ghostOut.querySelector('[data-testid="cn-action-drag-ghost-form-badge"]')).toBeNull();
+      expect(ghostOut.querySelector('.cn-action-drag-ghost-name')?.textContent?.trim()).toBe('重击');
+      expect(hBlock.find('[data-testid="cn-action-form-badge"]').exists()).toBe(false);
+
+      // Drag back left to 2000ms (200px, inside 1740..2400ms window) -> 0ms restores 特 / 特殊重击
+      window.dispatchEvent(new MouseEvent('pointermove', { bubbles: true, clientX: 200, clientY: 130, altKey: true }));
+      await nextTick();
+
+      const ghostIn = document.body.querySelector('[data-testid="cn-action-drag-ghost"]');
+      expect(ghostIn.querySelector('[data-testid="cn-action-drag-ghost-form-badge"]')?.textContent?.trim()).toBe('特');
+      expect(ghostIn.querySelector('.cn-action-drag-ghost-name')?.textContent?.trim()).toBe('特殊重击');
+      expect(hBlock.attributes('data-form-variant')).toBe('special-heavy');
+      expect(Number(hBlock.attributes('data-display-duration-ms'))).toBe(900);
+      expect(
+        hBlock.find('[data-testid="cn-action-form-badge"]').exists() ||
+        hBlock.find('[data-testid="cn-action-form-topmark"].is-dot').exists()
+      ).toBe(true);
+
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      await nextTick();
+      expect(document.body.querySelector('[data-testid="cn-action-drag-ghost"]')).toBeNull();
+    } finally {
+      wrapper.unmount();
+      host.remove();
+    }
+  });
+
+  it('filters internalControl enemy debuffs by default, guards 26.94-30px unwarned blocks from badge clipping while keeping 33.08px warned 特+H+!, and removes native title from CD/mark bars (FilterEnemyInternalDebuffsAndFinishNits)', async () => {
+    const actors = [{ id: 'actor-101010', characterId: 101010, name: '涂山小玉' }];
+    // At 1x (24px/s): 1122.5ms = 26.94px, 1250ms = 30.0px, 1378.333ms = 33.08px
+    const actions = [
+      {
+        id: 'act-sh-2694',
+        type: 'skill',
+        actorId: 'actor-101010',
+        actorCharacterId: 101010,
+        skillId: 10101042,
+        name: '特殊重击',
+        timelineName: '特殊重击',
+        shortName: 'H',
+        display: { familyName: '重击', variantName: '特殊重击', variantKey: 'special-heavy', badge: '特' },
+        startMs: 0,
+        durationMs: 1122.5,
+        displayDurationMs: 1122.5,
+        timing: { status: 'computed' },
+      },
+      {
+        id: 'act-en-2694',
+        type: 'skill',
+        actorId: 'actor-101010',
+        actorCharacterId: 101010,
+        skillId: 10101001,
+        name: '强化普攻 1/3',
+        timelineName: '强化普攻 1/3',
+        shortName: 'A',
+        display: { familyName: '普攻', variantName: '强化普攻 1/3', variantKey: 'enhanced-normal', stage: 1, stageCount: 3, badge: '强1' },
+        startMs: 1500,
+        durationMs: 1122.5,
+        displayDurationMs: 1122.5,
+        timing: { status: 'computed' },
+      },
+      {
+        id: 'act-en-3000',
+        type: 'skill',
+        actorId: 'actor-101010',
+        actorCharacterId: 101010,
+        skillId: 10101002,
+        name: '强化普攻 2/3',
+        timelineName: '强化普攻 2/3',
+        shortName: 'A',
+        display: { familyName: '普攻', variantName: '强化普攻 2/3', variantKey: 'enhanced-normal', stage: 2, stageCount: 3, badge: '强2' },
+        startMs: 3000,
+        durationMs: 1250,
+        displayDurationMs: 1250,
+        timing: { status: 'computed' },
+      },
+      {
+        id: 'act-sh-3308-warn',
+        type: 'skill',
+        actorId: 'actor-101010',
+        actorCharacterId: 101010,
+        skillId: 10101042,
+        name: '特殊重击',
+        timelineName: '特殊重击',
+        shortName: 'H',
+        display: { familyName: '重击', variantName: '特殊重击', variantKey: 'special-heavy', badge: '特' },
+        startMs: 4600,
+        durationMs: 1378.333,
+        displayDurationMs: 1378.333,
+        timing: { status: 'computed' },
+        completion: { status: 'damage-interrupted', label: '打断 · 少 2 次伤害' },
+      },
+    ];
+    const cnTimelineOverlays = {
+      buffBars: [],
+      cooldownBars: [
+        {
+          id: 'cd-1',
+          actorId: 'actor-101010',
+          actionId: 'act-sh-2694',
+          skillName: '落花影',
+          startMs: 0,
+          readyMs: 4000,
+          baseEndMs: 6000,
+          modifications: [{ timeMs: 1500, deltaMs: -2000, reason: '星魂减冷' }],
+        },
+      ],
+      markTracks: [
+        {
+          elementId: 150,
+          name: '火印',
+          segments: [{ id: 'mk-1', elementId: 150, startMs: 200, endMs: 2400, stacks: 1 }],
+        },
+      ],
+      enemyDebuffs: [
+        { id: 'deb-od-wind', label: '风属性overdrive', startMs: 0, endMs: 5000, isDebuff: true, isInternalControl: true },
+        { id: 'deb-od-light', label: '光属性overdrive', startMs: 1000, endMs: 6000, isDebuff: true, isInternalControl: true },
+        { id: 'deb-def-down', label: '减防 -20%', startMs: 500, endMs: 4500, isDebuff: true, isInternalControl: false },
+      ],
+    };
+    const wrapper = mount(TimelineGridPreview, {
+      attachTo: document.body,
+      props: createTimelineProps({
+        compactPlanning: true,
+        planningMode: true,
+        durationMs: 10000,
+        actors,
+        actions,
+        cnTimelineOverlays,
+        cnOverlayLayers: { hits: true, buffs: true, cooldowns: true, marks: true, internalBuffs: false },
+      }),
+    });
+    try {
+      await nextTick();
+      // 1) P1: Default enemyDebuffs filters out isInternalControl=true overdrive items
+      const marksTrack = wrapper.get('[data-testid="cn-timeline-marks-track"]');
+      const defaultDebuffBars = marksTrack.findAll('[data-testid="cn-timeline-buff-bar"]');
+      expect(defaultDebuffBars).toHaveLength(1);
+      expect(defaultDebuffBars[0].text()).toContain('减防 -20%');
+
+      await wrapper.setProps({
+        cnOverlayLayers: { hits: true, buffs: true, cooldowns: true, marks: true, internalBuffs: true },
+      });
+      await nextTick();
+      expect(marksTrack.findAll('[data-testid="cn-timeline-buff-bar"]')).toHaveLength(3);
+
+      // 2) P2: Medium-width unwarned blocks (26.94px, 30px) degrade to topmark + unclipped H/A; 33.08px warned retains 特 + H + !
+      const sh26 = wrapper.get('[data-testid="workbench-timeline-action"][data-action-id="act-sh-2694"]');
+      expect(sh26.find('[data-testid="cn-action-form-badge"]').exists()).toBe(false);
+      expect(sh26.find('[data-testid="cn-action-form-topmark"].is-dot').exists()).toBe(true);
+      expect(sh26.get('strong').text()).toBe('H');
+
+      const en26 = wrapper.get('[data-testid="workbench-timeline-action"][data-action-id="act-en-2694"]');
+      expect(en26.find('[data-testid="cn-action-form-badge"]').exists()).toBe(false);
+      expect(en26.findAll('.cn-form-top-tick')).toHaveLength(1);
+      expect(en26.get('strong').text()).toBe('A');
+
+      const en30 = wrapper.get('[data-testid="workbench-timeline-action"][data-action-id="act-en-3000"]');
+      expect(en30.find('[data-testid="cn-action-form-badge"]').exists()).toBe(false);
+      expect(en30.findAll('.cn-form-top-tick')).toHaveLength(2);
+      expect(en30.get('strong').text()).toBe('A');
+
+      const sh33Warn = wrapper.get('[data-testid="workbench-timeline-action"][data-action-id="act-sh-3308-warn"]');
+      expect(sh33Warn.get('[data-testid="cn-action-form-badge"]').text()).toBe('特');
+      expect(sh33Warn.get('strong').text()).toBe('H');
+      expect(sh33Warn.get('[data-testid="cn-action-damage-warning"]').text()).toBe('!');
+
+      // 3) P2: CD rail & mark segments use data-cn-tooltip and zero native title attributes
+      for (const selector of [
+        '[data-testid="cn-timeline-cooldown-bar"]',
+        '[data-testid="cn-cd-saved-tail"]',
+        '[data-testid="cn-cd-mod-dot"]',
+        '[data-testid="cn-mark-segment"]',
+      ]) {
+        const el = wrapper.get(selector);
+        expect(el.attributes('title')).toBeUndefined();
+        expect(el.attributes('data-cn-tooltip')).toBeTruthy();
+      }
+    } finally {
+      wrapper.unmount();
+    }
+  });
+
+  it('preserves user zoom across planningContextKey edits, resets only on zoomResetKey change, clears sticky Alt on move/blur, and staggers 0s sustained ‖ glyph below cursor handle (FixZoomResetTo125AndTwoNits)', async () => {
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const actors = [{ id: 'actor-101010', characterId: 101010, name: '涂山小玉' }];
+    const actions = [
+      {
+        id: 'act-e',
+        type: 'skill',
+        actorId: 'actor-101010',
+        actorCharacterId: 101010,
+        skillId: 10101012,
+        inputSkillId: 10101012,
+        actionKind: 'star-skill',
+        inputActionKind: 'star-skill',
+        name: '星鸣技',
+        timelineName: '星鸣技',
+        shortName: 'E',
+        startMs: 0,
+        durationMs: 4620,
+        displayDurationMs: 1480,
+        timing: { status: 'computed' },
+      },
+      {
+        id: 'act-r',
+        type: 'skill',
+        actorId: 'actor-101010',
+        actorCharacterId: 101010,
+        skillId: 10101013,
+        inputSkillId: 10101013,
+        actionKind: 'ultimate',
+        inputActionKind: 'ultimate',
+        name: '星决技',
+        timelineName: '星决技',
+        shortName: 'R',
+        startMs: 1480,
+        durationMs: 7800,
+        displayDurationMs: 5160,
+        timing: { status: 'computed' },
+      },
+    ];
+    const sustainedAt20Guide = {
+      sourceSnapshotId: 'cn-public-beta-3217420',
+      prefixKey: 'prefix-e',
+      actorId: 'actor-101010',
+      actionId: 'act-e',
+      anchorMs: null,
+      next: { actorId: 'actor-101010', inputType: 4, skillId: 10101013, gesture: 'tap' },
+      nextActionKey: '["actor-101010",4,10101013,null,null,"tap",null]',
+      naturalStopMs: 4620,
+      earliest: null,
+      sustained: { inputAtMs: 20, effectiveAtMs: 20, gesture: 'buffer', evidence: 'replayed', route: 'stop' },
+      safe: { inputAtMs: 1480, effectiveAtMs: 1480, evidence: 'replayed', route: 'stop' },
+      status: 'verified',
+      reasons: [],
+      missingHitKeys: [],
+      tailContinues: true,
+    };
+    const wrapper = mount(TimelineGridPreview, {
+      attachTo: host,
+      props: createTimelineProps({
+        compactPlanning: true,
+        planningMode: true,
+        durationMs: 30000,
+        snapMs: 20,
+        cursorFrameIndex: 0,
+        planningContextKey: 'scenario-1:edit-1',
+        zoomResetKey: 'scenario-1',
+        actors,
+        actions,
+        selectedActionId: 'act-r',
+        selectedActionIds: ['act-r'],
+        cnHandoffGuides: [sustainedAt20Guide],
+        cnHandoffPrefixKey: 'prefix-e',
+      }),
+    });
+    try {
+      await nextTick();
+      const zoomInput = wrapper.get('[data-testid="workbench-timeline-zoom-input"]');
+      await zoomInput.setValue('2.25');
+      await nextTick();
+      expect(Number(zoomInput.element.value)).toBe(2.25);
+
+      // 1) Repeated planningContextKey edits (add/drag/delete action) AND duration change MUST preserve 2.25x zoom
+      await wrapper.setProps({ planningContextKey: 'scenario-1:edit-2' });
+      await nextTick();
+      expect(Number(zoomInput.element.value)).toBe(2.25);
+
+      await wrapper.setProps({ planningContextKey: 'scenario-1:edit-3', durationMs: 45000 });
+      await nextTick();
+      expect(Number(zoomInput.element.value)).toBe(2.25);
+
+      // Switching scenario (zoomResetKey change) resets zoom back to compact fit zoom
+      await wrapper.setProps({ zoomResetKey: 'scenario-2', planningContextKey: 'scenario-2:edit-1', durationMs: 30000 });
+      await nextTick();
+      expect(Number(zoomInput.element.value)).not.toBe(2.25);
+
+      // 2) 0s cursor handle collides with 20ms sustained-only ‖ marker -> staggers ‖ to glyphRow=1 (top: 16px) keeping exact left%
+      const trackEl = wrapper.get('[data-testid="workbench-timeline-lane"]').element;
+      trackEl.getBoundingClientRect = () => createRect(0, 100, 900, 94);
+      const blockR = wrapper.get('[data-testid="workbench-timeline-action"][data-action-id="act-r"]');
+      blockR.element.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, button: 0, clientX: 44, clientY: 130 }));
+      window.dispatchEvent(new MouseEvent('pointermove', { bubbles: true, clientX: 54, clientY: 130, altKey: true }));
+      await nextTick();
+
+      const sustainedMarker = wrapper.findAll('[data-testid="cn-handoff-marker"]').find(m =>
+        m.find('[data-handoff-glyph-kind="sustained"]').exists()
+      );
+      expect(sustainedMarker).toBeTruthy();
+      expect(sustainedMarker.attributes('data-glyph-row')).toBe('1');
+      expect(sustainedMarker.attributes('style')).toContain('left: 0.066666');
+      expect(sustainedMarker.get('[data-handoff-layer="glyph"]').attributes('style')).toContain('top: 16px');
+
+      // 3) Alt is active during altKey:true move, immediately clears on next pointermove with altKey:false (no sticky Alt), and blur cancels drag cleanly
+      expect(document.body.querySelector('[data-testid="cn-action-drag-ghost"]')?.textContent).toContain('Alt 已解除磁吸');
+      window.dispatchEvent(new MouseEvent('pointermove', { bubbles: true, clientX: 60, clientY: 130, altKey: false }));
+      await nextTick();
+      expect(document.body.querySelector('[data-testid="cn-action-drag-ghost"]')?.textContent).not.toContain('Alt 已解除磁吸');
+      window.dispatchEvent(new Event('blur'));
+      await nextTick();
+      expect(document.body.querySelector('[data-testid="cn-action-drag-ghost"]')).toBeNull();
+    } finally {
+      wrapper.unmount();
+      host.remove();
+    }
+  });
+
+  it('omits .cn-timing-pending and legacy pending/waiting copy for static-estimated blocks in compactPlanning while preserving legacy non-compact behavior (StaticFirstPlanningNoTimelineWait)', async () => {
+    const actors = [{ id: 'actor-101010', characterId: 101010, name: '涂山小玉' }];
+    const pendingStaticAction = {
+      id: 'act-static-h',
+      type: 'skill',
+      actorId: 'actor-101010',
+      actorCharacterId: 101010,
+      skillId: 10101042,
+      inputSkillId: 10101010,
+      actionKind: 'charged-attack',
+      name: '特殊重击',
+      timelineName: '特殊重击',
+      shortName: 'H',
+      display: { familyName: '重击', variantName: '特殊重击', variantKey: 'special-heavy', badge: '特' },
+      provisionalDerived: true,
+      startMs: 1740,
+      durationMs: 0,
+      displayDurationMs: 900,
+      optimalDisplayCutoffMs: 900,
+      optimalDisplayNaturalDurationMs: 4660,
+      timing: { status: 'pending' },
+      note: '等待核心计算实际占轴',
+    };
+    const compactWrapper = mount(TimelineGridPreview, {
+      attachTo: document.body,
+      props: createTimelineProps({
+        compactPlanning: true,
+        planningMode: true,
+        durationMs: 15000,
+        actors,
+        actions: [pendingStaticAction],
+      }),
+    });
+    try {
+      await nextTick();
+      const block = compactWrapper.get('[data-testid="workbench-timeline-action"][data-action-id="act-static-h"]');
+      expect(block.classes()).not.toContain('cn-timing-pending');
+      const tip = block.attributes('data-cn-tooltip') || '';
+      expect(tip).toContain('占轴 0.90s（最佳衔接）· 完整收招 4.66s · 静态预估');
+      expect(tip).not.toContain('等待核心计算实际占轴');
+      expect(tip).not.toContain('等待计算占轴');
+      expect(tip).not.toContain('待确认');
+
+      // Once settled, shows real completion label and hides legacy core note
+      await compactWrapper.setProps({
+        actions: [{
+          ...pendingStaticAction,
+          provisionalDerived: false,
+          durationMs: 4660,
+          sourceDurationMs: 4660,
+          timing: { status: 'computed' },
+          completion: { status: 'complete-follow-through', label: '完整出伤后衔接' },
+          note: '本次核心主技能占轴；独立尾段另行结算',
+        }],
+      });
+      await nextTick();
+      const settledTip = block.attributes('data-cn-tooltip') || '';
+      expect(settledTip).toContain('完整出伤后衔接');
+      expect(settledTip).not.toContain('本次核心主技能占轴');
+    } finally {
+      compactWrapper.unmount();
+    }
+
+    // Legacy non-compact planning keeps original .cn-timing-pending & waiting copy
+    const legacyWrapper = mount(TimelineGridPreview, {
+      attachTo: document.body,
+      props: createTimelineProps({
+        compactPlanning: false,
+        planningMode: true,
+        durationMs: 15000,
+        actors,
+        actions: [pendingStaticAction],
+      }),
+    });
+    try {
+      await nextTick();
+      const legacyBlock = legacyWrapper.get('[data-testid="workbench-timeline-action"][data-action-id="act-static-h"]');
+      expect(legacyBlock.classes()).toContain('cn-timing-pending');
+      const legacyTip = legacyBlock.attributes('data-cn-tooltip') || '';
+      expect(legacyTip).toContain('等待计算占轴');
+      expect(legacyTip).toContain('等待核心计算实际占轴');
+    } finally {
+      legacyWrapper.unmount();
+    }
+  });
+
+  it('shows observed completion labels instead of 静态预估 for recovered replay actions in compactPlanning (FixObservedReplayLabel)', async () => {
+    const actors = [{ id: 'actor-101010', characterId: 101010, name: '涂山小玉' }];
+    const observedWithStop = {
+      id: 'log-cast-220',
+      type: 'skill',
+      actorId: 'actor-101010',
+      actorCharacterId: 101010,
+      skillId: 10101012,
+      name: '星鸣技',
+      timelineName: '星鸣技',
+      shortName: 'E',
+      startMs: 1200,
+      durationMs: 426,
+      sourceDurationMs: 426,
+      timing: { source: 'captured-combat', status: 'observed' },
+      completion: { status: 'unverified', label: '记录到技能停止' },
+      note: '实战记录 · 过程详情可查看包来源',
+    };
+    const observedWithoutStop = {
+      id: 'log-cast-unstopped',
+      type: 'skill',
+      actorId: 'actor-101010',
+      actorCharacterId: 101010,
+      skillId: 10101013,
+      name: '星决技',
+      timelineName: '星决技',
+      shortName: 'R',
+      startMs: 3200,
+      durationMs: 0,
+      sourceDurationMs: null,
+      timing: { source: 'captured-combat', status: 'observed' },
+      completion: { status: 'unverified', label: '停止时刻待确认' },
+      note: '实战记录 · 过程详情可查看包来源',
+    };
+    const editablePending = {
+      id: 'editable-static-e',
+      type: 'skill',
+      actorId: 'actor-101010',
+      actorCharacterId: 101010,
+      skillId: 10101012,
+      name: '星鸣技',
+      timelineName: '星鸣技',
+      shortName: 'E',
+      startMs: 5400,
+      durationMs: 0,
+      displayDurationMs: 1480,
+      timing: { status: 'pending' },
+      note: '',
+    };
+    const wrapper = mount(TimelineGridPreview, {
+      attachTo: document.body,
+      props: createTimelineProps({
+        compactPlanning: true,
+        planningMode: true,
+        durationMs: 15000,
+        actors,
+        actions: [observedWithStop, observedWithoutStop, editablePending],
+      }),
+    });
+    try {
+      await nextTick();
+      const tipWithStop = wrapper.get('[data-testid="workbench-timeline-action"][data-action-id="log-cast-220"]').attributes('data-cn-tooltip') || '';
+      expect(tipWithStop).toContain('0.426秒 · 记录到技能停止');
+      expect(tipWithStop).toContain('实战记录');
+      expect(tipWithStop).not.toContain('静态预估');
+
+      const tipWithoutStop = wrapper.get('[data-testid="workbench-timeline-action"][data-action-id="log-cast-unstopped"]').attributes('data-cn-tooltip') || '';
+      expect(tipWithoutStop).toContain('停止时刻待确认');
+      expect(tipWithoutStop).toContain('实战记录');
+      expect(tipWithoutStop).not.toContain('静态预估');
+      expect(tipWithoutStop).not.toContain('0秒 ·');
+
+      const tipEditable = wrapper.get('[data-testid="workbench-timeline-action"][data-action-id="editable-static-e"]').attributes('data-cn-tooltip') || '';
+      expect(tipEditable).toContain('静态预估');
+    } finally {
+      wrapper.unmount();
+    }
+  });
+
+  it('filters generic placeholder note from compact tooltips and renders derived split [强] 重击 without 追击 suffix while allowing click selection (WireInstantNormalChainAndSplitEnhancedHeavyUI)', async () => {
+    const actors = [{ id: 'actor-101010', characterId: 101010, name: '涂山小玉' }];
+    const part1Heavy = {
+      id: 'a8',
+      type: 'skill',
+      actorId: 'actor-101010',
+      actorCharacterId: 101010,
+      skillId: 10101010,
+      actionKind: 'charged-attack',
+      name: '重击',
+      timelineName: '重击',
+      shortName: 'H',
+      display: { familyName: '重击', variantName: '重击', variantKey: 'heavy', badge: '' },
+      startMs: 7320,
+      durationMs: 1280,
+      sourceDurationMs: 1280,
+      timing: { status: 'computed' },
+      completion: { status: 'complete-follow-through', label: '完整出伤后衔接' },
+      note: '该角色接入中的参考占轴，完整机制尚未验收',
+    };
+    const part2EnhancedFragment = {
+      id: 'auto-burst-a8',
+      type: 'skill',
+      actorId: 'actor-101010',
+      actorCharacterId: 101010,
+      skillId: 10101010,
+      actionKind: 'charged-attack',
+      name: '强化重击',
+      timelineName: '强化重击追击',
+      shortName: '追',
+      display: { familyName: '重击', variantName: '强化重击', variantKey: 'enhanced-heavy', badge: '强' },
+      sourceTriggeredFragment: true,
+      sourceInputActionId: 'a8',
+      startMs: 8600,
+      durationMs: 4380,
+      sourceDurationMs: 4380,
+      timing: { status: 'computed' },
+      completion: { status: 'natural-end', label: '自然结束' },
+      note: '满缘结自动派生强化重击；只读并随来源重击移动',
+    };
+    const wrapper = mount(TimelineGridPreview, {
+      attachTo: document.body,
+      props: createTimelineProps({
+        compactPlanning: true,
+        planningMode: true,
+        durationMs: 15000,
+        actors,
+        actions: [part1Heavy, part2EnhancedFragment],
+      }),
+    });
+    try {
+      await nextTick();
+      const b1 = wrapper.get('[data-testid="workbench-timeline-action"][data-action-id="a8"]');
+      const b2 = wrapper.get('[data-testid="workbench-timeline-action"][data-action-id="auto-burst-a8"]');
+
+      // Part 1 tooltip strips legacy generic placeholder note
+      const tip1 = b1.attributes('data-cn-tooltip') || '';
+      expect(tip1).not.toContain('该角色接入中的参考占轴，完整机制尚未验收');
+
+      // Part 2 keeps meaningful auto-derived note, renders [强] badge, and omits 追击 suffix
+      const tip2 = b2.attributes('data-cn-tooltip') || '';
+      expect(tip2).toContain('满缘结自动派生强化重击');
+      expect(b2.attributes('data-source-triggered-fragment')).toBe('true');
+      expect(b2.attributes('data-source-input-action-id')).toBe('a8');
+      expect(b2.find('[data-testid="cn-action-form-badge"]').text()).toBe('强');
+      expect(b2.text()).toContain('重击');
+      expect(b2.text()).not.toContain('追击');
+
+      // Clicking derived fragment selects source editable action AND emits focus-item with fragment's own id
+      await b2.trigger('click');
+      expect(wrapper.emitted('select-action')?.at(-1)?.[0]?.actionId).toBe('a8');
+      expect(wrapper.emitted('select-focus-item')?.at(-1)?.[0]).toMatchObject({
+        kind: 'action',
+        id: 'auto-burst-a8',
+        fromTimelineClick: true,
+      });
+    } finally {
+      wrapper.unmount();
+    }
+  });
+
+  it('enforces 8px real entity min-width and crisp adjacent separation for short compact actions while preserving displayDurationMs, time anchors, and fit/manual zoom semantics', async () => {
+    const actors = [{ id: 'actor-101010', characterId: 101010, name: '涂山小玉' }];
+    const chainSpecs = [
+      ['n1', 0, 220],
+      ['n2', 360, 600],
+      ['n3', 980, 320],
+      ['n4', 1780, 380],
+      ['n5', 2300, 500],
+    ];
+    const actions = [
+      ...chainSpecs.map(([id, startMs, displayDurationMs], idx) => ({
+        id,
+        type: 'skill',
+        actorId: 'actor-101010',
+        actorCharacterId: 101010,
+        skillId: 10101001,
+        actionKind: 'normal-attack',
+        name: `普攻 ${idx + 1}段`,
+        timelineName: `普攻 ${idx + 1}段`,
+        shortName: `A${idx + 1}`,
+        startMs,
+        durationMs: 0,
+        displayDurationMs,
+        timing: { status: 'pending' },
+      })),
+      {
+        id: 'kibo-q-short',
+        type: 'kiboEvent',
+        actorId: 'actor-101010',
+        actorCharacterId: 101010,
+        skillId: 50000102,
+        actionKind: 'kibo-skill',
+        name: '奇波特技',
+        timelineName: '奇波特技',
+        shortName: 'Q',
+        startMs: 5000,
+        durationMs: 0,
+        displayDurationMs: 240,
+        timing: { status: 'pending' },
+      },
+      {
+        id: 'observed-zero-stop',
+        type: 'skill',
+        actorId: 'actor-101010',
+        actorCharacterId: 101010,
+        skillId: 10101013,
+        name: '星决技',
+        timelineName: '星决技',
+        shortName: 'R',
+        startMs: 8000,
+        durationMs: 0,
+        timing: { source: 'captured-combat', status: 'observed' },
+      },
+    ];
+    const prevResizeObserver = globalThis.ResizeObserver;
+    const roInstances = [];
+    globalThis.ResizeObserver = class MockResizeObserver {
+      constructor(cb) {
+        this.cb = cb;
+        this.targets = new Set();
+        roInstances.push(this);
+      }
+      observe(target) {
+        this.targets.add(target);
+      }
+      disconnect() {
+        this.targets.clear();
+      }
+    };
+    const emitViewportWidth = async width => {
+      const viewportEl = wrapper.get('[data-testid="workbench-timeline-viewport"]').element;
+      Object.defineProperty(viewportEl, 'clientWidth', { configurable: true, value: width });
+      for (const ro of roInstances) {
+        if (ro.targets.has(viewportEl)) {
+          ro.cb([{ target: viewportEl, contentRect: { width, height: 420 } }]);
+        }
+      }
+      await nextTick();
+    };
+    const wrapper = mount(TimelineGridPreview, {
+      attachTo: document.body,
+      props: createTimelineProps({
+        compactPlanning: true,
+        planningMode: true,
+        durationMs: 30000,
+        actors,
+        actions,
+      }),
+    });
+    try {
+      await nextTick();
+      // Simulate 1440x900 timeline viewport (~550px clientWidth -> 0.75x fit zoom = 540px track, no overflow)
+      await emitViewportWidth(550);
+      const zoomInput = wrapper.get('[data-testid="workbench-timeline-zoom-input"]');
+      expect(Number(zoomInput.element.value)).toBe(0.75);
+
+      // Every positive-duration short action enforces 8px min-width while preserving exact left anchor & displayDurationMs
+      for (const [id, startMs, displayDurationMs] of chainSpecs) {
+        const el = wrapper.get(`[data-testid="workbench-timeline-action"][data-action-id="${id}"]`);
+        expect(el.attributes('data-start-ms')).toBe(String(startMs));
+        expect(el.attributes('data-display-duration-ms')).toBe(String(displayDurationMs));
+        expect(el.element.style.minWidth).toBe('8px');
+        expect(Number.parseFloat(el.element.style.left)).toBeCloseTo((startMs / 30000) * 100, 3);
+        expect(Number.parseFloat(el.element.style.width)).toBeCloseTo((displayDurationMs / 30000) * 100, 3);
+      }
+
+      // At 0.75x (540px track = 18px/s): A1 (3.96px), A3 (5.76px), A4 (6.84px) are min-width clamped;
+      // A2 (6.48px) overlaps A1 [0..8px] and A3 (17.64px) sits 0.36px from A2 [6.48..17.28px], so both get crisp left separation,
+      // while A4 (32.04px) has a 6.4px clear gap after A3 [17.64..25.64px].
+      expect(wrapper.get('[data-action-id="n1"]').classes()).toContain('is-cn-min-width');
+      expect(wrapper.get('[data-action-id="n2"]').classes()).not.toContain('is-cn-min-width');
+      expect(wrapper.get('[data-action-id="n2"]').classes()).toContain('is-cn-crowded-left');
+      expect(wrapper.get('[data-action-id="n3"]').classes()).toContain('is-cn-min-width');
+      expect(wrapper.get('[data-action-id="n3"]').classes()).toContain('is-cn-crowded-left');
+      expect(wrapper.get('[data-action-id="n4"]').classes()).toContain('is-cn-min-width');
+      expect(wrapper.get('[data-action-id="n4"]').classes()).not.toContain('is-cn-crowded-left');
+      expect(wrapper.get('[data-action-id="n5"]').classes()).not.toContain('is-cn-min-width');
+
+      // Short Kibo action also gets 8px min-width; zero-duration observed without displayDurationMs does not
+      const kiboEl = wrapper.get('[data-action-id="kibo-q-short"]');
+      expect(kiboEl.element.style.minWidth).toBe('8px');
+      expect(kiboEl.classes()).toContain('is-cn-min-width');
+      const zeroObserved = wrapper.get('[data-action-id="observed-zero-stop"]');
+      expect(zeroObserved.element.style.minWidth).toBe('');
+
+      // 1920x1080 (~1030px clientWidth) still computes 1.25x fit zoom (900px track), where only A1 (6.6px) is min-width clamped
+      await emitViewportWidth(1030);
+      expect(Number(zoomInput.element.value)).toBe(1.25);
+      expect(wrapper.get('[data-action-id="n1"]').classes()).toContain('is-cn-min-width');
+      expect(wrapper.get('[data-action-id="n2"]').classes()).not.toContain('is-cn-crowded-left');
+      expect(wrapper.get('[data-action-id="n3"]').classes()).not.toContain('is-cn-min-width');
+
+      // Manual zoom to 0.5x is preserved and keeps every short segment >= 8px with adjacent separation
+      await zoomInput.setValue('0.5');
+      await nextTick();
+      expect(Number(zoomInput.element.value)).toBe(0.5);
+      expect(wrapper.get('[data-action-id="n1"]').element.style.minWidth).toBe('8px');
+      expect(wrapper.get('[data-action-id="n2"]').classes()).toContain('is-cn-crowded-left');
+      expect(wrapper.get('[data-action-id="n5"]').classes()).toContain('is-cn-crowded-left');
+    } finally {
+      wrapper.unmount();
+      globalThis.ResizeObserver = prevResizeObserver;
+    }
+  });
+
+  it('keeps end-of-timeline 8px compact action entities flush inside the right track boundary across 4x..0.5x zooms while preserving exact startMs and displayDurationMs', async () => {
+    const actors = [{ id: 'actor-101010', characterId: 101010, name: '涂山小玉' }];
+    const actions = [
+      {
+        id: 'e-start',
+        type: 'skill',
+        actorId: 'actor-101010',
+        actorCharacterId: 101010,
+        skillId: 10101012,
+        actionKind: 'star-skill',
+        name: '星鸣技',
+        timelineName: '星鸣技',
+        shortName: 'E',
+        startMs: 0,
+        durationMs: 1480,
+        displayDurationMs: 1480,
+        timing: { status: 'computed' },
+      },
+      {
+        id: 'r-near-end-safe',
+        type: 'skill',
+        actorId: 'actor-101010',
+        actorCharacterId: 101010,
+        skillId: 10101013,
+        actionKind: 'ultimate',
+        name: '星决技',
+        timelineName: '星决技',
+        shortName: 'R',
+        startMs: 29900,
+        durationMs: 0,
+        displayDurationMs: 5220,
+        timing: { status: 'pending' },
+      },
+      {
+        id: 'r-last-tick',
+        type: 'skill',
+        actorId: 'actor-101010',
+        actorCharacterId: 101010,
+        skillId: 10101013,
+        actionKind: 'ultimate',
+        name: '星决技',
+        timelineName: '星决技',
+        shortName: 'R',
+        startMs: 29980,
+        durationMs: 0,
+        displayDurationMs: 5220,
+        timing: { status: 'pending' },
+      },
+    ];
+    const wrapper = mount(TimelineGridPreview, {
+      attachTo: document.body,
+      props: createTimelineProps({
+        compactPlanning: true,
+        planningMode: true,
+        durationMs: 30000,
+        actors,
+        actions,
+      }),
+    });
+    try {
+      await nextTick();
+      const zoomInput = wrapper.get('[data-testid="workbench-timeline-zoom-input"]');
+      await zoomInput.setValue('4');
+      await nextTick();
+      expect(Number(zoomInput.element.value)).toBe(4);
+
+      // At 4x (2880px track, 2878px inner): 29980ms has only ~1.92px remaining -> flush right: 0px with 8px min-width
+      const lastTick = wrapper.get('[data-action-id="r-last-tick"]');
+      expect(lastTick.attributes('data-start-ms')).toBe('29980');
+      expect(lastTick.attributes('data-display-duration-ms')).toBe('5220');
+      expect(lastTick.element.style.minWidth).toBe('8px');
+      expect(lastTick.element.style.left).toBe('auto');
+      expect(lastTick.element.style.right).toBe('0px');
+      expect(lastTick.classes()).toContain('is-cn-end-clamped');
+
+      // At 4x: 29900ms has ~9.59px remaining (>= 8.5px) -> keeps exact percentage left anchor, not end-clamped
+      const safeNearEnd = wrapper.get('[data-action-id="r-near-end-safe"]');
+      expect(safeNearEnd.classes()).not.toContain('is-cn-end-clamped');
+      expect(Number.parseFloat(safeNearEnd.element.style.left)).toBeCloseTo((29900 / 30000) * 100, 3);
+      expect(safeNearEnd.element.style.right).toBe('');
+
+      // At 0.5x (360px track): both 29900ms (~1.19px remaining) and 29980ms (~0.24px remaining) clamp cleanly inside right edge
+      await zoomInput.setValue('0.5');
+      await nextTick();
+      expect(wrapper.get('[data-action-id="r-near-end-safe"]').element.style.right).toBe('0px');
+      expect(wrapper.get('[data-action-id="r-last-tick"]').element.style.right).toBe('0px');
+      expect(wrapper.get('[data-action-id="r-last-tick"]').classes()).toContain('is-cn-crowded-left');
+    } finally {
+      wrapper.unmount();
+    }
   });
 });
 

@@ -130,7 +130,8 @@ describe('W2-A Timeline Overlay & Sync Curve Components', () => {
     expect(wrapper.find('[data-testid="cn-cd-saved-tail"]').exists()).toBe(true);
     expect(rendered[0].findAll('[data-testid="cn-cd-mod-dot"]')).toHaveLength(1);
     expect(rendered[1].classes()).toContain('has-conflict');
-    expect(rendered[1].attributes('title')).toContain('R 冷却');
+    expect(rendered[1].attributes('title')).toBeUndefined();
+    expect(rendered[1].attributes('data-cn-tooltip')).toContain('R 冷却');
 
     await rendered[0].trigger('click');
     expect(wrapper.emitted('select-cooldown')?.[0]?.[0]?.id).toBe('cd-1');
@@ -250,10 +251,11 @@ describe('W2-A Timeline Overlay & Sync Curve Components', () => {
     expect(line.attributes('points')).toContain('200.0,13.0');
     expect(wrapper.get('[data-testid="cn-sync-curves-readout"]').text()).toContain('柯瑞夏 80/80 SP');
     expect(wrapper.text()).toContain('100% 满能 · 角色 R / 奇波 Q');
-    expect(wrapper.findAll('[data-testid="cn-pet-sp-event"]').map(ev => ev.attributes('title'))).toEqual([
+    expect(wrapper.findAll('[data-testid="cn-pet-sp-event"]').map(ev => ev.attributes('data-cn-tooltip'))).toEqual([
       expect.stringContaining('分享回能 +40 SP · 40 → 80/80'),
       expect.stringContaining('Q 奇波特技耗能 -80 SP · 80 → 0/80'),
     ]);
+    expect(wrapper.findAll('[data-testid="cn-pet-sp-event"]').every(ev => ev.attributes('title') === undefined)).toBe(true);
     const focus = wrapper.get(`[data-testid="cn-sp-focus-pet-${id}"]`);
     await focus.trigger('click');
     expect(focus.attributes('aria-pressed')).toBe('true');
@@ -572,7 +574,8 @@ describe('W2-A 4-Tab Character Drawer, Panels, Shell Bars & Dialogs', () => {
     expect(get('cn-strip-first-lethal').text()).toBe('4s');
     expect(get('cn-strip-dps-label').text()).toBe('击杀前 DPS');
     expect(get('cn-strip-dps').text()).toBe('25,000.000');
-    expect(wrapper.get('.cn-metric-item.is-dps').attributes('title')).toContain('3,333.333');
+    expect(wrapper.get('.cn-metric-item.is-dps').attributes('data-cn-tooltip')).toContain('3,333.333');
+    expect(wrapper.get('.cn-metric-item.is-dps').attributes('title')).toBeUndefined();
 
     // Campaign basis where 30s window is incomplete due to cutscene pause MUST still show 击杀前 DPS (NOT 表显窗不足)!
     await wrapper.setProps({ clockBasis: 'campaign' });
@@ -1655,7 +1658,8 @@ describe('W2-A 4-Tab Character Drawer, Panels, Shell Bars & Dialogs', () => {
       },
     });
     const bar = wrapper.get('[data-testid="cn-timeline-buff-bar"]');
-    const title = bar.attributes('title');
+    const title = bar.attributes('data-cn-tooltip');
+    expect(bar.attributes('title')).toBeUndefined();
     expect(title).toContain('【敌方减益】防御降低 ×2');
     expect(title).toContain('来源：柯瑞夏');
     expect(title).toContain('效果：敌方防御 -15%');
@@ -1951,23 +1955,30 @@ describe('W2-A 4-Tab Character Drawer, Panels, Shell Bars & Dialogs', () => {
     const clusteredHero = diamonds.find(d => d.attributes('data-hit-key') === 'hk-hero-1');
     expect(clusteredHero).toBeTruthy();
     expect(clusteredHero.attributes('data-hit-count')).toBe('2');
-    expect(clusteredHero.attributes('title')).toContain('0.42–0.43s');
-    expect(clusteredHero.attributes('title')).toContain('小玉');
-    expect(clusteredHero.attributes('title')).toContain('落花影');
-    expect(clusteredHero.attributes('title')).toContain('14,820');
-    expect(clusteredHero.attributes('title')).toContain('2 段合并');
+    expect(clusteredHero.attributes('data-cn-tooltip')).toContain('0.42–0.43s');
+    expect(clusteredHero.attributes('data-cn-tooltip')).toContain('小玉');
+    expect(clusteredHero.attributes('data-cn-tooltip')).toContain('落花影');
+    expect(clusteredHero.attributes('data-cn-tooltip')).toContain('14,820');
+    expect(clusteredHero.attributes('data-cn-tooltip')).toContain('2 段合并');
+    expect(clusteredHero.attributes('title')).toBeUndefined();
 
     const critHero = diamonds.find(d => d.attributes('data-hit-key') === 'hk-hero-crit');
     expect(critHero).toBeTruthy();
-    expect(critHero.classes()).toContain('is-highlight');
+    // Critical / high-damage diamonds NEVER turn red naturally when unselected (red is reserved strictly for .selected)
+    expect(critHero.classes()).not.toContain('is-highlight');
+    expect(critHero.classes()).not.toContain('selected');
+    await wrapper.setProps({ cnFocusItem: { kind: 'hit', id: 'hk-hero-crit' } });
+    expect(wrapper.get('[data-testid="cn-timeline-review-hit"][data-hit-key="hk-hero-crit"]').classes()).toContain('selected');
+    await wrapper.setProps({ cnFocusItem: null });
 
     const kiboDiamond = diamonds.find(d => d.attributes('data-hit-key') === 'hk-kibo-1');
     expect(kiboDiamond).toBeTruthy();
     expect(kiboDiamond.classes()).toContain('is-kibo');
-    expect(kiboDiamond.attributes('title')).toContain('柯瑞夏');
+    expect(kiboDiamond.attributes('data-cn-tooltip')).toContain('柯瑞夏');
 
-    // Clicking a diamond emits select-focus-item with kind 'hit' and real hitKey
+    // Clicking a diamond emits select-focus-item with kind 'hit' and real hitKey WITHOUT moving the timeline cursor
     await clusteredHero.trigger('click');
+    expect(wrapper.emitted('select-timeline-frame')).toBeUndefined();
     const emittedFocus = wrapper.emitted('select-focus-item')?.[0]?.[0];
     expect(emittedFocus).toMatchObject({
       kind: 'hit',
@@ -2715,7 +2726,7 @@ describe('W2-A 4-Tab Character Drawer, Panels, Shell Bars & Dialogs', () => {
         effects: {},
         unhandled: { actionEffects: [] },
       };
-      fullWorker.onmessage({ data: { id: firstFullReq.id, ok: true, report: settledReport } });
+      fullWorker.onmessage({ data: { id: firstFullReq.id, requestKey: firstFullReq.requestKey, ok: true, report: settledReport } });
       await flushPromises();
       await nextTick();
 
@@ -2859,12 +2870,14 @@ describe('W2-A 4-Tab Character Drawer, Panels, Shell Bars & Dialogs', () => {
       await flushPromises();
       await nextTick();
 
-      // Wait for initial timeline preview of [A1@0ms, E@120ms], settle with ONLY E->R guide (140ms)
+      // Static-first public beta dispatches ZERO timeline preview requests; settle full report with ONLY E->R guide (140ms)
+      expect(workers.flatMap(w => w.postMessage.mock.calls).filter(([r]) => r.resultMode === 'timeline')).toHaveLength(0);
+      await wrapper.get('[data-testid="cn-strip-calculate"]').trigger('click');
       await vi.waitFor(() =>
-        expect(workers.some(w => w.postMessage.mock.calls.some(([r]) => r.resultMode === 'timeline' && r.options.actions.length === 2))).toBe(true)
+        expect(workers.some(w => w.postMessage.mock.calls.some(([r]) => r.resultMode === 'full' && r.options.actions.length === 2))).toBe(true)
       );
-      const main = workers.find(w => w.postMessage.mock.calls.some(([r]) => r.resultMode === 'timeline'));
-      const req = main.postMessage.mock.calls.filter(([r]) => r.resultMode === 'timeline').at(-1)[0];
+      const main = workers.find(w => w.postMessage.mock.calls.some(([r]) => r.resultMode === 'full'));
+      const req = main.postMessage.mock.calls.filter(([r]) => r.resultMode === 'full').at(-1)[0];
       const a1 = req.options.actions.find(a => a.skillId === 11200201);
       const eAct = req.options.actions.find(a => a.skillId === 11200212);
       const eToRGuide = {
@@ -2887,10 +2900,11 @@ describe('W2-A 4-Tab Character Drawer, Panels, Shell Bars & Dialogs', () => {
       main.onmessage({
         data: {
           id: req.id,
+          requestKey: req.requestKey,
           ok: true,
-          resultMode: 'timeline',
+          resultMode: 'full',
           report: {
-            kind: 'cn-headless-timeline-preview',
+            kind: 'cn-headless-result-report',
             actions: [
               { id: a1.id, startMs: 0, skillId: 11200201 },
               { id: eAct.id, startMs: 120, skillId: 11200212 },
@@ -2920,7 +2934,7 @@ describe('W2-A 4-Tab Character Drawer, Panels, Shell Bars & Dialogs', () => {
       timeline.vm.$emit('clear-action-placement-preview');
       await flushPromises();
 
-      // 2) Library drag of R (11200213) at 100ms (predecessor = A1, NOT E): 0 Worker calls & NO wrong-predecessor 140ms snap!
+      // 2) Library drag of R (11200213) at 100ms (predecessor = A1, NOT E): 0 Worker calls & matches A1->R (120ms safe), NOT wrong-predecessor E->R (140ms)!
       const laneWidth = (timeline.props('durationMs') || 15000) / 10; // 1px = 10ms -> 100ms=10px, 120ms=12px, 140ms=14px
       const laneRow = wrapper.get('[data-testid="workbench-timeline-row"][data-lane-id="actor-112002"]');
       laneRow.element.getBoundingClientRect = () => ({ left: 0, top: 0, right: laneWidth, bottom: 94, width: laneWidth, height: 94, x: 0, y: 0, toJSON: () => ({}) });
@@ -2938,9 +2952,9 @@ describe('W2-A 4-Tab Character Drawer, Panels, Shell Bars & Dialogs', () => {
       expect(countAllWorkerCalls()).toBe(callsBeforeLibDrag);
       expect(timeline.props('externalTimelineEntryDrag')).toMatchObject({
         active: true,
-        startMs: 100,
+        startMs: 120,
         handoffGuide: { actionId: a1.id, source: 'static-catalog' },
-        handoffSnap: null,
+        handoffSnap: { kind: 'safe', inputAtMs: 120 },
       });
 
       // Moving to 136ms (13.6px, after E at 120ms) DOES match E->R and snaps to 140ms with 0 Worker calls!
@@ -3012,63 +3026,18 @@ describe('W2-A 4-Tab Character Drawer, Panels, Shell Bars & Dialogs', () => {
       }
 
       const timeline = wrapper.findComponent(PublicTimeline);
-      // 1) Add Tushan Xiaoyu E at 0ms -> timeline carries lightweight foreground handoffQueries
+      // 1) Add Tushan Xiaoyu E at 0ms -> static-first dispatches 0 timeline & 0 verify-handoff Worker requests!
       await wrapper.get('[data-testid="workbench-skill-entry"][data-skill-id="10101012"]').trigger('click');
-      await vi.waitFor(() =>
-        expect(workers.some(w => w.postMessage.mock.calls.some(([r]) => r.resultMode === 'timeline' && r.options.actions.length === 1))).toBe(true)
-      );
-      const main = workers.find(w => w.postMessage.mock.calls.some(([r]) => r.resultMode === 'timeline'));
-      const t1Req = main.postMessage.mock.calls.filter(([r]) => r.resultMode === 'timeline').at(-1)[0];
-      expect(t1Req.options.handoffQueries.some(q => q.next?.skillId === 10101013)).toBe(true);
-      const eAct = t1Req.options.actions[0];
-      const rQuery = t1Req.options.handoffQueries.find(q => q.next?.skillId === 10101013);
-      const candidateGuide = {
-        sourceSnapshotId: t1Req.options.planning.source.sourceSnapshotId,
-        prefixKey: 'pk-xiaoyu-e-only',
-        actorId: rQuery.actorId,
-        actionId: rQuery.actionId,
-        anchorMs: null,
-        next: rQuery.next,
-        nextActionKey: JSON.stringify([rQuery.next.actorId, rQuery.next.inputType, rQuery.next.skillId, null, null, rQuery.next.gesture ?? 'tap', null]),
-        naturalStopMs: 4620,
-        earliest: { inputAtMs: 20, effectiveAtMs: 20, evidence: 'static', route: 'stop' },
-        sustained: { inputAtMs: 20, effectiveAtMs: 20, gesture: 'buffer', evidence: 'static', route: 'stop' },
-        safe: null,
-        status: 'candidate',
-        reasons: [],
-        missingHitKeys: [],
-        tailContinues: null,
-      };
-      main.onmessage({
-        data: {
-          id: t1Req.id,
-          ok: true,
-          resultMode: 'timeline',
-          report: {
-            kind: 'cn-headless-timeline-preview',
-            actions: [{ id: eAct.id, startMs: 0, skillId: 10101012 }],
-            mainSkillLifecycles: [{ actionId: eAct.id, stoppedAtMs: 4620, termination: 'configured-frame-count', formIndex: 0 }],
-            displayFacts: [],
-            actionCompletions: [],
-            controlBindings: [],
-            cooldownReadiness: [],
-            handoffGuides: [candidateGuide],
-          },
-        },
-      });
       await flushPromises();
       await nextTick();
+      const countAllWorkerCalls = () => workers.reduce((sum, w) => sum + w.postMessage.mock.calls.length, 0);
+      expect(countAllWorkerCalls()).toBe(0);
 
-      // 2) No background verify-handoff prewarm runs automatically after timeline settle!
-      await new Promise(resolve => setTimeout(resolve, 260));
-      expect(main.postMessage.mock.calls.filter(([r]) => r.resultMode === 'verify-handoff')).toHaveLength(0);
-
-      // 3) Direct library drag of R (NO prior click, NO undo!) immediately sees candidate guide at 0ms with 0 Worker calls & dims source card!
+      // 2) Direct library drag of R (NO prior click, NO undo, NO worker!) immediately sees static verified guide at 0ms with 0 Worker calls & dims source card!
       const laneWidth = 1000;
       const laneRow = wrapper.get('[data-testid="workbench-timeline-row"][data-lane-id="actor-101010"]');
       laneRow.element.getBoundingClientRect = () => ({ left: 0, top: 200, right: laneWidth, bottom: 294, width: laneWidth, height: 94, x: 0, y: 200, toJSON: () => ({}) });
       wrapper.get('[data-testid="workbench-timeline-viewport"]').element.getBoundingClientRect = () => ({ left: 0, top: 200, right: laneWidth, bottom: 500, width: laneWidth, height: 300, x: 0, y: 200, toJSON: () => ({}) });
-      const countAllWorkerCalls = () => workers.reduce((sum, w) => sum + w.postMessage.mock.calls.length, 0);
       const dispatchPtr = (target, type, opts = {}) => {
         const ev = new MouseEvent(type, { bubbles: true, cancelable: true, button: 0, ...opts });
         Object.defineProperty(ev, 'pointerId', { value: 3 });
@@ -3089,45 +3058,20 @@ describe('W2-A 4-Tab Character Drawer, Panels, Shell Bars & Dialogs', () => {
       await nextTick();
       expect(rBtn.classes()).not.toContain('is-dragging');
 
-      // 4) Click R -> 0ms static catalog hits 1480ms IMMEDIATELY with ZERO verify-handoff Worker calls!
+      // 3) Click R -> 0ms static catalog hits 1480ms IMMEDIATELY with ZERO timeline & ZERO verify-handoff Worker calls!
       await rBtn.trigger('click');
-      await vi.waitFor(() =>
-        expect(main.postMessage.mock.calls.some(([r]) => r.resultMode === 'timeline' && r.options.actions.length === 2)).toBe(true)
-      );
-      expect(main.postMessage.mock.calls.filter(([r]) => r.resultMode === 'verify-handoff')).toHaveLength(0);
-      const t2Req = main.postMessage.mock.calls.filter(([r]) => r.resultMode === 'timeline' && r.options.actions.length === 2).at(-1)[0];
-      const rAct = t2Req.options.actions.find(a => a.skillId === 10101013);
-      expect(rAct.startMs).toBe(1480);
-      main.onmessage({
-        data: {
-          id: t2Req.id,
-          ok: true,
-          resultMode: 'timeline',
-          report: {
-            kind: 'cn-headless-timeline-preview',
-            actions: [
-              { id: eAct.id, startMs: 0, skillId: 10101012 },
-              { id: rAct.id, startMs: 1480, skillId: 10101013 },
-            ],
-            mainSkillLifecycles: [
-              { actionId: eAct.id, controlId: 10101012, stoppedAtMs: 4620, termination: 'configured-frame-count', formIndex: 0 },
-              { actionId: rAct.id, controlId: 10101013, stoppedAtMs: 3880, termination: 'configured-frame-count', formIndex: 0 },
-            ],
-            displayFacts: [],
-            actionCompletions: [],
-            controlBindings: [],
-            cooldownReadiness: [],
-            handoffGuides: [],
-          },
-        },
-      });
       await flushPromises();
       await nextTick();
+      expect(countAllWorkerCalls()).toBe(0);
+      const blocks = wrapper.findAll('[data-testid="workbench-timeline-action"]');
+      expect(blocks).toHaveLength(2);
+      const blockR = blocks.find(el => Number(el.attributes('data-skill-id')) === 10101013);
+      expect(blockR).toBeTruthy();
+      expect(Number(blockR.attributes('data-start-ms'))).toBe(1480);
 
-      // 5) Dragging placed R block by >= 4px immediately renders 0ms static dual-glyph earliest+sustained + safe markers + 6px snap with 0 Worker calls!
+      // 4) Dragging placed R block by >= 4px immediately renders 0ms static dual-glyph earliest+sustained + safe markers + 6px snap with 0 Worker calls!
       const laneEl = wrapper.get('[data-testid="workbench-timeline-lane"]').element;
       laneEl.getBoundingClientRect = () => ({ left: 0, top: 200, right: laneWidth, bottom: 400, width: laneWidth, height: 200, x: 0, y: 200, toJSON: () => ({}) });
-      const blockR = wrapper.get(`[data-testid="workbench-timeline-action"][data-action-id="${rAct.id}"]`);
       const callsBeforeBlockDrag = countAllWorkerCalls();
       blockR.element.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, button: 0, clientX: 50, clientY: 250 }));
       window.dispatchEvent(new MouseEvent('pointermove', { clientX: 52, clientY: 255 })); // dist=5.39px >= 4px, within 6px of 1480ms!
@@ -3204,26 +3148,27 @@ describe('W2-A 4-Tab Character Drawer, Panels, Shell Bars & Dialogs', () => {
         await nextTick();
       }
 
-      // 1) Add E@0ms -> timeline request carries foreground handoffQueries
+      // 1) Add E@0ms with autoCalc ON -> 0 timeline & 0 verify-handoff calls; single debounced full fires after 450ms!
       await wrapper.get('[data-testid="workbench-skill-entry"][data-skill-id="10101012"]').trigger('click');
       await vi.waitFor(() =>
-        expect(workers.some(w => w.postMessage.mock.calls.some(([r]) => r.resultMode === 'timeline' && r.options.actions.length === 1))).toBe(true)
+        expect(workers.some(w => w.postMessage.mock.calls.some(([r]) => r.resultMode === 'full' && r.options.actions.length === 1))).toBe(true),
+        { timeout: 2000 }
       );
-      const main = workers.find(w => w.postMessage.mock.calls.some(([r]) => r.resultMode === 'timeline'));
-      const t1Req = main.postMessage.mock.calls.filter(([r]) => r.resultMode === 'timeline').at(-1)[0];
-      expect(Array.isArray(t1Req.options.handoffQueries)).toBe(true);
-      expect(t1Req.options.handoffQueries.some(q => q.next?.skillId === 10101013)).toBe(true);
+      expect(workers.flatMap(w => w.postMessage.mock.calls).filter(([r]) => r.resultMode === 'timeline')).toHaveLength(0);
+      expect(workers.flatMap(w => w.postMessage.mock.calls).filter(([r]) => r.resultMode === 'verify-handoff')).toHaveLength(0);
 
-      const eAct = t1Req.options.actions[0];
-      const rQuery = t1Req.options.handoffQueries.find(q => q.next?.skillId === 10101013);
+      const fullWorker = workers.find(w => w.postMessage.mock.calls.some(([r]) => r.resultMode === 'full'));
+      const firstFullReq = fullWorker.postMessage.mock.calls.find(([r]) => r.resultMode === 'full')[0];
+      const eAct = firstFullReq.options.actions[0];
+      const rNext = { actorId: 'actor-101010', inputType: 4, skillId: 10101013, gesture: 'tap' };
       const candidateGuide = {
-        sourceSnapshotId: t1Req.options.planning.source.sourceSnapshotId,
+        sourceSnapshotId: firstFullReq.options.planning.source.sourceSnapshotId,
         prefixKey: 'pk-xiaoyu-e-p0',
-        actorId: rQuery.actorId,
-        actionId: rQuery.actionId,
+        actorId: 'actor-101010',
+        actionId: eAct.id,
         anchorMs: null,
-        next: rQuery.next,
-        nextActionKey: JSON.stringify([rQuery.next.actorId, rQuery.next.inputType, rQuery.next.skillId, null, null, rQuery.next.gesture ?? 'tap', null]),
+        next: rNext,
+        nextActionKey: JSON.stringify([rNext.actorId, rNext.inputType, rNext.skillId, null, null, 'tap', null]),
         naturalStopMs: 4620,
         earliest: { inputAtMs: 20, effectiveAtMs: 20, evidence: 'static', route: 'stop' },
         sustained: { inputAtMs: 20, effectiveAtMs: 20, gesture: 'buffer', evidence: 'static', route: 'stop' },
@@ -3240,39 +3185,10 @@ describe('W2-A 4-Tab Character Drawer, Panels, Shell Bars & Dialogs', () => {
         safe: { inputAtMs: 1480, effectiveAtMs: 1480, evidence: 'replayed', route: 'stop' },
         status: 'verified',
       };
-      main.onmessage({
+      fullWorker.onmessage({
         data: {
-          id: t1Req.id,
-          ok: true,
-          resultMode: 'timeline',
-          report: {
-            kind: 'cn-headless-timeline-preview',
-            actions: [{ id: eAct.id, startMs: 0, skillId: 10101012 }],
-            mainSkillLifecycles: [{ actionId: eAct.id, stoppedAtMs: 4620, termination: 'configured-frame-count', formIndex: 0 }],
-            displayFacts: [],
-            actionCompletions: [],
-            controlBindings: [],
-            cooldownReadiness: [],
-            handoffGuides: [verifiedGuide],
-          },
-        },
-      });
-      await flushPromises();
-      await nextTick();
-
-      // 2) With autoCalc ON, 0 verify-handoff prewarm calls ever preempt autoCalc full!
-      await new Promise(resolve => setTimeout(resolve, 300));
-      expect(main.postMessage.mock.calls.filter(([r]) => r.resultMode === 'verify-handoff')).toHaveLength(0);
-
-      // 3) Trigger full calculation directly -> if full returns only candidateGuide, verified cache MUST NOT be downgraded!
-      await wrapper.get('[data-testid="cn-strip-calculate"]').trigger('click');
-      await vi.waitFor(() =>
-        expect(main.postMessage.mock.calls.some(([r]) => r.resultMode === 'full')).toBe(true)
-      );
-      const fullReq = main.postMessage.mock.calls.find(([r]) => r.resultMode === 'full')[0];
-      main.onmessage({
-        data: {
-          id: fullReq.id,
+          id: firstFullReq.id,
+          requestKey: firstFullReq.requestKey,
           ok: true,
           resultMode: 'full',
           report: {
@@ -3283,7 +3199,7 @@ describe('W2-A 4-Tab Character Drawer, Panels, Shell Bars & Dialogs', () => {
             actionCompletions: [],
             controlBindings: [],
             cooldownReadiness: [],
-            handoffGuides: [candidateGuide],
+            handoffGuides: [verifiedGuide],
             summary: { totalDamage: 1000, dps: 200, durationMs: 5000 },
             damageAttribution: { byActor: [], hits: [] },
             snapshots: [{ timeMs: 0, actors: { 'actor-101010': { energy: 100 } } }],
@@ -3294,7 +3210,17 @@ describe('W2-A 4-Tab Character Drawer, Panels, Shell Bars & Dialogs', () => {
       await nextTick();
 
       const timeline = wrapper.findComponent(PublicTimeline);
-      expect(main.postMessage.mock.calls.filter(([r]) => r.resultMode === 'verify-handoff')).toHaveLength(0);
+      expect(workers.flatMap(w => w.postMessage.mock.calls).filter(([r]) => r.resultMode === 'verify-handoff')).toHaveLength(0);
+      expect(timeline.props('cnHandoffGuides').find(g => g.next?.skillId === 10101013)?.status).toBe('verified');
+      expect(timeline.props('cnHandoffGuides').find(g => g.next?.skillId === 10101013)?.safe?.inputAtMs).toBe(1480);
+
+      // 2) Subsequent candidate-only reply on same prefix (after nudging E & back) MUST NOT downgrade cached verified guide!
+      timeline.vm.$emit('move-selected-actions', { actionIds: [eAct.id], offsetMs: 20 });
+      await flushPromises();
+      await nextTick();
+      timeline.vm.$emit('move-selected-actions', { actionIds: [eAct.id], offsetMs: -20 });
+      await flushPromises();
+      await nextTick();
       expect(timeline.props('cnHandoffGuides').find(g => g.next?.skillId === 10101013)?.status).toBe('verified');
       expect(timeline.props('cnHandoffGuides').find(g => g.next?.skillId === 10101013)?.safe?.inputAtMs).toBe(1480);
     } finally {
@@ -3522,12 +3448,10 @@ describe('W2-A 4-Tab Character Drawer, Panels, Shell Bars & Dialogs', () => {
     await new Promise(resolve => setTimeout(resolve, 0));
     expect(tip1El.getAttribute('data-theme')).toBe('dark');
 
-    // Clicking 220ms marker emits seek-ms with alignAtOrAfter: true so cursor lands >= 220ms (14F -> 8/100)
+    // Clicking 220ms marker keeps rich tooltip focused WITHOUT emitting seek-ms to jump the timeline cursor
     await markers[0].trigger('click');
-    expect(curves.emitted('seek-ms')?.at(-1)).toEqual([
-      220,
-      { alignAtOrAfter: true, source: 'special-resource-marker' },
-    ]);
+    expect(curves.emitted('seek-ms')).toBeUndefined();
+    expect(document.body.querySelector('[data-testid="cn-special-resource-tooltip"]')).not.toBeNull();
 
     await markers[1].trigger('focus');
     await nextTick();
@@ -3622,6 +3546,1461 @@ describe('W2-A 4-Tab Character Drawer, Panels, Shell Bars & Dialogs', () => {
       await nextTick();
       expect(wrapper.find('[data-testid="cn-lane-special-resource"]').exists()).toBe(false);
     } finally {
+      wrapper?.unmount();
+      host.remove();
+      await flushPromises();
+      window.localStorage.clear();
+      vi.unstubAllGlobals();
+      vi.unstubAllEnvs();
+      vi.resetModules();
+    }
+  }, 30000);
+
+  it('CnWorkbenchTooltip renders non-empty tips with WAI-ARIA + theme sync, never mounts empty shells, clears on drag/scroll/Esc/unmount, and eliminates duplicate special-resource native titles (ImplTooltipWarningCardAndDragMicroFix)', async () => {
+    const { default: CnWorkbenchTooltip } = await import('../../features/workbench/CnWorkbenchTooltip.vue');
+    const { defineComponent, ref: vueRef } = await import('vue');
+
+    const HostHarness = defineComponent({
+      components: { CnWorkbenchTooltip },
+      setup() {
+        const theme = vueRef('light');
+        const showAnchor = vueRef(true);
+        const dynamicTip = vueRef('特殊重击 · 6.02s');
+        return { theme, showAnchor, dynamicTip };
+      },
+      template: `
+        <div :data-theme="theme" data-testid="tooltip-host">
+          <button v-if="showAnchor" type="button" data-testid="tip-valid" :data-cn-tooltip="dynamicTip">
+            <span data-testid="tip-valid-child">子文本</span>
+          </button>
+          <button type="button" data-testid="tip-empty" data-cn-tooltip="   ">空白提示</button>
+          <button type="button" data-testid="tip-none">无提示</button>
+          <CnWorkbenchTooltip :theme="theme" />
+        </div>
+      `,
+    });
+
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const wrapper = mount(HostHarness, { attachTo: host });
+    try {
+      await nextTick();
+      const validBtn = wrapper.get('[data-testid="tip-valid"]').element;
+      const validChild = wrapper.get('[data-testid="tip-valid-child"]').element;
+      const emptyBtn = wrapper.get('[data-testid="tip-empty"]').element;
+
+      // 1) Empty/whitespace data-cn-tooltip NEVER mounts tooltip DOM
+      emptyBtn.dispatchEvent(new MouseEvent('pointerover', { bubbles: true }));
+      await nextTick();
+      expect(document.body.querySelector('[data-testid="cn-workbench-tooltip"]')).toBeNull();
+
+      // 2) Non-empty renders single Teleported role="tooltip" + aria-describedby + theme sync
+      validBtn.dispatchEvent(new MouseEvent('pointerover', { bubbles: true }));
+      await nextTick();
+      const tip = document.body.querySelector('[data-testid="cn-workbench-tooltip"]');
+      expect(tip).not.toBeNull();
+      expect(tip.getAttribute('role')).toBe('tooltip');
+      expect(tip.getAttribute('data-theme')).toBe('light');
+      expect(tip.textContent.trim()).toBe('特殊重击 · 6.02s');
+      expect(validBtn.getAttribute('aria-describedby')).toContain(tip.id);
+
+      // Moving pointer into child inside same anchor (relatedTarget inside anchor) keeps tooltip mounted
+      validBtn.dispatchEvent(new MouseEvent('pointerout', { bubbles: true, relatedTarget: validChild }));
+      await nextTick();
+      expect(document.body.querySelector('[data-testid="cn-workbench-tooltip"]')).not.toBeNull();
+
+      // Dark theme syncs live
+      wrapper.vm.theme = 'dark';
+      await nextTick();
+      expect(document.body.querySelector('[data-testid="cn-workbench-tooltip"]')?.getAttribute('data-theme')).toBe('dark');
+
+      // Clearing data-cn-tooltip to empty immediately unmounts tooltip (zero empty shell)
+      wrapper.vm.dynamicTip = '   ';
+      await nextTick();
+      await Promise.resolve();
+      expect(document.body.querySelector('[data-testid="cn-workbench-tooltip"]')).toBeNull();
+
+      // Restore & verify immediate dismiss on pointerdown (drag start), scroll, Esc, blur, and anchor unmount;
+      // while pointer button is held down, programmatic focusin (TimelineGridPreview drag entry) and pointerover MUST NOT reopen tooltip
+      wrapper.vm.dynamicTip = '星鸣技 · E';
+      await nextTick();
+      validBtn.dispatchEvent(new MouseEvent('pointerover', { bubbles: true }));
+      await nextTick();
+      expect(document.body.querySelector('[data-testid="cn-workbench-tooltip"]')).not.toBeNull();
+      window.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, buttons: 1 }));
+      await nextTick();
+      expect(document.body.querySelector('[data-testid="cn-workbench-tooltip"]')).toBeNull();
+      validBtn.dispatchEvent(new FocusEvent('focusin', { bubbles: true }));
+      validBtn.dispatchEvent(new MouseEvent('pointerover', { bubbles: true, buttons: 1 }));
+      await nextTick();
+      expect(document.body.querySelector('[data-testid="cn-workbench-tooltip"]')).toBeNull();
+      window.dispatchEvent(new MouseEvent('pointerup', { bubbles: true, buttons: 0 }));
+      await nextTick();
+
+      for (const triggerDismiss of [
+        () => window.dispatchEvent(new Event('scroll', { bubbles: false })),
+        () => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })),
+        () => window.dispatchEvent(new Event('blur')),
+      ]) {
+        validBtn.dispatchEvent(new MouseEvent('pointerover', { bubbles: true }));
+        await nextTick();
+        expect(document.body.querySelector('[data-testid="cn-workbench-tooltip"]')).not.toBeNull();
+        triggerDismiss();
+        await nextTick();
+        expect(document.body.querySelector('[data-testid="cn-workbench-tooltip"]')).toBeNull();
+      }
+
+      // Focusin keyboard accessibility + unmount cleanup
+      validBtn.dispatchEvent(new FocusEvent('focusin', { bubbles: true }));
+      await nextTick();
+      expect(document.body.querySelector('[data-testid="cn-workbench-tooltip"]')).not.toBeNull();
+      wrapper.vm.showAnchor = false;
+      await nextTick();
+      await Promise.resolve();
+      expect(document.body.querySelector('[data-testid="cn-workbench-tooltip"]')).toBeNull();
+
+      // Verify CnResultStrip non-kill DPS leaves zero native title and zero empty data-cn-tooltip
+      const strip = mount(CnResultStrip, {
+        props: { report: { totals: { enemyHpDamage: 12000 }, damageCurve: { total: 12000, dps: 800 } } },
+      });
+      const dpsEl = strip.get('.cn-metric-item.is-dps');
+      expect(dpsEl.attributes('title')).toBeUndefined();
+      expect(dpsEl.attributes('data-cn-tooltip')).toBeUndefined();
+      strip.unmount();
+
+      // Verify CnSyncResourceCurves special resource curve/marker has NO native title or SVG <title>
+      const curves = mount(CnSyncResourceCurves, {
+        props: {
+          actors: [{ actorId: 'actor-101010', characterId: 101010, name: '涂山小玉' }],
+          durationMs: 10000,
+          specialResourceCurves: [{
+            actorId: 'actor-101010',
+            characterId: 101010,
+            elementId: 10101001,
+            name: '缘结值',
+            shortLabel: '缘',
+            capacity: 100,
+            initial: 0,
+            points: [{ timeMs: 0, value: 0 }, { timeMs: 220, value: 8 }],
+            samples: [{ timeMs: 220, actionId: 'act-h1', actionLabel: '重击', delta: 8, before: 0, after: 8 }],
+          }],
+        },
+      });
+      expect(curves.find('[data-testid="cn-special-resource-line"] title').exists()).toBe(false);
+      const marker = curves.get('[data-testid="cn-special-resource-marker"]');
+      expect(marker.attributes('title')).toBeUndefined();
+      expect(marker.attributes('aria-label')).toContain('缘结值');
+      curves.unmount();
+
+      // Verify CnWorkbenchTooltip CSS caps viewport max-height without stripping ARIA text or pointer-events: none
+      const fs = await import('node:fs');
+      const path = await import('node:path');
+      const tipSfc = fs.readFileSync(path.resolve(process.cwd(), 'src/features/workbench/CnWorkbenchTooltip.vue'), 'utf8');
+      expect(tipSfc).toMatch(/\.cn-workbench-tooltip\s*\{[^}]*max-height:\s*calc\(100vh - 16px\);[^}]*overflow:\s*hidden;[^}]*pointer-events:\s*none;/);
+    } finally {
+      wrapper.unmount();
+      host.remove();
+    }
+  });
+
+  it('decouples timeline cursor from clicks (action/buff/cd/mark/hit/op-key/curve/blank) while keeping cursor-handle drag, arrow nudge, and playback step working, removes natural red diamond highlight, and keeps compact box-selection overlay translucent (DecoupleCursorClickAndHitRedHighlight)', async () => {
+    const fs = await import('node:fs');
+    const path = await import('node:path');
+    const { parse, compileStyle } = await import('@vue/compiler-sfc');
+    const previewFile = path.resolve(process.cwd(), 'src/features/workbench/TimelineGridPreview.vue');
+    const previewSfc = fs.readFileSync(previewFile, 'utf8');
+    const { descriptor, errors: parseErrors } = parse(previewSfc, { filename: previewFile });
+    expect(parseErrors).toEqual([]);
+    const compiledCss = descriptor.styles
+      .map((st, idx) => compileStyle({ source: st.content, filename: previewFile, id: `data-v-${idx}`, scoped: !!st.scoped }).code)
+      .join('\n');
+    expect(compiledCss).not.toMatch(/\.cn-hit-diamond\.is-highlight/);
+    const compactBoxRule = compiledCss.match(/\.compact-planning\s+\.box-selection-overlay[^{]*\{[^}]*\}/);
+    expect(compactBoxRule?.[0]).toBeTruthy();
+    expect(compactBoxRule[0]).toContain('background: color-mix(in srgb, var(--focus) 14%, transparent)');
+    expect(compactBoxRule[0]).toContain('box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--focus) 18%, transparent)');
+    expect(compactBoxRule[0]).toContain('pointer-events: none');
+    expect(compactBoxRule[0]).not.toContain('var(--focus-soft)');
+
+    const actors = [{ id: 'actor-101010', characterId: 101010, name: '涂山小玉' }];
+    const actions = [
+      {
+        id: 'act-e',
+        actorId: 'actor-101010',
+        actorCharacterId: 101010,
+        skillId: 10101012,
+        name: '星鸣技',
+        timelineName: '星鸣技',
+        shortName: 'E',
+        type: 'skill',
+        actionKind: 'star-skill',
+        startMs: 1000,
+        durationMs: 1480,
+        timing: { status: 'computed' },
+      },
+    ];
+    const wrapper = mount(TimelineGridPreview, {
+      attachTo: document.body,
+      props: {
+        compactPlanning: true,
+        planningMode: true,
+        durationMs: 10000,
+        cursorFrameIndex: 0,
+        actors,
+        actions,
+        selectedActionId: '',
+        selectedActionIds: [],
+        cnOverlayLayers: { buffs: true, internalBuffs: false, cooldowns: true, hits: true, marks: true, operationAxis: true, timeStop: true },
+        cnDefaultHits: [
+          {
+            hitKey: 'hk-crit-1',
+            ownerKind: 'actor',
+            actorId: 'actor-101010',
+            ownerName: '涂山小玉',
+            actionId: 'act-e',
+            skillName: '落花影',
+            timeMs: 1400,
+            damage: 25000,
+            critical: true,
+            isHighDamage: true,
+          },
+        ],
+        cnTimelineOverlays: {
+          buffBars: [
+            {
+              id: 'buff-1',
+              targetKind: 'hero',
+              targetId: 'actor-101010',
+              category: 'self',
+              label: '画扇增伤',
+              startMs: 1000,
+              endMs: 5000,
+              stacks: 1,
+            },
+          ],
+          cooldownBars: [
+            {
+              id: 'cd-1',
+              actorId: 'actor-101010',
+              actionId: 'act-e',
+              skillId: 10101012,
+              label: 'E 冷却',
+              startMs: 1000,
+              baseEndMs: 6000,
+              readyMs: 6000,
+            },
+          ],
+          markTracks: [
+            {
+              elementId: 150,
+              name: '火印',
+              segments: [{ id: 'mark-1', elementId: 150, startMs: 1500, endMs: 4000, stacks: 1 }],
+            },
+          ],
+          enemyDebuffs: [],
+        },
+        cnResourceCurves: {
+          enemyToughness: { maxValue: 100, points: [{ timeMs: 0, value: 100 }, { timeMs: 10000, value: 80 }] },
+          heroSp: [{ actorId: 'actor-101010', points: [{ timeMs: 0, value: 100 }, { timeMs: 10000, value: 100 }] }],
+        },
+        cnSpecialResourceCurves: [
+          {
+            actorId: 'actor-101010',
+            characterId: 101010,
+            elementId: 10101001,
+            name: '缘结值',
+            shortLabel: '缘',
+            capacity: 100,
+            initial: 0,
+            points: [{ timeMs: 0, value: 0 }, { timeMs: 1400, value: 20 }],
+            samples: [{ timeMs: 1400, actionId: 'act-e', actionLabel: '星鸣技', delta: 20, before: 0, after: 20 }],
+          },
+        ],
+      },
+    });
+    try {
+      wrapper.get('[data-testid="workbench-timeline-lane"]').element.getBoundingClientRect = () => ({
+        left: 0, top: 0, right: 1000, bottom: 200, width: 1000, height: 200, x: 0, y: 0, toJSON: () => ({}),
+      });
+      await nextTick();
+
+      // 1) Critical / high-damage diamond does NOT get natural red highlight when unselected
+      const hitDiamond = wrapper.get('[data-testid="cn-timeline-review-hit"]');
+      expect(hitDiamond.classes()).not.toContain('is-highlight');
+      expect(hitDiamond.classes()).not.toContain('selected');
+
+      // 2) Clicking action, buff, cd, mark, hit diamond, op-axis key, curve canvas/marker, and blank lane NEVER emits select-timeline-frame
+      await wrapper.get('[data-testid="workbench-timeline-action"]').trigger('click');
+      await wrapper.get('[data-testid="cn-timeline-buff-bar"]').trigger('click');
+      await wrapper.get('[data-testid="cn-timeline-cooldown-bar"]').trigger('click');
+      await wrapper.get('[data-testid="cn-mark-segment"]').trigger('click');
+      await hitDiamond.trigger('click');
+      await wrapper.get('[data-testid="workbench-timeline-operation-marker"]').trigger('click');
+      await wrapper.get('[data-testid="cn-special-resource-marker"]').trigger('click');
+      await wrapper.get('.cn-marks-canvas').trigger('click', { clientX: 500, clientY: 10 });
+      await wrapper.get('[data-testid="cn-sp-viewport"] .cn-curve-canvas').trigger('click', { clientX: 500, clientY: 20 });
+      await wrapper.get('[data-testid="workbench-timeline-scale-track"]').trigger('click', { clientX: 500, clientY: 10 });
+      await wrapper.get('[data-testid="workbench-timeline-lane"]').trigger('click', { clientX: 500, clientY: 50 });
+      expect(wrapper.emitted('select-timeline-frame')).toBeUndefined();
+
+      // 3) Explicit cursor handle drag, keyboard nudge on handle, and step-forward button DO move cursor
+      const handle = wrapper.get('[data-testid="workbench-timeline-frame-cursor-handle"]');
+      handle.element.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, button: 0, clientX: 250 }));
+      window.dispatchEvent(new MouseEvent('pointermove', { clientX: 500 }));
+      window.dispatchEvent(new MouseEvent('pointerup', { clientX: 500 }));
+      await nextTick();
+      const dragEvents = wrapper.emitted('select-timeline-frame') ?? [];
+      expect(dragEvents.length).toBeGreaterThanOrEqual(2);
+      expect(dragEvents.at(-1)?.[0]).toMatchObject({ timeMs: 5000, source: 'timeline-cursor' });
+
+      await handle.trigger('keydown.right');
+      expect(wrapper.emitted('select-timeline-frame')?.at(-1)?.[0]).toMatchObject({ source: 'timeline-cursor' });
+
+      await wrapper.get('[data-testid="workbench-timeline-step-forward"]').trigger('click');
+      expect(wrapper.emitted('step-timeline-frame')?.at(-1)).toEqual([1]);
+      await wrapper.get('[data-testid="workbench-timeline-playback-toggle"]').trigger('click');
+      expect(wrapper.emitted('toggle-timeline-playback')).toHaveLength(1);
+    } finally {
+      wrapper.unmount();
+    }
+  });
+
+  it('wires 0ms library drag static derived preview (in/out of E->H window with 0 Worker calls), 0ms provisional derived commit without verify-handoff, and non-blocking independent full Worker lane (WireStaticDerivedPreviewAndWorkerLane)', async () => {
+    vi.stubEnv('MODE', 'cn-boss-public-beta');
+    vi.resetModules();
+    window.localStorage.clear();
+    const workers = [];
+    vi.stubGlobal('Worker', class {
+      constructor() {
+        this.postMessage = vi.fn();
+        this.terminate = vi.fn();
+        workers.push(this);
+      }
+    });
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    let wrapper = null;
+    try {
+      const [{ default: PublicWorkbench }, { default: PublicTimeline }] = await Promise.all([
+        import('../../views/Workbench.vue'),
+        import('../../features/workbench/TimelineGridPreview.vue'),
+      ]);
+      wrapper = mount(PublicWorkbench, { attachTo: host });
+      await flushPromises();
+      await nextTick();
+
+      // Select 涂山小玉 (101010) and add E@0ms -> static-first dispatches ZERO Worker calls in manual mode!
+      await wrapper.get('[data-testid="workbench-cn-character"]').setValue('hero:101010');
+      await flushPromises();
+      await nextTick();
+      await wrapper.get('[data-testid="workbench-skill-entry"][data-skill-id="10101012"]').trigger('click');
+      await flushPromises();
+      await nextTick();
+      expect(workers.flatMap(w => w.postMessage.mock.calls)).toHaveLength(0);
+      expect(wrapper.get('[data-testid="cn-timeline-status"]').text()).toBe('静态就绪');
+      const eActionEl = wrapper.get('[data-testid="workbench-timeline-action"]');
+      const eActId = eActionEl.attributes('data-action-id');
+      expect(eActionEl.classes()).not.toContain('cn-timing-pending');
+      expect(eActionEl.attributes('data-cn-tooltip')).not.toContain('等待核心计算实际占轴');
+
+      // Mock timeline geometry: 15000ms across 1500px (10ms/px)
+      const viewportEl = wrapper.get('[data-testid="workbench-timeline-viewport"]').element;
+      viewportEl.getBoundingClientRect = () => ({ left: 0, top: 100, right: 1500, bottom: 500, width: 1500, height: 400, x: 0, y: 100, toJSON: () => ({}) });
+      const heroRow = wrapper.get('[data-testid="workbench-timeline-row"][data-lane-id="actor-101010"]').element;
+      heroRow.getBoundingClientRect = () => ({ left: 0, top: 100, right: 1500, bottom: 194, width: 1500, height: 94, x: 0, y: 100, toJSON: () => ({}) });
+      const origElementFromPoint = document.elementFromPoint;
+      document.elementFromPoint = () => heroRow;
+
+      try {
+        const workerCallsBeforeDrag = workers.reduce((sum, w) => sum + w.postMessage.mock.calls.length, 0);
+        const hBtn = wrapper.get('[data-testid="workbench-skill-entry"][data-skill-id="10101010"]');
+
+        // 1) Drag H from library into E->H static derivation window (2000ms -> 200px at 15000ms / 1500px)
+        const durationMs = Number(wrapper.findComponent(PublicTimeline).props('durationMs')) || 15000;
+        const xForMs = ms => Math.round((ms / durationMs) * 1500);
+        const dispatchPtr = (target, type, opts = {}) => {
+          const ev = new MouseEvent(type, { bubbles: true, cancelable: true, button: 0, ...opts });
+          Object.defineProperty(ev, 'pointerId', { value: 7 });
+          target.dispatchEvent(ev);
+        };
+        dispatchPtr(hBtn.element, 'pointerdown', { clientX: 20, clientY: 140 });
+        dispatchPtr(window, 'pointermove', { clientX: xForMs(2000), clientY: 140, altKey: true });
+        await nextTick();
+
+        expect(document.body.querySelector('[data-testid="cn-library-drag-ghost-form-badge"]')?.textContent?.trim()).toBe('特');
+        expect(document.body.querySelector('[data-testid="cn-library-drag-ghost"] .cn-ghost-label')?.textContent?.trim()).toBe('特殊重击');
+        const instantGhostIn = wrapper.get('[data-testid="cn-library-instant-ghost"]');
+        expect(instantGhostIn.attributes('data-form-variant')).toBe('special-heavy');
+        expect(instantGhostIn.get('[data-testid="cn-library-instant-ghost-form-badge"]').text()).toBe('特');
+        expect(Number(instantGhostIn.attributes('data-duration-ms'))).toBe(900);
+        expect(workers.reduce((sum, w) => sum + w.postMessage.mock.calls.length, 0)).toBe(workerCallsBeforeDrag);
+
+        // 2) Move out of window (2500ms) -> 0ms reverts to ordinary 重击 with no form badge & 0 Worker calls
+        dispatchPtr(window, 'pointermove', { clientX: xForMs(2500), clientY: 140, altKey: true });
+        await nextTick();
+        expect(document.body.querySelector('[data-testid="cn-library-drag-ghost-form-badge"]')).toBeNull();
+        expect(document.body.querySelector('[data-testid="cn-library-drag-ghost"] .cn-ghost-label')?.textContent?.trim()).toBe('重击');
+        const instantGhostOut = wrapper.get('[data-testid="cn-library-instant-ghost"]');
+        expect(instantGhostOut.attributes('data-form-variant')).toBeUndefined();
+        expect(instantGhostOut.find('[data-testid="cn-library-instant-ghost-form-badge"]').exists()).toBe(false);
+        expect(Number(instantGhostOut.attributes('data-duration-ms'))).not.toBe(900);
+        expect(workers.reduce((sum, w) => sum + w.postMessage.mock.calls.length, 0)).toBe(workerCallsBeforeDrag);
+
+        // 3) Move back into window at 1740ms and drop -> 0ms provisional derived block renders special-heavy (900ms cutoff) with ZERO Worker calls!
+        dispatchPtr(window, 'pointermove', { clientX: xForMs(1740), clientY: 140, altKey: true });
+        await nextTick();
+        dispatchPtr(window, 'pointerup', { clientX: xForMs(1740), clientY: 140, altKey: true });
+        await nextTick();
+
+        const blocksBeforeReply = wrapper.findAll('[data-testid="workbench-timeline-action"]');
+        expect(blocksBeforeReply).toHaveLength(2);
+        const hBlock = blocksBeforeReply.find(el => Number(el.attributes('data-start-ms')) === 1740);
+        expect(hBlock).toBeTruthy();
+        expect(hBlock.classes()).not.toContain('cn-timing-pending');
+        expect(hBlock.attributes('data-form-variant')).toBe('special-heavy');
+        expect(Number(hBlock.attributes('data-display-duration-ms'))).toBe(900);
+        expect(
+          hBlock.find('[data-testid="cn-action-form-badge"]').exists() ||
+          hBlock.find('[data-testid="cn-action-form-topmark"].is-dot').exists()
+        ).toBe(true);
+      } finally {
+        document.elementFromPoint = origElementFromPoint;
+      }
+
+      // 4) Immediately click R while H@1740 is provisional derived -> 0ms instant commit with ZERO timeline & ZERO verify-handoff Worker calls!
+      await wrapper.get('[data-testid="workbench-skill-entry"][data-skill-id="10101013"]').trigger('click');
+      await flushPromises();
+      await nextTick();
+      expect(wrapper.findAll('[data-testid="workbench-timeline-action"]')).toHaveLength(3);
+      expect(workers.flatMap(w => w.postMessage.mock.calls)).toHaveLength(0);
+
+      // 5) Manual calculate runs full directly (0 timeline pass); editing while full is in flight immediately terminates obsolete full!
+      await wrapper.get('[data-testid="cn-strip-calculate"]').trigger('click');
+      await vi.waitFor(() =>
+        expect(workers.some(w => w.postMessage.mock.calls.some(([r]) => r.resultMode === 'full'))).toBe(true)
+      );
+      expect(wrapper.get('[data-testid="cn-timeline-status"]').text()).toBe('计算中');
+      const fullWorker = workers.find(w => w.postMessage.mock.calls.some(([r]) => r.resultMode === 'full'));
+      expect(fullWorker.terminate).not.toHaveBeenCalled();
+
+      const timelineComp = wrapper.findComponent(PublicTimeline);
+      timelineComp.vm.$emit('move-selected-actions', { actionIds: [eActId], offsetMs: 20 });
+      await flushPromises();
+      await nextTick();
+      expect(fullWorker.terminate).toHaveBeenCalled();
+      expect(workers.flatMap(w => w.postMessage.mock.calls).filter(([r]) => r.resultMode === 'timeline')).toHaveLength(0);
+      expect(workers.flatMap(w => w.postMessage.mock.calls).filter(([r]) => r.resultMode === 'verify-handoff')).toHaveLength(0);
+
+      // 6) Enabling autoCalc triggers a single debounced full after 450ms (0 timeline calls), and a mid-flight edit terminates the stale quiet full!
+      await wrapper.get('[data-testid="cn-strip-auto-calc-input"]').setValue(true);
+      await flushPromises();
+      await nextTick();
+      await vi.waitFor(() =>
+        expect(workers.flatMap(w => w.postMessage.mock.calls).filter(([r]) => r.resultMode === 'full').length).toBeGreaterThanOrEqual(2),
+        { timeout: 2000 }
+      );
+      const quietWorker = workers.filter(w => w.postMessage.mock.calls.some(([r]) => r.resultMode === 'full')).at(-1);
+      expect(workers.flatMap(w => w.postMessage.mock.calls).filter(([r]) => r.resultMode === 'timeline')).toHaveLength(0);
+      timelineComp.vm.$emit('move-selected-actions', { actionIds: [eActId], offsetMs: 20 });
+      await flushPromises();
+      await nextTick();
+      expect(quietWorker.terminate).toHaveBeenCalled();
+      expect(workers.flatMap(w => w.postMessage.mock.calls).filter(([r]) => r.resultMode === 'timeline')).toHaveLength(0);
+
+      // 6) Verify character picker triggers & scenario bar buttons migrated off native [title] to data-cn-tooltip,
+      // and TimelineGridPreview binds zoomResetKey to activeScenarioId (independent of planningContextKey edits)
+      const tlComp = wrapper.findComponent(PublicTimeline);
+      expect(tlComp.props('zoomResetKey')).toBeTruthy();
+      expect(tlComp.props('planningContextKey')).toContain(`${tlComp.props('zoomResetKey')}:`);
+      for (const selector of [
+        '[data-testid="cn-character-picker-trigger-0"]',
+        '[data-testid="workbench-scenario-rename"]',
+        '[data-testid="workbench-scenario-duplicate"]',
+        '[data-testid="workbench-scenario-delete"]',
+        '[data-testid="workbench-scenario-add"]',
+      ]) {
+        const el = wrapper.get(selector);
+        expect(el.attributes('title')).toBeUndefined();
+        expect(el.attributes('data-cn-tooltip')).toBeTruthy();
+      }
+    } finally {
+      wrapper?.unmount();
+      host.remove();
+      await flushPromises();
+      window.localStorage.clear();
+      vi.unstubAllGlobals();
+      vi.unstubAllEnvs();
+      vi.resetModules();
+    }
+  }, 30000);
+
+  it('fires single 120ms initial full on example load / project import (manual & auto) and resumes 450ms quiet full after library drag cancel (FixInitialCalcAndLibraryDragCancel)', async () => {
+    vi.stubEnv('MODE', 'cn-boss-public-beta');
+    vi.resetModules();
+    window.localStorage.clear();
+    vi.useFakeTimers();
+    const workers = [];
+    const sentRequests = [];
+    vi.stubGlobal('Worker', class {
+      constructor() {
+        this.listeners = new Set();
+        this.addEventListener = (type, fn) => {
+          if (type === 'message') this.listeners.add(fn);
+        };
+        this.removeEventListener = (type, fn) => {
+          if (type === 'message') this.listeners.delete(fn);
+        };
+        this.postMessage = vi.fn(payload => {
+          sentRequests.push({ worker: this, payload, mode: payload?.resultMode ?? 'full' });
+        });
+        this.terminate = vi.fn();
+        workers.push(this);
+      }
+      replyWithSettledReport(payload) {
+        const event = {
+          data: {
+            id: payload?.id,
+            ok: true,
+            requestKey: payload?.requestKey,
+            report: {
+              kind: 'cn-headless-result-report',
+              source: { version: '3217420' },
+              actionTimeline: [],
+              damageAttribution: { totalDamage: 12345, hits: [], byCharacter: [], byAction: [] },
+              enemyStatus: { maxToughness: 1000, currentToughness: 1000, maxHp: 100000, remainingHp: 87655 },
+              metricsByBasis: {
+                elapsed: { totalDamage: 12345, dps: 411.5, durationMs: 30000 },
+                clock: { totalDamage: 12345, dps: 411.5, durationMs: 30000 },
+              },
+              snapshots: [],
+              deltas: [],
+              buffWindows: [],
+              stanceWindows: [],
+              cooldownWindows: [],
+            },
+          },
+        };
+        if (typeof this.onmessage === 'function') this.onmessage(event);
+        for (const fn of this.listeners) fn(event);
+      }
+    });
+
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    let wrapper = null;
+    try {
+      const [
+        { default: PublicWorkbench },
+        { default: PublicTimeline },
+        { createCurrentCnPlanning, createCnPlanningActionDraft },
+        { CN_PLANNING_REFERENCE_BASELINE },
+        { createWorkbenchProjectFileSnapshot },
+      ] = await Promise.all([
+        import('../../views/Workbench.vue'),
+        import('../../features/workbench/TimelineGridPreview.vue'),
+        import('../../domain/cnPlanningDraft'),
+        import('../../domain/cnPlanningCalculation'),
+        import('../../domain/workbenchDraftStorage'),
+        import('../../features/workbench/cnHeadlessWorkerClient'),
+      ]);
+
+      wrapper = mount(PublicWorkbench, { attachTo: host });
+      await flushPromises();
+      await nextTick();
+      await vi.advanceTimersByTimeAsync(600);
+      expect(sentRequests).toHaveLength(0);
+
+      const autoCheckbox = wrapper.get('[data-testid="cn-strip-auto-calc-input"]');
+      expect(autoCheckbox.element.checked).toBe(false);
+
+      // 1) Manual mode: load example from preset quickstart -> fires EXACTLY ONE full at 120ms (never swallowed!)
+      await wrapper.get('[data-testid="cn-nav-presets"]').trigger('click');
+      await flushPromises();
+      await nextTick();
+      const presetTab = document.body.querySelector('[data-testid="workbench-preset-tab-quickstart"]');
+      presetTab.click();
+      await flushPromises();
+      await nextTick();
+      const loadExampleBtn = document.body.querySelector('[data-testid="workbench-preset-quickstart-load"]');
+      loadExampleBtn.click();
+      await flushPromises();
+      await nextTick();
+
+      await vi.advanceTimersByTimeAsync(80);
+      expect(sentRequests).toHaveLength(0);
+      await vi.advanceTimersByTimeAsync(60);
+      await flushPromises();
+      expect(sentRequests).toHaveLength(1);
+      expect(sentRequests[0].mode).toBe('full');
+      await vi.advanceTimersByTimeAsync(600);
+      expect(sentRequests).toHaveLength(1);
+      sentRequests[0].worker.replyWithSettledReport(sentRequests[0].payload);
+      await flushPromises();
+      await nextTick();
+
+      // Helper to import a real project JSON file via file input
+      const importProjectJson = async (draftOverrides = {}) => {
+        const snapshot = createWorkbenchProjectFileSnapshot({
+          durationMs: 30000,
+          cnPlanning: createCurrentCnPlanning(),
+          teamSlots: [{ slotId: 'team-slot-1', position: 0, characterId: 101010 }],
+          actionDrafts: [createCnPlanningActionDraft({ id: 'imp-e', characterId: 101010, skillId: 10101012, startMs: 0 })],
+          projectTransport: {
+            cnPlanningReferenceBaseline: { ...CN_PLANNING_REFERENCE_BASELINE, initialEnergy: 0 },
+            cnPlanningPetByCharacter: {},
+          },
+          ...draftOverrides,
+        });
+        const text = JSON.stringify(snapshot);
+        const file = { name: 'import-test.promilia-workbench.json', text: async () => text };
+        const fileInput = wrapper.get('[data-testid="workbench-import-project-file"]').element;
+        Object.defineProperty(fileInput, 'files', { value: [file], configurable: true });
+        fileInput.dispatchEvent(new Event('change'));
+        await flushPromises();
+        await nextTick();
+      };
+
+      // 2) Manual mode: real project import with actions -> fires single full at 120ms; manual edit -> 0 calls
+      sentRequests.length = 0;
+      await importProjectJson();
+      await vi.advanceTimersByTimeAsync(150);
+      await flushPromises();
+      expect(sentRequests).toHaveLength(1);
+      expect(sentRequests[0].mode).toBe('full');
+      sentRequests[0].worker.replyWithSettledReport(sentRequests[0].payload);
+      await flushPromises();
+      await nextTick();
+
+      // Manual edit sends 0 background calls
+      sentRequests.length = 0;
+      const timelineComp = wrapper.findComponent(PublicTimeline);
+      timelineComp.vm.$emit('move-selected-actions', { actionIds: ['imp-e'], offsetMs: 40 });
+      await flushPromises();
+      await nextTick();
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(sentRequests).toHaveLength(0);
+
+      // 3) Empty axis and recovered replay imports send 0 calls
+      await importProjectJson({ actionDrafts: [] });
+      await vi.advanceTimersByTimeAsync(600);
+      expect(sentRequests).toHaveLength(0);
+
+      await importProjectJson({
+        projectTransport: {
+          cnPlanningReferenceBaseline: { ...CN_PLANNING_REFERENCE_BASELINE, initialEnergy: 0 },
+          cnPlanningPetByCharacter: {},
+          cnRecoveredBattle: { captureId: 'cap-1', version: '3217420' },
+        },
+      });
+      await vi.advanceTimersByTimeAsync(600);
+      expect(sentRequests).toHaveLength(0);
+
+      // 4) Auto-calc ON: importing populated project fires ONLY ONE full at 120ms (not duplicated by 450ms timer!)
+      await autoCheckbox.setValue(true);
+      await flushPromises();
+      await nextTick();
+      sentRequests.length = 0;
+      await importProjectJson({
+        actionDrafts: [createCnPlanningActionDraft({ id: 'auto-imp-e', characterId: 101010, skillId: 10101012, startMs: 0 })],
+      });
+      await vi.advanceTimersByTimeAsync(150);
+      await flushPromises();
+      expect(sentRequests).toHaveLength(1);
+      expect(sentRequests[0].mode).toBe('full');
+      // Still running at 700ms -> MUST NOT fire a second duplicate 450ms full!
+      await vi.advanceTimersByTimeAsync(700);
+      expect(sentRequests).toHaveLength(1);
+      sentRequests[0].worker.replyWithSettledReport(sentRequests[0].payload);
+      await flushPromises();
+      await nextTick();
+
+      // 5) Library drag cancel (Esc / out-of-bounds release / blur) resumes single 450ms full when autoCalc=true & unsettled;
+      //    0 calls during hold; 0 calls when already settled; 0 calls in manual mode!
+      const viewportEl = wrapper.get('[data-testid="workbench-timeline-viewport"]').element;
+      viewportEl.getBoundingClientRect = () => ({ left: 0, top: 100, right: 1500, bottom: 500, width: 1500, height: 400, x: 0, y: 100, toJSON: () => ({}) });
+      const heroRow = wrapper.get('[data-testid="workbench-timeline-row"][data-lane-id="actor-101010"]').element;
+      heroRow.getBoundingClientRect = () => ({ left: 0, top: 100, right: 1500, bottom: 194, width: 1500, height: 94, x: 0, y: 100, toJSON: () => ({}) });
+      const origElementFromPoint = document.elementFromPoint;
+      document.elementFromPoint = (x, y) => (y >= 100 && y <= 194 && x >= 0 && x <= 1500 ? heroRow : document.body);
+      const dispatchPtr = (target, type, opts = {}) => {
+        const ev = new MouseEvent(type, { bubbles: true, cancelable: true, button: 0, ...opts });
+        Object.defineProperty(ev, 'pointerId', { value: 19 });
+        target.dispatchEvent(ev);
+      };
+      const eLibBtn = wrapper.get('[data-testid="workbench-skill-entry"][data-skill-id="10101012"]');
+
+      try {
+        // 5a) Already settled + autoCalc ON -> drag & Esc sends 0 calls
+        sentRequests.length = 0;
+        dispatchPtr(eLibBtn.element, 'pointerdown', { clientX: 10, clientY: 140 });
+        dispatchPtr(window, 'pointermove', { clientX: 200, clientY: 140 });
+        await nextTick();
+        expect(document.body.querySelector('[data-testid="cn-library-drag-ghost"]')).not.toBeNull();
+        await vi.advanceTimersByTimeAsync(550);
+        expect(sentRequests).toHaveLength(0);
+        window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+        dispatchPtr(window, 'pointerup', { clientX: 200, clientY: 140 });
+        await flushPromises();
+        await vi.advanceTimersByTimeAsync(600);
+        expect(sentRequests).toHaveLength(0);
+
+        // Make axis unsettled (turn autoCalc OFF -> edit -> turn autoCalc ON and immediately start library drag)
+        const testCancelResume = async cancelAction => {
+          await autoCheckbox.setValue(false);
+          await flushPromises();
+          timelineComp.vm.$emit('move-selected-actions', { actionIds: ['auto-imp-e'], offsetMs: 20 });
+          await flushPromises();
+          await nextTick();
+          sentRequests.length = 0;
+
+          await autoCheckbox.setValue(true);
+          await flushPromises();
+          dispatchPtr(eLibBtn.element, 'pointerdown', { clientX: 10, clientY: 140 });
+          dispatchPtr(window, 'pointermove', { clientX: 200, clientY: 140 });
+          await nextTick();
+          expect(document.body.querySelector('[data-testid="cn-library-drag-ghost"]')).not.toBeNull();
+          // Hold 550ms (> 450ms) -> 0 Worker calls while holding!
+          await vi.advanceTimersByTimeAsync(550);
+          expect(sentRequests).toHaveLength(0);
+
+          cancelAction();
+          await flushPromises();
+          await nextTick();
+          expect(document.body.querySelector('[data-testid="cn-library-drag-ghost"]')).toBeNull();
+          await vi.advanceTimersByTimeAsync(350);
+          expect(sentRequests).toHaveLength(0);
+          await vi.advanceTimersByTimeAsync(150);
+          await flushPromises();
+          expect(sentRequests).toHaveLength(1);
+          expect(sentRequests[0].mode).toBe('full');
+          sentRequests[0].worker.replyWithSettledReport(sentRequests[0].payload);
+          await flushPromises();
+          await nextTick();
+        };
+
+        // 5b) Cancel via Escape
+        await testCancelResume(() => {
+          window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+          dispatchPtr(window, 'pointerup', { clientX: 200, clientY: 140 });
+        });
+
+        // 5c) Cancel via out-of-bounds release
+        await testCancelResume(() => {
+          dispatchPtr(window, 'pointerup', { clientX: 200, clientY: 700 });
+        });
+
+        // 5d) Cancel via window blur
+        await testCancelResume(() => {
+          window.dispatchEvent(new Event('blur'));
+        });
+
+        // 5e) Manual mode (autoCalc OFF) + unsettled axis -> drag & Esc sends 0 calls
+        await autoCheckbox.setValue(false);
+        await flushPromises();
+        timelineComp.vm.$emit('move-selected-actions', { actionIds: ['auto-imp-e'], offsetMs: 20 });
+        await flushPromises();
+        sentRequests.length = 0;
+        dispatchPtr(eLibBtn.element, 'pointerdown', { clientX: 10, clientY: 140 });
+        dispatchPtr(window, 'pointermove', { clientX: 200, clientY: 140 });
+        await nextTick();
+        await vi.advanceTimersByTimeAsync(550);
+        window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+        dispatchPtr(window, 'pointerup', { clientX: 200, clientY: 140 });
+        await vi.advanceTimersByTimeAsync(700);
+        expect(sentRequests).toHaveLength(0);
+      } finally {
+        document.elementFromPoint = origElementFromPoint;
+      }
+    } finally {
+      vi.useRealTimers();
+      wrapper?.unmount();
+      host.remove();
+      await flushPromises();
+      window.localStorage.clear();
+      vi.unstubAllGlobals();
+      vi.unstubAllEnvs();
+      vi.resetModules();
+    }
+  }, 30000);
+
+  it('places static-first pet Q at 0ms after pet swap without stale auto-action push, preserves explicit drop, and respects current-instance Pet SP & Q cooldown evidence (FixStaticPetCommandAppend)', async () => {
+    vi.stubEnv('MODE', 'cn-boss-public-beta');
+    vi.resetModules();
+    window.localStorage.clear();
+    vi.useFakeTimers();
+    const sentRequests = [];
+    vi.stubGlobal('Worker', class {
+      constructor() {
+        this.listeners = new Set();
+        this.addEventListener = (type, fn) => {
+          if (type === 'message') this.listeners.add(fn);
+        };
+        this.removeEventListener = (type, fn) => {
+          if (type === 'message') this.listeners.delete(fn);
+        };
+        this.postMessage = vi.fn(payload => {
+          sentRequests.push({ worker: this, payload, mode: payload?.resultMode ?? 'full' });
+        });
+        this.terminate = vi.fn();
+      }
+      replyWithReport(payload, reportOverrides = {}) {
+        const event = {
+          data: {
+            id: payload?.id,
+            ok: true,
+            requestKey: payload?.requestKey,
+            report: {
+              kind: 'cn-headless-result-report',
+              source: { version: '3217420' },
+              observationEndMs: 30000,
+              actionTimeline: [],
+              damageAttribution: { totalDamage: 12345, hits: [], byCharacter: [], byAction: [] },
+              enemyStatus: { maxToughness: 1000, currentToughness: 1000, maxHp: 100000, remainingHp: 87655 },
+              metricsByBasis: {
+                elapsed: { totalDamage: 12345, dps: 411.5, durationMs: 30000 },
+                clock: { totalDamage: 12345, dps: 411.5, durationMs: 30000 },
+              },
+              snapshots: [],
+              deltas: [],
+              buffWindows: [],
+              stanceWindows: [],
+              cooldownWindows: [],
+              cooldownReadiness: [],
+              timelineOverlays: { buffBars: [], cooldownBars: [], markTracks: [], enemyDebuffs: [] },
+              resourceCurves: { durationMs: 30000, toughness: { max: 1000, points: [] }, sp: { max: 100, series: [] }, petSp: { series: [] } },
+              ...reportOverrides,
+            },
+          },
+        };
+        if (typeof this.onmessage === 'function') this.onmessage(event);
+        for (const fn of this.listeners) fn(event);
+      }
+    });
+
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    let wrapper = null;
+    try {
+      const [
+        { default: PublicWorkbench },
+        { default: PublicTimeline },
+        { createCurrentCnPlanning, createCnPlanningActionDraft },
+        { CN_PLANNING_REFERENCE_BASELINE },
+        { createWorkbenchProjectFileSnapshot },
+      ] = await Promise.all([
+        import('../../views/Workbench.vue'),
+        import('../../features/workbench/TimelineGridPreview.vue'),
+        import('../../domain/cnPlanningDraft'),
+        import('../../domain/cnPlanningCalculation'),
+        import('../../domain/workbenchDraftStorage'),
+        import('../../features/workbench/cnHeadlessWorkerClient'),
+      ]);
+
+      wrapper = mount(PublicWorkbench, { attachTo: host });
+      await flushPromises();
+      await nextTick();
+
+      const importProject = async ({ actions, petByCharacter }) => {
+        const snapshot = createWorkbenchProjectFileSnapshot({
+          durationMs: 30000,
+          cnPlanning: createCurrentCnPlanning(),
+          teamSlots: [
+            { slotId: 'team-slot-1', position: 0, characterId: 101010 },
+            { slotId: 'team-slot-2', position: 1, characterId: 112002 },
+          ],
+          actionDrafts: actions,
+          projectTransport: {
+            cnPlanningReferenceBaseline: { ...CN_PLANNING_REFERENCE_BASELINE, initialEnergy: 100 },
+            cnPlanningPetByCharacter: petByCharacter,
+          },
+        });
+        const text = JSON.stringify(snapshot);
+        const file = { name: 'pet-q-test.promilia-workbench.json', text: async () => text };
+        const fileInput = wrapper.get('[data-testid="workbench-import-project-file"]').element;
+        Object.defineProperty(fileInput, 'files', { value: [file], configurable: true });
+        fileInput.dispatchEvent(new Event('change'));
+        await flushPromises();
+        await nextTick();
+      };
+
+      const makeE = (id, startMs = 0) => createCnPlanningActionDraft({ id, characterId: 101010, skillId: 10101012, startMs });
+      const makeQ = (id, startMs = 0) => createCnPlanningActionDraft({ id, characterId: 101010, skillId: 10101016, startMs });
+
+      // Case 1: Repro edge-q-compare — settled old pet 500537 has autonomous nativePetAi at 24000..27320ms;
+      // switch pet to 500001 (full initialSp=100), manual mode -> click Q lands at 0ms with 0 Worker calls!
+      sentRequests.length = 0;
+      await importProject({
+        actions: [makeE('queue-e', 0)],
+        petByCharacter: { 101010: { petId: 500537, petLevel: 1, initialSp: 100 } },
+      });
+      await vi.advanceTimersByTimeAsync(150);
+      await flushPromises();
+      expect(sentRequests).toHaveLength(1);
+      sentRequests[0].worker.replyWithReport(sentRequests[0].payload, {
+        nativePets: {
+          instances: [{ instanceId: 'pet:actor-101010:500537', petId: 500537, ownerActorId: 'actor-101010', initialSp: 100, maxSp: 100 }],
+          receipts: [
+            {
+              kind: 'native-pet-skill-start',
+              nativePetCastId: 'pet-ai-24000',
+              nativePetInstanceId: 'pet:actor-101010:500537',
+              nativePetResponseId: 'resp-24000',
+              nativePetAi: true,
+              actorId: 'actor-101010',
+              skillId: 508003,
+              slot: 1,
+              timeMs: 24000,
+            },
+          ],
+          stops: [{ nativePetCastId: 'pet-ai-24000', timeMs: 27320 }],
+        },
+      });
+      await flushPromises();
+      await nextTick();
+
+      // Switch Xiaoyu's pet to 500001 (sets full initialSp=100)
+      sentRequests.length = 0;
+      const petSelect = wrapper.get('select[aria-label="队伍位置 1奇波"]');
+      await petSelect.setValue('500001');
+      await flushPromises();
+      await nextTick();
+
+      const qBtn = wrapper.get('[data-testid="workbench-skill-entry"][data-action-kind="pet-command"]');
+      await qBtn.trigger('click');
+      await flushPromises();
+      await nextTick();
+      await vi.advanceTimersByTimeAsync(600);
+      expect(sentRequests).toHaveLength(0);
+      const qBlocks1 = wrapper.findAll('[data-testid="workbench-timeline-action"][data-skill-id="10101016"]');
+      expect(qBlocks1).toHaveLength(1);
+      expect(Number(qBlocks1[0].attributes('data-start-ms'))).toBe(0);
+
+      // Explicit drop of Q preserves exact startMs (e.g. 4200ms)
+      const timelineComp = wrapper.findComponent(PublicTimeline);
+      const viewportEl = wrapper.get('[data-testid="workbench-timeline-viewport"]').element;
+      viewportEl.getBoundingClientRect = () => ({ left: 0, top: 100, right: 1500, bottom: 500, width: 1500, height: 400, x: 0, y: 100, toJSON: () => ({}) });
+      const kiboRow = wrapper.get('[data-testid="workbench-timeline-row"][data-lane-id="kibo-actor-101010"]').element;
+      kiboRow.getBoundingClientRect = () => ({ left: 0, top: 194, right: 1500, bottom: 252, width: 1500, height: 58, x: 0, y: 194, toJSON: () => ({}) });
+      const origElementFromPoint = document.elementFromPoint;
+      document.elementFromPoint = () => kiboRow;
+      try {
+        const durationMs = Number(timelineComp.props('durationMs')) || 30000;
+        const xForMs = ms => Math.round((ms / durationMs) * 1500);
+        const dispatchPtr = (target, type, opts = {}) => {
+          const ev = new MouseEvent(type, { bubbles: true, cancelable: true, button: 0, ...opts });
+          Object.defineProperty(ev, 'pointerId', { value: 23 });
+          target.dispatchEvent(ev);
+        };
+        dispatchPtr(qBtn.element, 'pointerdown', { clientX: 20, clientY: 220 });
+        dispatchPtr(window, 'pointermove', { clientX: xForMs(4200), clientY: 220, altKey: true });
+        await nextTick();
+        dispatchPtr(window, 'pointerup', { clientX: xForMs(4200), clientY: 220, altKey: true });
+        await flushPromises();
+        await nextTick();
+        const qBlocksAfterDrop = wrapper.findAll('[data-testid="workbench-timeline-action"][data-skill-id="10101016"]');
+        expect(qBlocksAfterDrop.map(b => Number(b.attributes('data-start-ms')))).toEqual([0, 4200]);
+      } finally {
+        document.elementFromPoint = origElementFromPoint;
+      }
+
+      // Case 2a: Settled report with finite Pet SP reaching 100 at 1460ms -> clicking Q lands at 1480ms
+      sentRequests.length = 0;
+      await importProject({
+        actions: [makeE('sp-e', 0)],
+        petByCharacter: { 101010: { petId: 500001, petLevel: 1, initialSp: 0 } },
+      });
+      await vi.advanceTimersByTimeAsync(150);
+      await flushPromises();
+      expect(sentRequests).toHaveLength(1);
+      sentRequests[0].worker.replyWithReport(sentRequests[0].payload, {
+        nativePets: {
+          instances: [{ instanceId: 'pet:actor-101010:500001', petId: 500001, ownerActorId: 'actor-101010', initialSp: 0, maxSp: 100 }],
+          receipts: [],
+          stops: [],
+        },
+        resourceCurves: {
+          durationMs: 30000,
+          toughness: { max: 1000, points: [] },
+          sp: { max: 100, series: [] },
+          petSp: {
+            series: [{
+              petInstanceId: 'pet:actor-101010:500001',
+              petId: 500001,
+              ownerActorId: 'actor-101010',
+              initialSp: 0,
+              maxSp: 100,
+              points: [{ timeMs: 0, value: 0 }, { timeMs: 700, value: 50 }, { timeMs: 1460, value: 100 }],
+              events: [],
+            }],
+          },
+        },
+      });
+      await flushPromises();
+      await nextTick();
+
+      sentRequests.length = 0;
+      await wrapper.get('[data-testid="workbench-skill-entry"][data-action-kind="pet-command"]').trigger('click');
+      await flushPromises();
+      await nextTick();
+      expect(sentRequests).toHaveLength(0);
+      const qBlocksSp = wrapper.findAll('[data-testid="workbench-timeline-action"][data-skill-id="10101016"]');
+      expect(qBlocksSp).toHaveLength(1);
+      expect(Number(qBlocksSp[0].attributes('data-start-ms'))).toBe(1480);
+
+      // Case 2b: Settled report where Pet SP NEVER fills (< 100 across window) -> clicking Q refuses cleanly
+      sentRequests.length = 0;
+      await importProject({
+        actions: [makeE('sp-low-e', 0)],
+        petByCharacter: { 101010: { petId: 500001, petLevel: 1, initialSp: 0 } },
+      });
+      await vi.advanceTimersByTimeAsync(150);
+      await flushPromises();
+      sentRequests[0].worker.replyWithReport(sentRequests[0].payload, {
+        nativePets: {
+          instances: [{ instanceId: 'pet:actor-101010:500001', petId: 500001, ownerActorId: 'actor-101010', initialSp: 0, maxSp: 100 }],
+          receipts: [],
+          stops: [],
+        },
+        resourceCurves: {
+          durationMs: 30000,
+          toughness: { max: 1000, points: [] },
+          sp: { max: 100, series: [] },
+          petSp: {
+            series: [{
+              petInstanceId: 'pet:actor-101010:500001',
+              petId: 500001,
+              ownerActorId: 'actor-101010',
+              initialSp: 0,
+              maxSp: 100,
+              points: [{ timeMs: 0, value: 0 }, { timeMs: 1460, value: 45 }],
+              events: [],
+            }],
+          },
+        },
+      });
+      await flushPromises();
+      await nextTick();
+
+      sentRequests.length = 0;
+      await wrapper.get('[data-testid="workbench-skill-entry"][data-action-kind="pet-command"]').trigger('click');
+      await flushPromises();
+      await nextTick();
+      expect(wrapper.findAll('[data-testid="workbench-timeline-action"][data-skill-id="10101016"]')).toHaveLength(0);
+      expect(wrapper.get('[data-testid="workbench-draft-status"]').text()).toContain('能量尚未满');
+
+      // Case 3a: Settled report with used Q@0ms, closed CD ready at 12000ms, Pet SP refilled to 100 at 15400ms -> Q#2 lands at 15420ms
+      sentRequests.length = 0;
+      await importProject({
+        actions: [makeQ('used-q-1', 0)],
+        petByCharacter: { 101010: { petId: 500001, petLevel: 1, initialSp: 100 } },
+      });
+      await vi.advanceTimersByTimeAsync(150);
+      await flushPromises();
+      sentRequests[0].worker.replyWithReport(sentRequests[0].payload, {
+        nativePets: {
+          instances: [{ instanceId: 'pet:actor-101010:500001', petId: 500001, ownerActorId: 'actor-101010', initialSp: 100, maxSp: 100 }],
+          receipts: [
+            { kind: 'native-pet-skill-start', nativePetCastId: 'cast-q1', nativePetInstanceId: 'pet:actor-101010:500001', actorId: 'actor-101010', slot: 206, timeMs: 360 },
+            { kind: 'native-pet-skill-start', nativePetCastId: 'cast-ai-late', nativePetInstanceId: 'pet:actor-101010:500001', nativePetResponseId: 'resp-late', nativePetAi: true, actorId: 'actor-101010', slot: 1, timeMs: 25000 },
+          ],
+          stops: [
+            { nativePetCastId: 'cast-q1', timeMs: 2200 },
+            { nativePetCastId: 'cast-ai-late', timeMs: 28000 },
+          ],
+          cooldownWindows: [
+            { ownerId: 'pet:actor-101010:500001', ownerKind: 'kibo', actorId: 'actor-101010', slot: 206, startMs: 360, endMs: 12000, closed: true },
+          ],
+        },
+        timelineOverlays: {
+          buffBars: [],
+          cooldownBars: [{ actorId: 'actor-101010', petId: 500001, skillSlot: 206, startMs: 360, baseEndMs: 12000, readyMs: 12000 }],
+          markTracks: [],
+          enemyDebuffs: [],
+        },
+        resourceCurves: {
+          durationMs: 30000,
+          toughness: { max: 1000, points: [] },
+          sp: { max: 100, series: [] },
+          petSp: {
+            series: [{
+              petInstanceId: 'pet:actor-101010:500001',
+              petId: 500001,
+              ownerActorId: 'actor-101010',
+              initialSp: 100,
+              maxSp: 100,
+              points: [{ timeMs: 0, value: 100 }, { timeMs: 360, value: 0 }, { timeMs: 15400, value: 100 }],
+              events: [],
+            }],
+          },
+        },
+      });
+      await flushPromises();
+      await nextTick();
+
+      sentRequests.length = 0;
+      await wrapper.get('[data-testid="workbench-skill-entry"][data-action-kind="pet-command"]').trigger('click');
+      await flushPromises();
+      await nextTick();
+      expect(sentRequests).toHaveLength(0);
+      const qBlocksCdSp = wrapper.findAll('[data-testid="workbench-timeline-action"][data-skill-id="10101016"]');
+      expect(qBlocksCdSp.map(b => Number(b.attributes('data-start-ms')))).toEqual([0, 15420]);
+
+      // Case 3b: Settled report with unclosed Q cooldown window -> refuses Q#2 cleanly
+      sentRequests.length = 0;
+      await importProject({
+        actions: [makeQ('used-q-open-cd', 0)],
+        petByCharacter: { 101010: { petId: 500001, petLevel: 1, initialSp: 100 } },
+      });
+      await vi.advanceTimersByTimeAsync(150);
+      await flushPromises();
+      sentRequests[0].worker.replyWithReport(sentRequests[0].payload, {
+        nativePets: {
+          instances: [{ instanceId: 'pet:actor-101010:500001', petId: 500001, ownerActorId: 'actor-101010', initialSp: 100, maxSp: 100 }],
+          receipts: [{ kind: 'native-pet-skill-start', nativePetCastId: 'cast-q-open', nativePetInstanceId: 'pet:actor-101010:500001', actorId: 'actor-101010', slot: 206, timeMs: 360 }],
+          stops: [{ nativePetCastId: 'cast-q-open', timeMs: 2200 }],
+          cooldownWindows: [
+            { ownerId: 'pet:actor-101010:500001', ownerKind: 'kibo', actorId: 'actor-101010', slot: 206, startMs: 360, endMs: 30000, closed: false },
+          ],
+        },
+      });
+      await flushPromises();
+      await nextTick();
+
+      sentRequests.length = 0;
+      await wrapper.get('[data-testid="workbench-skill-entry"][data-action-kind="pet-command"]').trigger('click');
+      await flushPromises();
+      await nextTick();
+      expect(wrapper.findAll('[data-testid="workbench-timeline-action"][data-skill-id="10101016"]')).toHaveLength(1);
+      expect(wrapper.get('[data-testid="workbench-draft-status"]').text()).toContain('冷却尚未恢复');
+    } finally {
+      vi.useRealTimers();
+      wrapper?.unmount();
+      host.remove();
+      await flushPromises();
+      window.localStorage.clear();
+      vi.unstubAllGlobals();
+      vi.unstubAllEnvs();
+      vi.resetModules();
+    }
+  }, 30000);
+
+  it('surfaces visible cn-planning-action-notice on normal-chain/action rejection, clears on new action or close, and forwards projectedActions + baselinesByCharacter to resolveCnStaticHandoffGuide (CompactActionNoticeAndStaticGuideWiring)', async () => {
+    vi.stubEnv('MODE', 'cn-boss-public-beta');
+    vi.resetModules();
+    window.localStorage.clear();
+    const staticGuideCalls = [];
+    let nextSyntheticStaticGuide = null;
+    vi.doMock('../../domain/cnPlanningTimeline', async () => {
+      const actual = await vi.importActual('../../domain/cnPlanningTimeline');
+      return {
+        ...actual,
+        resolveCnStaticHandoffGuide(options) {
+          staticGuideCalls.push(options);
+          if (nextSyntheticStaticGuide) return nextSyntheticStaticGuide;
+          return actual.resolveCnStaticHandoffGuide(options);
+        },
+        resolveCnStaticNormalChainPlan() {
+          return null;
+        },
+      };
+    });
+    const sentRequests = [];
+    vi.stubGlobal('Worker', class {
+      constructor() {
+        this.listeners = new Set();
+        this.addEventListener = (type, fn) => {
+          if (type === 'message') this.listeners.add(fn);
+        };
+        this.removeEventListener = (type, fn) => {
+          if (type === 'message') this.listeners.delete(fn);
+        };
+        this.postMessage = vi.fn(payload => {
+          sentRequests.push({ worker: this, payload, mode: payload?.resultMode ?? 'full' });
+        });
+        this.terminate = vi.fn();
+      }
+      replyError(payload, errorText) {
+        const event = { data: { id: payload?.id, ok: false, error: errorText } };
+        if (typeof this.onmessage === 'function') this.onmessage(event);
+        for (const fn of this.listeners) fn(event);
+      }
+    });
+
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    let wrapper = null;
+    try {
+      const [
+        { default: PublicWorkbench },
+        { default: PublicTimeline },
+        { createCurrentCnPlanning, createCnPlanningActionDraft },
+        { CN_PLANNING_REFERENCE_BASELINE },
+        { createWorkbenchProjectFileSnapshot },
+      ] = await Promise.all([
+        import('../../views/Workbench.vue'),
+        import('../../features/workbench/TimelineGridPreview.vue'),
+        import('../../domain/cnPlanningDraft'),
+        import('../../domain/cnPlanningCalculation'),
+        import('../../domain/workbenchDraftStorage'),
+        import('../../features/workbench/cnHeadlessWorkerClient'),
+      ]);
+
+      wrapper = mount(PublicWorkbench, { attachTo: host });
+      await flushPromises();
+      await nextTick();
+
+      // Import multi-character team (slot 1: 101010 Xiaoyu grade 6, slot 2: 112002 grade 0) with E@0 + H@1740 (provisional derived 42/0, unsettled report=null)
+      const snapshot = createWorkbenchProjectFileSnapshot({
+        durationMs: 30000,
+        cnPlanning: createCurrentCnPlanning(),
+        teamSlots: [
+          { slotId: 'team-slot-1', position: 0, characterId: 101010 },
+          { slotId: 'team-slot-2', position: 1, characterId: 112002 },
+        ],
+        actionDrafts: [
+          createCnPlanningActionDraft({ id: 'act-e', characterId: 101010, skillId: 10101012, startMs: 0 }),
+          createCnPlanningActionDraft({ id: 'act-h', characterId: 101010, skillId: 10101010, startMs: 1740 }),
+        ],
+        projectTransport: {
+          cnPlanningReferenceBaseline: { ...CN_PLANNING_REFERENCE_BASELINE, grade: 0, initialEnergy: 100 },
+          cnPlanningBaselinesByCharacter: {
+            101010: { ...CN_PLANNING_REFERENCE_BASELINE, grade: 6, initialEnergy: 100 },
+            112002: { ...CN_PLANNING_REFERENCE_BASELINE, grade: 0, initialEnergy: 100 },
+          },
+          cnPlanningPetByCharacter: {},
+        },
+      });
+      const fileInput = wrapper.get('[data-testid="workbench-import-project-file"]').element;
+      const text = JSON.stringify(snapshot);
+      Object.defineProperty(fileInput, 'files', {
+        value: [{ name: 'notice-and-static-guide.promilia-workbench.json', text: async () => text }],
+        configurable: true,
+      });
+      fileInput.dispatchEvent(new Event('change'));
+      await flushPromises();
+      await nextTick();
+
+      // 1) Drag E from action library over Xiaoyu lane with report=null -> verify projectedActions & baselinesByCharacter forwarded
+      //    and verified static-catalog guide flows through to TimelineGridPreview externalTimelineEntryDrag + 6px snap!
+      const viewportEl = wrapper.get('[data-testid="workbench-timeline-viewport"]').element;
+      viewportEl.getBoundingClientRect = () => ({ left: 0, top: 100, right: 1500, bottom: 500, width: 1500, height: 400, x: 0, y: 100, toJSON: () => ({}) });
+      const heroRow = wrapper.get('[data-testid="workbench-timeline-row"][data-lane-id="actor-101010"]').element;
+      heroRow.getBoundingClientRect = () => ({ left: 0, top: 100, right: 1500, bottom: 194, width: 1500, height: 94, x: 0, y: 100, toJSON: () => ({}) });
+      const origElementFromPoint = document.elementFromPoint;
+      document.elementFromPoint = () => heroRow;
+      try {
+        const durationMs = Number(wrapper.findComponent(PublicTimeline).props('durationMs')) || 30000;
+        const xForMs = ms => Math.round((ms / durationMs) * 1500);
+        const dispatchPtr = (target, type, opts = {}) => {
+          const ev = new MouseEvent(type, { bubbles: true, cancelable: true, button: 0, ...opts });
+          Object.defineProperty(ev, 'pointerId', { value: 31 });
+          target.dispatchEvent(ev);
+        };
+        staticGuideCalls.length = 0;
+        nextSyntheticStaticGuide = {
+          source: 'static-catalog',
+          status: 'verified',
+          prefixKey: 'static-catalog',
+          anchorMs: 1740,
+          next: { actorId: 'actor-101010', inputType: 3, skillId: 10101012, gesture: 'tap' },
+          earliest: { inputAtMs: 1760, effectiveAtMs: 1760, evidence: 'replayed' },
+          safe: { inputAtMs: 2640, effectiveAtMs: 2640, evidence: 'replayed' },
+        };
+        const eLibBtn = wrapper.get('[data-testid="workbench-skill-entry"][data-skill-id="10101012"]');
+        dispatchPtr(eLibBtn.element, 'pointerdown', { clientX: 20, clientY: 140 });
+        // Move to 2640ms (within 6px of safe 2640ms -> snaps!)
+        dispatchPtr(window, 'pointermove', { clientX: xForMs(2640), clientY: 140, altKey: false });
+        await nextTick();
+
+        expect(staticGuideCalls.length).toBeGreaterThan(0);
+        const lastCall = staticGuideCalls.at(-1);
+        expect(Array.isArray(lastCall.projectedActions)).toBe(true);
+        const projectedH = lastCall.projectedActions.find(a => a.id === 'act-h');
+        expect(projectedH?.provisionalDerived).toBe(true);
+        expect(projectedH?.presentationHint?.skillId).toBe(10101042);
+        expect(lastCall.baselinesByCharacter?.[101010]?.grade).toBe(6);
+
+        const tlDragProp = wrapper.findComponent(PublicTimeline).props('externalTimelineEntryDrag');
+        expect(tlDragProp?.handoffGuide?.source).toBe('static-catalog');
+        expect(tlDragProp?.handoffGuide?.status).toBe('verified');
+        expect(tlDragProp?.handoffSnap?.kind).toBe('safe');
+        expect(tlDragProp?.handoffSnap?.inputAtMs).toBe(2640);
+        expect(tlDragProp?.startMs).toBe(2640);
+
+        window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+        dispatchPtr(window, 'pointerup', { clientX: xForMs(2640), clientY: 140 });
+        await nextTick();
+      } finally {
+        nextSyntheticStaticGuide = null;
+        document.elementFromPoint = origElementFromPoint;
+      }
+
+      // 2) Normal-chain rejection surfaces visible cn-planning-action-notice with exact window reason,
+      //    can be dismissed manually, and auto-clears upon successfully adding a new action!
+      expect(wrapper.find('[data-testid="cn-planning-action-notice"]').exists()).toBe(false);
+      sentRequests.length = 0;
+      const normalChainBtn = wrapper.get('[data-testid="workbench-skill-entry"][data-skill-id="10101001"]');
+      await normalChainBtn.trigger('click');
+      await vi.waitFor(() =>
+        expect(sentRequests.some(r => r.mode === 'normal-chain')).toBe(true)
+      );
+      const chainReq = sentRequests.find(r => r.mode === 'normal-chain');
+      const exactErr = '8800ms的普攻输入未经过来源许可窗口；下个已观测许可时点为9900ms';
+      chainReq.worker.replyError(chainReq.payload, exactErr);
+      await flushPromises();
+      await nextTick();
+
+      const notice = wrapper.get('[data-testid="cn-planning-action-notice"]');
+      expect(notice.attributes('role')).toBe('status');
+      expect(notice.attributes('aria-live')).toBe('polite');
+      expect(notice.text()).toContain(`普攻连段未写入：${exactErr}`);
+
+      // Dismiss via close button
+      await wrapper.get('[data-testid="cn-planning-action-notice-close"]').trigger('click');
+      await nextTick();
+      expect(wrapper.find('[data-testid="cn-planning-action-notice"]').exists()).toBe(false);
+
+      // Re-trigger error and verify adding a new action clears the notice automatically
+      sentRequests.length = 0;
+      await normalChainBtn.trigger('click');
+      await vi.waitFor(() =>
+        expect(sentRequests.some(r => r.mode === 'normal-chain')).toBe(true)
+      );
+      const chainReq2 = sentRequests.find(r => r.mode === 'normal-chain');
+      chainReq2.worker.replyError(chainReq2.payload, exactErr);
+      await flushPromises();
+      await nextTick();
+      expect(wrapper.find('[data-testid="cn-planning-action-notice"]').exists()).toBe(true);
+
+      await wrapper.get('[data-testid="workbench-skill-entry"][data-skill-id="10101012"]').trigger('click');
+      await flushPromises();
+      await nextTick();
+      expect(wrapper.find('[data-testid="cn-planning-action-notice"]').exists()).toBe(false);
+    } finally {
+      vi.doUnmock('../../domain/cnPlanningTimeline');
+      wrapper?.unmount();
+      host.remove();
+      await flushPromises();
+      window.localStorage.clear();
+      vi.unstubAllGlobals();
+      vi.unstubAllEnvs();
+      vi.resetModules();
+    }
+  }, 30000);
+
+  it('commits Xiaoyu normal chain in 0ms with 0 Worker calls via resolveCnStaticNormalChainPlan on click & drop and shows 0ms notice when statically blocked (WireInstantNormalChainAndSplitEnhancedHeavyUI)', async () => {
+    vi.stubEnv('MODE', 'cn-boss-public-beta');
+    vi.resetModules();
+    window.localStorage.clear();
+    const staticChainCalls = [];
+    let staticChainHandler = null;
+    vi.doMock('../../domain/cnPlanningTimeline', async () => {
+      const actual = await vi.importActual('../../domain/cnPlanningTimeline');
+      return {
+        ...actual,
+        resolveCnStaticNormalChainPlan(options) {
+          staticChainCalls.push(options);
+          return staticChainHandler ? staticChainHandler(options) : null;
+        },
+      };
+    });
+    const sentRequests = [];
+    vi.stubGlobal('Worker', class {
+      constructor() {
+        this.postMessage = vi.fn(payload => {
+          sentRequests.push({ worker: this, payload, mode: payload?.resultMode ?? 'full' });
+        });
+        this.terminate = vi.fn();
+      }
+    });
+
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    let wrapper = null;
+    try {
+      const [
+        { default: PublicWorkbench },
+        { default: PublicTimeline },
+        { createCnPlanningActionDraft },
+      ] = await Promise.all([
+        import('../../views/Workbench.vue'),
+        import('../../features/workbench/TimelineGridPreview.vue'),
+        import('../../domain/cnPlanningDraft'),
+        import('../../features/workbench/cnHeadlessWorkerClient'),
+      ]);
+
+      wrapper = mount(PublicWorkbench, { attachTo: host });
+      await flushPromises();
+      await nextTick();
+
+      await wrapper.get('[data-testid="workbench-cn-character"]').setValue('hero:101010');
+      await flushPromises();
+      await nextTick();
+
+      // 1) Click normal chain on empty axis -> 0ms synchronous 5-step commit with 0 Worker calls!
+      staticChainHandler = opts => ({
+        status: 'ready',
+        groupId: 'static-chain-1',
+        scope: 'static-normal-chain',
+        startMs: opts.startMs,
+        actions: [0, 320, 680, 1080, 1520].map((offset, idx) =>
+          createCnPlanningActionDraft({
+            id: opts.ids[idx] ?? `chain-${idx + 1}`,
+            characterId: opts.characterId,
+            skillId: opts.skillId,
+            startMs: opts.startMs + offset,
+            normalInputMode: 'tap',
+          })
+        ),
+      });
+      sentRequests.length = 0;
+      const normalChainBtn = wrapper.get('[data-testid="workbench-skill-entry"][data-skill-id="10101001"]');
+      await normalChainBtn.trigger('click');
+      await flushPromises();
+      await nextTick();
+
+      expect(staticChainCalls).toHaveLength(1);
+      expect(staticChainCalls[0].startMs).toBe(0);
+      expect(sentRequests).toHaveLength(0);
+      expect(wrapper.findAll('[data-testid="workbench-timeline-action"]')).toHaveLength(5);
+      expect(wrapper.find('[data-testid="cn-planning-action-notice"]').exists()).toBe(false);
+
+      // 2) Drag normal chain into a statically blocked wind-up window (8800ms) -> 0ms cn-planning-action-notice & 0 Worker calls!
+      const viewportEl = wrapper.get('[data-testid="workbench-timeline-viewport"]').element;
+      viewportEl.getBoundingClientRect = () => ({ left: 0, top: 100, right: 1500, bottom: 500, width: 1500, height: 400, x: 0, y: 100, toJSON: () => ({}) });
+      const heroRow = wrapper.get('[data-testid="workbench-timeline-row"][data-lane-id="actor-101010"]').element;
+      heroRow.getBoundingClientRect = () => ({ left: 0, top: 100, right: 1500, bottom: 194, width: 1500, height: 94, x: 0, y: 100, toJSON: () => ({}) });
+      const origElementFromPoint = document.elementFromPoint;
+      document.elementFromPoint = () => heroRow;
+      try {
+        const durationMs = Number(wrapper.findComponent(PublicTimeline).props('durationMs')) || 30000;
+        const xForMs = ms => Math.round((ms / durationMs) * 1500);
+        const dispatchPtr = (target, type, opts = {}) => {
+          const ev = new MouseEvent(type, { bubbles: true, cancelable: true, button: 0, ...opts });
+          Object.defineProperty(ev, 'pointerId', { value: 41 });
+          target.dispatchEvent(ev);
+        };
+        staticChainHandler = () => ({
+          status: 'blocked',
+          reason: '普攻连段未写入：8800ms处于爆发前摇不可起手；下个可用时点为 9.90s',
+          nextReadyMs: 9900,
+        });
+        dispatchPtr(normalChainBtn.element, 'pointerdown', { clientX: 20, clientY: 140 });
+        dispatchPtr(window, 'pointermove', { clientX: xForMs(8800), clientY: 140, altKey: true });
+        await nextTick();
+        dispatchPtr(window, 'pointerup', { clientX: xForMs(8800), clientY: 140, altKey: true });
+        await flushPromises();
+        await nextTick();
+
+        expect(sentRequests).toHaveLength(0);
+        expect(wrapper.findAll('[data-testid="workbench-timeline-action"]')).toHaveLength(5);
+        const notice = wrapper.get('[data-testid="cn-planning-action-notice"]');
+        expect(notice.text()).toContain('9.90s');
+      } finally {
+        document.elementFromPoint = origElementFromPoint;
+      }
+    } finally {
+      vi.doUnmock('../../domain/cnPlanningTimeline');
       wrapper?.unmount();
       host.remove();
       await flushPromises();

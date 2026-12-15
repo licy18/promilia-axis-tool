@@ -56,7 +56,8 @@ describe('TimelineOperationAxis', () => {
     expect(markers).toHaveLength(2);
     expect(markers.map(marker => marker.text())).toEqual(['LMB', 'E']);
     expect(markers[0].classes()).toContain('selected');
-    expect(markers[0].attributes('title')).toContain('A1｜LMB｜短按｜500 ms');
+    expect(markers[0].attributes('data-cn-tooltip')).toContain('A1｜LMB｜短按｜500 ms');
+    expect(markers[0].attributes('title')).toBeUndefined();
 
     await markers[1].trigger('click');
     expect(wrapper.emitted('select-action')?.at(-1)?.[0]).toBe('skill-e');

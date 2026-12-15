@@ -13,9 +13,10 @@ export function projectCnStableDamageIdentities(bulletJournal=[],actionIds=null)
       if(!receipt)continue;
       if(!byAction.has(receipt.actionId))byAction.set(receipt.actionId,[]);
       for(const leaf of receipt.leaves)byAction.get(receipt.actionId).push({
-        hitKey:`${receipt.id}:damage:${leaf.index}`,
+        hitKey:leaf.consumeElementId==null?`${receipt.id}:damage:${leaf.index}`:
+          `cn-mark:${receipt.id}:consume-pack:${leaf.index}:inject:0:consumed:0`,
         identity:JSON.stringify([receipt.actorId,receipt.actionId,receipt.skillId,receipt.sourceIdentityPath,
-          receipt.targetId,leaf.elementId,leaf.index]),
+          receipt.targetId,leaf.elementId,leaf.index,...(leaf.consumeElementId==null?[]:[leaf.consumeElementId])]),
       });
     }
     indexed={length:bulletJournal.length,byAction};

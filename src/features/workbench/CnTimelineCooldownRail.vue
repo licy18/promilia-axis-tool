@@ -13,7 +13,7 @@
         v-if="bar.baseEndMs > bar.readyMs"
         class="cn-cd-saved-tail"
         :style="savedTailStyle(bar)"
-        :title="`冷却缩减节省 ${formatSavedSeconds(bar)}`"
+        :data-cn-tooltip="`冷却缩减节省 ${formatSavedSeconds(bar)}`"
         data-testid="cn-cd-saved-tail"
       />
       <button
@@ -24,7 +24,7 @@
           'is-selected': selectedId && selectedId === bar.id,
         }"
         :style="barStyle(bar)"
-        :title="formatBarTitle(bar)"
+        :data-cn-tooltip="formatBarTitle(bar) || undefined"
         :aria-label="formatBarTitle(bar)"
         :data-cd-id="bar.id"
         :data-action-id="bar.actionId || ''"
@@ -39,7 +39,7 @@
           :key="`${bar.id}-mod-${idx}`"
           class="cn-cd-mod-dot"
           :style="modDotStyle(bar, mod.timeMs)"
-          :title="`${mod.reason || '减冷却'} ${formatModDelta(mod.deltaMs)}`"
+          :data-cn-tooltip="`${mod.reason || '减冷却'} ${formatModDelta(mod.deltaMs)}`"
           data-testid="cn-cd-mod-dot"
         />
       </button>

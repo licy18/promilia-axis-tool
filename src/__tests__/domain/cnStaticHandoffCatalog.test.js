@@ -2,14 +2,181 @@ import { describe, expect, it } from 'vitest';
 import roster from '../../data/cn3217420PlanningCatalog.json';
 import { CN_STATIC_HANDOFF_CATALOG, buildCnStaticHandoffGuide,
   lookupCnStaticActionBestCutoffMs, lookupCnStaticHandoffEntry } from '../../domain/cnStaticHandoffCatalog';
-import {projectCnPlanningTimeline,resolveCnNextPresentationHint,resolveCnPlanningAppendSuggestion,
-  resolveCnStaticHandoffGuide} from '../../domain/cnPlanningTimeline';
-import {CN_PLANNING_MODE,createCnPlanningActionDraft,normalizeCnPlanning} from '../../domain/cnPlanningDraft';
+import {projectCnHandoffRuler,projectCnPlanningTimeline,resolveCnNextPresentationHint,resolveCnPlanningAppendSuggestion,
+  resolveCnStaticHandoffGuide,resolveCnStaticNormalChainPlan,snapCnHandoffRuler} from '../../domain/cnPlanningTimeline';
+import {CN_PLANNING_MODE,createCnPlanningActionDraft,createCnPlanningSwitchDraft,normalizeCnPlanning,resolveCnPlanningSource} from '../../domain/cnPlanningDraft';
 
 const kinds = ['normal-attack', 'charged-attack', 'star-skill', 'ultimate', 'switch'];
 const lookup = (characterId, skillId) => lookupCnStaticHandoffEntry({ characterId, skillId });
 
 describe('frozen 3217420 handoff catalog', () => {
+  it('lays out complete normal batches from frozen continuations without a report',()=>{
+    const planning=normalizeCnPlanning({mode:CN_PLANNING_MODE,source:roster});
+    const ids=Array.from({length:7},(_,i)=>`n${i}`);
+    const r=createCnPlanningActionDraft({catalog:roster,id:'r',characterId:101010,skillId:10101013});
+    for(const {characterId,actions,startMs,times,forms,badges} of [
+      {characterId:101010,actions:[],startMs:0,times:[0,360,980,1780,2300],forms:[10101001,10101002,10101003,10101004,10101005],badges:[null,null,null,null,null]},
+      {characterId:101010,actions:[r],startMs:5800,times:[0,1220,2660],forms:[10101001,10101004,10101005],badges:['强1','强2','强3']},
+      {characterId:112002,actions:[],startMs:0,times:[0,200,620],forms:[11200201,11200202,11200203]},
+    ]){
+      const result=resolveCnStaticNormalChainPlan({planning,actions,characterId,startMs,ids});
+      expect(result).toMatchObject({status:'ready',groupId:'cn-normal-n0',startMs});
+      expect(result.actions.map(row=>row.startMs-startMs)).toEqual(times);
+      for(const row of result.actions)expect(row).toMatchObject({normalInputMode:'tap',generationBatch:{
+        batchId:result.groupId,source:'cn-normal-input-chain',actorCharacterId:characterId,variantCount:times.length}});
+      const view=projectCnPlanningTimeline({planning,actions:[...actions,...result.actions],report:null}).slice(actions.length);
+      expect(view.map(row=>row.skillId)).toEqual(forms);
+      if(badges)expect(view.map(row=>row.display?.badge)).toEqual(badges);
+      else expect(view.map(row=>row.name)).toEqual(['普攻 · 第1段','普攻 · 第2段','普攻 · 第3段']);
+      for(const row of view){
+        expect(row.displayDurationMs).toBeGreaterThan(0);
+        expect(row.sourceDurationMs).toBeNull();
+      }
+    }
+    const afterR=resolveCnStaticNormalChainPlan({planning,actions:[r],characterId:101010,ids});
+    expect(afterR).toMatchObject({status:'ready',startMs:5720});
+    expect(afterR.actions.map(row=>row.startMs)).toEqual([5720,6940,8380]);
+    expect(afterR.presentationHints.map(row=>row.controlId)).toEqual([10101001,10101004,10101005]);
+    expect(resolveCnStaticNormalChainPlan({planning,actions:[r],characterId:101010,ids,startMs:5160}))
+      .toMatchObject({status:'blocked',nextReadyMs:5720});
+    const e=createCnPlanningActionDraft({catalog:roster,id:'e',characterId:101010,skillId:10101012});
+    for(const [predecessor,startMs] of [[e,6000],[r,15000]]){
+      const resumed=resolveCnStaticNormalChainPlan({planning,actions:[predecessor],characterId:101010,ids,startMs});
+      expect(resumed.actions.map(row=>row.startMs-startMs)).toEqual([0,360,980,1780,2300]);
+    }
+    expect(resolveCnStaticNormalChainPlan({planning,characterId:103002,startMs:0,ids})).toBeNull();
+    expect(resolveCnStaticNormalChainPlan({planning,characterId:101010,startMs:0,observationMs:1780,ids})).toBeNull();
+  });
+
+  it('shares only agreeing contextual timing and keeps the grade-dependent heavy exact',()=>{
+    const characterId=101010,actorId='actor-101010';
+    for(const [controlId,formIndex,bestCutoffDeltaMs,naturalStopDeltaMs] of [
+      [10101010,2,1000,4380],[10101001,1,1100,3600],[10101004,1,1000,4680],[10101005,1,500,3400],
+    ]){
+      const selector={characterId,controlId,formIndex,sourceContext:{predecessorControlId:10101012,
+        predecessorFormIndex:0,inputGesture:'tap',grade:3}};
+      const entry=lookupCnStaticHandoffEntry(selector);
+      expect(entry).toMatchObject({bestCutoffDeltaMs,naturalStopDeltaMs,transitions:{
+        'normal-attack':{status:'verified'},ultimate:{status:'unknown',safeDeltaMs:null},
+      }});
+      expect(entry).not.toHaveProperty('sourceContext');
+      expect(entry.derivationWindows['normal-attack']).not.toHaveLength(0);
+      expect(buildCnStaticHandoffGuide({...selector,actorId,actionId:'phase',startedAtMs:8600,
+        next:{actorId,inputType:4,skillId:10101013}})).toMatchObject({status:'unknown',safe:null});
+    }
+    const heavy={characterId,controlId:10101010,formIndex:1};
+    const sourceContext={predecessorControlId:10101010,predecessorFormIndex:0,inputGesture:'tap'};
+    expect(lookupCnStaticHandoffEntry(heavy)).toBeNull();
+    expect(lookupCnStaticHandoffEntry({...heavy,sourceContext:{...sourceContext,grade:1}})).toBeNull();
+    expect(lookupCnStaticHandoffEntry({...heavy,sourceContext:{...sourceContext,grade:0}}).bestCutoffDeltaMs).toBe(1120);
+    expect(lookupCnStaticHandoffEntry({...heavy,sourceContext:{...sourceContext,grade:6}}).bestCutoffDeltaMs).toBe(2580);
+  });
+
+  it('uses static display widths for ordinary inputs following an unresolved special heavy',()=>{
+    const planning=normalizeCnPlanning({mode:CN_PLANNING_MODE,source:roster});
+    const actions=[[12,4060],[10,5800],[10,7320],[12,13000]].map(([slot,startMs],i)=>
+      createCnPlanningActionDraft({catalog:roster,id:`a${i}`,characterId:101010,skillId:10101000+slot,startMs}));
+    const view=projectCnPlanningTimeline({planning,actions,report:null});
+    expect(view[1]).toMatchObject({provisionalDerived:true,display:{variantKey:'special-heavy'}});
+    expect(view[2]).toMatchObject({skillId:10101010,displayDurationMs:1120,sourceDurationMs:null});
+    expect(view[3]).toMatchObject({skillId:10101012,startMs:13000,displayDurationMs:1480,sourceDurationMs:null});
+    expect(resolveCnStaticHandoffGuide({actions:actions.slice(0,3),actorId:'actor-101010',skillId:10101012,actionKind:'star-skill'}))
+      .toMatchObject({status:'candidate',safe:null});
+  });
+
+  it('restarts a complete static batch at the observed normal restart without a report',()=>{
+    const planning=normalizeCnPlanning({mode:CN_PLANNING_MODE,source:roster});
+    const ids=tag=>Array.from({length:7},(_,i)=>`${tag}-${i}`);
+    const input={planning,characterId:101010};
+    const first=resolveCnStaticNormalChainPlan({...input,ids:ids('first'),startMs:0});
+    const append={...input,actions:first.actions,ids:ids('second')};
+    expect(resolveCnStaticNormalChainPlan({...append,startMs:2320})).toMatchObject({status:'blocked',nextReadyMs:3880});
+    const second=resolveCnStaticNormalChainPlan({...append,startMs:2320,autoStart:true});
+    expect(second.actions.map(row=>row.startMs)).toEqual([3880,4240,4860,5660,6180]);
+    expect(resolveCnStaticNormalChainPlan({...append,startMs:6000}).actions.map(row=>row.startMs))
+      .toEqual([6000,6360,6980,7780,8300]);
+    const actions=[...first.actions,...second.actions];
+    expect(resolveCnStaticNormalChainPlan({...input,actions,ids:ids('third') })).toMatchObject({status:'ready',startMs:7760});
+    expect(projectCnPlanningTimeline({planning,actions}).slice(5).map(row=>row.display.stage)).toEqual([1,2,3,4,5]);
+    expect(resolveCnStaticNormalChainPlan({...append,startMs:6000,actions:first.actions.map((row,i)=>i===2?{...row,startMs:1000}:row)}))
+      .toBeNull();
+    expect(resolveCnStaticNormalChainPlan({...append,startMs:6000,ids:ids('first')})).toBeNull();
+  });
+
+  it('keeps unknown stock, charged inputs and unexplained earlier switches out of the ordinary restart proof',()=>{
+    const planning=normalizeCnPlanning({mode:CN_PLANNING_MODE,source:roster});
+    const base={planning,characterId:101010,ids:Array.from({length:7},(_,i)=>`n${i}`),startMs:10000};
+    const draft=(id,slot,startMs,options)=>createCnPlanningActionDraft({catalog:roster,id,characterId:101010,
+      skillId:10101000+slot,startMs,...options});
+    const heavy=draft('h',10,0);
+    const a=draft('a',1,0,{normalInputMode:'tap'});
+    expect(resolveCnStaticNormalChainPlan({...base,actions:[heavy],baseline:{initialSpecialResources:{101010115:100}}})).toBeNull();
+    expect(resolveCnStaticNormalChainPlan({...base,actions:[heavy],baseline:{initialSpecialResources:{101010115:0}},
+      baselinesByCharacter:{101010:{initialSpecialResources:{101010115:100}}}})).toBeNull();
+    expect(resolveCnStaticNormalChainPlan({...base,actions:[draft('h',10,0,{chargeDurationMs:800})]})).toBeNull();
+    expect(resolveCnStaticNormalChainPlan({...base,actions:[a,draft('h',10,5000)]})).toBeNull();
+    expect(resolveCnStaticNormalChainPlan({...base,actions:[a,draft('next',1,200,{normalInputMode:'tap'})]})).toBeNull();
+    const swap=createCnPlanningSwitchDraft({id:'in',catalog:roster,actorCharacterId:112002,targetCharacterId:101010,startMs:0});
+    expect(resolveCnStaticNormalChainPlan({...base,actions:[swap,draft('h',10,1000)]})).toBeNull();
+  });
+
+  it('reuses the ordinary prefix with an inactive teammate and falls back for unproved inputs',()=>{
+    const planning=normalizeCnPlanning({mode:CN_PLANNING_MODE,source:roster});
+    const characterId=101010,teammate=112002,actorId=`actor-${characterId}`;
+    const make=(id,skillId,startMs,owner=characterId)=>createCnPlanningActionDraft({
+      catalog:roster,id,characterId:owner,skillId,startMs,normalInputMode:skillId===10101001?'tap':null,
+    });
+    const actions=[make('a',10101001,0),make('e',10101012,5000)];
+    const plan={planning,characterId,actions,teamSlots:[{characterId},{characterId:teammate}],initialActorId:actorId,startMs:10000,
+      ids:Array.from({length:7},(_,i)=>`team-${i}`)};
+    expect(resolveCnStaticNormalChainPlan(plan).actions.map(row=>row.startMs)).toEqual([10000,10360,10980,11780,12300]);
+    expect(resolveCnStaticNormalChainPlan({...plan,initialActorId:`actor-${teammate}`})).toMatchObject({status:'blocked'});
+    for(const at of [6000,10000,11000]){
+      expect(resolveCnStaticNormalChainPlan({...plan,actions:[...actions,make('other',11200201,at,teammate)]})).toBeNull();
+    }
+    const swap=(id,from,to,startMs)=>createCnPlanningSwitchDraft({id,catalog:roster,actorCharacterId:from,targetCharacterId:to,startMs});
+    expect(resolveCnStaticNormalChainPlan({...plan,actions:[...actions,swap('out',characterId,teammate,6000),
+      swap('back',teammate,characterId,6400)]})).toBeNull();
+    expect(resolveCnStaticNormalChainPlan({...plan,actions:[...actions,{id:'pet',type:'kiboEvent',actorId,startMs:9000}]})).toBeNull();
+    expect(resolveCnStaticNormalChainPlan({...plan,petDeployments:[{petId:500005,ownerActorId:actorId}]})).toBeNull();
+    expect(resolveCnStaticNormalChainPlan({...plan,baselinesByCharacter:{[teammate]:{firstPassiveStartup:1}}})).toBeNull();
+  });
+
+  it('plans for the supplied foreground and allows a same-tick legal switch',()=>{
+    const planning=normalizeCnPlanning({mode:CN_PLANNING_MODE,source:roster});
+    const teamSlots=[{characterId:112002},{characterId:101010}];
+    const options={planning,characterId:101010,startMs:0,teamSlots,ids:Array.from({length:7},(_,i)=>`n${i}`)};
+    expect(resolveCnStaticNormalChainPlan(options)).toMatchObject({status:'blocked',reason:expect.stringContaining('前台窗口')});
+    expect(resolveCnStaticNormalChainPlan({...options,characterId:112002})).toMatchObject({status:'ready'});
+    expect(resolveCnStaticNormalChainPlan({...options,initialActorId:'actor-101010'})).toMatchObject({status:'ready'});
+    const enter=createCnPlanningSwitchDraft({id:'switch-in',catalog:roster,actorCharacterId:101010,targetCharacterId:112002,startMs:0});
+    const teammate={...options,characterId:112002,initialActorId:'actor-101010'};
+    expect(resolveCnStaticNormalChainPlan({...teammate,actions:[enter]})).toMatchObject({status:'ready',startMs:0});
+    const exit=createCnPlanningSwitchDraft({id:'switch-out',catalog:roster,actorCharacterId:112002,targetCharacterId:101010,startMs:400});
+    expect(resolveCnStaticNormalChainPlan({...teammate,actions:[enter,exit]})).toBeNull();
+    expect(resolveCnStaticNormalChainPlan({...options,actions:[{...exit,startMs:0}]})).toBeNull();
+  });
+
+  it('gives pending hero inputs and both lanes of F immediate display widths',()=>{
+    const planning=normalizeCnPlanning({mode:CN_PLANNING_MODE,source:roster});
+    const {catalog,heroes}=resolveCnPlanningSource(planning);
+    expect(heroes).toHaveLength(23);
+    for(const hero of heroes){
+      const actions=hero.actions.map(({skillId},i)=>createCnPlanningActionDraft({catalog,id:`a${i}`,skillId,
+        characterId:hero.characterId,startMs:i*5000}));
+      const view=projectCnPlanningTimeline({planning,actions,report:null});
+      for(const action of view){
+        expect(action.sourceDurationMs).toBeNull();
+        expect(action.displayDurationMs).toBeGreaterThan(0);
+      }
+      if(hero.characterId===101010){
+        expect(view.find(row=>row.actionKind==='pet-command')).toMatchObject({type:'kiboEvent',durationMs:0,sourceDurationMs:null});
+        expect(view.filter(row=>row.actionKind==='joint-attack').map(row=>row.type)).toEqual(['skill','kiboEvent']);
+        expect(view.find(row=>row.pairedJointAttack)).toMatchObject({durationMs:0,sourceDurationMs:null});
+      }
+    }
+  });
+
   it('covers all public heroes with bounded source-derived times and cutoffs', () => {
     const { entries, characterIds, sourceSnapshotId, schemaVersion, reference } = CN_STATIC_HANDOFF_CATALOG;
     expect(schemaVersion).toBe(1);
@@ -66,7 +233,7 @@ describe('frozen 3217420 handoff catalog', () => {
       .map(entry=>entry.sourceContext.predecessorControlId).filter((id,index,ids)=>ids.indexOf(id)===index).sort()).toEqual([10101005,10101012]);
     expect(derived.filter(entry=>entry.controlId===10101042&&entry.formIndex===1)
       .map(entry=>entry.sourceContext.predecessorControlId).filter((id,index,ids)=>ids.indexOf(id)===index).sort()).toEqual([10101005,10101012,10101013]);
-    expect(new Set(derived.map(entry=>entry.sourceContext.grade))).toEqual(new Set([0,6]));
+    expect(new Set(derived.map(entry=>entry.sourceContext.grade))).toEqual(new Set([0,1,2,3,4,5,6]));
     for(const entry of entries){
       expect(Object.keys(entry.derivationWindows)).toEqual(kinds.slice(0,4));
       for(const windows of Object.values(entry.derivationWindows))for(const window of windows){
@@ -77,6 +244,27 @@ describe('frozen 3217420 handoff catalog', () => {
       }
     }
     expect(lookupCnStaticHandoffEntry({characterId:101010,controlId:10101042,formIndex:0,actionKind:'charged-attack'})).toBeNull();
+  });
+
+  it('only exposes verified special-heavy cutoffs and bound leaves from the measured sources', () => {
+    const entries = CN_STATIC_HANDOFF_CATALOG.entries.filter(entry => entry.controlId === 10101042);
+    const a5 = entries.filter(entry => entry.formIndex === 0 && entry.sourceContext.predecessorControlId === 10101005);
+    const enhanced = entries.filter(entry => entry.formIndex === 1);
+    expect(a5.map(entry => entry.sourceContext.grade).sort()).toEqual([0,1,2,3,4,5,6]);
+    expect(enhanced).toHaveLength(6);
+    for (const entry of [...a5, ...enhanced]) {
+      expect(lookupCnStaticHandoffEntry(entry)).toBe(entry);
+      expect(entry.bestCutoffDeltaMs).toBeGreaterThan(0);
+      expect(entry.bestCutoffDeltaMs).toBeLessThan(entry.naturalStopDeltaMs);
+      for (const transition of Object.values(entry.transitions))
+        expect(transition.reasons ?? []).not.toContain('damage-evidence-unbound');
+    }
+    for (const entry of a5) {
+      for (const kind of kinds) {
+        expect(entry.transitions[kind].status).toBe('verified');
+        expect(entry.transitions[kind].safeDeltaMs).toBeGreaterThan(0);
+      }
+    }
   });
 
   it('resolves drag-time forms synchronously at measured bridge and stance boundaries',()=>{
@@ -137,6 +325,41 @@ describe('frozen 3217420 handoff catalog', () => {
       expect(resolveCnStaticHandoffGuide({...selector,...next})).toMatchObject({
         status:'candidate',reason:'unverified-derived-handoff',skipVerification:true,safe:null,naturalStopMs:5000,
       });
+    }
+  });
+
+  it('finds the verified special-heavy handoffs with only authored inputs or a provisional projection', () => {
+    const planning=normalizeCnPlanning({mode:CN_PLANNING_MODE,source:roster});
+    const actorId='actor-101010';
+    const normal='normal-attack', heavy='charged-attack', star='star-skill';
+    const opening=[[1,0],[1,360],[1,980],[1,1780],[1,2300],[10,3160]];
+    const cases=[
+      [opening,star,12,4060,0],
+      [[[12,0],[10,1740]],'ultimate',13,2640,0],
+      [[[13,0],[10,5160]],star,12,5680,1],
+      [[[13,0],[12,5200],[10,6940]],normal,1,7960,1],
+      [[[13,0],[12,5200],[10,6940]],heavy,10,7960,1],
+      [[[13,0],[1,5800],[1,7020],[1,8500],[1,9400]],star,12,9920,1],
+    ];
+    for(const [axis,actionKind,skill,at,formIndex] of cases) {
+      const actions=axis.map(([slot,startMs],i)=>createCnPlanningActionDraft({catalog:roster,id:'a'+i,
+        characterId:101010,skillId:10101000+slot,startMs,...(slot===1?{normalInputMode:'tap'}:{})}));
+      const projectedActions=projectCnPlanningTimeline({planning,actions,report:null});
+      const selector={actions,report:null,actorId,actionKind,skillId:10101000+skill,baseline:{grade:1},
+        baselinesByCharacter:{101010:{grade:6}},observationMs:30000};
+      expect(projectedActions.at(-1)).toMatchObject({provisionalDerived:true,presentationHint:{controlId:10101042,formIndex}});
+      for(const guide of [resolveCnStaticHandoffGuide(selector),resolveCnStaticHandoffGuide({...selector,projectedActions}),
+        resolveCnStaticHandoffGuide({...selector,actions:projectedActions})]) {
+        expect(guide).toMatchObject({source:'static-catalog',status:'verified',controlId:10101042,formIndex,safe:{inputAtMs:at}});
+        const ruler=projectCnHandoffRuler({guide,timeToPx:ms=>ms/20});
+        expect(snapCnHandoffRuler(ruler,at/20+1)).toMatchObject({kind:'safe',inputAtMs:at,label:'不丢伤最佳衔接'});
+      }
+      expect(resolveCnStaticHandoffGuide({...selector,baselinesByCharacter:{101010:{grade:1}}}))
+        .toMatchObject(axis===opening?{status:'verified',safe:{inputAtMs:at}}:{status:'candidate',safe:null});
+      if(axis[1]?.[0]===12&&actionKind===normal){
+        expect(resolveCnStaticHandoffGuide({...selector,actions:actions.slice(1),projectedActions}))
+          .toMatchObject({status:'verified',formIndex:0,safe:{inputAtMs:8460}});
+      }
     }
   });
 

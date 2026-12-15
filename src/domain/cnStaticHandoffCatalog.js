@@ -8,6 +8,7 @@ const byControl = new Map();
 const bySkill = new Map();
 const byKind = new Map();
 const byContext = new Map();
+const byContextConsensus = new Map();
 const inputKindBySkill = new Map();
 const switchActorIds = new Set(data.characterIds.map(id => `actor-${id}`));
 
@@ -41,6 +42,35 @@ for (const entry of data.entries) {
   inputKindBySkill.set(keyOf(characterId, entry.inputSkillId), actionKind);
 }
 
+// An executed control/form may have more than one witnessed entry path.
+// Share only timing and routes supported by every matching witness.
+for (const [key, witnesses] of byContext) {
+  const [first] = witnesses;
+  const allForms=byContext.get(keyOf(first.characterId,first.controlId,first.formIndex));
+  if (witnesses.length < 2 || allForms.some(row => row.bestCutoffDeltaMs !== first.bestCutoffDeltaMs ||
+    row.naturalStopDeltaMs !== first.naturalStopDeltaMs) || witnesses.some(row => row.skillId !== first.skillId ||
+    row.inputSkillId !== first.inputSkillId || row.actionKind !== first.actionKind ||
+    row.sourceContext.inputGesture !== first.sourceContext.inputGesture)) continue;
+
+  const same = (left, right) => JSON.stringify(left) === JSON.stringify(right);
+  // Context differences that change a verified route mean the form still
+  // needs its exact preceding action. R energy remains a separate question.
+  if(Object.entries(first.transitions).some(([kind, row])=>kind!=='ultimate'&&
+    witnesses.some(other=>(row.status==='verified'||other.transitions[kind]?.status==='verified')&&
+      !same(row,other.transitions[kind]))))continue;
+  const transitions = Object.fromEntries(Object.entries(first.transitions).map(([kind, transition]) => [
+    kind, transition.status === 'verified' && witnesses.every(row => same(row.transitions[kind], transition))
+      ? transition : {status:'unknown',earliestDeltaMs:null,sustainedDeltaMs:null,safeDeltaMs:null,
+        reasons:['static-handoff-context-unverified']},
+  ]));
+  const derivationWindows = Object.fromEntries(Object.entries(first.derivationWindows??{}).map(([kind, windows]) => [
+    kind, windows.filter(window => witnesses.every(row => row.derivationWindows?.[kind]?.some(other => same(window, other)))),
+  ]));
+  const { sourceContext, witness, ...identity } = first;
+  byContextConsensus.set(key,freeze({...identity,transitions,derivationWindows,
+    lastDamageDeltaMs:Math.max(...witnesses.map(row=>row.lastDamageDeltaMs??0))}));
+}
+
 /**
  * Read the selected source form. Skill or action-kind queries can resolve the
  * default form before the action has a compiled control ID.
@@ -51,9 +81,14 @@ export function lookupCnStaticHandoffEntry({ characterId, skillId, controlId, fo
   if (controlId != null) {
     const contextual = byContext.get(lookupKey(controlId));
     if (contextual) {
-      const matches = contextual.filter(entry=>Object.entries(entry.sourceContext).every(([key,value])=>sourceContext?.[key]===value) &&
-        (skillId==null||entry.skillId===skillId||entry.inputSkillId===skillId));
-      return matches.length===1?matches[0]:null;
+      const matchesSkill = entry => skillId==null||entry.skillId===skillId||entry.inputSkillId===skillId;
+      const matches = contextual.filter(entry=>matchesSkill(entry)&&
+        Object.entries(entry.sourceContext).every(([key,value])=>sourceContext?.[key]===value));
+      if(matches.length===1)return matches[0];
+      if(matches.length>1)return null;
+      const consensus = byContextConsensus.get(lookupKey(controlId));
+      const sameGesture = sourceContext?.inputGesture==null||sourceContext.inputGesture===contextual[0].sourceContext.inputGesture;
+      return consensus&&sameGesture&&matchesSkill(consensus)?consensus:null;
     }
     const entry = byControl.get(lookupKey(controlId));
     const matchesSkill = skillId == null || entry?.skillId === skillId || entry?.inputSkillId === skillId;
@@ -220,7 +255,10 @@ export function buildCnStaticHandoffGuide({
   if (cooldownUnknown) reasons.add('static-handoff-cooldown-readiness-unobserved');
   if (clipped || observationIncomplete) reasons.add('static-handoff-observation-incomplete');
   const safe = cooldownUnknown || observationIncomplete ? null : rawSafe;
-  const status = cooldownUnknown || observationIncomplete || clipped && !safe
+  const referenceSpRejected=kind==='ultimate'&&entry.sourceContext&&row.status==='blocked'&&
+    reasons.has('handoff-insufficient-sp');
+  if(referenceSpRejected)reasons.add('static-handoff-context-unverified');
+  const status = cooldownUnknown || observationIncomplete || clipped && !safe || referenceSpRejected
     ? 'unknown' : (aligned || unmeasured) && row.status === 'verified' ? 'candidate' : row.status;
   const holdAttackConditions = row.holdAttackConditions?.filter(condition =>
     startedAtMs + condition.conditionalDeltaMs < observationMs).map(condition => Object.freeze({

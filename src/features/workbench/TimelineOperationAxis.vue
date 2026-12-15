@@ -89,7 +89,7 @@
         },
       ]"
       :style="markerStyle(marker)"
-      :title="markerTitle(marker)"
+      :data-cn-tooltip="markerTitle(marker) || undefined"
       :aria-label="markerAriaLabel(marker)"
       :data-operation-id="marker.id"
       :data-action-id="planningMode ? undefined : marker.actionId"
@@ -224,7 +224,7 @@
         },
       ]"
       :style="clusterStyle(cluster)"
-      :title="clusterTitle(cluster)"
+      :data-cn-tooltip="clusterTitle(cluster) || undefined"
       :aria-label="clusterAriaLabel(cluster)"
       aria-haspopup="dialog"
       :aria-expanded="popoverState.open && popoverState.sourceId === cluster.id ? 'true' : 'false'"

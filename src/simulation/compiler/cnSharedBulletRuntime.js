@@ -237,6 +237,21 @@ export function createCnSharedBulletRuntime({scenario,binding,freezeWorld,freeze
       if (sourceIdentityPath) result.journal.push({kind:'source-bullet-actuation-identity',id:event.id,actorId:event.actorId,
         actionId:event.actionId,skillId:event.skillId,targetId:scenario.enemy.id,leaves,sourceIdentityPath});
     }
+    // Both Xiaoyu grade branches inject the same wind payload (ast_799,
+    // damage leaf ast_796) from a descendant bullet's own-element action.
+    // Record the possible addresses. Only settled hits enter completion facts.
+    for (const event of delta.ownEvents ?? []) {
+      if (event.skillId !== 10101042 || event.consumePackTargetAdmitted !== true) continue;
+      const leaves = event.ownElements.flatMap((ref, index) =>
+        ref.type === 'ConfigTConsumePackElementParams' && ref.resolved &&
+        [101010218, 101010220].includes(ref.elementId) &&
+        ref.sourceKey === `Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_${ref.elementId}.asset|0`
+          ? [{index, elementId:796, consumeElementId:ref.elementId}] : []);
+      if (!leaves.length) continue;
+      const sourceIdentityPath = sourceActuation(entry, event.id, 'wind-consume');
+      if (sourceIdentityPath) result.journal.push({kind:'source-bullet-actuation-identity',id:event.id,actorId:event.actorId,
+        actionId:event.actionId,skillId:event.skillId,targetId:scenario.enemy.id,leaves,sourceIdentityPath});
+    }
     for(const row of delta.ownEvents??[])row.controlSourceSequencePath=[Math.floor(row.timeMs/binding.stepMs),5,entry.rank];
     for(const row of delta.friendlyEvents??[])row.controlSourceSequencePath=[Math.floor(row.timeMs/binding.stepMs),5,entry.rank];
     const injections=[...delta.events.map(event=>({event,own:false})),...(delta.ownEvents??[]).filter(event=>event.ownReceiverPolicy==='main-hero-owner').map(event=>({event,own:true}))]

@@ -278,6 +278,33 @@
         </div>
       </header>
 
+      <section
+        v-if="actionCompletionNotice"
+        class="detail-completion-card"
+        :class="actionCompletionNotice.kind === 'interrupted' ? 'is-interrupted' : 'is-shifted'"
+        :data-completion-kind="actionCompletionNotice.kind"
+        data-testid="cn-detail-action-completion-card"
+        :role="actionCompletionNotice.kind === 'interrupted' ? 'alert' : 'status'"
+      >
+        <strong class="detail-completion-title" data-testid="cn-detail-action-completion-title">
+          {{ actionCompletionNotice.title }}
+        </strong>
+        <p
+          v-if="actionCompletionNotice.summaryLine"
+          class="detail-completion-line"
+          data-testid="cn-detail-action-completion-summary"
+        >
+          {{ actionCompletionNotice.summaryLine }}
+        </p>
+        <p
+          v-if="actionCompletionNotice.guidanceLine"
+          class="detail-completion-line is-guidance"
+          data-testid="cn-detail-action-completion-guidance"
+        >
+          {{ actionCompletionNotice.guidanceLine }}
+        </p>
+      </section>
+
       <p
         v-if="actionPostKillNotice"
         class="detail-post-kill-note"
@@ -304,12 +331,16 @@
         </div>
       </dl>
 
-      <p v-if="actionSummary.isZeroDamageAction && !actionPostKillNotice?.allPostKill" class="detail-functional-note" data-testid="cn-detail-action-zero-dmg-note">
+      <p
+        v-if="actionSummary.isZeroDamageAction && !actionPostKillNotice?.allPostKill && actionCompletionNotice?.kind !== 'interrupted'"
+        class="detail-functional-note"
+        data-testid="cn-detail-action-zero-dmg-note"
+      >
         本动作为功能／增益／切人动作，未产生直接敌方扣血
       </p>
 
       <div v-if="actionSummary.hits.length" class="detail-section" data-testid="cn-detail-action-hits-section">
-        <span class="detail-section-title">命中段（点击联动游标）</span>
+        <span class="detail-section-title">命中段（点击查看乘区溯源）</span>
         <div class="detail-hit-pills">
           <button
             v-for="(hit, idx) in actionSummary.hits"
@@ -320,7 +351,7 @@
             data-testid="cn-detail-hit-pill"
             @click="selectHit(hit)"
           >
-            <span v-if="hit.critical" class="crit-dot" title="普通暴击" data-testid="cn-detail-hit-crit-dot" />
+            <span v-if="hit.critical" class="crit-dot" data-cn-tooltip="普通暴击" data-testid="cn-detail-hit-crit-dot" />
             <span>#{{ idx + 1 }} · {{ formatSeconds(hit.timeMs) }}</span>
             <strong class="mono">{{ formatInt(hit.damage) }}</strong>
           </button>
@@ -625,14 +656,45 @@ function resolveActionMeta(actionId, skillId, sampleSnap = null) {
   const resolvedSkillId = skillId ?? fromProp?.skillId ?? fromReport?.skillId ?? sampleSnap?.skillId ?? null;
   const pres = resolvedSkillId != null ? props.report?.planningAdapter?.actionPresentations?.[resolvedSkillId] : null;
   const inputName = resolvedSkillId != null ? props.report?.planningAdapter?.inputSkillNames?.[resolvedSkillId] : null;
-  const startMs = fromProp?.startMs ?? fromReport?.startMs ?? sampleSnap?.timeMs ?? 0;
-  const rawDuration = fromProp?.durationMs ?? fromReport?.durationMs ?? null;
-  const endMs = fromProp?.endMs ??
-    fromReport?.endMs ??
-    (Number.isFinite(startMs) && Number.isFinite(rawDuration) ? startMs + rawDuration : null);
-  const durationMs = Number.isFinite(rawDuration)
-    ? rawDuration
-    : (Number.isFinite(startMs) && Number.isFinite(endMs) ? Math.max(0, endMs - startMs) : null);
+  let startMs = null;
+  let endMs = null;
+  let durationMs = null;
+  if (fromProp && Number.isFinite(fromProp.startMs)) {
+    startMs = fromProp.startMs;
+    if (Number.isFinite(fromProp.endMs) && fromProp.endMs >= startMs) {
+      endMs = fromProp.endMs;
+      durationMs = Math.max(0, endMs - startMs);
+    } else if (Number.isFinite(fromProp.sourceDurationMs) && fromProp.sourceDurationMs >= 0) {
+      durationMs = fromProp.sourceDurationMs;
+      endMs = startMs + durationMs;
+    } else if (Number.isFinite(fromProp.durationMs) && fromProp.durationMs > 0) {
+      durationMs = fromProp.durationMs;
+      endMs = startMs + durationMs;
+    } else if (
+      fromReport &&
+      Number.isFinite(fromReport.startMs) &&
+      Number.isFinite(fromReport.endMs) &&
+      fromReport.endMs >= fromReport.startMs
+    ) {
+      startMs = fromReport.startMs;
+      endMs = fromReport.endMs;
+      durationMs = Math.max(0, endMs - startMs);
+    } else if (Number.isFinite(fromProp.durationMs) && fromProp.durationMs === 0) {
+      durationMs = 0;
+      endMs = startMs;
+    }
+  } else if (fromReport && Number.isFinite(fromReport.startMs)) {
+    startMs = fromReport.startMs;
+    if (Number.isFinite(fromReport.endMs) && fromReport.endMs >= startMs) {
+      endMs = fromReport.endMs;
+      durationMs = Math.max(0, endMs - startMs);
+    } else if (Number.isFinite(fromReport.durationMs) && fromReport.durationMs >= 0) {
+      durationMs = fromReport.durationMs;
+      endMs = startMs + durationMs;
+    }
+  } else {
+    startMs = sampleSnap?.timeMs ?? 0;
+  }
 
   const actorId = fromProp?.actorId ?? fromReport?.actorId ?? sampleSnap?.actorId ?? null;
   const petCasts = Array.isArray(props.report?.nativePets?.casts) ? props.report.nativePets.casts : [];
@@ -667,7 +729,8 @@ function resolveActionMeta(actionId, skillId, sampleSnap = null) {
   const derivedMatch = actionId != null && (
     triggeredCastsList.some(t => t.actionId === actionId) ||
     triggeredFragmentsList.some(f => f.actionId === actionId) ||
-    fromProp?.derivedFromActionId != null
+    fromProp?.derivedFromActionId != null ||
+    fromProp?.sourceTriggeredFragment === true
   );
 
   const skillMod100 = Number.isSafeInteger(resolvedSkillId) ? resolvedSkillId % 100 : null;
@@ -961,9 +1024,14 @@ const actionSummary = computed(() => {
     const meta = resolveActionMeta(aid, firstHit?.skillId, firstSnap);
     const hasNoEnemyHits = hits.length === 0 && (byAct == null || byAct.total === 0);
     const isZeroDamageAction = Boolean(aid != null && hasNoEnemyHits);
+    const summedAttrHits = hits.length > 0 && hits.every(h => Number.isFinite(h.damage))
+      ? hits.reduce((sum, h) => sum + h.damage, 0)
+      : null;
     const totalDamage = byAct
       ? byAct.total
-      : (props.focusItem?.kind === 'hit' ? (hits[0]?.damage ?? null) : (isZeroDamageAction ? 0 : null));
+      : (props.focusItem?.kind === 'hit'
+        ? (hits[0]?.damage ?? null)
+        : (summedAttrHits != null ? summedAttrHits : (isZeroDamageAction ? 0 : null)));
     const hitCount = byAct?.hitCount ?? (attrHits.length || (isZeroDamageAction ? 0 : null));
     const teamSharePct = (
       Number.isFinite(totalDamage) &&
@@ -1021,6 +1089,148 @@ const resolvedFirstLethal = computed(() => {
   if (ks?.status === 'killed' && Number.isFinite(ks.firstLethal?.timeMs)) {
     return { elapsedMs: ks.firstLethal.timeMs, campaignMs: null };
   }
+  return null;
+});
+
+const COMPLETE_COMPLETION_STATUSES = new Set(['complete', 'natural-end', 'complete-follow-through']);
+const INTERRUPTED_TERMINATIONS = new Set(['source-input-interruption', 'source-player-switch-stop']);
+
+function compareSourceSequencePaths(a, b) {
+  if (!Array.isArray(a) || !Array.isArray(b)) return 0;
+  const len = Math.max(a.length, b.length);
+  for (let i = 0; i < len; i += 1) {
+    const va = Number(a[i] ?? 0);
+    const vb = Number(b[i] ?? 0);
+    if (va !== vb) return va - vb;
+  }
+  return 0;
+}
+
+const actionCompletionNotice = computed(() => {
+  const summary = actionSummary.value;
+  const aid = summary?.actionId;
+  if (aid == null || aid === '') return null;
+  const fromPropAction = (props.actions ?? []).find(a => a.id === aid)?.completion ?? null;
+  const fromReportAction = (props.report?.actions ?? []).find(a => a.id === aid)?.completion ?? null;
+  const fromReportList = (props.report?.actionCompletions ?? []).find(c => c.actionId === aid) ?? null;
+  if (!fromPropAction && !fromReportAction && !fromReportList) return null;
+  const c = {
+    ...(fromPropAction ?? {}),
+    ...(fromReportAction ?? {}),
+    ...(fromReportList ?? {}),
+  };
+
+  const lifecycles = Array.isArray(props.report?.mainSkillLifecycles) ? props.report.mainSkillLifecycles : [];
+  const triggeredGroups = Array.isArray(props.report?.triggeredSkillGroups) ? props.report.triggeredSkillGroups : [];
+  const semanticGroup = triggeredGroups.find(g => g?.actionId === aid) ?? null;
+  const directLife = lifecycles.find(l => l?.actionId === aid) ?? null;
+  const finalLife = semanticGroup?.finalActionId
+    ? (lifecycles.find(l => l?.actionId === semanticGroup.finalActionId) ?? directLife)
+    : directLife;
+  const resolvedTermination = semanticGroup?.termination ?? finalLife?.termination ?? directLife?.termination ?? null;
+  const lifecycleStopMs = Number.isFinite(semanticGroup?.stoppedAtMs)
+    ? semanticGroup.stoppedAtMs
+    : (Number.isFinite(finalLife?.stoppedAtMs)
+      ? finalLife.stoppedAtMs
+      : (Number.isFinite(directLife?.stoppedAtMs) ? directLife.stoppedAtMs : null));
+
+  const observed = Number.isFinite(c.observedHitCount) ? Math.max(0, Math.trunc(c.observedHitCount)) : null;
+  const expected = Number.isFinite(c.expectedHitCount) ? Math.max(0, Math.trunc(c.expectedHitCount)) : null;
+  const confirmedMissing = Number.isFinite(c.confirmedMissingCount)
+    ? Math.max(0, Math.trunc(c.confirmedMissingCount))
+    : (c.status === 'damage-interrupted'
+      ? (Number.isFinite(c.missingHitCount)
+        ? Math.max(0, Math.trunc(c.missingHitCount))
+        : (Array.isArray(c.missingHitKeys) && c.missingHitKeys.length > 0 ? c.missingHitKeys.length : null))
+      : (COMPLETE_COMPLETION_STATUSES.has(c.status) ? 0 : null));
+  const shiftedHits = Number.isFinite(c.shiftedHitCount) ? Math.max(0, Math.trunc(c.shiftedHitCount)) : 0;
+
+  if ((confirmedMissing != null && confirmedMissing > 0) || (c.status === 'damage-interrupted' && confirmedMissing == null)) {
+    const title = confirmedMissing != null && confirmedMissing > 0
+      ? `! 提前打断 · 确认丢失 ${confirmedMissing} 段伤害`
+      : '! 提前打断 · 伤害未打完';
+    const summaryParts = [];
+    if (observed != null && expected != null) {
+      summaryParts.push(`实际结算 ${observed}/${expected} 段`);
+    } else if (observed != null) {
+      summaryParts.push(`实际结算 ${observed} 段`);
+    }
+    const stopMs = Number.isFinite(c.stoppedAtMs)
+      ? c.stoppedAtMs
+      : (Number.isFinite(c.interruptedAtMs)
+        ? c.interruptedAtMs
+        : (INTERRUPTED_TERMINATIONS.has(resolvedTermination) && lifecycleStopMs != null ? lifecycleStopMs : null));
+
+    let interrupterId = c.interruptedByActionId != null && c.interruptedByActionId !== ''
+      ? c.interruptedByActionId
+      : null;
+    let interrupterSkillId = null;
+
+    if (!interrupterId && resolvedTermination === 'source-input-interruption' && stopMs != null) {
+      const stopLife = finalLife ?? directLife;
+      const stopPath = Array.isArray(stopLife?.stopSourceSequencePath) ? stopLife.stopSourceSequencePath : null;
+      const actorId = stopLife?.actorId ?? null;
+      if (actorId && stopPath && stopPath.length > 0) {
+        const ownIds = new Set([
+          aid,
+          ...(semanticGroup?.sourceActionIds ?? []),
+          ...(semanticGroup?.occupancyActionIds ?? []),
+        ]);
+        const sameTickSuccessors = lifecycles.filter(candidate => (
+          candidate &&
+          candidate.actionId != null &&
+          !ownIds.has(candidate.actionId) &&
+          candidate.actorId === actorId &&
+          Number.isFinite(candidate.startedAtMs) &&
+          candidate.startedAtMs === stopMs &&
+          Array.isArray(candidate.startSourceSequencePath) &&
+          candidate.startSourceSequencePath.length > 0 &&
+          candidate.startSourceSequencePath[0] === stopPath[0] &&
+          compareSourceSequencePaths(candidate.startSourceSequencePath, stopPath) > 0
+        ));
+        if (sameTickSuccessors.length === 1) {
+          interrupterId = sameTickSuccessors[0].actionId;
+          interrupterSkillId = sameTickSuccessors[0].skillId ?? null;
+        }
+      }
+    }
+
+    const interrupterName = interrupterId && (actionExistsInCurrentReport(interrupterId) || interrupterSkillId != null)
+      ? resolveActionName(interrupterId, interrupterSkillId)
+      : '';
+    if (interrupterName && stopMs != null) {
+      summaryParts.push(`于 ${formatSeconds(stopMs)} 被「${interrupterName}」打断`);
+    } else if (interrupterName) {
+      summaryParts.push(`被「${interrupterName}」打断`);
+    } else if (stopMs != null) {
+      summaryParts.push(`于 ${formatSeconds(stopMs)} 提前中止`);
+    }
+    const guidanceLine = Number.isFinite(c.safeInputAtMs)
+      ? `完整保伤需将后招移至 ${formatSeconds(c.safeInputAtMs)} 后`
+      : '完整保伤时点待确认';
+    return {
+      kind: 'interrupted',
+      title,
+      summaryLine: summaryParts.join(' · '),
+      guidanceLine,
+    };
+  }
+
+  if (
+    COMPLETE_COMPLETION_STATUSES.has(c.status) &&
+    confirmedMissing === 0 &&
+    shiftedHits > 0 &&
+    (expected == null || observed == null || observed >= expected)
+  ) {
+    const ratioText = observed != null && expected != null ? ` ${observed}/${expected} 段` : '';
+    return {
+      kind: 'shifted-complete',
+      title: `已完整结算${ratioText}（其中 ${shiftedHits} 段受后续停表/动作顺延，未丢失伤害）`,
+      summaryLine: '',
+      guidanceLine: '',
+    };
+  }
+
   return null;
 });
 
@@ -1377,16 +1587,13 @@ function recipientLabel(bar) {
 
 function jumpToAction(actionId, skillId) {
   if (!actionId) return;
-  const meta = resolveActionMeta(actionId, skillId);
   emit('select-action', actionId);
   emit('update:focusItem', { kind: 'action', id: actionId });
-  if (Number.isFinite(meta.startMs)) emit('seek-ms', meta.startMs);
 }
 
 function focusLinkedOverlay(pill) {
   if (!pill) return;
   emit('update:focusItem', { kind: pill.kind, id: pill.id, data: pill.data });
-  if (Number.isFinite(pill.data?.startMs)) emit('seek-ms', pill.data.startMs);
 }
 
 function endReasonLabel(reason) {
@@ -1416,7 +1623,6 @@ function markEndLabel(seg) {
 
 function selectHit(hit) {
   emit('update:focusItem', { kind: 'hit', id: hit.hitKey, data: hit });
-  if (Number.isFinite(hit.timeMs)) emit('seek-ms', hit.timeMs);
 }
 
 function onSelectTopSkill(row) {
@@ -1424,7 +1630,6 @@ function onSelectTopSkill(row) {
     emit('select-action', row.actionId);
     emit('update:focusItem', { kind: 'action', id: row.actionId });
   }
-  if (Number.isFinite(row.firstMs)) emit('seek-ms', row.firstMs);
 }
 
 function clearFocus() {
@@ -2053,6 +2258,59 @@ button:focus-visible {
   background: var(--panel);
   color: var(--body);
   border-color: var(--line-strong);
+}
+
+.detail-completion-card {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin: 0;
+  padding: 7px 9px;
+  border-radius: var(--r-btn, 4px);
+  font-size: 11.5px;
+  line-height: 1.45;
+}
+
+.detail-completion-card.is-interrupted {
+  border: 1px solid color-mix(in srgb, var(--mark) 48%, transparent);
+  background: var(--mark-soft);
+  color: var(--body);
+}
+
+.detail-completion-card.is-interrupted .detail-completion-title {
+  color: #962729;
+  font-weight: 700;
+}
+
+:global([data-theme='dark'] .cn-selection-detail .detail-completion-card.is-interrupted) {
+  border-color: color-mix(in srgb, var(--mark) 55%, transparent);
+  background: #3a201f;
+  color: var(--ink);
+}
+
+:global([data-theme='dark'] .cn-selection-detail .detail-completion-card.is-interrupted .detail-completion-title) {
+  color: #ff9f98;
+}
+
+.detail-completion-card.is-shifted {
+  border: 1px solid color-mix(in srgb, var(--focus) 38%, transparent);
+  background: var(--focus-soft);
+  color: var(--body);
+}
+
+.detail-completion-card.is-shifted .detail-completion-title {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.detail-completion-line {
+  margin: 0;
+  font-size: 11px;
+  line-height: 1.45;
+}
+
+.detail-completion-line.is-guidance {
+  font-weight: 600;
 }
 
 .detail-post-kill-note {

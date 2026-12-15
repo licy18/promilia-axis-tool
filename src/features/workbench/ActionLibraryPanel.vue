@@ -215,7 +215,7 @@
           :data-timing-status="entry.timingStatus"
           :data-scheduling-status="entry.schedulingStatus"
           :data-attack-input-count="entry.attackInputSegments?.length ?? 0"
-          :title="compactPlanning ? `${entry.label} · ${formatActionEntryMeta(entry)}` : entry.mechanicsTooltip"
+          :data-cn-tooltip="(compactPlanning ? `${entry.label} · ${formatActionEntryMeta(entry)}` : entry.mechanicsTooltip) || undefined"
           :disabled="entry.mechanicsClassification === 'loading'"
           :data-entry-type="entry.timelineEntryType ?? 'skill'"
           :data-drag-enabled="entry.mechanicsClassification !== 'loading'"
@@ -262,7 +262,7 @@
         </button>
         <button v-if="entry.normalAttackMode==='chain'" type="button" class="single-normal-entry" :class="{ 'is-dragging': isSkillEntryDragging(entry, 'single') }" data-testid="cn-normal-single-entry"
           :data-dragging="isSkillEntryDragging(entry, 'single') ? 'true' : undefined"
-          :data-skill-id="entry.skillId" title="仅放置一次普攻输入，用于手动细调连段"
+          :data-skill-id="entry.skillId" data-cn-tooltip="仅放置一次普攻输入，用于手动细调连段"
           aria-label="单次普攻"
           @pointerdown="beginSkillTimelineEntryDrag($event,{...entry,normalAttackMode:'single'})"
           @click="$emit('add-skill-action',{...entry,normalAttackMode:'single'})">{{ compactPlanning ? '单次' : '单次普攻' }}</button>
@@ -291,7 +291,7 @@
           :data-mechanics-classification="entry.mechanicsClassification"
           :data-timing-status="entry.timingStatus"
           :data-scheduling-status="entry.schedulingStatus"
-          :title="entry.mechanicsTooltip"
+          :data-cn-tooltip="entry.mechanicsTooltip || undefined"
           :disabled="entry.mechanicsClassification === 'loading'"
           data-entry-type="kiboEvent"
           :data-drag-enabled="entry.mechanicsClassification !== 'loading'"

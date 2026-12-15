@@ -33,7 +33,7 @@
         <div class="scenario-commands">
           <button
             type="button"
-            title="重命名当前方案"
+            data-cn-tooltip="重命名当前方案"
             aria-label="重命名当前方案"
             data-testid="workbench-scenario-rename"
             @click="startRename"
@@ -42,7 +42,7 @@
           </button>
           <button
             type="button"
-            title="复制当前方案"
+            data-cn-tooltip="复制当前方案"
             aria-label="复制当前方案"
             data-testid="workbench-scenario-duplicate"
             :disabled="workspace.scenarios.length >= maxScenarios"
@@ -52,7 +52,7 @@
           </button>
           <button
             type="button"
-            title="删除当前方案"
+            data-cn-tooltip="删除当前方案"
             aria-label="删除当前方案"
             data-testid="workbench-scenario-delete"
             :disabled="workspace.scenarios.length <= 1"
@@ -83,7 +83,7 @@
       <button
         class="scenario-add"
         type="button"
-        title="新建方案"
+        data-cn-tooltip="新建方案"
         aria-label="新建方案"
         data-testid="workbench-scenario-add"
         :disabled="workspace.scenarios.length >= maxScenarios"

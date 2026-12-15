@@ -5,7 +5,7 @@
       type="button"
       class="cn-entity-picker-trigger"
       :aria-label="triggerAriaLabel"
-      :title="triggerAriaLabel"
+      :data-cn-tooltip="triggerAriaLabel || undefined"
       aria-haspopup="dialog"
       :aria-expanded="popoverOpen"
       :data-testid="`cn-character-picker-trigger-${index}`"

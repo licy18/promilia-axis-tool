@@ -22,7 +22,7 @@
         },
       ]"
       :style="entry.style"
-      :title="formatBarTitle(entry.bar)"
+      :data-cn-tooltip="formatBarTitle(entry.bar) || undefined"
       :aria-label="formatBarTitle(entry.bar)"
       :data-buff-id="entry.bar.id"
       :data-provider-key="entry.bar.providerKey || ''"
@@ -84,7 +84,7 @@
       v-if="overflowBars.length > 0"
       type="button"
       class="cn-buff-overflow"
-      :title="`另有 ${overflowBars.length} 条并行状态，点击查看并选择`"
+      :data-cn-tooltip="`另有 ${overflowBars.length} 条并行状态，点击查看并选择`"
       :aria-expanded="overflowOpen ? 'true' : 'false'"
       data-testid="cn-timeline-buff-overflow"
       @pointerdown.stop

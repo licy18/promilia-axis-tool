@@ -57,6 +57,215 @@ const xiaoyuReplayOptions = (axis,extra={}) => {
 };
 
 describe('3217420 小玉来源形态与缘结值', () => {
+  it('agrees with the real foreground admission before committing a static normal batch', async () => {
+    const ai=112002;
+    const input=xiaoyuReplayOptions([], {teamSlots:[{characterId:hero},{characterId:ai}]});
+    const ids=Array.from({length:7},(_,i)=>`normal-${i}`);
+    const inactive={...input,initialActorId:`actor-${ai}`};
+    expect(timeline.resolveCnStaticNormalChainPlan({...inactive,characterId:hero,startMs:0,ids}))
+      .toMatchObject({status:'blocked',reason:expect.stringContaining('前台窗口')});
+    const rejected=await runtime({kind:'cn-planning',bossScope:true,resultMode:'normal-chain',options:{...inactive,
+      normalChain:{characterId:hero,startMs:0,ids}}});
+    expect(rejected).toMatchObject({ok:false,error:expect.stringContaining('前台窗口')});
+
+    const enter=draft.createCnPlanningSwitchDraft({id:'switch',actorCharacterId:hero,targetCharacterId:ai,startMs:0});
+    const active={...input,initialActorId:actorId,actions:[enter]};
+    const plan=timeline.resolveCnStaticNormalChainPlan({...active,characterId:ai,startMs:0,ids});
+    expect(plan).toMatchObject({status:'ready',startMs:0});
+    const accepted=await run({...active,actions:[enter,...plan.actions]},'timeline');
+    expect(accepted.teamSwitches.requests[0]).toMatchObject({accepted:true,timeMs:0,targetActorId:`actor-${ai}`});
+    expect(accepted.mainSkillLifecycles.filter(row=>ids.includes(row.actionId)).map(row=>[row.startedAtMs,row.controlId]))
+      .toEqual([[0,11200201],[200,11200202],[620,11200203]]);
+  });
+
+  it('splits the delayed bond burst and uses its observed normal window', async () => {
+    const axis = [...xiaoyuRegressionAxis.slice(0, 6), [12,4060], [10,5800], [10,7320]];
+    const input = xiaoyuReplayOptions(axis);
+    const report = await run(input, 'timeline');
+    expect(report.triggeredSkillGroups).toContainEqual(expect.objectContaining({
+      actionId:'a8', finalActionId:'auto-burst-a8', stoppedAtMs:12980,
+    }));
+    expect(report.stanceWindows).toContainEqual(expect.objectContaining({
+      actionId:'auto-burst-a8', elementId:101010129, startMs:8600, endMs:18600,
+    }));
+    const projected = timeline.projectCnPlanningTimeline({...input, report, current:true});
+    expect(projected.find(action=>action.id==='a8')).toMatchObject({name:'重击',startMs:7320,durationMs:1280,
+      sourceDurationMs:1280,displayDurationMs:1280});
+    expect(projected.find(action=>action.id==='auto-burst-a8')).toMatchObject({name:'强化重击',startMs:8600,durationMs:4380,
+      sourceDurationMs:4380,displayDurationMs:1000,sourceTriggeredFragment:true,sourceInputActionId:'a8',derivedFromActionId:'a8',
+      display:{variantKey:'enhanced-heavy',badge:'强'},note:'满缘结值自动派生的强化重击；只读并随来源重击联动，不单独保存'});
+    expect(projected.some(action=>action.name.includes('满缘结爆发'))).toBe(false);
+    const hint = (targetStartMs, actions=input.actions) => timeline.resolveCnNextPresentationHint({actions,report,targetStartMs,
+      actorId,skillId:10101001,actionKind:'normal-attack'});
+    expect(hint(8800)).toBeNull();
+    for(const ms of [9900,10400,13000])expect(hint(ms)).toMatchObject({controlId:10101001,formIndex:1,windowMinMs:9900});
+    expect(hint(9900,input.actions.map(action=>action.id==='a8'?{...action,startMs:7340}:action))).toBeNull();
+    const admitted=await run(xiaoyuReplayOptions([...axis,[1,9900]]),'timeline');
+    expect(forms(admitted)).toContainEqual(['a9',10101001,1]);
+    const followup=xiaoyuReplayOptions([...axis,[1,9900]]);
+    const stopped=timeline.projectCnPlanningTimeline({...followup,report:admitted,current:true});
+    expect(stopped.find(action=>action.id==='auto-burst-a8')).toMatchObject({durationMs:1300,displayDurationMs:1300});
+    const chainOptions={...input,report,current:true,characterId:hero,ids:Array.from({length:7},(_,i)=>`chain${i}`)};
+    expect(timeline.resolveCnStaticNormalChainPlan({...chainOptions,startMs:8800})).toMatchObject({status:'blocked',nextReadyMs:9900});
+    expect(timeline.resolveCnStaticNormalChainPlan({...chainOptions,startMs:9900}).actions.map(action=>action.startMs))
+      .toEqual([9900,11120,12560]);
+    const full=await run(input,'full');
+    expect(full.normalContinuations.filter(row=>row.actionId==='auto-burst-a8'))
+      .toEqual(report.normalContinuations.filter(row=>row.actionId==='auto-burst-a8'));
+    const fullChain={...chainOptions,report:full};
+    expect(timeline.resolveCnStaticNormalChainPlan({...fullChain,startMs:8800})).toMatchObject({status:'blocked',nextReadyMs:9900});
+    const exact=timeline.resolveCnStaticNormalChainPlan({...fullChain,startMs:9900});
+    expect(exact).toMatchObject({status:'ready',actions:[9900,11120,12560].map(startMs=>expect.objectContaining({startMs}))});
+    const exactReport=await run({...input,actions:[...input.actions,...exact.actions]},'timeline');
+    expect(forms(exactReport).filter(([id])=>chainOptions.ids.includes(id))).toEqual([
+      ['chain0',10101001,1],['chain1',10101004,1],['chain2',10101005,1],
+    ]);
+    expect(timeline.resolveCnStaticHandoffGuide({actions:input.actions,report,actorId,skillId:10101001,actionKind:'normal-attack'}))
+      .toMatchObject({actionId:'auto-burst-a8',executingActionId:'auto-burst-a8',controlId:10101010,formIndex:2,
+        status:'verified',earliest:{inputAtMs:9900},safe:{inputAtMs:9900}});
+    const guideOptions={actions:input.actions,report:full,actorId,observationMs:30000};
+    const nextA={...guideOptions,skillId:10101001,actionKind:'normal-attack',
+      handoffQuery:{actorId,actionId:'a8',next:{actorId,skillId:10101001,inputType:1}}};
+    const selected=timeline.resolveCnStaticHandoffGuide({...nextA,beforeMs:8600});
+    expect(selected).toMatchObject({actionId:'auto-burst-a8',status:'verified',safe:{inputAtMs:9900}});
+    expect(timeline.resolveCnStaticHandoffGuide({...nextA,beforeMs:8580})).toMatchObject({actionId:'a8',formIndex:0});
+    expect(timeline.resolveCnPlanningAppendSuggestion({...nextA,staticHandoffCatalog:true})).toMatchObject({startMs:9900,source:'safe'});
+    expect(timeline.resolveCnStaticNormalChainPlan({...fullChain})).toMatchObject({startMs:9900,status:'ready'});
+    const e={...guideOptions,skillId:10101012,actionKind:'star-skill',beforeMs:9500};
+    expect(timeline.resolveCnStaticHandoffGuide({...e,cooldownReadiness:[]})).toMatchObject({actionId:'auto-burst-a8',
+      status:'verified',safe:{inputAtMs:9600}});
+    const cooled=timeline.resolveCnStaticHandoffGuide(e);
+    expect(cooled).toMatchObject({status:'candidate',safe:{inputAtMs:20080},reasons:expect.arrayContaining(['static-handoff-cooldown-aligned'])});
+    expect(timeline.projectCnHandoffRuler({guide:cooled,timeToPx:ms=>ms/20}).points)
+      .toEqual(expect.arrayContaining([expect.objectContaining({kind:'safe',inputAtMs:20080,snapEligible:true})]));
+    expect(timeline.resolveCnStaticHandoffGuide({...guideOptions,skillId:10101013,actionKind:'ultimate'}))
+      .toMatchObject({status:'unknown',safe:null});
+
+    for(const startMs of [9900,10500,13000,14500,15940]){
+      const batch=timeline.resolveCnStaticNormalChainPlan({...fullChain,startMs});
+      expect(batch.actions.map(row=>row.startMs)).toEqual([startMs,startMs+1220,startMs+2660]);
+      expect(batch.presentationHints.map(row=>row.controlId)).toEqual([10101001,10101004,10101005]);
+      if(startMs===14500||startMs===15940){
+        const proof=await run({...input,actions:[...input.actions,...batch.actions]},'timeline');
+        expect(forms(proof).filter(([id])=>chainOptions.ids.includes(id))).toEqual([
+          ['chain0',10101001,1],['chain1',10101004,1],['chain2',10101005,1],
+        ]);
+      }
+    }
+    expect(timeline.resolveCnStaticNormalChainPlan({...fullChain,startMs:15960})).toBeNull();
+    const dispelled={...full,stanceWindows:full.stanceWindows.map(row=>({...row,reason:'dispel'}))};
+    expect(timeline.resolveCnStaticNormalChainPlan({...fullChain,report:dispelled,startMs:15940})).toBeNull();
+    expect(timeline.resolveCnStaticNormalChainPlan({...fullChain,startMs:17000})).toBeNull();
+    expect(timeline.resolveCnStaticNormalChainPlan({...fullChain,startMs:18600}).actions.map(row=>row.startMs))
+      .toEqual([18600,18960,19580,20380,20900]);
+
+    for(const startMs of [9900,13000]){
+      const continued=xiaoyuReplayOptions([...axis,[1,startMs]]);
+      const pending=timeline.projectCnPlanningTimeline({...continued,report:full,current:false,contextKey:'same',reportContextKey:'same'});
+      expect(pending.at(-1)).toMatchObject({provisionalDerived:true,display:{badge:'强1'},displayDurationMs:1100});
+      expect(timeline.resolveCnStaticHandoffGuide({actions:continued.actions,projectedActions:pending,actorId,
+        skillId:10101001,actionKind:'normal-attack'})).toMatchObject({status:'verified',safe:{inputAtMs:startMs+1220}});
+      const settled=startMs===9900?admitted:await run(continued,'timeline');
+      expect(timeline.projectCnPlanningTimeline({...continued,report:settled,current:true}).at(-1))
+        .toMatchObject({display:{badge:'强1'},displayDurationMs:1100});
+    }
+    const added=timeline.projectCnPlanningTimeline({...input,actions:[...input.actions,...exact.actions],report:full,current:false,
+      contextKey:'same',reportContextKey:'same'});
+    expect(added.slice(-3).map(row=>[row.display.badge,row.displayDurationMs])).toEqual([['强1',1220],['强2',1440],['强3',500]]);
+    const two=xiaoyuReplayOptions([...axis,[1,9900],[1,11120]]);
+    expect(timeline.projectCnPlanningTimeline({...two,report:full,current:false,contextKey:'same',reportContextKey:'same'})
+      .slice(-2).map(row=>[row.display.badge,row.displayDurationMs])).toEqual([['强1',1220],['强2',1000]]);
+  },30000);
+
+  it.each([
+    [[[1,0],[12,5000]],10000,null],
+    [[[1,0],[1,360]],7000,null],
+    [[[10,0]],7000,null],
+    [[[1,0],[12,5000]],10000,[{characterId:hero},{characterId:112002}]],
+  ])('matches the ordinary nonempty prefix %j without requesting a report',async (axis,startMs,teamSlots)=>{
+    const input=xiaoyuReplayOptions(axis,teamSlots?{teamSlots,initialActorId:actorId}:{});
+    const normalChain={characterId:hero,startMs,ids:Array.from({length:7},(_,i)=>`chain${i}`)};
+    const plan=timeline.resolveCnStaticNormalChainPlan({...input,...normalChain});
+    const expected=[0,360,980,1780,2300].map(delta=>startMs+delta);
+    expect(plan).toMatchObject({status:'ready',actions:expected.map(startMs=>expect.objectContaining({startMs}))});
+    expect(plan.presentationHints.map(row=>[row.controlId,row.formIndex]))
+      .toEqual([1,2,3,4,5].map(stage=>[10101000+stage,0]));
+    const worker=await run({...input,normalChain},'normal-chain');
+    expect(worker.normalChainPlan.actions.map(row=>row.startMs)).toEqual(expected);
+    expect(forms(worker).filter(([id])=>normalChain.ids.includes(id)))
+      .toEqual([1,2,3,4,5].map((stage,index)=>[`chain${index}`,10101000+stage,0]));
+    const view=timeline.projectCnPlanningTimeline({...input,actions:[...input.actions,...plan.actions]});
+    expect(view.slice(-5).map(row=>row.display.stage)).toEqual([1,2,3,4,5]);
+  });
+
+  it('only reuses a retained bond burst when the authored prefix still matches', async () => {
+    const axis = [...xiaoyuRegressionAxis.slice(0, 6), [12,4060], [10,5800], [10,7320]];
+    const input = xiaoyuReplayOptions(axis);
+    const report = await run(input,'timeline');
+    const followup = draft.createCnPlanningActionDraft({
+      id:'after',characterId:hero,skillId:10101001,startMs:9900,normalInputMode:'tap',
+    });
+    const contextKey = JSON.stringify(input.baseline);
+    const hint = actions => timeline.resolveCnNextPresentationHint({
+      actions,report,current:false,reportContextKey:contextKey,contextKey,stanceWindows:report.stanceWindows,actorId,skillId:10101001,
+      actionKind:'normal-attack',targetStartMs:9900,actionId:followup.id,
+    });
+    const project = actions => timeline.projectCnPlanningTimeline({...input,actions,report,current:false,reportContextKey:contextKey,contextKey});
+    const intact = [...input.actions,followup];
+    expect(hint(intact)).toMatchObject({controlId:10101001,formIndex:1});
+    expect(project(intact).find(action=>action.id===followup.id)).toMatchObject({
+      provisionalDerived:true,display:{variantKey:'enhanced-normal'},
+    });
+
+    const removed=input.actions.filter(action=>action.id!=='a7');
+    const moved=input.actions.map(action=>action.id==='a7'?{...action,startMs:5840}:action);
+    for(const prefix of [removed,moved]){
+      expect(hint([...prefix,followup])).toBeNull();
+      const projected=project([...prefix,followup]);
+      expect(projected.find(action=>action.id===followup.id)).not.toHaveProperty('presentationHint');
+      expect(timeline.resolveCnStaticHandoffGuide({actions:projected,actorId,skillId:10101001,actionKind:'normal-attack',
+        handoffQuery:{actorId,actionId:'a8',next:{actorId,inputType:1,skillId:10101001}}}))
+        .toMatchObject({status:'candidate',safe:null});
+    }
+    const accepted=await run({...input,actions:[...removed,followup]},'timeline');
+    expect(forms(accepted)).toContainEqual(['after',10101001,0]);
+    expect(accepted.triggeredSkillGroups.some(group=>group.actionId==='a8')).toBe(false);
+    const rejected=await runtime({kind:'cn-planning',bossScope:true,resultMode:'timeline',options:{...input,actions:[...moved,followup]}});
+    expect(rejected).toMatchObject({ok:false,error:expect.stringContaining('7360ms')});
+  },30000);
+
+  it('requires the same configuration to use a retained opening bond burst', async () => {
+    const fullStock = xiaoyuReplayOptions([[10,0]], {initial:100});
+    const emptyStock = xiaoyuReplayOptions([[10,0],[1,1300]], {initial:0});
+    const report = await run(fullStock, 'timeline');
+    expect(report.stanceWindows).toContainEqual(expect.objectContaining({
+      actionId:'auto-burst-a0', elementId:101010129, startMs:0, endMs:10000,
+    }));
+    expect(timeline.projectCnPlanningTimeline({...fullStock,report,current:true})).toMatchObject([
+      {id:'a0',name:'强化重击',startMs:0,durationMs:4380,sourceTriggeredFragment:false,display:{variantKey:'enhanced-heavy',badge:'强'}},
+    ]);
+    const reportContextKey = JSON.stringify(fullStock.baseline);
+    const hintOptions = {
+      actions:emptyStock.actions,report,current:false,actorId,skillId:10101001,
+      actionKind:'normal-attack',targetStartMs:1300,actionId:'a1',
+    };
+    const hint = context => timeline.resolveCnNextPresentationHint({...hintOptions,...context});
+    expect(hint({reportContextKey,contextKey:reportContextKey})).toMatchObject({controlId:10101001,formIndex:1});
+    const accepted = await run({...fullStock,actions:emptyStock.actions}, 'timeline');
+    expect(forms(accepted)).toContainEqual(['a1',10101001,1]);
+
+    const changedConfig = {reportContextKey,contextKey:JSON.stringify(emptyStock.baseline)};
+    expect(hint(changedConfig)).toBeNull();
+    expect(hint({})).toBeNull();
+    expect(hint({reportContextKey,contextKey:JSON.stringify({...fullStock.baseline,grade:0})})).toBeNull();
+    const projected = timeline.projectCnPlanningTimeline({...emptyStock,report,current:false,...changedConfig});
+    expect(projected.find(action=>action.id==='a0')).toMatchObject({name:'强化重击',timing:{status:'stale'}});
+    expect(projected.find(action=>action.id==='a1')).not.toHaveProperty('presentationHint');
+
+    const rejected = await runtime({kind:'cn-planning',bossScope:true,resultMode:'timeline',options:emptyStock});
+    expect(rejected).toMatchObject({ok:false,error:expect.stringContaining('1320ms')});
+  },30000);
+
   it('uses only the observed empty-stock E opening for the ordinary heavy hint at 2420ms', async () => {
     const emptyOpening = options([[12, 0]], { initial: 0 });
     const fullOpening = options([[12, 0]], { initial: 100 });
@@ -172,7 +381,7 @@ describe('3217420 小玉来源形态与缘结值', () => {
     expect(full.stanceWindows).toMatchObject([{ startMs: 6700, actionId: 'auto-burst-a4' }]);
     const terminal = timeline.projectCnPlanningTimeline({ ...input, report: full, current: true }).at(-1);
     expect(terminal).toMatchObject({ name: '强化重击', durationMs: 4380, mainLifecycle: { controlId: 10101010, formIndex: 2 } });
-    expect(terminal.displayDurationMs ?? terminal.durationMs).toBe(4380);
+    expect(terminal.displayDurationMs).toBe(1000);
   }, 30000);
 
   it('reuses the observed prefix for the selector and matches a cold replay', async () => {
@@ -220,19 +429,22 @@ describe('3217420 小玉来源形态与缘结值', () => {
     expect(forms(report).at(-1)).toEqual(['a1', 10101010, formIndex]);
   });
 
-  it('closes the enhanced batch before its loop repeats and uses the executed stages', async () => {
+  it('revalidates the three enhanced normal inputs without the special heavy in the Worker', async () => {
     const input = options([[13, 0]], {
       normalChain: { characterId: hero, startMs: 5800, ids: Array.from({ length: 16 }, (_, i) => `chain${i}`) },
     });
     const report = await run(input, 'normal-chain');
+    expect(report.normalChainPlan.actions.map(row=>[row.startMs,row.normalInputMode,row.generationBatch.variantCount]))
+      .toEqual([[5800,'tap',3],[7020,'tap',3],[8460,'tap',3]]);
+    expect(report.actions.some(row=>row.id==='chain3')).toBe(false);
     expect(forms(report).slice(1)).toEqual([
-      ['chain0', 10101001, 1], ['chain1', 10101004, 1], ['chain2', 10101005, 1], ['chain3', 10101042, 1],
+      ['chain0', 10101001, 1], ['chain1', 10101004, 1], ['chain2', 10101005, 1],
     ]);
     const projection = timeline.projectCnPlanningTimeline({
       ...input, actions: [...input.actions, ...report.normalChainPlan.actions], report, current: true,
     });
     expect(projection.slice(1).map(row => row.display?.variantName)).toEqual([
-      '强化普攻 1/3', '强化普攻 2/3', '强化普攻 3/3', '强化特殊重击',
+      '强化普攻 1/3', '强化普攻 2/3', '强化普攻 3/3',
     ]);
   }, 30000);
 

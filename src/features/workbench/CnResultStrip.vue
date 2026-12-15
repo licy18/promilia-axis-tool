@@ -15,7 +15,7 @@
           class="cn-metric-item is-dps"
           :class="{ 'is-pre-kill': useKillDps }"
           :data-dps-mode="useKillDps ? 'pre-kill' : 'window'"
-          :title="dpsTitle"
+          :data-cn-tooltip="dpsTitle || undefined"
         >
           <small data-testid="cn-strip-dps-label">{{ dpsLabel }}</small>
           <strong data-testid="cn-strip-dps">{{ dpsText }}</strong>
@@ -28,7 +28,7 @@
           <small>有效时长</small>
           <strong data-testid="cn-strip-clock-duration">{{ compactSeconds(basisMetrics.observationMs) }}</strong>
         </div>
-        <div v-if="basisMetrics?.firstLethal" class="cn-metric-item is-kill-time" :title="killTimeTitle">
+        <div v-if="basisMetrics?.firstLethal" class="cn-metric-item is-kill-time" :data-cn-tooltip="killTimeTitle || undefined">
           <small>击杀时间</small>
           <strong data-testid="cn-strip-first-lethal">{{ compactSeconds(basisMetrics.firstLethal[lethalTimeKey]) }}</strong>
         </div>
@@ -42,7 +42,7 @@
         <span
           v-if="errorMessage"
           class="cn-strip-badge is-error"
-          :title="errorMessage"
+          :data-cn-tooltip="errorMessage || undefined"
           data-testid="cn-strip-error-badge"
         >
           计算失败
@@ -50,7 +50,7 @@
         <span
           v-else-if="blocked"
           class="cn-strip-badge is-warn"
-          :title="statusReason"
+          :data-cn-tooltip="statusReason || undefined"
           data-testid="cn-strip-blocked-badge"
         >
           输入待修正
@@ -58,7 +58,7 @@
         <span
           v-else-if="stale"
           class="cn-strip-badge is-stale"
-          :title="statusReason || '轴已改动，点击「立即计算」或按 Ctrl+Enter 更新结果'"
+          :data-cn-tooltip="statusReason || '轴已改动，点击「立即计算」或按 Ctrl+Enter 更新结果'"
           data-testid="cn-strip-stale-badge"
         >
           {{ usingPreservedReport ? '上次计算 · 轴已改动 · 点击计算更新' : '待重算' }}
@@ -77,7 +77,7 @@
           <button type="button" :aria-pressed="activeClockBasis === 'elapsed'"
             @click="emit('update:clockBasis', 'elapsed')">真实时间</button>
           <button type="button" :aria-pressed="activeClockBasis === 'campaign'" :disabled="!canUseCampaign"
-            :title="campaignTitle" @click="emit('update:clockBasis', 'campaign')">扣停表</button>
+            :data-cn-tooltip="campaignTitle || undefined" @click="emit('update:clockBasis', 'campaign')">扣停表</button>
         </div>
         <CnCritModeControl
           compact
@@ -92,7 +92,7 @@
         <label
           v-if="!recoveredLocked"
           class="cn-auto-calc-toggle"
-          title="开启后在编辑空闲 1.2 秒时自动后台重算；关闭时仅按需手动计算，排轴拖动更流畅"
+          data-cn-tooltip="开启后在编辑停手 0.45 秒时自动后台重算；关闭时全程 0 等待手动计算，排轴拖动更流畅"
           data-testid="cn-strip-auto-calc"
         >
           <input
@@ -107,7 +107,7 @@
         <button
           type="button"
           class="cn-strip-btn cn-favorite-btn"
-          title="收藏当前方案到预设库"
+          data-cn-tooltip="收藏当前方案到预设库"
           aria-label="收藏当前方案"
           data-testid="cn-strip-favorite"
           @click="emit('favorite')"
@@ -120,7 +120,7 @@
           type="button"
           class="cn-strip-btn is-primary"
           :disabled="disabled"
-          :title="hasReport ? '打开完整战报' : '立即计算（Ctrl+Enter / ⌘+Enter）'"
+          :data-cn-tooltip="hasReport ? '打开完整战报' : '立即计算（Ctrl+Enter / ⌘+Enter）'"
           data-testid="cn-strip-calculate"
           @click="emit('calculate')"
         >

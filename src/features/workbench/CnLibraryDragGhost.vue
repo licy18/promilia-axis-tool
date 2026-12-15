@@ -4,6 +4,7 @@
       v-if="active"
       class="cn-library-drag-ghost"
       :class="{ 'in-timeline': inTimeline, 'is-switch': isSwitch }"
+      :data-theme="theme"
       :style="ghostStyle"
       :data-in-timeline="inTimeline ? 'true' : 'false'"
       data-testid="cn-library-drag-ghost"
@@ -11,6 +12,12 @@
     >
       <div class="cn-ghost-top">
         <span v-if="ownerName" class="cn-ghost-owner">{{ ownerName }}</span>
+        <span
+          v-if="formBadge"
+          class="cn-ghost-form-badge"
+          :class="`is-${formBadgeTone}`"
+          data-testid="cn-library-drag-ghost-form-badge"
+        >{{ formBadge }}</span>
         <strong class="cn-ghost-label">{{ label }}</strong>
         <span v-if="durationText" class="cn-ghost-duration">{{ durationText }}</span>
       </div>
@@ -41,6 +48,9 @@ const props = defineProps({
   startMs: { type: Number, default: 0 },
   targetLaneLabel: { type: String, default: '' },
   isSwitch: { type: Boolean, default: false },
+  theme: { type: String, default: 'light' },
+  formBadge: { type: String, default: '' },
+  formBadgeTone: { type: String, default: 'solid' },
 });
 
 const durationText = computed(() => {
@@ -124,6 +134,34 @@ const ghostStyle = computed(() => {
   font-size: 10px;
   font-weight: 600;
   line-height: 16px;
+}
+
+.cn-ghost-form-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  height: 15px;
+  min-width: 15px;
+  padding: 0 3px;
+  border-radius: 2px;
+  font-size: 9px;
+  line-height: 1;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  box-sizing: border-box;
+}
+
+.cn-ghost-form-badge.is-outlined {
+  border: 1px solid var(--cn-special, #78325f);
+  background: var(--cn-special-soft, #f4e8f0);
+  color: var(--cn-special, #78325f);
+}
+
+.cn-ghost-form-badge.is-solid {
+  border: 1px solid var(--cn-special, #78325f);
+  background: var(--cn-special, #78325f);
+  color: var(--cn-on-special, #fffcf6);
 }
 
 .cn-ghost-label {

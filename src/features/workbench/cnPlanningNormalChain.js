@@ -1,6 +1,7 @@
 import {createCnPlanningActionDraft,resolveCnPlanningSource} from '../../domain/cnPlanningDraft';
 import {createWorkbenchActionDraft} from '../../domain/workbenchProjectFactory';
 import {projectCnPlanningTimeline,resolveCnPlanningAppendSuggestion} from '../../domain/cnPlanningTimeline';
+import {CN_PUBLIC_BETA_SOURCE_ID} from '../../simulation/compiler/cnSourceSnapshot';
 
 // One editor command -> a complete source-selected normal chain. Each added
 // semantic input goes through the same compiler/engine; only observed active
@@ -54,11 +55,17 @@ export async function planCnNormalChain({options,request,preview,report:prefixRe
     // may omit a routed final control (or the curated catalog has no such list).
     if(!actual.length||definition.repeatCounters?.length&&actual.some(action=>!definition.normalSkillIds.includes(action.skillId)))
       throw new Error('资源连段产生了来源普攻之外的技能');
+    // An A press can select special H in the stance. The automatic core
+    // still reports that real input, while the editor batch ends before it.
+    const xiaoyu=request.characterId===101010&&source.catalog.sourceSnapshotId===CN_PUBLIC_BETA_SOURCE_ID;
+    const firstSpecial=xiaoyu?actual.findIndex(action=>!definition.normalSkillIds.includes(action.skillId)):-1;
+    if(firstSpecial===0)throw new Error('当前时点的普攻输入会派生特殊重击，请使用单次输入或更换落点');
+    const normals=firstSpecial<0?actual:actual.slice(0,firstSpecial);
     const group={batchId:`cn-normal-${drafts[0].id}`,source:'cn-normal-input-chain',skillId,actorCharacterId:request.characterId,
-      level:options.baseline.skillLevel??1,variantCount:actual.length};
-    const actions=actual.map(action=>createWorkbenchActionDraft({...createCnPlanningActionDraft({catalog:source.catalog,id:action.id,
-      characterId:request.characterId,skillId,startMs:action.startMs}),generationBatch:group}));
-    const final=after.length?await preview({...options,actions:[...before,...actions,...after]}):report;
+      level:options.baseline.skillLevel??1,variantCount:normals.length};
+    const actions=normals.map(action=>createWorkbenchActionDraft({...createCnPlanningActionDraft({catalog:source.catalog,id:action.id,
+      characterId:request.characterId,skillId,startMs:action.startMs,normalInputMode:'tap'}),generationBatch:group}));
+    const final=after.length||normals.length!==actual.length?await preview({...options,actions:[...before,...actions,...after]}):report;
     return {...final,normalChainPlan:{actions,groupId:group.batchId,scope:'当前来源资源与输入许可窗口；逐次实际扣层与形态选择'}};
   }
   let report=await preview({...options,actions:[...before,...drafts]}),seen=new Set();

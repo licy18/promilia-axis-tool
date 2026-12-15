@@ -27,6 +27,9 @@ const xiaoyuDerivedWitnesses = [
 ];
 const witnessBatchSize = 5;
 const witnessOffsets = xiaoyuDerivedWitnesses.flatMap((_, index) => index % witnessBatchSize === 0 ? [index] : []);
+const intermediateGrades = [1, 2, 3, 4, 5];
+const xiaoyuA5WitnessOffset = xiaoyuDerivedWitnesses.findIndex(witness =>
+  witness.control === 42 && witness.form === 0 && witness.source === 5);
 const rejectedTiming = [
   /来源许可窗口|受到来源输入屏蔽限制|未通过：|前台窗口释放|同刻释放|冷却尚未恢复/,
   /cooldown .* is not ready|已有切人派生技能|离场过程尚未结束|CN owner switch is blocked by its executed source/,
@@ -93,7 +96,7 @@ function createRunner(api, bind, runOptions = {}) {
 
 const lifeFor = (result, id) => result.simulation.cnActionProgramRuns.mainSkillLifecycles.find(row => row.actionId === id);
 
-async function generateHero(api, { characterId, witnessGrade, witnessOffset }) {
+async function generateHero(api, { characterId, witnessGrade, witnessOffset, witnessCount = witnessBatchSize }) {
   const hero = api.catalog.characters.find(row => row.characterId === characterId);
   assert(hero, `未找到公测角色 ${characterId}`);
   const actorId = `actor-${characterId}`;
@@ -105,7 +108,7 @@ async function generateHero(api, { characterId, witnessGrade, witnessOffset }) {
   const options = {
     planning: api.draft.createCurrentCnPlanning(), observationMs,
     baseline: { ...api.base, initialEnergy: 100, grade: witnessGrade ?? 0,
-      ...(witnessGrade===6?{nativePanel:1,characterLevel:100}:{}) },
+      ...(witnessGrade>0?{nativePanel:1,characterLevel:100}:{}) },
     teamSlots: [{ characterId }],
   };
   const draft = (skillId, id, startMs, tap = false) => api.draft.createCnPlanningActionDraft({
@@ -336,7 +339,7 @@ async function generateHero(api, { characterId, witnessGrade, witnessOffset }) {
         e.derivationWindows[kind].push(...measureDerivationWindows(enhancedE,enhancedResult,kind,true));
     }
   } else {
-    for (const witness of xiaoyuDerivedWitnesses.slice(witnessOffset,witnessOffset+witnessBatchSize)) {
+    for (const witness of xiaoyuDerivedWitnesses.slice(witnessOffset,witnessOffset+witnessCount)) {
       const actions = witness.inputs.map(([slot,timeMs],index)=>draft(10101000+slot,`derived-${index}`,timeMs,slot===1));
       const result = solo.run(actions);
       const life = lifeFor(result,actions.at(-1).id), previous = lifeFor(result,actions.at(-2).id);
@@ -383,10 +386,11 @@ async function main() {
   } });
   const jobs = Number(values.jobs ?? Math.min(8, availableParallelism()));
   assert(Number.isSafeInteger(jobs) && jobs >= 1, '--jobs 必须为正整数');
-  assert(!values.character || values.output, '--character 抽样需要提供独立的 --output');
+  assert(!values.character || values.output || values.check, '--character 抽样需要提供独立的 --output');
   const catalogPath = resolve(repository, 'src/data/cn3217420HandoffCatalog.json');
   const output = values.output ? resolve(values.output) : catalogPath;
-  assert(!values.character || output !== catalogPath, '抽样不能覆盖完整目录');
+  const checkFrozenSubset = values.check && values.character && !values.output;
+  assert(!values.character || output !== catalogPath || checkFrozenSubset, '抽样不能覆盖完整目录');
   const frozen = JSON.parse(await readFile(resolve(repository, 'src/data/cn3217420PlanningCatalog.json'), 'utf8'));
   assert.equal(frozen.sourceSnapshotId, sourceSnapshotId);
   const roster = frozen.characters.map(row => row.characterId).sort((a, b) => a - b);
@@ -409,6 +413,9 @@ async function main() {
     const batches = ids.includes(101010)
       ? [...[6,0].flatMap(witnessGrade=>witnessOffsets.map(witnessOffset=>({characterId:101010,witnessGrade,witnessOffset}))),
         { characterId:101010 },
+        ...intermediateGrades.map(witnessGrade => ({
+          characterId:101010,witnessGrade,witnessOffset:xiaoyuA5WitnessOffset,witnessCount:1,
+        })),
         ...ids.filter(id=>id!==101010).map(characterId=>({characterId}))]
       : ids.map(characterId=>({characterId}));
     const lanes = Array.from({ length: Math.min(batches.length, jobs) }, () => []);
@@ -434,17 +441,27 @@ async function main() {
       const base=completed.get(batchKey(id)).entries;
       if(id!==101010)return base;
       const derived=[0,6].flatMap(grade=>witnessOffsets.flatMap(offset=>completed.get(batchKey(id,grade,offset)).entries));
-      const combined=[...base,...derived];
+      const intermediate = intermediateGrades.flatMap(grade =>
+        completed.get(batchKey(id,grade,xiaoyuA5WitnessOffset)).entries);
+      const combined=[...base,...derived,...intermediate];
       attachXiaoyuDerivationLengths(combined);
       return combined;
     });
     const header = { schemaVersion: 1, sourceSnapshotId: 'cn-pc-3217420',
       reference: { planningSourceSnapshotId: sourceSnapshotId, observationMs, stepMs, attackSpeed: 1, initialEnergy: 100, grade: 0 },
       characterIds: ids };
-    const serialized = `${JSON.stringify(header).slice(0, -1)},\n"entries":[\n${entries.map(row => JSON.stringify(row)).join(',\n')}\n]}\n`;
+    const serializedRows = entries.map(row => JSON.stringify(row));
+    const serialized = `${JSON.stringify(header).slice(0, -1)},\n"entries":[\n${serializedRows.join(',\n')}\n]}\n`;
     if (values.check) {
       const existing = (await readFile(output, 'utf8')).replaceAll('\r\n', '\n');
-      assert.equal(existing, serialized, '生成结果与冻结目录不同');
+      if (checkFrozenSubset) {
+        const frozenRows = existing.split('\n').filter(line => line.startsWith('{"characterId":'))
+          .map(line => line.replace(/,$/, ''));
+        const selectedRows = frozenRows.filter(line => ids.includes(JSON.parse(line).characterId));
+        assert.deepEqual(serializedRows, selectedRows, '重生成的角色条目与冻结目录不同');
+      } else {
+        assert.equal(existing, serialized, '生成结果与冻结目录不同');
+      }
     } else {
       await mkdir(dirname(output), { recursive: true });
       const pending = `${output}.${process.pid}.tmp`;

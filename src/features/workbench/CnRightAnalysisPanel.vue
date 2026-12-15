@@ -125,7 +125,6 @@
           :first-lethal="firstLethal"
           :clock-basis="clockBasis"
           @select-action="emit('select-action', $event)"
-          @seek-ms="emit('seek-ms', $event)"
           @update:focus-item="emit('update:focusItem', $event)"
           @clear-focus="emit('clear-focus')"
         />

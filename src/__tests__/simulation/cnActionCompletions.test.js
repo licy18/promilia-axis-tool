@@ -1,5 +1,5 @@
 import {it,expect} from 'vitest';
-import {projectCnActionCompletions,collectCnActionDamageFacts,getCnContextualDamageHitKeys} from '../../simulation/projection/cnActionCompletions';
+import {projectCnActionCompletions,collectCnActionDamageFacts,getCnContextualDamageHitKeys,projectCnStableDamageIdentities} from '../../simulation/projection/cnActionCompletions';
 it('never substitutes a different branch or a duplicate for the same stable hit',()=>{
   const life={actionId:'H',skillId:42,formIndex:0,termination:'source-input-interruption',stoppedAtMs:900};
   const expected='H:bullet:1:1:damage:0',later='H:bullet:90:1:damage:0';
@@ -15,6 +15,40 @@ it('never substitutes a different branch or a duplicate for the same stable hit'
   expect(project(null)).toMatchObject({status:'unverified',confirmedMissingCount:0});
   expect(project('parent-0/branch-1/leaf-0',[delta(later),delta('H:bullet:91:1:damage:0')]))
     .toMatchObject({status:'unverified',confirmedMissingCount:0});
+});
+
+it('compares wind consumption as a required leaf of its exact native bullet branch', () => {
+  const receipt = {
+    kind: 'source-bullet-actuation-identity', id: 'H:bullet:12:2',
+    actorId: 'xiaoyu', actionId: 'H', skillId: 10101042, targetId: 'enemy',
+    sourceIdentityPath: ['emitter', 'descendant', 2, 0],
+    leaves: [{ index: 2, elementId: 796, consumeElementId: 101010220 }],
+  };
+  const reference = 'cn-mark:H:bullet:12:2:consume-pack:2:inject:0:consumed:0';
+  const shifted = 'cn-mark:H:bullet:19:2:consume-pack:2:inject:0:consumed:0';
+  const packet = (hitKey, timeMs) => ({ actionId: 'H', hitKey, timeMs, damage: true });
+  const body = packet('H:frame:45:instruction:1:damage:0', 900);
+  const fact = {
+    actionId: 'H', skillId: 10101042, formIndex: 0,
+    ...collectCnActionDamageFacts({
+      packets: [body, packet(reference, 1900)], bulletRuns: { journal: [receipt] },
+    }, ['H']),
+  };
+  const project = (journal, packets) => projectCnActionCompletions({
+    lifecycles: [{ actionId: 'H', skillId: 10101042, formIndex: 0, termination: 'source-input-interruption', stoppedAtMs: 900 }],
+    displayFacts: [fact],
+    damageIdentities: projectCnStableDamageIdentities(journal),
+    deltas: packets.map(hit => ({ ...hit, trackKey: 'enemyHpDamage' })),
+  })[0];
+  const actual = { ...receipt, id: 'H:bullet:19:2' };
+  expect(fact.programDamageHitKeys).toContain(reference);
+  expect(project([actual], [body, packet(shifted, 2040)]))
+    .toMatchObject({ status: 'complete-follow-through', shiftedHitCount: 1, missingHitKeys: [] });
+  expect(project([actual], [body]))
+    .toMatchObject({ status: 'damage-interrupted', confirmedMissingCount: 1, missingHitKeys: [reference] });
+  expect(project([{ ...actual, leaves: [{ ...receipt.leaves[0], consumeElementId: 101010218 }] }],
+    [body, packet(shifted, 2040)]))
+    .toMatchObject({ status: 'damage-interrupted', confirmedMissingCount: 1, missingHitKeys: [reference] });
 });
 it('merges qualified charging and shot expectations for a semantic input stopped after all shot hits',()=>{
   const lifecycles=[{actionId:'H',skillId:42,formIndex:1,termination:'source-input-interruption',stoppedAtMs:100},

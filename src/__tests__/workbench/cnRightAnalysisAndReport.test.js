@@ -330,7 +330,7 @@ describe('W2-B CnRightAnalysisPanel & 3-Layer CnCombatReportDialog', () => {
 
     await topRows[0].trigger('click');
     expect(wrapper.emitted('select-action')).toEqual([['a-1']]);
-    expect(wrapper.emitted('seek-ms')).toEqual([[200]]);
+    expect(wrapper.emitted('seek-ms')).toBeUndefined();
 
     // Emit open-report with current lens
     await wrapper.get('[data-testid="cn-analysis-open-report"]').trigger('click');
@@ -341,6 +341,9 @@ describe('W2-B CnRightAnalysisPanel & 3-Layer CnCombatReportDialog', () => {
     expect(wrapper.get('[data-testid="cn-detail-action"]').text()).toContain('风华引');
     expect(wrapper.find('[data-testid="cn-detail-hit-crit-dot"]').exists()).toBe(true);
     expect(wrapper.get('[data-testid="cn-detail-attribution-split"]').text()).toContain('夏儿');
+    await wrapper.get('[data-testid="cn-detail-hit-pill"]').trigger('click');
+    expect(wrapper.emitted('update:focusItem')?.at(-1)?.[0]).toMatchObject({ kind: 'hit', id: 'h-hero-1' });
+    expect(wrapper.emitted('seek-ms')).toBeUndefined();
 
     // Kind 2: hit + multiplier trace with neutral fold
     await wrapper.setProps({ focusItem: { kind: 'hit', id: 'h-hero-1' } });
@@ -993,7 +996,7 @@ describe('W2-B CnRightAnalysisPanel & 3-Layer CnCombatReportDialog', () => {
     await panel.get('[data-testid="cn-detail-jump-action"]').trigger('click');
     expect(panel.emitted('select-action').at(-1)).toEqual(['act-utility']);
     expect(panel.emitted('update:focusItem').at(-1)).toEqual([{ kind: 'action', id: 'act-utility' }]);
-    expect(panel.emitted('seek-ms').at(-1)).toEqual([1000]);
+    expect(panel.emitted('seek-ms')).toBeUndefined();
 
     // 3. Entry switch action classification (切人入场星携)
     await panel.setProps({ focusItem: { kind: 'action', id: 'act-entry' } });
@@ -1539,5 +1542,381 @@ describe('W2-B CnRightAnalysisPanel & 3-Layer CnCombatReportDialog', () => {
     expect(wrapper.find('[data-testid="cn-detail-action"]').exists()).toBe(false);
     expect(wrapper.find('[data-testid="cn-detail-top-skills"]').exists()).toBe(true);
     wrapper.unmount();
+  });
+
+  it('ImplTooltipWarningCardAndDragMicroFix: renders first-screen red interruption warning card with real evidence and calm shifted-complete info strip without fabricating missing data', async () => {
+    const base = buildSampleReport();
+    const specialHeavy = {
+      id: 'act-xy-sh-6020',
+      actorId: 'actor-101010',
+      skillId: 10101042,
+      startMs: 6020,
+      durationMs: 1120,
+      name: '特殊重击',
+      flavorName: '画扇春',
+      display: {
+        familyName: '重击',
+        variantName: '特殊重击',
+        variantKey: 'special-heavy',
+        badge: '特',
+        rawName: '画扇春',
+      },
+    };
+    const ultimate = {
+      id: 'act-xy-r-7140',
+      actorId: 'actor-101010',
+      skillId: 10101013,
+      startMs: 7140,
+      durationMs: 2100,
+      name: '星决技',
+    };
+
+    // 1) Confirmed real damage loss with structured Sol completion fields
+    const interruptedReport = {
+      ...base,
+      playerSwitchState: {
+        roster: [{ actorId: 'actor-101010', characterId: 101010, displayName: '涂山小玉' }],
+      },
+      actions: [specialHeavy, ultimate],
+      actionCompletions: [
+        {
+          actionId: 'act-xy-sh-6020',
+          status: 'damage-interrupted',
+          observedHitCount: 3,
+          expectedHitCount: 8,
+          confirmedMissingCount: 5,
+          shiftedHitCount: 0,
+          interruptedByActionId: 'act-xy-r-7140',
+          stoppedAtMs: 6900,
+          safeInputAtMs: 7540,
+          safeEvidence: 'replayed',
+          reason: 'interrupted-before-last-hit',
+        },
+      ],
+    };
+    const wrapper = mount(CnSelectionDamageDetail, {
+      props: {
+        report: interruptedReport,
+        actors: interruptedReport.playerSwitchState.roster,
+        actions: [specialHeavy, ultimate],
+        selectedActionId: 'act-xy-sh-6020',
+      },
+    });
+    const card = wrapper.get('[data-testid="cn-detail-action-completion-card"]');
+    expect(card.attributes('data-completion-kind')).toBe('interrupted');
+    expect(card.classes()).toContain('is-interrupted');
+    expect(card.attributes('role')).toBe('alert');
+    expect(wrapper.get('[data-testid="cn-detail-action-completion-title"]').text()).toBe('! 提前打断 · 确认丢失 5 段伤害');
+    expect(wrapper.get('[data-testid="cn-detail-action-completion-summary"]').text()).toContain('实际结算 3/8 段');
+    expect(wrapper.get('[data-testid="cn-detail-action-completion-summary"]').text()).toContain('于 6.900 秒 被「星决技」打断');
+    expect(wrapper.get('[data-testid="cn-detail-action-completion-guidance"]').text()).toBe('完整保伤需将后招移至 7.540 秒 后');
+    // First-screen placement: appears before tri-metrics (动作总伤)
+    const html = wrapper.html();
+    expect(html.indexOf('cn-detail-action-completion-card')).toBeLessThan(html.indexOf('detail-tri-metrics'));
+
+    // 2) Legacy damage-interrupted without safeInputAtMs or exact count -> never fabricates numbers
+    await wrapper.setProps({
+      report: {
+        ...interruptedReport,
+        actionCompletions: [
+          {
+            actionId: 'act-xy-sh-6020',
+            status: 'damage-interrupted',
+          },
+        ],
+      },
+    });
+    expect(wrapper.get('[data-testid="cn-detail-action-completion-title"]').text()).toBe('! 提前打断 · 伤害未打完');
+    expect(wrapper.get('[data-testid="cn-detail-action-completion-guidance"]').text()).toBe('完整保伤时点待确认');
+
+    // 3) Shifted-complete (0 missing, 7 shifted) -> calm neutral info strip, NOT red warning
+    await wrapper.setProps({
+      report: {
+        ...interruptedReport,
+        actionCompletions: [
+          {
+            actionId: 'act-xy-sh-6020',
+            status: 'complete',
+            observedHitCount: 8,
+            expectedHitCount: 8,
+            confirmedMissingCount: 0,
+            shiftedHitCount: 7,
+          },
+        ],
+      },
+    });
+    const shiftedCard = wrapper.get('[data-testid="cn-detail-action-completion-card"]');
+    expect(shiftedCard.attributes('data-completion-kind')).toBe('shifted-complete');
+    expect(shiftedCard.classes()).toContain('is-shifted');
+    expect(shiftedCard.classes()).not.toContain('is-interrupted');
+    expect(shiftedCard.attributes('role')).toBe('status');
+    expect(wrapper.get('[data-testid="cn-detail-action-completion-title"]').text()).toBe(
+      '已完整结算 8/8 段（其中 7 段受后续停表/动作顺延，未丢失伤害）'
+    );
+
+    // 4) Normal complete (0 missing, 0 shifted) -> no card rendered
+    await wrapper.setProps({
+      report: {
+        ...interruptedReport,
+        actionCompletions: [
+          {
+            actionId: 'act-xy-sh-6020',
+            status: 'complete',
+            observedHitCount: 8,
+            expectedHitCount: 8,
+            confirmedMissingCount: 0,
+            shiftedHitCount: 0,
+          },
+        ],
+      },
+    });
+    expect(wrapper.find('[data-testid="cn-detail-action-completion-card"]').exists()).toBe(false);
+
+    // 5) Real Worker report shape (E@0 H@1740 R@2200): completion lacks stoppedAtMs/interruptedByActionId,
+    //    but mainSkillLifecycles proves stoppedAtMs=2200 & same-actor same-tick successor proof-r
+    const proofH = {
+      id: 'proof-h',
+      actorId: 'actor-101010',
+      skillId: 10101042,
+      startMs: 1740,
+      durationMs: 460,
+      name: '特殊重击',
+      flavorName: '画扇春',
+      completion: {
+        status: 'damage-interrupted',
+        expectedHitCount: 8,
+        observedHitCount: 0,
+        missingHitCount: 8,
+      },
+    };
+    const proofR = {
+      id: 'proof-r',
+      actorId: 'actor-101010',
+      skillId: 10101013,
+      startMs: 2200,
+      durationMs: 7800,
+      name: '星决技',
+    };
+    await wrapper.setProps({
+      actions: [proofH, proofR],
+      selectedActionId: 'proof-h',
+      report: {
+        ...base,
+        playerSwitchState: {
+          roster: [{ actorId: 'actor-101010', characterId: 101010, displayName: '涂山小玉' }],
+        },
+        actions: [proofH, proofR],
+        mainSkillLifecycles: [
+          {
+            actionId: 'proof-h',
+            actorId: 'actor-101010',
+            skillId: 10101042,
+            startedAtMs: 1740,
+            startSourceSequencePath: [87, 1, 1],
+            stoppedAtMs: 2200,
+            termination: 'source-input-interruption',
+            stopSourceSequencePath: [110, 0, 1, 9007199254740991],
+          },
+          {
+            actionId: 'proof-r',
+            actorId: 'actor-101010',
+            skillId: 10101013,
+            startedAtMs: 2200,
+            startSourceSequencePath: [110, 1, 2],
+            stoppedAtMs: 10000,
+            termination: 'configured-frame-count',
+          },
+        ],
+      },
+    });
+    expect(wrapper.get('[data-testid="cn-detail-action-completion-title"]').text()).toBe('! 提前打断 · 确认丢失 8 段伤害');
+    expect(wrapper.get('[data-testid="cn-detail-action-completion-summary"]').text()).toContain('实际结算 0/8 段');
+    expect(wrapper.get('[data-testid="cn-detail-action-completion-summary"]').text()).toContain('于 2.200 秒 被「星决技」打断');
+    expect(wrapper.get('[data-testid="cn-detail-action-completion-guidance"]').text()).toBe('完整保伤时点待确认');
+    expect(wrapper.find('[data-testid="cn-detail-action-zero-dmg-note"]').exists()).toBe(false);
+
+    // 6) Without same-tick causal sequence path proof, never guesses interrupter name (still shows verified 2.200s stop time)
+    await wrapper.setProps({
+      report: {
+        ...base,
+        playerSwitchState: {
+          roster: [{ actorId: 'actor-101010', characterId: 101010, displayName: '涂山小玉' }],
+        },
+        actions: [proofH, proofR],
+        mainSkillLifecycles: [
+          {
+            actionId: 'proof-h',
+            actorId: 'actor-101010',
+            skillId: 10101042,
+            startedAtMs: 1740,
+            stoppedAtMs: 2200,
+            termination: 'source-input-interruption',
+          },
+        ],
+      },
+    });
+    expect(wrapper.get('[data-testid="cn-detail-action-completion-summary"]').text()).toBe('实际结算 0/8 段 · 于 2.200 秒 提前中止');
+
+    // 7) Derived semantic chain reads stoppedAtMs/termination from triggeredSkillGroups + finalActionId lifecycle
+    const derivedRoot = {
+      id: 'derived-root',
+      actorId: 'actor-101010',
+      skillId: 10101001,
+      startMs: 500,
+      durationMs: 900,
+      name: '强化普攻',
+      completion: { status: 'damage-interrupted', expectedHitCount: 4, observedHitCount: 2, missingHitCount: 2 },
+    };
+    await wrapper.setProps({
+      actions: [derivedRoot, proofR],
+      selectedActionId: 'derived-root',
+      report: {
+        ...base,
+        playerSwitchState: {
+          roster: [{ actorId: 'actor-101010', characterId: 101010, displayName: '涂山小玉' }],
+        },
+        actions: [derivedRoot, proofR],
+        triggeredSkillGroups: [
+          {
+            actionId: 'derived-root',
+            sourceActionIds: ['derived-root', 'derived-tail'],
+            occupancyActionIds: ['derived-root', 'derived-tail'],
+            finalActionId: 'derived-tail',
+            stoppedAtMs: 2200,
+            termination: 'source-input-interruption',
+          },
+        ],
+        mainSkillLifecycles: [
+          {
+            actionId: 'derived-tail',
+            actorId: 'actor-101010',
+            startedAtMs: 1200,
+            stoppedAtMs: 2200,
+            termination: 'source-input-interruption',
+            stopSourceSequencePath: [110, 0, 1, 9007199254740991],
+          },
+          {
+            actionId: 'proof-r',
+            actorId: 'actor-101010',
+            skillId: 10101013,
+            startedAtMs: 2200,
+            startSourceSequencePath: [110, 1, 2],
+            stoppedAtMs: 10000,
+            termination: 'configured-frame-count',
+          },
+        ],
+      },
+    });
+    expect(wrapper.get('[data-testid="cn-detail-action-completion-summary"]').text()).toContain('于 2.200 秒 被「星决技」打断');
+
+    // 8) Explicit unverified / incomplete / charging-cancelled / partial-observed entries NEVER falsely report 已完整结算
+    for (const badCompletion of [
+      { actionId: 'act-xy-sh-6020', status: 'unverified', observedHitCount: 5, expectedHitCount: 8, confirmedMissingCount: 0, shiftedHitCount: 3 },
+      { actionId: 'act-xy-sh-6020', status: 'incomplete', observedHitCount: 4, expectedHitCount: 8, confirmedMissingCount: 0, shiftedHitCount: 2 },
+      { actionId: 'act-xy-sh-6020', status: 'charging-cancelled', observedHitCount: 0, expectedHitCount: 8, confirmedMissingCount: 0, shiftedHitCount: 1 },
+      { actionId: 'act-xy-sh-6020', status: 'complete', observedHitCount: 6, expectedHitCount: 8, confirmedMissingCount: 0, shiftedHitCount: 2 },
+    ]) {
+      await wrapper.setProps({
+        actions: [specialHeavy, ultimate],
+        selectedActionId: 'act-xy-sh-6020',
+        report: {
+          ...interruptedReport,
+          actionCompletions: [badCompletion],
+        },
+      });
+      expect(wrapper.find('[data-testid="cn-detail-action-completion-card"]').exists()).toBe(false);
+    }
+
+    wrapper.unmount();
+  });
+
+  it('keeps header start/end/duration arithmetic self-consistent for split heavy & derived [强] 重击 and resolves fragment 10/2 hits by own actionId (WireInstantNormalChainAndSplitEnhancedHeavyUI)', async () => {
+    const base = buildSampleReport();
+    const part1Heavy = {
+      id: 'a8',
+      actorId: 'actor-101010',
+      skillId: 10101010,
+      startMs: 7320,
+      durationMs: 1280,
+      sourceDurationMs: 1280,
+      name: '重击',
+      flavorName: '画扇春',
+      display: { familyName: '重击', variantName: '重击', variantKey: 'heavy', badge: '' },
+    };
+    const part2Fragment = {
+      id: 'auto-burst-a8',
+      actorId: 'actor-101010',
+      skillId: 10101010,
+      startMs: 8600,
+      durationMs: 4380,
+      sourceDurationMs: 4380,
+      name: '强化重击',
+      flavorName: '画扇春',
+      sourceTriggeredFragment: true,
+      sourceInputActionId: 'a8',
+      display: { familyName: '重击', variantName: '强化重击', variantKey: 'enhanced-heavy', badge: '强' },
+    };
+    const part2Hits = [1, 2, 3, 4, 5].map(i => ({
+      hitKey: `burst-hit-${i}`,
+      actionId: 'auto-burst-a8',
+      final: 1000 * i,
+      base: 800 * i,
+      contributions: [],
+    }));
+    const part2Snaps = part2Hits.map((h, idx) => ({
+      hitKey: h.hitKey,
+      actionId: 'auto-burst-a8',
+      actorId: 'actor-101010',
+      skillId: 10101010,
+      trackKey: 'enemyHpDamage',
+      timeMs: 8800 + idx * 120,
+      critical: false,
+    }));
+    const report = {
+      ...base,
+      playerSwitchState: {
+        roster: [{ actorId: 'actor-101010', characterId: 101010, displayName: '涂山小玉' }],
+      },
+      // Simulate report.actions carrying stale combined endMs=12980 / durationMs=5660 for a8 while props.actions has split 1280ms
+      actions: [
+        { id: 'a8', actorId: 'actor-101010', skillId: 10101010, startMs: 7320, endMs: 12980, durationMs: 5660 },
+      ],
+      snapshots: part2Snaps,
+      deltas: part2Snaps.map((s, idx) => ({ ...s, delta: part2Hits[idx].final })),
+      damageAttribution: {
+        total: 15000,
+        hits: part2Hits,
+        byAction: [{ actionId: 'a8', total: 0, hitCount: 0 }],
+      },
+    };
+
+    const wrapper = mount(CnSelectionDamageDetail, {
+      props: {
+        report,
+        actors: report.playerSwitchState.roster,
+        actions: [part1Heavy, part2Fragment],
+        selectedActionId: 'a8',
+        focusItem: { kind: 'action', id: 'a8', data: part1Heavy },
+      },
+    });
+    try {
+      // Part 1: 7.320 秒 – 8.600 秒 · 1.280 秒 (never 7.320 - 8.600 · 5.660!)
+      const part1Time = wrapper.get('.detail-time-mono').text().replace(/\s+/g, ' ').trim();
+      expect(part1Time).toBe('7.320 秒 – 8.600 秒 · 1.280 秒');
+
+      // Part 2: auto-burst-a8 shows 连段派生, 强化重击, self-consistent 8.600 – 12.980 · 4.380 秒, and all 5 hits (15,000 total)
+      await wrapper.setProps({
+        focusItem: { kind: 'action', id: 'auto-burst-a8', data: part2Fragment },
+      });
+      expect(wrapper.get('[data-testid="cn-detail-action-title"]').text()).toBe('强化重击');
+      expect(wrapper.get('[data-testid="cn-detail-action-origin"]').text()).toBe('连段派生');
+      const part2Time = wrapper.get('.detail-time-mono').text().replace(/\s+/g, ' ').trim();
+      expect(part2Time).toBe('8.600 秒 – 12.980 秒 · 4.380 秒');
+      expect(wrapper.get('[data-testid="cn-detail-action-hits"]').text()).toBe('5 段');
+      expect(wrapper.get('[data-testid="cn-detail-action-total"]').text()).toContain('15,000');
+      expect(wrapper.find('[data-testid="cn-detail-action-zero-dmg-note"]').exists()).toBe(false);
+    } finally {
+      wrapper.unmount();
+    }
   });
 });

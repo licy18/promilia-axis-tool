@@ -18,6 +18,36 @@ function options(){
     baseline:{...CN_PLANNING_REFERENCE_BASELINE,initialEnergy:100},
     actions:[[10101012,0],[10101013,20]].map(([skillId,startMs],i)=>createCnPlanningActionDraft({id:'action-'+i,skillId,startMs}))};
 }
+it('reuses the team timeline context for repeated normal-chain requests',async()=>{
+  vi.stubEnv('MODE','cn-boss-public-beta');
+  vi.resetModules();
+  const [drafts,calc,workers,sources]=await Promise.all([
+    import('../../domain/cnPlanningDraft'),import('../../domain/cnPlanningCalculation'),
+    import('../../features/workbench/cnPlanningWorkerRuntime'),import('../../data/cnCharacterRuntimeSource'),
+  ]);
+  const loadCharacterSource=vi.fn(sources.loadCnCharacterRuntimeSource);
+  const runtime=workers.createCnPlanningWorkerRuntime({loadCharacterSource});
+  const options={planning:drafts.createCurrentCnPlanning(),teamSlots:[{characterId:101010},{characterId:101003}],observationMs:60000,
+    baseline:{...calc.CN_PLANNING_REFERENCE_BASELINE,initialEnergy:100,nativePanel:1},
+    actions:[drafts.createCnPlanningActionDraft({id:'opening-e',characterId:101010,skillId:10101012,startMs:0})]};
+  const request={kind:'cn-planning',bossScope:true,options};
+  const timeline=await runtime({...request,resultMode:'timeline'});
+  expect(timeline.ok,timeline.error).toBe(true);
+  for(const tag of ['a','b']){
+    const normalChain={characterId:101010,startMs:6000,ids:Array.from({length:7},(_,i)=>`${tag}-${i}`)};
+    const result=await runtime({...request,resultMode:'normal-chain',options:{...options,normalChain}});
+    expect(result.ok,result.error).toBe(true);
+    const actions=result.report.normalChainPlan.actions;
+    expect(actions.map(row=>row.startMs)).toEqual([6000,6360,6980,7780,8300]);
+    expect(result.performance.normalChainPreviews).toHaveLength(1);
+    const replay=await runtime({...request,resultMode:'timeline',options:{...options,actions:[...options.actions,...actions]}});
+    expect(replay.ok,replay.error).toBe(true);
+    expect(replay.report.actions).toEqual(result.report.actions);
+    expect(replay.report.mainSkillLifecycles).toEqual(result.report.mainSkillLifecycles);
+    expect(loadCharacterSource).toHaveBeenCalledTimes(2);
+  }
+},60000);
+
 it('builds the same current character source report in the worker and preserves replay behavior',async()=>{
   const loadTemplate=vi.fn(async()=>template),runtime=createCnPlanningWorkerRuntime({loadTemplate});
   const request={id:1,kind:'cn-planning',options:options(),bossScope:true,fileName:'test'};

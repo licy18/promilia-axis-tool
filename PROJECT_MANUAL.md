@@ -6496,3 +6496,20 @@ AFTER_COMMON_CORE_PROGRESS.md／after-common-core-review.json记录本批24参�
   - 拆除 `.compact-planning .timeline-frame-cursor` 的 `transform` 层叠上下文，落地平层 `z-index` 序 `1<2<3<5<6<7<10<11`（游标手柄恢复 136/144 精确朱红像素、空轨 285/285 行竖线不断线、动作块内 0/21 行绝不穿字，拖动源位虚线对比 `4.22 / 3.21:1`）。
 - **验证与收口状态**：
   - 核心 10 套 `160/160`、综合 9 套 `326/326`、前端 5 套 `268/268`、R3 回归 `118/118` 全绿；`audit:production-imports:check` **0/0**、`audit:workbench-data:check` **7/7**；22 份产物 CSS 暗夜根污染 **0 条**；四场深渊 **5,761** 逐击与基线 SHA-256 逐字节全等（`153AC85A…`）；最新 `dist-cn-development`（`index-C6jPFO4m.js`）已热切至 `5186` 预览；Reviewer-2（核心 `ready_with_nits`）/ Tester（R1–R3 全 `ready`）/ Inspector（R3 `ready`）通过，经用户确认按当前状态提交推送，保留两处拖动瞬间极微像素备忘（游标手柄与保伤 `◆` 重合错行、贴边起拖源位框左缩 1px）入轻度待办。角色第二被动（P2）继续保持 `uniformly-unwired`。
+
+## 2026-12-15：方案 A 0ms 静态优先编辑、统一防空窗悬停提示、小玉 `42/0`&`42/1` 稳定命中与满缘结 `10/2` 拆段及姿态纯三段强化普攻
+
+- **方案 A · 公测静态优先 0ms 零等待编辑与全动作保底可视宽**：
+  - `Workbench.vue`、`TimelineGridPreview.vue` 与 `cnPlanningTimeline.js` 对公测紧缩工作台取消独立的 `resultMode: 'timeline'`（「更新占轴中」）Pass，合并为单次 `450ms` 停手 `full` 结算（`CnResultStrip.vue` 同步文案，手动模式编辑/拖动 0 后台发包，快操作自动中止过期静默 Worker），移除 `.cn-timing-pending` 虚态与「待确认/等待核心计算实际占轴」内部术语，同时保持旧版 `2451868` 非紧凑工作台行为 100% 不变；
+  - 放开全部 23 角色未结算技能与奇波特技 `Q` / 奇波合击 `F` 的 0ms 静态占轴宽，并落地 `CN_COMPACT_ACTION_MIN_WIDTH_PX = 8`（`0.5×` 相邻五段与 `4×` 轴末 `R@29980ms` 均保持 `≥8px` 不裁切）；新增 `resolveCnStaticNormalChainPlan` 与 `cnPlanningWorkerRuntime.js` 多人 `normal-chain` 静态上下文复用，常态 5 段与姿态内**纯 3 段强化普攻**（`0 / +1220 / +2660ms`，不附带第 4 下 `[强特] 重击`）点击/拖入均 0ms 同步落轴（含双人非空轴 `10.00s` 5 段常规普攻），受阻时 0ms 经底栏 `cn-planning-action-notice` 提示精确可用时点（如 `9900ms`）；
+  - 根治编辑动作导致缩放自动跳回 `1.25×`（`zoomResetKey` 仅绑方案 ID）与 `Alt` 拖动失焦卡死；新增动作库拖入 0ms 静态派生形态实时预览（`CnLibraryDragGhost.vue` + 轴上虚影）并支持无战报静态未结算态的 `◆` 最佳衔接磁吸（`A5→42/0→E` `4.06s`、`R→42/1→E` `5.68s`）。
+- **涂山小玉 `42/0`&`42/1` 稳定命中身份、满缘结 `10/2` 拆两段与强重击后 `9.90s` 磁吸/强化普攻截尾**：
+  - `cnSharedBulletRuntime.js`、`cnActionCompletions.js` 与 `cnHandoffGuides.js` 落地稳定命中来源身份比较并绑定小玉风印记消费叶 `ast_796`（消除 6.02s 特殊重击延后误报 `!`「少 7 段」，真打断 0/8 精确展示打断者与首屏红卡，去除矛盾的通用零伤功能说明）；局部刷新 `cn3217420HandoffCatalog.json` 小玉子集（28→33 条、32 处 `unknown→verified`，其余 22 角色 165 条逐字节未动）：`A5→42/0` 截尾 `0.90s`（`E +900ms`），`R→42/1` & `R→05/1→42/1` 截尾 `0.52s`（`E +520ms`），`R→E→42/1` 截尾 `1.02s`；
+  - 满 100 缘结自动续接拆为两段轴块：手输 `重击`（`7.32–8.60s`，7 段）+ 只读派生官方名 `[强] 重击`（`强化重击`，`8.60–12.98s`，5 段，左缘与「与君结缘」`0px` 齐平，右栏起止/时长/段数明细自洽；100 开局瞬转仍为单段 `[强] 重击`）；修复强重击后衔接前驱识别与上下文一致性目录查找（`cnStaticHandoffCatalog.js` `byContextConsensus`）：强重击后点击与库拖 A 均 0ms 精准落/吸附 `9.90s`、`E` 吸附 `20.08s`（CD 对齐）/`4.92s`（无前置 E），`[强1/2/3] 普攻` 截尾 `1.10s / 1.00s / 0.50s`；`cnPlanningNormalChain.js` Worker 兜底同步截停于纯 3 段强化普攻。
+- **防空窗统一悬停提示、轨面去噪与交互打磨**：
+  - 新增单实例防空壳组件 `src/features/workbench/CnWorkbenchTooltip.vue` 并迁移主工作台全部原生 `title`（主工作台原生 `[title] = 0`，空串/空白绝不挂载空盒，滚动/按下/拖动/`Esc` 瞬清，双主题对比 `>14:1`），同时移除过期「该角色接入中的参考占轴」悬停噪点；
+  - `cnTimelineOverlayProjection.js` 与 `TimelineGridPreview.vue` 默认隐藏无直接属性修正的英雄 `cn-native-counter`（4 弦回光 / 6 弦返风）与敌方 `:consume-pack:` 超限容器（消除默认敌方轨风/光 overdrive 假「减」标，开启内部层开关仍可复查）；
+  - 游标全面解耦点击（仅拖动游标手柄、手柄 `←/→` 微调与播放步进移动游标）；取消未选中伤害帧 `♦` 天然变红；紧凑框选蒙版改为 14% 半透明；闭环 `7596fc8e` 备忘的两处拖动极微像素打磨（游标手柄避让 `◆`/`‖`、拖动源位虚线框左缩 `1px`）与 `26.9–30px` 极窄块防裁字门槛。
+- **全线验证通过**：
+  - `排轴器-Tester`（`#27b7189b` `ready`）：7 套联合单测 **248/248** + 旧版 `2451868` 定向回归 **1/1**、双静态门禁 `0/0` 与 `7/7`、`git diff --check` 通过；四场深渊 **5,761** 逐击实跑复验与冻结基线 **逐字节一致**（`35,145,892 B / 153AC85A…98F7`）；公测构建 `dist-cn-development`（入口 `index-CJfGatxe.js`）通过，22 份构建 CSS 暗夜根污染 **0 条**，`5186`（pid `47300`）热切冒烟 `0` 报错；
+  - `排轴器-Inspector` R4（`#cdbae4df` `ready`，0 阻断、0 Nit）：宣纸 `1440×900` + 暗夜 `1920×1080` 实拍验证强重击后 `9.90s` 0ms 落点与 `◆` 磁吸、0ms 纯 3 段强化普攻与 `1.10/1.00/0.50s` 截尾、双人非空轴 `10.00s` 0ms 5 段常规普攻及 0 报错/0 溢出硬门禁全过（`17.00s` 跨 `18.60s` 姿态过期边界走 Worker 兜底已获用户豁免记入 P2 候补）；历史分波均经 `Reviewer-2` 与 `Designer-Astra` 复审闭环。角色第二被动（P2）继续保持 `uniformly-unwired`。
