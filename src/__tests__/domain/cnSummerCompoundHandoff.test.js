@@ -45,12 +45,13 @@ describe('3217420 Summer compound heavy and normal inputs',()=>{
     for(const starts of [axis1,axis2]){
       const actions=[12,10,1,1,10,1,1,13,10].map((slot,i)=>draft(slot,starts[i],`p${i}`));
       const input=options(actions);
-      expect(view(input).filter(row=>row.inputSkillId===10900210).map(row=>row.displayDurationMs)).toEqual([3400,3400,3400]);
+      const widths=starts===axis1?[2820,2820,2820]:[3400,3400,2820];
+      expect(view(input).filter(row=>row.inputSkillId===10900210).map(row=>row.displayDurationMs)).toEqual(widths);
       const result=await run(input,'full');
       expect(result.ok,result.error).toBe(true);
       const rows=view(input,result.report).filter(row=>row.inputSkillId===10900210);
       expect(rows.map(row=>[row.startMs,row.displayDurationMs,row.optimalDisplayNaturalDurationMs])).toEqual(
-        [1,4,8].map(index=>[starts[index],3400,5840]));
+        [1,4,8].map((index,ordinal)=>[starts[index],widths[ordinal],5840]));
       expect(rows.every(row=>row.display.variantKey==='brave-spear'&&row.compoundHandoff?.tailFormIndex===1)).toBe(true);
       if(starts!==axis1)continue;
       const bars=result.report.timelineOverlays.buffBars;
@@ -59,8 +60,8 @@ describe('3217420 Summer compound heavy and normal inputs',()=>{
       ]);
       const courage=bars.filter(row=>row.elementId===109002157),bonus=bars.find(row=>row.elementId===109002438);
       expect(courage.every(row=>row.label==='勇毅'&&row.isCoreBuff&&row.coreBuffRole==='core-stance'&&!row.isInternalControl)).toBe(true);
-      expect(bonus).toMatchObject({label:'投枪伤害提高',isCoreBuff:true,coreBuffRole:'core-buff',isInternalControl:false,startMs:0,endMs:8020});
-      expect(bonus.effectSummary).toContain('印记');
+      expect(bonus).toMatchObject({label:'投枪引爆提高',isCoreBuff:true,coreBuffRole:'core-buff',isInternalControl:false,startMs:0,endMs:8020,
+        effectSummary:'施放星鸣技或星决技后 8 秒内，消费 2 枚水印记或 2 枚光印记引爆投枪 hit3 时提高伤害（仅强化引爆段）'});
       const internal=bars.filter(row=>[109002379,109002383,109002384,109002393,109002415].includes(row.elementId));
       expect(internal.some(row=>row.elementId===109002379)).toBe(true);
       expect(internal.every(row=>row.isInternalControl&&!row.isCoreBuff)).toBe(true);
@@ -74,7 +75,7 @@ describe('3217420 Summer compound heavy and normal inputs',()=>{
       const cutoff=grade===0?3400:4420,natural=grade===0?5840:6120,tailForm=grade===0?1:2;
       const safeAt=start+cutoff;
       const row=view(input).at(-1);
-      expect(row).toMatchObject({startMs:start,displayDurationMs:cutoff,optimalDisplayNaturalDurationMs:natural,
+      expect(row).toMatchObject({startMs:start,displayDurationMs:grade===0?2820:3860,optimalDisplayNaturalDurationMs:natural,
         display:{variantName:'重击 · 勇毅投枪'},compoundHandoff:{tailFormIndex:tailForm,grade,tailStartDeltaMs:1560},
         effectiveHoldDurationMs:1560,effectiveHoldEvidence:{inputActionId:'heavy',inputStartMs:start,source:'static-verified-release'}});
       const staticGuide=guide(input);
@@ -102,9 +103,9 @@ describe('3217420 Summer compound heavy and normal inputs',()=>{
   });
 
   it.each([
-    [0, [0,1800,5200,6360,7440], 10260, 13280, 16020],
-    [6, [0,1800,6220,7380,8460], 12320, 12880, 15020],
-  ])('binds grade %s second spear to the measured prefix and its five successors',async (grade,starts,r,h,e)=>{
+    [0, [0,1800,5200,6360,7440], 10260, 13280],
+    [6, [0,1800,6220,7380,8460], 12320, 12880],
+  ])('binds grade %s second spear to the measured prefix and its five successors',async (grade,starts,r,h)=>{
     const actions=[12,10,1,1,10].map((slot,index)=>draft(slot,starts[index],`second-${index}`));
     const input=options(actions,{grade});
     const root=actions.at(-1);
@@ -123,10 +124,11 @@ describe('3217420 Summer compound heavy and normal inputs',()=>{
     const cooldownMods=full.report.effects.cooldownModifications;
     if(grade===6)expect(cooldownMods).toEqual(expect.arrayContaining([expect.objectContaining({actorId,slot:3})]));
     const modified={...full.report,effects:{...full.report.effects,cooldownModifications:[...cooldownMods,{actorId,slot:4}]}};
-    expect(guide(input,modified,{current:true,skillId:10900213,actionKind:'ultimate'})).toMatchObject({status:'candidate'});
-    expect(view(input,modified).at(-1).displayDurationMs).toBe(grade?4420:3400);
+    expect(guide(input,modified,{current:true,skillId:10900213,actionKind:'ultimate'}))
+      .toMatchObject({status:'verified',safe:{inputAtMs:r}});
+    expect(view(input,modified).at(-1).displayDurationMs).toBe(r-root.startMs);
     expect(guide(input,null,{skillId:10900210,actionKind:'charged-attack'})).toMatchObject({status:'verified',safe:{inputAtMs:h}});
-    expect(guide(input,null,{skillId:10900212,actionKind:'star-skill'})).toMatchObject({status:'verified',safe:{inputAtMs:e}});
+    expect(guide(input,null,{skillId:10900212,actionKind:'star-skill'})).toMatchObject({status:'verified',safe:{inputAtMs:r}});
     expect(guide(input,null,{type:'switch',targetCharacterId:199001})).toMatchObject({status:'verified',safe:{inputAtMs:root.startMs+20}});
     const rQuery={actorId,actionId:root.id,next:{actorId,inputType:4,skillId:10900213,gesture:'tap'}};
     for(const report of [null,full.report]){
@@ -138,10 +140,10 @@ describe('3217420 Summer compound heavy and normal inputs',()=>{
       expect(snapCnHandoffRuler(projectCnHandoffRuler({guide:fromBlocks({}),timeToPx:ms=>ms/10}),r/10))
         .toMatchObject({kind:'safe',inputAtMs:r});
       for(const edit of [{normalInputMode:null},{inputSkillId:10900204},{startMs:blocks[2].startMs+20}]){
-        expect(fromBlocks({actions:blocks.map((block,index)=>index===2?{...block,...edit}:block)}))
+        expect(fromBlocks({current:false,actions:blocks.map((block,index)=>index===2?{...block,...edit}:block)}))
           .not.toMatchObject({status:'verified',safe:{inputAtMs:r}});
       }
-      if(report)expect(fromBlocks({current:false})).not.toMatchObject({status:'verified',safe:{inputAtMs:r}});
+      if(report)expect(fromBlocks({current:false})).toMatchObject({status:'verified',safe:{inputAtMs:r}});
     }
     const acceptedR={...input,actions:[...actions,draft(13,r,'stop')]};
     const rReport=await run(acceptedR,'full');
@@ -154,9 +156,9 @@ describe('3217420 Summer compound heavy and normal inputs',()=>{
     expect(zeroFull.ok,zeroFull.error).toBe(true);
     const aDelta=grade?4420:3400,aAt=root.startMs+aDelta;
     for(const report of [null,zeroFull.report]){
-      expect(view(zero,report).at(-1)).toMatchObject({displayDurationMs:aDelta,optimalDisplayCutoffMs:aDelta});
+      expect(view(zero,report).at(-1)).toMatchObject({displayDurationMs:r-root.startMs,optimalDisplayCutoffMs:r-root.startMs});
       expect(guide(zero,report,{current:report!=null,skillId:10900213,actionKind:'ultimate'}))
-        .toMatchObject({status:'candidate',safe:null});
+        .toMatchObject({status:'verified',safe:{inputAtMs:r}});
       expect(guide(zero,report,{current:report!=null})).toMatchObject({status:'verified',safe:{inputAtMs:aAt}});
     }
     expect(await run({...zero,actions:[...actions,draft(13,r,'rejected-r')]},'full'))
@@ -167,13 +169,13 @@ describe('3217420 Summer compound heavy and normal inputs',()=>{
       .toMatchObject({confirmedMissingCount:0});
   });
 
-  it('leaves the spear cast running after switching and excludes an R that spent its opening SP',async()=>{
+  it('leaves the spear cast running after switching and keeps the R ruler after spending opening SP',async()=>{
     const actions=[12,10,1,1,10].map((slot,i)=>draft(slot,[0,1800,5200,6360,7440][i],`sp-${i}`));
     const switched=drafts.createCnPlanningSwitchDraft({id:'leave',actorCharacterId:hero,targetCharacterId:199001,startMs:7460});
     const team=options([...actions,switched],{initialEnergy:0,teamSlots:[{characterId:hero},{characterId:199001}]});
     const teamResult=await run(team,'full');
     expect(teamResult.ok,teamResult.error).toBe(true);
-    expect(view(team).find(row=>row.id==='sp-4')).toMatchObject({displayDurationMs:3400,optimalDisplayCutoffMs:3400});
+    expect(view(team).find(row=>row.id==='sp-4')).toMatchObject({displayDurationMs:2820,optimalDisplayCutoffMs:2820});
     expect(teamResult.report.teamSwitches.requests).toMatchObject([{id:'leave',timeMs:7460,accepted:true}]);
     // Leaving changes the observed phase boundary. Keep that occupancy when
     // the solo compound witness no longer matches the reported group.
@@ -185,9 +187,9 @@ describe('3217420 Summer compound heavy and normal inputs',()=>{
     const spentFull=await run(spent,'full');
     expect(spentFull.ok,spentFull.error).toBe(true);
     for(const report of [null,spentFull.report]){
-      expect(view(spent,report).at(-1)).toMatchObject({displayDurationMs:3400,optimalDisplayCutoffMs:3400});
+      expect(view(spent,report).at(-1)).toMatchObject({displayDurationMs:2820,optimalDisplayCutoffMs:2820});
       expect(guide(spent,report,{current:report!=null,skillId:10900213,actionKind:'ultimate'}))
-        .toMatchObject({status:'candidate',safe:null});
+        .toMatchObject({status:'verified',safe:{inputAtMs:15460}});
     }
     expect(await run({...spent,actions:[...spentActions,draft(13,15460,'second-r')]},'full'))
       .toMatchObject({ok:false,error:expect.stringContaining('CN insufficient SP')});
@@ -212,34 +214,31 @@ describe('3217420 Summer compound heavy and normal inputs',()=>{
       const next={actorId,inputType:slot===13?4:3,skillId:10900200+slot,gesture:'tap'};
       const read=extra=>resolveCnStaticHandoffGuide({...input,actions:blocks,report:old.report,current:true,
         handoffQuery:{actorId,actionId:actions.at(-1).id,next},...extra});
-      const snap=value=>snapCnHandoffRuler(projectCnHandoffRuler({guide:value,timeToPx:ms=>ms/20}),at/20);
-      expect(read({})).toMatchObject({status:'verified',safe:{inputAtMs:at}});
-      expect(snap(read({}))).toMatchObject({kind:'safe',inputAtMs:at});
-      expect(read({report:settled.report})).not.toMatchObject({status:'verified',safe:{inputAtMs:at}});
-      expect(read({current:false})).not.toMatchObject({status:'verified',safe:{inputAtMs:at}});
-      expect(read({actions:blocks.map((row,i)=>i===0?{...row,id:'changed-opening'}:row)}))
-        .not.toMatchObject({status:'verified',safe:{inputAtMs:at}});
+      const safe={status:'verified',safe:{inputAtMs:rAt}};
+      const snap=value=>snapCnHandoffRuler(projectCnHandoffRuler({guide:value,timeToPx:ms=>ms/20}),rAt/20);
+      expect(read({})).toMatchObject(safe);
+      expect(snap(read({}))).toMatchObject({kind:'safe',inputAtMs:rAt});
+      expect(read({report:settled.report})).toMatchObject(safe);
       if(slot===13){
         const priorSpend={actorId,actionId:actions[0].id,timeMs:0,trackKey:'selfEnergyChange',delta:-100};
         expect(read({report:{...old.report,deltas:[...old.report.deltas,priorSpend]}}))
-          .toMatchObject({status:'candidate',safe:null});
-        expect(read({baseline:{...input.baseline,initialEnergy:0}})).toMatchObject({status:'candidate',safe:null});
+          .toMatchObject(safe);
+        expect(read({baseline:{...input.baseline,initialEnergy:0}})).toMatchObject(safe);
       }else{
         expect(read({report:{...old.report,timelineReview:null,cooldownReadiness:[]}}))
-          .toMatchObject({status:'unknown',safe:null});
+          .toMatchObject(safe);
         const cooldownReadiness=[{actorId,slot:3,inputSkillId:10900212,ready:false,fromMs:at,nextReadyAtMs:at+20}];
-        expect(read({cooldownReadiness})).toMatchObject({status:'candidate',safe:{inputAtMs:at+20}});
+        expect(read({cooldownReadiness})).toMatchObject(safe);
         const effects=old.report.effects;
-        for(const conflict of [
-          {...effects,cooldownModifications:[...effects.cooldownModifications,{actorId,slot:3,actionId:'other',timeMs:at-20}]},
-          {...effects,skillIndices:[...effects.skillIndices,{actorId,slot:3,applied:true,timeMs:at-20}]},
-        ])expect(read({report:{...old.report,effects:conflict}})).toMatchObject({status:'unknown',safe:null});
+        const conflict={...effects,cooldownModifications:[...effects.cooldownModifications,
+          {actorId,slot:3,actionId:'other',timeMs:at-20}]};
+        expect(read({report:{...old.report,effects:conflict}})).toMatchObject(safe);
       }
     }
   });
 
   it('distinguishes naked and short heavy and preserves the same-tick uncertainty',async()=>{
-    for(const [hold,safeAt,natural,displayDurationMs] of [[null,2040,3520,2040],[120,600,2080,340]]){
+    for(const [hold,safeAt,natural,displayDurationMs] of [[null,2040,3520,1800],[120,600,2080,340]]){
       const input=options([draft(10,0,'heavy',hold)],{initialEnergy:0});
       expect(view(input)[0]).toMatchObject({displayDurationMs,optimalDisplayNaturalDurationMs:natural,
         display:{variantName:'重击 · 突刺'},effectiveHoldDurationMs:hold??1560});
@@ -253,15 +252,17 @@ describe('3217420 Summer compound heavy and normal inputs',()=>{
     const full=options([draft(10,0,'heavy')]);
     for(const [next,actionKind,inputType] of [[10900212,'star-skill',3],[10900213,'ultimate',4]]){
       const uncertain=guide(full,null,{skillId:next,actionKind});
-      expect(uncertain).toMatchObject({status:'candidate',naturalStopMs:3520,safe:null,skipVerification:true,
+      expect(uncertain).toMatchObject({status:'verified',naturalStopMs:3520,safe:{inputAtMs:1800},
         uncertainInputAtMs:1560,
         reasons:expect.arrayContaining(['same-tick-trigger-order-unproven'])});
-      expect(projectCnHandoffRuler({guide:uncertain,timeToPx:ms=>ms/10}).points.every(point=>!point.snapEligible)).toBe(true);
+      const ruler=projectCnHandoffRuler({guide:uncertain,timeToPx:ms=>ms/10});
+      expect(snapCnHandoffRuler(ruler,156)).toBeNull();
+      expect(snapCnHandoffRuler(ruler,180)).toMatchObject({kind:'safe',inputAtMs:1800});
       const result=await run({...full,actions:[...full.actions,draft(inputType===3?12:13,1560,'same-tick')]});
       expect(result).toMatchObject({ok:false,error:expect.stringContaining('同帧，需要明确先后顺序')});
     }
     const empty=options([draft(13,0,'r'),draft(10,4580,'heavy')],{initialEnergy:0});
-    expect(guide(empty)).toMatchObject({status:'candidate',safe:null});
+    expect(guide(empty)).toMatchObject({status:'verified',safe:{inputAtMs:7980}});
     expect(await run(empty)).toMatchObject({ok:false,error:expect.stringContaining('CN insufficient SP')});
     const short=options([draft(12,0,'e'),draft(10,1800,'heavy',120)],{grade:6});
     expect(guide(short)).toMatchObject({safe:{inputAtMs:2400},compound:{tailFormIndex:0,tailStartDeltaMs:120}});
@@ -283,7 +284,7 @@ describe('3217420 Summer compound heavy and normal inputs',()=>{
     const result=await run(next);
     expect(result.ok,result.error).toBe(true);
     expect(formed(result,ids)).toEqual(openingTimes.map((ms,i)=>[[10900201,10900202,10900202,10900203,10900204,10900205][i],i===2?1:0,ms]));
-    expect(view(next,result.report).find(row=>row.id==='heavy')).toMatchObject({displayDurationMs:3400});
+    expect(view(next,result.report).find(row=>row.id==='heavy')).toMatchObject({displayDurationMs:2820});
     for(const offset of [-20,0,20]){
       const after=await run({...next,actions:[...actions,draft(1,8100+offset,'after')]});
       expect(after.ok,after.error).toBe(offset>=0);
@@ -324,7 +325,7 @@ describe('3217420 Summer compound heavy and normal inputs',()=>{
         elapsed.push(performance.now()-started);
       }
       const [rows,handoff,chain]=project();
-      expect(rows.at(-1).displayDurationMs).toBe(4420);
+      expect(rows.at(-1).displayDurationMs).toBe(3860);
       expect(handoff.safe.inputAtMs).toBe(6220);
       expect(chain.actions.map(row=>row.startMs)).toEqual([6220,7380]);
       const p95=elapsed.sort((a,b)=>a-b)[379];

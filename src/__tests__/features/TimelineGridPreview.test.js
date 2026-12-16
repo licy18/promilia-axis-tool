@@ -6752,19 +6752,149 @@ describe('TimelineGridPreview', () => {
 
       const blockE = wrapper2.get('[data-testid="workbench-timeline-action"][data-action-id="sum-next-e"]');
       const startX = (4000 / 30000) * 3000;
-      const dragX = (1580 / 30000) * 3000; // near uncertain 1560ms — must NOT snap
+      // Near uncertain 1560ms -> must NOT snap to 1560ms
+      const uncertainX = (1580 / 30000) * 3000;
       blockE.element.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, button: 0, clientX: startX, clientY: 140 }));
-      window.dispatchEvent(new MouseEvent('pointermove', { clientX: dragX, clientY: 140 }));
+      window.dispatchEvent(new MouseEvent('pointermove', { clientX: uncertainX, clientY: 140 }));
+      await nextTick();
+      expect(wrapper2.get('[data-testid="cn-action-drag-align-line"]').attributes('data-handoff-snap')).toBe('');
+      expect(wrapper2.get('[data-testid="cn-action-drag-align-line"]').attributes('data-start-ms')).toBe('1580');
+
+      // Pure two-action catalog verifies bare H -> E safe at 1800ms -> snaps within 6px
+      const near1800X = (1800 / 30000) * 3000 + 2;
+      window.dispatchEvent(new MouseEvent('pointermove', { clientX: near1800X, clientY: 140 }));
       await nextTick();
       const ghost = document.body.querySelector('[data-testid="cn-action-drag-ghost"]');
       expect(ghost).toBeTruthy();
-      expect(ghost.textContent).toContain('自然结束 · 保伤待核');
-      window.dispatchEvent(new MouseEvent('pointerup', { clientX: dragX, clientY: 140 }));
+      expect(ghost.getAttribute('data-handoff-state')).toBe('safe');
+      expect(ghost.textContent).toContain('不丢伤最佳衔接');
+      window.dispatchEvent(new MouseEvent('pointerup', { clientX: near1800X, clientY: 140 }));
       await nextTick();
       const moved = wrapper2.emitted('move-selected-actions')?.at(-1)?.[0];
-      expect(moved?.offsetMs).toBe(1580 - 4000);
+      expect(moved?.offsetMs).toBe(1800 - 4000);
+
+      // Synthetic unverified guide preserves 自然结束 · 保伤待核 UI state and refuses snap
+      await wrapper2.setProps({
+        cnStaticHandoffCatalog: false,
+        cnHandoffPrefixKey: 'unverified-bare-prefix',
+        cnHandoffGuides: [
+          {
+            prefixKey: 'unverified-bare-prefix',
+            actorId: 'actor-109002',
+            actionId: 'sum-bare-h',
+            next: { actorId: 'actor-109002', inputType: 3, skillId: 10900212, gesture: 'tap', heldSinceMs: null },
+            status: 'candidate',
+            skipVerification: true,
+            reason: 'unverified-derived-handoff',
+            reasons: ['unverified-derived-handoff'],
+            earliest: null,
+            safe: null,
+            effectSafe: null,
+            naturalStopMs: 3520,
+          },
+        ],
+      });
+      await nextTick();
+      blockE.element.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, button: 0, clientX: startX, clientY: 140 }));
+      window.dispatchEvent(new MouseEvent('pointermove', { clientX: uncertainX, clientY: 140 }));
+      await nextTick();
+      const unverifiedGhost = document.body.querySelector('[data-testid="cn-action-drag-ghost"]');
+      expect(unverifiedGhost).toBeTruthy();
+      expect(unverifiedGhost.getAttribute('data-handoff-state')).toBe('unverified');
+      expect(unverifiedGhost.textContent).toContain('自然结束 · 保伤待核');
+      window.dispatchEvent(new MouseEvent('pointerup', { clientX: uncertainX, clientY: 140 }));
+      await nextTick();
+      const movedUnverified = wrapper2.emitted('move-selected-actions')?.at(-1)?.[0];
+      expect(movedUnverified?.offsetMs).toBe(1580 - 4000);
     } finally {
       wrapper2.unmount();
+    }
+
+    // 3) Summer 3rd brave-spear H3 -> E drag snap at 0 SP: 15.90s (grade 0: 13080+2820) and 18.98s (grade 6: 15120+3860)
+    for (const [grade, prefixStarts, expectedSafeMs] of [
+      [0, [0, 1800, 5200, 6360, 7440, 10840, 12000, 13080], 15900],
+      [6, [0, 1800, 6220, 7380, 8460, 12880, 14040, 15120], 18980],
+    ]) {
+      const slots = [12, 10, 1, 1, 10, 1, 1, 10];
+      const kinds = ['star-skill', 'charged-attack', 'normal-attack', 'normal-attack', 'charged-attack', 'normal-attack', 'normal-attack', 'charged-attack'];
+      const h3Actions = [
+        ...slots.map((slot, idx) => ({
+          id: `sum-h3-g${grade}-${idx}`,
+          type: 'skill',
+          actorId: 'actor-109002',
+          actorCharacterId: 109002,
+          skillId: 10900200 + slot,
+          inputSkillId: 10900200 + slot,
+          actionKind: kinds[idx],
+          inputActionKind: kinds[idx],
+          ...(slot === 1 ? { normalInputMode: 'tap' } : {}),
+          name: slot === 12 ? '星鸣技' : slot === 10 ? '重击' : '普攻',
+          timelineName: slot === 12 ? '星鸣技' : slot === 10 ? '重击' : '普攻',
+          shortName: slot === 12 ? 'E' : slot === 10 ? 'H' : 'A',
+          startMs: prefixStarts[idx],
+          durationMs: 1800,
+          displayDurationMs: 1800,
+        })),
+        {
+          id: `sum-h3-e-g${grade}`,
+          type: 'skill',
+          actorId: 'actor-109002',
+          actorCharacterId: 109002,
+          skillId: 10900212,
+          inputSkillId: 10900212,
+          actionKind: 'star-skill',
+          inputActionKind: 'star-skill',
+          name: '星鸣技',
+          timelineName: '星鸣技',
+          shortName: 'E',
+          startMs: 22000,
+          durationMs: 1800,
+          displayDurationMs: 1800,
+        },
+      ];
+      const wrapper3 = mount(TimelineGridPreview, {
+        attachTo: document.body,
+        props: createTimelineProps({
+          compactPlanning: true,
+          planningMode: true,
+          snapMs: 20,
+          durationMs: 30000,
+          cnStaticHandoffCatalog: true,
+          cnPlanningSourceSnapshotId: 'cn-pc-3217420-planning',
+          cnPlanningBaseline: { grade, initialEnergy: 0 },
+          cnPlanningBaselinesByCharacter: { 109002: { grade, initialEnergy: 0 } },
+          actors: [{ id: 'actor-109002', characterId: 109002, name: '夏儿' }],
+          actions: h3Actions,
+        }),
+      });
+      try {
+        await nextTick();
+        const trackRect = createRect(0, 100, 3000, 94);
+        const laneEl = wrapper3.get('[data-testid="workbench-timeline-lane"]').element;
+        const rowEl = wrapper3.get('[data-testid="workbench-timeline-row"]').element;
+        const vpEl = wrapper3.get('[data-testid="workbench-timeline-viewport"]').element;
+        laneEl.getBoundingClientRect = () => trackRect;
+        rowEl.getBoundingClientRect = () => trackRect;
+        vpEl.getBoundingClientRect = () => createRect(0, 80, 3000, 300);
+
+        const dragBlockE = wrapper3.get(`[data-testid="workbench-timeline-action"][data-action-id="sum-h3-e-g${grade}"]`);
+        const startX = (22000 / 30000) * 3000;
+        const nearSafeX = (expectedSafeMs / 30000) * 3000 + 2;
+        dragBlockE.element.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, button: 0, clientX: startX, clientY: 140 }));
+        window.dispatchEvent(new MouseEvent('pointermove', { clientX: nearSafeX, clientY: 140 }));
+        await nextTick();
+        const safeMarker = wrapper3.get('[data-testid="cn-handoff-marker"][data-handoff-kind="safe"]');
+        expect(safeMarker.attributes('data-input-ms')).toBe(String(expectedSafeMs));
+        expect(safeMarker.attributes('data-snapped')).toBe('true');
+        const h3Ghost = document.body.querySelector('[data-testid="cn-action-drag-ghost"]');
+        expect(h3Ghost?.getAttribute('data-handoff-state')).toBe('safe');
+        window.dispatchEvent(new MouseEvent('pointerup', { clientX: nearSafeX, clientY: 140 }));
+        await nextTick();
+        const movedH3 = wrapper3.emitted('move-selected-actions')?.at(-1)?.[0];
+        expect(movedH3?.offsetMs).toBe(expectedSafeMs - 22000);
+      } finally {
+        wrapper3.unmount();
+      }
     }
   });
 
@@ -6777,6 +6907,9 @@ describe('TimelineGridPreview', () => {
       'src/features/workbench/CnSelectionDamageDetail.vue',
       'src/features/workbench/CnRightAnalysisPanel.vue',
       'src/features/workbench/CnLibraryDragGhost.vue',
+      'src/features/workbench/CnLaneHeaderControls.vue',
+      'src/features/workbench/CnSyncResourceCurves.vue',
+      'src/features/workbench/CnHitDamageLedger.vue',
       'src/features/workbench/TimelineOperationAxis.vue',
       'src/features/workbench/CnHitOriginGraphDialog.vue',
       'src/features/workbench/TimelineGridPreview.vue',
@@ -6786,6 +6919,7 @@ describe('TimelineGridPreview', () => {
     for (const rel of files) {
       const full = path.resolve(process.cwd(), rel);
       const source = fs.readFileSync(full, 'utf8');
+      expect(source, `${rel} must use 星赐 instead of 星赋`).not.toContain('星赋');
       const { descriptor, errors } = parse(source, { filename: rel });
       expect(errors, rel).toEqual([]);
       for (const [idx, style] of descriptor.styles.entries()) {
@@ -7045,17 +7179,55 @@ describe('TimelineGridPreview', () => {
       window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
       await nextTick();
 
-      // 2) Ruby H -> R at 0 SP (unproved): effectSafe withdrawn, never snaps to 20ms, ghost shows 自然结束 · 保伤待核
+      // 2) Ruby H -> R at 0 SP: pure two-action relation keeps 540ms effectSafe snap (never decoupled by SP), while 20ms earliest stays non-snapping
       const blockR = wrapper.get('[data-testid="workbench-timeline-action"][data-action-id="ruby-r"]');
       const rStartX = (4000 / 30000) * 3000;
       blockR.element.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, button: 0, clientX: rStartX, clientY: 140 }));
+      window.dispatchEvent(new MouseEvent('pointermove', { clientX: near540X, clientY: 140 }));
+      await nextTick();
+      const rEffMarker = wrapper.get('[data-testid="cn-handoff-marker"][data-handoff-kind="effectSafe"]');
+      expect(rEffMarker.attributes('data-input-ms')).toBe('540');
+      expect(rEffMarker.attributes('data-snap-eligible')).toBe('true');
+      expect(wrapper.get('[data-testid="cn-action-drag-align-line"]').attributes('data-handoff-snap')).toBe('effectSafe');
+      const ghost0Sp = document.body.querySelector('[data-testid="cn-action-drag-ghost"]');
+      expect(ghost0Sp.getAttribute('data-handoff-state')).toBe('effectSafe');
+      expect(ghost0Sp.textContent).toContain('保效果最佳衔接');
+      expect(ghost0Sp.textContent).not.toContain('保伤');
+      // Near 20ms still refuses to snap to unverified earliest
       window.dispatchEvent(new MouseEvent('pointermove', { clientX: near20X, clientY: 140 }));
       await nextTick();
-      expect(wrapper.find('[data-testid="cn-handoff-marker"][data-handoff-kind="effectSafe"]').exists()).toBe(false);
       expect(wrapper.get('[data-testid="cn-action-drag-align-line"]').attributes('data-handoff-snap')).toBe('');
-      const ghost0Sp = document.body.querySelector('[data-testid="cn-action-drag-ghost"]');
-      expect(ghost0Sp.getAttribute('data-handoff-state')).toBe('unverified');
-      expect(ghost0Sp.textContent).toContain('自然结束 · 保伤待核');
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      await nextTick();
+
+      // 2b) Synthetic unverified guide preserves 自然结束 · 保伤待核 UI state
+      await wrapper.setProps({
+        cnStaticHandoffCatalog: false,
+        cnHandoffPrefixKey: 'unverified-prefix',
+        cnHandoffGuides: [
+          {
+            prefixKey: 'unverified-prefix',
+            actorId: 'actor-103002',
+            actionId: 'ruby-h',
+            next: { actorId: 'actor-103002', inputType: 4, skillId: 10300213, gesture: 'tap', heldSinceMs: null },
+            status: 'candidate',
+            skipVerification: true,
+            reason: 'unverified-derived-handoff',
+            reasons: ['unverified-derived-handoff'],
+            earliest: null,
+            safe: null,
+            effectSafe: null,
+            naturalStopMs: 3500,
+          },
+        ],
+      });
+      await nextTick();
+      blockR.element.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, button: 0, clientX: rStartX, clientY: 140 }));
+      window.dispatchEvent(new MouseEvent('pointermove', { clientX: near20X, clientY: 140 }));
+      await nextTick();
+      const unverifiedGhost = document.body.querySelector('[data-testid="cn-action-drag-ghost"]');
+      expect(unverifiedGhost.getAttribute('data-handoff-state')).toBe('unverified');
+      expect(unverifiedGhost.textContent).toContain('自然结束 · 保伤待核');
       window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
       await nextTick();
 
@@ -7256,6 +7428,284 @@ describe('TimelineGridPreview', () => {
       expect(inheritedTip).toContain('来源：莉莉（切人继承）');
       expect(inheritedTip).not.toContain('来源：星临者');
       expect(inheritedTip).toContain('8.200 秒–24.020 秒');
+    } finally {
+      wrapper.unmount();
+    }
+  });
+
+  it('T2-C: renders read-only special resources (Ruby/Syphilia/Faranta) without editable modal or fabricated initial values while keeping Xiaoyu editable', async () => {
+    const actors = [
+      { id: 'actor-103002', characterId: 103002, name: '红宝石' },
+      { id: 'actor-107001', characterId: 107001, name: '西芙莉雅' },
+      { id: 'actor-111001', characterId: 111001, name: '法兰塔' },
+    ];
+    const laneHeaders = [
+      {
+        slotIndex: 0,
+        characterId: 103002,
+        characterName: '红宝石',
+        level: 50,
+        grade: 0,
+        initialEnergy: 100,
+        maxEnergy: 100,
+        specialResources: [
+          { elementId: 103002047, name: '弹药', min: 0, capacity: 12, editableInitial: false, initial: null },
+        ],
+        equipmentSlots: [],
+      },
+      {
+        slotIndex: 1,
+        characterId: 107001,
+        characterName: '西芙莉雅',
+        level: 50,
+        grade: 0,
+        initialEnergy: 100,
+        maxEnergy: 100,
+        specialResources: [
+          { elementId: 107001006, name: '风语', min: 0, capacity: 10, editableInitial: false, initial: null },
+        ],
+        equipmentSlots: [],
+      },
+      {
+        slotIndex: 2,
+        characterId: 111001,
+        characterName: '法兰塔',
+        level: 50,
+        grade: 1,
+        initialEnergy: 100,
+        maxEnergy: 100,
+        specialResources: [
+          { elementId: 111001553, name: '追击', min: 0, capacity: 6, editableInitial: false, minimumGrade: 1, initial: null },
+        ],
+        equipmentSlots: [],
+      },
+    ];
+    const settledSpecialCurves = [
+      {
+        actorId: 'actor-103002',
+        characterId: 103002,
+        elementId: 103002047,
+        name: '弹药',
+        min: 0,
+        capacity: 12,
+        editableInitial: false,
+        initial: null,
+        finalValue: 0,
+        points: [{ timeMs: 540, value: 1 }, { timeMs: 3660, value: 0 }, { timeMs: 30000, value: 0 }],
+        samples: [
+          { timeMs: 540, actionId: 'ruby-h', before: 0, after: 1, delta: 1, kind: 'add' },
+          { timeMs: 3660, actionId: 'ruby-a', before: 1, after: 0, delta: -1, kind: 'consume' },
+        ],
+      },
+      {
+        actorId: 'actor-107001',
+        characterId: 107001,
+        elementId: 107001006,
+        name: '风语',
+        min: 0,
+        capacity: 10,
+        editableInitial: false,
+        initial: null,
+        finalValue: 0,
+        points: [
+          { timeMs: 14800, value: 9 },
+          { timeMs: 16460, value: 10 },
+          { timeMs: 16460, value: 0 },
+          { timeMs: 30000, value: 0 },
+        ],
+        samples: [
+          { timeMs: 16460, actionId: 'wind-a10', before: 9, after: 10, delta: 1, kind: 'add' },
+          { timeMs: 16460, actionId: 'wind-a10', before: 10, after: 0, delta: -10, kind: 'set' },
+        ],
+      },
+      // Intentionally omit Faranta 111001553 to verify no fabricated capsule when no runtime instance exists
+    ];
+    const wrapper = mount(TimelineGridPreview, {
+      attachTo: document.body,
+      props: createTimelineProps({
+        planningMode: true,
+        compactPlanning: true,
+        durationMs: 30000,
+        actors,
+        actions: [],
+        cnLaneHeaders: laneHeaders,
+        cnResourceCurves: {
+          durationMs: 30000,
+          toughness: { max: 1000, points: [{ timeMs: 0, value: 1000 }], breakWindows: [] },
+          sp: { max: 100, series: actors.map(a => ({ actorId: a.id, points: [{ timeMs: 0, value: 100 }], events: [] })) },
+        },
+        cnCurvesStatus: 'ready',
+        cnSpecialResourceCurves: settledSpecialCurves,
+        cnSpecialResourceIsBaseline: false,
+      }),
+    });
+    try {
+      await nextTick();
+      const pills = wrapper.findAll('[data-testid="cn-lane-special-resource"]');
+      expect(pills).toHaveLength(2);
+      const rubyPill = wrapper.get('[data-testid="cn-lane-special-resource"][data-element-id="103002047"]');
+      const windPill = wrapper.get('[data-testid="cn-lane-special-resource"][data-element-id="107001006"]');
+      expect(wrapper.find('[data-testid="cn-lane-special-resource"][data-element-id="111001553"]').exists()).toBe(false);
+
+      // Pure read-only spans: before first sample (cursor = 0ms) show "—" instead of fabricating 0/12
+      expect(rubyPill.element.tagName).toBe('SPAN');
+      expect(rubyPill.attributes('data-readonly')).toBe('true');
+      expect(rubyPill.attributes('data-editable')).toBe('false');
+      expect(rubyPill.attributes('aria-haspopup')).toBeUndefined();
+      expect(rubyPill.text()).toContain('弹药 —/12');
+      expect(rubyPill.attributes('data-cn-tooltip')).toContain('只读');
+      expect(rubyPill.attributes('data-cn-tooltip')).not.toContain('点击设置初始值');
+
+      // Clicking read-only capsule MUST NOT open initial-value dialog
+      await rubyPill.trigger('click');
+      await nextTick();
+      expect(document.body.querySelector('[data-testid="cn-special-resource-dialog"]')).toBeNull();
+      expect(wrapper.emitted('update-cn-special-resource')).toBeUndefined();
+
+      // Curves strip shows read-only focus chips & readout with —/capacity before first sample
+      const rubyFocus = wrapper.get('[data-testid="cn-sp-focus-special-actor-103002-103002047"]');
+      expect(rubyFocus.attributes('data-readonly')).toBe('true');
+      expect(rubyFocus.attributes('data-cn-tooltip')).toContain('（只读）');
+      const readout = wrapper.get('[data-testid="cn-sync-curves-readout"]').text();
+      expect(readout).toContain('弹药 —/12');
+      expect(readout).toContain('风语 —/10');
+      expect(readout).not.toContain('待计算（初');
+
+      // Same-tick Wind Speech 9->10->0 marker preserves both transitions in cluster tooltip
+      const windMarker = wrapper.get('[data-testid="cn-special-resource-marker"][data-element-id="107001006"]');
+      expect(windMarker.attributes('data-sample-count')).toBe('2');
+      expect(windMarker.attributes('aria-label')).toContain('9 → 10');
+      expect(windMarker.attributes('aria-label')).toContain('10 → 0');
+      expect(windPill.attributes('data-readonly')).toBe('true');
+    } finally {
+      wrapper.unmount();
+    }
+  });
+
+  it('T2-C: renders last 7 heroes derived forms cleanly without 被动/Skill*/blind 强化 and disambiguates split dual-Traveler 辉映 DAG locate', async () => {
+    const derivedCases = [
+      { id: 'd-misha', actorId: 'actor-107002', characterId: 107002, controlId: 10700210, formIndex: 1, expectLabel: '派生重击', expectFamily: '生花' },
+      { id: 'd-abi-1', actorId: 'actor-107003', characterId: 107003, controlId: 10700310, formIndex: 1, expectLabel: '重击第二型', expectFamily: '阿比快打' },
+      { id: 'd-abi-2', actorId: 'actor-107003', characterId: 107003, controlId: 10700310, formIndex: 2, expectLabel: '重击第三型', expectFamily: '阿比快打' },
+      { id: 'd-sue', actorId: 'actor-109001', characterId: 109001, controlId: 10900143, formIndex: 0, expectLabel: '星鸣技追击', expectFamily: '涌雷动之跃' },
+      { id: 'd-faranta', actorId: 'actor-111001', characterId: 111001, controlId: 11100105, formIndex: 3, expectLabel: '追击第1段', expectFamily: '疾风投羽' },
+      { id: 'd-anise', actorId: 'actor-112002', characterId: 112002, controlId: 11200210, formIndex: 1, expectLabel: '派生重击', expectFamily: '慈爱的惩戒' },
+      { id: 'd-trav-thrust', actorId: 'actor-199001', characterId: 199001, controlId: 19900101, formIndex: 1, expectLabel: '突刺', expectFamily: '跃动之星' },
+      { id: 'd-trav-heavy', actorId: 'actor-199002', characterId: 199002, controlId: 19900210, formIndex: 1, expectLabel: '派生重击', expectFamily: '跃动之星' },
+    ];
+    const actors = [
+      { id: 'actor-107002', characterId: 107002, name: '米砂' },
+      { id: 'actor-107003', characterId: 107003, name: '阿比' },
+      { id: 'actor-109001', characterId: 109001, name: '末音' },
+      { id: 'actor-111001', characterId: 111001, name: '法兰塔' },
+      { id: 'actor-112002', characterId: 112002, name: '艾妮丝' },
+      { id: 'actor-199001', characterId: 199001, name: '星临者（男）' },
+      { id: 'actor-199002', characterId: 199002, name: '星临者（女）' },
+    ];
+    const actions = derivedCases.map((c, i) => ({
+      id: c.id,
+      type: 'skill',
+      actorId: c.actorId,
+      actorCharacterId: c.characterId,
+      skillId: c.controlId,
+      inputSkillId: c.controlId,
+      name: c.controlId === 10900143 ? '普攻 · 追击' : (i % 2 === 0 ? '被动' : `Skill${c.controlId}`),
+      timelineName: c.controlId === 10900143 ? '普攻 · 追击' : '被动',
+      flavorName: c.controlId === 10700310 ? '精灵弓术' : (c.controlId === 10900143 ? '追击' : '被动'),
+      ...(c.controlId === 10900143
+        ? { display: { familyName: '普攻', variantName: '普攻 · 追击', variantKey: 'normal-follow-up', badge: null } }
+        : {}),
+      shortName: 'H',
+      startMs: i * 2500,
+      durationMs: 2200,
+      displayDurationMs: 2200,
+      timing: { status: 'computed' },
+      mainLifecycle: { controlId: c.controlId, formIndex: c.formIndex },
+    }));
+    const sharedInstanceId = 'actor|actor-199001|cn-native-counter:ast_199001189.asset|0|interval:1';
+    const cnTimelineOverlays = {
+      buffBars: [
+        {
+          id: `buff:${sharedInstanceId}`,
+          instanceId: sharedInstanceId,
+          elementId: 199001189,
+          targetKind: 'hero',
+          targetId: 'actor-199001',
+          sourceActorId: 'actor-199001',
+          providerKey: 'hero:199001',
+          actionId: 'd-trav-thrust',
+          label: '辉映',
+          effectSummary: '全队防御百分比穿透提高 10%',
+          category: 'self',
+          isCoreBuff: true,
+          coreBuffRole: 'core-buff',
+          isInternalControl: false,
+          startMs: 0,
+          endMs: 10000,
+          durationMs: 10000,
+          endReason: 'remove',
+          endReasonKind: 'reapplied',
+          sourceSegmentIndex: 0,
+        },
+        {
+          id: `buff:${sharedInstanceId}:source:1`,
+          instanceId: sharedInstanceId,
+          elementId: 199001189,
+          targetKind: 'hero',
+          targetId: 'actor-199001',
+          sourceActorId: 'actor-199002',
+          providerKey: 'hero:199002',
+          actionId: 'd-trav-heavy',
+          label: '辉映',
+          effectSummary: '全队防御百分比穿透提高 10%',
+          category: 'self',
+          isCoreBuff: true,
+          coreBuffRole: 'core-buff',
+          isInternalControl: false,
+          startMs: 10000,
+          endMs: 24000,
+          durationMs: 14000,
+          endReason: 'expiry',
+          sourceSegmentIndex: 1,
+        },
+      ],
+      cooldownBars: [],
+      markTracks: [],
+      enemyDebuffs: [],
+    };
+    const wrapper = mount(TimelineGridPreview, {
+      attachTo: document.body,
+      props: createTimelineProps({
+        planningMode: true,
+        compactPlanning: true,
+        durationMs: 25000,
+        actors,
+        actions,
+        cnTimelineOverlays,
+        cnOverlayLayers: { buffs: true, cooldowns: true, marks: true, hits: true, internalBuffs: false },
+      }),
+    });
+    try {
+      await nextTick();
+      for (const c of derivedCases) {
+        const block = wrapper.get(`[data-testid="workbench-timeline-action"][data-action-id="${c.id}"]`);
+        const tip = block.attributes('data-cn-tooltip') || '';
+        expect(tip, c.id).toContain(c.expectLabel);
+        expect(tip, c.id).toContain(c.expectFamily);
+        expect(tip, c.id).not.toMatch(/被动|Skill\d|强化|精灵弓术|普攻 · 追击/);
+        expect(block.text(), c.id).not.toMatch(/被动|Skill\d|强化|普攻 · 追击/);
+      }
+      // Split dual-Traveler 辉映 segments: segment 0 shows 重挂刷新, and exact bar.id locate disambiguates segment 0 vs segment 1
+      const seg0Tip = wrapper.get(`[data-testid="cn-timeline-buff-bar"][data-buff-id="buff:${sharedInstanceId}"]`).attributes('data-cn-tooltip') || '';
+      const seg1Tip = wrapper.get(`[data-testid="cn-timeline-buff-bar"][data-buff-id="buff:${sharedInstanceId}:source:1"]`).attributes('data-cn-tooltip') || '';
+      expect(seg0Tip).toContain('重挂刷新');
+      expect(seg1Tip).toContain('自然到期');
+      const loc0 = wrapper.vm.resolveVisibleLocateTarget({ kind: 'buff', id: `buff:${sharedInstanceId}` });
+      const loc1 = wrapper.vm.resolveVisibleLocateTarget({ kind: 'buff', id: `buff:${sharedInstanceId}:source:1` });
+      expect(loc0.canLocate).toBe(true);
+      expect(loc0.id).toBe(`buff:${sharedInstanceId}`);
+      expect(loc1.canLocate).toBe(true);
+      expect(loc1.id).toBe(`buff:${sharedInstanceId}:source:1`);
     } finally {
       wrapper.unmount();
     }

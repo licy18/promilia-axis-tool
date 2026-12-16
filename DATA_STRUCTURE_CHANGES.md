@@ -30479,6 +30479,7 @@ cnNativeLayerState复用当前共享印记／resolveProperty，按实际AfterSki
 
 - `cnHitProvenanceProjection.js` 为右栏和完整战报提供同一只读视图。定位键含发布版本、HP 轨、命中键、目标与原快照下标。索引按报告对象持有原记录引用，旧版和多解分别返回状态。
 - 账本从同次回执读取基础、乘区、护盾及生命结算、直接归属。数值保留原值、单位、可用性和证据位置。来源图只按当前选中的命中投影，节点和边保留来源引用，筛选保留有证连接路径。
+- `calculationTrace[].factor` 记录乘法步骤实际使用的 float32 操作数，保底裁剪步骤没有 `factor`。账本 `steps[].factor` 保留原值和证据引用。`skill-multiplier` 的只读基础行使用同次原生公式与已求值参数，显示整数万分比或比例；固定值、原生零伤害与非单一线性公式标为 `not-applicable`，旧报缺证标为 `missing`。
 - 这些字段属于投影视图，项目保存 schema 与原战报序列化合同沿用既有格式。
 
 ### 夏儿复合重击和核心状态投影
@@ -30500,3 +30501,9 @@ cnNativeLayerState复用当前共享印记／resolveProperty，按实际AfterSki
 - `later-input-verified` 表示保伤点经单点重放确认。若同时有 `uncertainInputAtMs`，它仍指向更早的未定序候选。
 - 静态复合动作接 R 的已核验刻度要求当前前缀有可施放的 SP 证据。`static-handoff-ultimate-sp-unproved` 表示缺少该证据，刻度不可吸附。技能冷却修正只影响其记录的技能或槽位。
 - 重击的只读投影新增 `effectiveHoldDurationMs` 与 `effectiveHoldEvidence`。证据对象包含 `inputActionId`、`actorId`、`inputSkillId`、`inputStartMs`、`source`。已结算先读本次真实按住和松手回执。静态使用 `compound.effectiveHoldDurationMs` 中核验的松手时长，来源为 `static-verified-release`。普通重击无证据时 `effectiveHoldDurationMs` 为 `null`，同帧未定序的衔接保留待核。样式占轴、自然结束与存档内的 `chargeDurationMs` 各自保留原有语义。
+
+### 有序普攻路线
+
+- `resolveCnStaticNormalChainPlan` 的 `ready` 回执包含按原生输入顺序排列的 `route`。每步包含 `actionId`、`startMs`、`skillId`、`controlId`、`formIndex`、`routeKind` 及可选展示形态和占轴证据。`presentationHints` 与 `actions` 按相同顺序对齐。重复控制保留各自位置，例如法兰塔末段再次执行 04。
+- `normal` 是常规 A，`normal-replacement` 是仍属于连段的替换输入，`follow-up` 是由 A 许可接出的追击。`followingPhases` 可包含 `forced-auto` 子阶段，`deltaMs` 相对父输入，子阶段为只读展示。遇明确 `charged` 时在重击之前结束；该重击占据所选起手时，返回 `blocked` 与已验证的 `nextReadyMs`。`unknown` 表示执行阶段的输入语义缺证。
+- 空轴支持冻结版本的各弦级路线。前置单 H/E/R 的路线按实跑弦级、入招时间、原输入与 SP 绑定。`null` 表示需要原生路径核验。显式放置维持请求的起点。路线和阶段均为静态预览字段，草稿仍保存用户的 A 输入。

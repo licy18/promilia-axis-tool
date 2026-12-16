@@ -6572,3 +6572,20 @@ AFTER_COMMON_CORE_PROGRESS.md／after-common-core-review.json记录本批24参�
   - `排轴器-Reviewer-2` 四路独立复审（T1-A `#1485958c`、T1-B1 `#7e351cd3`、T1-B2 `#9dcf2cad`、T1-C 集成 `#0051ef06` **`ready`**）全部过审；
   - `排轴器-Tester`（`#cfea097f` `ready`）：41 套联合 Vitest **748/748** + 旧版 `2451868` 回归 **1/1**；14 角色目录语义比对通过且两项原因计数均清零；双静态门禁 `0/0`（`cnChargeTierPresets.js` 生产可达）& `7/7`；四场深渊 **5,761** 逐击实跑与冻结基线 **逐字节一致**（`35,145,892 B / 153AC85A…98F7`）；公测构建 `dist-cn-development`（入口 `index-DjgbXs9F.js`，暗夜 CSS 根污染 `0` 条、产物可见「星赋」`0` 处）并热切 `5186`（13/13 字节一致、冒烟 `0` 报错）；
   - `排轴器-Inspector`（`#dc18e851` `ready`，0 阻断、0 Nit）：`1440×900` 宣纸 + `1920×1080` 暗夜真实 Edge 14 张实拍 PNG（SHA-256 零偏差）全过。角色第二被动（P2）继续保持 `uniformly-unwired`。
+
+## 2026-12-16（续二）：全 23 角色整改 · T2 收官批次 + 账本逐乘区/真实技能倍率 + 纯两动作衔接（去耦 CD/SP）
+
+- **T2 收官（最后 7 角色目录、23/23 空轴 + 69/69 H/E/R 静态普攻、3 角色只读专属资源与派生清占位）**：
+  - 刷新米砂 / 阿比 / 末音 / 法兰塔 / 艾妮丝 / 双星临者最后 7 角色全 5 向目录，并落地全 **23/23 空轴 + 69/69 `H/E/R` 0ms 静态整段普攻**（`Workbench.vue` 点击与动作库拖动预览共用 0ms/0 Worker 静态计划、单步撤销，修芃芃开场 P1 守卫）；
+  - 接入红宝石弹药（`047`，`0–12`）、西芙莉雅风语（`006`，`0–10` 保序 `16.46s` `9→10→0`）、法兰塔 1+ 弦追击（`553`，`0–6` 且 0 弦隐藏）只读胶囊与曲线（`editableInitial: false`，涂山小玉可编辑零回归）；
+  - 艾妮丝 R 合并「持续治疗与回能」（隐藏 `126` 与队友镜像）、双星临者同队分段「辉映」与 DAG 唯一回指定位、姬瑟贝露 `255/306` 诚实隐藏、最后 7 角色 13 形态清占位，并顺修 12-12 陈旧 `title` 单测 `cnLaneHeaderAndEnemyCard.test.js`。
+- **伤害详情账本逐乘区 `×1.xxx`、真实 `技能倍率` 与夏儿 `109002438` 语义清晰化**：
+  - `src/simulation/mechanics/cnCombatCalculations.js` 在每个乘法步骤记录真实 float32 `factor`（保底裁剪不伪造 `×`），`cnCombatTimelineAdapter.js` 沿原生后缀公式 AST 符号提取全 23 角色 11 类伤害公式真实倍率（百分比/整数万分比，固定值/非线性诚实标 `not-applicable`，零 `base/atk` 反推），经 `cnHeadlessResultReport.js` 与 `cnHitProvenanceProjection.js` 透出；
+  - `CnHitDamageLedger.vue` 双主题区分生效强调倍率（如 `×1.004`）与中性 `×1.000`（宣纸 `5.88/5.63:1`、暗夜 `9.85/6.11:1`，暗夜根泄漏 `0`）；`cnCoreBuffRegistry.js` 将夏儿 `109002438` 更名「投枪引爆提高」并标明 8 秒内消费 2 枚水/光印记引爆 hit3 生效。
+- **纯两动作衔接架构简化（去耦 CD/SP）与全 23 角色 313 形态目录刷新**：
+  - 确立「最早衔接点与最佳衔接点只表达两动作衔接关系、不耦合 CD/SP 释放条件」原则：`cnStaticHandoffCatalog.js`、`cnPlanningTimeline.js`、`CnSelectionDamageDetail.vue` 移除 CD/SP 对磁吸与详情的偏移/隐藏；`cnHandoffGuides.js` + 新增 `cnHandoffProbe.js` 同步作用域仅对探测合成后继 ID 放行 CD/SP/切人冷却/奇波 Q 门槛（正式战斗模拟零变动），补齐切人前驱原生命中/自然停点候选（小玉强化二普 `7020→7980ms`）；
+  - 刷新全 23 角色 313 形态 `src/data/cn3217420HandoffCatalog.json`（1,444 条 `verified`，`safeDeltaMs > naturalStopDeltaMs` / `handoff-insufficient-sp` / `compound-successor-unmeasured` / `damage-evidence-unbound` 四项缺陷全清零），夏儿 0/6 弦第 1–3 次投枪 `→ E/R` 稳定给出纯两动作 `◆` 磁吸点（0 弦 `15.90s` / 6 弦 `18.98s`，0 SP 下夏儿 `4.62s` 与红宝石 `✦ 0.54s` 均 0 Worker 精准吸附）。
+- **全线验证通过**：
+  - `排轴器-Reviewer-2` T2 三路（`#0322b3b6` / `#9367254c` / `#a665ca01`）与补丁联合复审（`#2700d27d`）全部 **`ready`**；
+  - `排轴器-Tester`（`#c639b693` `ready`）：49 套联合 Vitest **856/856** + 旧版 `2451868` 回归 **1/1**；双静态门禁 `0/0` & `7/7`；目录四项缺陷 `0`；四场深渊 **5,761** 逐击既有字段严格守恒零伤害漂移（仅新增 `factors[].factor` ×27,115 只读字段）；公测构建 `dist-cn-development`（入口 `index-BTlqFEQO.js`，暗夜 CSS 根泄漏 `0`、源码四域「星赋」`0`）并热切 `5186`（13/13 字节一致、冒烟 `0` 报错）；
+  - `排轴器-Inspector` T2（`#d2a95b01` 12 PNG）与收口补丁（`#dee962a1` 9 PNG）双屏双主题真实 Edge 实拍全 **`ready`**（0 阻断、0 Nit、SHA-256 零偏差）。角色第二被动（P2）继续保持 `uniformly-unwired`。

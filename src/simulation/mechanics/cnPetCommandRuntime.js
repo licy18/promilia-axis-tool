@@ -21,6 +21,7 @@ import {bindCnOwnedElementLevelParameters,resolveCnPetElementLevelParameters,sup
 import {evaluateCnNativeFormula} from './cnNativeFormula';
 import {createCnPetSkillForms} from './cnSkillIndexState';
 import {CN_PUBLIC_BETA_SOURCE_ID} from '../compiler/cnSourceSnapshot';
+import {isCnHandoffProbeInput} from './cnHandoffProbe';
 
 function createCnPetTimedFormTreeFallback({source,objects,record}){
   const forms=source.alternateForms??[];
@@ -768,8 +769,9 @@ export function finalizeCnPetHitRecovery(runtime,recoveries){
       pet.sp=settleCnHitSp({currentValue:before,maxValue:pet.maxSp,generated:row.generated}).after;
       directRecovery.push({...row,before,after:pet.sp,applied:pet.sp-before,maxSp:pet.maxSp});
     }else if(kind==='native-pet-skill-start'){
-      // The final ledger fills the current SP for free ordinary/joint casts.
-      if(isOrdinarySlot(row.slot)||row.slot===CN_PET_JOINT_STRIKE_SLOT&&row.spCost===0){
+      // The final ledger fills the actual SP for free casts and the synthetic command.
+      const probeCast=(row.slot===205||row.slot===206)&&isCnHandoffProbeInput(row.nativePetCommandId);
+      if(probeCast||isOrdinarySlot(row.slot)||row.slot===CN_PET_JOINT_STRIKE_SLOT&&row.spCost===0){
         if(row.spCost!==0)throw new Error('奇波槽位尚未绑定能量费用');
         row.energyBefore=row.energyAfter=pet.sp;
         continue;
@@ -779,8 +781,8 @@ export function finalizeCnPetHitRecovery(runtime,recoveries){
         throw new Error('奇波实际施技费用与最终命中回能顺序不一致');
       pet.sp=after;
     }else{
-      if((row.admitted||kind==='native-hero-pet-energy-gate')&&pet.sp<pet.maxSp||
-          row.reason==='pet-energy-not-full'&&pet.sp>=pet.maxSp)
+      if(!isCnHandoffProbeInput(row.id)&&((row.admitted||kind==='native-hero-pet-energy-gate')&&pet.sp<pet.maxSp||
+          row.reason==='pet-energy-not-full'&&pet.sp>=pet.maxSp))
         throw new Error('奇波指挥准入与最终命中回能顺序不一致');
       row.energy=pet.sp;
     }
@@ -987,7 +989,8 @@ export function createCnPetCommandRuntime({prepared,scenario,contract,world,free
   };
   const rejectReason=(instance,command,path)=>!instance?'no-pet':
     controlledAt(command.timeMs,path)!==instance.ownerActorId?'owner-not-controlled':
-    castingUltimate(instance)||instance.jointStrike?'pet-in-skill':instance.sp<instance.maxSp?'pet-energy-not-full':
+    castingUltimate(instance)||instance.jointStrike?'pet-in-skill':
+    isCnHandoffProbeInput(command.id)?null:instance.sp<instance.maxSp?'pet-energy-not-full':
     [205,206].some(slot=>!groupReady(instance,slot,command.timeMs,path))?'pet-skill-cooldown':null;
   const decorate=(instance,cast,row)=>({...row,actorId:instance.ownerActorId,skillId:row.skillId??cast.skillId,nativePetInstanceId:instance.id,nativePetCastId:cast.id,
     ...(isOrdinarySlot(cast.slot)&&!cast.passive&&!cast.skillTrigger?{nativePetResponseId:cast.command.id,heroSourceActionId:cast.command.heroActionId??null,
@@ -1160,10 +1163,11 @@ export function createCnPetCommandRuntime({prepared,scenario,contract,world,free
     if(formIndex!=null&&!alternate)throw new Error('奇波形态切换缺少当前技能控制和等级来源');
     const control=alternate??current.control,row=alternate?one(alternate.levels,level=>level.level===ownedLevel,'形态档位'):current.row;
     const id=`${instance.id}:${command.id}:${slot}`,before=instance.sp;
+    const spCost=slot===206&&isCnHandoffProbeInput(command.id)?0:logic.spCost;
     const cooldownKey=`${id}@${timeMs}`;
     if(!passive){
-      if(before<logic.spCost)throw new Error('奇波实际起手前能量不足');
-      instance.sp=settleCnHitSp({currentValue:before,maxValue:instance.maxSp,generated:-logic.spCost}).after;
+      if(before<spCost)throw new Error('奇波实际起手前能量不足');
+      instance.sp=settleCnHitSp({currentValue:before,maxValue:instance.maxSp,generated:-spCost}).after;
       setLocalCooldown(instance,slot,profile.skillId,timeMs,timeMs+(energyContext?.cooldownPeriods?.get(cooldownKey)??logic.coolDown),
         {kind:'cast',actionId:command.heroSourceActionId??command.heroActionId??command.id});
     }
@@ -1216,7 +1220,7 @@ export function createCnPetCommandRuntime({prepared,scenario,contract,world,free
     receipts.push(decorate(instance,cast,{kind:passive?'native-pet-passive-start':'native-pet-skill-start',timeMs,sourceSequencePath:path,
       slot,skillId:profile.skillId,controlId:control.controlId,skillLevel:ownedLevel,sourceTag:logic.skillTag,
       ...(alternate?{formIndex:control.program.formIndex,playerSkillId:control.playerSkillId}:{}),
-      energyBefore:before,energyAfter:instance.sp,spCost:logic.spCost,maxSp:instance.maxSp}));
+      energyBefore:before,energyAfter:instance.sp,spCost,maxSp:instance.maxSp}));
     append(instance,cast,session.drain());
   };
   const advancePassive=(instance,entry,tick,phase,path)=>{

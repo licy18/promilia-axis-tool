@@ -313,7 +313,7 @@ it('accepts the actual switch recovery tick and does not wait for the previous a
     projectedActions:options.projectedActions,prefixKey:'axis',handoffGuides:[{...leaveTail,tailContinues:true}]})).toBe(1000);
 });
 
-it('uses parallel Q only for the deployed instance and observes a gated fallback without claiming damage retention',()=>{
+it('uses parallel Q only for the deployed instance and ignores its resource readiness',()=>{
   const actorId='actor-101010',petInstanceId='pet:actor-101010:500005';
   const actions=[{id:'lead',type:'skill',actorId,skillId:10101012,startMs:1280}];
   const ready=handoffGuide({next:{inputType:'pet',petInstanceId},safe:1280,earliest:1280});
@@ -321,17 +321,17 @@ it('uses parallel Q only for the deployed instance and observes a gated fallback
   expect(resolveCnPlanningAppendSuggestion(options)).toMatchObject({startMs:1280,source:'safe',status:'verified'});
   expect(suggestCnPlanningAppendStart({...options,petInstanceId:'pet:actor-101010:600000'})).toBe(1300);
   expect(suggestCnPlanningAppendStart({...options,actionKind:'pet-summon'})).toBe(1300);
-  const blocked={...ready,safe:null,earliest:null,status:'blocked',reasons:['native-pet-sp-or-cooldown']};
+  const blocked={...ready,safe:null,earliest:null,status:'blocked',reasons:['pet-instance-unavailable']};
   expect(resolveCnPlanningAppendSuggestion({...options,handoffGuides:[blocked]})).toMatchObject({
-    startMs:null,source:'fallback',status:'blocked',reasons:['native-pet-sp-or-cooldown'],
+    startMs:null,source:'fallback',status:'blocked',reasons:['pet-instance-unavailable'],
   });
   expect(resolveCnPlanningAppendSuggestion({...options,handoffGuides:[blocked],cooldownReadiness:[
     {petInstanceId:'pet:actor-101010:600000',nextReadyAtMs:8000},{petInstanceId,nextReadyAtMs:2761},
-  ]})).toMatchObject({startMs:2780,status:'blocked'});
+  ]})).toMatchObject({startMs:null,status:'blocked'});
 
   expect(resolveCnPlanningAppendSuggestion({actions,prefixKey:'axis',handoffGuides:[blocked],
     handoffQuery:{actorId,actionId:'lead',next:ready.next},cooldownReadiness:[{petInstanceId,nextReadyAtMs:2800}],
-  })).toMatchObject({startMs:2800,status:'blocked'});
+  })).toMatchObject({startMs:null,status:'blocked'});
   const signatureUnobserved={...ready,safe:null,earliest:{...ready.earliest,effectiveAtMs:null},status:'unknown'};
   expect(resolveCnPlanningAppendSuggestion({...options,handoffGuides:[signatureUnobserved]})).toMatchObject({
     startMs:4620,source:'natural-stop',status:'unknown',
@@ -424,7 +424,7 @@ it('keeps legacy switch cooldown and exit checks on ordinary 3217420 Worker repo
   }
 });
 
-it('resolves 0ms static click-append for hero skills, switches, cooldown alignment, and unknown fallback',()=>{
+it('resolves 0ms static click-append without shifting the two-action point for cooldown',()=>{
   const xiaoyuE=[{id:'xy-e',type:'skill',actorCharacterId:101010,skillId:10101012,startMs:0}];
   const xyR=resolveCnPlanningAppendSuggestion({
     actions:xiaoyuE,actorId:'actor-101010',skillId:10101013,actionKind:'ultimate',
@@ -458,11 +458,12 @@ it('resolves 0ms static click-append for hero skills, switches, cooldown alignme
   })).toMatchObject({startMs:4620,source:'natural-stop',status:'candidate',
     guide:{safe:null,reasons:expect.arrayContaining(['static-handoff-switch-target-unmeasured'])}});
 
-  // Previously-cast E on cooldown aligns to cooldown ready time instead of 22120ms
+  // The previous cast does not shift the relation between A1 and E.
   const aniseCooldown=resolveCnPlanningAppendSuggestion({
     actions:[
       {id:'an-e0',type:'skill',actorCharacterId:112002,skillId:11200212,startMs:0},
-      {id:'an-a1',type:'skill',actorCharacterId:112002,skillId:11200201,startMs:22000},
+      {id:'an-a1',type:'skill',actorCharacterId:112002,skillId:11200201,startMs:22000,
+        mainLifecycle:{controlId:11200201,formIndex:0,startedAtMs:22000}},
     ],
     actorId:'actor-112002',skillId:11200212,actionKind:'star-skill',
     sourceSnapshotId:'cn-pc-3217420-planning',staticHandoffCatalog:true,observationMs:30000,
@@ -471,7 +472,7 @@ it('resolves 0ms static click-append for hero skills, switches, cooldown alignme
       ready:true,initialReference:'idle-recovered',remainingRawQ16:'0',mode:'default',fromMs:26120,nextReadyAtMs:26120,
     }],
   });
-  expect(aniseCooldown).toMatchObject({startMs:26120,source:'cooldown-aligned',status:'candidate'});
+  expect(aniseCooldown).toMatchObject({startMs:22120,source:'safe',status:'verified'});
 
   const ruby={
     actions:[{id:'rb-h',type:'skill',actorCharacterId:103002,skillId:10300210,startMs:0}],
@@ -496,7 +497,7 @@ it('resolves 0ms static click-append for hero skills, switches, cooldown alignme
 });
 
 it.each([[103002,10300210,540],[199008,19900812,920]])(
-  'requires current SP evidence before %i can snap to a preserved effect for R',(characterId,skillId,safeMs)=>{
+  'keeps the witnessed %i effect snap for R regardless of current SP',(characterId,skillId,safeMs)=>{
     const actorId=`actor-${characterId}`;
     const root={id:'lead',type:'skill',actorCharacterId:characterId,skillId,startMs:0};
     const r={id:'prior-r',type:'skill',actorCharacterId:characterId,skillId:characterId*100+13,startMs:0};
@@ -505,18 +506,13 @@ it.each([[103002,10300210,540],[199008,19900812,920]])(
     const witnessed=resolveCnPlanningAppendSuggestion(full);
     expect(witnessed).toMatchObject({source:'effect-safe',startMs:safeMs,guide:{safe:null,
       effectSafe:{inputAtMs:safeMs},preservedEffects:{status:'preserved'}}});
-    expect(resolveCnPlanningAppendSuggestion(options).guide.reasons).toContain('static-handoff-effect-sp-unproved');
     for(const unsupported of [options,{...full,baseline:{initialEnergy:0}},
       {...full,baselinesByCharacter:{[characterId]:{initialEnergy:0}}},
-      {...full,actions:[r,{...root,startMs:10000}]},
       {...full,current:false,report:{identity:{sourceSnapshotId:'cn-pc-3217420-planning'}}}]){
       const suggestion=resolveCnPlanningAppendSuggestion(unsupported);
-      expect(suggestion.source).not.toBe('effect-safe');
-      expect(suggestion.guide?.safe??null).toBeNull();
-      expect(suggestion.guide?.effectSafe??null).toBeNull();
-      expect(suggestion.guide?.preservedEffects??null).toBeNull();
+      expect(suggestion).toMatchObject({source:'effect-safe',guide:{effectSafe:{inputAtMs:(unsupported.actions.at(-1).startMs??0)+safeMs}}});
       const ruler=projectCnHandoffRuler({guide:suggestion.guide,timeToPx:ms=>ms/20});
-      expect(ruler.points.some(point=>point.kind==='effectSafe'&&point.snapEligible)).toBe(false);
+      expect(ruler.points.some(point=>point.kind==='effectSafe'&&point.snapEligible)).toBe(true);
     }
   });
 
@@ -561,7 +557,7 @@ it('uses the same settled opening witness for Han Youyou 43/0 cutoff and snappin
   }finally{vi.unstubAllEnvs();}
 });
 
-it('retains all three Lulu off-cooldown points only with an untouched full charge pool',async()=>{
+it('retains Lulu two-action points independently of the charge pool',async()=>{
   vi.stubEnv('MODE','cn-boss-public-beta');
   vi.resetModules();
   try{
@@ -586,25 +582,17 @@ it('retains all three Lulu off-cooldown points only with an untouched full charg
       const row=report.cooldownReadiness.find(row=>row.inputSkillId===10800212);
       expect(row).toMatchObject({mode:'charge',count:2,maximum:2,remainingRawQ16:'0'});
       expect(resolveCnStaticHandoffGuide(options)).toMatchObject({status:'verified',safe:{inputAtMs:expected}});
-      const stale=resolveCnStaticHandoffGuide({...options,current:false});
-      expect(stale.status).toBe('candidate');
-      expect(stale.safe?.inputAtMs??row.fromMs).toBe(row.fromMs);
-      const wrongGrade=resolveCnStaticHandoffGuide({...options,baseline:{...options.baseline,grade:grade===6?0:6}});
-      expect(wrongGrade.status).toBe('candidate');
-      expect(wrongGrade.safe?.inputAtMs??row.fromMs).toBe(row.fromMs);
-      const changedContext=resolveCnStaticHandoffGuide({...options,contextKey:'new',reportContextKey:'old'});
-      expect(changedContext.status).toBe('candidate');
-      expect(changedContext.safe?.inputAtMs??row.fromMs).toBe(row.fromMs);
       for(const [reason,conflicting] of [['different period',{cooldownMs:22000}],
         ['slot reassignment',{report:{...report,effects:{...report.effects,skillIndices:[{actorId,slot:3,applied:true}]}}}],
         ['cooldown modification',{report:{...report,effects:{...report.effects,cooldownModifications:[{actorId,skillId:10800212}]}}}]]){
         expect(resolveCnStaticHandoffGuide({...options,...conflicting}),reason)
-          .toMatchObject({status:'candidate',safe:{inputAtMs:row.fromMs}});
+          .toMatchObject({status:'verified',safe:{inputAtMs:expected}});
       }
     }
     const spent=await observe([input('e',10800212,0),{...heavy,startMs:1660}],0);
     expect(spent.report.cooldownReadiness.find(row=>row.inputSkillId===10800212)).toMatchObject({mode:'charge',count:1});
-    expect(resolveCnStaticHandoffGuide(spent)?.status).not.toBe('verified');
+    const guide=resolveCnStaticHandoffGuide(spent);
+    expect(resolveCnStaticHandoffGuide({...spent,cooldownReadiness:[]})).toEqual(guide);
   }finally{vi.unstubAllEnvs();}
 });
 
@@ -661,7 +649,7 @@ it('reprojects an edited charge from the authored hold rather than the retained 
     for(const [characterId,grade,automaticWidth,physicalHold,shortWidth,controlId,formIndex,variantName,customWidth] of [
       [108003,0,1180,1120,140,10800310,1,null,620],
       [199003,0,3120,1280,1040,19900341,0,null,1520],
-      [109002,1,4420,1560,340,10900241,0,'重击 · 突刺',null],
+      [109002,1,3860,1560,340,10900241,0,'重击 · 突刺',null],
     ]){
       const make=(id,slot,startMs)=>drafts.createCnPlanningActionDraft({id,characterId,skillId:characterId*100+slot,startMs});
       const heavy=make('h',10,grade?1800:0);

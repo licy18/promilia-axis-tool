@@ -311,6 +311,10 @@ const extractHitTraceDiagnostics=({snapshot,delta,petSource,actionSkillId,petCas
   const trackKey=snapshot?.trackKey??delta?.trackKey;
   const compactTrace=trace.map(t=>t.name==='native-base-formula'
     ?{name:t.name,formulaId:t.formulaId,value:t.value,diagnostics:structuredClone(t.diagnostics??[]),
+      ...(t.skillMultiplierAvailability?{skillMultiplierAvailability:t.skillMultiplierAvailability}:{}),
+      ...(t.skillMultiplierBasisPoints!=null?{skillMultiplierBasisPoints:t.skillMultiplierBasisPoints}:{}),
+      ...(t.skillMultiplierRatio!=null?{skillMultiplierRatio:t.skillMultiplierRatio}:{}),
+      ...(t.skillMultiplierReason?{skillMultiplierReason:t.skillMultiplierReason}:{}),
       ...(t.bucketInputs?{bucketInputs:structuredClone(t.bucketInputs)}:{}),
       ...(t.stepContext?{stepContext:structuredClone(t.stepContext)}:{})}
     :structuredClone(t));

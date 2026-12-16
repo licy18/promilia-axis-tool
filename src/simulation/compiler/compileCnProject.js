@@ -11,6 +11,7 @@ import {compileCnGradeAttributes,resolveCnGradeSkillId} from '../mechanics/cnGra
 import {resolveCnSkillConfiguration} from '../mechanics/cnSkillLevels';
 import {isImmutableRuntimeDefinition,snapshotRuntimeDefinition} from '../../domain/immutableRuntimeData';
 import {getCnHeroSpecialResources,normalizeCnInitialSpecialResources} from '../../domain/cnHeroSpecialResources';
+import {isCnHandoffProbeInput} from '../mechanics/cnHandoffProbe';
 
 const fail = (path, message) => { throw new CompileProjectError([{ code: 'cn-project-invalid', path, message }]); };
 const finite = (value, min = 0) => Number.isFinite(value) && value >= min;
@@ -247,7 +248,8 @@ function compileActions(project, gameData, {sourceSnapshot,cnDamageProfile,bundl
     return {
       ...attachActionSourceSequence(structuredClone(action), index),
       name: action.name ?? String(skill.skillId), actor, target: enemy,
-      endMs: action.startMs + action.durationMs, spCost: 0, nativeSpCost:row.spCost, cooldownMs,
+      endMs: action.startMs + action.durationMs, spCost: 0,
+      nativeSpCost:isCnHandoffProbeInput(action.id)?0:row.spCost, cooldownMs,
       ...(cnInstantCounterSources.includes(action.id)&&action.durationMs===0?{cnInstantCounterSource:true}:{}),
       source: { skill: clonedSkillRow, controlId:levels[0].controlId??action.skillId,
         ...(skillId!==requestedSkillId?{gradeSkillReplacement:{sourceSkillId:requestedSkillId,targetSkillId:skillId,

@@ -71,7 +71,21 @@ function classifyHit(s,delta,identity,mark,light,trace) {
     elementLabel:elementKey==null?null:elementLabels[elementKey]};
 }
 
-const developerSkillName = /^(?:ski+l{1,2}|被动(?:技能)?$|重击\s*未蓄力$)/iu;
+const developerSkillName = /^(?:ski+l{1,2}|被动(?:技能)?$|重击\s*未蓄力$|\p{Nd}+$)/iu;
+// Public names for the actual 3217420 control/form, including inputs that
+// share a skill ID with their base action or are filed under another slot.
+const publicBetaDerivedNames = {
+  10700210: { familyName:'生花', standardName:'重击', forms:{1:'派生重击'} },
+  10700310: { familyName:'阿比快打', standardName:'重击', forms:{1:'重击第二型',2:'重击第三型'} },
+  10900143: { familyName:'涌雷动之跃', standardName:'星鸣技追击', forms:{0:'星鸣技追击'} },
+  11100105: { familyName:'疾风投羽', standardName:'普攻', forms:{3:'追击第1段',4:'追击第2段',5:'追击第3段'} },
+  11200210: { familyName:'慈爱的惩戒', standardName:'重击', forms:{1:'派生重击',3:'派生重击'} },
+  19900101: { familyName:'跃动之星', standardName:'普攻', forms:{1:'突刺'} },
+  19900110: { familyName:'跃动之星', standardName:'重击', forms:{1:'派生重击'} },
+  19900201: { familyName:'跃动之星', standardName:'普攻', forms:{1:'突刺'} },
+  19900210: { familyName:'跃动之星', standardName:'重击', forms:{1:'派生重击'} },
+};
+
 function displayName(value) {
   const name = typeof value === 'string' ? value.trim() : '';
   return name && !developerSkillName.test(name) ? name : null;
@@ -84,6 +98,13 @@ function skillPresentation(report, skillId, action, controlId, formIndex) {
   if(isPublicBeta&&skillId===10900241&&[0,1,2].includes(formIndex)&&(controlId==null||controlId===10900241)){
     const name=formIndex===0?'重击突刺':'勇毅投枪';
     return {name,variantName:name,familyName:'重击',kind:'charged-attack',standardName:'重击'};
+  }
+  const derivedForm=isPublicBeta&&controlId===skillId&&Number.isSafeInteger(formIndex)?publicBetaDerivedNames[controlId]:null;
+  const publicName=derivedForm?.forms[formIndex];
+  if(publicName){
+    const {familyName,standardName}=derivedForm;
+    return {name:`${publicName} · ${familyName}`,variantName:publicName,familyName,
+      kind:source?.actionKind??null,standardName};
   }
   // Full reports preserve the execution control and form even when no UI display has been projected.
   const derived=skillId===10101042&&controlId===skillId&&Number.isSafeInteger(formIndex)&&
@@ -177,6 +198,7 @@ export function getCnHitIndex(report, reportRevision) {
     gradeAttributes:[report.gradeAttributes,'actorId'],
   }).map(([name,[list,field]])=>[name,indexed(list,field)]));
   const effectsByInterval = indexed(effects.buffLifecycles,'instanceId');
+  const buffBarsByInstance = indexed(report.timelineOverlays?.buffBars,'instanceId');
   const detailsByHit = indexed(Object.values(report.timelineReview?.details??{}),'hitKey');
   const names = new Map();
   const catalog=CN_PLANNING_CATALOGS.find(row=>row.dataBuild===report.identity?.build);
@@ -188,7 +210,7 @@ export function getCnHitIndex(report, reportRevision) {
     if (source.actorId && source.name) names.set(source.actorId,source.name);
   }
   const index = freeze({report,reportRevision,tables,byTrack,byTarget,byHitKey,bySnapshotIndex,byActionId,
-    hpEntries:freeze(hpEntries),effectsByInterval,detailsByHit,names});
+    hpEntries:freeze(hpEntries),effectsByInterval,buffBarsByInstance,detailsByHit,names});
   indexes.set(report,index);
   return index;
 }
@@ -514,14 +536,18 @@ function projectSteps(hit,entry) {
     const raw = typeof recorded==='object'?recorded?.value:recorded;
     if (!present(raw)) return [];
     const evidenceRef=snapshotRef(entry,{field:`calculationBreakdown.${field}`});
-    return [line(name,stepLabels[name],value(raw,'damage',evidenceRef),{stepKind:name,evidence:[evidenceRef],summary:'步骤顺序未记录'})];
+    return [line(name,stepLabels[name],value(raw,'damage',evidenceRef),{
+      factor:value(null,'factor',evidenceRef),stepKind:name,evidence:[evidenceRef],summary:'步骤顺序未记录'})];
   });
   return hit.trace.flatMap((step,ordinal)=>{
     if (metadataSteps.has(step.name)||settlementSteps.has(step.name)) return [];
     const evidenceRef = snapshotRef(entry,{stepOrdinal:ordinal});
     const isCrit = step.name==='ordinary-critical';
-    const explicitFactor = number(step.factor)??number(step.multiplier)??number(step.stepContext?.factor)??number(step.stepContext?.multiplier);
-    const factor = explicitFactor!=null?value(explicitFactor,'factor',evidenceRef):
+    const factorSource=['base-minimum','post-minimum'].includes(step.name)?null:[
+      ['factor',step.factor],['multiplier',step.multiplier],['stepContext.factor',step.stepContext?.factor],
+      ['stepContext.multiplier',step.stepContext?.multiplier],
+    ].find(([,raw])=>number(raw)!=null);
+    const factor = factorSource?value(factorSource[1],'factor',snapshotRef(entry,{stepOrdinal:ordinal,field:factorSource[0]})):
       isCrit&&present(hit.crit.expectedMultiplier)?value(hit.crit.expectedMultiplier,'factor',hit.crit.evidenceRef):
       value(null,'factor',evidenceRef);
     const context = isCrit&&hit.crit.mode==='expected'?Object.fromEntries(Object.entries(step.stepContext??{}).filter(([k])=>k!=='critical')):
@@ -609,7 +635,7 @@ function groupPanelContributions(parts) {
 function projectBase(index,hit,entry) {
   const formulaIndex=hit.trace.findIndex(step=>step.name==='native-base-formula');
   const minimumIndex=hit.trace.findIndex(step=>step.name==='base-minimum');
-  const basisIndex=formulaIndex>=0?formulaIndex:minimumIndex;
+  const basisIndex=formulaIndex>=0?formulaIndex:minimumIndex>=0?minimumIndex:hit.trace.findIndex(step=>step.name==='source-zero-damage');
   const basis=hit.trace[basisIndex], ctx=basis?.stepContext;
   const evidenceRef=basis?snapshotRef(entry,{stepOrdinal:basisIndex}):snapshotRef(entry);
   const output=[];
@@ -640,9 +666,12 @@ function projectBase(index,hit,entry) {
       value(ctx.fullValue,'attribute',evidenceRef),{children,evidence:[evidenceRef]}));
   }
 
-  const multiplier=basis?.skillMultiplier??ctx?.skillMultiplier;
+  const multiplier=basis?.skillMultiplierRatio??basis?.skillMultiplier??ctx?.skillMultiplier;
   const ratioBps=hit.mark?.attackRatioBasisPoints??hit.identity.attackRatioBasisPoints;
-  const multiplierRef=multiplier!=null?freeze({...evidenceRef,field:'skillMultiplier'}):present(ratioBps)?
+  const nativeMultiplierField=basis?.skillMultiplierAvailability==='not-applicable'?'skillMultiplierAvailability':
+    basis?.skillMultiplierBasisPoints!=null?'skillMultiplierBasisPoints':basis?.skillMultiplierRatio!=null?'skillMultiplierRatio':null;
+  const multiplierRef=nativeMultiplierField?freeze({...evidenceRef,field:nativeMultiplierField}):multiplier!=null?
+    freeze({...evidenceRef,field:basis?.skillMultiplier!=null?'skillMultiplier':'stepContext.skillMultiplier'}):present(ratioBps)?
     hit.mark?.attackRatioBasisPoints!=null?tableRef(index,'effects.commonMarkHits',hit.mark,{field:'attackRatioBasisPoints'}):
       identityFieldRef(hit,'attackRatioBasisPoints'):evidenceRef;
   const metadata = [
@@ -655,10 +684,14 @@ function projectBase(index,hit,entry) {
     ['elementId','命中叶',hit.s.elementId??hit.identity.elementConfigId,hit.s.elementId!=null?
       snapshotRef(entry,{field:'elementId'}):identityFieldRef(hit,'elementConfigId')],
   ].filter(([, ,raw])=>present(raw)).map(([id,label,raw,proof])=>line(id,label,value(raw,'raw',proof??evidenceRef)));
-  if(basis||metadata.length||present(ratioBps))output.push(line('skill-multiplier','技能倍率',
-    value(multiplier??ratioBps,multiplier!=null||ratioBps==null?'factor':'basis-points',multiplierRef),
-    {children:metadata,evidence:multiplierRef?[multiplierRef]:[]}));
+  const notApplicable=basis?.skillMultiplierAvailability==='not-applicable';
+  const multiplierRaw=notApplicable?null:basis?.skillMultiplierBasisPoints??multiplier??ratioBps;
+  const multiplierUnit=!notApplicable&&(basis?.skillMultiplierBasisPoints!=null||multiplier==null&&ratioBps!=null)?'basis-points':'ratio';
+  const multiplierReasons={'fixed-damage':'公式为固定值','zero-damage':'原生零伤害分支','nonlinear-formula':'公式无单一线性倍率'};
   const base = basis?.value??hit.s.calculationBreakdown?.nativeBaseFormula?.value??hit.s.calculationBreakdown?.baseMinimum;
+  if(basis||metadata.length||present(ratioBps)||present(base))output.push(line('skill-multiplier','技能倍率',
+    value(multiplierRaw,multiplierUnit,multiplierRef,notApplicable?'not-applicable':undefined),
+    {children:metadata,evidence:multiplierRef?[multiplierRef]:[],summary:multiplierReasons[basis?.skillMultiplierReason]??null}));
   if(present(base))output.push(line('base-damage',formulaIndex>=0||hit.s.calculationBreakdown?.nativeBaseFormula?
     '基础伤害':'基础伤害（保底后）',value(base,'damage',evidenceRef),{evidence:[evidenceRef]}));
   if(formulaIndex>=0&&minimumIndex>=0){
@@ -806,6 +839,29 @@ export function projectHitDetail(index, selection) {
 }
 
 const effectPosition = row => ({timeMs:row.timeMs,sourceSequencePath:row.sourceSequencePath,runtimeSequenceIndex:row.runtimeSequenceIndex});
+
+function buffLocatorId(index,row) {
+  const fallback=row.instanceId;
+  const segments=findRows(index.buffBarsByInstance,fallback);
+  if(segments.length<2||!segments.every(bar=>Number.isSafeInteger(bar.sourceSegmentIndex))||
+    !row.targetId||!row.effectId||!row.sourceActorId||!row.sourceIdentity?.asset||!Number.isFinite(row.timeMs))return fallback;
+  const bar=one(segments.filter(bar=>bar.targetId===row.targetId&&bar.effectId===row.effectId&&
+    bar.startMs<=row.timeMs&&row.timeMs<bar.endMs));
+  if(!bar?.id||bar.sourceActorId!==row.sourceActorId||segments.some(peer=>peer!==bar&&peer.id===bar.id))return fallback;
+
+  const anchor=one(findRows(index.effectsByInterval,fallback).filter(event=>
+    event.timeMs===bar.startMs&&event.targetId===row.targetId&&event.effectId===row.effectId&&
+    event.actionId===bar.actionId&&event.sourceActorId===bar.sourceActorId&&
+    event.sourceIdentity?.asset===row.sourceIdentity.asset&&['apply','refresh'].includes(event.operation)));
+  const action=findRow(index.tables.actions,row.actionId);
+  const anchorAction=findRow(index.tables.actions,anchor?.actionId);
+  if(!anchor||!action||!anchorAction||action.actorId!==bar.sourceActorId||anchorAction.actorId!==bar.sourceActorId||
+    action.skillId!==bar.sourceSkillId||anchorAction.skillId!==bar.sourceSkillId)return fallback;
+
+  // A refresh from the same caster and skill may sit inside a continuous segment.
+  return anchor===row||row.operation==='refresh'&&row.timeMs>bar.startMs&&bar.refreshTimesMs?.includes(row.timeMs)
+    ?bar.id:fallback;
+}
 function latestStrict(rows, cutoff) {
   let latest=null;
   for(const row of rows){
@@ -1066,7 +1122,7 @@ function makeGraph(index,rootEntry) {
         if(action&&(!row.sourceActorId||action.actorId===row.sourceActorId))
           offer(cast(action.id,action),row.operation==='stack'?'stackedBy':'acquiredFrom',evidenceRef);
         offer(entity(row.sourceActorId),'providedBy',evidenceRef);
-      },locator('buff',row.instanceId,row.timeMs));
+      },locator('buff',buffLocatorId(index,row),row.timeMs));
   };
   function offerCreationSnapshot(hit,entry,offer) {
     const stepOrdinal=hit.trace.findIndex(row=>row.name==='independent-creation-attributes');

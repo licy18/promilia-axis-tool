@@ -13,7 +13,7 @@ import {createCnStaticProjectCompiler} from '../../simulation/compiler/compileCn
 import {snapshotRuntimeDefinition} from '../../domain/immutableRuntimeData';
 import {collectCnPetDeployments,isCnPlanningPetCommand} from '../../domain/cnPetPlanning';
 import {createCnPlanningActionDraft,createCnPlanningSwitchDraft,resolveCnPlanningSource,validateCnPlanningActions} from '../../domain/cnPlanningDraft';
-import {projectCnHandoffGuides,verifyCnHandoffGuide} from '../../simulation/projection/cnHandoffGuides';
+import {projectCnHandoffGuides,verifyCnHandoffGuide,withCnHandoffProbe} from '../../simulation/projection/cnHandoffGuides';
 import {buildCnStaticHandoffGuide} from '../../domain/cnStaticHandoffCatalog';
 import {CN_PUBLIC_BETA_SOURCE_ID} from '../../simulation/compiler/cnSourceSnapshot';
 import {WORKBENCH_TIMELINE_DURATION_OPTIONS_MS} from '../../domain/workbenchTimelineDuration';
@@ -395,9 +395,13 @@ export function createCnPlanningWorkerRuntime({loadTemplate=defaultTemplate,load
         const prefixKey=core.handoffPrefixKey(baseResult.compilation,execOptions);
         const {handoffQueries:_ignored,...cleanBaseOptions}=data.options;
         const {catalog}=resolveCnPlanningSource(data.options.planning);
+        const authoredIds=new Set([...cleanBaseOptions.actions,...(cleanBaseOptions.petCommands??[])].map(row=>row.id));
         let candidateSeq=0;
         const replay=async(candidate,next)=>{
-          const actionId=`verify-handoff-${++candidateSeq}-${candidate.inputAtMs}`;
+          let actionId;
+          do {
+            actionId=`verify-handoff-${++candidateSeq}-${candidate.inputAtMs}`;
+          } while(authoredIds.has(actionId));
           try{
             let nextOptions;
             if(next.inputType==='pet'){
@@ -415,13 +419,14 @@ export function createCnPlanningWorkerRuntime({loadTemplate=defaultTemplate,load
                 skillId:next.skillId,startMs:candidate.inputAtMs,
                 ...(next.inputType===1&&next.gesture==='tap'?{normalInputMode:'tap'}:{})})]};
             }
-            const nextBuilt=replayCandidateOptions(nextOptions);
-            const nextExecOptions={batchTeamNormals:true,...(staticPlan?{compileProject:staticPlan.compileProject,trustedContract:true,
-              expandPrefixCache:staticPlan.expandPrefixCache,expandPrefixCacheScope:nextBuilt.scheduledCommands??[]}:{}),
-              simulationOptions:{captureCnTimelineReview:false}};
-            return {result:core.replayCnHandoffInput({project:nextBuilt.input.project,cnCombatContract:nextBuilt.input.cnCombatContract},nextExecOptions),actionId};
+            const replayInput=()=>{
+              const nextBuilt=replayCandidateOptions(nextOptions);
+              const nextExecOptions={batchTeamNormals:true,...(staticPlan?{compileProject:staticPlan.compileProject,trustedContract:true}:{}),
+                simulationOptions:{captureCnTimelineReview:false}};
+              return {result:core.replayCnHandoffInput({project:nextBuilt.input.project,cnCombatContract:nextBuilt.input.cnCombatContract},nextExecOptions),actionId};
+            };
+            return withCnHandoffProbe(actionId,replayInput);
           }catch(error){
-            if(error?.message===`CN insufficient SP for action ${actionId}`)return {rejected:true,reason:'insufficient-sp'};
             if(isPlannerCandidateRejection(error))return {rejected:true};
             throw error;
           }

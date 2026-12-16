@@ -3,7 +3,7 @@ import {afterAll,expect,it,vi} from 'vitest';
 import {createCanonicalHeadlessCombatCore} from '../../simulation/headless/canonicalHeadlessCombatCore';
 import {createCnResultReport} from '../../simulation/projection/cnHeadlessResultReport';
 import {cnHandoffNextActionKey,indexCnHandoffGuides,indexCnStaticHandoffHints,observeCnHandoffCandidates,
-  verifyCnHandoffGuide} from '../../simulation/projection/cnHandoffGuides';
+  verifyCnHandoffGuide,withCnHandoffProbe} from '../../simulation/projection/cnHandoffGuides';
 import {createCnCharacterPlanningInput} from '../../domain/cnCharacterPlanning';
 import {createCnPlanningActionDraft,createCnPlanningSwitchDraft,CN_PLANNING_MODE,normalizeCnPlanning} from '../../domain/cnPlanningDraft';
 import {CN_PLANNING_CATALOGS} from '../../data/cnCurrentPlanningCatalog';
@@ -12,7 +12,7 @@ import {applyCnBossReleaseScope} from '../../domain/cnBossRelease';
 import {createCnTeamPlanningInput} from '../../domain/cnTeamPlanning';
 import {createImmutableRuntimeSource} from '../../domain/immutableRuntimeData';
 import {createCnPlanningWorkerRuntime} from '../../features/workbench/cnPlanningWorkerRuntime';
-import {projectCnPlanningTimeline,resolveCnStaticHandoffGuide} from '../../domain/cnPlanningTimeline';
+import {projectCnHandoffRuler,projectCnPlanningTimeline,resolveCnStaticHandoffGuide,snapCnHandoffRuler} from '../../domain/cnPlanningTimeline';
 
 vi.hoisted(()=>vi.stubEnv('MODE','cn-boss-public-beta'));
 vi.setConfig({testTimeout:30000});
@@ -47,7 +47,8 @@ function fixture(characterId,first,nextType,observationMs=12000,settings={}){
   const result=core.replayCnHandoffInput(input,fullOptions);
   const replay=({inputAtMs})=>{
     try{
-      return {result:core.replayCnHandoffInput(bind([...options.actions,action(characterId,nextSkillId,inputAtMs,'a1')]),fullOptions),actionId:'a1'};
+      return {result:withCnHandoffProbe('a1',()=>core.replayCnHandoffInput(
+        bind([...options.actions,action(characterId,nextSkillId,inputAtMs,'a1')]),fullOptions)),actionId:'a1'};
     }catch(error){
       if(error.message==='CN insufficient SP for action a1')return {rejected:true,reason:'insufficient-sp'};
       if(!/来源许可窗口|受到来源输入屏蔽限制|来源冷却尚未恢复/.test(error.message))throw error;
@@ -120,24 +121,74 @@ it.each([
   }
 });
 
-it('jumps a rejected idle skill to the native cooldown boundary within eight replays',async()=>{
+it('keeps the off-cooldown probe at the action boundary while real cooldown still rejects it',async()=>{
   const f=fixture(101010,10101012,3,30000);
   const native=f.result.simulation.cnCooldownReadiness.find(row=>row.inputSkillId===10101012);
   expect(native).toMatchObject({ready:false,fromMs:4640});
   const replay=vi.fn(f.replay);
   const guide=await verifyCnHandoffGuide({...f,replay});
   expect(guide.reasons).not.toContain('candidate-replay-limit');
-  expect(guide.earliest?.inputAtMs).toBe(native.nextReadyAtMs);
-  expect(replay).toHaveBeenCalledTimes(2);
+  expect(guide.earliest.inputAtMs).toBeLessThan(native.nextReadyAtMs);
+  expect(()=>f.core.replayCnHandoffInput(f.bind([
+    action(101010,10101012,0,'a0'),action(101010,10101012,guide.earliest.inputAtMs,'a1'),
+  ]))).toThrow('冷却尚未恢复');
 });
 
-it('does not probe sub-cost SP gains as full energy after a real Lanxiangzi R',async()=>{
+it('probes a following Lanxiangzi R without removing the preceding R cost',async()=>{
   const f=fixture(101014,10101413,4,30000);
   const replay=vi.fn(f.replay);
-  const guide=await verifyCnHandoffGuide({...f,replay});
-  expect(guide).toMatchObject({earliest:null,safe:null,status:'blocked',reasons:expect.arrayContaining(['handoff-insufficient-sp'])});
-  expect(guide.reasons).not.toContain('candidate-replay-limit');
-  expect(replay).toHaveBeenCalledTimes(1);
+  const life=f.result.simulation.cnActionProgramRuns.mainSkillLifecycles.find(row=>row.actionId==='a0');
+  const guide=await verifyCnHandoffGuide({...f,replay,maxReplays:1,query:{...f.query,anchorMs:life.stoppedAtMs}});
+  expect(guide.earliest).not.toBeNull();
+  expect(guide.reasons).not.toContain('handoff-insufficient-sp');
+  const actions=[action(101014,10101413,0,'a0'),action(101014,10101413,guide.earliest.inputAtMs,'a1')];
+  expect(()=>f.core.replayCnHandoffInput(f.bind(actions))).toThrow('CN insufficient SP for action a1');
+  const replayed=replay({inputAtMs:guide.earliest.inputAtMs}).result;
+  const costs=replayed.compilation.scenario.actions.filter(row=>row.skillId===10101413);
+  expect(costs.map(row=>[row.id,row.nativeSpCost])).toEqual([['a0',100],['a1',0]]);
+});
+
+it.each([
+  [0,[0,1800,5200,6360,7440,10840,12000,13080],15900,16400],
+  [6,[0,1800,6220,7380,8460,12880,14040,15120],18980,19200],
+])('keeps the third Summer spear handoff at %i grade with a new or already authored E',async(grade,times,safeMs,placedMs)=>{
+  const characterId=109002,actorId='actor-109002';
+  const slots=[12,10,1,1,10,1,1,10];
+  const actions=slots.map((slot,index)=>({
+    ...action(characterId,characterId*100+slot,times[index],`input-${index}`),
+    ...(slot===1?{normalInputMode:'tap'}:{}),
+  }));
+  const options={planning:normalizeCnPlanning({mode:CN_PLANNING_MODE,source:catalog}),actions,
+    observationMs:30000,teamSlots:[{characterId}],baseline:{
+      ...CN_PLANNING_REFERENCE_BASELINE,initialEnergy:0,grade,nativePanel:grade?1:0,characterLevel:50,
+    }};
+  const next={actorId,inputType:3,skillId:10900212};
+  const handoffQuery={actorId,actionId:'input-7',next};
+  const runtime=createCnPlanningWorkerRuntime();
+  const run=(successorAt)=>runtime({kind:'cn-planning',bossScope:true,resultMode:'full',options:{
+    ...options,actions:successorAt==null?actions:[...actions,action(characterId,next.skillId,successorAt,'move-e')],
+  }});
+  for(const placed of [null,placedMs]){
+    const result=await run(placed);
+    expect(result.ok,result.error).toBe(true);
+    // While dragging, the planner compares the axis without the moving E
+    // against the current report, which still includes it.
+    const guide=resolveCnStaticHandoffGuide({...options,current:true,report:result.report,handoffQuery});
+    expect(guide).toMatchObject({status:'verified',controlId:10900241,formIndex:grade?2:1,safe:{inputAtMs:safeMs}});
+    const ruler=projectCnHandoffRuler({guide,timeToPx:time=>time/20});
+    expect(snapCnHandoffRuler(ruler,safeMs/20)).toMatchObject({kind:'safe',inputAtMs:safeMs,snapEligible:true});
+    const ultimate=resolveCnStaticHandoffGuide({...options,current:true,report:result.report,
+      handoffQuery:{...handoffQuery,next:{actorId,inputType:4,skillId:10900213}}});
+    expect(ultimate).toMatchObject({status:'verified',safe:{inputAtMs:safeMs}});
+  }
+  const real=await run(safeMs);
+  if(grade===0)expect(real).toMatchObject({ok:false,error:expect.stringContaining('冷却尚未恢复')});
+  else{
+    expect(real.ok,real.error).toBe(true);
+    expect(real.report.actionCompletions.find(row=>row.actionId==='input-7')).toMatchObject({
+      observedHitCount:16,confirmedMissingCount:0,
+    });
+  }
 });
 
 it.each([[10800112,5380],[10800113,5340]])('settles Terara %i → H with the native Lv.100 panel', (first,at)=>{
@@ -278,8 +329,9 @@ it('bounds the public Worker handoff on a 30s axis and keeps the three report ke
   expect(full,full.error).toMatchObject({ok:true,report:{handoffGuides:[{prefixKey:verify.report.prefixKey}]}});
   expect(verify.report.prefixKey).toBe(timeline.report.handoffGuides[3].prefixKey);
   const empty=await run('verify-handoff',ultimate,0);
-  expect(empty,empty.error).toMatchObject({ok:true,report:{handoffGuides:[{status:'blocked',safe:null}]}});
-  expect(empty.performance.handoffReplayCount).toBeLessThanOrEqual(8);
+  expect(empty,empty.error).toMatchObject({ok:true,report:{handoffGuides:[{
+    status:'verified',earliest:{inputAtMs:20},safe:{inputAtMs:1480},
+  }]}});
 });
 
 it('does not certify a later safe point when its earlier boundary replay is unavailable',async()=>{
@@ -453,11 +505,39 @@ it('requires the real switch-state recovery tick, including the 380/400ms bounda
     }
   };
   expect(replay({inputAtMs:1380})).toEqual({rejected:true});
-  const guide=await verifyCnHandoffGuide({result,replay,query,prefixKey:'switch',maxReplays:2});
-  expect(guide).toMatchObject({earliest:{inputAtMs:1400,route:'switch'},safe:null,sustained:null});
+  const guide=await verifyCnHandoffGuide({result,query,prefixKey:'switch',maxReplays:2,
+    replay:({inputAtMs})=>({result:withCnHandoffProbe('second',()=>at(inputAtMs)),actionId:'second'})});
+  expect(guide).toMatchObject({earliest:{inputAtMs:1380,route:'switch'},safe:null,sustained:null});
+  expect(replay({inputAtMs:1380})).toEqual({rejected:true});
 });
 
-it('separates a parallel Q input from its own signature skill start, and rejects a command without energy',async()=>{
+it('finds the damage-preserving switch after the enhanced second normal from native hit edges',async()=>{
+  const team=[101010,199001],actorId='actor-101010',targetActorId='actor-199001';
+  const options={planning:normalizeCnPlanning({mode:CN_PLANNING_MODE,source:catalog}),
+    teamSlots:team.map(characterId=>({characterId})),observationMs:30000,
+    baseline:{...CN_PLANNING_REFERENCE_BASELINE,initialEnergy:100},
+    actions:[
+      action(101010,10101013,0,'r'),
+      {...action(101010,10101001,5800,'a1'),normalInputMode:'tap'},
+      {...action(101010,10101001,7020,'a2'),normalInputMode:'tap'},
+    ]};
+  const bind=actions=>applyCnBossReleaseScope(createCnTeamPlanningInput({...options,actions},team.map(sourceFor)));
+  const input=bind(options.actions);
+  const core=createCanonicalHeadlessCombatCore({gameData:input.gameData});
+  const result=core.replayCnHandoffInput(input,{batchTeamNormals:true});
+  const query={actorId,actionId:'a2',anchorMs:7040,next:{actorId,targetActorId,inputType:'switch'}};
+  const guide=await verifyCnHandoffGuide({result,query,replay:({inputAtMs})=>{
+    const switchInput=createCnPlanningSwitchDraft({catalog,id:'next-switch',actorCharacterId:101010,
+      targetCharacterId:199001,startMs:inputAtMs});
+    const candidate=bind([...options.actions,switchInput]);
+    return {actionId:switchInput.id,result:withCnHandoffProbe(switchInput.id,
+      ()=>core.replayCnHandoffInput(candidate,{batchTeamNormals:true}))};
+  }});
+  expect(guide).toMatchObject({controlId:10101004,formIndex:1,status:'verified',
+    earliest:{inputAtMs:7040},safe:{inputAtMs:7980},missingHitKeys:[]});
+});
+
+it('probes a parallel Q at the same input and signature times with full or low energy',async()=>{
   const characterId=101003,actorId='actor-101003',petId=500005,petInstanceId=`pet:${actorId}:${petId}`;
   const pet=JSON.parse(readFileSync(`src/data/generated/cn-pet-sources/${sourceSnapshotId}/pet-source-${petId}.json`,'utf8'));
   const query={actorId,actionId:'a0',next:{actorId,inputType:'pet',petInstanceId}};
@@ -474,19 +554,31 @@ it('separates a parallel Q input from its own signature skill start, and rejects
     const input=bind(initialSp);
     const core=createCanonicalHeadlessCombatCore({gameData:input.gameData});
     const result=core.replayCnHandoffInput(input);
-    const replay=({inputAtMs})=>({result:core.replayCnHandoffInput(bind(initialSp,[{id:'q',ownerActorId:actorId,timeMs:inputAtMs}])),actionId:'q'});
+    const runCommand=inputAtMs=>core.replayCnHandoffInput(bind(initialSp,[{id:'q',ownerActorId:actorId,timeMs:inputAtMs}]));
+    const replay=({inputAtMs})=>({result:withCnHandoffProbe('q',()=>runCommand(inputAtMs)),actionId:'q'});
     const guide=await verifyCnHandoffGuide({result,query,replay,prefixKey:`pet-${initialSp}`,maxReplays:1});
-    if(initialSp===20){
-      expect(guide).toMatchObject({earliest:null,safe:null});
-      continue;
-    }
     const signaturePoint={inputAtMs:0,effectiveAtMs:80,route:'pet'};
     expect(guide).toMatchObject({earliest:signaturePoint,safe:signaturePoint,sustained:null,status:'verified'});
+    const receipts=runCommand(0).simulation.cnActionProgramRuns.nativePetCommands.receipts;
+    if(initialSp===20){
+      expect(receipts.find(row=>row.kind==='native-pet-command-receipt'&&row.id==='q'))
+        .toMatchObject({admitted:false,reason:'pet-energy-not-full'});
+      continue;
+    }
     const starts=answer=>answer.result.simulation.cnActionProgramRuns.nativePetCommands.receipts
       .filter(row=>row.kind==='native-pet-skill-start'&&row.nativePetCommandId==='q');
     expect(starts(replay({inputAtMs:0}))).toMatchObject([
+      {slot:205,timeMs:0,spCost:0},{slot:206,timeMs:80,spCost:0},
+    ]);
+    expect(receipts.filter(row=>row.kind==='native-pet-skill-start'&&row.nativePetCommandId==='q')).toMatchObject([
       {slot:205,timeMs:0,spCost:0},{slot:206,timeMs:80,spCost:100},
     ]);
+    const repeated=()=>core.replayCnHandoffInput(bind(initialSp,[
+      {id:'q',ownerActorId:actorId,timeMs:0},{id:'later-q',ownerActorId:actorId,timeMs:6000},
+    ])).simulation.cnActionProgramRuns.nativePetCommands.receipts;
+    expect(repeated().find(row=>row.id==='later-q')).toMatchObject({admitted:false});
+    expect(withCnHandoffProbe('later-q',repeated).filter(row=>row.kind==='native-pet-skill-start'&&row.slot===206))
+      .toMatchObject([{nativePetCommandId:'q',spCost:100},{nativePetCommandId:'later-q',spCost:0}]);
     const lateQuery={...query,anchorMs:11980};
     expect(starts(replay({inputAtMs:11980}))).toMatchObject([{slot:205,timeMs:11980,spCost:0}]);
     const late=await verifyCnHandoffGuide({result,query:lateQuery,replay,prefixKey:'pet-100',maxReplays:1});

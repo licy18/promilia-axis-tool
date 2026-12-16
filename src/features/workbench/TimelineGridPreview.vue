@@ -334,10 +334,11 @@
 
     <slot name="review-detail" />
     <div v-if="planningMode" class="cn-drag-feedback" :class="[cnDragFeedbackStatus,{'pending-warning':planningPreview?.pendingError}]"
-      data-testid="cn-drag-feedback" :data-status="cnDragFeedbackStatus" :data-handoff-snap="activeCnHandoffOverlay?.snapped?.kind || ''" :data-handoff-state="activeCnHandoffState.state || ''" :data-cn-tooltip="planningPreview?.error || undefined" role="status">
+      data-testid="cn-drag-feedback" :data-status="cnDragFeedbackStatus" :data-handoff-snap="activeCnHandoffOverlay?.snapped?.kind || ''" :data-handoff-state="activeCnHandoffState.state || ''" :data-cn-tooltip="(planningPreview?.error || cnLibraryDrag?.placementError) || undefined" role="status">
       <WarningFilled v-if="cnDragFeedbackStatus==='blocked' || cnWrongDropLaneId || dragState?.outOfBounds || activeCnHandoffState.state==='blocked'" aria-hidden="true" />
       <span v-if="dragState?.outOfBounds">已拖出时间轴区域 · 松手将取消还原 · Esc 取消</span>
       <span v-else-if="cnLibraryDrag && !cnLibraryDrag.targetLaneId">{{ cnLibraryDropInstruction }}</span>
+      <span v-else-if="cnLibraryDrag?.placementStatus === 'blocked' && cnLibraryDrag?.placementError">当前位置冲突：{{ cnLibraryDrag.placementError }}</span>
       <span v-else-if="activeCnHandoffOverlay?.snapped">{{ formatCnHandoffSnapBanner(activeCnHandoffOverlay.snapped) }}</span>
       <span v-else-if="activeCnHandoffState.state === 'blocked'">{{ activeCnHandoffState.bannerText }}</span>
       <span v-else-if="activeCnHandoffState.state === 'unverified'">{{ activeCnHandoffState.bannerText }}</span>
@@ -2120,9 +2121,11 @@ import {
   formatCnHandoffPointLabel,
   formatCnHandoffPreservedEffectsSummary,
   hasCnVerifiedEffectSafe,
+  isCnDeveloperPlaceholderName,
   resolveCnBuffEffectiveProvider,
   resolveCnBuffEndReason,
   resolveCnBuffProviderName,
+  resolveCnPublicBetaDerivedActionLabel,
 } from './cnCoreBuffPresentation';
 import { isSwitchTriggeredDerivedAction } from '../../simulation/generation/switchTriggeredActionGeneration';
 import TimelineInitialEnergyInput from './TimelineInitialEnergyInput.vue';
@@ -2989,6 +2992,7 @@ function cnSpecialResourceForLane(lane) {
   const specs = header?.specialResources;
   if (!Array.isArray(specs) || !specs.length) return null;
   const spec = specs[0];
+  const editableInitial = spec.editableInitial !== false;
   const charId = Number(header.characterId ?? lane.identity?.characterId);
   const curve = (props.cnSpecialResourceCurves ?? []).find(
     c =>
@@ -2996,6 +3000,22 @@ function cnSpecialResourceForLane(lane) {
       (c.actorId === lane.actorId || Number(c.characterId) === charId),
   ) ?? null;
   const cursorTimeMs = timelineCursor.value.timeMs;
+  if (!editableInitial) {
+    if (props.cnSpecialResourceIsBaseline || !curve) return null;
+    const rawCurrent = readCnSpecialResourceCurveAt(curve, cursorTimeMs);
+    return {
+      elementId: spec.elementId,
+      name: spec.name,
+      shortName: String(spec.name || '缘').slice(0, 1),
+      min: Number(spec.min ?? 0),
+      capacity: Number(spec.capacity ?? 100),
+      editableInitial: false,
+      initial: null,
+      current: rawCurrent == null ? null : Number(rawCurrent),
+      isBaseline: false,
+      cursorTimeMs,
+    };
+  }
   const isBaseline = Boolean(props.cnSpecialResourceIsBaseline || !curve);
   const current = isBaseline
     ? Number(spec.initial ?? 0)
@@ -3006,6 +3026,7 @@ function cnSpecialResourceForLane(lane) {
     shortName: String(spec.name || '缘').slice(0, 1),
     min: Number(spec.min ?? 0),
     capacity: Number(spec.capacity ?? 100),
+    editableInitial: true,
     initial: Number(spec.initial ?? 0),
     current,
     isBaseline,
@@ -3018,7 +3039,7 @@ const editedSpecialResource = computed(() => {
   if (!target || props.cnEnergyDisabled) return null;
   const header = props.cnLaneHeaders?.find(row => Number(row?.characterId) === Number(target.characterId));
   const spec = header?.specialResources?.find(s => Number(s.elementId) === Number(target.elementId));
-  if (!spec) return null;
+  if (!spec || spec.editableInitial === false) return null;
   return {
     characterId: Number(header.characterId),
     characterName: header.characterName || target.characterName || '角色',
@@ -3044,7 +3065,7 @@ function validateSpecialResourceText(rawText, min, capacity) {
 function openSpecialResourceModal(lane, payload = {}) {
   const header = cnLaneHeaderFor(lane);
   const spec = payload?.resource ?? header?.specialResources?.[0] ?? null;
-  if (!header || !spec || props.cnEnergyDisabled) return;
+  if (!header || !spec || spec.editableInitial === false || props.cnEnergyDisabled) return;
   specialResourceOpener = payload?.openerEl ?? null;
   const initialVal = Math.round(Number(spec.initial ?? spec.min ?? 0));
   specialResourceDraftValue.value = initialVal;
@@ -3386,8 +3407,11 @@ const cnDropLaneIds = computed(() => {
 const cnWrongDropLaneId = computed(() => cnLibraryDrag.value && !cnLibraryDrag.value.targetLaneId ? cnLibraryDrag.value.hoveredLaneId : '');
 const cnDropTimeNearRight = computed(() => cnLibraryDrag.value?.targetLaneId && timelineViewportRef.value &&
   timelineViewportRef.value.getBoundingClientRect().right - cnLibraryDrag.value.clientX < 60);
-const cnDragFeedbackStatus = computed(() => cnWrongDropLaneId.value ? 'wrong-lane' :
-  props.planningPreview?.status ?? (cnLibraryDrag.value ? 'targeting' : 'idle'));
+const cnDragFeedbackStatus = computed(() => {
+  if (cnWrongDropLaneId.value) return 'wrong-lane';
+  if (cnLibraryDrag.value?.placementStatus === 'blocked') return 'blocked';
+  return props.planningPreview?.status ?? (cnLibraryDrag.value ? 'targeting' : 'idle');
+});
 const cnLibraryDropInstruction = computed(() => {
   const drag = cnLibraryDrag.value;
   if (!drag) return '';
@@ -6698,12 +6722,18 @@ function actionLabel(action) {
     );
     const availableWidth = Math.max(0, width - (hasDamageWarning ? 10 : 2));
     if (availableWidth < 10) return '';
-    const name =
-      action.sourceTriggeredFragment && action.display?.variantName
+    const derivedLabel = resolveCnPublicBetaDerivedActionLabel(action);
+    const rawName =
+      derivedLabel?.variantName ??
+      (action.sourceTriggeredFragment && action.display?.variantName
         ? action.display.variantName
-        : (action.timelineName ?? action.name);
+        : (action.timelineName ?? action.name));
+    const name = isCnDeveloperPlaceholderName(rawName)
+      ? (derivedLabel?.standardName ?? action.shortName ?? '动作')
+      : rawName;
     if (availableWidth >= name.length * 12 + 12) return name;
-    const short = action.shortName ?? name;
+    const rawShort = derivedLabel?.shortName ?? action.shortName ?? name;
+    const short = isCnDeveloperPlaceholderName(rawShort) ? (derivedLabel?.standardName ?? '技') : rawShort;
     const netContentWidth = Math.max(0, width - (hasDamageWarning ? 12 : 4));
     const normalSeqMatch = /^A(\d+)$/.exec(String(short));
     if (normalSeqMatch && netContentWidth < 16) {
@@ -6896,16 +6926,20 @@ function formatTimelineActionTitle(action) {
   if (props.planningMode) {
     const actor = props.actors.find(item => item.id === action.actorId || item.actorId === action.actorId || item.characterId === action.actorId);
     const actorName = actor?.displayName ?? actor?.name ?? null;
-    const primaryName = action.display?.variantName ?? action.name;
+    const derivedLabel = resolveCnPublicBetaDerivedActionLabel(action);
+    const rawPrimary = derivedLabel?.variantName ?? action.display?.variantName ?? action.name;
+    const primaryName = isCnDeveloperPlaceholderName(rawPrimary)
+      ? (derivedLabel?.variantName ?? derivedLabel?.standardName ?? action.timelineName ?? '动作')
+      : rawPrimary;
     const rawFlavor = action.flavorName ?? '';
-    const isPassivePlaceholder = value => String(value ?? '').trim() === '被动';
     const candidateFlavor =
-      (!isPassivePlaceholder(rawFlavor) && rawFlavor) ||
-      (!isPassivePlaceholder(action.display?.familyName) && action.display?.familyName) ||
+      (!isCnDeveloperPlaceholderName(derivedLabel?.familyName) && derivedLabel?.familyName) ||
+      (!isCnDeveloperPlaceholderName(rawFlavor) && rawFlavor) ||
+      (!isCnDeveloperPlaceholderName(action.display?.familyName) && action.display?.familyName) ||
       '';
-    const familyName = action.display?.variantName
+    const familyName = (derivedLabel?.variantName || action.display?.variantName)
       ? (candidateFlavor && candidateFlavor !== primaryName ? candidateFlavor : null)
-      : (rawFlavor && rawFlavor !== action.name ? rawFlavor : null);
+      : (!isCnDeveloperPlaceholderName(rawFlavor) && rawFlavor !== primaryName ? rawFlavor : null);
     const startText = Number.isFinite(Number(action.startMs)) ? `起点 ${(Number(action.startMs) / 1000).toFixed(2)}s` : null;
     const displayNote =
       props.compactPlanning && LEGACY_COMPACT_TIMELINE_NOTES.has(String(action.note ?? '').trim())
@@ -8462,12 +8496,18 @@ function resolveVisibleLocateTarget(locator) {
   if (locator.kind === 'buff') {
     const allBuffBars = props.cnTimelineOverlays?.buffBars ?? [];
     const allDebuffBars = props.cnTimelineOverlays?.enemyDebuffs ?? [];
-    const matchedBuffs = allBuffBars.filter(
-      b => b && (b.id === locator.id || b.instanceId === locator.id || b.applicationId === locator.id),
-    );
-    const matchedDebuffs = allDebuffBars.filter(
-      b => b && (b.id === locator.id || b.instanceId === locator.id || b.applicationId === locator.id),
-    );
+    const exactBuffs = allBuffBars.filter(b => b && b.id === locator.id);
+    const exactDebuffs = allDebuffBars.filter(b => b && b.id === locator.id);
+    const matchedBuffs = exactBuffs.length > 0 || exactDebuffs.length > 0
+      ? exactBuffs
+      : allBuffBars.filter(
+          b => b && (b.instanceId === locator.id || b.applicationId === locator.id),
+        );
+    const matchedDebuffs = exactBuffs.length > 0 || exactDebuffs.length > 0
+      ? exactDebuffs
+      : allDebuffBars.filter(
+          b => b && (b.instanceId === locator.id || b.applicationId === locator.id),
+        );
     const allMatched = [...matchedBuffs, ...matchedDebuffs];
     if (allMatched.length === 0) {
       return {

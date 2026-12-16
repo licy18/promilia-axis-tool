@@ -132,9 +132,10 @@
                 class="cn-sp-focus-btn is-special"
                 :class="{ active: focusedSeriesId === curve.focusKey }"
                 :aria-pressed="focusedSeriesId === curve.focusKey"
-                :data-cn-tooltip="`${actorFullName(curve.actorId)} · ${curve.name}`"
-                :aria-label="`聚焦 ${actorFullName(curve.actorId)} ${curve.name}`"
+                :data-cn-tooltip="`${actorFullName(curve.actorId)} · ${curve.name}${curve.editableInitial === false ? '（只读）' : ''}`"
+                :aria-label="`聚焦 ${actorFullName(curve.actorId)} ${curve.name}${curve.editableInitial === false ? '（只读）' : ''}`"
                 :data-testid="`cn-sp-focus-special-${curve.actorId}-${curve.elementId}`"
+                :data-readonly="curve.editableInitial === false ? 'true' : 'false'"
                 @click="focusedSeriesId = focusedSeriesId === curve.focusKey ? '' : curve.focusKey"
               >
                 <span class="cn-special-chip-dot" aria-hidden="true" />
@@ -454,15 +455,21 @@ const effectiveSpecialBaseline = computed(() =>
 const normalizedSpecialCurves = computed(() =>
   (props.specialResourceCurves ?? [])
     .filter(curve => curve && curve.actorId && curve.elementId != null && Number(curve.capacity) > 0)
-    .map(curve => ({
-      ...curve,
-      focusKey: `special:${curve.actorId}:${curve.elementId}`,
-      shortLabel: String(curve.name || '缘').slice(0, 1),
-      points: Array.isArray(curve.points) && curve.points.length
+    .map(curve => {
+      const editableInitial = curve.editableInitial !== false;
+      const points = Array.isArray(curve.points) && curve.points.length
         ? curve.points
-        : [{ timeMs: 0, value: Number(curve.initial ?? 0) }],
-      samples: Array.isArray(curve.samples) ? curve.samples : [],
-    }))
+        : (editableInitial ? [{ timeMs: 0, value: Number(curve.initial ?? 0) }] : []);
+      return {
+        ...curve,
+        editableInitial,
+        focusKey: `special:${curve.actorId}:${curve.elementId}`,
+        shortLabel: String(curve.name || '缘').slice(0, 1),
+        points,
+        samples: Array.isArray(curve.samples) ? curve.samples : [],
+      };
+    })
+    .filter(curve => curve.editableInitial || curve.points.length > 0)
 );
 const focusedSpecialCurve = computed(() =>
   normalizedSpecialCurves.value.find(c => c.focusKey === focusedSeriesId.value) ?? null
@@ -549,7 +556,14 @@ const playheadReadout = computed(() => {
   const t = props.playheadMs ?? 0;
   const parts = [`游标 ${formatSeconds(t)}`];
   for (const curve of normalizedSpecialCurves.value) {
-    if (effectiveSpecialBaseline.value) {
+    if (curve.editableInitial === false) {
+      const val = readCnSpecialResourceCurveAt(curve, t);
+      parts.push(
+        val == null
+          ? `${curve.name} —/${curve.capacity}`
+          : `${curve.name} ${Math.round(val)}/${curve.capacity}`,
+      );
+    } else if (effectiveSpecialBaseline.value) {
       parts.push(`${curve.name} 待计算（初 ${Math.round(curve.initial ?? 0)}/${curve.capacity}）`);
     } else {
       const val = readCnSpecialResourceCurveAt(curve, t);

@@ -2,6 +2,7 @@ import {createCnPlanningActionDraft,resolveCnPlanningSource} from '../../domain/
 import {createWorkbenchActionDraft} from '../../domain/workbenchProjectFactory';
 import {projectCnPlanningTimeline,resolveCnPlanningAppendSuggestion} from '../../domain/cnPlanningTimeline';
 import {CN_PUBLIC_BETA_SOURCE_ID} from '../../simulation/compiler/cnSourceSnapshot';
+import {classifyCnNormalRouteStage} from '../../domain/cnStaticHandoffCatalog';
 
 // One editor command -> a complete source-selected normal chain. Each added
 // semantic input goes through the same compiler/engine; only observed active
@@ -12,11 +13,13 @@ export function getCnPlanningNormalChain(catalog,characterId){
 }
 export async function planCnNormalChain({options,request,preview,report:prefixReport,prefixKey,sourceWindowChain=false}){
   const source=resolveCnPlanningSource(options.planning),definition=getCnPlanningNormalChain(source.catalog,request.characterId),limit=definition?.maxInputs;
+  const nativeRoute=source.catalog?.sourceSnapshotId===CN_PUBLIC_BETA_SOURCE_ID;
+  const windowChain=sourceWindowChain||nativeRoute;
   if(!Number.isSafeInteger(limit)||!Array.isArray(request?.ids)||request.ids.length<limit)throw new Error('缺少当前来源的普攻连段定义或动作身份');
   if(new Set(request.ids).size!==request.ids.length||options.actions.some(a=>request.ids.includes(a.id)))throw new Error('普攻连段动作身份重复');
   // Window planning exercises the selected route and can reject a missing
   // continuation itself. A gap in an unused alternative need not block it.
-  if(!sourceWindowChain&&definition.missingTargets?.length)throw new Error('该角色完整普攻仍缺来源技能/形态映射，请等待接入完成或使用显式单次输入');
+  if(!windowChain&&definition.missingTargets?.length)throw new Error('该角色完整普攻仍缺来源技能/形态映射，请等待接入完成或使用显式单次输入');
   const skillId=request.skillId??definition.entrySkillId;
   if(skillId!==definition.entrySkillId)throw new Error('普攻连段起手技能与当前来源不符');
   let startMs=request.startMs;
@@ -46,7 +49,7 @@ export async function planCnNormalChain({options,request,preview,report:prefixRe
   const precedes=a=>a.startMs<startMs||a.startMs===startMs&&a.type==='switch';
   const before=options.actions.filter(precedes),after=options.actions.filter(a=>!precedes(a));
   const drafts=[normalDraft(request.ids[0],startMs)];
-  if(definition.repeatCounters?.length||sourceWindowChain){
+  if(definition.repeatCounters?.length||windowChain){
     const report=await preview({...options,actions:[...before,...drafts],normalChainAuto:{seedActionId:drafts[0].id,ids:request.ids,
       ...(definition.repeatCounters?.length?{}:{policy:'source-window-bounded-normal-inputs'})}});
     const ids=new Set(request.ids),actual=report.actions.filter(action=>ids.has(action.id));
@@ -55,10 +58,10 @@ export async function planCnNormalChain({options,request,preview,report:prefixRe
     // may omit a routed final control (or the curated catalog has no such list).
     if(!actual.length||definition.repeatCounters?.length&&actual.some(action=>!definition.normalSkillIds.includes(action.skillId)))
       throw new Error('资源连段产生了来源普攻之外的技能');
-    // An A press can select special H in the stance. The automatic core
-    // still reports that real input, while the editor batch ends before it.
-    const xiaoyu=request.characterId===101010&&source.catalog.sourceSnapshotId===CN_PUBLIC_BETA_SOURCE_ID;
-    const firstSpecial=xiaoyu?actual.findIndex(action=>!definition.normalSkillIds.includes(action.skillId)):-1;
+    // The core can route an A press to a true heavy. Follow-ups that belong
+    // to the normal slot stay in the ordered batch.
+    const firstSpecial=nativeRoute?actual.findIndex(action=>
+      classifyCnNormalRouteStage({characterId:request.characterId,controlId:action.skillId,definition})==='charged'):-1;
     if(firstSpecial===0)throw new Error('当前时点的普攻输入会派生特殊重击，请使用单次输入或更换落点');
     const normals=firstSpecial<0?actual:actual.slice(0,firstSpecial);
     const group={batchId:`cn-normal-${drafts[0].id}`,source:'cn-normal-input-chain',skillId,actorCharacterId:request.characterId,

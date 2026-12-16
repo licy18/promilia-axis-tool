@@ -299,7 +299,15 @@
                 </span>
                 <span v-if="row.summary" class="ledger-row-summary">{{ row.summary }}</span>
               </div>
-              <div class="ledger-row-value mono" :data-cn-tooltip="exactTooltip(row.value)">
+              <div
+                class="ledger-row-value mono"
+                :class="{
+                  'is-not-applicable': row.value?.availability === 'not-applicable',
+                  'is-missing': !row.value || row.value.availability === 'missing' || (row.value.availability !== 'not-applicable' && row.value.raw == null),
+                }"
+                :data-availability="row.value?.availability ?? 'missing'"
+                :data-cn-tooltip="exactTooltip(row.value)"
+              >
                 {{ formatLedgerValue(row.value) }}
               </div>
             </button>
@@ -308,7 +316,15 @@
                 <span class="ledger-row-label">{{ row.label }}</span>
                 <span v-if="row.summary" class="ledger-row-summary">{{ row.summary }}</span>
               </div>
-              <div class="ledger-row-value mono" :data-cn-tooltip="exactTooltip(row.value)">
+              <div
+                class="ledger-row-value mono"
+                :class="{
+                  'is-not-applicable': row.value?.availability === 'not-applicable',
+                  'is-missing': !row.value || row.value.availability === 'missing' || (row.value.availability !== 'not-applicable' && row.value.raw == null),
+                }"
+                :data-availability="row.value?.availability ?? 'missing'"
+                :data-cn-tooltip="exactTooltip(row.value)"
+              >
                 {{ formatLedgerValue(row.value) }}
               </div>
             </div>
@@ -448,15 +464,17 @@
               </div>
               <div class="ledger-step-nums mono">
                 <strong
-                  v-if="step.factor?.availability === 'known' && step.factor.raw != null"
+                  v-if="hasKnownFactor(step)"
                   class="ledger-factor"
+                  :class="{ 'is-neutral': isNeutralFactor(step.factor.raw) }"
+                  :data-factor-neutral="isNeutralFactor(step.factor.raw) ? 'true' : 'false'"
                   :data-cn-tooltip="`精确原值 ${step.factor.raw}`"
                 >
                   {{ formatFactor(step.factor.raw) }}
                 </strong>
                 <span
                   class="ledger-cumulative"
-                  :class="{ 'is-primary': !(step.factor?.availability === 'known' && step.factor.raw != null) }"
+                  :class="{ 'is-primary': !hasKnownFactor(step) }"
                   :data-cn-tooltip="exactTooltip(step.value)"
                 >
                   累计 {{ formatLedgerValue(step.value) }}
@@ -470,15 +488,17 @@
               </div>
               <div class="ledger-step-nums mono">
                 <strong
-                  v-if="step.factor?.availability === 'known' && step.factor.raw != null"
+                  v-if="hasKnownFactor(step)"
                   class="ledger-factor"
+                  :class="{ 'is-neutral': isNeutralFactor(step.factor.raw) }"
+                  :data-factor-neutral="isNeutralFactor(step.factor.raw) ? 'true' : 'false'"
                   :data-cn-tooltip="`精确原值 ${step.factor.raw}`"
                 >
                   {{ formatFactor(step.factor.raw) }}
                 </strong>
                 <span
                   class="ledger-cumulative"
-                  :class="{ 'is-primary': !(step.factor?.availability === 'known' && step.factor.raw != null) }"
+                  :class="{ 'is-primary': !hasKnownFactor(step) }"
                   :data-cn-tooltip="exactTooltip(step.value)"
                 >
                   累计 {{ formatLedgerValue(step.value) }}
@@ -626,6 +646,7 @@ import { computed, reactive, ref, watch } from 'vue';
 import { CN_PLANNING_CATALOGS } from '../../data/cnCurrentPlanningCatalog';
 import { getCnPlanningPets } from '../../domain/cnPetPlanning';
 import { getCnHitIndex, projectHitDetail } from '../../simulation/projection/cnHitProvenanceProjection';
+import { isCnDeveloperPlaceholderName } from './cnCoreBuffPresentation';
 import { formatInt, formatStat } from './cnDisplayFormat';
 
 let ledgerUidSeq = 0;
@@ -906,7 +927,7 @@ const skillDisplay = computed(() => {
   const sk = ctx?.skill;
   const clean = s => {
     const t = String(s ?? '').trim();
-    return t && t !== '被动' ? t : '';
+    return t && !isCnDeveloperPlaceholderName(t) ? t : '';
   };
   const variant = clean(ctx?.variantName ?? sk?.variantName);
   const family = clean(ctx?.familyName ?? sk?.familyName);
@@ -992,6 +1013,19 @@ const elementBadgeStyle = computed(() => ({
 function formatTimeMs(ms) {
   if (!Number.isFinite(Number(ms))) return '—';
   return `${(Number(ms) / 1000).toFixed(3)}s`;
+}
+
+function hasKnownFactor(step) {
+  return Boolean(
+    step?.factor?.availability === 'known' &&
+    step.factor.raw != null &&
+    Number.isFinite(Number(step.factor.raw)),
+  );
+}
+
+function isNeutralFactor(raw) {
+  const n = Number(raw);
+  return Number.isFinite(n) && Math.abs(n - 1) <= 1e-6;
 }
 
 function formatFactor(raw) {
@@ -1736,6 +1770,16 @@ function openGraphAtNode(nodeId, event) {
   color: var(--slot-a);
 }
 
+.ledger-row-value.is-not-applicable {
+  color: var(--muted);
+  font-weight: 500;
+}
+
+.ledger-row-value.is-missing {
+  color: var(--muted);
+  font-weight: 400;
+}
+
 .ledger-row-value-wrap {
   display: inline-flex;
   align-items: center;
@@ -1780,6 +1824,11 @@ function openGraphAtNode(nodeId, event) {
   font-weight: 600;
   color: var(--slot-a);
   white-space: nowrap;
+}
+
+.ledger-factor.is-neutral {
+  font-weight: 500;
+  color: var(--muted);
 }
 
 .ledger-cumulative {

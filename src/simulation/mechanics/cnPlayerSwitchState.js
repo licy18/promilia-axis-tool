@@ -1,6 +1,7 @@
 import legacySource from '../../data/cnPlayerSwitchSource.json';
 import publicBeta from '../../data/cn3217420RuntimeSources.json';
 import {qFromFloat,qToFloat32} from './verifiedCombatFormulaRuntime';
+import {isCnHandoffProbeInput} from './cnHandoffProbe';
 
 const policy='source-declared-player-switch-state-reference';
 export const CN_CONTROLLED_HERO_ACTION_POLICY='source-controlled-hero-actions-reference';
@@ -123,7 +124,7 @@ export function compileCnPlayerSwitchState({scenario,contract}) {
       else if(!c.targetAlive)reason='target-dead';
       else if(c.targetFluent!=='none'&&(c.targetFluent!=='switch-exit'||!c.targetExitInterruptible))reason='target-fluent-not-interruptible';
       else if(c.sourceRidingOff)reason='source-ride-off-state';
-      else if(state.stateCooldownActive)reason='native-switch-state-cooldown';
+      else if(state.stateCooldownActive&&!isCnHandoffProbeInput(input.id))reason='native-switch-state-cooldown';
       else if(c.ultimateCameraActive)reason='ultimate-camera';
       else if(c.sourceTimelineActive||c.targetTimelineActive)reason='hero-skill-timeline';
       else if(!c.targetCanSwitchIn)reason='target-cannot-switch-in';

@@ -2194,7 +2194,7 @@ describe('W2-B CnRightAnalysisPanel & 3-Layer CnCombatReportDialog', () => {
     }
   });
 
-  it('T0-C: Summer core buffs 109002157 (勇毅) and 109002438 (投枪伤害提高) show clean Chinese semantics without functional-only warning or raw ID leak, and unverified compound actions show 自然结束 · 保伤待核', async () => {
+  it('T0-C: Summer core buffs 109002157 (勇毅) and 109002438 (投枪引爆提高) show clean Chinese semantics without functional-only warning or raw ID leak, and unverified compound actions show 自然结束 · 保伤待核', async () => {
     const base = buildSampleReport();
     const courageBar = {
       id: 'buff:summer-157-0',
@@ -2227,7 +2227,7 @@ describe('W2-B CnRightAnalysisPanel & 3-Layer CnCombatReportDialog', () => {
       instanceId: 'actor|actor-109002|cn-native-counter:109002438|interval:0',
       targetKind: 'hero',
       targetId: 'actor-109002',
-      label: '投枪伤害提高',
+      label: '投枪引爆提高',
       category: 'self',
       effectId: 'cn-native-counter:109002438',
       elementId: 109002438,
@@ -2244,7 +2244,7 @@ describe('W2-B CnRightAnalysisPanel & 3-Layer CnCombatReportDialog', () => {
       coreBuffRole: 'core-buff',
       isInternalControl: false,
       hasDirectAttributeModifiers: false,
-      effectSummary: '施放星鸣技或星决技后，拥有至少 2 枚水印记或 2 枚光印记时提高投枪伤害',
+      effectSummary: '施放星鸣技或星决技后 8 秒内，消费 2 枚水印记或 2 枚光印记引爆投枪 hit3 时提高伤害（仅强化引爆段）',
       endReason: 'expire',
       stacks: [{ timeMs: 0, stacks: 1 }],
     };
@@ -2348,11 +2348,12 @@ describe('W2-B CnRightAnalysisPanel & 3-Layer CnCombatReportDialog', () => {
       expect(plainRemoveText).toContain('提前清除');
       expect(plainRemoveText).not.toContain('满蓄力投枪消耗');
 
-      // 2) 109002438 投枪伤害提高 -> independent core buff, clean Chinese summary, no functional-only noise, no raw ID in main body
+      // 2) 109002438 投枪引爆提高 -> independent core buff, clean Chinese summary, no functional-only noise, no raw ID in main body
       await detail.setProps({ focusItem: { kind: 'buff', id: spearBonusBar.id, data: spearBonusBar } });
       await nextTick();
       const buffCard = detail.get('[data-testid="cn-detail-buff"]');
-      expect(buffCard.text()).toContain('投枪伤害提高');
+      expect(buffCard.text()).toContain('投枪引爆提高');
+      expect(buffCard.text()).toContain('引爆');
       expect(buffCard.text()).toContain('核心增益');
       expect(buffCard.text()).toContain('印记');
       expect(detail.find('[data-testid="cn-detail-buff-functional-note"]').exists()).toBe(false);
@@ -2599,7 +2600,7 @@ describe('W2-B CnRightAnalysisPanel & 3-Layer CnCombatReportDialog', () => {
       lilyDetail.unmount();
     }
 
-    // Maple solo E@0 (0 SP & 100 SP) MUST NOT publish team-only switch 0.02s; Maple E@0 + R@920 only publishes 0.92s when 100 SP is proved
+    // Maple solo E@0 (0 SP & 100 SP) MUST NOT publish team-only switch 0.02s; pure two-action E@0 + R@920 publishes verified 0.920s (+0.92s) at both 0 SP and 100 SP
     const mapleE = {
       id: 'maple-e',
       type: 'skill',
@@ -2655,6 +2656,7 @@ describe('W2-B CnRightAnalysisPanel & 3-Layer CnCombatReportDialog', () => {
         const card = soloDetail.get('[data-testid="cn-detail-action-completion-card"]');
         expect(card.attributes('data-completion-kind')).toBe('effect-safe');
         expect(card.text()).toContain('保效果最佳衔接');
+        expect(card.text()).toContain('与能量／冷却释放条件独立');
         expect(card.text()).not.toContain('0.02s');
         expect(card.text()).not.toContain('0.020');
         expect(card.text()).not.toContain('保伤');
@@ -2663,7 +2665,8 @@ describe('W2-B CnRightAnalysisPanel & 3-Layer CnCombatReportDialog', () => {
       }
     }
 
-    // Maple E@0 + R@920 at 0 SP -> must NOT borrow 0.92s; at 100 SP -> publishes verified 0.920s (+0.92s)
+    // Pure two-action handoff: Maple E@0 + R@920 publishes verified 0.920s (+0.92s) at BOTH 0 SP and 100 SP
+    // while explicitly keeping actual release conditions (SP/CD/full settlement) distinct
     const maplePairDetail = mount(CnSelectionDamageDetail, {
       attachTo: document.body,
       props: {
@@ -2688,9 +2691,12 @@ describe('W2-B CnRightAnalysisPanel & 3-Layer CnCombatReportDialog', () => {
       await nextTick();
       const card0 = maplePairDetail.get('[data-testid="cn-detail-action-completion-card"]');
       expect(card0.text()).toContain('保效果最佳衔接');
+      expect(card0.text()).toContain('0.920');
+      expect(card0.text()).toContain('+0.92s');
+      expect(card0.text()).toContain('实际释放仍以能量、冷却与完整结算为准');
       expect(card0.text()).not.toContain('0.02s');
-      expect(card0.text()).not.toContain('0.92s');
       expect(card0.text()).not.toContain('保伤');
+      expect(card0.text()).not.toContain('能量条件下的保效果时点未获核验');
 
       await maplePairDetail.setProps({
         baseline: { grade: 0, initialEnergy: 100 },
@@ -2705,6 +2711,375 @@ describe('W2-B CnRightAnalysisPanel & 3-Layer CnCombatReportDialog', () => {
       expect(card100.text()).not.toContain('保伤');
     } finally {
       maplePairDetail.unmount();
+    }
+
+    // Prior SP consumption (Ruby R@0 -100 SP -> H@8000 -> dragged R@8540) must NOT suppress pure two-action +0.54s effectSafe
+    const rubyR0 = {
+      id: 'ruby-r0',
+      type: 'skill',
+      actorId: 'actor-103002',
+      actorCharacterId: 103002,
+      skillId: 10300213,
+      inputSkillId: 10300213,
+      actionKind: 'ultimate',
+      inputActionKind: 'ultimate',
+      name: '星决技',
+      startMs: 0,
+      durationMs: 2500,
+    };
+    const rubyH = {
+      id: 'ruby-h8000',
+      type: 'skill',
+      actorId: 'actor-103002',
+      actorCharacterId: 103002,
+      skillId: 10300210,
+      inputSkillId: 10300210,
+      actionKind: 'charged-attack',
+      inputActionKind: 'charged-attack',
+      name: '重击',
+      startMs: 8000,
+      durationMs: 3500,
+      timing: { status: 'stale' },
+      mainLifecycle: { actionId: 'ruby-h8000', actorId: 'actor-103002', skillId: 10300210, controlId: 10300210, formIndex: 0 },
+    };
+    const rubyR2 = {
+      id: 'ruby-r8540',
+      type: 'skill',
+      actorId: 'actor-103002',
+      actorCharacterId: 103002,
+      skillId: 10300213,
+      inputSkillId: 10300213,
+      actionKind: 'ultimate',
+      inputActionKind: 'ultimate',
+      name: '星决技',
+      startMs: 8540,
+      durationMs: 2500,
+    };
+    const rubyPriorSpReport = {
+      observationEndMs: 30000,
+      identity: { sourceSnapshotId: 'cn-pc-3217420-planning' },
+      planningAdapter: {
+        actions: [
+          { actionId: 'ruby-r0', skillId: 10300213 },
+          { actionId: 'ruby-h8000', skillId: 10300210 },
+        ],
+      },
+      actions: [
+        { id: 'ruby-r0', actorId: 'actor-103002', skillId: 10300213, startMs: 0, endMs: 2500 },
+        { id: 'ruby-h8000', actorId: 'actor-103002', skillId: 10300210, startMs: 8000, endMs: 11500 },
+      ],
+      mainSkillLifecycles: [
+        { actionId: 'ruby-r0', actorId: 'actor-103002', skillId: 10300213, controlId: 10300213, formIndex: 0 },
+        { actionId: 'ruby-h8000', actorId: 'actor-103002', skillId: 10300210, controlId: 10300210, formIndex: 0 },
+      ],
+      damageAttribution: { totalDamage: 0, byProvider: [], byAction: [], hits: [] },
+      snapshots: [],
+      deltas: [{ actorId: 'actor-103002', trackKey: 'selfEnergyChange', timeMs: 0, delta: -100 }],
+      timelineOverlays: { buffBars: [], enemyDebuffs: [], cooldownBars: [], markTracks: [] },
+    };
+    const rubyDetail = mount(CnSelectionDamageDetail, {
+      attachTo: document.body,
+      props: {
+        report: rubyPriorSpReport,
+        reportRevision: 'joint-r1-ruby-prior-sp',
+        stale: true,
+        theme: 'dark',
+        actors: [{ id: 'actor-103002', characterId: 103002, name: '红宝石' }],
+        actions: [rubyR0, rubyH, rubyR2],
+        baseline: { grade: 0, initialEnergy: 100 },
+        baselinesByCharacter: { 103002: { grade: 0, initialEnergy: 100 } },
+        selectedActionId: 'ruby-h8000',
+        focusItem: { kind: 'action', id: 'ruby-h8000' },
+      },
+    });
+    try {
+      await nextTick();
+      const card = rubyDetail.get('[data-testid="cn-detail-action-completion-card"]');
+      expect(card.attributes('data-completion-kind')).toBe('effect-safe');
+      expect(card.text()).toContain('保效果最佳衔接');
+      expect(card.text()).toContain('8.540');
+      expect(card.text()).toContain('+0.54s');
+      expect(card.text()).not.toContain('能量条件下的保效果时点未获核验');
+      expect(card.text()).not.toContain('保伤');
+
+      // If an earlier prefix action is mutated/deleted while stale, stale report must NOT prove H's form
+      await rubyDetail.setProps({
+        actions: [{ ...rubyR0, startMs: 1200 }, rubyH, rubyR2],
+      });
+      await nextTick();
+      const stalePrefixCard = rubyDetail.get('[data-testid="cn-detail-action-completion-card"]');
+      expect(stalePrefixCard.text()).toContain('当前动作形态与后继组合的保效果衔接时点未获核验');
+      expect(stalePrefixCard.text()).not.toContain('+0.54s');
+    } finally {
+      rubyDetail.unmount();
+    }
+
+    // Unverified form/prefix guard: Maple R@0 -> E@8000 (unverified sourceHandoffContext) -> R@8920 must NOT borrow opening +0.92s or switch 0.02s
+    const mapleR0 = { ...mapleR, id: 'maple-r0', startMs: 0 };
+    const mapleEAfterR = {
+      ...mapleE,
+      id: 'maple-e8000',
+      startMs: 8000,
+      mainLifecycle: { actionId: 'maple-e8000', actorId: 'actor-199008', skillId: 19900812, controlId: 19900812, formIndex: 0 },
+      sourceHandoffContext: { predecessorControlId: 19900813, predecessorFormIndex: 0, inputGesture: 'tap', grade: 0 },
+    };
+    const mapleR8920 = { ...mapleR, id: 'maple-r8920', startMs: 8920 };
+    const mapleUnverifiedDetail = mount(CnSelectionDamageDetail, {
+      attachTo: document.body,
+      props: {
+        report: {
+          ...mapleBaseReport,
+          actions: [
+            { id: 'maple-r0', actorId: 'actor-199008', skillId: 19900813, startMs: 0, endMs: 3300 },
+            { id: 'maple-e8000', actorId: 'actor-199008', skillId: 19900812, startMs: 8000, endMs: 12080 },
+          ],
+        },
+        reportRevision: 'joint-r1-maple-unverified-prefix',
+        stale: true,
+        theme: 'dark',
+        actors: [{ id: 'actor-199008', characterId: 199008, name: '枫糖' }],
+        actions: [mapleR0, mapleEAfterR, mapleR8920],
+        baseline: { grade: 0, initialEnergy: 100 },
+        baselinesByCharacter: { 199008: { grade: 0, initialEnergy: 100 } },
+        selectedActionId: 'maple-e8000',
+        focusItem: { kind: 'action', id: 'maple-e8000' },
+      },
+    });
+    try {
+      await nextTick();
+      const card = mapleUnverifiedDetail.get('[data-testid="cn-detail-action-completion-card"]');
+      expect(card.attributes('data-completion-kind')).toBe('effect-safe');
+      expect(card.text()).toContain('当前动作形态与后继组合的保效果衔接时点未获核验');
+      expect(card.text()).not.toContain('能量条件下的保效果时点未获核验');
+      expect(card.text()).not.toContain('+0.92s');
+      expect(card.text()).not.toContain('0.02s');
+    } finally {
+      mapleUnverifiedDetail.unmount();
+    }
+  });
+
+  it('T2-C: renders Anise R merged 持续治疗与回能, split dual-Traveler 辉映, and last 7 heroes derived actions cleanly in right detail', async () => {
+    const { default: CnSelectionDamageDetail } = await import('../../features/workbench/CnSelectionDamageDetail.vue');
+    const report = {
+      observationEndMs: 30000,
+      playerSwitchState: {
+        roster: [
+          { actorId: 'actor-112002', characterId: 112002, displayName: '艾妮丝' },
+          { actorId: 'actor-199001', characterId: 199001, displayName: '星临者（男）' },
+          { actorId: 'actor-199002', characterId: 199002, displayName: '星临者（女）' },
+          { actorId: 'actor-107002', characterId: 107002, displayName: '米砂' },
+        ],
+      },
+      actions: [
+        { id: 'anise-r', actorId: 'actor-112002', skillId: 11200213, startMs: 0, endMs: 2140 },
+        { id: 'trav-e1', actorId: 'actor-199001', skillId: 19900112, startMs: 0, endMs: 1200 },
+        { id: 'trav-e2', actorId: 'actor-199002', skillId: 19900212, startMs: 10000, endMs: 11200 },
+        { id: 'misha-h', actorId: 'actor-107002', skillId: 10700210, startMs: 2000, endMs: 3200 },
+      ],
+      timelineOverlays: {
+        buffBars: [
+          {
+            id: 'buff:anise-r-ongoing',
+            elementId: 112002125,
+            relatedElementIds: [112002125, 112002107],
+            effectId: 'cn-native-counter:Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_112002125.asset|0',
+            targetKind: 'hero',
+            targetId: 'actor-112002',
+            sourceActorId: 'actor-112002',
+            providerKey: 'hero:112002',
+            actionId: 'anise-r',
+            sourceSkillId: 11200213,
+            label: '持续治疗与回能',
+            effectSummary: '星决技期间每 2 秒治疗全队，获得艾妮丝治疗时恢复星决蓄能',
+            category: 'self',
+            isCoreBuff: true,
+            coreBuffRole: 'core-buff',
+            isInternalControl: false,
+            hasDirectAttributeModifiers: false,
+            startMs: 2140,
+            endMs: 20240,
+            durationMs: 18100,
+            stacks: 1,
+            maxStacks: 1,
+            endReason: 'expiry',
+          },
+          {
+            id: 'buff:huiying:seg0',
+            elementId: 199001189,
+            targetKind: 'hero',
+            targetId: 'actor-199001',
+            sourceActorId: 'actor-199001',
+            providerKey: 'hero:199001',
+            actionId: 'trav-e1',
+            sourceSkillId: 19900112,
+            label: '辉映',
+            effectSummary: '全队防御百分比穿透提高 10%',
+            category: 'self',
+            isCoreBuff: true,
+            coreBuffRole: 'core-buff',
+            isInternalControl: false,
+            hasDirectAttributeModifiers: true,
+            startMs: 0,
+            endMs: 10000,
+            durationMs: 10000,
+            stacks: 1,
+            maxStacks: 1,
+            endReason: 'remove',
+            endReasonKind: 'reapplied',
+            sourceSegmentIndex: 0,
+          },
+          {
+            id: 'buff:huiying:seg0:source:1',
+            elementId: 199001189,
+            targetKind: 'hero',
+            targetId: 'actor-199001',
+            sourceActorId: 'actor-199002',
+            providerKey: 'hero:199002',
+            actionId: 'trav-e2',
+            sourceSkillId: 19900212,
+            label: '辉映',
+            effectSummary: '全队防御百分比穿透提高 10%',
+            category: 'self',
+            isCoreBuff: true,
+            coreBuffRole: 'core-buff',
+            isInternalControl: false,
+            hasDirectAttributeModifiers: true,
+            startMs: 10000,
+            endMs: 30000,
+            durationMs: 20000,
+            stacks: 1,
+            maxStacks: 1,
+            endReason: 'observation-end',
+            sourceSegmentIndex: 1,
+          },
+        ],
+        enemyDebuffs: [],
+        markTracks: [],
+        cooldownBars: [],
+      },
+      snapshots: [],
+      deltas: [],
+      damageAttribution: { total: 0, byAction: [], byProvider: [], hits: [] },
+    };
+    const actors = [
+      { id: 'actor-112002', characterId: 112002, name: '艾妮丝' },
+      { id: 'actor-199001', characterId: 199001, name: '星临者（男）' },
+      { id: 'actor-199002', characterId: 199002, name: '星临者（女）' },
+      { id: 'actor-107002', characterId: 107002, name: '米砂' },
+    ];
+    const actions = [
+      {
+        id: 'misha-h',
+        actorId: 'actor-107002',
+        actorCharacterId: 107002,
+        skillId: 10700210,
+        inputSkillId: 10700210,
+        name: '被动',
+        flavorName: 'Skill10700210',
+        startMs: 2000,
+        durationMs: 1200,
+        mainLifecycle: { controlId: 10700210, formIndex: 1 },
+      },
+      {
+        id: 'abi-h2',
+        actorId: 'actor-107003',
+        actorCharacterId: 107003,
+        skillId: 10700310,
+        inputSkillId: 10700310,
+        name: '重击',
+        flavorName: '精灵弓术',
+        startMs: 2120,
+        durationMs: 940,
+        mainLifecycle: { controlId: 10700310, formIndex: 1 },
+      },
+      {
+        id: 'abi-h3',
+        actorId: 'actor-107003',
+        actorCharacterId: 107003,
+        skillId: 10700310,
+        inputSkillId: 10700310,
+        name: '重击',
+        flavorName: '精灵弓术',
+        startMs: 1580,
+        durationMs: 4040,
+        mainLifecycle: { controlId: 10700310, formIndex: 2 },
+      },
+      {
+        id: 'sue-followup',
+        actorId: 'actor-109001',
+        actorCharacterId: 109001,
+        skillId: 10900143,
+        inputSkillId: 10900101,
+        name: '普攻 · 追击',
+        flavorName: '追击',
+        display: { familyName: '普攻', variantName: '普攻 · 追击', variantKey: 'normal-follow-up', badge: null },
+        startMs: 680,
+        durationMs: 520,
+        mainLifecycle: { controlId: 10900143, formIndex: 0 },
+      },
+    ];
+    const detail = mount(CnSelectionDamageDetail, {
+      attachTo: document.body,
+      props: {
+        report,
+        reportRevision: 't2c-buff-derived',
+        theme: 'dark',
+        actors,
+        actions,
+        focusItem: { kind: 'buff', id: 'buff:anise-r-ongoing' },
+      },
+    });
+    try {
+      await nextTick();
+      const aniseCard = detail.get('[data-testid="cn-detail-buff"]');
+      expect(aniseCard.text()).toContain('持续治疗与回能');
+      expect(aniseCard.text()).toContain('星决技期间每 2 秒治疗全队，获得艾妮丝治疗时恢复星决蓄能');
+      expect(aniseCard.find('[data-testid="cn-detail-buff-functional-note"]').exists()).toBe(false);
+      const evidence = detail.get('[data-testid="cn-detail-buff-source-evidence"]');
+      expect(evidence.attributes('open')).toBeUndefined();
+      expect(evidence.text()).toContain('112002125 / 112002107');
+
+      // Dual-Traveler split 辉映 segment 0 vs segment 1
+      await detail.setProps({ focusItem: { kind: 'buff', id: 'buff:huiying:seg0' } });
+      await nextTick();
+      expect(detail.get('[data-testid="cn-detail-buff"]').text()).toContain('星临者（男）');
+      expect(detail.get('[data-testid="cn-detail-buff-window"]').text()).toContain('重挂刷新');
+
+      await detail.setProps({ focusItem: { kind: 'buff', id: 'buff:huiying:seg0:source:1' } });
+      await nextTick();
+      expect(detail.get('[data-testid="cn-detail-buff"]').text()).toContain('星临者（女）');
+      expect(detail.get('[data-testid="cn-detail-buff-window"]').text()).toContain('观察截止');
+
+      // Last 7 heroes derived action detail: clean titles & subtitles for Misha, Abi 10/1 & 10/2, Sue 43/0
+      await detail.setProps({ focusItem: { kind: 'action', id: 'misha-h' }, selectedActionId: 'misha-h' });
+      await nextTick();
+      const actText = detail.get('[data-testid="cn-detail-action"]').text();
+      expect(actText).toContain('派生重击');
+      expect(actText).toContain('生花');
+      expect(actText).not.toMatch(/被动|Skill10700210|强化/);
+
+      await detail.setProps({ focusItem: { kind: 'action', id: 'abi-h2' }, selectedActionId: 'abi-h2' });
+      await nextTick();
+      const abi2Text = detail.get('[data-testid="cn-detail-action"]').text();
+      expect(abi2Text).toContain('重击第二型');
+      expect(abi2Text).toContain('阿比快打');
+      expect(abi2Text).not.toContain('精灵弓术');
+
+      await detail.setProps({ focusItem: { kind: 'action', id: 'abi-h3' }, selectedActionId: 'abi-h3' });
+      await nextTick();
+      const abi3Text = detail.get('[data-testid="cn-detail-action"]').text();
+      expect(abi3Text).toContain('重击第三型');
+      expect(abi3Text).toContain('阿比快打');
+      expect(abi3Text).not.toContain('精灵弓术');
+
+      await detail.setProps({ focusItem: { kind: 'action', id: 'sue-followup' }, selectedActionId: 'sue-followup' });
+      await nextTick();
+      const sueText = detail.get('[data-testid="cn-detail-action"]').text();
+      expect(sueText).toContain('星鸣技追击');
+      expect(sueText).toContain('涌雷动之跃');
+      expect(sueText).not.toContain('普攻 · 追击');
+    } finally {
+      detail.unmount();
     }
   });
 });

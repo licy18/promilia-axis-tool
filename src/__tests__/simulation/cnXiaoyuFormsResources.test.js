@@ -134,12 +134,20 @@ describe('3217420 小玉来源形态与缘结值', () => {
     const e={...guideOptions,skillId:10101012,actionKind:'star-skill',beforeMs:9500};
     expect(timeline.resolveCnStaticHandoffGuide({...e,cooldownReadiness:[]})).toMatchObject({actionId:'auto-burst-a8',
       status:'verified',safe:{inputAtMs:9600}});
-    const cooled=timeline.resolveCnStaticHandoffGuide(e);
-    expect(cooled).toMatchObject({status:'candidate',safe:{inputAtMs:20080},reasons:expect.arrayContaining(['static-handoff-cooldown-aligned'])});
-    expect(timeline.projectCnHandoffRuler({guide:cooled,timeToPx:ms=>ms/20}).points)
-      .toEqual(expect.arrayContaining([expect.objectContaining({kind:'safe',inputAtMs:20080,snapEligible:true})]));
+    const pendingCooldown=timeline.resolveCnStaticHandoffGuide(e);
+    expect(pendingCooldown).toMatchObject({status:'verified',safe:{inputAtMs:9600}});
+    expect(timeline.projectCnHandoffRuler({guide:pendingCooldown,timeToPx:ms=>ms/20}).points)
+      .toEqual(expect.arrayContaining([expect.objectContaining({kind:'safe',inputAtMs:9600,snapEligible:true})]));
+    const nextE=draft.createCnPlanningActionDraft({id:'cooling-e',characterId:hero,skillId:10101012,startMs:9600});
+    expect(await runtime({kind:'cn-planning',bossScope:true,resultMode:'full',options:{
+      ...input,actions:[...input.actions,nextE],
+    }})).toMatchObject({ok:false,error:expect.stringContaining('冷却尚未恢复')});
     expect(timeline.resolveCnStaticHandoffGuide({...guideOptions,skillId:10101013,actionKind:'ultimate'}))
-      .toMatchObject({status:'unknown',safe:null});
+      .toMatchObject({status:'verified',safe:{inputAtMs:9600}});
+    const nextR=draft.createCnPlanningActionDraft({id:'cooling-r',characterId:hero,skillId:10101013,startMs:9600});
+    expect(await runtime({kind:'cn-planning',bossScope:true,resultMode:'full',options:{
+      ...input,actions:[...input.actions,nextR],
+    }})).toMatchObject({ok:true});
 
     for(const startMs of [9900,10500,13000,14500,15940]){
       const batch=timeline.resolveCnStaticNormalChainPlan({...fullChain,startMs});
@@ -174,7 +182,7 @@ describe('3217420 小玉来源形态与缘结值', () => {
     expect(added.slice(-3).map(row=>[row.display.badge,row.displayDurationMs])).toEqual([['强1',1220],['强2',1440],['强3',500]]);
     const two=xiaoyuReplayOptions([...axis,[1,9900],[1,11120]]);
     expect(timeline.projectCnPlanningTimeline({...two,report:full,current:false,contextKey:'same',reportContextKey:'same'})
-      .slice(-2).map(row=>[row.display.badge,row.displayDurationMs])).toEqual([['强1',1220],['强2',1000]]);
+      .slice(-2).map(row=>[row.display.badge,row.displayDurationMs])).toEqual([['强1',1220],['强2',960]]);
   },30000);
 
   it.each([

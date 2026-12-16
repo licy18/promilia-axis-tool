@@ -74,7 +74,11 @@ export function calculateCnDamage(input,profile=null) {
   let value = f(number(input.baseDamage,'baseDamage'));
   const trace=[];
   const set=(name,x)=>{value=f(x);trace.push({name,value});};
-  const times=(name,x)=>set(name,mul(value,x));
+  const times=(name,x)=>{
+    const factor=f(x);
+    value=mul(value,factor);
+    trace.push({name,value,factor});
+  };
   const mastery=divisor=>add(1,div(number(input.mastery,'mastery'),divisor));
   const masteryCritical=()=>{
     const probability=number(input.masteryCriticalChance,'masteryCriticalChance');

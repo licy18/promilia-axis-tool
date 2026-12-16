@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { getCnCoreBuff } from '../../domain/cnCoreBuffRegistry';
+import { projectCnSpecialResourceCurves, projectCnTimelineOverlays, readCnSpecialResourceCurveAt } from '../../simulation/projection/cnTimelineOverlayProjection';
 
 let runtime, draft, baseline;
 beforeAll(async () => {
@@ -17,18 +18,18 @@ beforeAll(async () => {
 });
 afterAll(() => vi.unstubAllEnvs());
 
-async function full(characterId, steps, { teammateId, grade = 0, extra = {} } = {}) {
-  const teamIds = teammateId ? [characterId, teammateId] : [characterId];
+async function full(characterId, steps, { teammateId, thirdId, grade = 0, extra = {}, observationMs = 30000 } = {}) {
+  const teamIds = [characterId, teammateId, thirdId].filter(id => id != null);
   const panel = { ...baseline, grade, ...extra };
-  const actions = steps.map(([skill, startMs], i) => skill === 'switch'
+  const actions = steps.map(([skill, startMs, owner = characterId], i) => skill === 'switch'
     ? draft.createCnPlanningSwitchDraft({ id: 'a' + i, startMs,
-      actorCharacterId: characterId, targetCharacterId: teammateId })
-    : draft.createCnPlanningActionDraft({ characterId, id: 'a' + i, skillId: characterId * 100 + skill, startMs,
+      actorCharacterId: owner, targetCharacterId: teammateId })
+    : draft.createCnPlanningActionDraft({ characterId: owner, id: 'a' + i, skillId: owner * 100 + skill, startMs,
       ...(skill === 1 ? { normalInputMode: 'tap' } : {}) }));
   const result = await runtime({ id: 1, kind: 'cn-planning', bossScope: true, resultMode: 'full', options: {
     planning: draft.createCurrentCnPlanning(), teamSlots: teamIds.map(characterId => ({ characterId })),
     baseline: panel, baselinesByCharacter: Object.fromEntries(teamIds.map(id => [id, panel])),
-    actions, observationMs: 30000,
+    actions, observationMs,
   } });
   expect(result.ok, result.error).toBe(true);
   expect(result.report.identity.build).toBe('3217420');
@@ -92,10 +93,12 @@ describe('3217420 core buff receipts', () => {
 
   it('shows Ruby ammunition consumption and enhanced eligibility as separate states', async () => {
     const report = await full(103002, [[10, 0], [1, 3500]]);
-    const [ammo] = expectCoreBars(report, 103002047, '弹药', [[540, 3660, 1]]);
-    expect(ammo).toMatchObject({ stackCap: 12, endReason: 'remove', stackChanges: [
-      { timeMs: 540, stacks: 1 }, { timeMs: 3660, stacks: 0 },
-    ] });
+    const [ammo] = projectCnSpecialResourceCurves(report);
+    expect(ammo).toMatchObject({ actorId: 'actor-103002', elementId: 103002047, name: '弹药',
+      editableInitial: false, initial: null, capacity: 12, finalValue: 0 });
+    expect(ammo.points).toEqual([{ timeMs: 540, value: 1 }, { timeMs: 3660, value: 0 }, { timeMs: 30000, value: 0 }]);
+    expect(readCnSpecialResourceCurveAt(ammo, 539)).toBeNull();
+    expect(barsFor(report, 103002047)).toHaveLength(0);
     expectCoreBars(report, 103002283, '强化资格', [[3500, 7520, 1]]);
     expect(barsFor(report, 103002087)).toMatchObject([{ isInternalControl: true }]);
     expect(barsFor(report, 103002438).every(bar => bar.label !== '弹药')).toBe(true);
@@ -122,20 +125,115 @@ describe('3217420 core buff receipts', () => {
 
   it('exposes only observed wind stacks and preserves the native cap consumption', async () => {
     const report = await full(107001, Array.from({ length: 12 }, (_, i) => [1, i * 1800]));
-    const [wind] = expectCoreBars(report, 107001006, '风语', [[260, 16460, 10]]);
+    const [wind] = projectCnSpecialResourceCurves(report);
     const native = report.effects.counters.filter(event => event.elementId === 107001006)
-      .map(event => ({ timeMs: event.timeMs, stacks: event.after }));
-    expect(native.map(row => row.stacks)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 0]);
-    expect(wind).toMatchObject({ stackCap: 10, stackChanges: native, endReason: 'remove' });
-    expect(report.specialResources.some(row => row.elementId === 107001006)).toBe(false);
+      .map(event => ({ timeMs: event.timeMs, value: event.after }));
+    expect(native.map(row => row.value)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 0]);
+    expect(wind).toMatchObject({ actorId: 'actor-107001', elementId: 107001006, name: '风语',
+      editableInitial: false, capacity: 10, initial: null, finalValue: 0 });
+    expect(wind.points.slice(0, -1)).toEqual(native);
+    expect(wind.points.filter(row => row.timeMs === 16460)).toEqual([
+      { timeMs: 16460, value: 10 }, { timeMs: 16460, value: 0 },
+    ]);
+    expect(readCnSpecialResourceCurveAt(wind, 16460)).toBe(0);
+    expect(barsFor(report, 107001006)).toHaveLength(0);
+  });
+
+  it('shows a pursuit series only when a grade-unlocked native instance is observed', async () => {
+    const zero = await full(111001, [[12, 0]]);
+    const noInstance = await full(111001, [[1, 0]], { grade: 1 });
+    for (const report of [zero, noInstance]) {
+      expect(report.specialResources).toEqual([]);
+      expect(report.effects.counters.some(row => row.elementId === 111001553)).toBe(false);
+      expect(barsFor(report, 111001553)).toHaveLength(0);
+    }
+    for (const [skill, endMs] of [[12, 20000], [13, 22420]]) {
+      const report = await full(111001, [[skill, 0]], { grade: 1 });
+      const [pursuit] = projectCnSpecialResourceCurves(report);
+      expect(pursuit).toMatchObject({ actorId: 'actor-111001', elementId: 111001553, name: '追击',
+        capacity: 6, minimumGrade: 1, editableInitial: false, initial: null, finalValue: 0 });
+      expect(pursuit.points).toEqual([{ timeMs: 0, value: 6 }, { timeMs: endMs, value: 0 }, { timeMs: 30000, value: 0 }]);
+      expect(barsFor(report, 111001553)).toHaveLength(0);
+      expectHidden(report, 111001500, 111001320);
+    }
+  });
+
+  it.each([undefined, 101003])('shows one Anise ongoing window per ultimate cast, with teammate %s', async teammateId => {
+    const report = await full(112002, teammateId ? [[13, 0], ['switch', 9000]] : [[13, 0]], { teammateId });
+    const [combined] = expectCoreBars(report, 112002125, '持续治疗与回能', [[2140, 20240, 1]]);
+    expect(combined.relatedElementIds).toEqual([112002125, 112002107]);
+    expect(barsFor(report, 112002107).filter(bar => !bar.isInternalControl)).toEqual([]);
+    const pulses = barsFor(report, 112002126);
+    expect(pulses.length).toBeGreaterThan(0);
+    expect(pulses.every(bar => bar.isInternalControl && bar.endMs - bar.startMs === 100)).toBe(true);
+  });
+
+  it.each([[199001, 199001078], [199002, 199002063]])('attributes shared HUIYING and the private thrust window for %i', async (id, element) => {
+    const report = await full(id, [[12, 0], ['switch', 9000]], { teammateId: 101003 });
+    const hui = expectCoreBars(report, 199001189, '辉映', [[0, 24000, 1], [0, 24000, 1]]);
+    expect(hui.map(bar => [bar.targetId, bar.sourceActorId])).toEqual([
+      ['actor-101003', `actor-${id}`], [`actor-${id}`, `actor-${id}`],
+    ]);
+    expectCoreBars(report, element, '突刺衔接', [[280, 1680, 1]]);
+    expect(barsFor(report, 199001078, 199002063).map(bar => bar.targetId)).toEqual([`actor-${id}`]);
+  });
+
+  it.each([[199001, 199002], [199002, 199001]])('changes HUIYING provider from %i to %i on every recipient', async (first, second) => {
+    const report = await full(first, [[12, 0], ['switch', 9000], [12, 10000, second]],
+      { teammateId: second, thirdId: 101003, observationMs: 39000 });
+    const source = (hero, actionId) => ({
+      actionId, sourceActorId: `actor-${hero}`, sourceSkillId: hero * 100 + 12, providerKey: `hero:${hero}`,
+    });
+    for (const target of [first, second, 101003]) {
+      const targetId = `actor-${target}`;
+      const native = report.effects.buffLifecycles.filter(row => row.targetId === targetId && row.elementId === 199001189);
+      const displayed = barsFor(report, 199001189).filter(bar => bar.targetId === targetId);
+      expect(native.map(row => [row.operation, row.timeMs, row.actionId, row.sourceIdentity.elementLifetime.expiresAtMs]))
+        .toEqual([['apply', 0, 'a0', 24000], ['refresh', 10000, 'a2', 34000], ['expiry', 34000, 'a2', 34000]]);
+      expect(displayed).toMatchObject([
+        { ...source(first, 'a0'), instanceId: native[0].instanceId, instanceKey: native[0].instanceKey,
+          startMs: 0, endMs: 10000, endReasonKind: 'reapplied', isInternalControl: false, refreshTimesMs: [] },
+        { ...source(second, 'a2'), instanceId: native[0].instanceId, instanceKey: native[0].instanceKey,
+          startMs: 10000, endMs: 34000, endReason: 'expiry', isInternalControl: false, refreshTimesMs: [10000] },
+      ]);
+      expect(displayed[0].id).not.toBe(displayed[1].id);
+    }
+
+    const unverified = projectCnTimelineOverlays({ ...report, effects: { ...report.effects,
+      buffLifecycles: report.effects.buffLifecycles.map(row => row.elementId === 199001189 && row.operation === 'refresh'
+        ? { ...row, sourceIdentity: { ...row.sourceIdentity, asset: null } } : row),
+    } }).buffBars.filter(bar => bar.elementId === 199001189);
+    expect(unverified).toHaveLength(3);
+    for (const bar of unverified) expect(bar).toMatchObject(source(first, 'a0'));
+  });
+
+  it('preserves one HUIYING bar and the native refresh tick for the same caster and skill', async () => {
+    const chain = [[1, 0], [1, 340], [1, 1040], [1, 1900], [10, 2580]];
+    const repeated = chain.map(([skill, timeMs]) => [skill, timeMs + 6400]);
+    const report = await full(199001, [...chain, ...repeated], { observationMs: 39000 });
+    expect(barsFor(report, 199001189)).toMatchObject([
+      { startMs: 2580, endMs: 32980, sourceActorId: 'actor-199001', actionId: 'a4',
+        providerKey: 'hero:199001', sourceSkillId: 19900110, endReason: 'expiry', refreshTimesMs: [8980] },
+    ]);
+  });
+
+  it('retains the actual Jezebelle R listeners as internal and keeps the separate derived attack property', async () => {
+    const report = await full(112001, [[13, 0], [10, 4760]]);
+    expect(barsFor(report, 112001255, 112001306)).toMatchObject([
+      { elementId: 112001306, startMs: 2920, endMs: 14920, isInternalControl: true },
+      { elementId: 112001255, startMs: 4060, endMs: 16060, isInternalControl: true },
+    ]);
+    expect(barsFor(report, 112001256)).toMatchObject([{ startMs: 7320, endMs: 19320, isInternalControl: false }]);
+    expectHidden(report, 112001287);
   });
 
   it('preserves the existing Summer and Xiaoyu visible states', async () => {
     const summer = await full(109002, [[12, 0], [10, 1800]]);
     const [stance] = expectCoreBars(summer, 109002157, '勇毅', [[0, 3360, 1]]);
     expect(stance).toMatchObject({ isStance: true, endReason: 'remove' });
-    expectCoreBars(summer, 109002438, '投枪伤害提高', [[0, 8020, 1]]);
+    expectCoreBars(summer, 109002438, '投枪引爆提高', [[0, 8020, 1]]);
     const xiaoyu = await full(101010, [[10, 0]], { extra: { initialSpecialResources: { 101010115: 100 } } });
+    expect(xiaoyu.specialResources).toMatchObject([{ name: '缘结值', editableInitial: true, initial: 100 }]);
     expect(barsFor(xiaoyu, 101010129)).toMatchObject([{ label: '与君结缘', isStance: true, isInternalControl: false }]);
     expect(barsFor(xiaoyu, 101010225)).toMatchObject([{ isInternalControl: false }]);
   });
@@ -146,5 +244,16 @@ describe('3217420 core buff receipts', () => {
     expect(getCnCoreBuff({ ...effect(102001421), characterId: 199001, sourceCharacterId: 102001 })?.label).toBe('意志');
     expect(getCnCoreBuff({ ...effect(102001421), characterId: 199001, sourceCharacterId: 199001 })).toBeNull();
     expect(getCnCoreBuff({ characterId: 101008, elementId: 101008038, effectId: 'cn-presentation:038' })).toBeNull();
+  });
+
+  it('requires the shared element asset, actual caster and admitted source slot', () => {
+    const sourceAsset = 'Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_199001189.asset';
+    const observed = { elementId: 199001189, effectId: `cn-native-counter:${sourceAsset}|0`, sourceAsset,
+      characterId: 101003, sourceCharacterId: 199002, sourceSkillId: 19900212 };
+    expect(getCnCoreBuff(observed)?.label).toBe('辉映');
+    expect(getCnCoreBuff({ ...observed, sourceSkillId: 19900112 })).toBeNull();
+    expect(getCnCoreBuff({ ...observed, sourceSkillId: 19900213 })).toBeNull();
+    expect(getCnCoreBuff({ ...observed, sourceAsset: null })).toBeNull();
+    expect(getCnCoreBuff({ ...observed, effectId: observed.effectId.replace('189.asset', '063.asset') })).toBeNull();
   });
 });

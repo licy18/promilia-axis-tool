@@ -3612,21 +3612,28 @@ const cnLaneHeaderSummaries = computed(() => {
     const hero = cnPlanningSource.value.heroes?.find(h => Number(h.characterId) === charId) ?? null;
     const baseline = cnPlanningBaselinesByCharacter.value[charId] ?? cnPlanningGlobalBaseline.value;
     const sourceSnapshotId = cnPlanning.value.source?.sourceSnapshotId;
-    const specialSpecs = getCnHeroSpecialResources(charId, sourceSnapshotId);
-    const normalizedSpecial = specialSpecs.length
-      ? normalizeCnInitialSpecialResources(charId, baseline.initialSpecialResources, sourceSnapshotId)
-      : {};
-    const specialResources = specialSpecs.map(spec => ({
-      elementId: spec.elementId,
-      name: spec.name,
-      min: spec.min,
-      capacity: spec.capacity,
-      initial: normalizedSpecial[spec.elementId] ?? spec.defaultInitial ?? spec.min ?? 0,
-    }));
     const level = baseline.nativePanel
       ? Number(baseline.characterLevel ?? 50)
       : Number(baseline.referenceCharacterLevel ?? 50);
     const grade = Number(baseline.grade ?? 0);
+    const allSpecialSpecs = getCnHeroSpecialResources(charId, sourceSnapshotId, { includeReadOnly: true })
+      .filter(spec => spec.minimumGrade == null || grade >= Number(spec.minimumGrade));
+    const editableSpecialSpecs = allSpecialSpecs.filter(spec => spec.editableInitial !== false);
+    const normalizedSpecial = editableSpecialSpecs.length
+      ? normalizeCnInitialSpecialResources(charId, baseline.initialSpecialResources, sourceSnapshotId)
+      : {};
+    const specialResources = allSpecialSpecs.map(spec => {
+      const editableInitial = spec.editableInitial !== false;
+      return {
+        elementId: spec.elementId,
+        name: spec.name,
+        min: spec.min,
+        capacity: spec.capacity,
+        editableInitial,
+        minimumGrade: spec.minimumGrade ?? null,
+        initial: editableInitial ? (normalizedSpecial[spec.elementId] ?? spec.defaultInitial ?? spec.min ?? 0) : null,
+      };
+    });
     const initialEnergy = Number(baseline.initialEnergy ?? 0);
     const petSelection = cnPlanningPetByCharacter.value[charId];
     const pet = cnPlanningPets.value.find(row => row.id === petSelection?.petId);
@@ -5542,18 +5549,62 @@ function updateActionLibraryDrop(state) {
     ? resolveActionLibraryEntryDropPosition(state, state.targetLaneId, state.clientX, { altKey: Boolean(state.altKey) })
     : { startMs: 0, handoffGuide: null, handoffSnap: null };
   const startMs = dropPosition.startMs;
+  const isStaticChainEntryDrag = Boolean(
+    cnStaticFirstPlanning.value &&
+    isInstantCnEntryDrag &&
+    state.targetLaneId &&
+    state.entry?.normalAttackMode === 'chain'
+  );
+  const staticChainPreviewIds = isStaticChainEntryDrag
+    ? Array.from(
+        { length: Math.max(1, cnPlanningNormalChainDefinition.value?.maxInputs ?? 12) },
+        (_, i) => (i ? `cn-drag-insert-${i + 1}` : 'cn-drag-insert'),
+      )
+    : null;
+  const staticChainPlan = isStaticChainEntryDrag
+    ? resolveCnStaticNormalChainContext({
+        startMs: snapCnPlanningInputMs(startMs),
+        skillId: state.entry.skillId,
+        ids: staticChainPreviewIds,
+        autoStart: false,
+      })
+    : null;
+  state.staticNormalChainPlan = isStaticChainEntryDrag
+    ? {
+        inputKey: cnTimelineInputKey.value,
+        laneId: state.targetLaneId,
+        startMs: snapCnPlanningInputMs(startMs),
+        skillId: Number(state.entry.skillId),
+        plan: staticChainPlan,
+      }
+    : null;
+  const staticChainSpanMs = resolveCnStaticNormalChainSpanMs(staticChainPlan);
   const presentationHint = isInstantCnEntryDrag && state.targetLaneId
     ? resolveCnLibraryEntryPresentationHint(state.entry, state.targetLaneId, startMs)
     : null;
   const derivedDisplay = presentationHint?.display ?? null;
   const effectiveDurationMs =
-    Number.isFinite(presentationHint?.bestCutoffDeltaMs) && presentationHint.bestCutoffDeltaMs > 0
-      ? presentationHint.bestCutoffDeltaMs
-      : (Number.isFinite(presentationHint?.naturalDurationMs) && presentationHint.naturalDurationMs > 0
-          ? presentationHint.naturalDurationMs
-          : (state.estimatedDurationMs ?? 0));
+    Number.isFinite(staticChainSpanMs) && staticChainSpanMs > 0
+      ? staticChainSpanMs
+      : (Number.isFinite(presentationHint?.bestCutoffDeltaMs) && presentationHint.bestCutoffDeltaMs > 0
+          ? presentationHint.bestCutoffDeltaMs
+          : (Number.isFinite(presentationHint?.naturalDurationMs) && presentationHint.naturalDurationMs > 0
+              ? presentationHint.naturalDurationMs
+              : (state.estimatedDurationMs ?? 0)));
   const effectiveLabel =
     derivedDisplay?.variantName || (state.fragment?.name ?? state.entry?.label ?? '');
+  const instantPlacementStatus =
+    staticChainPlan?.status === 'blocked'
+      ? 'blocked'
+      : (staticChainPlan?.status === 'ready' ? 'ready' : '');
+  const instantPlacementError =
+    staticChainPlan?.status === 'blocked'
+      ? (staticChainPlan.reason || (
+          Number.isFinite(staticChainPlan.nextReadyMs)
+            ? `当前时点不可起手；下个可用时点为 ${(staticChainPlan.nextReadyMs / 1000).toFixed(2)}s`
+            : '当前时点不可插入整段普攻'
+        ))
+      : '';
   if (isInstantCnEntryDrag) {
     // 0ms synchronous magnetic ghost preview: never trigger Worker simulation during library drag.
     cancelCnQuietCalculation({ terminateActive: cnStaticFirstPlanning.value });
@@ -5596,6 +5647,7 @@ function updateActionLibraryDrop(state) {
     label: effectiveLabel,
     display: derivedDisplay,
     presentationHint,
+    chainSegmentCount: staticChainPlan?.status === 'ready' ? staticChainPlan.actions.length : 0,
     ownerName: state.ownerName ?? '',
     slotColorVar: state.slotColorVar ?? '--slot-a',
     estimatedDurationMs: effectiveDurationMs,
@@ -5609,7 +5661,8 @@ function updateActionLibraryDrop(state) {
     altKey: Boolean(state.altKey),
     handoffGuide: dropPosition.handoffGuide,
     handoffSnap: dropPosition.handoffSnap,
-    placementStatus: isInstantCnEntryDrag ? '' : (actionPlacementPreview.value?.proposal?.status ?? ''),
+    placementStatus: isInstantCnEntryDrag ? instantPlacementStatus : (actionPlacementPreview.value?.proposal?.status ?? ''),
+    placementError: isInstantCnEntryDrag ? instantPlacementError : '',
   };
 }
 
@@ -5827,6 +5880,10 @@ watch(() => cnRecoveredReplay.value?.captureId, async (id, previousId, onCleanup
 
 watch([()=>isCnPlanning.value,()=>cnRecoveredReplay.value?.captureId,()=>isCnPlanning.value?cnTimelineInputKey.value:'',()=>isCnPlanning.value&&!cnRecoveredReplay.value&&cnPlanningCalculationSupport.value.supported,cnNormalChainRunning],()=>{
   clearCnPlanningMovePreview();
+  if (actionLibraryEntryPointerState?.active && actionLibraryEntryPointerState.kind === 'entry') {
+    actionLibraryEntryPointerState.staticNormalChainPlan = null;
+    updateActionLibraryDrop(actionLibraryEntryPointerState);
+  }
   cancelCnTimelinePreview();
   if(!isCnPlanning.value||!actionDrafts.value.length){cnTimelineStatus.value='idle';return;}
   if(cnRecoveredReplay.value){cnTimelineStatus.value='ready';cnTimelineError.value='';return;}
@@ -8533,6 +8590,7 @@ function deleteSelectedActions({ actionIds = selectedActionIds.value } = {}) {
     recordWorkbenchHistorySnapshot();
     actionDrafts.value = actionDrafts.value.filter(action => !ids.has(action.id));
     setWorkbenchActionSelection([], '');
+    clearCnPlanningActionNotice();
     markDraftDirty();
     return true;
   }
@@ -9485,6 +9543,109 @@ function addCnPlanningAction(entry,options={}) {
   return true;
 }
 
+function resolveCnStaticNormalChainSpanMs(plan) {
+  if (!plan || plan.status !== 'ready' || !Array.isArray(plan.actions) || !plan.actions.length) return null;
+  const firstStart = Number(plan.actions[0]?.startMs);
+  const lastIdx = plan.actions.length - 1;
+  const lastStart = Number(plan.actions[lastIdx]?.startMs);
+  const lastHint = plan.presentationHints?.[lastIdx] ?? plan.route?.[lastIdx] ?? null;
+  const lastDur =
+    Number.isFinite(lastHint?.bestCutoffDeltaMs) && lastHint.bestCutoffDeltaMs > 0
+      ? lastHint.bestCutoffDeltaMs
+      : (Number.isFinite(lastHint?.naturalDurationMs) && lastHint.naturalDurationMs > 0
+          ? lastHint.naturalDurationMs
+          : CN_PLANNING_INPUT_STEP_MS);
+  if (!Number.isFinite(firstStart) || !Number.isFinite(lastStart)) return null;
+  return Math.max(CN_PLANNING_INPUT_STEP_MS, lastStart + lastDur - firstStart);
+}
+
+function resolveCnStaticNormalChainContext({
+  startMs = null,
+  skillId = null,
+  ids = [],
+  autoStart = startMs == null,
+  actions = actionDrafts.value,
+} = {}) {
+  const resolveStaticNormalChain =
+    Object.prototype.hasOwnProperty.call(cnPlanningTimelineApi, 'resolveCnStaticNormalChainPlan') &&
+    typeof cnPlanningTimelineApi.resolveCnStaticNormalChainPlan === 'function'
+      ? cnPlanningTimelineApi.resolveCnStaticNormalChainPlan
+      : null;
+  if (!cnStaticFirstPlanning.value || !resolveStaticNormalChain) return null;
+  const characterId = cnPlanningActiveHero.value?.characterId;
+  const def = cnPlanningNormalChainDefinition.value;
+  if (!Number.isSafeInteger(characterId) || !def) return null;
+  const resolvedSkillId = Number(skillId ?? def.entrySkillId);
+  if (!Number.isSafeInteger(resolvedSkillId)) return null;
+  const actorId = `actor-${characterId}`;
+  const key = cnTimelineInputKey.value;
+  const report = cnTimelineReport.value ?? null;
+  const isCurrent = cnTimelineReportKey.value === key;
+  const currentReport = isCurrent ? report : null;
+  let staticStartMs = startMs;
+  if (staticStartMs == null) {
+    if (!actions.length) {
+      staticStartMs = 0;
+    } else {
+      const handoffQuery = buildCnHandoffQuery({
+        actions,
+        type: 'skill',
+        actionKind: 'normal-attack',
+        inputType: 1,
+        skillId: resolvedSkillId,
+        actorCharacterId: characterId,
+        gesture: 'tap',
+      });
+      const suggestion = resolveCnPlanningAppendSuggestion({
+        actions,
+        projectedActions: cnPlanningActions.value,
+        actorId,
+        skillId: resolvedSkillId,
+        inputType: 1,
+        actionKind: 'normal-attack',
+        report: currentReport,
+        baseline: cnPlanningExecutionBaseline.value,
+        baselinesByCharacter: cnPlanningBaselinesByCharacter.value,
+        observationMs: timelineDurationMs.value,
+        staticHandoffCatalog: isPublicCnPlanning.value,
+        handoffGuides: cnActiveHandoffGuides.value,
+        prefixKey: cnActiveHandoffPrefixKey.value || undefined,
+        handoffQuery,
+        sourceSnapshotId: cnPlanning.value.source?.sourceSnapshotId,
+      });
+      if (suggestion.startMs == null) {
+        return {
+          status: 'blocked',
+          reason: formatCnHandoffBlockedReason(suggestion.reasons),
+        };
+      }
+      staticStartMs = suggestion.startMs;
+    }
+  }
+  const petCommands = (actions ?? []).filter(a => a && (a.type === 'kiboEvent' || a.origin?.field === 'petCommand'));
+  return resolveStaticNormalChain({
+    planning: cnPlanning.value,
+    actions,
+    report,
+    current: isCurrent,
+    reportContextKey: cnTimelineReportContextKey.value,
+    contextKey: cnHandoffContextKey.value,
+    stanceWindows: report?.stanceWindows,
+    characterId,
+    skillId: resolvedSkillId,
+    startMs: staticStartMs,
+    autoStart,
+    ids,
+    teamSlots: teamSlots.value,
+    initialActorId: cnPlanningSwitchState.value.initialActorId,
+    petDeployments: cnPlanningPetDeployments.value,
+    petCommands,
+    observationMs: timelineDurationMs.value,
+    baseline: cnPlanningExecutionBaseline.value,
+    baselinesByCharacter: cnPlanningBaselinesByCharacter.value,
+  });
+}
+
 async function addCnNormalChain({startMs,skillId}={}){
   const sequence=++cnNormalChainSequence,key=cnTimelineInputKey.value,scenarioId=scenarioWorkspace.value.activeScenarioId;
   const characterId=cnPlanningActiveHero.value.characterId,limit=cnPlanningNormalChainDefinition.value.maxInputs;
@@ -9501,68 +9662,12 @@ async function addCnNormalChain({startMs,skillId}={}){
     gesture:'tap',
   }):null;
   let resolvedStartMs=startMs;
-  const resolveStaticNormalChain =
-    Object.prototype.hasOwnProperty.call(cnPlanningTimelineApi, 'resolveCnStaticNormalChainPlan') &&
-    typeof cnPlanningTimelineApi.resolveCnStaticNormalChainPlan === 'function'
-      ? cnPlanningTimelineApi.resolveCnStaticNormalChainPlan
-      : null;
-  if(
-    cnStaticFirstPlanning.value&&
-    resolveStaticNormalChain
-  ){
-    const currentReport=cnTimelineReportKey.value===key?cnTimelineReport.value:null;
-    let staticStartMs=resolvedStartMs;
-    if(staticStartMs==null){
-      if(!actionDrafts.value.length){
-        staticStartMs=0;
-      }else{
-        const suggestion=resolveCnPlanningAppendSuggestion({
-          actions:actionDrafts.value,
-          projectedActions:cnPlanningActions.value,
-          actorId,
-          skillId:resolvedSkillId,
-          inputType:1,
-          actionKind:'normal-attack',
-          report:currentReport,
-          baseline:cnPlanningExecutionBaseline.value,
-          baselinesByCharacter:cnPlanningBaselinesByCharacter.value,
-          observationMs:timelineDurationMs.value,
-          staticHandoffCatalog:isPublicCnPlanning.value,
-          handoffGuides:cnActiveHandoffGuides.value,
-          prefixKey:cnActiveHandoffPrefixKey.value||undefined,
-          handoffQuery,
-          sourceSnapshotId:cnPlanning.value.source?.sourceSnapshotId,
-        });
-        if(suggestion.startMs==null){
-          const reason=formatCnHandoffBlockedReason(suggestion.reasons);
-          draftStatus.value=reason;
-          showCnPlanningActionNotice(reason);
-          cancelCnPlanningAppends({preserveStatus:true});
-          flushCnAppendCompletionsIfIdle();
-          return;
-        }
-        staticStartMs=suggestion.startMs;
-      }
-    }
-    const staticPlan=resolveStaticNormalChain({
-      planning:cnPlanning.value,
-      actions:actionDrafts.value,
-      report:currentReport,
-      current:cnTimelineReportKey.value===key,
-      reportContextKey:cnTimelineReportContextKey.value,
-      contextKey:cnHandoffContextKey.value,
-      stanceWindows:currentReport?.stanceWindows,
-      characterId,
-      skillId:resolvedSkillId,
-      startMs:staticStartMs,
-      autoStart:resolvedStartMs==null,
+  if (cnStaticFirstPlanning.value) {
+    const staticPlan = resolveCnStaticNormalChainContext({
+      startMs: resolvedStartMs,
+      skillId: resolvedSkillId,
       ids,
-      teamSlots:teamSlots.value,
-      initialActorId:cnPlanningSwitchState.value.initialActorId,
-      petDeployments:cnPlanningPetDeployments.value,
-      observationMs:timelineDurationMs.value,
-      baseline:cnPlanningExecutionBaseline.value,
-      baselinesByCharacter:cnPlanningBaselinesByCharacter.value,
+      autoStart: resolvedStartMs == null,
     });
     if(staticPlan?.status==='blocked'){
       const reason=staticPlan.reason||(
@@ -9718,6 +9823,59 @@ function previewCnPlanningMove(payload={}) {
       characterId:cnPlanningActiveHero.value.characterId,skillId:payload.entry.skillId,startMs:snapCnPlanningInputMs(payload.startMs),
       normalInputMode: payload.entry.normalAttackMode === 'single' ? 'tap' : null});
     actions=[...actions,inserted];actionIds=[inserted.id];
+    if (cnStaticFirstPlanning.value && payload.entry?.normalAttackMode === 'chain') {
+      const limit = cnPlanningNormalChainDefinition.value?.maxInputs ?? 12;
+      const previewIds = Array.from({ length: limit }, (_, i) => (i ? `cn-drag-insert-${i + 1}` : 'cn-drag-insert'));
+      const snappedStartMs = snapCnPlanningInputMs(payload.startMs);
+      const staticPlan = resolveCnStaticNormalChainContext({
+        startMs: snappedStartMs,
+        skillId: payload.entry.skillId,
+        ids: previewIds,
+        autoStart: false,
+      });
+      if (staticPlan?.status === 'ready' && Array.isArray(staticPlan.actions) && staticPlan.actions.length) {
+        cnMovePreviewController.clear();
+        const plannedActions = [...actionDrafts.value, ...staticPlan.actions];
+        cnMovePreview.value = {
+          active: true,
+          kind: 'insert',
+          key: `sync-normal-chain:${payload.entry.skillId}:${staticPlan.startMs ?? snappedStartMs}`,
+          options: { actions: plannedActions },
+          previewActions: plannedActions,
+          status: 'ready',
+          reportKey: null,
+          report: null,
+          actionIds: staticPlan.actions.map(a => a.id),
+          issues: [],
+          error: '',
+          pendingError: '',
+        };
+        return;
+      }
+      if (staticPlan?.status === 'blocked') {
+        cnMovePreviewController.clear();
+        const reason = staticPlan.reason || (
+          Number.isFinite(staticPlan.nextReadyMs)
+            ? `当前时点不可起手；下个可用时点为 ${(staticPlan.nextReadyMs / 1000).toFixed(2)}s`
+            : '当前时点不可插入整段普攻'
+        );
+        cnMovePreview.value = {
+          active: true,
+          kind: 'insert',
+          key: `sync-normal-chain-blocked:${payload.entry.skillId}:${snappedStartMs}`,
+          options: { actions: actionDrafts.value },
+          previewActions: actionDrafts.value,
+          status: 'blocked',
+          reportKey: null,
+          report: null,
+          actionIds: [],
+          issues: [reason],
+          error: reason,
+          pendingError: '',
+        };
+        return;
+      }
+    }
     if (cnStaticFirstPlanning.value && payload.entry?.normalAttackMode !== 'chain') {
       cnMovePreview.value = {
         active: true,
@@ -9844,6 +10002,7 @@ function moveCnPlanningActions({ actionIds = [], offsetMs = 0, targetLaneId = nu
     cnHandoffActionsSignature(preview.options.actions)===cnHandoffActionsSignature(movedActions);
   recordWorkbenchHistorySnapshot();
   actionDrafts.value = movedActions;
+  clearCnPlanningActionNotice();
   markDraftDirty();
   if(reuse)acceptCnTimelineReport(preview.report,cnTimelineInputKey.value);
   else if(preview?.report){

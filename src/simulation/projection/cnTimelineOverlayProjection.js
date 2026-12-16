@@ -323,6 +323,58 @@ function assignGreedySubRows(bars) {
   return sorted;
 }
 
+function resolveCoreBuffEvent(event, actionById) {
+  const sourceAction = actionById.get(event.actionId);
+  return getCnCoreBuff({
+    characterId: normalizeCnHeroId(event.targetId),
+    sourceCharacterId: normalizeCnHeroId(sourceAction?.actorId ?? event.sourceActorId ?? event.actorId),
+    sourceSkillId: !event.sourceActorId || event.sourceActorId === sourceAction?.actorId ? sourceAction?.skillId : null,
+    sourceAsset: event.sourceIdentity?.asset,
+    elementId: event.elementId ?? event.sourceIdentity?.elementConfigId ?? null,
+    effectId: event.effectId,
+  });
+}
+
+function projectSharedBuffSourceBars(bar, coreBuff, events, actionById) {
+  const segments = [];
+  let active = bar;
+  for (const event of events) {
+    if (event.operation !== 'refresh' || !Number.isFinite(event.timeMs) ||
+        event.timeMs < active.startMs || event.timeMs >= bar.endMs ||
+        event.targetId !== bar.targetId || !event.sourceActorId || resolveCoreBuffEvent(event, actionById) !== coreBuff) continue;
+    const action = actionById.get(event.actionId);
+    if (action.actorId === active.sourceActorId && action.skillId === active.sourceSkillId) continue;
+    if (event.timeMs > active.startMs) {
+      // Close the display segment at the refresh. The native instance remains active.
+      segments.push({
+        ...active,
+        endMs: event.timeMs,
+        durationMs: event.timeMs - active.startMs,
+        endReason: 'remove',
+        endReasonKind: 'reapplied',
+      });
+    }
+    active = {
+      ...bar,
+      id: segments.length ? `${bar.id}:source:${segments.length}` : bar.id,
+      startMs: event.timeMs,
+      durationMs: bar.endMs - event.timeMs,
+      sourceActorId: action.actorId,
+      actionId: action.id,
+      sourceSkillId: action.skillId,
+      providerKey: `hero:${normalizeCnHeroId(action.actorId)}`,
+    };
+  }
+  if (active === bar) return [bar];
+  segments.push(active);
+  return segments.map((segment, index) => ({
+    ...segment,
+    sourceSegmentIndex: index,
+    refreshTimesMs: bar.refreshTimesMs.filter(ms =>
+      ms >= segment.startMs && (ms < segment.endMs || index === segments.length - 1 && ms === segment.endMs)),
+  }));
+}
+
 function projectBuffAndDebuffBars(report, observationEndMs, extra = {}) {
   const petByInstanceId = new Map((report?.nativePets?.instances ?? []).map(inst => [inst.instanceId, inst]));
   const actionById = new Map((report?.actions ?? []).map(a => [a.id, a]));
@@ -546,11 +598,7 @@ function projectBuffAndDebuffBars(report, observationEndMs, extra = {}) {
     }
     const hasDirectAttributeModifiers = hasNonZeroModifiers(modifiers);
     const elementId = first.elementId ?? first.sourceIdentity?.elementConfigId ?? null;
-    const coreBuff = targetKind === 'hero' ? getCnCoreBuff({
-      characterId: normalizeCnHeroId(first.targetId),
-      sourceCharacterId: normalizeCnHeroId(actionById.get(first.actionId)?.actorId ?? first.sourceActorId ?? first.actorId),
-      elementId, effectId: first.effectId,
-    }) : null;
+    const coreBuff = targetKind === 'hero' ? resolveCoreBuffEvent(first, actionById) : null;
     const effectSummary = coreBuff?.effectSummary ?? (hasDirectAttributeModifiers
       ? formatModifiersSummary(modifiers, label)
       : (label ? `${label} · 无直接属性修正的功能／控制状态` : '无直接属性修正的功能／控制状态'));
@@ -603,13 +651,14 @@ function projectBuffAndDebuffBars(report, observationEndMs, extra = {}) {
       subRow: 0,
     };
 
-    if (coreBuff?.pairedElementId != null) pairedCoreBuffs.set(bar, coreBuff.pairedElementId);
+    if (coreBuff?.pairedElementId != null) pairedCoreBuffs.set(bar, coreBuff);
     if (targetKind === 'enemy') {
       enemyRaw.push(bar);
     } else {
       const groupKey = `${targetKind}|${bar.targetId ?? ''}`;
       if (!heroKiboByTarget.has(groupKey)) heroKiboByTarget.set(groupKey, []);
-      heroKiboByTarget.get(groupKey).push(bar);
+      const bars = coreBuff?.sharedWithCharacterId != null ? projectSharedBuffSourceBars(bar, coreBuff, events, actionById) : [bar];
+      heroKiboByTarget.get(groupKey).push(...bars);
     }
   }
 
@@ -628,12 +677,21 @@ function projectBuffAndDebuffBars(report, observationEndMs, extra = {}) {
     });
   }
   for (const list of heroKiboByTarget.values()) {
-    // Keep a single charge bar when both native grade tracks describe the same acquisition and consumption.
+    // Share one bar for native companion elements with the same cast and lifetime.
     const visible = pairedCoreBuffs.size ? list.filter(bar => {
-      const pairedElementId = pairedCoreBuffs.get(bar);
-      return pairedElementId == null || !list.some(other => other.isCoreBuff && other.elementId === pairedElementId &&
-        other.actionId === bar.actionId && other.startMs === bar.startMs && other.endMs === bar.endMs &&
+      const pair = pairedCoreBuffs.get(bar);
+      if (!pair || bar.actionId == null) return true;
+      const primary = list.find(other => other.isCoreBuff && other.elementId === pair.pairedElementId &&
+        other.sourceActorId === bar.sourceActorId && other.actionId === bar.actionId &&
+        other.startMs === bar.startMs && other.endMs === bar.endMs &&
         other.endReason === bar.endReason);
+      if (!primary) return true;
+      if (pair.pairedLabel) {
+        primary.label = pair.pairedLabel;
+        primary.effectSummary = pair.pairedEffectSummary;
+        primary.relatedElementIds = [primary.elementId, bar.elementId];
+      }
+      return false;
     }) : list;
     buffBars.push(...assignGreedySubRows(visible));
   }
@@ -1000,8 +1058,13 @@ function appendCurvePoint(points, timeMs, value) {
 export function projectCnSpecialResourceCurves(report) {
   return Object.freeze((report?.specialResources ?? []).map(resource => {
     const points = [];
-    appendCurvePoint(points, 0, resource.initial);
-    for (const sample of resource.samples) appendCurvePoint(points, sample.timeMs, sample.after);
+    if (resource.editableInitial === false) {
+      // Preserve native transitions at the same tick, e.g. Wind Speech 9 → 10 → 0.
+      for (const sample of resource.samples) points.push({ timeMs: sample.timeMs, value: sample.after });
+    } else {
+      appendCurvePoint(points, 0, resource.initial);
+      for (const sample of resource.samples) appendCurvePoint(points, sample.timeMs, sample.after);
+    }
     appendCurvePoint(points, report.observationEndMs, resource.finalValue);
     return Object.freeze({ ...resource, points: Object.freeze(points.map(Object.freeze)) });
   }));

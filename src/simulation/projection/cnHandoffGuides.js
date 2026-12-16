@@ -2,7 +2,7 @@ import {CN_PUBLIC_BETA_SOURCE_ID} from '../compiler/cnSourceSnapshot';
 import {getCnPendingContactFreezeBlocks,getCnSourceInputBlocks} from '../mechanics/cnInputControls';
 import {cnProgramBridgeId,resolveCnSourceInterruptTarget} from '../mechanics/cnActionBridges';
 import {resolveCnPlayerControlAt} from '../mechanics/cnPlayerSwitchState';
-import {resolveCnSkillCooldown} from '../mechanics/cnSkillCooldown';
+export {withCnHandoffProbe} from '../mechanics/cnHandoffProbe';
 import {collectCnActionDamageFacts,getCnContextualDamageHitKeys,projectCnActionCompletions,projectCnStableDamageIdentities,projectCnCompletionStops,
   projectCnSemanticMainSkillGroups,collectCnActionEffectFacts,compareCnActionEffects} from './cnActionCompletions';
 import {projectCnNormalContinuations} from './cnNormalContinuations';
@@ -192,24 +192,23 @@ function buildCandidates(scope,query,lives,naturalStopMs,reasons,holdAttackCondi
     }
     if(hero){
       addBoundary(heavyPressAt(scope,next));
-      for(const row of scope.simulation.cnCooldownReadiness??[])
-        if(row.actorId===next.actorId&&row.inputSkillId===next.skillId)addBoundary(row.nextReadyAtMs);
       const slotWrites=appliedSlotWrites(scope,next);
       for(const row of slotWrites)addBoundary(row.timeMs,true);
-      if(slotWrites.length||configuredEnergyCost(scope,next)!==0)
-        for(const row of deltasOf(scope.simulation))
-          if(row.actorId===next.actorId&&row.trackKey==='selfEnergyChange'&&row.delta>0)addBoundary(row.timeMs,true);
     }else if(next.inputType==='switch'){
-      for(const row of switchState.journal)if(['state-cooldown-recovered','energy-recovered'].includes(row.operation))
-        addBoundary(row.timeMs);
+      // Switches do not have a hero interrupt window. Probe the observed
+      // damage edges and natural stop, independently of resource recovery.
+      const predecessorIds=new Set(lives.map(row=>row.actionId));
+      for(const row of scope.simulation.cnSourceDamageEvents??[])
+        if(predecessorIds.has(row.actionId)&&row.targetAdmitted===true)addBoundary(row.timeMs,true);
+      addBoundary(naturalStopMs);
+      for(const row of runs.inputControls?.cameraWindows??[])
+        if(row.actorId===next.actorId&&row.active)addBoundary(row.endMs,true);
       for(const row of runs.playerSwitchExits?.exits??[])if(row.actorId===next.targetActorId){
         addBoundary(row.leaveSkillReleaseAtMs,true);addBoundary(row.leftAtMs,true);
       }
     }else{
-      for(const row of [...(pet?.hitRecovery??[]),...(pet?.markSpRecovery??[]),...(pet?.stops??[]),...(pet?.fieldEvents??[])])
+      for(const row of [...(pet?.stops??[]),...(pet?.fieldEvents??[])])
         if(row.nativePetInstanceId===next.petInstanceId)addBoundary(row.timeMs,true);
-      for(const row of scope.simulation.timelineCooldownReview?.windows??[])
-        if(row.ownerId===next.petInstanceId&&[205,206].includes(row.slot)&&row.closed)addBoundary(row.endMs);
     }
     for(const row of switchState?.requests??[])if(row.accepted)addBoundary(row.timeMs,true);
   }
@@ -315,8 +314,10 @@ export function projectCnHandoffGuides({result,prefixKey,queries,observationMs})
 // not constrain the cut. This rules candidates out without assuming that
 // full damage or input admission is monotone over the remaining candidates.
 function requiredMainHitAt(scope,observed,reference){
-  const {life,group}=observed;
-  if(!life||group||!reference||reference.reason)return null;
+  const life=observed.group
+    ?scope.lives.find(row=>row.actionId===observed.group.finalActionId)
+    :observed.life;
+  if(!life||!reference||reference.reason)return null;
   const prefix=`${life.actionId}:frame:`;
   const conditional=new Set((reference.fact.conditionalDamageGroups??[]).flatMap(row=>row.hitKeys));
   const required=reference.fact.programDamageHitKeys.filter(key=>!conditional.has(key));
@@ -328,7 +329,7 @@ function requiredMainHitAt(scope,observed,reference){
   let proof=null;
   const requireAt=(time,key)=>{
     if(!Number.isFinite(time))return;
-    if(!proof||time>proof.time)proof={time,keys:new Set()};
+    if(!proof||time>proof.time)proof={time,actionId:life.actionId,keys:new Set()};
     if(time===proof.time)proof.keys.add(key);
   };
   for(const event of scope.simulation.cnSourceDamageEvents??[]){
@@ -456,57 +457,6 @@ function appliedSlotWrites(scope,next){
     row.actorId===next.actorId&&row.slot===next.inputType&&row.applied===true);
 }
 
-function nextSlotTransition(scope,next,time){
-  return Math.min(Infinity,...appliedSlotWrites(scope,next).filter(row=>row.timeMs>=time).map(row=>row.timeMs));
-}
-
-function configuredEnergyCost({contract},next){
-  if(contract.actionCosts?.policy!=='source-base-sp-cost'||contract.recoveredAbyssCasts)return null;
-  const skill=contract.nativeSkillBindings?.catalog?.skills.find(row=>row.skillId===next.skillId);
-  const costs=new Set(skill?.levels.map(level=>level.sourceRow.spCost));
-  const [cost]=costs;
-  return costs.size===1&&Number.isFinite(cost)&&cost>=0?cost:null;
-}
-
-function energyRetryAt(scope,next,time){
-  const slotBoundary=nextSlotTransition(scope,next,time);
-  const cost=configuredEnergyCost(scope,next);
-  const hasSlotHistory=appliedSlotWrites(scope,next).some(row=>row.timeMs<time);
-  const snapshots=scope.simulation.threeValueRuntimeProjection?.runtimeStateSnapshots?.snapshots;
-  if(cost>0&&!hasSlotHistory&&Array.isArray(snapshots)){
-    const energy=snapshots.filter(row=>row.trackKey==='selfEnergyChange'&&row.energyOwnerActorId===next.actorId);
-    if(energy.every(row=>row.applied&&Number.isFinite(row.after?.selfEnergy?.currentValue))){
-      const eligible=energy.find(row=>row.timeMs>=time&&row.after.selfEnergy.currentValue>=cost);
-      return Math.min(slotBoundary,eligible?.timeMs??Infinity);
-    }
-  }
-  const nextGain=Math.min(Infinity,...deltasOf(scope.simulation).filter(row=>row.actorId===next.actorId&&
-    row.trackKey==='selfEnergyChange'&&row.delta>0&&row.timeMs>=time).map(row=>row.timeMs));
-  return Math.min(slotBoundary,nextGain);
-}
-
-function cooldownRetryAt(scope,next,time){
-  const {simulation,scenario,contract,step,end}=scope;
-  const row=simulation.cnCooldownReadiness?.find(row=>row.actorId===next.actorId&&row.slot===next.inputType&&
-    row.inputSkillId===next.skillId&&row.skillId===next.skillId);
-  if(!row||!contract.sourceSkillCooldown)return null;
-  // The readiness snapshot can be later than the tested input. Recompute
-  // the same native cooldown at the candidate, only while slot and pool
-  // history are unambiguous. A slot write is itself a retry boundary.
-  if(appliedSlotWrites(scope,next).some(value=>value.timeMs<time))return null;
-  if(simulation.cnCooldownModifications?.some(value=>value.actorId===next.actorId&&
-    (value.skillId==null||value.skillId===next.skillId)))return null;
-  const actor=scenario.actors.find(actor=>actor.id===next.actorId);
-  if(!actor)return null;
-  const nextCast=Math.min(Infinity,...scenario.actions.filter(action=>action.actorId===actor.id&&action.skillId===next.skillId&&
-    action.startMs>=time).map(action=>action.startMs));
-  const through=Math.floor(Math.min(end,nextSlotTransition(scope,next,time),nextCast)/step)*step;
-  if(through<=time)return null;
-  const state=resolveCnSkillCooldown({scenario,contract,actor,skillId:next.skillId,controlId:row.controlId,timeMs:time,
-    slot:next.inputType,effectTimeline:simulation.effectTimeline,findReadyUntilMs:through});
-  return !state.ready?state.nextReadyAtMs??through:null;
-}
-
 // The callback appends exactly the proposed semantic input to the same
 // authored prefix. It returns the canonical full-settlement run and input
 // ID, or { rejected: true } for an actual planner rejection.
@@ -533,9 +483,8 @@ export async function verifyCnHandoffGuide({result,prefixKey,query,replay,cache,
   }
   const ordered=[...candidatesByTime.values()];
   const budget=maxReplays??ordered.length;
-  const usesNormalSlot=routes=>routes.every(route=>route.route==='stop'||route.route==='idle');
   const cannotKeepRequiredHit=routes=>proof!=null&&routes.every(route=>
-    ['stop','cast','combo'].includes(route.route)&&route.executingActionId===observed.life.actionId&&
+    ['stop','cast','combo'].includes(route.route)&&route.executingActionId===proof.actionId&&
     route.effectiveAtMs<proof.time);
   async function probe(routes){
     checked++;
@@ -564,31 +513,17 @@ export async function verifyCnHandoffGuide({result,prefixKey,query,replay,cache,
       skippedWithProof=true;
       continue;
     }
-    // Once admission is established, scan the finite set of observed active
-    // windows if damage is still ambiguous. Only readiness probes have a
-    // fixed cap. An idle endpoint cannot rule out an
-    // earlier safe input on a non-monotone damage/permission path.
-    if(checked>=budget||!earliest&&checked>=8){incomplete=true;break;}
+    // Limit unresolved admission. Once admitted, scan the observed active
+    // windows for damage evidence. An idle endpoint cannot rule out an
+    // earlier safe input on a non-monotone damage or permission path.
+    if(checked>=budget||guide.next.inputType!=='switch'&&!earliest&&checked>=8){incomplete=true;break;}
     if(isHeroInput(guide.next.inputType)&&getCnPendingContactFreezeBlocks({controls:scope.runs.inputControls,
       actorId:guide.next.actorId,timeMs:routes[0].inputAtMs}).length){
       uncertain=true;
       break;
     }
     const answer=await probe(routes);
-    if(answer?.rejected===true){
-      if(!earliest&&usesNormalSlot(routes)){
-        const time=routes[0].inputAtMs;
-        if(answer.reason==='insufficient-sp'){
-          const reconsiderAt=energyRetryAt(scope,guide.next,time);
-          while(ordered[index+1]?.[0].inputAtMs<reconsiderAt&&usesNormalSlot(ordered[index+1]))index++;
-          if(index===ordered.length-1&&reconsiderAt===Infinity)reasons.add('handoff-insufficient-sp');
-        }else{
-          const reconsiderAt=cooldownRetryAt(scope,guide.next,time);
-          while(reconsiderAt!=null&&ordered[index+1]?.[0].inputAtMs<reconsiderAt&&usesNormalSlot(ordered[index+1]))index++;
-        }
-      }
-      continue;
-    }
+    if(answer?.rejected===true)continue;
     if(answer.unavailable){
       uncertain=true;
       reasons.add('replay-evidence-unavailable');
@@ -624,7 +559,7 @@ export async function verifyCnHandoffGuide({result,prefixKey,query,replay,cache,
       missing=damage.missing;
       tail=damage.tail;
     }
-    if(damage.complete){
+    if(damage.complete&&(guide.next.inputType==='pet'||guide.naturalStopMs==null||admitted.inputAtMs<=guide.naturalStopMs)){
       safe=admitted;tail=damage.tail;
       missing=empty;
       break;

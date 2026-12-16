@@ -226,6 +226,53 @@ export function observeCnJointStrikeInput({scenario,contract,timeMs}){
   return {jointStrike:binding.weakBreak?.snapshot().jointStrike,petCommands:binding.programRuns.nativePetCommands};
 }
 
+const unavailableSkillMultiplier=reason=>({skillMultiplierAvailability:'not-applicable',skillMultiplierReason:reason});
+
+function skillMultiplierEvidence(ratio) {
+  if(!Number.isFinite(ratio))return unavailableSkillMultiplier('nonlinear-formula');
+  if(ratio===0)return unavailableSkillMultiplier('zero-damage');
+  const basisPoints=Math.round(ratio*10000);
+  return {skillMultiplierAvailability:'known',...(Number.isSafeInteger(basisPoints)&&basisPoints/10000===ratio?
+    {skillMultiplierBasisPoints:basisPoints}:{skillMultiplierRatio:ratio})};
+}
+
+// Walk the same postfix program as the evaluator. Constant subexpressions use
+// the recorded float32 operands (including resolved parameters and grade/layers).
+// A scaling operand is symbolic, so no damage value is divided by a panel stat.
+export function projectCnNativeSkillMultiplier(program,evaluation) {
+  const stack=[];
+  for(const [index,item] of program.formula.entries()){
+    const actual=evaluation.trace[index].value;
+    if(item.elementType===1){
+      const {targetType,typeInt,prefix,customInt,isFilter}=item;
+      const plain=prefix===1&&customInt===0&&!isFilter;
+      const stat=plain&&([1,3].includes(targetType)&&[1,3,5].includes(typeInt)||
+        targetType===2&&[5,-2,201].includes(typeInt));
+      const scalar=prefix===1&&!isFilter&&(plain&&targetType===3&&typeInt===-19||
+        customInt<0&&((targetType===2||targetType===3)&&typeInt===-1||targetType===3&&typeInt===-15));
+      stack.push(stat?{ratio:1}:scalar?actual:null);
+    }else if(item.elementType===3||item.elementType===4){
+      stack.push(actual);
+    }else if(item.elementType===0&&item.typeInt===0){
+      const no=stack.pop(),yes=stack.pop(),condition=stack.pop();
+      stack.push(typeof condition==='number'?(condition>0?yes:no):null);
+    }else{
+      const right=stack.pop(),left=stack.pop();
+      if(typeof left==='number'&&typeof right==='number')stack.push(actual);
+      else if(item.elementType===2&&item.typeInt===8&&left&&typeof left==='object'&&typeof right==='number')
+        stack.push({ratio:left.ratio*right});
+      else if(item.elementType===2&&item.typeInt===8&&right&&typeof right==='object'&&typeof left==='number')
+        stack.push({ratio:left*right.ratio});
+      else if(item.elementType===2&&item.typeInt===9&&left&&typeof left==='object'&&typeof right==='number')
+        stack.push(right===0?0:{ratio:left.ratio/right});
+      else stack.push(null);
+    }
+  }
+  const [scaling]=stack;
+  if(typeof scaling==='number')return unavailableSkillMultiplier(scaling===0?'zero-damage':'fixed-damage');
+  return scaling?skillMultiplierEvidence(scaling.ratio):unavailableSkillMultiplier('nonlinear-formula');
+}
+
 function createCnCombatTimelineBinding({scenario,contract,actionExecutionPlan=null,counterPreviewEventId=null,counterPreviewActionId=null,stopAtPendingCounterCast=false,allowPendingPlayerEntries=false,allowPendingSkillCasts=false,observedProgramPrefix=null,preplanConstantBeforeDamage=false,captureCnTimelineReview=false},petEnergyContext) {
   contract=resolveCnCultivationContexts({scenario,contract});
   if(contract?.nativeEquipment&&scenario.actors.some(a=>a.staticScope==='protocol-attributes'))
@@ -3189,13 +3236,17 @@ function createCnCombatTimelineBinding({scenario,contract,actionExecutionPlan=nu
         if(!inputs?.length&&!ctx)return step;
         return {...step,...(inputs?{bucketInputs:inputs}:{}),...(ctx?{stepContext:ctx}:{})};
       });
+      const multiplier=packet.damage.mode==='zero'?unavailableSkillMultiplier('zero-damage'):
+        formulaEvaluation?projectCnNativeSkillMultiplier(packet.damage.nativeFormula,formulaEvaluation):
+        packet.damage.attackRatioBasisPoints!=null?skillMultiplierEvidence(packet.damage.attackRatioBasisPoints/10000):
+        unavailableSkillMultiplier('fixed-damage');
       const baseStep=formulaEvaluation
-        ?{name:'native-base-formula',...formulaEvaluation,
+        ?{name:'native-base-formula',...formulaEvaluation,...multiplier,
           ...(baseScaling?{bucketInputs:baseScaling.bucketInputs,stepContext:{stat:baseScaling.stat,attributeId:baseScaling.attributeId,baseValue:baseScaling.baseValue,fullValue:baseScaling.fullValue}}:{})}
         :null;
       trace=baseStep?[baseStep,...annotatedCalcTrace]:annotatedCalcTrace.map(step=>
-        step.name==='base-minimum'&&baseScaling
-          ?{...step,bucketInputs:baseScaling.bucketInputs,stepContext:{stat:baseScaling.stat,attributeId:baseScaling.attributeId,baseValue:baseScaling.baseValue,fullValue:baseScaling.fullValue}}
+        step.name==='base-minimum'||step.name==='source-zero-damage'
+          ?{...step,...multiplier,...(baseScaling?{bucketInputs:baseScaling.bucketInputs,stepContext:{stat:baseScaling.stat,attributeId:baseScaling.attributeId,baseValue:baseScaling.baseValue,fullValue:baseScaling.fullValue}}:{})}
           :step);
       if(settledHp.damageBeforeAbsorption!==value||settledHp.shieldAbsorbed>0)
         trace.push({name:'hp-settlement',damageBeforeAbsorption:settledHp.damageBeforeAbsorption,value,shieldAbsorbed:settledHp.shieldAbsorbed});

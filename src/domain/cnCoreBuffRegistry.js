@@ -1,5 +1,7 @@
 const summerText = 'work/cn-open-beta-3217420/native-tables/skill-texts.json:490333';
 const skillText = (...ids) => `work/cn-open-beta-3217420/native-tables/skill-texts.json rows ${ids.map(id => `${id}_1`).join(', ')}`;
+const travelerSourceSlots = Object.freeze([10,12]);
+const ultimateSourceSlot = Object.freeze([13]);
 
 // Player-facing states backed by a named skill description and an observed
 // native lifetime. Match the receiver, or the source character for inheritance.
@@ -26,17 +28,39 @@ export const CN_CORE_BUFFS = Object.freeze([
     effectSummary:'星鸣技追击后获得，普攻第四段命中后可消耗雷印记造成超限伤害',evidencePath:skillText(10900101,10900112),sourceKind:'native-counter'},
   {characterId:109002,elementId:109002157,role:'core-stance',label:'勇毅',
     effectSummary:'提升自身韧性，满蓄力投枪后消耗',evidencePath:summerText,sourceKind:'native-counter'},
-  {characterId:109002,elementId:109002438,role:'core-buff',label:'投枪伤害提高',
-    effectSummary:'施放星鸣技或星决技后，拥有至少 2 枚水印记或 2 枚光印记时提高投枪伤害',
+  {characterId:109002,elementId:109002438,role:'core-buff',label:'投枪引爆提高',
+    effectSummary:'施放星鸣技或星决技后 8 秒内，消费 2 枚水印记或 2 枚光印记引爆投枪 hit3 时提高伤害（仅强化引爆段）',
     evidencePath:summerText,sourceKind:'native-counter'},
+  {characterId:111001,elementId:111001553,role:'core-buff',label:'追击',stackCap:6,
+    effectSummary:'定弦解锁的可触发追击次数，至多 6 次',evidencePath:skillText(11100101,11100112),sourceKind:'native-counter'},
+  {characterId:112002,elementId:112002125,role:'core-buff',label:'持续治疗',sourceSlots:ultimateSourceSlot,
+    effectSummary:'星决技期间每 2 秒治疗全队',evidencePath:skillText(11200213),sourceKind:'native-counter'},
+  {characterId:112002,elementId:112002107,role:'core-buff',label:'持续回能',sourceSlots:ultimateSourceSlot,pairedElementId:112002125,
+    effectSummary:'获得艾妮丝治疗时恢复星决蓄能',pairedLabel:'持续治疗与回能',
+    pairedEffectSummary:'星决技期间每 2 秒治疗全队，获得艾妮丝治疗时恢复星决蓄能',
+    evidencePath:skillText(11200213),sourceKind:'native-counter'},
+  {characterId:199001,sharedWithCharacterId:199002,elementId:199001189,role:'core-buff',label:'辉映',sourceSlots:travelerSourceSlots,
+    effectSummary:'全队防御百分比穿透提高 10%',evidencePath:skillText(19900101,19900112,19900201,19900212),sourceKind:'native-counter'},
+  {characterId:199001,elementId:199001078,role:'core-buff',label:'突刺衔接',sourceSlots:travelerSourceSlots,
+    effectSummary:'星鸣技或派生重击命中后，可接普攻触发突刺',evidencePath:skillText(19900101,19900112),sourceKind:'native-counter'},
+  {characterId:199002,elementId:199002063,role:'core-buff',label:'突刺衔接',sourceSlots:travelerSourceSlots,
+    effectSummary:'星鸣技或派生重击命中后，可接普攻触发突刺',evidencePath:skillText(19900201,19900212),sourceKind:'native-counter'},
   {characterId:199008,elementId:199008300,role:'core-buff',label:'喵喵连击',
     effectSummary:'期间命中附加真实伤害，施放星鸣技可获得第二段资格',evidencePath:skillText(19900801,19900812,19900813),sourceKind:'native-counter'},
 ].map(row=>Object.freeze(row)));
 
 const coreBuffs = new Map(CN_CORE_BUFFS.map(row=>[row.elementId,row]));
 
-export function getCnCoreBuff({characterId,sourceCharacterId,elementId,effectId}) {
+export function getCnCoreBuff({characterId,sourceCharacterId,sourceSkillId,sourceAsset,elementId,effectId}) {
   const row=coreBuffs.get(elementId);
   if(!row||!String(effectId??'').startsWith(`cn-${row.sourceKind}:`))return null;
+  if(row.sourceSlots){
+    const shared=row.sharedWithCharacterId!=null;
+    const sourceMatches=row.characterId===sourceCharacterId||(shared&&row.sharedWithCharacterId===sourceCharacterId);
+    const asset=`Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_${elementId}.asset`;
+    if(!sourceMatches||!row.sourceSlots.some(slot=>sourceSkillId===sourceCharacterId*100+slot)||
+        sourceAsset!==asset||effectId!==`cn-${row.sourceKind}:${asset}|0`)return null;
+    return (shared?Number.isSafeInteger(characterId):characterId===sourceCharacterId)?row:null;
+  }
   return row.characterId===characterId||(row.inheritsOnSwitch&&row.characterId===sourceCharacterId)?row:null;
 }

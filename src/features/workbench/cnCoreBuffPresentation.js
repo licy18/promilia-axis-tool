@@ -5,7 +5,54 @@ import { getCnPlanningPets } from '../../domain/cnPetPlanning';
 const SUMMER_COURAGE_ELEMENT_ID = 109002157;
 const SUMMER_BRAVE_SPEAR_SKILL_ID = 10900241;
 const RAW_PROVIDER_ID_RE = /^(?:(?:hero|actor|kibo|pet|abyss)[:\-]\d+|pet:[^:]+:\d+|abyss:.*)$/i;
+const DEVELOPER_PLACEHOLDER_SKILL_NAME_RE = /^(?:ski+l{1,2}|被动(?:技能)?$|重击\s*未蓄力$|\p{Nd}+$)/iu;
 const CORE_BUFF_BY_ELEMENT_ID = new Map(CN_CORE_BUFFS.map(row => [Number(row.elementId), row]));
+
+// Public-beta 3217420 derived action display names mirrored from cnHitProvenanceProjection.js.
+// Pure presentation lookup; never mutates combat ids or blindly labels forms as "强化".
+const PUBLIC_BETA_DERIVED_ACTION_NAMES = Object.freeze({
+  10700210: Object.freeze({ familyName: '生花', standardName: '重击', shortName: 'H', forms: Object.freeze({ 1: '派生重击' }) }),
+  10700310: Object.freeze({ familyName: '阿比快打', standardName: '重击', shortName: 'H', forms: Object.freeze({ 1: '重击第二型', 2: '重击第三型' }) }),
+  10900143: Object.freeze({ familyName: '涌雷动之跃', standardName: '星鸣技追击', shortName: '追', forms: Object.freeze({ 0: '星鸣技追击' }) }),
+  11100105: Object.freeze({ familyName: '疾风投羽', standardName: '普攻', shortName: '追', forms: Object.freeze({ 3: '追击第1段', 4: '追击第2段', 5: '追击第3段' }) }),
+  11200210: Object.freeze({ familyName: '慈爱的惩戒', standardName: '重击', shortName: 'H', forms: Object.freeze({ 1: '派生重击', 3: '派生重击' }) }),
+  19900101: Object.freeze({ familyName: '跃动之星', standardName: '普攻', shortName: '突', forms: Object.freeze({ 1: '突刺' }) }),
+  19900110: Object.freeze({ familyName: '跃动之星', standardName: '重击', shortName: 'H', forms: Object.freeze({ 1: '派生重击' }) }),
+  19900201: Object.freeze({ familyName: '跃动之星', standardName: '普攻', shortName: '突', forms: Object.freeze({ 1: '突刺' }) }),
+  19900210: Object.freeze({ familyName: '跃动之星', standardName: '重击', shortName: 'H', forms: Object.freeze({ 1: '派生重击' }) }),
+});
+
+export function isCnDeveloperPlaceholderName(value) {
+  const text = String(value ?? '').trim();
+  return !text || DEVELOPER_PLACEHOLDER_SKILL_NAME_RE.test(text);
+}
+
+export function resolveCnPublicBetaDerivedActionLabel(action) {
+  if (!action) return null;
+  const controlId = Number(
+    action.mainLifecycle?.controlId ??
+    action.presentationHint?.controlId ??
+    action.skillId ??
+    NaN,
+  );
+  const formIndex = Number(
+    action.mainLifecycle?.formIndex ??
+    action.presentationHint?.formIndex ??
+    NaN,
+  );
+  if (!Number.isSafeInteger(controlId) || !Number.isSafeInteger(formIndex)) return null;
+  const entry = PUBLIC_BETA_DERIVED_ACTION_NAMES[controlId];
+  const variantName = entry?.forms?.[formIndex] ?? null;
+  if (!variantName) return null;
+  return {
+    controlId,
+    formIndex,
+    variantName,
+    familyName: entry.familyName,
+    standardName: entry.standardName,
+    shortName: entry.shortName,
+  };
+}
 
 const HANDOFF_BLOCKED_REASONS = new Set([
   'handoff-insufficient-sp',

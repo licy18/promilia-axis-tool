@@ -143,9 +143,15 @@
             <dt>技能编号</dt>
             <dd class="mono">{{ focusedBuff.sourceSkillId }}</dd>
           </div>
-          <div v-if="focusedBuff.elementId != null">
+          <div v-if="focusedBuff.elementId != null || focusedBuff.relatedElementIds?.length">
             <dt>状态元素</dt>
-            <dd class="mono">{{ focusedBuff.elementId }}</dd>
+            <dd class="mono">
+              {{
+                focusedBuff.relatedElementIds?.length > 1
+                  ? focusedBuff.relatedElementIds.join(' / ')
+                  : focusedBuff.elementId
+              }}
+            </dd>
           </div>
           <div v-if="focusedBuff.effectId">
             <dt>内部标识</dt>
@@ -719,8 +725,10 @@ import {
   formatCnHandoffPreservedEffectsSummary,
   getCnCoreBuffMeta,
   hasCnVerifiedEffectSafe,
+  isCnDeveloperPlaceholderName,
   resolveCnBuffEffectiveProvider,
   resolveCnBuffEndReason,
+  resolveCnPublicBetaDerivedActionLabel,
 } from './cnCoreBuffPresentation';
 import CnHitDamageLedger from './CnHitDamageLedger.vue';
 
@@ -987,21 +995,29 @@ function resolveActionMeta(actionId, skillId, sampleSnap = null) {
   }
 
   const projectedDisplay = fromProp?.display ?? fromReport?.display ?? null;
+  const reportLife = actionId
+    ? (props.report?.mainSkillLifecycles ?? []).find(row => row?.actionId === actionId) ?? null
+    : null;
+  const derivedLabel =
+    resolveCnPublicBetaDerivedActionLabel(fromProp ?? fromReport) ??
+    (reportLife ? resolveCnPublicBetaDerivedActionLabel({ mainLifecycle: reportLife, skillId: resolvedSkillId }) : null);
+  const cleanCandidate = value => (isCnDeveloperPlaceholderName(value) ? '' : String(value).trim());
   const name =
-    projectedDisplay?.variantName ??
-    fromProp?.name ??
-    pres?.standardName ??
-    inputName ??
+    cleanCandidate(derivedLabel?.variantName) ||
+    cleanCandidate(projectedDisplay?.variantName) ||
+    cleanCandidate(fromProp?.name) ||
+    cleanCandidate(pres?.standardName) ||
+    cleanCandidate(inputName) ||
     (resolvedSkillId != null ? `技能 #${resolvedSkillId}` : actionId ?? '动作');
   const rawFlavor = fromProp?.flavorName ?? fromReport?.flavorName ?? pres?.name ?? '';
-  const isPassivePlaceholder = value => String(value ?? '').trim() === '被动';
   const candidateFlavor =
-    (!isPassivePlaceholder(rawFlavor) && rawFlavor) ||
-    (!isPassivePlaceholder(projectedDisplay?.familyName) && projectedDisplay?.familyName) ||
+    cleanCandidate(derivedLabel?.familyName) ||
+    cleanCandidate(rawFlavor) ||
+    cleanCandidate(projectedDisplay?.familyName) ||
     '';
-  const flavorName = projectedDisplay?.variantName
+  const flavorName = (derivedLabel?.variantName || projectedDisplay?.variantName)
     ? (candidateFlavor && candidateFlavor !== name ? candidateFlavor : '')
-    : rawFlavor;
+    : (candidateFlavor && candidateFlavor !== name ? candidateFlavor : '');
   return {
     name,
     flavorName,
@@ -1596,6 +1612,65 @@ const EFFECT_SAFE_INPUT_TYPES = Object.freeze({
   ultimate: 4,
 });
 
+function reportMatchesActionPrefix(report, prefixActions, propStartMs, stale) {
+  if (!report || !Array.isArray(report.actions)) return false;
+  if (!stale) return true;
+  const outputs = new Map(report.actions.map(row => [row.id, row]));
+  const switches = new Map((report.teamSwitches?.requests ?? []).map(row => [row.id, row]));
+  const charges = new Map(
+    (report.chargingInputs ?? [])
+      .filter(row => row?.mode === 'explicit-duration')
+      .map(row => [row.semanticActionId ?? row.actionId, row.durationMs]),
+  );
+  const inputs = Array.isArray(report.planningAdapter?.actions) ? report.planningAdapter.actions : null;
+  if (inputs) {
+    const observed = [];
+    for (const input of inputs) {
+      const switched = switches.get(input.actionId);
+      const output = outputs.get(input.actionId);
+      const startMs = switched?.timeMs ?? output?.startMs;
+      if (!Number.isFinite(startMs)) return false;
+      if (startMs <= propStartMs) observed.push({ input, switched, output, startMs });
+    }
+    if (observed.length !== prefixActions.length) return false;
+    observed.sort((a, b) => a.startMs - b.startMs);
+    return prefixActions.every((action, idx) => {
+      const { input, switched, output, startMs } = observed[idx];
+      if (action.id !== input.actionId || Number(action.startMs ?? 0) !== Number(startMs)) return false;
+      const charId = normalizeHeroNumericId(action.actorCharacterId ?? action.actorId);
+      const actorId = charId != null ? `actor-${charId}` : action.actorId;
+      if (switched) {
+        const targetCharId = normalizeHeroNumericId(action.targetCharacterId ?? action.targetActorId);
+        const targetActorId = targetCharId != null ? `actor-${targetCharId}` : action.targetActorId;
+        return action.type === 'switch' && actorId === switched.sourceActorId && targetActorId === switched.targetActorId;
+      }
+      return (
+        action.type !== 'switch' &&
+        (!output?.actorId || actorId === output.actorId) &&
+        Number(action.inputSkillId ?? action.skillId) === Number(input.skillId) &&
+        (action.chargeDurationMs ?? null) === (charges.get(action.id) ?? null)
+      );
+    });
+  }
+  const prefixSkills = prefixActions.filter(a => a.type !== 'switch');
+  const prefixSwitches = prefixActions.filter(a => a.type === 'switch');
+  const reportedSkillsBefore = report.actions.filter(
+    a => a && !a.sourceTriggeredFragment && !a.derivedReadonly && !a.nativePetAi && a.type !== 'kiboEvent' && a.type !== 'switch' && Number(a.startMs ?? 0) <= propStartMs,
+  );
+  if (reportedSkillsBefore.length !== prefixSkills.length) return false;
+  for (const a of prefixSkills) {
+    const out = outputs.get(a.id);
+    if (!out || Number(out.startMs) !== Number(a.startMs)) return false;
+  }
+  const reportedSwitchesBefore = (report.teamSwitches?.requests ?? []).filter(r => Number(r?.timeMs ?? 0) <= propStartMs);
+  if (reportedSwitchesBefore.length !== prefixSwitches.length) return false;
+  for (const sw of prefixSwitches) {
+    const req = switches.get(sw.id);
+    if (!req || Number(req.timeMs) !== Number(sw.startMs)) return false;
+  }
+  return true;
+}
+
 function resolveActionEffectSafeInfo(propAction) {
   if (!propAction || propAction.type === 'switch' || propAction.type === 'kiboEvent') return null;
   const charId = normalizeHeroNumericId(propAction.actorCharacterId ?? propAction.actorId);
@@ -1674,25 +1749,11 @@ function resolveActionEffectSafeInfo(propAction) {
   }
 
   const prefixActions = semantic.filter(a => Number(a.startMs ?? 0) <= propStartMs);
-  const reportCoversOnlyPrefix = Boolean(
-    !props.stale &&
-    props.report &&
-    Array.isArray(props.report.actions) &&
-    props.report.actions.length === prefixActions.length,
-  );
-  const spentSpBeforeNext = Boolean(
-    nextSpec.inputType === 4 &&
-    props.report?.deltas?.some(
-      row => row?.actorId === actorId && row.trackKey === 'selfEnergyChange' && row.delta < 0 && Number(row.timeMs) < Number(nextAction.startMs ?? Infinity),
-    ),
-  );
-  if (spentSpBeforeNext) {
-    return { mode: 'unverified-successor' };
-  }
+  const reportCoversPrefix = reportMatchesActionPrefix(props.report, prefixActions, propStartMs, props.stale);
   const guide = resolveCnStaticHandoffGuide({
     actions: prefixActions,
     projectedActions: prefixActions,
-    report: reportCoversOnlyPrefix ? props.report : null,
+    report: reportCoversPrefix ? props.report : null,
     baseline: props.baseline,
     baselinesByCharacter: props.baselinesByCharacter,
     actorId,
@@ -1728,30 +1789,32 @@ function buildActionEffectSafeNotice(effectSafeInfo) {
       return {
         kind: 'effect-safe',
         title: '保效果最佳衔接',
-        summaryLine: `当前动作为效果／资源型技能（不以伤害段数判伤），后继「${effectSafeInfo.nextName}」（${formatSeconds(effectSafeInfo.nextStartMs)}）已满足已核验保效果时点 ${formatSeconds(effectSafeInfo.effectSafeAtMs)}（${deltaLabel}）。`,
-        guidanceLine: effectSafeInfo.preservedSummary || '',
+        summaryLine: `当前动作为效果／资源型技能（不以伤害段数判伤），后继「${effectSafeInfo.nextName}」（${formatSeconds(effectSafeInfo.nextStartMs)}）已满足纯两动作保效果衔接时点 ${formatSeconds(effectSafeInfo.effectSafeAtMs)}（${deltaLabel}）。`,
+        guidanceLine: effectSafeInfo.preservedSummary
+          ? `${effectSafeInfo.preservedSummary}（仅表动作衔接关系，实际释放仍以能量、冷却与完整结算为准）`
+          : '仅表动作衔接关系，实际释放仍以能量、冷却与完整结算为准。',
       };
     }
     return {
       kind: 'effect-safe',
       title: '保效果最佳衔接 · 早于保效果时点',
-      summaryLine: `当前动作为效果／资源型技能（不以伤害段数判伤），后继「${effectSafeInfo.nextName}」（${formatSeconds(effectSafeInfo.nextStartMs)}）早于已核验保效果时点 ${formatSeconds(effectSafeInfo.effectSafeAtMs)}（${deltaLabel}），可能丢失核心效果。`,
-      guidanceLine: `可将「${effectSafeInfo.nextName}」移至 ${formatSeconds(effectSafeInfo.effectSafeAtMs)} 后以保留核心效果。`,
+      summaryLine: `当前动作为效果／资源型技能（不以伤害段数判伤），后继「${effectSafeInfo.nextName}」（${formatSeconds(effectSafeInfo.nextStartMs)}）早于纯两动作保效果衔接时点 ${formatSeconds(effectSafeInfo.effectSafeAtMs)}（${deltaLabel}），可能丢失核心效果。`,
+      guidanceLine: `可将「${effectSafeInfo.nextName}」移至 ${formatSeconds(effectSafeInfo.effectSafeAtMs)} 后以保留核心效果（仅表动作衔接关系，实际释放仍以能量、冷却与完整结算为准）。`,
     };
   }
   if (effectSafeInfo.mode === 'unverified-successor') {
     return {
       kind: 'effect-safe',
       title: '保效果最佳衔接',
-      summaryLine: '当前动作为效果／资源型技能（不以伤害段数判伤），当前后继在现有配队／能量条件下的保效果时点未获核验，不借用其他后继或配队见证。',
-      guidanceLine: '可在时间轴拖动后继或调整能量／配队后，以衔接标尺为准查看已核验保效果时点。',
+      summaryLine: '当前动作为效果／资源型技能（不以伤害段数判伤），当前动作形态与后继组合的保效果衔接时点未获核验，不借用其他后继或配队见证。',
+      guidanceLine: '可在时间轴拖动后继以衔接标尺查看已核验保效果时点；实际释放条件仍以能量、冷却与完整结算为准。',
     };
   }
   return {
     kind: 'effect-safe',
     title: '保效果最佳衔接',
-    summaryLine: '当前动作为效果／资源型技能（不以伤害段数判伤），不同后继的保效果衔接时点取决于角色、后继技能与当前能量条件。',
-    guidanceLine: '拖入或拖动后续动作时，可在时间轴衔接标尺查看当前后继对应的已核验保效果时点。',
+    summaryLine: '当前动作为效果／资源型技能（不以伤害段数判伤），保效果衔接时点取决于当前动作形态与具体后继动作，与能量／冷却释放条件独立。',
+    guidanceLine: '拖入或拖动后续动作时，可在时间轴衔接标尺查看该后继对应的已核验保效果时点；实际释放条件以冷却条、能量曲线与完整结算为准。',
   };
 }
 

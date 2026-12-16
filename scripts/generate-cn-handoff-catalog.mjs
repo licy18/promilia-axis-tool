@@ -44,6 +44,11 @@ const evidenceWitnesses = {
     { grade:0, inputs:[[4,0],[2,3080]], control:10, form:4 },
     { grade:0, inputs:[[2,0],[1,640]], control:41, form:4 },
   ],
+  107002: [{grade:6,inputs:[[4,0],[2,3620]],control:10,form:1}],
+  107003: [
+    {grade:0,inputs:[[3,0],[2,2120]],control:10,form:1},
+    {grade:0,inputs:[[1,0],[1,580],[1,1160],[2,1580]],control:10,form:2},
+  ],
   108001: [0,6].flatMap(grade=>[
     { grade, inputs:[[3,0],[2,5380]], control:10, form:1, compound:true },
     { grade, inputs:[[4,0],[2,5340]], control:10, form:1, compound:true },
@@ -61,11 +66,26 @@ const evidenceWitnesses = {
     .map(([hold,control,form])=>({grade:0,inputs:[[2,0,hold]],control,form,compound:true})),
   108005: [null,20,120,600,1200,2000,3000]
     .map(hold=>({grade:0,inputs:[[2,0,hold]],control:10,form:1,compound:true})),
+  109001: [{grade:0,inputs:[[3,0],[1,680]],control:43,form:0}],
+  111001: [1880,2740,4200].map((_,i,times)=>({grade:0,
+    inputs:[[3,0],...times.slice(0,i+1).map(time=>[1,time])],control:5,form:3+i})),
   112001: [
     { grade:0, inputs:[[3,0],[2,1460]], control:41, form:1, compound:true },
     { grade:0, inputs:[[4,0],[2,4760]], control:41, form:3, compound:true },
     { grade:6, inputs:[[3,0],[2,1460]], control:41, form:3, compound:true },
     { grade:6, inputs:[[4,0],[2,4760]], control:41, form:3, compound:true },
+  ],
+  112002: [
+    {grade:0,inputs:[[3,0],[2,920]],control:10,form:3},
+    {grade:0,inputs:[[1,0],[1,200],[1,620],[2,2120]],control:10,form:1},
+  ],
+  199001: [
+    {grade:0,inputs:[[3,0],[1,900]],control:1,form:1},
+    {grade:0,inputs:[[1,0],[1,340],[1,1040],[1,1900],[2,2580]],control:10,form:1},
+  ],
+  199002: [
+    {grade:0,inputs:[[3,0],[1,920]],control:1,form:1},
+    {grade:0,inputs:[[1,0],[1,340],[1,1000],[1,1840],[2,2480]],control:10,form:1},
   ],
   199003: [
     ...[[null,43],[120,41],[600,41],[1200,42],[2000,43]]
@@ -75,6 +95,7 @@ const evidenceWitnesses = {
   199008: [{ grade:0, inputs:[[2,0],[3,720],[3,4800]], control:12, form:1 }],
 };
 const newCompoundCharacters = new Set([101007,101008,107001,108003,108005,109002,112001,199003]);
+const exactFormWitnessCharacters = new Set([...newCompoundCharacters,107002,107003,109001,111001,112002,199001,199002]);
 const xiaoyuA5WitnessOffset = xiaoyuDerivedWitnesses.findIndex(witness =>
   witness.control === 42 && witness.form === 0 && witness.source === 5);
 const rejectedTiming = [
@@ -223,7 +244,8 @@ async function generateHero(api, { characterId, witnessGrade, witnessOffset, wit
       if(replayed.has(time))return replayed.get(time);
       let form=null;
       try{
-        const successor=lifeFor(solo.run([...prefix,draft(skillId,'window-next',time,inputType===1)]),'window-next');
+        const successor=api.withCnHandoffProbe('window-next',()=>lifeFor(
+          solo.run([...prefix,draft(skillId,'window-next',time,inputType===1)]),'window-next'));
         if(successor?.startedAtMs===time)form=[successor.skillId,successor.controlId,successor.formIndex];
       }catch(error){
         if(!rejectedTiming.some(pattern=>pattern.test(error.message))&&!unavailableTiming.test(error.message)&&!unboundReplay(error))
@@ -309,7 +331,7 @@ async function generateHero(api, { characterId, witnessGrade, witnessOffset, wit
             })
             : draft(next.skillId, actionId, point.inputAtMs, next.inputType === 1);
           let result;
-          try { result = runner.run([...prefix, input]); }
+          try { result = api.withCnHandoffProbe(actionId,()=>runner.run([...prefix, input])); }
           catch (error) {
             // An unresolved native ordering cannot rule the candidate out.
             if (error.message === 'CN healing source ATK is missing') {
@@ -324,7 +346,7 @@ async function generateHero(api, { characterId, witnessGrade, witnessOffset, wit
               return {};
             }
             if (rejectedTiming.some(pattern => pattern.test(error.message)))
-              return { rejected: true, ...(error.message === `CN insufficient SP for action ${actionId}` ? { reason: 'insufficient-sp' } : {}) };
+              return { rejected: true };
             if (unboundReplay(error)) {
               unavailable.add(next.inputType === 'switch' ? 'source-switch-lifecycle-unresolved' : 'source-replay-unresolved');
               return {};
@@ -387,10 +409,8 @@ async function generateHero(api, { characterId, witnessGrade, witnessOffset, wit
         ...(index === 1 ? { heldSinceMs: startMs } : {}),
       };
       const measured = await guideFor(input,result,run);
-      if(witnessRun?.requiresExactPrefix&&measured.guide?.status!=='verified'){
-        const cooldown=index===2?result.simulation.cnCooldownReadiness?.find(row=>
-          row.actorId===actorId&&row.slot===input.inputType&&row.skillId===input.skillId):null;
-        const at=measured.guide?.safe?.inputAtMs??cooldown?.nextReadyAtMs;
+      if(compound&&characterId===109002&&measured.guide?.status!=='verified'){
+        const at=measured.guide?.safe?.inputAtMs;
         if(Number.isSafeInteger(at)&&at>(measured.uncertainAtMs??startMs)){
           // A specific later input can be demonstrated even when the release
           // tick has no sound ordering proof. Keep that earlier tick pending.
@@ -408,11 +428,16 @@ async function generateHero(api, { characterId, witnessGrade, witnessOffset, wit
       const sameTickProbe=compound&&(characterId===101007&&index>=2||characterId===107001&&index===3||
         characterId===109002&&!previous&&predecessor.chargeDurationMs==null&&index>=2);
       if(sameTickProbe&&measured.uncertainAtMs!==life.startedAtMs){
-        try{run.run([...prefix,draft(next.skillId,'same-tick',life.startedAtMs)]);}
+        try{api.withCnHandoffProbe('same-tick',()=>run.run([...prefix,draft(next.skillId,'same-tick',life.startedAtMs)]));}
         catch(error){
           if(/同帧，需要明确先后顺序|自动追击还缺少主技能切换顺序/.test(error.message)){
             measured.unavailable.add('same-tick-trigger-order-unproven');
             measured.uncertainAtMs=Math.min(measured.uncertainAtMs??Infinity,life.startedAtMs);
+            if(characterId===109002&&measured.guide?.status==='verified'&&
+                measured.guide.safe?.inputAtMs>life.startedAtMs){
+              measured.laterSafe=true;
+              measured.unavailable.add('later-input-verified');
+            }
           } else if(!rejectedTiming.some(pattern=>pattern.test(error.message))&&!unavailableTiming.test(error.message))throw error;
         }
       }
@@ -465,7 +490,7 @@ async function generateHero(api, { characterId, witnessGrade, witnessOffset, wit
     entries.push({ characterId, skillId: life.skillId, inputSkillId: predecessor.skillId, actionKind: kind,
       controlId: life.controlId, formIndex: life.formIndex, naturalStopDeltaMs, bestCutoffDeltaMs, lastDamageDeltaMs,
       ...(compound?{compound}:characterId===109002&&kind==='normal-attack'?{normalStage:prefix.length}:{}),
-      ...(newCompoundCharacters.has(characterId)&&characterId!==109002&&(compound||sourceContext)?{
+      ...(exactFormWitnessCharacters.has(characterId)&&characterId!==109002&&(compound||sourceContext)?{
         inputWitness,
       }:{}),
       ...(sourceContext ? { sourceContext, witness: prefix.map(action=>[action.skillId,action.startMs,action.normalInputMode??null]) } : {}),
@@ -508,6 +533,12 @@ async function generateHero(api, { characterId, witnessGrade, witnessOffset, wit
         draft(normal.skillId,'a6',a6At,true),draft(standard[1].skillId,'repeat-h',a6At+a6HeavyDelta)];
       await emit(repeated,'charged-attack',run.solo.run(repeated),null,
         {...run,compoundGrade:summerGrade,requiresExactPrefix:true});
+      const nextA5At=repeated.at(-1).startMs+a5Delta;
+      const nextA6At=nextA5At+(a6At-a5At);
+      const third=[...repeated,draft(normal.skillId,'second-a5',nextA5At,true),
+        draft(normal.skillId,'second-a6',nextA6At,true),draft(standard[1].skillId,'third-h',nextA6At+a6HeavyDelta)];
+      await emit(third,'charged-attack',run.solo.run(third),null,
+        {...run,compoundGrade:summerGrade,requiresExactPrefix:true});
       return {characterId,summerGrade,entries,replays:solo.count+team.count+(summerGrade===0?0:run.solo.count+run.team.count),
         replayErrors:[...replayErrors]};
     }
@@ -531,7 +562,7 @@ async function generateHero(api, { characterId, witnessGrade, witnessOffset, wit
       const life=lifeFor(result,tail),previous=lifeFor(result,actions.at(-2)?.id);
       assert(life?.controlId===characterId*100+witness.control&&life.formIndex===witness.form,
         `公测 ${characterId} 派生见证偏离 ${JSON.stringify(witness)}`);
-      const compiledContext=!witness.compound&&newCompoundCharacters.has(characterId)?
+      const compiledContext=!witness.compound&&exactFormWitnessCharacters.has(characterId)?
         api.projectCnHandoffSourceContexts(result.compilation.scenario,lives).find(row=>row.actionId===root.id):null;
       const sourceContext=witness.compound?undefined:{predecessorControlId:compiledContext?.predecessorControlId??previous?.controlId??null,
         predecessorFormIndex:compiledContext?.predecessorFormIndex??previous?.formIndex??null,inputGesture:'tap',grade:witness.grade};

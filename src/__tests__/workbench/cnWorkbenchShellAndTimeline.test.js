@@ -5246,7 +5246,7 @@ describe('W2-A 4-Tab Character Drawer, Panels, Shell Bars & Dialogs', () => {
     }
   }, 30000);
 
-  it('T0-C: CnTimelineBuffBand displays Summer 109002157 (勇毅) & 109002438 (投枪伤害提高) independently with clean Chinese tooltips and zero raw ID leak', async () => {
+  it('T0-C: CnTimelineBuffBand displays Summer 109002157 (勇毅) & 109002438 (投枪引爆提高) independently with clean Chinese tooltips and zero raw ID leak', async () => {
     const bars = [
       {
         id: 'buff:summer-157',
@@ -5342,7 +5342,7 @@ describe('W2-A 4-Tab Character Drawer, Panels, Shell Bars & Dialogs', () => {
         instanceId: 'actor|actor-109002|109002438|0',
         targetKind: 'hero',
         targetId: 'actor-109002',
-        label: '投枪伤害提高',
+        label: '投枪引爆提高',
         category: 'self',
         elementId: 109002438,
         providerKey: 'hero:109002',
@@ -5355,7 +5355,7 @@ describe('W2-A 4-Tab Character Drawer, Panels, Shell Bars & Dialogs', () => {
         isCoreBuff: true,
         coreBuffRole: 'core-buff',
         isInternalControl: false,
-        effectSummary: '施放星鸣技或星决技后，拥有至少 2 枚水印记或 2 枚光印记时提高投枪伤害',
+        effectSummary: '施放星鸣技或星决技后 8 秒内，消费 2 枚水印记或 2 枚光印记引爆投枪 hit3 时提高伤害（仅强化引爆段）',
         endReason: 'expire',
         stacks: [{ timeMs: 0, stacks: 1 }],
       },
@@ -5393,10 +5393,10 @@ describe('W2-A 4-Tab Character Drawer, Panels, Shell Bars & Dialogs', () => {
     const coreBuffBar = wrapper.get('[data-testid="cn-timeline-buff-bar"]');
     expect(coreBuffBar.attributes('data-core-buff')).toBe('true');
     expect(coreBuffBar.attributes('data-core-buff-role')).toBe('core-buff');
-    expect(coreBuffBar.text()).toContain('投枪伤害提高');
+    expect(coreBuffBar.text()).toContain('投枪引爆提高');
     const coreTip = coreBuffBar.attributes('data-cn-tooltip') || '';
     expect(coreTip).toContain('核心增益');
-    expect(coreTip).toContain('投枪伤害提高');
+    expect(coreTip).toContain('投枪引爆提高');
     expect(coreTip).toContain('夏儿');
     expect(coreTip).not.toContain('109002438');
     expect(coreTip).not.toContain('hero:109002');
@@ -5550,7 +5550,7 @@ describe('W2-A 4-Tab Character Drawer, Panels, Shell Bars & Dialogs', () => {
         [10900212, 0],
         [10900210, 1800],
       ]);
-      expect(ehGrade0[1].displayDurationMs).toBe(3400);
+      expect(ehGrade0[1].displayDurationMs).toBe(2820);
       expect(ehGrade0[1].display?.variantKey).toBe('brave-spear');
       expect(ehGrade0[1].display?.badge).toBe('勇');
 
@@ -5596,7 +5596,7 @@ describe('W2-A 4-Tab Character Drawer, Panels, Shell Bars & Dialogs', () => {
       await btnH.trigger('click');
       await nextTick();
       const ehGrade6 = timelineComp.props('actions').filter(a => !a.sourceTriggeredFragment);
-      expect(ehGrade6[1].displayDurationMs).toBe(4420);
+      expect(ehGrade6[1].displayDurationMs).toBe(3860);
       await normalChainBtn.trigger('click');
       await nextTick();
       const afterChain6 = timelineComp.props('actions').filter(a => !a.sourceTriggeredFragment);
@@ -5807,6 +5807,148 @@ describe('W2-A 4-Tab Character Drawer, Panels, Shell Bars & Dialogs', () => {
       expect(wrapper.find('[data-testid="cn-planning-charge-presets"]').exists()).toBe(false);
       expect(wrapper.find('[data-testid="cn-planning-charge-ms"]').exists()).toBe(true);
       expect(sentRequests.length).toBe(workerBefore);
+    } finally {
+      wrapper?.unmount();
+      host.remove();
+      await flushPromises();
+      window.localStorage.clear();
+      vi.unstubAllGlobals();
+      vi.unstubAllEnvs();
+      vi.resetModules();
+    }
+  }, 30000);
+
+  it('T2-C: unifies static normal-chain drag preview & click with 0 Worker across Pengpeng/Ruby/Faranta, clears stale notices on edit, and gates read-only special resources', async () => {
+    vi.stubEnv('MODE', 'cn-boss-public-beta');
+    vi.resetModules();
+    const sentRequests = [];
+    vi.stubGlobal('Worker', class {
+      constructor() {
+        this.postMessage = vi.fn(payload => {
+          sentRequests.push(payload);
+        });
+        this.terminate = vi.fn();
+      }
+      addEventListener() {}
+      removeEventListener() {}
+    });
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    let wrapper;
+    try {
+      window.localStorage.clear();
+      const [
+        { default: Workbench },
+        { default: PublicTimeline },
+        { default: CnTeamSlotSelect },
+      ] = await Promise.all([
+        import('../../views/Workbench.vue'),
+        import('../../features/workbench/TimelineGridPreview.vue'),
+        import('../../features/workbench/CnPlanningCharacterSelect.vue'),
+      ]);
+      wrapper = mount(Workbench, {
+        attachTo: host,
+        global: { stubs: { RouterLink: true } },
+      });
+      await flushPromises();
+      await nextTick();
+      const autoCheckbox = wrapper.get('[data-testid="cn-strip-auto-calc-input"]');
+      if (autoCheckbox.element.checked) {
+        await autoCheckbox.setValue(false);
+        await nextTick();
+      }
+      const timelineComp = wrapper.findComponent(PublicTimeline);
+      const selects = wrapper.findAllComponents(CnTeamSlotSelect);
+      const slot0Select = selects[0];
+      const findOwnerKey = id => slot0Select.props('heroes').find(h => Number(h.characterId) === id).ownerKey;
+      // Put Faranta (111001), Ruby (103002), and Pengpeng (101007 active in slot 0)
+      for (let i = 1; i < selects.length; i += 1) {
+        selects[i].vm.$emit('change-slot', i, '');
+      }
+      await nextTick();
+      if (selects[1]) selects[1].vm.$emit('change-slot', 1, findOwnerKey(111001));
+      if (selects[2]) selects[2].vm.$emit('change-slot', 2, findOwnerKey(103002));
+      slot0Select.vm.$emit('change-slot', 0, findOwnerKey(101007));
+      await flushPromises();
+      await nextTick();
+      const workerBefore = sentRequests.length;
+
+      // 1) Pengpeng (101007): drag preview (preview-action-placement with normalAttackMode: 'chain') uses 0ms static plan with 0 Worker
+      timelineComp.vm.$emit('preview-action-placement', {
+        kind: 'insert',
+        laneId: 'actor-101007',
+        startMs: 1200,
+        entry: { type: 'skill', skillId: 10100701, normalAttackMode: 'chain', label: '整段普攻' },
+      });
+      await nextTick();
+      const preview = timelineComp.props('planningPreview');
+      expect(preview?.status).toBe('ready');
+      expect(preview?.actions?.filter(a => a.actorId === 'actor-101007' && !a.sourceTriggeredFragment)).toHaveLength(9);
+      expect(sentRequests.length).toBe(workerBefore);
+
+      timelineComp.vm.$emit('clear-action-placement-preview');
+      await nextTick();
+
+      // Click normal chain on Pengpeng -> 9 actions at 0ms, non-pending, 0 Worker, single Undo reverts all 9
+      const normalChainBtn = wrapper.findAll('[data-testid="workbench-skill-entry"]').find(b => b.text().includes('普攻'));
+      await normalChainBtn.trigger('click');
+      await nextTick();
+      const pengActions = timelineComp.props('actions').filter(a => !a.sourceTriggeredFragment);
+      expect(pengActions).toHaveLength(9);
+      expect(pengActions.every(a => (a.displayDurationMs ?? a.durationMs) > 0)).toBe(true);
+      expect(sentRequests.length).toBe(workerBefore);
+
+      // Blocked normal-chain preview over uninterruptible startup -> blocked with 0 Worker
+      timelineComp.vm.$emit('preview-action-placement', {
+        kind: 'insert',
+        laneId: 'actor-101007',
+        startMs: 20,
+        entry: { type: 'skill', skillId: 10100701, normalAttackMode: 'chain', label: '整段普攻' },
+      });
+      await nextTick();
+      expect(timelineComp.props('planningPreview')?.status).toBe('blocked');
+      expect(sentRequests.length).toBe(workerBefore);
+
+      // Undo single-step removes all 9 segments and clears stale preview
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'z', ctrlKey: true, bubbles: true }));
+      await nextTick();
+      expect(timelineComp.props('actions')).toHaveLength(0);
+      expect(timelineComp.props('planningPreview')).toBeNull();
+      expect(sentRequests.length).toBe(workerBefore);
+
+      // 2) Faranta (111001) 0-grade: no specialResource spec on lane header & no fabricated capsule; 5-segment static chain 0 Worker
+      const headers = timelineComp.props('cnLaneHeaders');
+      const farantaHeader = headers.find(h => Number(h.characterId) === 111001);
+      expect(farantaHeader.specialResources).toEqual([]);
+      const rubyHeader = headers.find(h => Number(h.characterId) === 103002);
+      expect(rubyHeader.specialResources).toMatchObject([{ elementId: 103002047, editableInitial: false, initial: null }]);
+      // Without settled report, neither Ruby nor Faranta draws a fabricated read-only capsule
+      expect(wrapper.find('[data-testid="cn-lane-special-resource"]').exists()).toBe(false);
+
+      // Switch slot 0 to Ruby (103002) and Faranta (111001) to confirm 0ms static normal-chain click with 0 Worker
+      for (const [heroId, expectedSegments] of [[103002, 3], [111001, 7]]) {
+        const hero = slot0Select.props('heroes').find(h => Number(h.characterId) === heroId);
+        // Clear other slots if hero is already in slot 1/2 so change-slot succeeds
+        const otherSelects = wrapper.findAllComponents(CnTeamSlotSelect);
+        for (let idx = 1; idx < otherSelects.length; idx += 1) {
+          otherSelects[idx].vm.$emit('change-slot', idx, '');
+        }
+        await nextTick();
+        slot0Select.vm.$emit('change-slot', 0, hero.ownerKey);
+        await flushPromises();
+        await nextTick();
+        const chainBtn = wrapper.findAll('[data-testid="workbench-skill-entry"]').find(b => b.text().includes('普攻'));
+        await chainBtn.trigger('click');
+        await nextTick();
+        const placed = timelineComp.props('actions').filter(a => !a.sourceTriggeredFragment);
+        expect(placed, `hero ${heroId}`).toHaveLength(expectedSegments);
+        expect(placed.every(a => (a.displayDurationMs ?? a.durationMs) > 0)).toBe(true);
+        expect(sentRequests.length).toBe(workerBefore);
+        // Single Undo removes the whole chain
+        window.dispatchEvent(new KeyboardEvent('keydown', { key: 'z', ctrlKey: true, bubbles: true }));
+        await nextTick();
+        expect(timelineComp.props('actions')).toHaveLength(0);
+      }
     } finally {
       wrapper?.unmount();
       host.remove();

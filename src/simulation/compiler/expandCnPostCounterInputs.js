@@ -14,6 +14,7 @@ import {projectCnSemanticMainSkillGroups,collectCnActionDamageFacts} from '../pr
 import {resolveCnGradeSkillId} from '../mechanics/cnGradeAttributes';
 import {resolveCnSkillConfiguration} from '../mechanics/cnSkillLevels';
 import {resolveCnSkillCooldown,selectCnSkillCooldownModifications} from '../mechanics/cnSkillCooldown';
+import {isCnHandoffProbeInput} from '../mechanics/cnHandoffProbe';
 import {supportsCnTriggeredSkillCast} from '../mechanics/cnTriggeredSkillCasts';
 import {createCnNormalTapReference} from '../../domain/actionInputSemantics';
 import {resolveCnPlayerControlAt} from '../mechanics/cnPlayerSwitchState';
@@ -593,15 +594,17 @@ export function expandCnPermissionInput({sourceProject,scenario,gameData,contrac
   const cooldownLogic=contract.automaticActionBridges?.cooldownSources?.logicRows.filter(logic=>logic.skillId===configuration.controlId)??[];
   const sourceCharge=cooldownLogic.length===1&&cooldownLogic[0].coolDownCount>0&&cooldownLogic[0].coolDownHint===0;
   let chargeCooldown;
-  if(contract.sourceSkillCooldown&&cooldownLogic.length===1&&cooldownLogic[0].coolDownHint===0){
-    const modifications=selectCnSkillCooldownModifications({events:state.layerInjections.cooldownModifications,actorId:actor.id,
-      skillId:target,skillIndices:state.skillIndices,hero});
-    chargeCooldown=resolveCnSkillCooldown({scenario,contract,actor,skillId:target,timeMs:input.timeMs,controlId:configuration.controlId,modifications,
-      effectTimeline:state.effectTimeline,slot:sourceSlot});
-    if(!chargeCooldown.ready)throw new Error(`${sourceCharge||replacement?'充能耗尽，':''}来源冷却尚未恢复（${chargeCooldown.remainingMs.toFixed(0)}ms）`);
-  }else{
-    const last=scenario.actions.filter(a=>a.actorId===actor.id&&a.skillId===target).at(-1);
-    if(last&&input.timeMs-last.startMs<row.coolDown)throw new Error(`CN source input cooldown ${row.coolDown}ms is not ready`);
+  if(!isCnHandoffProbeInput(input.actionId)){
+    if(contract.sourceSkillCooldown&&cooldownLogic.length===1&&cooldownLogic[0].coolDownHint===0){
+      const modifications=selectCnSkillCooldownModifications({events:state.layerInjections.cooldownModifications,actorId:actor.id,
+        skillId:target,skillIndices:state.skillIndices,hero});
+      chargeCooldown=resolveCnSkillCooldown({scenario,contract,actor,skillId:target,timeMs:input.timeMs,controlId:configuration.controlId,modifications,
+        effectTimeline:state.effectTimeline,slot:sourceSlot});
+      if(!chargeCooldown.ready)throw new Error(`${sourceCharge||replacement?'充能耗尽，':''}来源冷却尚未恢复（${chargeCooldown.remainingMs.toFixed(0)}ms）`);
+    }else{
+      const last=scenario.actions.filter(a=>a.actorId===actor.id&&a.skillId===target).at(-1);
+      if(last&&input.timeMs-last.startMs<row.coolDown)throw new Error(`CN source input cooldown ${row.coolDown}ms is not ready`);
+    }
   }
   const project={...copySourceProject(sourceProject,compile),actions:scenario.actions.map(a=>({id:a.id,type:'skill',actorId:a.actorId,targetId:a.targetId,
     skillId:a.skillId,skillLevel:a.skillLevel,startMs:a.startMs,durationMs:(a.id===parent?.id?(idle?lifetime.stoppedAtMs:input.timeMs):a.endMs)-a.startMs,

@@ -11,6 +11,15 @@ const kinds = ['normal-attack', 'charged-attack', 'star-skill', 'ultimate', 'swi
 const lookup = (characterId, skillId) => lookupCnStaticHandoffEntry({ characterId, skillId });
 
 describe('frozen 3217420 handoff catalog', () => {
+  it('contains only measured in-window damage points and keeps resource gating out of the roster',()=>{
+    const rejectedReasons=new Set(['handoff-insufficient-sp','compound-successor-unmeasured','damage-evidence-unbound']);
+    const invalid=CN_STATIC_HANDOFF_CATALOG.entries.flatMap(entry=>Object.entries(entry.transitions)
+      .filter(([,row])=>row.safeDeltaMs!=null&&row.safeDeltaMs>entry.naturalStopDeltaMs||
+        row.reasons?.some(reason=>rejectedReasons.has(reason)))
+      .map(([kind])=>[entry.characterId,entry.controlId,entry.formIndex,kind]));
+    expect(invalid).toEqual([]);
+  });
+
   it('lays out complete normal batches from frozen continuations without a report',()=>{
     const planning=normalizeCnPlanning({mode:CN_PLANNING_MODE,source:roster});
     const ids=Array.from({length:7},(_,i)=>`n${i}`);
@@ -45,32 +54,42 @@ describe('frozen 3217420 handoff catalog', () => {
       const resumed=resolveCnStaticNormalChainPlan({planning,actions:[predecessor],characterId:101010,ids,startMs});
       expect(resumed.actions.map(row=>row.startMs-startMs)).toEqual([0,360,980,1780,2300]);
     }
-    expect(resolveCnStaticNormalChainPlan({planning,characterId:103002,startMs:0,ids})).toBeNull();
+    const ruby=resolveCnStaticNormalChainPlan({planning,characterId:103002,startMs:0,ids});
+    expect(ruby).toMatchObject({status:'ready'});
+    expect(ruby.route.map(row=>[row.controlId,row.formIndex,row.startMs])).toEqual([
+      [10300201,0,0],[10300202,0,260],[10300203,0,660],
+    ]);
     expect(resolveCnStaticNormalChainPlan({planning,characterId:101010,startMs:0,observationMs:1780,ids})).toBeNull();
   });
 
   it('shares only agreeing contextual timing and keeps the grade-dependent heavy exact',()=>{
     const characterId=101010,actorId='actor-101010';
-    for(const [controlId,formIndex,bestCutoffDeltaMs,naturalStopDeltaMs] of [
-      [10101010,2,1000,4380],[10101001,1,1100,3600],[10101004,1,1000,4680],[10101005,1,500,3400],
+    for(const [controlId,formIndex,bestCutoffDeltaMs,naturalStopDeltaMs,ultimateSafeDeltaMs] of [
+      [10101010,2,1000,4380,1000],[10101001,1,1100,3600,1100],
+      [10101004,1,960,4680,null],[10101005,1,500,3400,500],
     ]){
       const selector={characterId,controlId,formIndex,sourceContext:{predecessorControlId:10101012,
         predecessorFormIndex:0,inputGesture:'tap',grade:3}};
       const entry=lookupCnStaticHandoffEntry(selector);
+      const status=ultimateSafeDeltaMs==null?'unknown':'verified';
       expect(entry).toMatchObject({bestCutoffDeltaMs,naturalStopDeltaMs,transitions:{
-        'normal-attack':{status:'verified'},ultimate:{status:'unknown',safeDeltaMs:null},
+        'normal-attack':{status:'verified'},ultimate:{status,safeDeltaMs:ultimateSafeDeltaMs},
       }});
       expect(entry).not.toHaveProperty('sourceContext');
       expect(entry.derivationWindows['normal-attack']).not.toHaveLength(0);
       expect(buildCnStaticHandoffGuide({...selector,actorId,actionId:'phase',startedAtMs:8600,
-        next:{actorId,inputType:4,skillId:10101013}})).toMatchObject({status:'unknown',safe:null});
+        next:{actorId,inputType:4,skillId:10101013}})).toMatchObject({
+        status,safe:ultimateSafeDeltaMs==null?null:{inputAtMs:8600+ultimateSafeDeltaMs},
+      });
     }
     const heavy={characterId,controlId:10101010,formIndex:1};
     const sourceContext={predecessorControlId:10101010,predecessorFormIndex:0,inputGesture:'tap'};
     expect(lookupCnStaticHandoffEntry(heavy)).toBeNull();
     expect(lookupCnStaticHandoffEntry({...heavy,sourceContext:{...sourceContext,grade:1}})).toBeNull();
     expect(lookupCnStaticHandoffEntry({...heavy,sourceContext:{...sourceContext,grade:0}}).bestCutoffDeltaMs).toBe(1120);
-    expect(lookupCnStaticHandoffEntry({...heavy,sourceContext:{...sourceContext,grade:6}}).bestCutoffDeltaMs).toBe(2580);
+    expect(lookupCnStaticHandoffEntry({...heavy,sourceContext:{...sourceContext,grade:6}})).toMatchObject({
+      bestCutoffDeltaMs:2280,transitions:{switch:{status:'verified',safeDeltaMs:2280}},
+    });
   });
 
   it('uses static display widths for ordinary inputs following an unresolved special heavy',()=>{
@@ -245,7 +264,15 @@ describe('frozen 3217420 handoff catalog', () => {
     }
     const summer=byHero(109002).filter(row=>row.compound);
     expect(summer.filter(row=>!row.compound.inputWitness)).toHaveLength(42);
-    expect(summer.filter(row=>row.compound.inputWitness)).toHaveLength(7);
+    expect(summer.filter(row=>row.compound.inputWitness?.length===5)).toHaveLength(7);
+    expect(summer.filter(row=>row.compound.inputWitness?.length===8)).toHaveLength(7);
+    for(const row of summer.filter(row=>row.formIndex>0)){
+      const spearSafe=row.compound.grade===0?2820:3860;
+      expect(row.transitions['star-skill']).toMatchObject({status:'verified',safeDeltaMs:spearSafe});
+      expect(row.transitions.ultimate).toMatchObject({status:'verified',safeDeltaMs:spearSafe});
+      expect(row.transitions['normal-attack']).toMatchObject({status:'verified',
+        safeDeltaMs:row.compound.grade===0?3400:4420});
+    }
     expect(summer.filter(row=>row.compound.chargeDurationMs==null).every(row=>row.compound.effectiveHoldDurationMs===1560)).toBe(true);
     expect(summer.filter(row=>row.compound.chargeDurationMs===120).every(row=>row.compound.effectiveHoldDurationMs===120)).toBe(true);
     for(const [characterId,releases] of [[108003,[[120,10,1],[600,41,0],[1200,42,0],[2000,42,0]]],
@@ -303,12 +330,7 @@ describe('frozen 3217420 handoff catalog', () => {
       const actorId=`actor-${characterId}`,startedAtMs=1000;
       const options={characterId,actorId,skillId,actionId:'previous',startedAtMs,
         next:{actorId,inputType:4,skillId:characterId*100+13}};
-      const unproved=buildCnStaticHandoffGuide(options);
-      expect(unproved).toMatchObject({safe:null,effectSafe:null,preservedEffects:null,
-        reasons:expect.arrayContaining(['static-handoff-effect-sp-unproved'])});
-      expect(projectCnHandoffRuler({guide:unproved,timeToPx:ms=>ms/20}).points.some(point=>point.kind==='effectSafe')).toBe(false);
-      const proved={...options,ultimateSpProved:true};
-      const guide=buildCnStaticHandoffGuide(proved);
+      const guide=buildCnStaticHandoffGuide(options);
       expect(guide).toMatchObject({safe:null,effectSafe:{inputAtMs:startedAtMs+deltaMs},preservedEffects:{
         status:'preserved',evidence:'static-effect-witness',
         effects:expect.arrayContaining([expect.objectContaining({elementId,timeMs:startedAtMs+deltaMs})]),
@@ -317,10 +339,10 @@ describe('frozen 3217420 handoff catalog', () => {
       expect(snapCnHandoffRuler(ruler,(startedAtMs+deltaMs)/20))
         .toMatchObject({kind:'effectSafe',label:'保效果',snapEligible:true});
       expect(ruler.points.some(point=>point.kind==='safe')).toBe(false);
-      expect(buildCnStaticHandoffGuide({...proved,observationMs:1500}).effectSafe).toBeNull();
-      expect(buildCnStaticHandoffGuide({...proved,cooldownReadiness:[{actorId,slot:4,skillId:characterId*100+13,
-        ready:false,nextReadyAtMs:3000}]}).effectSafe).toBeNull();
-      expect(buildCnStaticHandoffGuide({...proved,grade:6}).effectSafe).toBeNull();
+      expect(buildCnStaticHandoffGuide({...options,observationMs:1500}).effectSafe).toBeNull();
+      expect(buildCnStaticHandoffGuide({...options,cooldownReadiness:[{actorId,slot:4,skillId:characterId*100+13,
+        ready:false,nextReadyAtMs:3000}]}).effectSafe).toEqual(guide.effectSafe);
+      expect(buildCnStaticHandoffGuide({...options,grade:6}).effectSafe).toBeNull();
       expect(buildCnStaticHandoffGuide({...options,next:{actorId,inputType:1,skillId:characterId*100+1}}).effectSafe).not.toBeNull();
     });
 
@@ -345,7 +367,11 @@ describe('frozen 3217420 handoff catalog', () => {
         if(window.bestCutoffDeltaMs!=null)expect(window.bestCutoffDeltaMs).toBeLessThanOrEqual(window.naturalStopDeltaMs);
       }
     }
-    expect(lookupCnStaticHandoffEntry({characterId:101010,controlId:10101042,formIndex:0,actionKind:'charged-attack'})).toBeNull();
+    const shared=lookupCnStaticHandoffEntry({characterId:101010,controlId:10101042,formIndex:0,actionKind:'charged-attack'});
+    expect(shared).not.toHaveProperty('sourceContext');
+    expect(shared.transitions.ultimate).toMatchObject({status:'verified',safeDeltaMs:900});
+    expect(lookupCnStaticHandoffEntry({characterId:101010,controlId:10101042,formIndex:0,actionKind:'charged-attack',
+      sourceContext:{predecessorControlId:10101012,predecessorFormIndex:0,inputGesture:'hold',grade:0}})).toBeNull();
   });
 
   it('only exposes verified special-heavy cutoffs and bound leaves from the measured sources', () => {
@@ -457,7 +483,7 @@ describe('frozen 3217420 handoff catalog', () => {
         expect(snapCnHandoffRuler(ruler,at/20+1)).toMatchObject({kind:'safe',inputAtMs:at,label:'不丢伤最佳衔接'});
       }
       expect(resolveCnStaticHandoffGuide({...selector,baselinesByCharacter:{101010:{grade:1}}}))
-        .toMatchObject(axis===opening?{status:'verified',safe:{inputAtMs:at}}:{status:'candidate',safe:null});
+        .toMatchObject({status:'verified',safe:{inputAtMs:at}});
       if(axis[1]?.[0]===12&&actionKind===normal){
         expect(resolveCnStaticHandoffGuide({...selector,actions:actions.slice(1),projectedActions}))
           .toMatchObject({status:'verified',formIndex:0,safe:{inputAtMs:8460}});
@@ -465,7 +491,7 @@ describe('frozen 3217420 handoff catalog', () => {
     }
   });
 
-  it('keeps a verified live SP rejection even when the frozen opening has a safe point',()=>{
+  it('uses the pure relation when a legacy live guide only contains a release rejection',()=>{
     const actorId='actor-101010',actionId='e';
     const actions=[createCnPlanningActionDraft({id:actionId,skillId:10101012,startMs:0,characterId:101010})];
     const options={actions,actorId,skillId:10101013,actionKind:'ultimate',observationMs:30000,
@@ -475,7 +501,7 @@ describe('frozen 3217420 handoff catalog', () => {
     const blocked={...opening,source:'core',status:'blocked',safe:null,earliest:null,reasons:['handoff-insufficient-sp']};
     expect(resolveCnPlanningAppendSuggestion({...options,handoffGuides:[blocked],
       handoffQuery:{actorId,actionId,next:opening.next}}))
-      .toMatchObject({startMs:null,status:'blocked',reasons:['handoff-insufficient-sp']});
+      .toMatchObject({startMs:1480,source:'safe'});
   });
 
   it.each([
@@ -509,7 +535,7 @@ describe('frozen 3217420 handoff catalog', () => {
     expect(Object.isFrozen(second.transitions.ultimate)).toBe(true);
   });
 
-  it('converts relative points, aligns cooldowns and withholds clipped tail verification', () => {
+  it('converts relative points and withholds clipped tail verification', () => {
     const actorId = 'actor-101010';
     const next = { actorId, inputType: 4, skillId: 10101013 };
     const selector = { characterId: 101010, actorId, actionId: 'first', startedAtMs: 2000,
@@ -520,15 +546,14 @@ describe('frozen 3217420 handoff catalog', () => {
     expect(Object.isFrozen(guide.safe)).toBe(true);
     const aligned = buildCnStaticHandoffGuide({ ...selector,
       cooldownReadiness: [{ actorId, inputSkillId: 10101013, ready: false, nextReadyAtMs: 3701 }] });
-    expect(aligned).toMatchObject({ status: 'candidate', earliest: { inputAtMs: 3720 }, safe: { inputAtMs: 3720 },
-      reasons: expect.arrayContaining(['static-handoff-cooldown-aligned']) });
+    expect(aligned).toEqual(guide);
     const luluka = buildCnStaticHandoffGuide({ ...selector, characterId: 108002, actorId: 'actor-108002',
       skillId: 10800212, observationMs: 12000, next: { actorId: 'actor-108002', inputType: 4, skillId: 10800213 } });
     expect(luluka).toMatchObject({ status: 'unknown', safe: null,
       reasons: expect.arrayContaining(['static-handoff-observation-incomplete']) });
   });
 
-  it('treats a ready cooldown snapshot as evidence from its own tick forward', () => {
+  it('keeps the same points under different readiness snapshots', () => {
     const actorId = 'actor-112002';
     const selector = {
       characterId: 112002, actorId, actionId: 'A1', skillId: 11200201, startedAtMs: 22000, observationMs: 30000,
@@ -539,10 +564,7 @@ describe('frozen 3217420 handoff catalog', () => {
     const readiness = { actorId, inputSkillId: 11200212, skillId: 11200212, slot: 3,
       ready: true, fromMs: 26120, nextReadyAtMs: 26120, remainingMs: -6.805419921875 };
     const guide = readiness => buildCnStaticHandoffGuide({ ...selector, cooldownReadiness: [readiness] });
-    expect(guide(readiness)).toMatchObject({
-      status: 'candidate', earliest: { inputAtMs: 26120 }, safe: { inputAtMs: 26120 }, stopsPredecessor: null,
-      reasons: expect.arrayContaining(['static-handoff-cooldown-aligned']),
-    });
+    expect(guide(readiness)).toMatchObject({status:'verified',earliest:{inputAtMs:22020},safe:{inputAtMs:22120}});
     expect(guide({ ...readiness, fromMs: 22000, nextReadyAtMs: 22000 }))
       .toMatchObject({ status: 'verified', earliest: { inputAtMs: 22020 }, safe: { inputAtMs: 22120 } });
     expect(guide({ ...readiness, actorId: 'actor-101010' }))
@@ -573,7 +595,7 @@ describe('frozen 3217420 handoff catalog', () => {
       next: { actorId, inputType, skillId: nextSkillId },
     };
     const guide = (report, baseline) => buildCnStaticHandoffGuide({ ...selector, cooldownContext: { report, baseline } });
-    const candidate = { status: 'candidate', safe: { inputAtMs: fromMs }, stopsPredecessor: null };
+    const candidate = { status: 'verified', safe: { inputAtMs: safeMs }, stopsPredecessor: true };
     expect(guide(report, baseline)).toMatchObject({
       status: 'verified', safe: { inputAtMs: safeMs }, stopsPredecessor: true,
     });

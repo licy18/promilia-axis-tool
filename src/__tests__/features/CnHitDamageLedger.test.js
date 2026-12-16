@@ -575,4 +575,227 @@ describe('CnHitDamageLedger & CnMultiplierTrace convergence', () => {
     expect(wUnproven.get('[data-testid="cn-ledger-mode-badge"]').text()).toBe('未归类');
     expect(wUnproven.get('[data-testid="cn-ledger-element-badge"]').text()).toBe('未记录');
   });
+
+  it('distinguishes active vs neutral (×1.000) step factors, suppresses clipping ×, formats skill-multiplier units/states, and compiles dark SFC CSS cleanly', async () => {
+    const buildDetail = skillMultiplierValue => ({
+      status: 'ok',
+      selection: {
+        reportRevision: 'rev-factor-hierarchy',
+        trackKey: 'enemyHpDamage',
+        snapshotIndex: 0,
+        hitKey: 'hit-factor-1',
+        targetId: 'boss-1',
+      },
+      context: {
+        timeMs: 600,
+        snapshotIndex: 0,
+        actionId: 'act-e',
+        skillId: 10101012,
+        damageMode: 'direct',
+        damageModeLabel: '直伤',
+        elementKey: 'wind',
+        elementLabel: '风',
+        skill: { name: '落花影', standardName: '星鸣技' },
+        source: { actorId: 'actor-101010', name: '涂山小玉' },
+        target: { id: 'boss-1', name: '固定木桩' },
+      },
+      result: {
+        applied: { raw: 5200, unit: 'hp', availability: 'known' },
+        critMode: 'expected',
+        comparison: {
+          critical: { raw: null, unit: 'hp', availability: 'missing' },
+          nonCritical: { raw: null, unit: 'hp', availability: 'missing' },
+        },
+        crit: { expectedMultiplier: 1.36, criticalChance: 0.45, effectiveCriticalDamage: 1.8 },
+      },
+      baseRows: [
+        {
+          id: 'skill-multiplier',
+          label: '技能倍率',
+          value: skillMultiplierValue,
+          children: [],
+          inputs: [],
+        },
+        {
+          id: 'base-minimum',
+          label: '基础保底',
+          value: { raw: 1000, unit: 'damage', availability: 'known' },
+          children: [],
+          inputs: [],
+        },
+      ],
+      steps: [
+        {
+          id: 'step-world',
+          stepKind: 'world',
+          label: '世界修正',
+          factor: { raw: 1, unit: 'factor', availability: 'known' },
+          value: { raw: 3500, unit: 'damage', availability: 'known' },
+          children: [],
+          inputs: [],
+        },
+        {
+          id: 'step-def',
+          stepKind: 'unified-defense',
+          label: '防御区',
+          factor: { raw: 0.5, unit: 'factor', availability: 'known' },
+          value: { raw: 1750, unit: 'damage', availability: 'known' },
+          children: [],
+          inputs: [],
+        },
+        {
+          id: 'step-elem',
+          stepKind: 'element',
+          label: '属性增减',
+          factor: { raw: 1.004, unit: 'factor', availability: 'known' },
+          value: { raw: 1757, unit: 'damage', availability: 'known' },
+          children: [],
+          inputs: [],
+        },
+        {
+          id: 'step-general',
+          stepKind: 'general',
+          label: '通用增减',
+          factor: { raw: 1.0, unit: 'factor', availability: 'known' },
+          value: { raw: 1757, unit: 'damage', availability: 'known' },
+          children: [],
+          inputs: [],
+        },
+        {
+          id: 'step-crit',
+          stepKind: 'ordinary-critical',
+          label: '普通暴击',
+          factor: { raw: 1.36, unit: 'factor', availability: 'known' },
+          value: { raw: 2389.52, unit: 'damage', availability: 'known' },
+          children: [],
+          inputs: [],
+        },
+        {
+          id: 'step-pressure',
+          stepKind: 'hp-level-pressure',
+          label: '等级压制',
+          factor: { raw: 1.0000004, unit: 'factor', availability: 'known' },
+          value: { raw: 2389.52, unit: 'damage', availability: 'known' },
+          children: [],
+          inputs: [],
+        },
+        {
+          id: 'step-post-min',
+          stepKind: 'post-minimum',
+          label: '结算前保底',
+          factor: { raw: null, unit: 'factor', availability: 'missing' },
+          value: { raw: 2390, unit: 'damage', availability: 'known' },
+          children: [],
+          inputs: [],
+        },
+      ],
+      settlement: [{ id: 'applied', label: '实际扣血', value: { raw: 5200, unit: 'hp', availability: 'known' } }],
+      attribution: null,
+      evidence: [],
+      warnings: [],
+    });
+
+    // 1) basis-points skill-multiplier (2600 -> 26%) + active vs neutral factor classes + clipping no fake ×
+    const wBps = mount(CnHitDamageLedger, {
+      props: {
+        detail: buildDetail({ raw: 2600, unit: 'basis-points', availability: 'known' }),
+        theme: 'light',
+      },
+    });
+    const skillRowBps = wBps.get('[data-base-row="skill-multiplier"] .ledger-row-value');
+    expect(skillRowBps.text()).toBe('26%');
+    expect(skillRowBps.attributes('data-availability')).toBe('known');
+    expect(skillRowBps.attributes('data-cn-tooltip')).toBe('完整原值：2600');
+    expect(wBps.find('[data-base-row="base-minimum"] .ledger-factor').exists()).toBe(false);
+
+    const worldFactor = wBps.get('[data-step-kind="world"] .ledger-factor');
+    expect(worldFactor.text()).toBe('×1.000');
+    expect(worldFactor.classes()).toContain('is-neutral');
+    expect(worldFactor.attributes('data-factor-neutral')).toBe('true');
+    expect(worldFactor.attributes('data-cn-tooltip')).toBe('精确原值 1');
+
+    const pressureFactor = wBps.get('[data-step-kind="hp-level-pressure"] .ledger-factor');
+    expect(pressureFactor.text()).toBe('×1.000');
+    expect(pressureFactor.classes()).toContain('is-neutral');
+
+    const defFactor = wBps.get('[data-step-kind="unified-defense"] .ledger-factor');
+    expect(defFactor.text()).toBe('×0.500');
+    expect(defFactor.classes()).not.toContain('is-neutral');
+    expect(defFactor.attributes('data-factor-neutral')).toBe('false');
+
+    const elemFactor = wBps.get('[data-step-kind="element"] .ledger-factor');
+    expect(elemFactor.text()).toBe('×1.004');
+    expect(elemFactor.classes()).not.toContain('is-neutral');
+
+    const critFactor = wBps.get('[data-step-kind="ordinary-critical"] .ledger-factor');
+    expect(critFactor.text()).toBe('×1.360');
+    expect(critFactor.classes()).not.toContain('is-neutral');
+    expect(critFactor.attributes('data-cn-tooltip')).toBe('精确原值 1.36');
+
+    const postMinStep = wBps.get('[data-step-kind="post-minimum"]');
+    expect(postMinStep.find('.ledger-factor').exists()).toBe(false);
+    expect(postMinStep.get('.ledger-cumulative').classes()).toContain('is-primary');
+    wBps.unmount();
+
+    // 2) ratio skill-multiplier (5 -> 500%) in dark theme
+    const wRatio = mount(CnHitDamageLedger, {
+      props: {
+        detail: buildDetail({ raw: 5, unit: 'ratio', availability: 'known' }),
+        theme: 'dark',
+      },
+    });
+    const skillRowRatio = wRatio.get('[data-base-row="skill-multiplier"] .ledger-row-value');
+    expect(skillRowRatio.text()).toBe('500%');
+    expect(skillRowRatio.attributes('data-availability')).toBe('known');
+    expect(skillRowRatio.attributes('data-cn-tooltip')).toBe('完整原值：5');
+    wRatio.unmount();
+
+    // 3) not-applicable -> 不适用 (distinct from — 未记录)
+    const wNa = mount(CnHitDamageLedger, {
+      props: {
+        detail: buildDetail({ raw: null, unit: 'basis-points', availability: 'not-applicable' }),
+      },
+    });
+    const skillRowNa = wNa.get('[data-base-row="skill-multiplier"] .ledger-row-value');
+    expect(skillRowNa.text()).toBe('不适用');
+    expect(skillRowNa.attributes('data-availability')).toBe('not-applicable');
+    expect(skillRowNa.classes()).toContain('is-not-applicable');
+    expect(skillRowNa.attributes('data-cn-tooltip')).toBeUndefined();
+    wNa.unmount();
+
+    // 4) missing -> — 未记录
+    const wMissing = mount(CnHitDamageLedger, {
+      props: {
+        detail: buildDetail({ raw: null, unit: 'basis-points', availability: 'missing' }),
+      },
+    });
+    const skillRowMissing = wMissing.get('[data-base-row="skill-multiplier"] .ledger-row-value');
+    expect(skillRowMissing.text()).toBe('— 未记录');
+    expect(skillRowMissing.attributes('data-availability')).toBe('missing');
+    expect(skillRowMissing.classes()).toContain('is-missing');
+    wMissing.unmount();
+
+    // 5) SFC compiled scoped CSS has zero dark root selector leakage
+    const fs = await import('node:fs');
+    const path = await import('node:path');
+    const { parse, compileStyle } = await import('@vue/compiler-sfc');
+    const rel = 'src/features/workbench/CnHitDamageLedger.vue';
+    const source = fs.readFileSync(path.resolve(process.cwd(), rel), 'utf8');
+    expect(source).not.toContain('星赋');
+    const { descriptor, errors } = parse(source, { filename: rel });
+    expect(errors).toEqual([]);
+    const bareDarkLeakRe = /(?:^|[},;\n])\s*\[data-theme=['"]dark['"]\]\s*(?:\[data-v-[^\]]+\])?\s*[{,]/;
+    for (const [idx, style] of descriptor.styles.entries()) {
+      const compiled = compileStyle({
+        source: style.content,
+        filename: rel,
+        id: `data-v-ledger${idx}`,
+        scoped: Boolean(style.scoped),
+      });
+      expect(compiled.errors).toEqual([]);
+      if (style.scoped) {
+        expect(bareDarkLeakRe.test(compiled.code)).toBe(false);
+      }
+    }
+  });
 });

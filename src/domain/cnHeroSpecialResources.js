@@ -3,13 +3,27 @@ import { CN_PUBLIC_BETA_SOURCE_ID } from '../simulation/compiler/cnSourceSnapsho
 const empty = Object.freeze([]);
 export const CN_HERO_SPECIAL_RESOURCES = Object.freeze({
   101010: Object.freeze([Object.freeze({
-    elementId: 101010115, name: '缘结值', min: 0, capacity: 100,
+    elementId: 101010115, name: '缘结值', min: 0, capacity: 100, editableInitial: true,
+  })]),
+  103002: Object.freeze([Object.freeze({
+    elementId: 103002047, name: '弹药', min: 0, capacity: 12, editableInitial: false,
+  })]),
+  107001: Object.freeze([Object.freeze({
+    elementId: 107001006, name: '风语', min: 0, capacity: 10, editableInitial: false,
+  })]),
+  111001: Object.freeze([Object.freeze({
+    elementId: 111001553, name: '追击', min: 0, capacity: 6, editableInitial: false, minimumGrade: 1,
   })]),
 });
 
-export function getCnHeroSpecialResources(characterId, sourceSnapshotId = CN_PUBLIC_BETA_SOURCE_ID) {
-  return sourceSnapshotId === CN_PUBLIC_BETA_SOURCE_ID && Object.hasOwn(CN_HERO_SPECIAL_RESOURCES, characterId)
-    ? CN_HERO_SPECIAL_RESOURCES[characterId] : empty;
+const editableResources = Object.freeze(Object.fromEntries(Object.entries(CN_HERO_SPECIAL_RESOURCES)
+  .map(([id, rows]) => [id, Object.freeze(rows.filter(row => row.editableInitial))])));
+
+// Existing callers use this getter to create initial-value controls and inputs.
+export function getCnHeroSpecialResources(characterId, sourceSnapshotId = CN_PUBLIC_BETA_SOURCE_ID, { includeReadOnly = false } = {}) {
+  const registry = includeReadOnly ? CN_HERO_SPECIAL_RESOURCES : editableResources;
+  return sourceSnapshotId === CN_PUBLIC_BETA_SOURCE_ID && Object.hasOwn(registry, characterId)
+    ? registry[characterId] : empty;
 }
 
 export function normalizeCnInitialSpecialResources(characterId, value, sourceSnapshotId) {

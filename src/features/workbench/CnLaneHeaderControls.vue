@@ -87,16 +87,18 @@
         </button>
 
         <button
-          v-if="specialResource"
+          v-if="specialResource && isSpecialResourceEditable"
           type="button"
           class="lane-special-pill"
           :class="{
-            'is-full': !specialResource.isBaseline && specialResourceCurrent >= specialResource.capacity,
+            'is-full': !specialResource.isBaseline && specialResourceCurrent != null && specialResourceCurrent >= specialResource.capacity,
             'is-pending': Boolean(specialResource.isBaseline),
           }"
           data-testid="cn-lane-special-resource"
           :data-element-id="specialResource.elementId"
           :data-resource-pending="specialResource.isBaseline ? 'true' : 'false'"
+          data-editable="true"
+          data-readonly="false"
           :disabled="energyDisabled"
           :data-cn-tooltip="specialResourceTitle || undefined"
           :aria-label="specialResourceTitle"
@@ -105,6 +107,25 @@
         >
           <span class="special-text">{{ specialResourcePillText }}</span>
         </button>
+
+        <span
+          v-else-if="specialResource"
+          class="lane-special-pill is-readonly"
+          :class="{
+            'is-full': specialResourceCurrent != null && specialResourceCurrent >= specialResource.capacity,
+          }"
+          data-testid="cn-lane-special-resource"
+          :data-element-id="specialResource.elementId"
+          data-resource-pending="false"
+          data-editable="false"
+          data-readonly="true"
+          :data-cn-tooltip="specialResourceTitle || undefined"
+          :aria-label="specialResourceTitle"
+          role="status"
+          @click.stop
+        >
+          <span class="special-text">{{ specialResourcePillText }}</span>
+        </span>
 
         <span
           v-if="isOpeningHero && !specialResource"
@@ -353,9 +374,17 @@ const energyPillText = computed(() => {
   return `初SP ${clampedEnergy.value}/${props.maxEnergy}`;
 });
 
+const isSpecialResourceEditable = computed(() => props.specialResource?.editableInitial !== false);
+
 const specialResourceCurrent = computed(() => {
   const res = props.specialResource;
-  if (!res) return 0;
+  if (!res) return null;
+  if (res.editableInitial === false) {
+    if (res.current == null) return null;
+    const val = Number(res.current);
+    if (!Number.isFinite(val)) return null;
+    return Math.max(Number(res.min ?? 0), Math.min(Number(res.capacity ?? 100), Math.round(val)));
+  }
   const val = Number(res.isBaseline ? (res.initial ?? 0) : (res.current ?? res.initial ?? 0));
   if (!Number.isFinite(val)) return 0;
   return Math.max(Number(res.min ?? 0), Math.min(Number(res.capacity ?? 100), Math.round(val)));
@@ -365,14 +394,21 @@ const specialResourcePillText = computed(() => {
   const res = props.specialResource;
   if (!res) return '';
   const shortChar = String(res.shortName || res.name || '缘').slice(0, 1);
-  if (props.compact) return `${shortChar}${specialResourceCurrent.value}`;
-  return `${res.name} ${specialResourceCurrent.value}/${res.capacity}`;
+  const valText = specialResourceCurrent.value == null ? '—' : String(specialResourceCurrent.value);
+  if (props.compact) return `${shortChar}${valText}`;
+  return `${res.name} ${valText}/${res.capacity}`;
 });
 
 const specialResourceTitle = computed(() => {
   const res = props.specialResource;
   if (!res) return '';
   const cursorSec = `${(Math.max(0, Number(res.cursorTimeMs ?? 0)) / 1000).toFixed(2)}s`;
+  if (res.editableInitial === false) {
+    const currentText = specialResourceCurrent.value == null
+      ? '尚未产生实例'
+      : `${specialResourceCurrent.value}/${res.capacity}`;
+    return `游标 ${cursorSec} · ${res.name} ${currentText}（只读 · 随战报实测变化，不可设开局初值）`;
+  }
   const initialText = `${Math.round(Number(res.initial ?? 0))}/${res.capacity}`;
   const currentText = res.isBaseline
     ? `待计算（按初始 ${initialText}）`
@@ -698,6 +734,21 @@ onBeforeUnmount(() => {
 
 .lane-special-pill.is-pending {
   border-style: dashed;
+}
+
+.lane-special-pill.is-readonly {
+  cursor: default;
+  border-color: color-mix(in srgb, var(--cn-special) 68%, var(--line));
+  background: color-mix(in srgb, var(--cn-special-soft) 72%, var(--surface));
+}
+
+.lane-special-pill.is-readonly::after {
+  display: none;
+}
+
+.lane-special-pill.is-readonly:hover,
+.lane-special-pill.is-readonly:focus-visible {
+  outline: none;
 }
 
 .lane-special-pill.is-full {

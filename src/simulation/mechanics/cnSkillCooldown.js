@@ -1,6 +1,7 @@
 import {qFromInt,qFromFloat,qDiv,qSub,qAdd,qMul,qToNumber,qMax} from './verifiedCombatFormulaRuntime';
 import {compareSourceSequencePaths} from '../../domain/actionSourceSequence';
 import {resolveActiveEffectsAt} from '../runtime/effectRuntimeTimeline';
+import {isCnHandoffProbeInput} from './cnHandoffProbe';
 
 // CoolDown.Default/Charge share RefreshCoolTime. Source-bound callers provide
 // already admitted increments; this controller never evaluates combat effects.
@@ -104,7 +105,10 @@ export function resolveCnSkillCooldown({scenario,contract,actor,skillId,timeMs,c
     advance(event.timeMs);
     settlingPath=event.kind==='cast'?[event.timeMs/20,0,Number.MAX_SAFE_INTEGER,Math.max(0,scenario.actions.findIndex(action=>action.startMs===event.timeMs&&action.skillId===skillId))]:event.sourceSequencePath;
     const before=onTransition?pool.snapshot():null;
-    if(event.kind==='cast')pool.cast();
+    if(event.kind==='cast'){
+      if(isCnHandoffProbeInput(event.actionId)&&!pool.snapshot().ready)continue;
+      pool.cast();
+    }
     else if(!applyModification(event))continue;
     if(onTransition)onTransition({...event,before,after:pool.snapshot()});
   }

@@ -5,9 +5,17 @@ import { CN_PUBLIC_BETA_SOURCE_ID } from '../compiler/cnSourceSnapshot';
 export function projectCnHeroSpecialResources(scenario, counters = []) {
   const series = [];
   for (const actor of scenario.actors) {
-    for (const definition of getCnHeroSpecialResources(actor.characterId, scenario.sourceSnapshot?.id ?? null)) {
-      const initial = actor.initialSpecialResources?.[definition.elementId] ?? definition.min;
-      const samples = counters.filter(row => row.actorId === actor.id && row.elementId === definition.elementId)
+    for (const definition of getCnHeroSpecialResources(actor.characterId, scenario.sourceSnapshot?.id ?? null, { includeReadOnly: true })) {
+      const { editableInitial, elementId, minimumGrade, min, capacity } = definition;
+      if (minimumGrade != null && !(actor.cultivation?.grade >= minimumGrade)) continue;
+      const rows = counters.filter(row => row.actorId === actor.id && row.elementId === elementId &&
+        (editableInitial || row.timeMs >= 0 && row.timeMs <= scenario.time.durationMs));
+      if (!editableInitial && (!rows.length || rows.some(row =>
+        !Number.isSafeInteger(row.before) || !Number.isSafeInteger(row.after) ||
+        row.before < min || row.before > capacity || row.after < min || row.after > capacity))) continue;
+
+      const initial = editableInitial ? actor.initialSpecialResources?.[elementId] ?? min : null;
+      const samples = rows
         .sort((a, b) => a.timeMs - b.timeMs || compareSourceSequencePaths(a.sourceSequencePath, b.sourceSequencePath))
         .map(({ timeMs, sourceSequencePath, actionId, before, after, kind }) => Object.freeze({
           timeMs, sourceSequencePath: Object.freeze([...sourceSequencePath]), actionId, before, after, delta: after - before, kind,

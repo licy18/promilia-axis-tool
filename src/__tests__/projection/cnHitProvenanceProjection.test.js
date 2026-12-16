@@ -1,6 +1,9 @@
+import { readFileSync } from 'node:fs';
 import { beforeAll, afterAll, describe, expect, it, vi } from 'vitest';
 import { CN_HIT_ORIGIN_FILTERS, CN_HIT_ORIGIN_RELATIONS, getCnHitIndex, listActionHits,
   projectCnDamageComposition, projectHitDetail, projectHitOrigins } from '../../simulation/projection/cnHitProvenanceProjection';
+import { projectCnNativeSkillMultiplier } from '../../simulation/mechanics/cnCombatTimelineAdapter';
+import { evaluateCnNativeFormula } from '../../simulation/mechanics/cnNativeFormula';
 
 const HP='enemyHpDamage';
 const actorId='actor-101010';
@@ -43,6 +46,72 @@ const makeSelection=(index,entry)=>({
 const findHit=(index,match)=>makeSelection(index,index.hpEntries.find(({snapshot})=>match(snapshot)));
 const keysOf=detail=>detail.steps.map(row=>row.stepKind);
 const flatRows=rows=>rows.flatMap(row=>[row,...flatRows(row.children??[]),...flatRows(row.inputs??[])]);
+const multiplicationSteps=new Set(['world','unified-defense','mastery-critical','element','general','mastery','hit-location',
+  'ordinary-critical','hp-level-pressure','restraint','miscellaneous','break','direct-break']);
+
+function expectRecordedFactors(detail,trace){
+  for(const row of detail.steps){
+    if(row.stepKind==='base-minimum'||row.stepKind==='post-minimum'){
+      expect(row.factor).toMatchObject({raw:null,unit:'factor',availability:'missing'});
+    }else if(multiplicationSteps.has(row.stepKind)){
+      const step=trace[row.stepOrdinal],factor=row.factor.raw;
+      expect(row.factor).toMatchObject({raw:step.factor,unit:'factor',availability:'known',evidenceRef:{field:'factor'}});
+      expect(Math.fround(factor)).toBe(factor);
+      expect(Math.fround(Math.fround(trace[row.stepOrdinal-1].value)*factor)).toBe(step.value);
+      expect(row.value.raw).toBe(step.value);
+    }
+  }
+}
+
+it('extracts only source-proved linear coefficients from the frozen native damage ASTs',()=>{
+  const {formulas}=JSON.parse(readFileSync(new URL('../../data/generated/cn-character-sources/cn-pc-3217420-planning/cnCharacterSource_109002.json',import.meta.url),'utf8'));
+  const parameters=Array(27).fill(0);
+  Object.assign(parameters,{0:2600,5:14000,8:1250,16:400,17:500,18:600,20:700});
+  const resolveProperty=({typeInt})=>({[-19]:6,[-1]:3,[-15]:2})[typeInt]??4321;
+  const read=program=>projectCnNativeSkillMultiplier(program,evaluateCnNativeFormula({program,parameters,resolveProperty}));
+  const load=id=>({...formulas.find(row=>row.id===id),build:'3217420'});
+  // Formula 2 multiplies 2600 by (10000 + 400 + 500 + 600 + 700) / 10000.
+  for(const [id,bps] of [[2,3172],[4,2600],[23,2600],[101,2600],[104,2600],[10003,2600],
+    [116,3750],[119,3750],[107205,5200]]){
+    expect(read(load(id)),String(id)).toEqual({skillMultiplierAvailability:'known',skillMultiplierBasisPoints:bps});
+  }
+  for(const id of [5,201])expect(read(load(id))).toMatchObject({skillMultiplierAvailability:'not-applicable',skillMultiplierReason:'fixed-damage'});
+  const source=load(4),[attack,parameter]=source.formula;
+  for(const formula of [[...source.formula,parameter,{elementType:2,typeInt:6}],
+    [attack,attack,{elementType:2,typeInt:8}]]){
+    expect(read({...source,formula})).toMatchObject({skillMultiplierAvailability:'not-applicable',skillMultiplierReason:'nonlinear-formula'});
+  }
+  const seventh={...source,formula:[...source.formula,{elementType:4,customMyFloat:{_serializedValue:7*65536}},
+    {elementType:2,typeInt:9}]};
+  expect(read(seventh)).toEqual({skillMultiplierAvailability:'known',skillMultiplierRatio:0.26/7});
+  parameters[0]=0;
+  expect(read(source)).toMatchObject({skillMultiplierAvailability:'not-applicable',skillMultiplierReason:'zero-damage'});
+});
+
+async function travelerReport(first,second,steps,observationMs=39000){
+  const actions=steps.map(([owner,skill,startMs],i)=>skill==='switch'
+    ?draft.createCnPlanningSwitchDraft({id:'a'+i,startMs,actorCharacterId:owner,targetCharacterId:second})
+    :draft.createCnPlanningActionDraft({id:'a'+i,characterId:owner,skillId:owner*100+skill,startMs,
+      ...(skill===1?{normalInputMode:'tap'}:{})}));
+  const result=await runtime({id:23,kind:'cn-planning',bossScope:true,resultMode:'full',options:{
+    planning:draft.createCurrentCnPlanning(),teamSlots:[first,second,101003].map(characterId=>({characterId})),
+    baseline:{...base,nativePanel:1,characterLevel:100,initialEnergy:100,maxHp:10000000},actions,observationMs,
+  }});
+  expect(result.ok,result.error).toBe(true);
+  return result.report;
+}
+
+function huiyingStates(report,actionIds){
+  const index=getCnHitIndex(report,'huiying');
+  const nodes=new Map();
+  for(const actionId of actionIds)for(const hit of listActionHits(index,actionId)){
+    for(const node of projectHitOrigins(index,hit.selection,'all').nodes){
+      if(node.kind==='effectState'&&node.fields.instanceId.includes('ast_199001189'))nodes.set(node.id,node);
+    }
+  }
+  return [...nodes.values()];
+}
+
 function expectConservation(composition,total,count){
   expect(composition).toMatchObject({totalDamage:total,hitCount:count});
   for(const group of [composition.byDamageMode,composition.byElement]){
@@ -92,6 +161,10 @@ describe('3217420 full Worker hit provenance A–F',()=>{
         expect(detail.result.applied.raw).toBe(final);
         expect(detail.context.elementKey).not.toBeNull();
         expect(detail.context.damageMode).not.toBeNull();
+        expectRecordedFactors(detail,entry.snapshot.calculationTrace);
+        const multiplier=detail.baseRows.find(row=>row.id==='skill-multiplier').value;
+        expect(['known','not-applicable']).toContain(multiplier.availability);
+        expect(['basis-points','ratio']).toContain(multiplier.unit);
         applied+=final;
       }
       expect(applied).toBe(total);
@@ -160,7 +233,9 @@ describe('3217420 full Worker hit provenance A–F',()=>{
       before:312,after:0,summary:'护盾 312 → 0',
     });
     expect(first.result.crit).toMatchObject({randomRaw:5827,chanceRaw:500,decision:'non-critical'});
-    expect(first.baseRows.find(row=>row.id==='skill-multiplier').value.availability).toBe('missing');
+    expect(first.baseRows.find(row=>row.id==='skill-multiplier').value).toMatchObject({
+      availability:'known',unit:'basis-points',evidenceRef:{field:'skillMultiplierBasisPoints'},
+    });
     expect(flatRows(first.baseRows).find(row=>row.id==='formulaId').value.raw).toBe(2);
   });
 
@@ -185,6 +260,26 @@ describe('3217420 full Worker hit provenance A–F',()=>{
       fields:{value:'+3%',raw:300,readAtMs:timeMs},recordRef:{table:'snapshots',index:selection.snapshotIndex,field:'bucketInputs'}});
     expect(graph.nodes.some(node=>node.kind==='staticSource')).toBe(false);
     expect(graph.availableFilters.find(row=>row.id==='modifiers')).toMatchObject({label:'战斗修正',disabled:false});
+  });
+
+  it('records native factors and skill coefficients on the Summer spear axis',async()=>{
+    const options=makeOptions({id:109002,keys:[12,10,1,1,10,1,1,13,10],
+      times:[0,1800,5200,6360,7440,10840,12000,13080,17660],extra:{grade:0,characterLevel:50,skillLevel:1}});
+    const result=await runtime({kind:'cn-planning',bossScope:true,resultMode:'full',options});
+    expect(result.ok,result.error).toBe(true);
+    const index=getCnHitIndex(result.report,'summer-factors');
+    for(const [timeMs,elementId,basisPoints,generalFactor] of [[4540,109002339,2600,1],
+      [9940,109002339,2600,Math.fround(1.004)],[4380,109002377,26000,1],[20240,109002439,65000,Math.fround(1.008)]]){
+      const selection=findHit(index,row=>row.timeMs===timeMs&&row.elementId===elementId);
+      const detail=projectHitDetail(index,selection);
+      const trace=result.report.snapshots[selection.snapshotIndex].calculationTrace;
+      expectRecordedFactors(detail,trace);
+      expect(detail.context.skill.level).toBe(4);
+      expect(detail.baseRows.find(row=>row.id==='skill-multiplier').value).toMatchObject({
+        availability:'known',unit:'basis-points',raw:basisPoints,
+      });
+      expect(detail.steps.find(step=>step.stepKind==='general').factor.raw).toBe(generalFactor);
+    }
   });
 
   it('names both executed 10101042 forms in the ledger and on their action and cast nodes',()=>{
@@ -255,6 +350,92 @@ describe('3217420 full Worker hit provenance A–F',()=>{
         expect(titles.filter(Boolean).join(' ')).not.toMatch(/重击\s*未蓄力|Skill\d/u);
       }
     });
+
+  it.each([
+    [107002,6,[13,10],[0,3620],[[10700210,1,'派生重击 · 生花']]],
+    [107003,0,[12,10],[0,2120],[[10700310,1,'重击第二型 · 阿比快打']]],
+    [107003,0,[1,1,1,10],[0,580,1160,1580],[[10700310,2,'重击第三型 · 阿比快打']]],
+    [109001,0,[12,1],[0,680],[[10900143,0,'星鸣技追击 · 涌雷动之跃']]],
+    [111001,0,[12,1,1,1],[0,1880,2740,4200],[
+      [11100105,3,'追击第1段 · 疾风投羽'],[11100105,4,'追击第2段 · 疾风投羽'],[11100105,5,'追击第3段 · 疾风投羽'],
+    ]],
+    [112002,0,[1,1,1,10],[0,200,620,2120],[[11200210,1,'派生重击 · 慈爱的惩戒']]],
+    [112002,0,[12,10],[0,920],[[11200210,3,'派生重击 · 慈爱的惩戒']]],
+    [199001,0,[12,1],[0,900],[[19900101,1,'突刺 · 跃动之星']]],
+    [199002,0,[12,1],[0,920],[[19900201,1,'突刺 · 跃动之星']]],
+    [199001,0,[1,1,1,1,10],[0,340,1040,1900,2580],[[19900110,1,'派生重击 · 跃动之星']]],
+    [199002,0,[1,1,1,1,10],[0,340,1000,1840,2480],[[19900210,1,'派生重击 · 跃动之星']]],
+  ])('names the actual derived controls for %i at grade %i', async (id,grade,keys,times,forms)=>{
+    const result=await runtime({id:22,kind:'cn-planning',bossScope:true,resultMode:'full',
+      options:makeOptions({id,keys,times,extra:{grade}})});
+    expect(result.ok,result.error).toBe(true);
+    const index=getCnHitIndex(result.report,`derived-${id}`);
+    for(const [controlId,formIndex,name] of forms){
+      const life=result.report.mainSkillLifecycles.find(row=>row.controlId===controlId&&row.formIndex===formIndex);
+      expect(life).toBeDefined();
+      const hit=listActionHits(index,life.actionId).find(row=>row.skill.controlId===controlId&&row.skill.formIndex===formIndex);
+      expect(hit).toBeDefined();
+      expect(hit.skill.name).toBe(name);
+      expect(projectHitDetail(index,hit.selection).context.skill).toMatchObject({name,controlId,formIndex});
+      const graph=projectHitOrigins(index,hit.selection,'all');
+      for(const kind of ['action','cast'])
+        expect(graph.nodes.find(row=>row.kind===kind&&row.fields.actionId===life.actionId)?.title).toBe(name);
+      expect(graph.nodes.map(row=>row.title).some(title=>/^(?:被动$|skill|\p{Nd}+$)/iu.test(title))).toBe(false);
+    }
+  });
+
+  it.each([[199001,199002],[199002,199001]])('locates shared HUIYING for %i then %i by the actual source segment',async(first,second)=>{
+    const report=await travelerReport(first,second,[
+      [first,12,0],[first,1,960],[first,'switch',9000],[second,12,10000],[second,1,11000],[second,1,26000],
+    ]);
+    const actions=['a1','a4','a5'];
+    const states=huiyingStates(report,actions);
+    expect(states.map(node=>node.fields.operation)).toEqual(expect.arrayContaining(['apply','refresh']));
+    for(const node of states){
+      const matches=report.timelineOverlays.buffBars.filter(bar=>bar.id===node.locator.id||
+        bar.instanceId===node.locator.id||bar.applicationId===node.locator.id);
+      expect(matches).toHaveLength(1);
+      expect(matches[0]).toMatchObject({
+        instanceId:node.fields.instanceId,targetId:node.fields.targetId,
+        actionId:node.fields.actionId,sourceActorId:node.fields.sourceActorId,startMs:node.locator.timeMs,
+      });
+    }
+
+    const refresh=states.find(node=>node.fields.operation==='refresh');
+    const sample=report.timelineOverlays.buffBars.find(bar=>bar.id===refresh.locator.id);
+    const without=report.timelineOverlays.buffBars.filter(bar=>bar.id!==sample.id);
+    for(const replacement of [
+      [],
+      [{...sample,targetId:'actor-101003'}],
+      [{...sample,sourceSkillId:first*100+12}],
+      [sample,{...sample,id:'ambiguous-bar'}],
+      [sample,{...sample,startMs:34000,endMs:35000}],
+    ]){
+      const remapped=huiyingStates({...report,timelineOverlays:{...report.timelineOverlays,
+        buffBars:[...without,...replacement]}},actions).find(node=>node.id===refresh.id);
+      expect(remapped?.locator?.id).toBe(refresh.fields.instanceId);
+    }
+  });
+
+  it('locates a same-caster refresh within its continuous HUIYING segment',async()=>{
+    const first=199001,second=199002;
+    const chain=[[1,0],[1,340],[1,1040],[1,1900],[10,2580]];
+    const report=await travelerReport(first,second,[
+      ...chain.map(([skill,ms])=>[first,skill,ms]),
+      ...chain.map(([skill,ms])=>[first,skill,ms+6400]),
+      [first,'switch',16500],[second,12,17500],[second,1,18500],[second,1,35000],
+    ],45000);
+    const intermediate=huiyingStates(report,['a4','a9','a12','a13'])
+      .filter(node=>node.fields.operation==='refresh'&&node.fields.actionId==='a9');
+    expect(intermediate.length).toBeGreaterThan(0);
+    for(const node of intermediate){
+      expect(node.locator.timeMs).toBe(8980);
+      expect(report.timelineOverlays.buffBars.find(bar=>bar.id===node.locator.id)).toMatchObject({
+        instanceId:node.fields.instanceId,targetId:node.fields.targetId,sourceActorId:'actor-199001',actionId:'a4',
+        sourceSkillId:19900110,startMs:2580,endMs:17500,refreshTimesMs:[8980],
+      });
+    }
+  });
 
   it('renders base-minimum-only wind, light and true damage without inventing steps or mark packs',()=>{
     const index=indexes[4];
@@ -474,7 +655,8 @@ describe('read-only joins and bounded origin graphs',()=>{
     expect(detail).toMatchObject({status:'partial',context:{frame:0,target:{id:null}},result:{applied:{raw:0,availability:'known'}}});
     expect(detail.warnings).toContain('没有记录本击的计算步骤顺序');
     expect(detail.baseRows).toEqual(expect.arrayContaining([expect.objectContaining({label:'基础伤害（保底后）'})]));
-    expect(detail.steps.every(step=>step.factor==null)).toBe(true);
+    expect(detail.baseRows.find(row=>row.id==='skill-multiplier').value).toMatchObject({raw:null,unit:'ratio',availability:'missing'});
+    expect(detail.steps.every(step=>step.factor.availability==='missing'&&step.factor.raw==null)).toBe(true);
     expect(projectHitDetail(old,selection)).toEqual(detail);
     expect(projectHitOrigins(old,selection)).toEqual(projectHitOrigins(old,selection));
     const next=getCnHitIndex(report,'new');

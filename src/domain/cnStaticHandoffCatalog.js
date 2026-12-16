@@ -26,6 +26,124 @@ function freeze(value) {
 
 export const CN_STATIC_HANDOFF_CATALOG = freeze(data);
 
+// Ordered 3217420 normal-input witnesses. Each editable press carries its
+// offset, control and form, followed by any source-scheduled child phases.
+const normalRouteWitnesses = [
+  [101003,"open",[0,1,2,3,4,5,6],0,[[0,1,0],[320,2,0],[960,3,0],[1500,4,0],[2360,5,0]]],
+  [101003,"charged-attack",[0],4140,[[0,1,0],[320,2,0],[960,3,0],[1500,4,0],[2360,5,0]],0,1020],
+  [101003,"star-skill",[0],1560,[[0,1,0],[320,2,0],[960,3,0],[1500,4,0],[2360,5,0]],0],
+  [101003,"ultimate",[0],4080,[[0,1,0],[320,2,0],[960,3,0],[1500,4,0],[2360,5,0]],100],
+  [101007,"open",[0,1,2,3,4,5,6],0,[[0,1,0,[160,2,0]],[820,3,0],[1440,4,0],[1660,4,1],[2280,4,2],[2880,4,3],[3480,4,4],[4080,4,5],[5480,5,0]]],
+  [101007,"charged-attack",[0],720,[[0,1,0,[160,2,0]],[820,3,0],[1440,4,0],[1660,4,1],[2280,4,2],[2880,4,3],[3480,4,4],[4080,4,5],[5480,5,0]],0],
+  [101007,"star-skill",[0],3540,[[0,1,0,[160,2,0]],[820,3,0],[1440,4,0],[1660,4,1],[2280,4,2],[2880,4,3],[3480,4,4],[4080,4,5],[5480,5,0]],0],
+  [101007,"ultimate",[0],5620,[[0,1,0,[160,2,0]],[820,3,0],[1440,4,0],[1660,4,1],[2280,4,2],[2880,4,3],[3480,4,4],[4080,4,5],[5480,5,0]],100],
+  [101008,"open",[0,1,2,3,4,5,6],0,[[0,1,0],[360,2,0],[1120,3,0],[1920,4,0]]],
+  [101008,"charged-attack",[0],1100,[[0,1,0],[360,2,0],[1120,3,0],[1920,4,0]],0],
+  [101008,"star-skill",[0],1920,[[0,46,0,[20,42,0],[40,1,0]],[400,42,1,[20,2,0]],[1180,42,2,[20,3,0]],[2000,42,3,[20,4,0]]],0],
+  [101008,"ultimate",[0],4200,[[0,46,0,[20,42,0],[40,1,0]],[400,42,1,[20,2,0]],[1180,42,2,[20,3,0]],[2000,42,3,[20,4,0]]],100],
+  [101010,"open",[0,1,2,3,4,5,6],0,[[0,1,0],[360,2,0],[980,3,0],[1780,4,0],[2300,5,0]]],
+  [101010,"charged-attack",[0],5240,[[0,1,0],[360,2,0],[980,3,0],[1780,4,0],[2300,5,0]],0],
+  [101010,"star-skill",[0],2300,[[0,1,0],[360,2,0],[980,3,0],[1780,4,0],[2300,5,0]],0],
+  [101010,"ultimate",[0],5720,[[0,1,1],[1220,4,1],[2660,5,1]],100,5160],
+  [101014,"open",[0,1,2,3,4,5,6],0,[[0,1,0],[300,2,0],[940,3,0],[1620,4,0]]],
+  [101014,"charged-attack",[0],1020,[[0,1,0],[300,2,0],[940,3,0],[1620,4,0]],0],
+  [101014,"star-skill",[0],1020,[[0,1,0],[300,2,0],[940,3,0],[1620,4,0]],0],
+  [101014,"ultimate",[0],4640,[[0,1,0],[300,2,0],[940,3,0],[1620,4,0]],100],
+  [102001,"open",[0,1,2,3,4,5,6],0,[[0,1,0],[360,2,0],[1080,3,0],[1940,4,0],[2820,5,0]]],
+  [102001,"charged-attack",[0],1120,[[0,1,0],[360,2,0],[1080,3,0],[1940,4,0],[2820,5,0]],0],
+  [102001,"star-skill",[0],1700,[[0,1,0],[360,2,0],[1080,3,0],[1940,4,0],[2820,5,0]],0],
+  [102001,"ultimate",[0],4800,[[0,1,0],[360,2,0],[1080,3,0],[1940,4,0],[2820,5,0]],100],
+  [103002,"open",[0,1,2,3,4,5,6],0,[[0,1,0],[260,2,0],[660,3,0]]],
+  [103002,"charged-attack",[0],3500,[[0,1,1],[420,1,0],[680,2,0],[1080,3,0]],0],
+  [103002,"star-skill",[0],1380,[[0,1,0],[260,2,0],[660,3,0]],0],
+  [103002,"ultimate",[0],5800,[[0,1,0],[260,2,0],[660,3,0]],100],
+  [107001,"open",[0,1,2,3,4,5,6],0,[[0,1,0],[340,2,4],[740,3,4]]],
+  [107001,"charged-attack",[0],2760,[[0,1,0],[340,2,4],[740,3,4]],0,640],
+  [107001,"star-skill",[0],2560,[[0,1,0],[340,2,4],[740,3,4]],0],
+  [107001,"ultimate",[0],3080,[[0,1,0],[340,2,4],[740,3,4]],100],
+  [107002,"open",[0,1,2,3,4,5,6],0,[[0,1,0],[240,2,0],[1800,3,0],[3280,4,0]]],
+  [107002,"charged-attack",[0],1740,[[0,1,0],[240,2,0],[1800,3,0],[3280,4,0]],0],
+  [107002,"star-skill",[0],1840,[[0,1,0],[240,2,0],[1800,3,0],[3280,4,0]],0],
+  [107002,"ultimate",[0],3620,[[0,1,0],[240,2,0],[1800,3,0],[3280,4,0]],100],
+  [107003,"open",[0,1,2,3,4,5,6],0,[[0,1,0],[580,2,0],[1160,3,0],[1860,4,0]]],
+  [107003,"charged-attack",[0],1440,[[0,1,0],[580,2,0],[1160,3,0],[1860,4,0]],0],
+  [107003,"star-skill",[0],2600,[[0,1,0],[580,2,0],[1160,3,0],[1860,4,0]],0],
+  [107003,"ultimate",[0],4720,[[0,1,0],[580,2,0],[1160,3,0],[1860,4,0]],100],
+  [108001,"open",[0,1,2,3,4,5,6],0,[[0,1,0],[300,2,0],[860,3,0],[1940,4,0],[3120,5,0]]],
+  [108001,"charged-attack",[0],1180,[[0,1,0],[300,2,0],[860,3,0],[1940,4,0],[3120,5,0]],0],
+  [108001,"star-skill",[0],1660,[[0,1,0],[300,2,0],[860,3,0],[1940,4,0],[3120,5,0]],0],
+  [108001,"ultimate",[0],2360,[[0,1,0],[300,2,0],[860,3,0],[1940,4,0],[3120,5,0]],100],
+  [108002,"open",[0,1,2,3,4,5,6],0,[[0,1,0],[380,2,0],[880,3,0]]],
+  [108002,"charged-attack",[0],3420,[[0,1,0],[520,2,0],[1020,3,0]],0],
+  [108002,"star-skill",[0],920,[[0,1,0],[380,2,0],[880,3,0]],0],
+  [108002,"ultimate",[0],3940,[[0,1,0],[380,2,0],[880,3,0]],100],
+  [108003,"open",[0,1,2,3,4,5,6],0,[[0,1,0],[600,2,0],[1440,3,0]]],
+  [108003,"charged-attack",[0],1540,[[0,1,0],[600,2,0],[1440,3,0]],0],
+  [108003,"star-skill",[0],2140,[[0,1,0],[600,2,0],[1440,3,0]],0],
+  [108003,"ultimate",[0],3340,[[0,1,0],[600,2,0],[1440,3,0]],100],
+  [108005,"open",[0,1,2,3,4,5,6],0,[[0,1,0],[620,2,0],[1820,3,0]]],
+  [108005,"charged-attack",[0],3420,[[0,1,0],[620,2,0],[1820,3,0]],0],
+  [108005,"star-skill",[0],2540,[[0,1,0],[620,2,0],[1820,3,0]],0],
+  [108005,"ultimate",[0],4460,[[0,1,0],[620,2,0],[1820,3,0]],100],
+  [109001,"open",[0,1,2,3,4,5,6],0,[[0,1,0],[320,2,0],[960,3,0],[2060,4,0],[3240,5,0]]],
+  [109001,"charged-attack",[0],1720,[[0,1,0],[320,2,0],[960,3,0],[2060,4,0],[3240,5,0]],0],
+  [109001,"star-skill",[0],680,[[0,43,0],[700,4,0],[1880,5,0]],0],
+  [109001,"ultimate",[0],3920,[[0,1,0],[320,2,0],[960,3,0],[2060,4,0],[3240,5,0]],100],
+  [109002,"open",[0,1,2,3,4,5,6],0,[[0,1,0],[380,2,0],[740,2,1],[1540,3,0],[2460,4,0],[3620,5,0]]],
+  [109002,"charged-attack",[0],2040,[[0,1,0],[380,2,0],[740,2,1],[1540,3,0],[2460,4,0],[3620,5,0]],0],
+  [109002,"star-skill",[0],1800,[[0,1,0],[380,2,0],[740,2,1],[1540,3,0],[2460,4,0],[3620,5,0]],0],
+  [109002,"ultimate",[0],4580,[[0,1,0],[380,2,0],[740,2,1],[1540,3,0],[2460,4,0],[3620,5,0]],100],
+  [111001,"open",[0,1,2,3,4,5,6],0,[[0,1,0],[400,2,0],[1200,3,0],[2160,4,0],[3140,5,0],[4000,5,1],[5440,4,0]]],
+  [111001,"charged-attack",[0],1660,[[0,1,0],[400,2,0],[1200,3,0],[2160,4,0],[3140,5,0],[4000,5,1],[5440,4,0]],0],
+  [111001,"star-skill",[0],1880,[[0,5,3],[860,5,4],[2320,5,5]],0],
+  [111001,"ultimate",[0],4460,[[0,1,0],[400,2,0],[1200,3,0],[2160,4,0],[3140,5,0],[4000,5,1],[5440,4,0]],100],
+  [112001,"open",[0,1,2,3,4,5,6],0,[[0,1,0],[380,2,0],[1380,3,0],[2620,4,0],[3460,5,0]]],
+  [112001,"charged-attack",[0],2020,[[0,1,0],[380,2,0],[1380,3,0],[2620,4,0],[3460,5,0]],0],
+  [112001,"star-skill",[0],1780,[[0,1,0],[380,2,0],[1380,3,0],[2620,4,0],[3460,5,0]],0],
+  [112001,"ultimate",[0],4820,[[0,1,0],[380,2,0],[1380,3,0],[2620,4,0],[3460,5,0]],100],
+  [112002,"open",[0,1,2,3,4,5,6],0,[[0,1,0],[200,2,0],[620,3,0]]],
+  [112002,"charged-attack",[0],1100,[[0,1,0],[200,2,0],[620,3,0]],0],
+  [112002,"star-skill",[0],980,[[0,1,0],[200,2,0],[620,3,0]],0],
+  [112002,"ultimate",[0],2940,[[0,1,0],[200,2,0],[620,3,0]],100],
+  [199001,"open",[0,1,2,3,4,5,6],0,[[0,1,0],[340,2,0],[1040,3,0],[1900,4,0],[2700,5,0]]],
+  [199001,"charged-attack",[0],960,[[0,1,0],[340,2,0],[1040,3,0],[1900,4,0],[2700,5,0]],0],
+  [199001,"star-skill",[0],900,[[0,1,1],[380,3,0],[1240,4,0],[2040,5,0]],0],
+  [199001,"ultimate",[0],3420,[[0,1,0],[340,2,0],[1040,3,0],[1900,4,0],[2700,5,0]],100],
+  [199002,"open",[0,1,2,3,4,5,6],0,[[0,1,0],[340,2,0],[1000,3,0],[1840,4,0],[2600,5,0]]],
+  [199002,"charged-attack",[0],960,[[0,1,0],[340,2,0],[1000,3,0],[1840,4,0],[2600,5,0]],0],
+  [199002,"star-skill",[0],920,[[0,1,1],[380,3,0],[1220,4,0],[1980,5,0]],0],
+  [199002,"ultimate",[0],3420,[[0,1,0],[340,2,0],[1000,3,0],[1840,4,0],[2600,5,0]],100],
+  [199003,"open",[0,1,2,3,4,5,6],0,[[0,1,0],[500,2,0],[1180,3,0],[2220,4,0],[3000,5,0]]],
+  [199003,"charged-attack",[0],3320,[[0,1,0],[500,2,0],[1180,3,0],[2220,4,0],[3000,5,0]],0],
+  [199003,"star-skill",[0],4320,[[0,1,0],[500,2,0],[1180,3,0],[2220,4,0],[3000,5,0]],0,2320],
+  [199003,"ultimate",[0],8600,[[0,1,0],[500,2,0],[1180,3,0],[2220,4,0],[3000,5,0]],100,3440],
+  [199008,"open",[0,1,2,3,4,5,6],0,[[0,1,0],[480,2,0],[1320,3,0],[2000,4,0]]],
+  [199008,"charged-attack",[0],1220,[[0,1,0],[560,2,0],[1400,3,0],[2080,4,0]],0],
+  [199008,"star-skill",[0],1020,[[0,1,0],[480,2,0],[1320,3,0],[2000,4,0]],0],
+  [199008,"ultimate",[0],3300,[[0,1,0],[480,2,0],[1320,3,0],[2000,4,0]],100],
+];
+
+const chargedNormalInputs = new Set([10100341,10101042,10700141,19900343]);
+
+export function classifyCnNormalRouteStage({characterId,controlId,definition,automatic=false}) {
+  if(automatic)return 'forced-auto';
+  if(chargedNormalInputs.has(controlId))return 'charged';
+  if(characterId===101008&&(controlId===10100842||controlId===10100846))return 'normal-replacement';
+  if(controlId===10900143)return 'follow-up';
+  return definition.normalSkillIds.includes(controlId)||definition.sequenceBySkill?.[controlId]!=null?'normal':'unknown';
+}
+
+const normalRouteIndex=new Map();
+for(const [characterId,kind,grades,entryDeltaMs,steps,minInitialEnergy,chargedEntryDeltaMs] of normalRouteWitnesses){
+  for(const grade of grades)normalRouteIndex.set(keyOf(characterId,kind,grade),freeze({
+    entryDeltaMs,steps,minInitialEnergy:minInitialEnergy??0,chargedEntryDeltaMs,
+  }));
+}
+
+export function lookupCnStaticNormalRoute(characterId,kind='open',grade=0) {
+  return normalRouteIndex.get(keyOf(characterId,kind,grade))??null;
+}
+
 const compoundInputKey = (characterId,{inputControlId,inputFormIndex,predecessorControlId=null,predecessorFormIndex=null,
   predecessorDeltaMs=null,grade,chargeDurationMs=null,inputWitness=null}) =>
   keyOf(characterId,inputControlId,inputFormIndex,predecessorControlId,predecessorFormIndex,predecessorDeltaMs,grade,chargeDurationMs,
@@ -98,8 +216,8 @@ for (const [key, witnesses] of byContext) {
     row.sourceContext.inputGesture !== first.sourceContext.inputGesture)) continue;
 
   const same = (left, right) => JSON.stringify(left) === JSON.stringify(right);
-  // Context differences that change a verified route mean the form still
-  // needs its exact preceding action. R energy remains a separate question.
+  // Conflicting verified routes require the exact preceding action.
+  // Nonmatching ultimate witnesses only suppress that shared transition.
   if(Object.entries(first.transitions).some(([kind, row])=>kind!=='ultimate'&&
     witnesses.some(other=>(row.status==='verified'||other.transitions[kind]?.status==='verified')&&
       !same(row,other.transitions[kind]))))continue;
@@ -180,69 +298,11 @@ export function lookupCnStaticDerivationWindow(selector,kind,deltaMs,{stanceActi
     naturalStopDeltaMs:common('naturalStopDeltaMs')});
 }
 
-function cooldownFor(readiness, next, kind) {
-  const rows = Array.isArray(readiness) ? readiness : readiness ? [readiness] : noKeys;
-  return rows.find(row => typeof row.ready === 'boolean' && row.actorId === next.actorId &&
-    (next.skillId != null && [row.inputSkillId, row.skillId].includes(next.skillId) ||
-      row.inputSkillId == null && row.skillId == null && inputKinds[row.slot] === kind));
-}
-
-function cooldownBoundary(cooldown, stepMs) {
-  if (!cooldown || cooldown.ready === false && !Number.isFinite(cooldown.nextReadyAtMs)) return null;
-  // A ready snapshot's charge state only applies starting at the sampled tick.
-  const boundary = Math.max(
-    Number.isFinite(cooldown.fromMs) ? cooldown.fromMs : -Infinity,
-    Number.isFinite(cooldown.nextReadyAtMs) ? cooldown.nextReadyAtMs : -Infinity,
-  );
-  return Number.isFinite(boundary) ? Math.ceil(boundary / stepMs) * stepMs : null;
-}
-
-function matchesReferenceOpening(cooldown, context, entry, { actorId, actionId, startedAtMs }) {
-  if (startedAtMs !== 0 || entry.formIndex !== 0 || cooldown?.ready !== true ||
-    cooldown.initialReference !== 'idle-recovered' || cooldown.remainingRawQ16 !== '0' ||
-    cooldown.mode !== 'default' || cooldown.inputSkillId !== cooldown.skillId ||
-    cooldown.fromMs !== cooldown.nextReadyAtMs) return false;
-
-  const { report, baseline } = context ?? {};
-  if (baseline?.initialEnergy !== data.reference.initialEnergy || baseline.grade !== data.reference.grade ||
-    baseline.nativePanel || baseline.nativeLoadout || baseline.firstPassiveStartup ||
-    baseline.capturedOpeningPanel || baseline.targetEnemyPreset != null) return false;
-  if (report?.identity?.sourceSnapshotId !== data.reference.planningSourceSnapshotId ||
-    report.planningAdapter?.characterId !== entry.characterId ||
-    report.teamSwitches || report.nativePets || report.triggeredSkillCasts?.length !== 0 ||
-    report.effects?.cooldownModifications?.length ||
-    !report.cooldownReadiness?.includes(cooldown)) return false;
-  if (report.actions?.length !== 1 || report.mainSkillLifecycles?.length !== 1) return false;
-
-  // Reuse the replayed opening, with its actual cast and form from the
-  // complete report. A recovered snapshot after other casts cannot qualify.
-  const [action] = report.actions;
-  const [life] = report.mainSkillLifecycles;
-  return action.id === actionId && action.actorId === actorId && action.skillId === entry.skillId &&
-    action.startMs === 0 && action.skillLevel === 1 && action.endMs === entry.naturalStopDeltaMs &&
-    life.actionId === actionId && life.controlId === entry.controlId && life.formIndex === entry.formIndex &&
-    life.startedAtMs === 0 && cooldown.fromMs === action.endMs + data.reference.stepMs;
-}
-
-/**
- * Translate an offline source row into the live guide shape. Times run on the
- * authored elapsed axis. Only the public skill or fixed switch partner from
- * the replay can retain a verified safe point. Cooldown-aligned inputs are
- * candidates until the adjusted time is replayed. To recognize the measured
- * first cast, pass cooldownContext with the current, unfiltered Worker
- * timeline report and the baseline used to request it. Its cooldownReadiness
- * supplies the rows by default. A readiness array alone cannot prove an
- * opening, even when a row reports zero remaining time.
- * Ultimate effect timings additionally require an SP proof for this prefix.
- * @returns {Readonly<object> | null}
- */
+/** Project a witnessed two-action relation onto the authored elapsed axis. */
 export function buildCnStaticHandoffGuide({
   characterId, actorId, actionId, startedAtMs, skillId, controlId, formIndex, actionKind,
   next, prefixKey, sourceContext, compound, executingActionId=actionId,
-  cooldownContext, cooldownReadiness = cooldownContext?.report?.cooldownReadiness, observationMs = Infinity,
-  grade=cooldownContext?.baseline?.grade??data.reference.grade,
-  ultimateSpProved = false,
-  compoundUltimateSpProved = false,
+  observationMs = Infinity, grade=data.reference.grade,
 } = {}) {
   if (!next || !Number.isSafeInteger(startedAtMs) || startedAtMs < 0 ||
     next.actorId != null && next.actorId !== actorId || next.petInstanceId != null) return null;
@@ -272,20 +332,12 @@ export function buildCnStaticHandoffGuide({
   const reasons = new Set(row.reasons);
   if (differentPartner) reasons.add('static-handoff-switch-target-unmeasured');
   if (differentGesture) reasons.add('static-handoff-gesture-unmeasured');
-  const cooldown = cooldownFor(cooldownReadiness, nextInput, kind);
-  const referenceOpening = (row.status === 'verified'||Number.isFinite(row.effectSafeDeltaMs)) && !unmeasured &&
-    matchesReferenceOpening(cooldown, cooldownContext, entry, { actorId, actionId, startedAtMs });
-  const readyAtMs = referenceOpening ? null : cooldownBoundary(cooldown, data.reference.stepMs);
-  let aligned = false;
   let clipped = false;
   const point = (key, route, gesture) => {
     const delta = row[`${key}DeltaMs`];
     if (delta == null) return null;
-    const absolute = startedAtMs + delta;
-    const lead = (row[`${key}EffectiveDeltaMs`] ?? delta) - delta;
-    const inputAtMs = readyAtMs == null ? absolute : Math.max(absolute, readyAtMs - lead);
-    aligned ||= inputAtMs !== absolute;
-    const effectiveAtMs = inputAtMs + lead;
+    const inputAtMs = startedAtMs + delta;
+    const effectiveAtMs = startedAtMs + (row[`${key}EffectiveDeltaMs`] ?? delta);
     if (inputAtMs >= observationMs || effectiveAtMs > observationMs) {
       clipped = true;
       return null;
@@ -296,32 +348,22 @@ export function buildCnStaticHandoffGuide({
   const route = row.earliestRoute ?? (kind === 'switch' ? 'switch' : 'idle');
   const earliest = point('earliest', route);
   const sustained = point('sustained', row.sustainedGesture === 'hold' ? 'hold' : route, row.sustainedGesture);
-  const compoundSpUnproved=kind==='ultimate'&&entry.compound?.phases&&row.safeDeltaMs!=null&&!compoundUltimateSpProved;
-  const rawSafe = unmeasured || compoundSpUnproved ? null : point('safe', row.safeRoute ?? route);
+  const rawSafe = unmeasured ? null : point('safe', row.safeRoute ?? route);
   const effectGrade=entry.sourceContext?.grade??entry.compound?.grade??data.reference.grade;
-  const effectSpUnproved=kind==='ultimate'&&row.preservedEffects?.length&&ultimateSpProved!==true;
-  const rawEffectSafe=unmeasured||grade!==effectGrade||effectSpUnproved||!row.preservedEffects?.length
+  const rawEffectSafe=unmeasured||grade!==effectGrade||!row.preservedEffects?.length
     ?null:point('effectSafe',row.effectSafeRoute??route);
   if(row.preservedEffects?.length&&grade!==effectGrade)reasons.add('static-handoff-effect-grade-unmeasured');
-  if(effectSpUnproved)reasons.add('static-handoff-effect-sp-unproved');
-  if(compoundSpUnproved)reasons.add('static-handoff-ultimate-sp-unproved');
   const naturalEnd = entry.naturalStopDeltaMs == null ? null : startedAtMs + entry.naturalStopDeltaMs;
   const naturalStopMs = naturalEnd != null && naturalEnd <= observationMs ? naturalEnd : null;
   const observationIncomplete = rawSafe != null && (naturalStopMs == null ||
     startedAtMs + (entry.lastDamageDeltaMs ?? 0) > observationMs);
   const effectObservationIncomplete=rawEffectSafe!=null&&(naturalStopMs==null||row.preservedEffects.some(effect=>
     effect.expiresDeltaMs!=null&&startedAtMs+effect.expiresDeltaMs>observationMs));
-  if (aligned) reasons.add('static-handoff-cooldown-aligned');
-  const cooldownUnknown = Boolean(cooldown && !referenceOpening && readyAtMs == null);
-  if (cooldownUnknown) reasons.add('static-handoff-cooldown-readiness-unobserved');
   if (clipped || observationIncomplete || effectObservationIncomplete) reasons.add('static-handoff-observation-incomplete');
-  const safe = cooldownUnknown || observationIncomplete ? null : rawSafe;
-  const effectSafe=cooldownUnknown||aligned||effectObservationIncomplete?null:rawEffectSafe;
-  const referenceSpRejected=kind==='ultimate'&&(entry.sourceContext||entry.compound?.phases)&&row.status==='blocked'&&
-    reasons.has('handoff-insufficient-sp');
-  if(referenceSpRejected)reasons.add('static-handoff-context-unverified');
-  const status = cooldownUnknown || observationIncomplete || clipped && !safe || referenceSpRejected
-    ? 'unknown' : (aligned || unmeasured || compoundSpUnproved) && row.status === 'verified' ? 'candidate' : row.status;
+  const safe = observationIncomplete ? null : rawSafe;
+  const effectSafe=effectObservationIncomplete?null:rawEffectSafe;
+  const status = observationIncomplete || clipped && !safe ? 'unknown' :
+    unmeasured && row.status === 'verified' ? 'candidate' : row.status;
   const holdAttackConditions = row.holdAttackConditions?.filter(condition =>
     startedAtMs + condition.conditionalDeltaMs < observationMs).map(condition => Object.freeze({
       executingActionId: actionId, ordinal: condition.ordinal, frame: condition.frame, updateCount: condition.updateCount,
@@ -337,16 +379,16 @@ export function buildCnStaticHandoffGuide({
       {uncertainInputAtMs:startedAtMs+row.uncertainDeltaMs}:{}),
     next: nextInput, nextActionKey: JSON.stringify([nextInput.actorId, nextInput.inputType, nextInput.skillId,
       nextInput.targetActorId, nextInput.petInstanceId, nextInput.gesture, nextInput.heldSinceMs]),
-    naturalStopMs, earliest: cooldownUnknown ? null : earliest, sustained: cooldownUnknown ? null : sustained, safe, status,
+    naturalStopMs, earliest, sustained, safe, status,
     ...(row.preservedEffects?{effectSafe,preservedEffects:effectSafe?Object.freeze({
       status:'preserved',evidence:'static-effect-witness',
       effects:Object.freeze(row.preservedEffects.map(({timeDeltaMs,expiresDeltaMs,...effect})=>Object.freeze({
         ...effect,timeMs:startedAtMs+timeDeltaMs,expiresAtMs:expiresDeltaMs==null?null:startedAtMs+expiresDeltaMs,
       }))),
     }):null}:{}),
-    stopsPredecessor: (safe||effectSafe) && !aligned ? row.stopsPredecessor : null,
+    stopsPredecessor: (safe||effectSafe) ? row.stopsPredecessor : null,
     reasons: Object.freeze([...reasons]), missingHitKeys: noKeys, tailContinues: row.tailContinues ?? null,
-    ...(row.presentation?.length&&!unmeasured&&!aligned&&!cooldownUnknown&&!clipped?{
+    ...(row.presentation?.length&&!unmeasured&&!clipped?{
       presentation: Object.freeze(row.presentation.map(({inputDeltaMs,...form})=>Object.freeze({
         inputAtMs:startedAtMs+inputDeltaMs,...form,
       })).filter(form=>form.inputAtMs<observationMs)),

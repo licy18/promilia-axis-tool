@@ -88,7 +88,8 @@ describe('CnLaneHeaderControls', () => {
     // Quick loadout slots: 1 soulessence + 5 equipment slots
     const soulBtn = wrapper.get('[data-testid="cn-lane-slot-soulessence"]');
     expect(soulBtn.classes()).toContain('is-equipped');
-    expect(soulBtn.attributes('title')).toContain('青羽灵枢');
+    expect(soulBtn.attributes('title')).toBeUndefined();
+    expect(soulBtn.attributes('data-cn-tooltip')).toContain('青羽灵枢');
     expect(wrapper.find('[data-testid="cn-lane-opening-badge"]').exists()).toBe(false);
 
     // Empty soulessence shows 灵 without rarity bar, isOpeningHero shows 首发
@@ -101,20 +102,22 @@ describe('CnLaneHeaderControls', () => {
     await wrapper.setProps({ soulessence: { id: 10122, name: '青羽灵枢', rarity: 4, level: 80, grade: 3 }, isOpeningHero: false });
     expect(soulBtn.classes()).toContain('is-r-4');
     expect(soulBtn.find('[data-testid="cn-slot-rarity-bar"]').exists()).toBe(true);
-    expect(soulBtn.attributes('title')).toContain('4★');
+    expect(soulBtn.attributes('data-cn-tooltip')).toContain('4★');
     for (let i = 1; i <= 5; i++) {
       expect(wrapper.find(`[data-testid="cn-lane-slot-equip-${i}"]`).exists()).toBe(true);
     }
     const eq1 = wrapper.get('[data-testid="cn-lane-slot-equip-1"]');
     const eq2 = wrapper.get('[data-testid="cn-lane-slot-equip-2"]');
     const eq3 = wrapper.get('[data-testid="cn-lane-slot-equip-3"]');
-    expect(eq1.attributes('title')).toContain('风华短弓');
-    expect(eq1.attributes('title')).toContain('R5');
-    expect(eq1.attributes('title')).toContain('+20');
-    expect(eq1.attributes('title')).toContain('2星');
+    expect(eq1.attributes('title')).toBeUndefined();
+    expect(eq1.attributes('data-cn-tooltip')).toContain('风华短弓');
+    expect(eq1.attributes('data-cn-tooltip')).toContain('R5');
+    expect(eq1.attributes('data-cn-tooltip')).toContain('+20');
+    expect(eq1.attributes('data-cn-tooltip')).toContain('2星');
     expect(eq1.classes()).toContain('is-r-5');
     expect(eq1.find('[data-testid="cn-slot-rarity-bar"]').exists()).toBe(true);
-    expect(eq2.attributes('title')).toContain('套装·流光套');
+    expect(eq2.attributes('title')).toBeUndefined();
+    expect(eq2.attributes('data-cn-tooltip')).toContain('套装·流光套');
     expect(eq3.classes()).toContain('is-empty');
     expect(eq3.find('[data-testid="cn-slot-rarity-bar"]').exists()).toBe(false);
 
