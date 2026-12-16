@@ -667,7 +667,10 @@
             :cn-static-handoff-hints="cnStaticHandoffHints"
             :cn-planning-report="cnRecoveredReplay ? null : cnTimelineReport"
             :cn-planning-report-current="cnTimelineReportKey === cnTimelineInputKey"
+            :cn-settled-report="cnCompactWorkbench ? cnSettledDisplayReport : null"
             :cn-planning-source-snapshot-id="cnPlanning.source?.sourceSnapshotId || ''"
+            :cn-planning-baseline="cnPlanningExecutionBaseline"
+            :cn-planning-baselines-by-character="cnPlanningBaselinesByCharacter"
             :first-lethal="cnTimelineFirstLethal"
             :clock-basis="cnClockBasis"
             :controlled-actor-timeline="cnPlanningControlledActorTimeline"
@@ -5212,9 +5215,19 @@ const cnLibraryDragGhost = computed(() => {
     (drag.entry.type === 'kiboEvent' ? drag.ownerName : '') ||
     targetRow?.querySelector?.('strong')?.textContent?.trim() ||
     '';
+  const isUnverifiedCandidate = Boolean(
+    drag.handoffGuide?.status === 'candidate' &&
+    !Number.isFinite(drag.handoffGuide?.safe?.inputAtMs) &&
+    (drag.handoffGuide.skipVerification === true ||
+      drag.handoffGuide.reason === 'unverified-derived-handoff' ||
+      drag.handoffGuide.reasons?.includes('unverified-derived-handoff') ||
+      drag.handoffGuide.reasons?.includes('same-tick-trigger-order-unproven'))
+  );
   const snapBadge = drag.handoffSnap
     ? `${drag.handoffSnap.label}${drag.handoffSnap.warning ? ` · ${drag.handoffSnap.warning}` : ''}`
-    : (drag.altKey && drag.handoffGuide ? 'Alt 已解除磁吸' : '');
+    : (isUnverifiedCandidate
+      ? '自然结束 · 保伤待核'
+      : (drag.altKey && drag.handoffGuide ? 'Alt 已解除磁吸' : ''));
   const targetLaneLabel = [baseLaneLabel, snapBadge].filter(Boolean).join(' · ');
   let ghostClientY = Number(drag.clientY) || 0;
   if (drag.targetLaneId) {
@@ -5486,6 +5499,8 @@ function resolveCnLibraryEntryPresentationHint(entry, targetLaneId, startMs) {
     actionKind: heroAction?.actionKind,
     sourceSnapshotId: cnPlanning.value.source?.sourceSnapshotId,
     prefixKey: cnActiveHandoffPrefixKey.value || undefined,
+    baseline: cnPlanningExecutionBaseline.value,
+    baselinesByCharacter: cnPlanningBaselinesByCharacter.value,
   });
 }
 
@@ -9506,6 +9521,8 @@ async function addCnNormalChain({startMs,skillId}={}){
       actions:actionDrafts.value,
       report:currentReport,
       current:cnTimelineReportKey.value===key,
+      reportContextKey:cnTimelineReportContextKey.value,
+      contextKey:cnHandoffContextKey.value,
       stanceWindows:currentReport?.stanceWindows,
       characterId,
       skillId:resolvedSkillId,

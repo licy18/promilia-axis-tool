@@ -201,15 +201,25 @@ async function generateHero(api, { characterId, witnessGrade, witnessOffset, wit
     return rows;
   }
 
-  async function emit(prefix, kind, result = solo.run(prefix), sourceContext) {
+  async function emit(prefix, kind, result = solo.run(prefix), sourceContext, summerCompound) {
     const predecessor = prefix.at(-1);
-    const life = lifeFor(result, predecessor.id);
+    const rootLife = lifeFor(result, predecessor.id);
+    const group = summerCompound && api.projectCnSemanticMainSkillGroups({scenario:result.compilation.scenario,
+      lifecycles:result.simulation.cnActionProgramRuns.mainSkillLifecycles}).find(row=>row.actionId===predecessor.id);
+    const life = summerCompound ? lifeFor(result,group?.finalActionId) : rootLife;
     assert(life && Number.isSafeInteger(life.formIndex), `${hero.name}/${predecessor.id} 未获得执行形态`);
+    const previous = prefix.length>1 ? lifeFor(result,prefix.at(-2).id) : null;
+    const compound = summerCompound ? {
+      inputControlId:rootLife.controlId,inputFormIndex:rootLife.formIndex,tailControlId:life.controlId,tailFormIndex:life.formIndex,
+      tailStartDeltaMs:life.startedAtMs-rootLife.startedAtMs,predecessorControlId:previous?.controlId??null,
+      predecessorFormIndex:previous?.formIndex??null,predecessorDeltaMs:previous?rootLife.startedAtMs-previous.startedAtMs:null,
+      grade:summerCompound.grade,chargeDurationMs:predecessor.chargeDurationMs??null,
+    } : null;
     const identity = `${characterId}:${life.skillId}:${life.controlId}:${life.formIndex}:${kind}` +
-      (sourceContext ? ':' + JSON.stringify(sourceContext) : '');
+      (sourceContext || compound ? ':' + JSON.stringify(sourceContext??compound) : '');
     if (seen.has(identity)) return;
     seen.add(identity);
-    const { startedAtMs: startMs } = life;
+    const { startedAtMs: startMs } = rootLife;
     const transitions = {};
     async function guideFor(next, base, runner, anchorMs) {
       const stops = new Map();
@@ -233,7 +243,11 @@ async function generateHero(api, { characterId, witnessGrade, witnessOffset, wit
               unavailable.add('source-healing-attack-unbound');
               return {};
             }
-            if (unavailableTiming.test(error.message)) return {};
+            if (unavailableTiming.test(error.message)) {
+              if(characterId===109002&&/同帧，需要明确先后顺序/.test(error.message))
+                unavailable.add('same-tick-trigger-order-unproven');
+              return {};
+            }
             if (rejectedTiming.some(pattern => pattern.test(error.message)))
               return { rejected: true, ...(error.message === `CN insufficient SP for action ${actionId}` ? { reason: 'insufficient-sp' } : {}) };
             if (unboundReplay(error)) {
@@ -270,7 +284,7 @@ async function generateHero(api, { characterId, witnessGrade, witnessOffset, wit
         row.stopsPredecessor = observedStop && stoppedAtMs <= guide.safe.inputAtMs &&
           naturalStopDeltaMs != null && row.predecessorStopDeltaMs < naturalStopDeltaMs;
       }
-      if (characterId === 101010 && guide) {
+      if ((characterId === 101010 || characterId === 109002) && guide) {
         const hints = new Map();
         for (const point of [guide.earliest,guide.safe]) {
           const form = successorForms?.get(point?.inputAtMs);
@@ -283,36 +297,63 @@ async function generateHero(api, { characterId, witnessGrade, witnessOffset, wit
       transitions[successorKind] = row;
     }
     for (const [index, next] of standard.entries()) {
+      if(compound&&index!==0){
+        transitions[successorKinds[index]]=summerCompound.reference?.transitions[successorKinds[index]]??
+          {status:'unknown',earliestDeltaMs:null,sustainedDeltaMs:null,safeDeltaMs:null,reasons:['compound-successor-unmeasured']};
+        continue;
+      }
       const measured = await guideFor({
         actorId, inputType: index + 1, skillId: next.skillId,
         ...(index === 1 ? { heldSinceMs: startMs } : {}),
-      }, result, solo);
+      }, result, summerCompound?.runner??solo);
       naturalStopDeltaMs ??= measured.guide?.naturalStopMs == null ? null : measured.guide.naturalStopMs - startMs;
       record(successorKinds[index], measured);
     }
     let teamResult;
-    try { teamResult = team.run(prefix); }
-    catch (error) { if (!unboundReplay(error)) throw error; }
-    const teamLife = teamResult && lifeFor(teamResult, predecessor.id);
-    const sameForm = teamLife && teamLife.controlId === life.controlId &&
-      teamLife.formIndex === life.formIndex && teamLife.startedAtMs === startMs;
-    const switched = sameForm
-      ? await guideFor({ actorId, inputType: 'switch', targetActorId: `actor-${partner}` }, teamResult, team, startMs + stepMs)
-      : { guide: null, unavailable: new Set(['source-switch-prefix-unresolved']) };
-    record('switch', switched);
+    if(!compound){
+      try { teamResult = team.run(prefix); }
+      catch (error) { if (!unboundReplay(error)) throw error; }
+      const teamLife = teamResult && lifeFor(teamResult, predecessor.id);
+      const sameForm = teamLife && teamLife.controlId === life.controlId &&
+        teamLife.formIndex === life.formIndex && teamLife.startedAtMs === startMs;
+      const switched = sameForm
+        ? await guideFor({ actorId, inputType: 'switch', targetActorId: `actor-${partner}` }, teamResult, team, startMs + stepMs)
+        : { guide: null, unavailable: new Set(['source-switch-prefix-unresolved']) };
+      record('switch', switched);
+    }else transitions.switch={status:'unknown',earliestDeltaMs:null,sustainedDeltaMs:null,safeDeltaMs:null,reasons:['compound-successor-unmeasured']};
     const cutoffs = Object.values(transitions).filter(row => row.status === 'verified' && row.stopsPredecessor &&
       Number.isSafeInteger(row.safeDeltaMs) && row.safeDeltaMs > 0).map(row => row.safeDeltaMs);
     const bestCutoffDeltaMs = naturalStopDeltaMs == null || !cutoffs.length ? null : Math.min(naturalStopDeltaMs, ...cutoffs);
     const deltas = result.simulation.threeValueRuntimeProjection.runtimeStateSnapshots.runtimeDeltas;
-    const damageTimes = deltas.filter(row => row.actorId === actorId && row.trackKey === 'enemyHpDamage' && row.timeMs >= startMs);
+    const damageTimes = deltas.filter(row => row.actorId === actorId && row.trackKey === 'enemyHpDamage' && row.timeMs >= startMs&&
+      (!compound||group.sourceActionIds.includes(row.actionId)));
     const lastDamageDeltaMs = damageTimes.length ? Math.max(...damageTimes.map(row => row.timeMs)) - startMs : null;
     const derivationWindows=characterId===101010
       ?Object.fromEntries(successorKinds.slice(0,4).map(kind=>[kind,measureDerivationWindows(prefix,result,kind)])):undefined;
     const stanceWindows=characterId===101010?api.projectCnStanceWindows(result.compilation.scenario,
       result.simulation.cnBuffSkillIndices?.elementWindows).filter(window=>window.actionId===predecessor.id)
       .map(window=>({elementId:window.elementId,startDeltaMs:window.startMs-startMs,endDeltaMs:window.endMs-startMs})):undefined;
+    if(compound){
+      assert.equal(compound.inputControlId,10900210);
+      assert.equal(compound.tailControlId,10900241);
+      const transition=transitions['normal-attack'];
+      const verifiedTarget=transition.presentation?.find(row=>row.inputDeltaMs===transition.safeDeltaMs);
+      if(verifiedTarget){
+        const {candidates}=api.observeCnHandoffCandidates({result,query:{actorId,actionId:predecessor.id,
+          next:{actorId,inputType:1,skillId:normal.skillId,gesture:'tap'}}});
+        const point=candidates.find(row=>row.inputAtMs===startMs+transition.safeDeltaMs&&row.route===transition.safeRoute);
+        if(point?.route==='cast'){
+          const times=new Set(candidates.filter(row=>row.route===point.route&&row.sourceKey===point.sourceKey&&
+            row.ordinal===point.ordinal&&row.executingActionId===point.executingActionId).map(row=>row.inputAtMs));
+          let end=point.inputAtMs;
+          while(times.has(end+stepMs))end+=stepMs;
+          compound.normalWindow={minDeltaMs:transition.safeDeltaMs,maxDeltaMs:end-startMs,target:verifiedTarget};
+        }
+      }
+    }
     entries.push({ characterId, skillId: life.skillId, inputSkillId: predecessor.skillId, actionKind: kind,
       controlId: life.controlId, formIndex: life.formIndex, naturalStopDeltaMs, bestCutoffDeltaMs, lastDamageDeltaMs,
+      ...(compound?{compound}:characterId===109002&&kind==='normal-attack'?{normalStage:prefix.length}:{}),
       ...(sourceContext ? { sourceContext, witness: prefix.map(action=>[action.skillId,action.startMs,action.normalInputMode??null]) } : {}),
       ...(derivationWindows?{derivationWindows}:{}),...(stanceWindows?.length?{stanceWindows}:{}),
       transitions });
@@ -332,6 +373,50 @@ async function generateHero(api, { characterId, witnessGrade, witnessOffset, wit
       await emit(prefix, normal.actionKind);
     }
     for (const move of standard.slice(1)) await emit([draft(move.skillId, 'first', 0)], move.actionKind);
+    if(characterId===109002){
+      const naked=entries.find(row=>row.controlId===10900210);
+      const last=entries.find(row=>row.normalStage===actualNormals.length);
+      const a6HeavyAt=actualNormals.at(-1).startMs+last.transitions['charged-attack'].safeDeltaMs;
+      for(let grade=0;grade<=6;grade++){
+        const reference={...options,baseline:{...options.baseline,grade,...(grade>0?{nativePanel:1,characterLevel:50}:{})}};
+        const runner=createRunner(api,(actions,extra)=>api.applyCnBossReleaseScope(
+          api.createCnCharacterPlanningInput({...reference,...extra,actions},source)));
+        const move=(inputType,id,startMs)=>draft(standard[inputType-1].skillId,id,startMs);
+        const e=move(3,'e',0),r=move(4,'r',0);
+        const witnesses=[
+          [[],0,null],[[e],1800,null],[[r],4580,null],[prefix,a6HeavyAt,null],
+          [[],0,120],[[e],1800,120],
+        ];
+        for(const [before,at,chargeDurationMs] of witnesses){
+          const h={...move(2,'h',at),chargeDurationMs};
+          const actions=[...before,h];
+          const result=runner.run(actions);
+          let nakedReference=null;
+          if(!before.length&&chargeDurationMs==null){
+            const group=api.projectCnSemanticMainSkillGroups({scenario:result.compilation.scenario,
+              lifecycles:result.simulation.cnActionProgramRuns.mainSkillLifecycles}).find(row=>row.actionId==='h');
+            const sameTick=lifeFor(result,group?.finalActionId)?.startedAtMs;
+            assert(Number.isSafeInteger(sameTick));
+            const transitions={};
+            for(const inputType of [3,4]){
+              const next={actorId,inputType,skillId:standard[inputType-1].skillId};
+              const {guide}=api.observeCnHandoffCandidates({result,query:{actorId,actionId:'h',next}});
+              const kind=successorKinds[inputType-1];
+              try{runner.run([...actions,move(inputType,'same-tick',sameTick)]);}
+              catch(error){
+                if(!/同帧，需要明确先后顺序/.test(error.message))throw error;
+                transitions[kind]={...compactGuide(guide,at),uncertainDeltaMs:sameTick-at,
+                  reasons:[...new Set([...(guide.reasons??[]),'same-tick-trigger-order-unproven'])]};
+              }
+              if(grade===0&&transitions[kind])transitions[kind]={...naked.transitions[kind],
+                uncertainDeltaMs:sameTick-at};
+            }
+            nakedReference={transitions};
+          }
+          await emit(actions,'charged-attack',result,null,{runner,grade,reference:nakedReference});
+        }
+      }
+    }
     if (characterId === 101010) {
       const enhancedE=[draft(10101013,'stance-r',0),draft(10101012,'stance-e',5200)];
       const enhancedResult=solo.run(enhancedE),e=entries.find(entry=>entry.controlId===10101012&&entry.formIndex===0);

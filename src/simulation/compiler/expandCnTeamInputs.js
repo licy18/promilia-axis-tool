@@ -5,6 +5,7 @@ import {captureCnProgramFormPrefix,setCnScenarioObservedProgramPrefix} from './c
 import {isCnObservedSourceData} from '../mechanics/cnNativePrefixReadCache';
 import {createCnCombatTimelinePreview} from '../mechanics/cnCombatTimelineAdapter';
 import {getCnPendingContactFreezeBlocks} from '../mechanics/cnInputControls';
+import {resolveCnPlayerControlAt} from '../mechanics/cnPlayerSwitchState';
 import {collectCnActionDamageFacts} from '../projection/cnActionCompletions';
 
 const preserved=['cnBridgeDerivations','cnCounterDerivations','cnInstantCounterSources','cnPostCounterInputDerivations',
@@ -124,24 +125,35 @@ export function expandCnTeamInputs({project,scenario,gameData,contract,collectTi
     for(const key of preserved)if(previous[key])next[key]=previous[key];
     refresh();
   };
-  const flushLeaves=untilMs=>{
+  const flushLeaves=(untilMs,switchBoundary=false)=>{
     const maxOperations=durationMs/20*scenario.actors.length+contract.teamSwitches.inputs.length+1;
     for(let attempt=0;attempt<maxOperations;attempt++){
       const state=preview(untilMs);
       const ready=state.programRuns.playerSwitchExits?.exits.filter(exit=>exit.leaveSkillPending&&
         exit.leaveSkillReleaseAtMs<untilMs&&!next.actions.some(action=>action.id===exit.leaveSkillActionId))??[];
       const exit=ready.sort((a,b)=>a.leaveSkillReleaseAtMs-b.leaveSkillReleaseAtMs)[0];
-      const pending=findCnPendingSourceMainSkillCast({scenario:next,state,contract:working,gameData});
+      const pendingIn=observation=>findCnPendingSourceMainSkillCast({scenario:next,state:observation,contract:working,gameData});
+      let pending=pendingIn(state);
+      // A truncated preview can mistake the highest charge stage reached
+      // before this boundary for the default final stage. Expand against
+      // the same world horizon as Linear, then apply the input boundary.
+      if(pending?.triggerPhase==='charging'&&untilMs<durationMs)pending=pendingIn(preview(durationMs));
       const automatic=pending&&(pending.timeMs<untilMs||pending.triggerPhase==='charging'&&pending.timeMs===untilMs)?pending:null;
       if(automatic&&(!exit||automatic.timeMs<exit.leaveSkillReleaseAtMs||automatic.triggerPhase==='charging'&&automatic.timeMs===exit.leaveSkillReleaseAtMs)){
+        if(switchBoundary&&automatic.triggerPhase==='charging'&&automatic.timeMs===untilMs&&
+          automatic.actorId===resolveCnPlayerControlAt(working.teamSwitchState.state,untilMs)?.actorId)
+          return {state,simultaneousCharge:automatic};
         const parent=next.actions.find(action=>action.id===automatic.sourceActionId);
         if(!parent)throw new Error('自动追击没有对应实际主技能');
+        const previousActionCount=next.actions.length;
         next=expandCnLinearInputs({sourceProject:asProject(next),scenario:{...next,cnPostCounterBridgeInputs:[]},gameData,contract:working,
           inputs:[{actionId:parent.id,timeMs:parent.startMs}],counterDurationMs:durationMs,general:true,compile,
           initialRoutedInputs:next.cnPostCounterBridgeInputs??[],beforeMs:Math.min(untilMs,exit?.leaveSkillReleaseAtMs??Infinity),collectTimelineDisplayFacts});
+        if(next.actions.length<=previousActionCount)
+          throw new Error(`CN 退场展开没有推进原生派生 ${automatic.id}（${automatic.timeMs}ms）`);
         refresh();continue;
       }
-      if(!exit)return state;
+      if(!exit)return {state};
       const release=working.teamSwitchState.generated.find(action=>action.id===exit.leaveSkillActionId);
       if(!release)throw new Error('实际离场等待结束但缺少对应星携来源');
       append({...release,startMs:exit.leaveSkillReleaseAtMs},state);
@@ -158,7 +170,7 @@ export function expandCnTeamInputs({project,scenario,gameData,contract,collectTi
   for(let eventIndex=startEventIndex;eventIndex<events.length;eventIndex++){
     const event=events[eventIndex];
     if(canUseSwitchCache)savedPrefixTuples.push(checkpointEventKey(event));
-    const state=flushLeaves(event.timeMs);
+    const {state,simultaneousCharge}=flushLeaves(event.timeMs,event.kind==='switch');
     const initialObservation=displayObservation?.scenario===next&&displayObservation.contract===working?displayObservation.state:null;
     displayObservation=null;
     if(event.kind==='switch'){
@@ -167,6 +179,8 @@ export function expandCnTeamInputs({project,scenario,gameData,contract,collectTi
       const switches=refresh(state);
       const request=switches.state.requests.find(request=>request.id===event.id);
       if(!request.accepted)throw new Error(`切人 ${request.id} 未通过：${request.reason}`);
+      if(simultaneousCharge?.actorId===request.sourceActorId)
+        throw new Error(`切人 ${request.id} 在 ${event.timeMs}ms 与自动派生技能 ${simultaneousCharge.skillId} 的蓄力松手同帧，需要明确先后顺序`);
       const pendingSwitchFreeze=getCnPendingContactFreezeBlocks({controls:state.programRuns.inputControls,actorId:request.sourceActorId,timeMs:event.timeMs});
       if(pendingSwitchFreeze.length){
         const first=pendingSwitchFreeze.reduce((a,b)=>a.timeMs<=b.timeMs?a:b);

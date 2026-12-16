@@ -3233,7 +3233,7 @@ export function compileCnNativeLayerState({scenario,binding,bound,baseCommands=[
       for(const current of playerShieldInstances.values()){
         if(!current.active||!current.physical||current.targetActorId===target)continue;
         const oldActorId=current.targetActorId,oldShieldId=current.physicalId;
-        const ordinal=++sharedShieldOrdinal,newId=`${current.instanceId}:switch:${event.requestId}`;
+        const ordinal=++shieldOrdinal,newId=`${current.instanceId}:switch:${event.requestId}`;
         shieldEvents.push({id:`${event.id}:remove:${oldShieldId}`,operation:'remove',targetKind:'actor',targetId:oldActorId,
           timeMs:event.timeMs,sourceSequencePath:[...event.sourceSequencePath,ordinal,0],shieldId:oldShieldId});
         const shield={...current.shield,id:newId,nativeOrder:{...current.shield.nativeOrder,

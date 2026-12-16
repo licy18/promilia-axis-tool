@@ -7,14 +7,16 @@
     </div>
 
     <!-- Mode: Buff / Debuff / Stance -->
-    <article v-if="mode === 'buff' && focusedBuff" class="detail-card" :class="{ 'is-stance-card': isFocusedStance }" data-testid="cn-detail-buff">
+    <article v-if="mode === 'buff' && focusedBuff" class="detail-card" :class="{ 'is-stance-card': isFocusedStance, 'is-core-buff-card': isFocusedCoreBuff }" data-testid="cn-detail-buff">
       <header class="detail-header">
         <div>
           <span class="detail-eyebrow">
             {{
               isFocusedStance
                 ? '角色形态详情 · 联动 rDPS'
-                : (isFocusedDebuff ? '敌方减益（Debuff）详情 · 联动 rDPS' : '角色 / 奇波增益（Buff）详情 · 联动 rDPS')
+                : (isFocusedCoreBuff
+                  ? '核心增益详情 · 联动 rDPS'
+                  : (isFocusedDebuff ? '敌方减益（Debuff）详情 · 联动 rDPS' : '角色 / 奇波增益（Buff）详情 · 联动 rDPS'))
             }}
           </span>
           <h4>{{ focusedBuff.label }}</h4>
@@ -28,17 +30,19 @@
             {{
               isFocusedStance
                 ? '角色形态'
-                : (isFocusedDebuff ? `敌方减益 · ${buffSourceKindLabel(focusedBuff)}` : buffSourceKindLabel(focusedBuff))
+                : (isFocusedCoreBuff
+                  ? '核心增益'
+                  : (isFocusedDebuff ? `敌方减益 · ${buffSourceKindLabel(focusedBuff)}` : buffSourceKindLabel(focusedBuff)))
             }}
           </span>
-          <span v-if="!isFocusedStance || Number(focusedBuff.stacks) > 1" class="detail-badge">{{ focusedBuff.stacks }} 层</span>
+          <span v-if="(!isFocusedStance && !isFocusedCoreBuff) || Number(focusedBuff.stacks) > 1" class="detail-badge">{{ focusedBuff.stacks }} 层</span>
         </div>
       </header>
 
       <dl class="detail-source-grid" data-testid="cn-detail-buff-source-grid">
         <div class="source-cell">
           <dt>来源类别</dt>
-          <dd>{{ isFocusedStance ? '角色形态' : buffSourceKindLabel(focusedBuff) }}</dd>
+          <dd>{{ isFocusedStance ? '角色形态' : (isFocusedCoreBuff ? '核心机制增益' : buffSourceKindLabel(focusedBuff)) }}</dd>
         </div>
         <div class="source-cell">
           <dt>施加者</dt>
@@ -47,10 +51,12 @@
         <div class="source-cell is-wide">
           <dt>来源技能 / 载体</dt>
           <dd>
-            <span>{{ focusedBuff.sourceItemName || focusedBuff.label }}</span>
-            <span v-if="focusedBuff.sourceSkillId != null" class="source-id-chip">技能 #{{ focusedBuff.sourceSkillId }}</span>
-            <span v-if="focusedBuff.elementId != null" class="source-id-chip">元素 #{{ focusedBuff.elementId }}</span>
-            <span v-if="focusedBuff.effectId" class="source-id-chip">{{ focusedBuff.effectId }}</span>
+            <span>{{ focusedBuffCarrierLabel }}</span>
+            <template v-if="!isFocusedStance && !isFocusedCoreBuff">
+              <span v-if="focusedBuff.sourceSkillId != null" class="source-id-chip">技能 #{{ focusedBuff.sourceSkillId }}</span>
+              <span v-if="focusedBuff.elementId != null" class="source-id-chip">元素 #{{ focusedBuff.elementId }}</span>
+              <span v-if="focusedBuff.effectId" class="source-id-chip">{{ focusedBuff.effectId }}</span>
+            </template>
           </dd>
         </div>
         <div class="source-cell is-wide">
@@ -113,6 +119,28 @@
           </li>
         </ul>
       </div>
+
+      <details
+        v-if="(isFocusedStance || isFocusedCoreBuff) && (focusedBuff.sourceSkillId != null || focusedBuff.elementId != null || focusedBuff.effectId)"
+        class="detail-source-evidence"
+        data-testid="cn-detail-buff-source-evidence"
+      >
+        <summary>源表证据</summary>
+        <dl class="detail-evidence-grid">
+          <div v-if="focusedBuff.sourceSkillId != null">
+            <dt>技能编号</dt>
+            <dd class="mono">{{ focusedBuff.sourceSkillId }}</dd>
+          </div>
+          <div v-if="focusedBuff.elementId != null">
+            <dt>状态元素</dt>
+            <dd class="mono">{{ focusedBuff.elementId }}</dd>
+          </div>
+          <div v-if="focusedBuff.effectId">
+            <dt>内部标识</dt>
+            <dd class="mono">{{ focusedBuff.effectId }}</dd>
+          </div>
+        </dl>
+      </details>
     </article>
 
     <!-- Mode: Elemental Mark -->
@@ -617,6 +645,7 @@ import { getCnPlanningPets } from '../../domain/cnPetPlanning';
 import { CN_MARK_LABELS } from '../../domain/cnCommonMarks';
 import { getCnHitIndex, listActionHits, projectHitDetail } from '../../simulation/projection/cnHitProvenanceProjection';
 import { formatInt, formatMs, formatPercent, formatSeconds } from './cnDisplayFormat';
+import { resolveCnBuffEndReason } from './cnCoreBuffPresentation';
 import CnHitDamageLedger from './CnHitDamageLedger.vue';
 
 const props = defineProps({
@@ -950,7 +979,19 @@ const focusedCd = computed(() => {
   return bars.find(b => b.id === props.focusItem.id || b.actionId === props.focusItem.id) ?? null;
 });
 
-const isFocusedStance = computed(() => Boolean(focusedBuff.value?.isStance));
+const isFocusedStance = computed(() => Boolean(focusedBuff.value?.isStance || focusedBuff.value?.coreBuffRole === 'core-stance'));
+const isFocusedCoreBuff = computed(() => Boolean(focusedBuff.value?.isCoreBuff && !isFocusedStance.value));
+
+const focusedBuffCarrierLabel = computed(() => {
+  const b = focusedBuff.value;
+  if (!b) return '';
+  if (isFocusedStance.value || isFocusedCoreBuff.value) {
+    const itemName = String(b.sourceItemName ?? '').trim();
+    const looksRaw = !itemName || /^(?:buff|ast_|cn-|\d+$)/i.test(itemName);
+    return looksRaw ? (b.label || '核心状态') : itemName;
+  }
+  return b.sourceItemName || b.label;
+});
 
 const focusedStanceWindow = computed(() => {
   const b = focusedBuff.value;
@@ -985,13 +1026,14 @@ const focusedBuffWindowMeta = computed(() => {
   const rawEndMs = sw?.rawEndMs ?? b?.rawEndMs ?? null;
   const reason = sw?.reason ?? b?.endReason ?? null;
   const truncatedRawEndMs = isFocusedStance.value && Number.isFinite(rawEndMs) && rawEndMs > endMs ? rawEndMs : null;
-  const endReasonText = isFocusedStance.value ? stanceEndReasonLabel(reason) : endReasonLabel(reason);
+  const endReasonText = isFocusedStance.value ? stanceEndReasonLabel(reason, b) : endReasonLabel(reason, b);
   return { startMs, endMs, truncatedRawEndMs, endReasonText };
 });
 
 const isBuffFunctionalOnly = computed(() => {
   const b = focusedBuff.value;
   if (!b) return false;
+  if (b.isCoreBuff || b.isStance || b.coreBuffRole === 'core-stance') return false;
   if (b.hasDirectAttributeModifiers === false) return true;
   if (b.hasDirectAttributeModifiers === true) return false;
   const summary = String(b.effectSummary ?? '').trim();
@@ -1340,10 +1382,26 @@ const actionCompletionNotice = computed(() => {
   const summary = actionSummary.value;
   const aid = summary?.actionId;
   if (aid == null || aid === '') return null;
-  const fromPropAction = (props.actions ?? []).find(a => a.id === aid)?.completion ?? null;
+  const propAction = (props.actions ?? []).find(a => a.id === aid) ?? null;
+  const fromPropAction = propAction?.completion ?? null;
   const fromReportAction = (props.report?.actions ?? []).find(a => a.id === aid)?.completion ?? null;
   const fromReportList = (props.report?.actionCompletions ?? []).find(c => c.actionId === aid) ?? null;
-  if (!fromPropAction && !fromReportAction && !fromReportList) return null;
+  const isUnverifiedCompound = Boolean(
+    propAction &&
+    (propAction.handoffVerification === 'unverified-derived-handoff' ||
+      (propAction.provisionalDerived && propAction.optimalDisplayCutoffMs == null && Number.isFinite(propAction.optimalDisplayNaturalDurationMs)))
+  );
+  if (!fromPropAction && !fromReportAction && !fromReportList) {
+    if (isUnverifiedCompound) {
+      return {
+        kind: 'unverified-handoff',
+        title: '自然结束 · 保伤待核',
+        summaryLine: '当前复合／派生形态暂无已核验的提前保伤截点，时间轴按自然收招展示，不吸附未证 20ms 落点。',
+        guidanceLine: '',
+      };
+    }
+    return null;
+  }
   const c = {
     ...(fromPropAction ?? {}),
     ...(fromReportAction ?? {}),
@@ -1457,6 +1515,15 @@ const actionCompletionNotice = computed(() => {
       kind: 'shifted-complete',
       title: `已完整结算${ratioText}（其中 ${shiftedHits} 段受后续停表/动作顺延，未丢失伤害）`,
       summaryLine: '',
+      guidanceLine: '',
+    };
+  }
+
+  if (isUnverifiedCompound) {
+    return {
+      kind: 'unverified-handoff',
+      title: '自然结束 · 保伤待核',
+      summaryLine: '当前复合／派生形态暂无已核验的提前保伤截点，时间轴按自然收招展示，不吸附未证 20ms 落点。',
       guidanceLine: '',
     };
   }
@@ -1826,15 +1893,33 @@ function focusLinkedOverlay(pill) {
   emit('update:focusItem', { kind: pill.kind, id: pill.id, data: pill.data });
 }
 
-function endReasonLabel(reason) {
-  return ({ expiry: '自然到期', remove: '提前清除', dispel: '提前清除', end: '观察截止', 'observation-end': '观察截止' })[reason] ?? '观察记录';
+function endReasonLabel(reason, bar = null) {
+  const resolved = resolveCnBuffEndReason(bar, {
+    reason,
+    allBars: props.report?.timelineOverlays?.buffBars ?? [],
+    report: props.report,
+    actions: props.actions,
+  });
+  if (resolved.kind === 'reapplied' || resolved.kind === 'consumed-brave-spear' || resolved.kind === 'expiry' || resolved.kind === 'remove') {
+    return resolved.label;
+  }
+  return ({ end: '观察截止', 'observation-end': '观察截止' })[reason] ?? '观察记录';
 }
 
-function stanceEndReasonLabel(reason) {
+function stanceEndReasonLabel(reason, bar = null) {
+  const resolved = resolveCnBuffEndReason(bar, {
+    reason,
+    allBars: props.report?.timelineOverlays?.buffBars ?? [],
+    report: props.report,
+    actions: props.actions,
+  });
+  if (resolved.kind === 'reapplied' || resolved.kind === 'consumed-brave-spear' || resolved.kind === 'expiry') {
+    return resolved.label;
+  }
+  if (resolved.kind === 'remove') {
+    return Number(bar?.elementId) === 109002157 ? '提前清除' : '被清除/重挂';
+  }
   return ({
-    expiry: '自然到期',
-    dispel: '被清除/重挂',
-    remove: '被清除/重挂',
     'observation-end': '持续至轴末',
     end: '持续至轴末',
   })[reason] ?? '观察记录';

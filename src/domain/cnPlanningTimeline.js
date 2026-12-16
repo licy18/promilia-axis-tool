@@ -12,6 +12,7 @@ import {
   lookupCnStaticActionBestCutoffMs,
   lookupCnStaticHandoffEntry,
   lookupCnStaticDerivationWindow,
+  lookupCnStaticCompoundHandoffEntry,
   CN_STATIC_HANDOFF_CATALOG,
 } from './cnStaticHandoffCatalog';
 
@@ -162,6 +163,55 @@ function planningCompoundTail(group, report, actorId, startMs) {
   return {...output,mainLifecycle:life,sourceHandoffContext:report.sourceHandoffContexts?.find(row=>row.actionId===output.id)};
 }
 
+const summerHeroId=109002;
+const summerHeavyId=10900210;
+const summerSpearId=10900241;
+const isSummerHeavy=action=>(action?.inputSkillId??action?.skillId)===summerHeavyId;
+
+function summerCompoundEntry(actions,root,report,baseline,baselinesByCharacter,tail){
+  const actorId=cnHandoffActorId(root);
+  const setup={...baseline,...baselinesByCharacter?.[summerHeroId]};
+  const inputs=actions.filter(row=>row.startMs<root.startMs&&!row.sourceTriggeredFragment&&!row.derivedReadonly&&
+    (row.type==null||row.type==='skill')&&cnHandoffActorId(row)===actorId).sort((a,b)=>a.startMs-b.startMs);
+  const previous=inputs.at(-1);
+  const observedRoot=matchingPlanningOutput(root,report);
+  if(observedRoot&&!tail)return null;
+  if(!tail&&(setup.firstPassiveStartup||actions.some(row=>row.type==='switch'&&row.startMs<=root.startMs)))return null;
+  let previousForm=previous?planningHandoffForm(previous,report):null;
+  if(previous&&!previousForm.proved){
+    const inputId=previous.inputSkillId??previous.skillId;
+    if(inputId===10900213&&!tail&&(setup.initialEnergy??100)<100)return null;
+    if(inputId===10900212||inputId===10900213){
+      previousForm={controlId:inputId,formIndex:0};
+    }else{
+      const route=normalCatalogRows.get(summerHeroId);
+      const times=inputs.length===route?.length?staticNormalChainTimes(route,inputs[0].startMs):null;
+      const isTap=row=>row?.skillId===10900201&&row.normalInputMode==='tap'&&row.chargeDurationMs==null;
+      const opening=times&&inputs.every((row,i)=>isTap(row)&&row.startMs===times[i]);
+      const [heavy,a5,a6]=inputs.slice(-3);
+      let continued=false;
+      if(!opening&&isSummerHeavy(heavy)&&isTap(a5)&&isTap(a6)){
+        const witness=summerCompoundEntry(actions,heavy,report,baseline,baselinesByCharacter,null);
+        const window=witness?.compound.normalWindow;
+        const a5At=a5.startMs-heavy.startMs,stage5=route?.at(-2);
+        continued=window&&stage5&&window.target.controlId===stage5.controlId&&a5At>=window.minDeltaMs&&a5At<=window.maxDeltaMs&&
+          a6.startMs-a5.startMs===stage5.transitions['normal-attack'].earliestDeltaMs;
+      }
+      if(!opening&&!continued)return null;
+      previousForm={controlId:route.at(-1).controlId,formIndex:route.at(-1).formIndex};
+    }
+  }
+  const rootLife=observedRoot?report.mainSkillLifecycles?.find(row=>row.actionId===root.id):null;
+  return lookupCnStaticCompoundHandoffEntry(summerHeroId,{
+    inputControlId:rootLife?.controlId??summerHeavyId,inputFormIndex:rootLife?.formIndex??0,
+    tailControlId:tail?.mainLifecycle.controlId,tailFormIndex:tail?.mainLifecycle.formIndex,
+    tailStartDeltaMs:tail?tail.startMs-root.startMs:null,
+    predecessorControlId:previousForm?.controlId??null,predecessorFormIndex:previousForm?.formIndex??null,
+    predecessorDeltaMs:previous?root.startMs-previous.startMs:null,
+    grade:setup.grade??0,chargeDurationMs:root.chargeDurationMs??null,
+  });
+}
+
 function derivedHandoffCandidate(selector,life,observation){
   const {characterId,startedAtMs,actorId,actionId,controlId,formIndex,next,prefixKey,observationMs}=selector;
   const {executingActionId=actionId,earliest=null}=observation??{};
@@ -273,20 +323,22 @@ export function resolveCnStaticHandoffGuide(options={}, {proveOrdinaryAppend=fal
   const compound=planningCompoundGroup(predecessor,report);
   const compoundTail=compound&&planningCompoundTail(compound,report,resolvedActorId,startedAtMs);
   const tail=compoundTail&&(limitMs==null||limitMs>=compoundTail.startMs)?compoundTail:null;
-  if(!tail&&handoffQuery?.actionId!==undefined&&handoffQuery.actionId!==predecessor.id)return null;
+  const summerHeavy=characterId===summerHeroId&&isSummerHeavy(predecessor);
+  if(!tail&&handoffQuery?.actionId!==undefined&&handoffQuery.actionId!==predecessor.id&&
+    !(summerHeavy&&handoffQuery.actionId===compoundTail?.id))return null;
   const phase=tail??predecessor;
   const life=(matchingPlanningOutput(phase,report)?report?.mainSkillLifecycles?.find(item=>item.actionId===phase.id):null)??phase.mainLifecycle??null;
   const form=planningHandoffForm(phase,report);
   form.actionKind??=lookupCnStaticHandoffEntry({characterId,skillId:Number(phase.inputSkillId??phase.skillId)})?.actionKind;
   const hasPrior=semantic.some(action=>action!==predecessor&&action.startMs<startedAtMs&&
     (action.type==='skill'||action.type==null)&&cnHandoffActorId(action)===resolvedActorId);
-  if(!compound&&!form.proved&&characterId===101010){
+  if(!compound&&!form.proved&&(characterId===101010||characterId===summerHeroId)){
     const prefix=semantic.slice(0,semantic.indexOf(predecessor)+1);
     const relevant=action=>!action.sourceTriggeredFragment&&!action.derivedReadonly&&
       (action.type==='switch'||cnHandoffActorId(action)===resolvedActorId&&(action.type==='skill'||action.type==null));
     const projectedPrefix=projectedActions?.filter(action=>action.startMs<=startedAtMs&&relevant(action));
     const authored=prefix.filter(relevant);
-    const cached=projectedPrefix?.at(-1)?.provisionalDerived===true&&projectedPrefix.length===authored.length&&
+    const cached=characterId===101010&&projectedPrefix?.at(-1)?.provisionalDerived===true&&projectedPrefix.length===authored.length&&
       authored.every((action,index)=>{
         const view=projectedPrefix[index];
         return view.id===action.id&&view.startMs===action.startMs&&(view.inputSkillId??view.skillId)===(action.inputSkillId??action.skillId)&&
@@ -296,9 +348,10 @@ export function resolveCnStaticHandoffGuide(options={}, {proveOrdinaryAppend=fal
       });
     const cachedHint=cached?projectedPrefix.at(-1).presentationHint:null;
     const hint=cachedHint?.sourceContext&&(!cachedHint.prefixKey||prefixKey==='static-catalog'||cachedHint.prefixKey===prefixKey)
-      ?cachedHint:projectCnPlanningHints(prefix,{report,prefixKey}).get(predecessor.id);
-    if(hint?.sourceContext){
-      Object.assign(form,{skillId:hint.skillId,controlId:hint.controlId,formIndex:hint.formIndex,sourceContext:hint.sourceContext,proved:true});
+      ?cachedHint:projectCnPlanningHints(prefix,{report,prefixKey,baseline,baselinesByCharacter}).get(predecessor.id);
+    if(hint&&(characterId===summerHeroId||hint.sourceContext)){
+      Object.assign(form,{skillId:hint.skillId,controlId:hint.controlId,formIndex:hint.formIndex,
+        ...(hint.sourceContext?{sourceContext:hint.sourceContext}:{}),proved:true});
     }
   }
   const nextIsNormal=(handoffQuery?.next?.inputType??inputType)===handoffInputTypes['normal-attack'];
@@ -345,6 +398,14 @@ export function resolveCnStaticHandoffGuide(options={}, {proveOrdinaryAppend=fal
     cooldownReadiness:effectiveReadiness,
     observationMs:Number.isFinite(observationMs)&&observationMs>0?observationMs:Infinity,
   };
+  if(summerHeavy){
+    const entry=summerCompoundEntry(semantic,predecessor,report,baseline,baselinesByCharacter,compoundTail);
+    const authored={...baseSelector,actionId:predecessor.id,startedAtMs,
+      executingActionId:compoundTail?.id??predecessor.id,compound:entry?.compound};
+    if(!entry)return derivedHandoffCandidate(authored,compoundTail?.mainLifecycle,{executingActionId:authored.executingActionId});
+    const guide=buildCnStaticHandoffGuide(authored);
+    return guide&&guide.status!=='verified'?Object.freeze({...guide,skipVerification:true}):guide;
+  }
   const unresolvedForm=compound&&!compoundTail||!form.proved&&(phase.timing?.status==='stale'||hasPrior&&
     (characterId===101010||form.actionKind==='normal-attack'||form.actionKind==='charged-attack'));
   const derived=Boolean(form.sourceContext||form.formIndex>0||
@@ -382,12 +443,73 @@ function matchesCnXiaoyuEmptyEOpening(report, predecessor, actorId, targetStartM
  * The requested time is the planned input on the 20 ms grid.
  * Retained reports require matching configuration keys and an unchanged authored prefix.
  */
+function resolveCnSummerNormalHint(previous,targetStartMs,{report=null,baseline=null,baselinesByCharacter=null,
+  sourceSnapshotId=CN_PUBLIC_BETA_SOURCE_ID,prefixKey=null,actionId=null}={}){
+  if(sourceSnapshotId!==CN_PUBLIC_BETA_SOURCE_ID||!Number.isSafeInteger(targetStartMs)||targetStartMs<0||
+    targetStartMs%CN_PLANNING_INPUT_STEP_MS!==0)return null;
+  const actorId=`actor-${summerHeroId}`;
+  let predecessor=null,lastSwitch=null;
+  const cleanPrevious=[];
+  for(const row of previous){
+    if(!row||row.id===actionId||row.sourceTriggeredFragment||row.derivedReadonly||row.nativePetAi)continue;
+    if(row.type==='switch'){
+      if(row.startMs<=targetStartMs&&(!lastSwitch||row.startMs>=lastSwitch.startMs))lastSwitch=row;
+      cleanPrevious.push(row);
+      continue;
+    }
+    if(row.startMs>=targetStartMs)continue;
+    cleanPrevious.push(row);
+    if((row.type==null||row.type==='skill')&&cnHandoffActorId(row)===actorId){
+      if(!predecessor||row.startMs>=predecessor.startMs)predecessor=row;
+    }
+  }
+  if(!predecessor||(lastSwitch&&lastSwitch.startMs>=predecessor.startMs))return null;
+  const deltaMs=targetStartMs-predecessor.startMs;
+  if(isSummerHeavy(predecessor)){
+    const compound=planningCompoundGroup(predecessor,report);
+    const compoundTail=compound&&planningCompoundTail(compound,report,actorId,predecessor.startMs);
+    const entry=summerCompoundEntry(cleanPrevious,predecessor,report,baseline,baselinesByCharacter,compoundTail);
+    const normalWindow=entry?.compound?.normalWindow;
+    if(!normalWindow||deltaMs<normalWindow.minDeltaMs||deltaMs>normalWindow.maxDeltaMs)return null;
+    const target=normalWindow.target;
+    const row=lookupCnStaticHandoffEntry({characterId:summerHeroId,skillId:target.skillId,controlId:target.controlId,formIndex:target.formIndex});
+    if(!row)return null;
+    const display=getCnPlanningActionPresentation(row.skillId,row.formIndex,null,sourceSnapshotId,row.controlId).display;
+    if(!display)return null;
+    return Object.freeze({
+      skillId:row.skillId,controlId:row.controlId,formIndex:row.formIndex,display,prefixKey,
+      bestCutoffDeltaMs:row.bestCutoffDeltaMs??null,naturalDurationMs:row.naturalStopDeltaMs??null,
+      windowMinMs:predecessor.startMs+normalWindow.minDeltaMs,windowMaxMs:predecessor.startMs+normalWindow.maxDeltaMs,
+      evidence:'summer-compound-window',
+    });
+  }
+  const prevForm=planningHandoffForm(predecessor,report);
+  if(!prevForm.proved)return null;
+  const prevRow=lookupCnStaticHandoffEntry({characterId:summerHeroId,skillId:prevForm.skillId,controlId:prevForm.controlId,formIndex:prevForm.formIndex});
+  if(prevRow?.actionKind!=='normal-attack')return null;
+  const trans=prevRow.transitions?.['normal-attack'];
+  if(trans?.status!=='verified'||trans.earliestRoute!=='combo')return null;
+  const matched=trans.presentation?.find(p=>p.inputDeltaMs===deltaMs);
+  if(!matched)return null;
+  const nextRow=lookupCnStaticHandoffEntry({characterId:summerHeroId,skillId:matched.skillId,controlId:matched.controlId,formIndex:matched.formIndex});
+  if(!nextRow)return null;
+  const display=getCnPlanningActionPresentation(nextRow.skillId,nextRow.formIndex,null,sourceSnapshotId,nextRow.controlId).display;
+  if(!display)return null;
+  return Object.freeze({
+    skillId:nextRow.skillId,controlId:nextRow.controlId,formIndex:nextRow.formIndex,display,prefixKey,
+    bestCutoffDeltaMs:nextRow.bestCutoffDeltaMs??null,naturalDurationMs:nextRow.naturalStopDeltaMs??null,
+    windowMinMs:predecessor.startMs+deltaMs,windowMaxMs:predecessor.startMs+deltaMs,
+    evidence:'summer-normal-combo',
+  });
+}
+
 export function resolveCnNextPresentationHint({
   actions=[],report=null,current=true,reportContextKey,contextKey,
   stanceWindows=report?.stanceWindows,targetStartMs,next,skillId=next?.skillId,
   actorId=next?.actorId,characterId=actorId?.startsWith('actor-')?Number(actorId.slice(6)):undefined,
   actionKind=next?.actionKind,gesture=next?.gesture??'tap',sourceSnapshotId=CN_PUBLIC_BETA_SOURCE_ID,
   prefixKey=report?.handoffGuides?.[0]?.prefixKey??null,actionId,
+  baseline=null,baselinesByCharacter=null,
 }={}){
   if(sourceSnapshotId!==CN_PUBLIC_BETA_SOURCE_ID||!Number.isSafeInteger(targetStartMs)||targetStartMs<0||
     targetStartMs%CN_PLANNING_INPUT_STEP_MS!==0||gesture!=='tap')return null;
@@ -398,6 +520,19 @@ export function resolveCnNextPresentationHint({
     next?.actorId!=null&&next.actorId!==actorId||next?.inputType!=null&&next.inputType!==handoffInputTypes[kind])return null;
   const origin=lookupCnStaticHandoffEntry({characterId,skillId,actionKind:kind});
   if(!origin||skillId!=null&&origin.inputSkillId!==Number(skillId))return null;
+  if(characterId===summerHeroId&&kind==='normal-attack'){
+    const validReport=current||Boolean(report&&contextKey&&reportContextKey===contextKey&&
+      matchesRetainedPlanningPrefix(actions,report,targetStartMs,actionId))?report:null;
+    const prefix=actions
+      .filter(row=>row&&row.id!==actionId&&!row.sourceTriggeredFragment&&!row.derivedReadonly&&!row.nativePetAi&&row.startMs<targetStartMs)
+      .sort((a,b)=>a.startMs-b.startMs);
+    const prefixHints=projectCnPlanningHints(prefix,{report:validReport,current:validReport!=null,reportContextKey,contextKey,prefixKey,baseline,baselinesByCharacter});
+    const enriched=prefix.map(row=>{
+      const h=prefixHints.get(row.id);
+      return h?{...row,inputActionKind:row.inputActionKind??kind,provisionalDerived:true,presentationHint:h}:row;
+    });
+    return resolveCnSummerNormalHint(enriched,targetStartMs,{report:validReport,baseline,baselinesByCharacter,sourceSnapshotId,prefixKey,actionId});
+  }
   let predecessor=null,lastSwitch=null,earlierHeavy=null,earlierUltimate=null;
   for(const action of actions){
     if(action.id===actionId||action.sourceTriggeredFragment||action.derivedReadonly||action.startMs>=targetStartMs)continue;
@@ -521,6 +656,19 @@ function projectCnPlanningHints(orderedActions,{planning,report,current=true,rep
         previous.push({...action,inputActionKind:kind,provisionalDerived:true,presentationHint:hint});
         continue;
       }
+    }else if((action.type==='skill'||action.type==null)&&cnHandoffCharacterId(action)===summerHeroId&&
+        !action.sourceTriggeredFragment&&!action.derivedReadonly&&!planningHandoffForm(action,report).proved&&
+        (action.inputSkillId??action.skillId)===10900201&&action.normalInputMode==='tap'&&action.chargeDurationMs==null){
+      const validReport=current||Boolean(report&&contextKey&&reportContextKey===contextKey&&
+        matchesRetainedPlanningPrefix(previous,report,action.startMs))?report:null;
+      const hint=batchHint??resolveCnSummerNormalHint(previous,action.startMs,{
+        report:validReport,baseline,baselinesByCharacter,sourceSnapshotId:CN_PUBLIC_BETA_SOURCE_ID,prefixKey,actionId:action.id,
+      });
+      if(hint){
+        hints.set(action.id,hint);
+        previous.push({...action,inputActionKind:'normal-attack',provisionalDerived:true,presentationHint:hint});
+        continue;
+      }
     }else if(batchHint&&!planningHandoffForm(action,report).proved){
       hints.set(action.id,batchHint);
     }
@@ -556,7 +704,7 @@ function staticNormalRoute(characterId,definition,enhanced){
   }
   const route=rows.filter(row=>!row.sourceContext&&row.inputSkillId===definition.entrySkillId);
   if(route.length<2||route.length>definition.maxInputs||route[0]?.skillId!==definition.entrySkillId||
-    route.some((row,i)=>definition.sequenceBySkill?.[row.skillId]!==i+1)||
+    route.some((row,i)=>(row.normalStage??definition.sequenceBySkill?.[row.skillId])!==i+1)||
     route.at(-1).transitions?.['normal-attack']?.earliestRoute!=='stop')return null;
   return route;
 }
@@ -757,7 +905,14 @@ export function resolveCnStaticNormalChainPlan({planning,actions=[],report=null,
   const normalAt=observedWindows.flatMap(row=>row.timesMs??[]);
   const form=phase&&planningHandoffForm(phase,report);
   const observedStop=evidence?report.mainSkillLifecycles?.find(row=>row.actionId===phase.id)?.stoppedAtMs:null;
-  const guide=!normalAt.length&&predecessor&&resolveCnStaticHandoffGuide({...selector,beforeMs:startMs});
+  const summerHeavy=characterId===summerHeroId&&isSummerHeavy(predecessor);
+  const guide=(!normalAt.length||summerHeavy)&&predecessor&&resolveCnStaticHandoffGuide({...selector,beforeMs:startMs});
+  const summerWindow=guide?.compound?.normalWindow;
+  const summerDelta=startMs-predecessor?.startMs;
+  const summerTarget=guide?.status==='verified'&&summerHeavy?
+    (summerWindow&&summerDelta>=summerWindow.minDeltaMs&&summerDelta<=summerWindow.maxDeltaMs?summerWindow.target:
+      guide.presentation?.find(row=>row.inputAtMs===startMs)??
+      (Number.isFinite(guide.naturalStopMs)&&startMs>guide.naturalStopMs?{skillId,formIndex:0}:null)):null;
   let ordinaryPrefix=null;
   // An equipped Xunlang without an authored pet input preserves the hero
   // windows and bond bounds. Other deployments and explicit commands still
@@ -793,8 +948,8 @@ export function resolveCnStaticNormalChainPlan({planning,actions=[],report=null,
   const observedStart=observedWindows.filter(row=>row.timesMs?.includes(startMs));
   const observedForm=observedStart.length&&observedStart.every(row=>row.nextSkillId===observedStart[0].nextSkillId&&
     row.nextSkillIndex===observedStart[0].nextSkillIndex)?observedStart[0]:null;
-  const firstSkill=observedForm?.nextSkillId??prefixTarget?.skillId??firstHint?.skillId;
-  const firstForm=observedForm?.nextSkillIndex??prefixTarget?.formIndex??firstHint?.formIndex??0;
+  const firstSkill=observedForm?.nextSkillId??summerTarget?.skillId??prefixTarget?.skillId??firstHint?.skillId;
+  const firstForm=observedForm?.nextSkillIndex??summerTarget?.formIndex??prefixTarget?.formIndex??firstHint?.formIndex??0;
   if(characterId===101010&&firstSkill===10101042){
     const entry=lookupCnStaticHandoffEntry({characterId,...form});
     const later=entry?.derivationWindows?.[kind]?.find(row=>row.target.skillId===skillId&&
@@ -1109,7 +1264,19 @@ export function getCnPlanningActionPresentation(skillId,formIndex=0,sourceAction
     const display=getCnXiaoyuDisplay(skillId,controlId,formIndex,name);
     return display?{...merged,name:'画扇春',display}:{...merged,name};
   }
-  return {...merged,name:formIndex===1?`${name}（强化）`:name};
+  if(sourceSnapshotId===CN_PUBLIC_BETA_SOURCE_ID&&Math.floor(controlId/100)===summerHeroId){
+    const stage=normalCatalogRows.get(summerHeroId)?.find(row=>row.controlId===controlId&&row.formIndex===formIndex)?.normalStage;
+    const spear=controlId===summerSpearId&&[0,1,2].includes(formIndex);
+    if(stage||spear){
+      const familyName=stage?'普攻':'重击',brave=spear&&formIndex>0;
+      const variantName=stage?`普攻 ${stage}段`:brave?'重击 · 勇毅投枪':'重击 · 突刺';
+      const display=Object.freeze({familyName,variantName,variantKey:stage?'normal':brave?'brave-spear':'heavy-thrust',
+        stage:stage??null,stageCount:stage?6:null,badge:brave?'勇':null,rawName:name,
+        evidence:Object.freeze({sourceSnapshotId,controlId,formIndex})});
+      return {...merged,name:variantName,standardName:familyName,actionKind:stage?'normal-attack':'charged-attack',display};
+    }
+  }
+  return {...merged,name};
 }
 
 function pendingCnActionDuration(action,sourceAction,kind){
@@ -1118,7 +1285,7 @@ function pendingCnActionDuration(action,sourceAction,kind){
   return estimate??(kind==='pet-command'?1200:kind==='joint-attack'?2000:CN_PLANNING_INPUT_STEP_MS);
 }
 
-function applyCnOptimalDisplayCutoffs(projected,compoundTails,pendingDurations,burstParents){
+function applyCnOptimalDisplayCutoffs(projected,compoundTails,pendingDurations,burstParents,summerCompounds){
   const semantic=projected
     .filter(action=>action&&(!action.sourceTriggeredFragment||action.derivedFromActionId)&&action.type!=='kiboEvent')
     .sort((a,b)=>a.startMs-b.startMs);
@@ -1136,6 +1303,16 @@ function applyCnOptimalDisplayCutoffs(projected,compoundTails,pendingDurations,b
     const pendingNext=action.sourceDurationMs==null?semantic.slice(i+1).find(row=>
       row.type==='skill'&&row.actorId===action.actorId&&row.startMs>action.startMs):null;
     const pendingGap=pendingNext?pendingNext.startMs-action.startMs:Infinity;
+    if(charId===summerHeroId&&isSummerHeavy(action)){
+      const entry=summerCompounds.get(action.id);
+      const natural=entry?.naturalStopDeltaMs??(action.sourceDurationMs==null?null:action.durationMs);
+      const cutoff=entry?.bestCutoffDeltaMs??null;
+      action.optimalDisplayNaturalDurationMs=natural;
+      action.optimalDisplayCutoffMs=cutoff;
+      const span=action.sourceDurationMs??pendingGap;
+      action.displayDurationMs=Math.min(cutoff??natural??pendingDurations.get(action.id),span);
+      continue;
+    }
     if(action.provisionalDerived){
       const hint=action.presentationHint;
       const entry=lookupCnStaticHandoffEntry({characterId:charId,skillId:hint.skillId,controlId:hint.controlId,
@@ -1239,6 +1416,7 @@ export function projectCnPlanningTimeline({planning,actions=[],report=null,curre
       baseline,baselinesByCharacter,teamSlots,initialActorId,petDeployments,
     }):new Map();
   const compoundTails=new Map();
+  const summerCompounds=new Map();
   const pendingDurations=new Map(),burstParents=new Set();
   const burstFragments=actions.flatMap(action=>{
     if(action.actorCharacterId!==101010||action.skillId!==10101010)return [];
@@ -1295,27 +1473,31 @@ export function projectCnPlanningTimeline({planning,actions=[],report=null,curre
     const compound=canDisplay&&!burstParents.has(action.id)&&triggerGroup?.finalActionId&&triggerGroup.finalActionId!==action.id;
     const tail=compound&&planningCompoundTail(triggerGroup,report,cnHandoffActorId(action),output.startMs);
     if(compound)compoundTails.set(action.id,tail?{...tail,startMs:action.startMs+tail.startMs-output.startMs}:null);
+    const summerHeavy=isSummerHeavy(action)&&!action.sourceTriggeredFragment&&source.catalog?.sourceSnapshotId===CN_PUBLIC_BETA_SOURCE_ID;
+    const summerEntry=summerHeavy?summerCompoundEntry(actions,action,current?report:null,baseline,baselinesByCharacter,current?tail:null):null;
+    if(summerEntry)summerCompounds.set(action.id,summerEntry);
     const burstFragment=burstIds.has(action.id);
     const tap=report?.normalInputGestures?.find(input=>input.actionId===action.id);
     const instantCounter=action.actorCharacterId===101010&&inputLife?.stoppedAtMs===output?.startMs;
     const terminal=(tap||instantCounter)&&triggerGroup?outputs.get(triggerGroup.finalActionId):null;
     const terminalPresentation=terminal?report?.planningAdapter?.actionPresentations?.[terminal.skillId]:null;
     const normalTerminal=terminalPresentation?.actionKind==='normal-attack'?terminal:null;
-    const presentationOutput=normalTerminal??(instantCounter?terminal:null)??output;
+    const presentationOutput=summerHeavy&&canDisplay&&tail?tail:normalTerminal??(instantCounter?terminal:null)??output;
     const presentationLife=presentationOutput!==output?lives.get(presentationOutput?.id):life;
     const displayedLife=instantCounter&&terminal?presentationLife:life;
-    const presentationSkillId=presentationOutput?.skillId;
-    const presentationFormIndex=presentationLife?.formIndex;
+    const presentationSkillId=presentationOutput?.skillId??summerEntry?.skillId;
+    const presentationFormIndex=presentationLife?.formIndex??summerEntry?.formIndex;
     const actualPresentation=canDisplay?report?.planningAdapter?.actionPresentations?.[presentationSkillId]:null;
-    const item=getCnPlanningActionPresentation(canDisplay?presentationSkillId:hint?.skillId??action.skillId,canDisplay?presentationFormIndex:hint?.formIndex??0,
-      actualPresentation??sourceAction,source.catalog?.sourceSnapshotId,canDisplay?(presentationLife?.controlId??presentationSkillId):hint?.controlId??null);
+    const item=getCnPlanningActionPresentation(canDisplay?presentationSkillId:hint?.skillId??summerEntry?.skillId??action.skillId,
+      canDisplay?presentationFormIndex:hint?.formIndex??summerEntry?.formIndex??0,actualPresentation??sourceAction,
+      source.catalog?.sourceSnapshotId,canDisplay?(presentationLife?.controlId??presentationSkillId):hint?.controlId??summerEntry?.controlId??null);
     if(action.sourceSwitchTriggerPhase){
       item.standardName=action.sourceSwitchTriggerPhase==='on-enter'?'入场星携':'退场星携';item.actionKind='star-carry';
     }
     if(!item.display&&!item.sourceSkillId&&sourceAction?.name)item.name=sourceAction.name;
     const group=action.generationBatch?.source==='cn-normal-input-chain'?actions.filter(a=>a.generationBatch?.batchId===action.generationBatch.batchId).sort((a,b)=>a.startMs-b.startMs):[];
     const xiaoyu=source.catalog?.sourceSnapshotId===CN_PUBLIC_BETA_SOURCE_ID&&action.actorCharacterId===101010;
-    const enhanced=canDisplay&&presentationFormIndex===1&&!xiaoyu;
+    const enhanced=canDisplay&&!xiaoyu&&presentationFormIndex===1&&[10101001,10101004,10101005].includes(presentationSkillId);
     let name=item.display?.variantName??`${enhanced?'强化':''}${item.standardName??item.name}`;
     const display=item.display;
     const sourceSequence=sourceHero?.normalChain?.sequenceBySkill?.[presentationSkillId];
@@ -1338,11 +1520,12 @@ export function projectCnPlanningTimeline({planning,actions=[],report=null,curre
       completion?.pendingReason==='bullet-firing-observation-incomplete'?'观察窗口内未发完':status==='natural-end'?'自然结束':status==='complete-follow-through'?
       (item.actionKind==='normal-attack'?'连段衔接 · 伤害完整':'完整出伤后衔接'):
       status==='damage-interrupted'&&completion?.confirmedMissingCount>0?`打断 · 少${completion.confirmedMissingCount}次伤害`:'衔接结果待确认';
-    return {id:action.id,type:'skill',actorId:`actor-${action.actorCharacterId}`,skillId:canDisplay?(instantCounter&&terminal?terminal.skillId:output.skillId):hint?.skillId??action.skillId,
+    return {id:action.id,type:'skill',actorId:`actor-${action.actorCharacterId}`,skillId:canDisplay?(summerHeavy&&tail?tail.skillId:instantCounter&&terminal?terminal.skillId:output.skillId):hint?.skillId??summerEntry?.skillId??action.skillId,
       inputSkillId:action.skillId,name,flavorName:item.name??sourceAction?.name,actionKind:item.actionKind,icon:item.icon,
       ...(display?{display}:{}),
       inputActionKind:sourceAction?.actionKind,
       ...(hint?{provisionalDerived:true,presentationHint:hint}:{}),
+      ...(summerEntry?{compoundHandoff:summerEntry.compound}:summerHeavy?{handoffVerification:'unverified-derived-handoff'}:{}),
       ...(canDisplay&&sourceContexts.has(action.id)?{sourceHandoffContext:sourceContexts.get(action.id)}:{}),
       ...(action.chargeDurationMs != null ? { chargeDurationMs: action.chargeDurationMs } : {}),
       timelineName:action.sourceSwitchTriggerPhase?item.standardName:action.sourceTriggeredFragment&&!burstFragment?`${item.display?.variantName??item.standardName??item.name}追击`:
@@ -1367,7 +1550,7 @@ export function projectCnPlanningTimeline({planning,actions=[],report=null,curre
   });
   if(source.catalog?.sourceSnapshotId===CN_PUBLIC_BETA_SOURCE_ID){
     projectCnPetActionLanes(projected,outputs,report,current);
-    if(optimalDisplayCutoff!==false)applyCnOptimalDisplayCutoffs(projected,compoundTails,pendingDurations,burstParents);
+    if(optimalDisplayCutoff!==false)applyCnOptimalDisplayCutoffs(projected,compoundTails,pendingDurations,burstParents,summerCompounds);
   }
   if (actionIssues.length) {
     const byId = new Map(projected.map(action => [action.id, action]));

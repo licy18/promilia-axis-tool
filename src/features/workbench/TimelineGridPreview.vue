@@ -1391,7 +1391,13 @@
                   'cn-preview-insert': planningMode && planningPreview?.kind==='insert' && !actionsById.has(action.id),
                   'cn-unnamed-skill': Boolean(action.skillLabel && !action.skillLabel.named),
                   'cn-ultimate-action': action.actionKind === 'ultimate',
-                  'has-cn-form-variant': Boolean(planningMode && action.display?.variantKey && action.display.variantKey !== 'normal' && action.display.variantKey !== 'heavy'),
+                  'has-cn-form-variant': Boolean(
+                    planningMode &&
+                    action.display?.variantKey &&
+                    action.display.variantKey !== 'normal' &&
+                    action.display.variantKey !== 'heavy' &&
+                    action.display.variantKey !== 'heavy-thrust'
+                  ),
                   'has-cn-damage-warning': Boolean(planningMode && action.timing?.status === 'computed' && !action.displayTimingPending && action.completion?.status === 'damage-interrupted'),
                   'is-cn-ultra-narrow': Boolean(planningMode && resolveCnActionRenderedWidthPx(action) < 8),
                   'is-cn-min-width': Boolean(
@@ -2093,6 +2099,7 @@ import { resolveWorkbenchActionVisualIdentity } from '../../domain/workbenchActi
 import { resolveVerifiedActionRuntimeResolution } from './verifiedActionMechanicsTrace';
 import { projectTimelineStateDisplaySeries } from '../../simulation/projection/projectTimelineStateDisplaySeries';
 import { readCnSpecialResourceCurveAt } from '../../simulation/projection/cnTimelineOverlayProjection';
+import { resolveCnBuffEndReason, resolveCnBuffProviderName } from './cnCoreBuffPresentation';
 import { isSwitchTriggeredDerivedAction } from '../../simulation/generation/switchTriggeredActionGeneration';
 import TimelineInitialEnergyInput from './TimelineInitialEnergyInput.vue';
 import CnTimelineBuffBand from './CnTimelineBuffBand.vue';
@@ -2191,6 +2198,9 @@ const props = defineProps({
   cnHandoffPrefixKeys: { type: Array, default: () => [] },
   cnStaticHandoffCatalog: { type: Boolean, default: false },
   cnStaticHandoffHints: { type: Array, default: () => [] },
+  cnPlanningBaseline: { type: Object, default: null },
+  cnPlanningBaselinesByCharacter: { type: Object, default: null },
+  cnSettledReport: { type: Object, default: null },
   firstLethal: { type: Object, default: null },
   clockBasis: { type: String, default: 'elapsed' },
   planningPreview: {type:Object,default:null},
@@ -3456,12 +3466,28 @@ function matchCnHandoffGuideForDrag({ guides, prefixKey, prefixKeys = [], nextSp
   const staticMatch = props.cnStaticHandoffCatalog && predecessor && nextSpec.inputType !== 'pet' && cnDragHandoffGuideQuality(liveMatch) < 4
     ? resolveCnStaticHandoffGuide({
         actions: semantic,
+        report: props.cnPlanningReportCurrent ? props.cnPlanningReport : null,
+        baseline: props.cnPlanningBaseline,
+        baselinesByCharacter: props.cnPlanningBaselinesByCharacter,
+        sourceSnapshotId: props.cnPlanningSourceSnapshotId || undefined,
         actorId: nextSpec.actorId,
         handoffQuery: { actorId: nextSpec.actorId, actionId: predecessor.id, next: nextSpec },
         prefixKey: prefixKey || 'static-catalog',
         observationMs: props.durationMs,
       })
     : null;
+  if (staticMatch?.skipVerification) {
+    if (!liveMatch) return staticMatch;
+    return {
+      ...liveMatch,
+      status: 'candidate',
+      reason: staticMatch.reason,
+      reasons: [...new Set([...(liveMatch.reasons ?? []), ...(staticMatch.reasons ?? [])])],
+      naturalStopMs: liveMatch.naturalStopMs ?? staticMatch.naturalStopMs,
+      safe: null,
+      skipVerification: true,
+    };
+  }
   return cnDragHandoffGuideQuality(staticMatch) > cnDragHandoffGuideQuality(liveMatch)
     ? staticMatch
     : (liveMatch ?? staticMatch);
@@ -3916,6 +3942,16 @@ const cnActionDragGhost = computed(() => {
   const lane = timelineLanes.value.find(item => item.id === state.initialLaneId);
   const accentVar = lane ? cnLaneColorVar(lane) : '--slot-a';
   const snapped = state.handoffSnap ?? null;
+  const isUnverifiedCandidate = Boolean(
+    !state.outOfBounds &&
+    !snapped &&
+    state.handoffGuide?.status === 'candidate' &&
+    !Number.isFinite(state.handoffGuide?.safe?.inputAtMs) &&
+    (state.handoffGuide.skipVerification === true ||
+      state.handoffGuide.reason === 'unverified-derived-handoff' ||
+      state.handoffGuide.reasons?.includes('unverified-derived-handoff') ||
+      state.handoffGuide.reasons?.includes('same-tick-trigger-order-unproven'))
+  );
   const confirmedDisplay = state.actionIds.length === 1 ? (action.display ?? null) : null;
   const confirmedBadge = confirmedDisplay?.badge ?? null;
   return {
@@ -3927,7 +3963,11 @@ const cnActionDragGhost = computed(() => {
       : (confirmedDisplay?.variantName || action.timelineName || action.name || '动作'),
     timeText: `${(startMs / 1000).toFixed(2)}s · ${frame}F`,
     snapKind: state.outOfBounds ? '' : (snapped?.kind || ''),
-    snapText: state.outOfBounds ? '' : (snapped ? formatCnHandoffSnapBanner(snapped) : ''),
+    snapText: state.outOfBounds
+      ? ''
+      : (snapped
+        ? formatCnHandoffSnapBanner(snapped)
+        : (isUnverifiedCandidate ? '自然结束 · 保伤待核' : '')),
     outOfBounds: Boolean(state.outOfBounds),
     altDisabled: Boolean(state.altKey),
     style: {
@@ -5220,9 +5260,24 @@ function cnStanceAvoidRangesForLane(lane) {
 
 const cnVisibleEnemyDebuffs = computed(() => {
   const debuffs = props.cnTimelineOverlays?.enemyDebuffs ?? [];
-  if (props.cnOverlayLayers?.internalBuffs) return debuffs;
-  return debuffs.filter(bar => bar?.isInternalControl !== true);
+  const filtered = props.cnOverlayLayers?.internalBuffs
+    ? debuffs
+    : debuffs.filter(bar => bar?.isInternalControl !== true);
+  return filtered.map(bar => {
+    const providerLabel = resolveCnBuffProviderLabel(bar);
+    return providerLabel && bar?.providerLabel !== providerLabel
+      ? { ...bar, providerLabel }
+      : bar;
+  });
 });
+
+function resolveCnBuffProviderLabel(bar) {
+  return resolveCnBuffProviderName(bar, {
+    actors: props.actors,
+    kibos: props.kibos,
+    report: props.cnSettledReport ?? props.cnPlanningReport,
+  });
+}
 
 function cnBuffBarsForLane(lane) {
   const bars = props.cnTimelineOverlays?.buffBars ?? [];
@@ -5231,33 +5286,52 @@ function cnBuffBarsForLane(lane) {
   const visibleFilter = b => showInternal || b?.isInternalControl !== true;
   if (lane.kind === 'actor-action') {
     const stanceWindows = props.cnStanceWindows ?? [];
+    const effectiveReport = props.cnSettledReport ?? props.cnPlanningReport;
+    const annotateEndReason = (candidate) => {
+      const resolvedEnd = resolveCnBuffEndReason(candidate, {
+        reason: candidate.reason ?? candidate.endReason,
+        allBars: bars,
+        report: effectiveReport,
+        actions: props.actions,
+      });
+      return resolvedEnd.kind ? { ...candidate, endReasonKind: resolvedEnd.kind } : candidate;
+    };
     return bars
       .filter(b => b.targetKind === 'hero' && b.targetId === lane.actorId && visibleFilter(b))
       .map(bar => {
-        if (!bar.isStance && bar.elementId !== 101010129) return bar;
+        const providerLabel = resolveCnBuffProviderLabel(bar);
+        const enriched = providerLabel && bar.providerLabel !== providerLabel ? { ...bar, providerLabel } : bar;
+        if (!enriched.isStance && enriched.elementId !== 101010129 && enriched.coreBuffRole !== 'core-stance') {
+          return annotateEndReason(enriched);
+        }
         const matched = stanceWindows.find(
           w =>
-            (bar.applicationId != null && w.applicationId === bar.applicationId) ||
-            (w.actorId === lane.actorId && w.elementId === bar.elementId && w.startMs === bar.startMs && w.endMs === bar.endMs),
+            (enriched.applicationId != null && w.applicationId === enriched.applicationId) ||
+            (w.actorId === lane.actorId && w.elementId === enriched.elementId && w.startMs === enriched.startMs && w.endMs === enriched.endMs),
         );
-        if (!matched) return { ...bar, isStance: true };
-        return {
-          ...bar,
+        if (!matched) return annotateEndReason({ ...enriched, isStance: true });
+        return annotateEndReason({
+          ...enriched,
           isStance: true,
-          actionId: bar.actionId ?? matched.actionId ?? null,
-          rawEndMs: matched.rawEndMs ?? bar.rawEndMs ?? null,
-          reason: matched.reason ?? bar.endReason ?? null,
-          endReason: matched.reason ?? bar.endReason ?? null,
-        };
+          actionId: enriched.actionId ?? matched.actionId ?? null,
+          rawEndMs: matched.rawEndMs ?? enriched.rawEndMs ?? null,
+          reason: matched.reason ?? enriched.endReason ?? null,
+          endReason: matched.reason ?? enriched.endReason ?? null,
+        });
       });
   }
   if (lane.kind === 'actor-kibo') {
     const kiboId = lane.identity?.kiboId;
-    return bars.filter(b =>
-      b.targetKind === 'kibo' &&
-      visibleFilter(b) &&
-      (b.ownerActorId === lane.actorId || (kiboId != null && b.targetId === `pet:${lane.actorId}:${kiboId}`))
-    );
+    return bars
+      .filter(b =>
+        b.targetKind === 'kibo' &&
+        visibleFilter(b) &&
+        (b.ownerActorId === lane.actorId || (kiboId != null && b.targetId === `pet:${lane.actorId}:${kiboId}`))
+      )
+      .map(bar => {
+        const providerLabel = resolveCnBuffProviderLabel(bar);
+        return providerLabel && bar.providerLabel !== providerLabel ? { ...bar, providerLabel } : bar;
+      });
   }
   return [];
 }
@@ -6542,6 +6616,19 @@ function resolveCnActionFormPresentation(action) {
     if (availableWidthPx >= 10) return { badgeText: '', badgeTone: '', labelText: 'H', topMark: 'dot-bar', topTicks: 0, topMarkPlacement, ultraNarrow };
     return { badgeText: '', badgeTone: '', labelText: '', topMark: 'dot-bar', topTicks: 0, topMarkPlacement, ultraNarrow };
   }
+  if (variantKey === 'brave-spear') {
+    const badge = display.badge || '勇';
+    if (availableWidthPx >= 54) return { badgeText: badge, badgeTone: 'solid', labelText: '投枪', topMark: '', topTicks: 0, topMarkPlacement, ultraNarrow };
+    if (availableWidthPx >= singleBadgeMinAvailablePx) return { badgeText: badge, badgeTone: 'solid', labelText: 'H', topMark: '', topTicks: 0, topMarkPlacement, ultraNarrow };
+    if (availableWidthPx >= 10) return { badgeText: '', badgeTone: '', labelText: 'H', topMark: 'bar', topTicks: 0, topMarkPlacement, ultraNarrow };
+    return { badgeText: '', badgeTone: '', labelText: '', topMark: 'bar', topTicks: 0, topMarkPlacement, ultraNarrow };
+  }
+  if (variantKey === 'heavy-thrust') {
+    if (availableWidthPx >= 44) return { badgeText: '', badgeTone: '', labelText: '突刺', topMark: '', topTicks: 0, topMarkPlacement, ultraNarrow };
+    if (availableWidthPx >= 36) return { badgeText: '', badgeTone: '', labelText: '重击', topMark: '', topTicks: 0, topMarkPlacement, ultraNarrow };
+    if (availableWidthPx >= 10) return { badgeText: '', badgeTone: '', labelText: 'H', topMark: '', topTicks: 0, topMarkPlacement, ultraNarrow };
+    return { badgeText: '', badgeTone: '', labelText: '', topMark: '', topTicks: 0, topMarkPlacement, ultraNarrow };
+  }
   if (variantKey === 'enhanced-normal') {
     const stage = Math.max(1, Math.min(3, Number(display.stage) || 1));
     const badge = display.badge || `强${stage}`;
@@ -6631,14 +6718,26 @@ function actionDetail(action) {
         }
         return `${Number((shownMs / 1000).toFixed(3))}秒 · ${observedLabel}`;
       }
+      const unverifiedHandoff = Boolean(
+        !cutoffApplied &&
+        (action.handoffVerification === 'unverified-derived-handoff' ||
+          (action.provisionalDerived && action.optimalDisplayCutoffMs == null && Number.isFinite(action.optimalDisplayNaturalDurationMs)))
+      );
       const isSettled = action.timing?.status === 'computed' && !action.displayTimingPending;
       if (isSettled) {
         const statusText = action.completion?.label ?? '已结算';
-        return cutoffText
-          ? `${cutoffText} · ${statusText}`
-          : `${Number((shownMs / 1000).toFixed(3))}秒 · ${statusText}`;
+        if (cutoffText) return `${cutoffText} · ${statusText}`;
+        if (unverifiedHandoff && action.completion?.status !== 'damage-interrupted') {
+          return `${Number((shownMs / 1000).toFixed(3))}秒 · 自然结束 · 保伤待核`;
+        }
+        return `${Number((shownMs / 1000).toFixed(3))}秒 · ${statusText}`;
       }
       if (cutoffText) return `${cutoffText} · 静态预估`;
+      if (unverifiedHandoff) {
+        return shownMs > 0
+          ? `${Number((shownMs / 1000).toFixed(3))}秒 · 自然结束 · 保伤待核`
+          : '自然结束 · 保伤待核';
+      }
       if (shownMs > 0) return `${Number((shownMs / 1000).toFixed(3))}秒 · 静态预估`;
       return '静态预估';
     }
@@ -7475,6 +7574,7 @@ function handleDragMove(event) {
   const primaryStartMs = dragState.value.primaryInitialStartMs ?? (actionsById.value.get(dragState.value.actionId)?.startMs ?? 0);
   const rawPrimaryStartMs = primaryStartMs + deltaMs;
   let handoffSnap = null;
+  let handoffGuide = null;
   let currentOffsetMs = outOfBounds
     ? 0
     : clampNumber(
@@ -7483,7 +7583,8 @@ function handleDragMove(event) {
         dragState.value.maxOffsetMs
       );
   if (!outOfBounds && props.planningMode && props.durationMs > 0) {
-    const { ruler } = computeDragHandoffRuler({ ...dragState.value, outOfBounds: false }, rect.width, rawPrimaryStartMs);
+    const { guide, ruler } = computeDragHandoffRuler({ ...dragState.value, outOfBounds: false }, rect.width, rawPrimaryStartMs);
+    handoffGuide = guide ?? null;
     if (ruler?.points?.length) {
       const startPx = (rawPrimaryStartMs / props.durationMs) * rect.width;
       const snapped = snapCnHandoffRuler(ruler, startPx, { windowPx: 6, disabled: altKey });
@@ -7519,6 +7620,7 @@ function handleDragMove(event) {
     moved,
     outOfBounds,
     altKey,
+    handoffGuide,
     handoffSnap,
     targetLaneId,
     currentOffsetMs,

@@ -6534,3 +6534,20 @@ AFTER_COMMON_CORE_PROGRESS.md／after-common-core-review.json记录本批24参�
   - `排轴器-Reviewer-2` 三路复审（`#6590c1ac` 投影、`#b96ea54d` `34930/34940`、`#f5fcef44` 前端账本与来源图）全 **`ready`**；
   - `排轴器-Tester` 全量联合（`#7adadcd2` 15 套 387/387、`#10543cfe` 10 套 216/216 + 旧版 `1/1` + 5,761 逐击 `35,145,892 B / 153AC85A…98F7` 逐字节一致 + `34930/34940` 全对、`#508883c2` 终审 4 处修补 5 套 64/64、三道静态门禁归零、保护面零变动、暗夜 CSS 根污染 `0` 条、懒加载 chunk 验证、产物 JS/CSS/HTML 零「星赋」、公测构建 `dist-cn-development` 入口 `index-saOiVi4a.js` 并热切 `5186` 13/13 字节一致、冒烟 `0` 报错）全 **`ready`**；
   - `排轴器-Inspector` R1–R5（`#56299ba8`、`#e9fe960d` `ready`）与 `排轴器-Designer-Astra` R4–R5 终审（`#d87c7697`、`#7bfaa25d` **`ready`**）双屏双主题像素级全数签核放行。角色第二被动（P2）继续保持 `uniformly-unwired`。
+
+## 2026-12-16：全 23 角色衔接/形态/核心 Buff 整改 · T0 批次（夏儿复合重击与勇毅、去 `formIndex===1` 误标、卡塔露共享盾与早切收敛）
+
+- **T0-A 核心止血（卡塔露共享护盾崩溃与三角色蓄力早切收敛）**：
+  - 修复 `src/simulation/mechanics/cnNativeLayerState.js:3236` 未声明变量 `sharedShieldOrdinal` 导致的 `ReferenceError`，改用编译作用域内单调 `shieldOrdinal`：卡塔露（`108005`）`R → 切人 → 切回` 及三人连切正确移除旧前台盾、向新前台重授剩余量（`356`）并保留原到期时刻（`27140ms`）与 `native-source-player-shield-transfer` 回执；
+  - 修复 `src/simulation/compiler/expandCnTeamInputs.js` 中米蒂（`108003`）与诺诺（`199003`）`20/40ms` 早切不收敛问题（松手候选观察与 Linear 共用完整观察窗再按真实切人边界裁剪，取消未松手蓄力并保留米蒂退场星携与晚切不变）；卡塔露默认 `H` `20ms` 自动松手撞切人明确报告同帧顺序待证（显式按住 `400ms` 于 `20ms` 切或默认 `40ms` 切均正常，未放宽 `compileCnActionProgramInputs.js` 重叠防线）。
+- **T0-B 夏儿复合重击目录契约、声明式核心 Buff 注册表与 0ms 静态普攻**：
+  - 扩展 `scripts/generate-cn-handoff-catalog.mjs` 并局部刷新 `src/data/cn3217420HandoffCatalog.json` 夏儿（`109002`）子集（9 → 51 条，其余 22 角色 189 条逐字节未动，`--character 109002 --jobs 1 --check` 退出 0）：以用户输入起点为统一参考系建立复合动作组键，覆盖裸 `H`（`10/0→41/0`，`+2040/3520ms`）、短放 `120ms`（`+600/2080ms`）、0 弦 `E/R/A6→41/1`（`+3400/5840ms`）与 1–6 弦 `E/R/A6→41/2`（`+4420/6120ms`）；裸 `H→E/R` `+1560ms` 同帧未定序保持诚实 `candidate` 且 `snapEligible: false`；
+  - 新增声明式核心 Buff 注册表 `src/domain/cnCoreBuffRegistry.js`，在 `cnTimelineOverlayProjection.js` 中首批开放夏儿 **「勇毅 `109002157`」**（`core-stance`，四段区间保留投枪提前消费）与独立增伤窗 **`109002438`**（`core-buff`，「投枪伤害提高」），继续隐藏 `379/383/384/393/415`；
+  - 消除 `cnPlanningTimeline.js` 中 `formIndex === 1 → 强化` 全局硬编码误标（夏儿 `02/1` 为普通 A3、芃芃 `04/1` 与法兰塔 `05/1` 为基础连段，小玉展示零回归）；修复 `sequenceBySkill` 冲突与单次 `A5→A6` 静/动态续接，夏儿空轴 6 段 `A1..A6`（`0/380/740/1540/2460/3620ms`）与 `E→H` 后单次/整段 `A5→A6`（`5200/6360ms` 或 `6220/7380ms`）均 0ms 静态落轴（30s 三人满配投影 P95 `0.081ms`）。
+- **T0-C 前端独立双行核心 Buff 轨显、诚实未核验提示与施加者溯源修复**：
+  - 新增 `src/features/workbench/cnCoreBuffPresentation.js` 并更新 `CnTimelineBuffBand.vue`、`CnSelectionDamageDetail.vue`、`TimelineGridPreview.vue` 与 `Workbench.vue`：默认 Buff 轨双行独立呈现 **`态 勇毅`**（宣纸 `7.29:1` / 暗夜 `8.91:1`，准确区分 `满蓄力投枪消耗` vs `E→R` `重挂刷新`）与 **`核 投枪伤害提高`**（`14.35:1` / `14.44:1`），详情主区零原始元素 ID 泄漏且移除功能性矛盾提示；未核验派生/同帧候选诚实标注 **`自然结束 · 保伤待核`** 且绝不吸附未证 `20ms`；
+  - 修复轨面悬浮与右栏详情中奇波减益施加者署名（如「一键载入并计算」`木元素抗性下降1` 准确署名 **`柯瑞夏`** 而非受益角色名）。
+- **全线验证通过**：
+  - `排轴器-Reviewer-2` 三路独立复审（T0-A `#c4d50e16`、T0-B `#039ea411`、T0-C `#0e6abcd9`）全 **`ready`**；
+  - `排轴器-Tester`（`#bea3ca84` `ready`）：22 套联合 Vitest **468/468** + 旧版 `2451868` 回归 **1/1**；夏儿局部目录 `--check` 退出 0 且其余 22 角色 189 行逐字节未动；双静态门禁 `0/0` & `7/7`；四场深渊 **5,761** 逐击实跑与冻结基线 **逐字节一致**（`35,145,892 B / 153AC85A…98F7`）；公测构建 `dist-cn-development`（入口 `index-CzjFWsqP.js`，暗夜 CSS 污染 0 条、产物可见「星赋」0 处）并热切 `5186`（13/13 字节一致、冒烟 0 报错）；
+  - `排轴器-Inspector`（`#da7fb584` `ready`，0 阻断、0 Nit）：`1440×900` 宣纸 + `1920×1080` 暗夜真实 Edge 12 张实拍 PNG（SHA-256 零偏差）全过。角色第二被动（P2）继续保持 `uniformly-unwired`。

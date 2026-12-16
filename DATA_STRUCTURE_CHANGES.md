@@ -30480,3 +30480,10 @@ cnNativeLayerState复用当前共享印记／resolveProperty，按实际AfterSki
 - `cnHitProvenanceProjection.js` 为右栏和完整战报提供同一只读视图。定位键含发布版本、HP 轨、命中键、目标与原快照下标。索引按报告对象持有原记录引用，旧版和多解分别返回状态。
 - 账本从同次回执读取基础、乘区、护盾及生命结算、直接归属。数值保留原值、单位、可用性和证据位置。来源图只按当前选中的命中投影，节点和边保留来源引用，筛选保留有证连接路径。
 - 这些字段属于投影视图，项目保存 schema 与原战报序列化合同沿用既有格式。
+
+### 夏儿复合重击和核心状态投影
+
+- `cn3217420HandoffCatalog` 的可选 `compound` 记录输入控制和形态、末段控制和形态、前驱及其间隔、定弦、按住时长和有证普攻窗口。`tailStartDeltaMs`、自然长、截尾和所有转移时点均相对手输动作起点。普通连段的 `normalStage` 按实际控制及形态区分夏儿 A2/A3。
+- 工作台动作投影可读 `compoundHandoff`、`display.variantName`、`display.variantKey`、`display.stage`、`display.badge` 和 `display.evidence`。复合重击使用一个手输动作，完整结算时长在 `sourceDurationMs`，占轴截尾在 `displayDurationMs`。上下文缺证时可读 `handoffVerification: 'unverified-derived-handoff'`。
+- 衔接指南的 `actionId` 是手输根动作，`executingActionId` 是有回执时的末段。`status: 'verified'` 的 `safe` 是真实保伤点。`uncertainInputAtMs` 标记同刻顺序未证的绝对时点，`skipVerification` 表示保留静态候选或自然结束。未证刻度的 `snapEligible` 为 `false`。
+- `timelineOverlays.buffBars` 可选 `isCoreBuff` 和 `coreBuffRole`，当前角色态为 `core-stance`，条件增益为 `core-buff`。两者保留各自原生 `elementId`、实例、时窗与结束原因，读取 `label` 和 `effectSummary` 显示。项目保存格式沿用既有字段。

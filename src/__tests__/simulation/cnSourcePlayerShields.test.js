@@ -6,7 +6,7 @@ import {createCnShieldSettlement} from '../../simulation/mechanics/cnShieldSettl
 import {compareSourceSequencePaths} from '../../domain/actionSourceSequence';
 import {createCnV2ProgramRunner} from '../../simulation/mechanics/cnActionProgramLifecycle';
 const node=id=>source.objects.find(object=>object.data.fields.elementConfigId===id);
-function replay({grade=0,gains=[[108005424,100]],dynamicDefense=0,player=true,actorListener=false,actorEvent=false}={}){
+function replay({grade=0,gains=[[108005424,100]],dynamicDefense=0,player=true,actorListener=false,actorEvent=false,team=false}={}){
   const scenario={build:source.bundle.build,sourceSnapshot:{id:source.roster.sourceSnapshotId},time:{durationMs:30000,fps:60},
     actors:[{id:'a',characterId:108005,cnCultivationAttributes:{attributes:[{id:3,baseValue:80,effectiveValue:200}]}}],enemy:{id:'boss'},
     actions:[{id:'E',actorId:'a',skillId:10800512,type:'skill',startMs:0,endMs:30000}]};
@@ -15,6 +15,15 @@ function replay({grade=0,gains=[[108005424,100]],dynamicDefense=0,player=true,ac
       sourceSnapshotId:scenario.sourceSnapshot.id,actorIds:['a'],
       ...(player?{sourcePlayer:{policy:'single-observed-controlled-player-no-incoming-reference',id:'player-ref',actorId:'a',initialElementState:'declared-empty'}}:{}),
       updateClock:{policy:'source-unscaled-grid-reference',sourceSnapshotId:scenario.sourceSnapshot.id,stepMs:20}}};
+  if(team){
+    scenario.actors.push({id:'b',characterId:111001});
+    binding.nativeLayerState.actorIds.push('b');
+    Object.assign(binding.nativeLayerState.sourcePlayer,{policy:'source-team-controlled-player-no-incoming-reference',actorIds:['a','b']});
+    binding.playerControlState={worldUpdatePhase:'after-main-before-independent-reference',actionPolicy:'source-team-controlled-actions-reference',
+      initial:{controlledSlot:0},roster:[{slot:0,actorId:'a',characterId:108005},{slot:1,actorId:'b',characterId:111001}],
+      requests:[{id:'out',accepted:true,timeMs:400,sourceActorId:'a',targetActorId:'b',after:{controlledSlot:1}},
+        {id:'back',accepted:true,timeMs:1400,sourceActorId:'b',targetActorId:'a',after:{controlledSlot:0}}]};
+  }
   const bound={nativePlayerBuffApplications:gains.map(([id,timeMs],index)=>({id:`gain${index}`,element:node(id),actorId:'a',actionId:'E',playerId:'player-ref',
     timeMs,sourceSequencePath:[timeMs/20,2,index],randomSample:100,selfHeroGrade:grade,sourceHeroGrade:grade,propertyChildSamples:{}}))};
   if(actorListener){
@@ -59,6 +68,24 @@ it('replaces one same-ID Coexist instance, keeps other shield IDs, and rejects t
   }
   expect(physical.snapshot().every(shield=>shield.remaining===0)).toBe(true);
   expect(state.shieldEvents.filter(event=>event.operation==='grant').map(event=>event.shield.remaining)).toEqual([400,800,400]);
+});
+it('orders each removal and regrant on a shared physical ID sequence across two simultaneous shield transfers',()=>{
+  const {state}=replay({team:true,gains:[[108005424,100],[108005425,200]]});
+  const grants=state.shieldEvents.filter(row=>row.operation==='grant');
+  expect(grants.map(row=>row.shield.nativeOrder.instanceId)).toEqual([1,2,3,4,5,6]);
+  expect(grants.map(row=>row.shield.remaining)).toEqual([400,800,400,800,400,800]);
+  const transfers=state.journal.filter(row=>row.kind==='native-source-player-shield-transfer');
+  expect(transfers.map(row=>[row.timeMs,row.fromActorId,row.targetActorId,row.amount])).toEqual([
+    [400,'a','b',400],[400,'a','b',800],[1400,'b','a',400],[1400,'b','a',800],
+  ]);
+  for(const [index,receipt] of transfers.entries()){
+    const remove=state.shieldEvents.find(row=>row.operation==='remove'&&row.timeMs===receipt.timeMs&&row.shieldId===receipt.oldShieldId);
+    const grant=grants[index+2];
+    expect(remove).toMatchObject({targetId:receipt.fromActorId,sourceSequencePath:[...receipt.sourceSequencePath,index+3,0]});
+    expect(grant).toMatchObject({targetId:receipt.targetActorId,sourceSequencePath:[...receipt.sourceSequencePath,index+3,2],
+      shield:{id:receipt.newShieldId,remaining:receipt.amount}});
+  }
+  expect(state.unhandled).toEqual([]);
 });
 it('does not broadcast a Player AfterGet event to a separately registered Hero listener',()=>{
   const playerOnly=replay({gains:[[108005425,100]],actorListener:true}).state;

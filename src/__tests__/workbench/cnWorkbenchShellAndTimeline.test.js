@@ -5245,4 +5245,384 @@ describe('W2-A 4-Tab Character Drawer, Panels, Shell Bars & Dialogs', () => {
       vi.resetModules();
     }
   }, 30000);
+
+  it('T0-C: CnTimelineBuffBand displays Summer 109002157 (勇毅) & 109002438 (投枪伤害提高) independently with clean Chinese tooltips and zero raw ID leak', async () => {
+    const bars = [
+      {
+        id: 'buff:summer-157',
+        instanceId: 'actor|actor-109002|109002157|0',
+        targetKind: 'hero',
+        targetId: 'actor-109002',
+        label: '勇毅',
+        category: 'self',
+        elementId: 109002157,
+        providerKey: 'hero:109002',
+        providerLabel: '夏儿',
+        startMs: 0,
+        endMs: 3360,
+        durationMs: 3360,
+        maxStacks: 1,
+        isStance: true,
+        isCoreBuff: true,
+        coreBuffRole: 'core-stance',
+        isInternalControl: false,
+        effectSummary: '提升自身韧性，满蓄力投枪后消耗',
+        endReason: 'remove',
+        endReasonKind: 'consumed-brave-spear',
+        stacks: [{ timeMs: 0, stacks: 1 }],
+      },
+      {
+        id: 'buff:summer-157-reapplied',
+        instanceId: 'actor|actor-109002|109002157|1',
+        targetKind: 'hero',
+        targetId: 'actor-109002',
+        label: '勇毅',
+        category: 'self',
+        elementId: 109002157,
+        providerKey: 'hero:109002',
+        providerLabel: '夏儿',
+        startMs: 5000,
+        endMs: 10900,
+        durationMs: 5900,
+        maxStacks: 1,
+        isStance: true,
+        isCoreBuff: true,
+        coreBuffRole: 'core-stance',
+        isInternalControl: false,
+        effectSummary: '提升自身韧性，满蓄力投枪后消耗',
+        endReason: 'remove',
+        stacks: [{ timeMs: 5000, stacks: 1 }],
+      },
+      {
+        id: 'buff:summer-157-refreshed-next',
+        instanceId: 'actor|actor-109002|109002157|2',
+        targetKind: 'hero',
+        targetId: 'actor-109002',
+        label: '勇毅',
+        category: 'self',
+        elementId: 109002157,
+        providerKey: 'hero:109002',
+        providerLabel: '夏儿',
+        startMs: 10900,
+        endMs: 18920,
+        durationMs: 8020,
+        maxStacks: 1,
+        isStance: true,
+        isCoreBuff: true,
+        coreBuffRole: 'core-stance',
+        isInternalControl: false,
+        effectSummary: '提升自身韧性，满蓄力投枪后消耗',
+        endReason: 'expiry',
+        stacks: [{ timeMs: 10900, stacks: 1 }],
+      },
+      {
+        id: 'buff:summer-157-plain-remove',
+        instanceId: 'actor|actor-109002|109002157|3',
+        targetKind: 'hero',
+        targetId: 'actor-109002',
+        label: '勇毅',
+        category: 'self',
+        elementId: 109002157,
+        providerKey: 'hero:109002',
+        providerLabel: '夏儿',
+        startMs: 21000,
+        endMs: 24000,
+        durationMs: 3000,
+        maxStacks: 1,
+        isStance: true,
+        isCoreBuff: true,
+        coreBuffRole: 'core-stance',
+        isInternalControl: false,
+        effectSummary: '提升自身韧性，满蓄力投枪后消耗',
+        endReason: 'remove',
+        stacks: [{ timeMs: 21000, stacks: 1 }],
+      },
+      {
+        id: 'buff:summer-438',
+        instanceId: 'actor|actor-109002|109002438|0',
+        targetKind: 'hero',
+        targetId: 'actor-109002',
+        label: '投枪伤害提高',
+        category: 'self',
+        elementId: 109002438,
+        providerKey: 'hero:109002',
+        providerLabel: '夏儿',
+        startMs: 0,
+        endMs: 8020,
+        durationMs: 8020,
+        maxStacks: 1,
+        isStance: false,
+        isCoreBuff: true,
+        coreBuffRole: 'core-buff',
+        isInternalControl: false,
+        effectSummary: '施放星鸣技或星决技后，拥有至少 2 枚水印记或 2 枚光印记时提高投枪伤害',
+        endReason: 'expire',
+        stacks: [{ timeMs: 0, stacks: 1 }],
+      },
+    ];
+    const wrapper = mount(CnTimelineBuffBand, {
+      props: {
+        bars,
+        durationMs: 30000,
+        trackWidthPx: 1200,
+      },
+    });
+    const stanceBars = wrapper.findAll('[data-testid="cn-timeline-stance-bar"]');
+    expect(stanceBars).toHaveLength(4);
+    const stanceBar = stanceBars[0];
+    expect(stanceBar.attributes('data-core-buff')).toBe('true');
+    expect(stanceBar.attributes('data-core-buff-role')).toBe('core-stance');
+    expect(stanceBar.text()).toContain('勇毅');
+    const stanceTip = stanceBar.attributes('data-cn-tooltip') || '';
+    expect(stanceTip).toContain('勇毅');
+    expect(stanceTip).toContain('满蓄力投枪消耗');
+    expect(stanceTip).toContain('夏儿');
+    expect(stanceTip).not.toContain('109002157');
+    expect(stanceTip).not.toContain('hero:109002');
+    expect(stanceBar.attributes('title')).toBeUndefined();
+
+    // Native re-apply at 10900ms -> 重挂刷新 (NOT 满蓄力投枪消耗)
+    const reappliedTip = stanceBars[1].attributes('data-cn-tooltip') || '';
+    expect(reappliedTip).toContain('重挂刷新');
+    expect(reappliedTip).not.toContain('满蓄力投枪消耗');
+    // Unproven remove without re-apply or spear evidence -> 提前清除 (NOT 满蓄力投枪消耗)
+    const plainRemoveTip = stanceBars[3].attributes('data-cn-tooltip') || '';
+    expect(plainRemoveTip).toContain('提前清除');
+    expect(plainRemoveTip).not.toContain('满蓄力投枪消耗');
+
+    const coreBuffBar = wrapper.get('[data-testid="cn-timeline-buff-bar"]');
+    expect(coreBuffBar.attributes('data-core-buff')).toBe('true');
+    expect(coreBuffBar.attributes('data-core-buff-role')).toBe('core-buff');
+    expect(coreBuffBar.text()).toContain('投枪伤害提高');
+    const coreTip = coreBuffBar.attributes('data-cn-tooltip') || '';
+    expect(coreTip).toContain('核心增益');
+    expect(coreTip).toContain('投枪伤害提高');
+    expect(coreTip).toContain('夏儿');
+    expect(coreTip).not.toContain('109002438');
+    expect(coreTip).not.toContain('hero:109002');
+    expect(coreBuffBar.attributes('title')).toBeUndefined();
+
+    await stanceBar.trigger('click');
+    await coreBuffBar.trigger('click');
+    expect(wrapper.emitted('select-buff')).toHaveLength(2);
+    expect(wrapper.emitted('select-buff')[0][0].elementId).toBe(109002157);
+    expect(wrapper.emitted('select-buff')[1][0].elementId).toBe(109002438);
+
+    // R2: Enemy debuff & external buff provider resolution never falls back to 敌方状态/自身 or leaks raw kibo ID
+    const enemyDebuffBand = mount(CnTimelineBuffBand, {
+      props: {
+        isEnemy: true,
+        durationMs: 30000,
+        trackWidthPx: 1200,
+        bars: [
+          {
+            id: 'debuff:kibo-500537',
+            targetKind: 'enemy',
+            targetId: 'enemy',
+            label: '木元素抗性下降1',
+            category: 'debuff',
+            sourceKind: 'kibo-skill',
+            providerKey: 'kibo:500537',
+            startMs: 0,
+            endMs: 6000,
+            durationMs: 6000,
+            endReason: 'expiry',
+          },
+          {
+            id: 'debuff:kibo-unknown',
+            targetKind: 'enemy',
+            targetId: 'enemy',
+            label: '未知奇波减益',
+            category: 'debuff',
+            sourceKind: 'kibo-skill',
+            providerKey: 'kibo:999999',
+            startMs: 7000,
+            endMs: 12000,
+            durationMs: 5000,
+            endReason: 'expiry',
+          },
+        ],
+      },
+    });
+    const debuffBars = enemyDebuffBand.findAll('[data-testid="cn-timeline-buff-bar"]');
+    expect(debuffBars).toHaveLength(2);
+    const knownDebuffTip = debuffBars[0].attributes('data-cn-tooltip') || '';
+    expect(knownDebuffTip).toContain('来源：柯瑞夏');
+    expect(knownDebuffTip).not.toContain('敌方状态');
+    expect(knownDebuffTip).not.toContain('500537');
+    const unknownDebuffTip = debuffBars[1].attributes('data-cn-tooltip') || '';
+    expect(unknownDebuffTip).toContain('来源：未知奇波');
+    expect(unknownDebuffTip).not.toContain('999999');
+    expect(unknownDebuffTip).not.toContain('敌方状态');
+  });
+
+  it('T0-C: Summer (109002) public-beta static editing in Workbench runs 0ms with 0 Worker calls (6-stage opening chain, E->H 3.40s/4.42s cutoff & A5->A6)', async () => {
+    vi.stubEnv('MODE', 'cn-boss-public-beta');
+    vi.resetModules();
+    window.localStorage.clear();
+
+    const sentRequests = [];
+    class SpyWorker {
+      constructor() {
+        this.listeners = new Map();
+      }
+      addEventListener(type, fn) {
+        const list = this.listeners.get(type) ?? [];
+        list.push(fn);
+        this.listeners.set(type, list);
+      }
+      removeEventListener(type, fn) {
+        const list = this.listeners.get(type) ?? [];
+        this.listeners.set(type, list.filter(f => f !== fn));
+      }
+      postMessage(msg) {
+        sentRequests.push(msg);
+      }
+      terminate() {}
+    }
+
+    vi.stubGlobal('Worker', SpyWorker);
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    let wrapper = null;
+    try {
+      const [{ default: Workbench }, { default: PublicTimeline }, { default: PublicCharSelect }, { default: PublicCharCard }] = await Promise.all([
+        import('../../views/Workbench.vue'),
+        import('../../features/workbench/TimelineGridPreview.vue'),
+        import('../../features/workbench/CnPlanningCharacterSelect.vue'),
+        import('../../features/workbench/CnPlanningCharacterCard.vue'),
+      ]);
+      wrapper = mount(Workbench, { attachTo: host });
+      await flushPromises();
+      await nextTick();
+
+      // Switch autoCalc OFF
+      const autoCalcBtn = wrapper.find('[data-testid="cn-result-auto-calc-toggle"]');
+      if (autoCalcBtn.exists() && autoCalcBtn.attributes('aria-pressed') === 'true') {
+        await autoCalcBtn.trigger('click');
+        await nextTick();
+      }
+
+      // Select Summer (109002) into slot 0 via CnPlanningCharacterSelect
+      const timelineComp = wrapper.findComponent(PublicTimeline);
+      const slot0Select = wrapper.findAllComponents(PublicCharSelect)[0];
+      const summerHero = slot0Select.props('heroes').find(h => Number(h.characterId) === 109002);
+      expect(summerHero, 'Summer hero in catalog').toBeTruthy();
+      slot0Select.vm.$emit('change-slot', 0, summerHero.ownerKey);
+      await flushPromises();
+      await nextTick();
+
+      const workerCountBefore = sentRequests.length;
+
+      // 1) Empty axis click 整段普攻 -> 0ms 6 segments A1..A6, A3 has no 强化, 0 Worker
+      const getSkillEntries = () => wrapper.findAll('[data-testid="workbench-skill-entry"]');
+      const normalChainBtn = getSkillEntries().find(b => b.text().includes('普攻'));
+      expect(normalChainBtn, 'Summer normal chain button').toBeTruthy();
+      await normalChainBtn.trigger('click');
+      await nextTick();
+      const openingActions = timelineComp.props('actions').filter(a => a.actorId === 'actor-109002' && !a.sourceTriggeredFragment);
+      expect(openingActions.map(a => a.startMs)).toEqual([0, 380, 740, 1540, 2460, 3620]);
+      expect(openingActions.every(a => Number(a.displayDurationMs) > 0)).toBe(true);
+      expect(openingActions[2].display?.variantName).toBe('普攻 3段');
+      expect(openingActions[2].display?.variantName).not.toContain('强化');
+      expect(sentRequests.length).toBe(workerCountBefore);
+
+      // 2) Clear axis -> click E (0ms) -> click H (1800ms) at grade 0 -> 3400ms cutoff & [勇] -> click 整段普攻 -> A5@5200, A6@6360
+      for (const action of [...openingActions]) {
+        timelineComp.vm.$emit('delete-action', action.id);
+      }
+      await nextTick();
+      expect(timelineComp.props('actions')).toHaveLength(0);
+
+      const skillBtns = getSkillEntries();
+      const btnE = skillBtns.find(b => b.text().includes('星鸣技'));
+      const btnH = skillBtns.find(b => b.text().includes('重击'));
+      expect(btnE, 'Summer E button').toBeTruthy();
+      expect(btnH, 'Summer H button').toBeTruthy();
+
+      await btnE.trigger('click');
+      await nextTick();
+      await btnH.trigger('click');
+      await nextTick();
+
+      const ehGrade0 = timelineComp.props('actions').filter(a => !a.sourceTriggeredFragment);
+      expect(ehGrade0.map(a => [a.inputSkillId ?? a.skillId, a.startMs])).toEqual([
+        [10900212, 0],
+        [10900210, 1800],
+      ]);
+      expect(ehGrade0[1].displayDurationMs).toBe(3400);
+      expect(ehGrade0[1].display?.variantKey).toBe('brave-spear');
+      expect(ehGrade0[1].display?.badge).toBe('勇');
+
+      await normalChainBtn.trigger('click');
+      await nextTick();
+      const afterChain0 = timelineComp.props('actions').filter(a => !a.sourceTriggeredFragment);
+      expect(afterChain0.slice(2).map(a => a.startMs)).toEqual([5200, 6360]);
+      expect(sentRequests.length).toBe(workerCountBefore);
+
+      // 2b) Single-tap normal twice after E->H at grade 0 -> A5@5200 (660ms -> 1160ms), A6@6360 (1080ms), 0 Worker
+      for (const action of [...afterChain0.slice(2)]) {
+        timelineComp.vm.$emit('delete-action', action.id);
+      }
+      await nextTick();
+      const singleNormalBtn = wrapper.get('[data-testid="cn-normal-single-entry"]');
+      await singleNormalBtn.trigger('click');
+      await nextTick();
+      const afterSingleA5Grade0 = timelineComp.props('actions').filter(a => !a.sourceTriggeredFragment);
+      expect(afterSingleA5Grade0[2]).toMatchObject({ startMs: 5200, displayDurationMs: 660, display: { variantName: '普攻 5段' } });
+      await singleNormalBtn.trigger('click');
+      await nextTick();
+      const afterSingleA6Grade0 = timelineComp.props('actions').filter(a => !a.sourceTriggeredFragment);
+      expect(afterSingleA6Grade0.slice(2).map(a => [a.startMs, a.displayDurationMs, a.display?.variantName])).toEqual([
+        [5200, 1160, '普攻 5段'],
+        [6360, 1080, '普攻 6段'],
+      ]);
+      expect(sentRequests.length).toBe(workerCountBefore);
+
+      // 3) Raise Summer grade to 6 via build drawer -> E -> H gets 4420ms cutoff -> click 整段普攻 & single-tap x2 -> A5@6220, A6@7380, 0 Worker
+      for (const action of [...afterSingleA6Grade0]) {
+        timelineComp.vm.$emit('delete-action', action.id);
+      }
+      await nextTick();
+      timelineComp.vm.$emit('open-cn-drawer', { characterId: 109002, tab: 'build' });
+      await nextTick();
+      const charCard = wrapper.findComponent(PublicCharCard);
+      expect(charCard.exists()).toBe(true);
+      charCard.vm.$emit('update-baseline', { key: 'grade', value: 6 });
+      await nextTick();
+
+      await btnE.trigger('click');
+      await nextTick();
+      await btnH.trigger('click');
+      await nextTick();
+      const ehGrade6 = timelineComp.props('actions').filter(a => !a.sourceTriggeredFragment);
+      expect(ehGrade6[1].displayDurationMs).toBe(4420);
+      await normalChainBtn.trigger('click');
+      await nextTick();
+      const afterChain6 = timelineComp.props('actions').filter(a => !a.sourceTriggeredFragment);
+      expect(afterChain6.slice(2).map(a => a.startMs)).toEqual([6220, 7380]);
+      for (const action of [...afterChain6.slice(2)]) {
+        timelineComp.vm.$emit('delete-action', action.id);
+      }
+      await nextTick();
+      await singleNormalBtn.trigger('click');
+      await nextTick();
+      await singleNormalBtn.trigger('click');
+      await nextTick();
+      const afterSingleA6Grade6 = timelineComp.props('actions').filter(a => !a.sourceTriggeredFragment);
+      expect(afterSingleA6Grade6.slice(2).map(a => [a.startMs, a.displayDurationMs, a.display?.variantName])).toEqual([
+        [6220, 1160, '普攻 5段'],
+        [7380, 1080, '普攻 6段'],
+      ]);
+      expect(sentRequests.length).toBe(workerCountBefore);
+    } finally {
+      wrapper?.unmount();
+      host.remove();
+      await flushPromises();
+      window.localStorage.clear();
+      vi.unstubAllGlobals();
+      vi.unstubAllEnvs();
+      vi.resetModules();
+    }
+  }, 30000);
 });

@@ -204,6 +204,17 @@ it('uses one 20ms input grid and readable source names',()=>{
   expect([19,21,39,41,1234].map(snapCnPlanningInputMs)).toEqual([20,20,40,40,1240]);
   expect(getCnPlanningActionPresentation(10101010).name).toBe('重击');
 });
+
+it.each([[101007,10100704],[111001,11100105]])('does not label a native form-1 normal as enhanced for %s',(characterId,controlId)=>{
+  const planning=createCurrentCnPlanning(),action=createCnPlanningActionDraft({id:'normal',characterId,skillId:characterId*100+1,startMs:0});
+  const report={actions:[{id:action.id,actorId:`actor-${characterId}`,skillId:controlId,startMs:0}],
+    mainSkillLifecycles:[{actionId:action.id,controlId,formIndex:1,stoppedAtMs:800}],
+    planningAdapter:{actionPresentations:{[controlId]:{actionKind:'normal-attack',name:'普攻',standardName:'普攻'}}}};
+  const [view]=projectCnPlanningTimeline({planning,actions:[action],current:true,report});
+  expect(view).toMatchObject({skillId:controlId,mainLifecycle:{controlId,formIndex:1}});
+  expect(view.name).not.toContain('强化');
+  expect(view.timelineName).not.toContain('强化');
+});
 it('shows the actual heavy branch while preserving its normal-button semantic input',()=>{
   const planning=createCurrentCnPlanning(),actions=[createCnPlanningActionDraft({id:'attack',characterId:101003,skillId:10100301,startMs:3060})];
   const report={actions:[{id:'attack',skillId:10100341,startMs:3060,endMs:6580}],
@@ -633,6 +644,163 @@ it('adds the observed terminal offset to a compound action cutoff', async () => 
     const unknown=report.mainSkillLifecycles.map(row=>row.actionId==='tail'?{...row,formIndex:99}:row);
     expect(project({...report,mainSkillLifecycles:unknown,sourceHandoffContexts:[]}))
       .toMatchObject({displayDurationMs:5660,optimalDisplayCutoffMs:null});
+  } finally {
+    vi.unstubAllEnvs();
+  }
+});
+
+it('resolves Summer (109002) single-tap A5->A6 static form and 6360/7380ms handoff across grades 0/1/6 and never borrows stale proof on prefix or window changes', async () => {
+  vi.stubEnv('MODE', 'cn-boss-public-beta');
+  vi.resetModules();
+  try {
+    const [drafts, timeline] = await Promise.all([
+      import('../../domain/cnPlanningDraft'),
+      import('../../domain/cnPlanningTimeline'),
+    ]);
+    const planning = drafts.createCurrentCnPlanning();
+    const sourceSnapshotId = 'cn-pc-3217420-planning';
+    const hero = 109002;
+    const actorId = 'actor-109002';
+    const draft = (slot, startMs, id) =>
+      drafts.createCnPlanningActionDraft({
+        id,
+        characterId: hero,
+        skillId: hero * 100 + slot,
+        startMs,
+        normalInputMode: slot === 1 ? 'tap' : null,
+      });
+
+    for (const grade of [0, 1, 6]) {
+      const a5Ms = grade === 0 ? 5200 : 6220;
+      const a6Ms = a5Ms + 1160;
+      const baseline = { grade, initialEnergy: 100 };
+      const baselinesByCharacter = { [hero]: baseline };
+      const baseActions = [draft(12, 0, 'e0'), draft(10, 1800, 'h0')];
+
+      // 1) First single-tap normal after E->H lands on A5 with 10900204/0 and 660ms cutoff (not A1 200ms)
+      const firstSuggest = timeline.resolveCnPlanningAppendSuggestion({
+        actions: baseActions,
+        actorId,
+        skillId: 10900201,
+        actionKind: 'normal-attack',
+        baseline,
+        baselinesByCharacter,
+        observationMs: 30000,
+        staticHandoffCatalog: true,
+        sourceSnapshotId,
+      });
+      expect(firstSuggest).toMatchObject({ startMs: a5Ms, source: 'safe' });
+
+      const withA5 = [...baseActions, draft(1, a5Ms, 'a5')];
+      const projectedWithA5 = timeline.projectCnPlanningTimeline({
+        planning,
+        actions: withA5,
+        baseline,
+        baselinesByCharacter,
+      });
+      expect(projectedWithA5[2]).toMatchObject({
+        id: 'a5',
+        skillId: 10900204,
+        provisionalDerived: true,
+        displayDurationMs: 660,
+        display: { variantName: '普攻 5段', stage: 5 },
+      });
+
+      // 2) Second single-tap normal resolves A5 -> A6 verified safe handoff (6360 / 7380ms)
+      const secondGuide = timeline.resolveCnStaticHandoffGuide({
+        actions: withA5,
+        projectedActions: projectedWithA5,
+        actorId,
+        skillId: 10900201,
+        actionKind: 'normal-attack',
+        baseline,
+        baselinesByCharacter,
+        observationMs: 30000,
+        sourceSnapshotId,
+      });
+      expect(secondGuide).toMatchObject({
+        status: 'verified',
+        actionId: 'a5',
+        safe: { inputAtMs: a6Ms },
+      });
+
+      // Library drag presentation hints for both A5 and A6
+      expect(
+        timeline.resolveCnNextPresentationHint({
+          actions: baseActions,
+          targetStartMs: a5Ms,
+          characterId: hero,
+          skillId: 10900201,
+          actionKind: 'normal-attack',
+          baseline,
+          baselinesByCharacter,
+          sourceSnapshotId,
+        }),
+      ).toMatchObject({ skillId: 10900204, formIndex: 0, display: { variantName: '普攻 5段', stage: 5 } });
+      expect(
+        timeline.resolveCnNextPresentationHint({
+          actions: withA5,
+          targetStartMs: a6Ms,
+          characterId: hero,
+          skillId: 10900201,
+          actionKind: 'normal-attack',
+          baseline,
+          baselinesByCharacter,
+          sourceSnapshotId,
+        }),
+      ).toMatchObject({ skillId: 10900205, formIndex: 0, display: { variantName: '普攻 6段', stage: 6 } });
+
+      // 3) Projected timeline with A5 + A6 shows A5 1160ms & A6 1080ms (10900205/0)
+      const withA6 = [...withA5, draft(1, a6Ms, 'a6')];
+      const projectedWithA6 = timeline.projectCnPlanningTimeline({
+        planning,
+        actions: withA6,
+        baseline,
+        baselinesByCharacter,
+      });
+      expect(projectedWithA6[2]).toMatchObject({ id: 'a5', skillId: 10900204, displayDurationMs: 1160 });
+      expect(projectedWithA6[3]).toMatchObject({
+        id: 'a6',
+        skillId: 10900205,
+        displayDurationMs: 1080,
+        display: { variantName: '普攻 6段', stage: 6 },
+      });
+    }
+
+    // 4) Stale-proof guards: changing prefix, raising grade out of window, or leaving normalWindow must NOT borrow A5/A6 proof
+    const g0 = { grade: 0, initialEnergy: 100 };
+    const g6 = { grade: 6, initialEnergy: 100 };
+    // Raising grade 0 -> 6 with A at 5200ms (< 6220ms) invalidates A5 proof
+    const raisedGradeView = timeline.projectCnPlanningTimeline({
+      planning,
+      actions: [draft(12, 0, 'e0'), draft(10, 1800, 'h0'), draft(1, 5200, 'a-early')],
+      baseline: g6,
+      baselinesByCharacter: { [hero]: g6 },
+    });
+    expect(raisedGradeView[2].provisionalDerived).toBeUndefined();
+    expect(raisedGradeView[2].skillId).toBe(10900201);
+
+    // Deleting E prefix turns H into bare heavy -> A@5200ms is NOT proved as A5
+    const deletedEView = timeline.projectCnPlanningTimeline({
+      planning,
+      actions: [draft(10, 1800, 'h0'), draft(1, 5200, 'a-bare')],
+      baseline: g0,
+      baselinesByCharacter: { [hero]: g0 },
+    });
+    expect(deletedEView[1].provisionalDerived).toBeUndefined();
+    expect(deletedEView[1].skillId).toBe(10900201);
+
+    // Moving A outside grade-0 normalWindow (5180ms before 5200ms, or 7660ms after 7640ms) is NOT proved as A5
+    for (const outMs of [5180, 7660]) {
+      const outView = timeline.projectCnPlanningTimeline({
+        planning,
+        actions: [draft(12, 0, 'e0'), draft(10, 1800, 'h0'), draft(1, outMs, 'a-out')],
+        baseline: g0,
+        baselinesByCharacter: { [hero]: g0 },
+      });
+      expect(outView[2].provisionalDerived).toBeUndefined();
+      expect(outView[2].skillId).toBe(10900201);
+    }
   } finally {
     vi.unstubAllEnvs();
   }

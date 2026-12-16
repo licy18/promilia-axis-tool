@@ -2193,4 +2193,183 @@ describe('W2-B CnRightAnalysisPanel & 3-Layer CnCombatReportDialog', () => {
       dialog.unmount();
     }
   });
+
+  it('T0-C: Summer core buffs 109002157 (勇毅) and 109002438 (投枪伤害提高) show clean Chinese semantics without functional-only warning or raw ID leak, and unverified compound actions show 自然结束 · 保伤待核', async () => {
+    const base = buildSampleReport();
+    const courageBar = {
+      id: 'buff:summer-157-0',
+      instanceId: 'actor|actor-109002|cn-native-counter:109002157|interval:0',
+      targetKind: 'hero',
+      targetId: 'actor-109002',
+      label: '勇毅',
+      category: 'self',
+      effectId: 'cn-native-counter:109002157',
+      elementId: 109002157,
+      sourceSkillId: 10900212,
+      sourceActionId: 'a-summer-e',
+      sourceActorId: 'actor-109002',
+      providerKey: 'hero:109002',
+      startMs: 0,
+      endMs: 3360,
+      durationMs: 3360,
+      maxStacks: 1,
+      isStance: true,
+      isCoreBuff: true,
+      coreBuffRole: 'core-stance',
+      isInternalControl: false,
+      hasDirectAttributeModifiers: false,
+      effectSummary: '提升自身韧性，满蓄力投枪后消耗',
+      endReason: 'remove',
+      stacks: [{ timeMs: 0, stacks: 1 }],
+    };
+    const spearBonusBar = {
+      id: 'buff:summer-438-0',
+      instanceId: 'actor|actor-109002|cn-native-counter:109002438|interval:0',
+      targetKind: 'hero',
+      targetId: 'actor-109002',
+      label: '投枪伤害提高',
+      category: 'self',
+      effectId: 'cn-native-counter:109002438',
+      elementId: 109002438,
+      sourceSkillId: 10900212,
+      sourceActionId: 'a-summer-e',
+      sourceActorId: 'actor-109002',
+      providerKey: 'hero:109002',
+      startMs: 0,
+      endMs: 8020,
+      durationMs: 8020,
+      maxStacks: 1,
+      isStance: false,
+      isCoreBuff: true,
+      coreBuffRole: 'core-buff',
+      isInternalControl: false,
+      hasDirectAttributeModifiers: false,
+      effectSummary: '施放星鸣技或星决技后，拥有至少 2 枚水印记或 2 枚光印记时提高投枪伤害',
+      endReason: 'expire',
+      stacks: [{ timeMs: 0, stacks: 1 }],
+    };
+    const unverifiedHeavy = {
+      id: 'a-summer-h-unv',
+      type: 'skill',
+      actorId: 'actor-109002',
+      actorCharacterId: 109002,
+      skillId: 10900210,
+      inputSkillId: 10900210,
+      name: '重击',
+      timelineName: '重击 · 突刺',
+      actionKind: 'charged-attack',
+      startMs: 0,
+      durationMs: 3520,
+      displayDurationMs: 3520,
+      handoffVerification: 'unverified-derived-handoff',
+      display: {
+        familyName: '重击',
+        variantName: '重击 · 突刺',
+        variantKey: 'heavy-thrust',
+        stage: null,
+        badge: null,
+      },
+      completion: { status: 'natural-end', label: '自然结束' },
+    };
+    const courageReappliedBar = {
+      ...courageBar,
+      id: 'buff:summer-157-reapplied',
+      startMs: 0,
+      endMs: 5900,
+      durationMs: 5900,
+      endReason: 'remove',
+    };
+    const courageRefreshedNextBar = {
+      ...courageBar,
+      id: 'buff:summer-157-refreshed-next',
+      startMs: 5900,
+      endMs: 13920,
+      durationMs: 8020,
+      endReason: 'expiry',
+    };
+    const couragePlainRemoveBar = {
+      ...courageBar,
+      id: 'buff:summer-157-plain-remove',
+      startMs: 15000,
+      endMs: 18000,
+      durationMs: 3000,
+      endReason: 'remove',
+    };
+    const report = {
+      ...base,
+      actions: [
+        { id: 'a-summer-e', actorId: 'actor-109002', skillId: 10900212, startMs: 0, endMs: 1800 },
+        { id: 'a-summer-spear', actorId: 'actor-109002', skillId: 10900241, startMs: 3360, endMs: 7640 },
+        { id: 'a-summer-h-unv', actorId: 'actor-109002', skillId: 10900210, startMs: 0, endMs: 3520 },
+      ],
+      mainSkillLifecycles: [
+        { actionId: 'a-summer-spear', actorId: 'actor-109002', controlId: 10900241, formIndex: 1, startedAtMs: 3360, stoppedAtMs: 7640 },
+      ],
+      timelineOverlays: {
+        ...(base.timelineOverlays ?? {}),
+        buffBars: [courageBar, spearBonusBar, courageReappliedBar, courageRefreshedNextBar, couragePlainRemoveBar],
+        enemyDebuffs: [],
+        cooldownBars: [],
+        markTracks: [],
+      },
+    };
+
+    const detail = mount(CnSelectionDamageDetail, {
+      props: {
+        report,
+        actors: report.playerSwitchState.roster,
+        actions: [unverifiedHeavy],
+        selectedActionId: null,
+        focusItem: { kind: 'buff', id: courageBar.id, data: courageBar },
+      },
+    });
+    try {
+      // 1a) 109002157 勇毅 with verified 10900241 formIndex>=1 at 3360ms -> 满蓄力投枪消耗, no functional-only noise, no raw ID in main body
+      expect(detail.get('[data-testid="cn-detail-buff"]').text()).toContain('勇毅');
+      expect(detail.get('[data-testid="cn-detail-buff"]').text()).toContain('满蓄力投枪消耗');
+      expect(detail.find('[data-testid="cn-detail-buff-functional-note"]').exists()).toBe(false);
+      expect(detail.get('[data-testid="cn-detail-buff-source-grid"]').text()).not.toContain('109002157');
+      expect(detail.get('[data-testid="cn-detail-buff-source-grid"]').text()).not.toContain('hero:109002');
+      const courageEvidence = detail.get('[data-testid="cn-detail-buff-source-evidence"]');
+      expect(courageEvidence.attributes('open')).toBeUndefined();
+      expect(courageEvidence.text()).toContain('109002157');
+
+      // 1b) 109002157 勇毅 re-applied at 5900ms (E@0 R@1800) -> 重挂刷新 (NOT 满蓄力投枪消耗)
+      await detail.setProps({ focusItem: { kind: 'buff', id: courageReappliedBar.id, data: courageReappliedBar } });
+      await nextTick();
+      const reappliedText = detail.get('[data-testid="cn-detail-buff"]').text();
+      expect(reappliedText).toContain('重挂刷新');
+      expect(reappliedText).not.toContain('满蓄力投枪消耗');
+
+      // 1c) 109002157 勇毅 removed without re-apply or spear cast evidence -> 提前清除 (NOT 满蓄力投枪消耗)
+      await detail.setProps({ focusItem: { kind: 'buff', id: couragePlainRemoveBar.id, data: couragePlainRemoveBar } });
+      await nextTick();
+      const plainRemoveText = detail.get('[data-testid="cn-detail-buff"]').text();
+      expect(plainRemoveText).toContain('提前清除');
+      expect(plainRemoveText).not.toContain('满蓄力投枪消耗');
+
+      // 2) 109002438 投枪伤害提高 -> independent core buff, clean Chinese summary, no functional-only noise, no raw ID in main body
+      await detail.setProps({ focusItem: { kind: 'buff', id: spearBonusBar.id, data: spearBonusBar } });
+      await nextTick();
+      const buffCard = detail.get('[data-testid="cn-detail-buff"]');
+      expect(buffCard.text()).toContain('投枪伤害提高');
+      expect(buffCard.text()).toContain('核心增益');
+      expect(buffCard.text()).toContain('印记');
+      expect(detail.find('[data-testid="cn-detail-buff-functional-note"]').exists()).toBe(false);
+      expect(detail.get('[data-testid="cn-detail-buff-source-grid"]').text()).not.toContain('109002438');
+      expect(detail.get('[data-testid="cn-detail-buff-source-evidence"]').text()).toContain('109002438');
+
+      // 3) Unverified compound/derived action -> shows honest 自然结束 · 保伤待核 notice
+      await detail.setProps({
+        selectedActionId: 'a-summer-h-unv',
+        focusItem: { kind: 'action', id: 'a-summer-h-unv', data: unverifiedHeavy },
+      });
+      await nextTick();
+      const notice = detail.get('[data-testid="cn-detail-action-completion-card"]');
+      expect(notice.attributes('data-completion-kind')).toBe('unverified-handoff');
+      expect(notice.text()).toContain('自然结束 · 保伤待核');
+    } finally {
+      detail.unmount();
+    }
+  });
 });

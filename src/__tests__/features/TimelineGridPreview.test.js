@@ -6509,6 +6509,418 @@ describe('TimelineGridPreview', () => {
       wrapper.unmount();
     }
   });
+
+  it('T0-C: renders Summer brave-spear ([勇]) and heavy-thrust cleanly without formIndex=1 mislabeling, and shows 自然结束 · 保伤待核 on unverified compound actions', async () => {
+    const actions = [
+      {
+        id: 'summer-a3',
+        type: 'skill',
+        actorId: 'actor-109002',
+        actorCharacterId: 109002,
+        skillId: 10900202,
+        inputSkillId: 10900201,
+        actionKind: 'normal-attack',
+        name: '普攻 3段',
+        timelineName: '普攻 3段',
+        shortName: 'A3',
+        startMs: 0,
+        durationMs: 800,
+        displayDurationMs: 800,
+        mainLifecycle: { controlId: 10900202, formIndex: 1, termination: 'configured-frame-count' },
+        display: { familyName: '普攻', variantName: '普攻 3段', variantKey: 'normal', stage: 3, stageCount: 6, badge: null },
+      },
+      {
+        id: 'summer-spear',
+        type: 'skill',
+        actorId: 'actor-109002',
+        actorCharacterId: 109002,
+        skillId: 10900241,
+        inputSkillId: 10900210,
+        actionKind: 'charged-attack',
+        name: '重击 · 勇毅投枪',
+        timelineName: '重击 · 勇毅投枪',
+        shortName: 'H',
+        startMs: 1800,
+        durationMs: 5840,
+        displayDurationMs: 3400,
+        display: { familyName: '重击', variantName: '重击 · 勇毅投枪', variantKey: 'brave-spear', stage: null, badge: '勇' },
+      },
+      {
+        id: 'summer-thrust-unv',
+        type: 'skill',
+        actorId: 'actor-109002',
+        actorCharacterId: 109002,
+        skillId: 10900210,
+        inputSkillId: 10900210,
+        actionKind: 'charged-attack',
+        name: '重击 · 突刺',
+        timelineName: '重击 · 突刺',
+        shortName: 'H',
+        startMs: 6000,
+        durationMs: 3520,
+        displayDurationMs: 3520,
+        handoffVerification: 'unverified-derived-handoff',
+        display: { familyName: '重击', variantName: '重击 · 突刺', variantKey: 'heavy-thrust', stage: null, badge: null },
+      },
+    ];
+    const wrapper = mount(TimelineGridPreview, {
+      attachTo: document.body,
+      props: createTimelineProps({
+        compactPlanning: true,
+        planningMode: true,
+        durationMs: 30000,
+        actors: [{ id: 'actor-109002', characterId: 109002, name: '夏儿' }],
+        actions,
+      }),
+    });
+    try {
+      await nextTick();
+      const a3El = wrapper.get('[data-testid="workbench-timeline-action"][data-action-id="summer-a3"]');
+      expect(a3El.text()).not.toContain('强化');
+      expect(a3El.attributes('data-cn-tooltip') || '').not.toContain('强化');
+
+      const spearEl = wrapper.get('[data-testid="workbench-timeline-action"][data-action-id="summer-spear"]');
+      expect(spearEl.classes()).toContain('has-cn-form-variant');
+      expect(spearEl.attributes('data-form-variant')).toBe('brave-spear');
+      expect(spearEl.text()).toContain('勇');
+
+      const thrustEl = wrapper.get('[data-testid="workbench-timeline-action"][data-action-id="summer-thrust-unv"]');
+      expect(thrustEl.classes()).not.toContain('has-cn-form-variant');
+      expect(thrustEl.attributes('data-cn-tooltip') || '').toContain('自然结束 · 保伤待核');
+    } finally {
+      wrapper.unmount();
+    }
+  });
+
+  it('T0-C: dragging Summer A5 behind E@0 H@1800 snaps to grade-specific 5200ms (0弦) vs 6220ms (6弦), while unverified bare H -> E refuses snap and shows 自然结束 · 保伤待核', async () => {
+    const buildActions = (followUp) => ([
+      {
+        id: 'sum-e',
+        type: 'skill',
+        actorId: 'actor-109002',
+        actorCharacterId: 109002,
+        skillId: 10900212,
+        inputSkillId: 10900212,
+        actionKind: 'star-skill',
+        inputActionKind: 'star-skill',
+        name: '星鸣技',
+        timelineName: '星鸣技',
+        shortName: 'E',
+        startMs: 0,
+        durationMs: 1800,
+        displayDurationMs: 1800,
+      },
+      {
+        id: 'sum-h',
+        type: 'skill',
+        actorId: 'actor-109002',
+        actorCharacterId: 109002,
+        skillId: 10900210,
+        inputSkillId: 10900210,
+        actionKind: 'charged-attack',
+        inputActionKind: 'charged-attack',
+        name: '重击 · 勇毅投枪',
+        timelineName: '重击 · 勇毅投枪',
+        shortName: 'H',
+        startMs: 1800,
+        durationMs: 3400,
+        displayDurationMs: 3400,
+      },
+      followUp,
+    ]);
+
+    // 1) Grade 0 -> snaps A5 to 5200ms; Grade 6 -> snaps A5 to 6220ms
+    for (const [grade, expectedSafeMs] of [[0, 5200], [6, 6220]]) {
+      const a5 = {
+        id: 'sum-a5',
+        type: 'skill',
+        actorId: 'actor-109002',
+        actorCharacterId: 109002,
+        skillId: 10900201,
+        inputSkillId: 10900201,
+        actionKind: 'normal-attack',
+        inputActionKind: 'normal-attack',
+        name: '普攻',
+        timelineName: '普攻',
+        shortName: 'A',
+        startMs: expectedSafeMs + 600,
+        durationMs: 600,
+        displayDurationMs: 600,
+      };
+      const wrapper = mount(TimelineGridPreview, {
+        attachTo: document.body,
+        props: createTimelineProps({
+          compactPlanning: true,
+          planningMode: true,
+          snapMs: 20,
+          durationMs: 30000,
+          cnStaticHandoffCatalog: true,
+          cnPlanningSourceSnapshotId: 'cn-pc-3217420-planning',
+          cnPlanningBaseline: { grade },
+          cnPlanningBaselinesByCharacter: { 109002: { grade } },
+          actors: [{ id: 'actor-109002', characterId: 109002, name: '夏儿' }],
+          actions: buildActions(a5),
+        }),
+      });
+      try {
+        await nextTick();
+        const trackRect = createRect(0, 100, 3000, 94);
+        const laneEl = wrapper.get('[data-testid="workbench-timeline-lane"]').element;
+        const rowEl = wrapper.get('[data-testid="workbench-timeline-row"]').element;
+        const vpEl = wrapper.get('[data-testid="workbench-timeline-viewport"]').element;
+        laneEl.getBoundingClientRect = () => trackRect;
+        rowEl.getBoundingClientRect = () => trackRect;
+        vpEl.getBoundingClientRect = () => createRect(0, 80, 3000, 300);
+
+        const block = wrapper.get('[data-testid="workbench-timeline-action"][data-action-id="sum-a5"]');
+        const startX = (a5.startMs / 30000) * 3000;
+        const nearSafeX = (expectedSafeMs / 30000) * 3000 + 3; // within 6px snap window
+        block.element.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, button: 0, clientX: startX, clientY: 140 }));
+        window.dispatchEvent(new MouseEvent('pointermove', { clientX: nearSafeX, clientY: 140 }));
+        await nextTick();
+        const ghost = document.body.querySelector('[data-testid="cn-action-drag-ghost"]');
+        expect(ghost).toBeTruthy();
+        expect(ghost.textContent).toContain((expectedSafeMs / 1000).toFixed(2));
+        window.dispatchEvent(new MouseEvent('pointerup', { clientX: nearSafeX, clientY: 140 }));
+        await nextTick();
+        const moved = wrapper.emitted('move-selected-actions')?.at(-1)?.[0];
+        expect(moved?.offsetMs).toBe(expectedSafeMs - a5.startMs);
+      } finally {
+        wrapper.unmount();
+      }
+    }
+
+    // 2) Bare Summer H@0 followed by E -> candidate with same-tick uncertainty refuses snap & shows 自然结束 · 保伤待核
+    const bareActions = [
+      {
+        id: 'sum-bare-h',
+        type: 'skill',
+        actorId: 'actor-109002',
+        actorCharacterId: 109002,
+        skillId: 10900210,
+        inputSkillId: 10900210,
+        actionKind: 'charged-attack',
+        inputActionKind: 'charged-attack',
+        name: '重击 · 突刺',
+        timelineName: '重击 · 突刺',
+        shortName: 'H',
+        startMs: 0,
+        durationMs: 3520,
+        displayDurationMs: 3520,
+      },
+      {
+        id: 'sum-next-e',
+        type: 'skill',
+        actorId: 'actor-109002',
+        actorCharacterId: 109002,
+        skillId: 10900212,
+        inputSkillId: 10900212,
+        actionKind: 'star-skill',
+        inputActionKind: 'star-skill',
+        name: '星鸣技',
+        timelineName: '星鸣技',
+        shortName: 'E',
+        startMs: 4000,
+        durationMs: 1800,
+        displayDurationMs: 1800,
+      },
+    ];
+    const wrapper2 = mount(TimelineGridPreview, {
+      attachTo: document.body,
+      props: createTimelineProps({
+        compactPlanning: true,
+        planningMode: true,
+        snapMs: 20,
+        durationMs: 30000,
+        cnStaticHandoffCatalog: true,
+        cnPlanningSourceSnapshotId: 'cn-pc-3217420-planning',
+        cnPlanningBaseline: { grade: 0 },
+        cnPlanningBaselinesByCharacter: { 109002: { grade: 0 } },
+        actors: [{ id: 'actor-109002', characterId: 109002, name: '夏儿' }],
+        actions: bareActions,
+      }),
+    });
+    try {
+      await nextTick();
+      const trackRect = createRect(0, 100, 3000, 94);
+      const laneEl = wrapper2.get('[data-testid="workbench-timeline-lane"]').element;
+      const rowEl = wrapper2.get('[data-testid="workbench-timeline-row"]').element;
+      const vpEl = wrapper2.get('[data-testid="workbench-timeline-viewport"]').element;
+      laneEl.getBoundingClientRect = () => trackRect;
+      rowEl.getBoundingClientRect = () => trackRect;
+      vpEl.getBoundingClientRect = () => createRect(0, 80, 3000, 300);
+
+      const blockE = wrapper2.get('[data-testid="workbench-timeline-action"][data-action-id="sum-next-e"]');
+      const startX = (4000 / 30000) * 3000;
+      const dragX = (1580 / 30000) * 3000; // near uncertain 1560ms — must NOT snap
+      blockE.element.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, button: 0, clientX: startX, clientY: 140 }));
+      window.dispatchEvent(new MouseEvent('pointermove', { clientX: dragX, clientY: 140 }));
+      await nextTick();
+      const ghost = document.body.querySelector('[data-testid="cn-action-drag-ghost"]');
+      expect(ghost).toBeTruthy();
+      expect(ghost.textContent).toContain('自然结束 · 保伤待核');
+      window.dispatchEvent(new MouseEvent('pointerup', { clientX: dragX, clientY: 140 }));
+      await nextTick();
+      const moved = wrapper2.emitted('move-selected-actions')?.at(-1)?.[0];
+      expect(moved?.offsetMs).toBe(1580 - 4000);
+    } finally {
+      wrapper2.unmount();
+    }
+  });
+
+  it('T0-C: @vue/compiler-sfc scoped dark styles across edited SFCs have zero bare dark root leaks', async () => {
+    const fs = await import('node:fs');
+    const path = await import('node:path');
+    const { parse, compileStyle } = await import('@vue/compiler-sfc');
+    const files = [
+      'src/features/workbench/CnTimelineBuffBand.vue',
+      'src/features/workbench/CnSelectionDamageDetail.vue',
+      'src/features/workbench/TimelineGridPreview.vue',
+      'src/views/Workbench.vue',
+    ];
+    const bareDarkLeakRe = /(?:^|[},;\n])\s*\[data-theme=['"]dark['"]\]\s*(?:\[data-v-[^\]]+\])?\s*[{,]/;
+    for (const rel of files) {
+      const full = path.resolve(process.cwd(), rel);
+      const source = fs.readFileSync(full, 'utf8');
+      const { descriptor, errors } = parse(source, { filename: rel });
+      expect(errors, rel).toEqual([]);
+      for (const [idx, style] of descriptor.styles.entries()) {
+        const res = compileStyle({
+          source: style.content,
+          filename: rel,
+          id: `data-v-t0c${idx}`,
+          scoped: Boolean(style.scoped),
+        });
+        expect(res.errors, `${rel} style[${idx}]`).toEqual([]);
+        if (style.scoped) {
+          expect(bareDarkLeakRe.test(res.code), `${rel} style[${idx}] leaked bare [data-theme="dark"]`).toBe(false);
+        }
+      }
+    }
+  });
+
+  it('T0-C R2: preserves verified Buff/Debuff providers (kibo/abyss/unknown) on hero & enemy tracks without attributing external buffs to recipient hero', async () => {
+    const cnTimelineOverlays = {
+      buffBars: [
+        {
+          id: 'buff:summer-own-157',
+          targetKind: 'hero',
+          targetId: 'actor-109002',
+          label: '勇毅',
+          category: 'self',
+          elementId: 109002157,
+          providerKey: 'hero:109002',
+          startMs: 0,
+          endMs: 3360,
+          durationMs: 3360,
+          isStance: true,
+          isCoreBuff: true,
+          coreBuffRole: 'core-stance',
+          isInternalControl: false,
+          endReason: 'remove',
+        },
+        {
+          id: 'buff:kibo-to-summer',
+          targetKind: 'hero',
+          targetId: 'actor-109002',
+          label: '奇波光环增伤',
+          category: 'kibo',
+          sourceKind: 'kibo-skill',
+          providerKey: 'kibo:500537',
+          startMs: 0,
+          endMs: 6000,
+          durationMs: 6000,
+          isInternalControl: false,
+          endReason: 'expiry',
+        },
+        {
+          id: 'buff:abyss-to-summer',
+          targetKind: 'hero',
+          targetId: 'actor-109002',
+          label: '深渊增伤',
+          category: 'env',
+          providerKey: 'abyss:unknown',
+          startMs: 6500,
+          endMs: 12000,
+          durationMs: 5500,
+          isInternalControl: false,
+          endReason: 'expiry',
+        },
+        {
+          id: 'buff:missing-provider-to-summer',
+          targetKind: 'hero',
+          targetId: 'actor-109002',
+          label: '无来源测试状态',
+          category: 'self',
+          providerKey: null,
+          sourceActorId: null,
+          startMs: 13000,
+          endMs: 18000,
+          durationMs: 5000,
+          isInternalControl: false,
+          endReason: 'expiry',
+        },
+      ],
+      enemyDebuffs: [
+        {
+          id: 'debuff:wood-res-down',
+          targetKind: 'enemy',
+          targetId: 'enemy',
+          label: '木元素抗性下降1',
+          category: 'debuff',
+          sourceKind: 'kibo-skill',
+          providerKey: 'kibo:500537',
+          startMs: 0,
+          endMs: 8000,
+          durationMs: 8000,
+          isDebuff: true,
+          isInternalControl: false,
+          endReason: 'expiry',
+        },
+      ],
+      cooldownBars: [],
+      markTracks: [],
+    };
+    const wrapper = mount(TimelineGridPreview, {
+      attachTo: document.body,
+      props: createTimelineProps({
+        compactPlanning: true,
+        planningMode: true,
+        durationMs: 30000,
+        actors: [{ id: 'actor-109002', characterId: 109002, name: '夏儿' }],
+        actions: [],
+        cnTimelineOverlays,
+        cnOverlayLayers: { hits: true, buffs: true, cooldowns: true, marks: true, internalBuffs: false },
+      }),
+    });
+    try {
+      await nextTick();
+      const stanceTip = wrapper.get('[data-testid="cn-timeline-stance-bar"][data-buff-id="buff:summer-own-157"]').attributes('data-cn-tooltip') || '';
+      expect(stanceTip).toContain('来源：夏儿');
+      expect(stanceTip).not.toContain('hero:109002');
+
+      const kiboTip = wrapper.get('[data-testid="cn-timeline-buff-bar"][data-buff-id="buff:kibo-to-summer"]').attributes('data-cn-tooltip') || '';
+      expect(kiboTip).toContain('来源：柯瑞夏');
+      expect(kiboTip).not.toContain('来源：夏儿');
+      expect(kiboTip).not.toContain('500537');
+
+      const abyssTip = wrapper.get('[data-testid="cn-timeline-buff-bar"][data-buff-id="buff:abyss-to-summer"]').attributes('data-cn-tooltip') || '';
+      expect(abyssTip).toContain('来源：深渊环境');
+      expect(abyssTip).not.toContain('来源：夏儿');
+
+      const missingTip = wrapper.get('[data-testid="cn-timeline-buff-bar"][data-buff-id="buff:missing-provider-to-summer"]').attributes('data-cn-tooltip') || '';
+      expect(missingTip).toContain('来源：未知来源');
+      expect(missingTip).not.toContain('来源：夏儿');
+      expect(missingTip).not.toContain('来源：自身');
+
+      const enemyTip = wrapper.get('[data-testid="cn-timeline-buff-bar"][data-buff-id="debuff:wood-res-down"]').attributes('data-cn-tooltip') || '';
+      expect(enemyTip).toContain('来源：柯瑞夏');
+      expect(enemyTip).not.toContain('敌方状态');
+      expect(enemyTip).not.toContain('500537');
+    } finally {
+      wrapper.unmount();
+    }
+  });
 });
 
 function createTimelineProps(overrides = {}) {

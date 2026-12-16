@@ -3,6 +3,7 @@ import { compareSourceSequencePaths } from '../../domain/actionSourceSequence';
 import { describeCnNativeProperty, formatCnNativePropertyDelta } from '../../data/cnBattlePropertyDisplay';
 import { normalizeCnHeroId, parseCnPetInstanceId } from './cnDamageAttribution';
 import { getCnHeroSpecialResources } from '../../domain/cnHeroSpecialResources';
+import { getCnCoreBuff } from '../../domain/cnCoreBuffRegistry';
 
 const compareEventOrder = (a, b) =>
   (a.timeMs ?? 0) - (b.timeMs ?? 0) ||
@@ -543,16 +544,19 @@ function projectBuffAndDebuffBars(report, observationEndMs, extra = {}) {
       continue;
     }
     const hasDirectAttributeModifiers = hasNonZeroModifiers(modifiers);
-    const effectSummary = hasDirectAttributeModifiers
+    const elementId = first.elementId ?? first.sourceIdentity?.elementConfigId ?? null;
+    const coreBuff = targetKind === 'hero' ? getCnCoreBuff({characterId:normalizeCnHeroId(first.targetId),
+      elementId,effectId:first.effectId}) : null;
+    const effectSummary = coreBuff?.effectSummary ?? (hasDirectAttributeModifiers
       ? formatModifiersSummary(modifiers, label)
-      : (label ? `${label} · 无直接属性修正的功能／控制状态` : '无直接属性修正的功能／控制状态');
-    const isInternalControl = isInternalControlState({
+      : (label ? `${label} · 无直接属性修正的功能／控制状态` : '无直接属性修正的功能／控制状态'));
+    const isInternalControl = !coreBuff && isInternalControlState({
       rawLabel,
       cleanedLabel: label,
       effectSummary,
       modifiers,
       effectId: first.effectId,
-      elementId: first.elementId ?? first.sourceIdentity?.elementConfigId,
+      elementId,
       targetKind,
     });
     const bar = {
@@ -560,7 +564,7 @@ function projectBuffAndDebuffBars(report, observationEndMs, extra = {}) {
       instanceId,
       instanceKey: first.instanceKey ?? instanceId,
       effectId: first.effectId ?? null,
-      elementId: first.elementId ?? first.sourceIdentity?.elementConfigId ?? null,
+      elementId,
       targetKind,
       targetId: first.targetId ?? null,
       ownerActorId: first.ownerActorId ?? petOnTarget?.ownerActorId ?? null,
@@ -575,9 +579,10 @@ function projectBuffAndDebuffBars(report, observationEndMs, extra = {}) {
       sourceItemName,
       isDebuff,
       isInternalControl,
+      ...(coreBuff ? { isCoreBuff: true, coreBuffRole: coreBuff.role, isStance: coreBuff.role === 'core-stance' } : {}),
       hasDirectAttributeModifiers,
       rawLabel: String(rawLabel ?? '').trim(),
-      label,
+      label: coreBuff?.label ?? label,
       effectSummary,
       startMs,
       endMs,

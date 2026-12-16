@@ -9,6 +9,7 @@ const bySkill = new Map();
 const byKind = new Map();
 const byContext = new Map();
 const byContextConsensus = new Map();
+const byCompoundInput = new Map();
 const inputKindBySkill = new Map();
 const switchActorIds = new Set(data.characterIds.map(id => `actor-${id}`));
 
@@ -22,8 +23,16 @@ function freeze(value) {
 
 export const CN_STATIC_HANDOFF_CATALOG = freeze(data);
 
+const compoundInputKey = (characterId,{inputControlId,inputFormIndex,predecessorControlId=null,predecessorFormIndex=null,
+  predecessorDeltaMs=null,grade,chargeDurationMs=null}) =>
+  keyOf(characterId,inputControlId,inputFormIndex,predecessorControlId,predecessorFormIndex,predecessorDeltaMs,grade,chargeDurationMs);
+
 for (const entry of data.entries) {
   const { characterId, skillId, controlId, formIndex, actionKind } = entry;
+  if(entry.compound){
+    byCompoundInput.set(compoundInputKey(characterId,entry.compound),entry);
+    continue;
+  }
   if(entry.sourceContext){
     for(const key of [keyOf(characterId,controlId,formIndex),keyOf(characterId,controlId,formIndex,actionKind)]){
       if(!byContext.has(key))byContext.set(key,[]);
@@ -40,6 +49,15 @@ for (const entry of data.entries) {
   const kindKey = keyOf(characterId, actionKind, formIndex);
   if (!byKind.has(kindKey)) byKind.set(kindKey, entry);
   inputKindBySkill.set(keyOf(characterId, entry.inputSkillId), actionKind);
+}
+
+/** A compound record is keyed by the authored root and uses its time origin. */
+export function lookupCnStaticCompoundHandoffEntry(characterId,compound) {
+  const entry=byCompoundInput.get(compoundInputKey(characterId,compound));
+  if(!entry||compound.tailControlId!=null&&entry.controlId!==compound.tailControlId||
+    compound.tailFormIndex!=null&&entry.formIndex!==compound.tailFormIndex||
+    compound.tailStartDeltaMs!=null&&entry.compound.tailStartDeltaMs!==compound.tailStartDeltaMs)return null;
+  return entry;
 }
 
 // An executed control/form may have more than one witnessed entry path.
@@ -192,11 +210,13 @@ function matchesReferenceOpening(cooldown, context, entry, { actorId, actionId, 
  */
 export function buildCnStaticHandoffGuide({
   characterId, actorId, actionId, startedAtMs, skillId, controlId, formIndex, actionKind,
-  next, prefixKey, sourceContext, cooldownContext, cooldownReadiness = cooldownContext?.report?.cooldownReadiness, observationMs = Infinity,
+  next, prefixKey, sourceContext, compound, executingActionId=actionId,
+  cooldownContext, cooldownReadiness = cooldownContext?.report?.cooldownReadiness, observationMs = Infinity,
 } = {}) {
   if (!next || !Number.isSafeInteger(startedAtMs) || startedAtMs < 0 ||
     next.actorId != null && next.actorId !== actorId || next.petInstanceId != null) return null;
-  const entry = lookupCnStaticHandoffEntry({ characterId, skillId, controlId, formIndex, actionKind, sourceContext });
+  const entry = compound ? lookupCnStaticCompoundHandoffEntry(characterId,compound) :
+    lookupCnStaticHandoffEntry({ characterId, skillId, controlId, formIndex, actionKind, sourceContext });
   const kind = next.inputType == null
     ? next.actionKind ?? inputKindBySkill.get(keyOf(characterId, next.skillId)) : inputKinds[next.inputType];
   if (!Object.hasOwn(inputTypes, kind) || next.actionKind != null && next.actionKind !== kind) return null;
@@ -269,7 +289,10 @@ export function buildCnStaticHandoffGuide({
     }));
   return Object.freeze({
     source: 'static-catalog', sourceSnapshotId: data.reference.planningSourceSnapshotId, prefixKey,
-    actorId, actionId, anchorMs: null, executingActionId: actionId, controlId: entry.controlId, formIndex: entry.formIndex,
+    actorId, actionId, anchorMs: null, executingActionId, controlId: entry.controlId, formIndex: entry.formIndex,
+    ...(entry.compound?{compound:entry.compound}:{}),
+    ...(Number.isFinite(row.uncertainDeltaMs)&&startedAtMs+row.uncertainDeltaMs<observationMs?
+      {uncertainInputAtMs:startedAtMs+row.uncertainDeltaMs}:{}),
     next: nextInput, nextActionKey: JSON.stringify([nextInput.actorId, nextInput.inputType, nextInput.skillId,
       nextInput.targetActorId, nextInput.petInstanceId, nextInput.gesture, nextInput.heldSinceMs]),
     naturalStopMs, earliest: cooldownUnknown ? null : earliest, sustained: cooldownUnknown ? null : sustained, safe, status,

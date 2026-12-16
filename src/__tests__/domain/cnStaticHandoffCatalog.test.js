@@ -183,7 +183,8 @@ describe('frozen 3217420 handoff catalog', () => {
     expect(sourceSnapshotId).toBe('cn-pc-3217420');
     expect(characterIds).toEqual(roster.characters.map(hero => hero.characterId).sort((a, b) => a - b));
     expect(characterIds).toHaveLength(23);
-    expect(entries.filter(entry=>!entry.sourceContext)).toHaveLength(173);
+    expect(entries.filter(entry=>!entry.sourceContext&&!entry.compound)).toHaveLength(173);
+    expect(entries.filter(entry=>entry.compound).every(entry=>entry.characterId===109002)).toBe(true);
     const identities = new Set();
     const assertTime = value => {
       expect(Number.isSafeInteger(value)).toBe(true);
@@ -191,7 +192,8 @@ describe('frozen 3217420 handoff catalog', () => {
       expect(value).toBeLessThanOrEqual(reference.observationMs);
     };
     for (const entry of entries) {
-      const identity = JSON.stringify([entry.characterId, entry.skillId, entry.controlId, entry.formIndex, entry.actionKind,entry.sourceContext]);
+      const identity = JSON.stringify([entry.characterId, entry.skillId, entry.controlId, entry.formIndex, entry.actionKind,
+        entry.sourceContext??entry.compound]);
       expect(identities.has(identity)).toBe(false);
       identities.add(identity);
       if (entry.naturalStopDeltaMs != null) assertTime(entry.naturalStopDeltaMs);

@@ -14,6 +14,7 @@
         `cat-${entry.bar.category || 'self'}`,
         {
           'is-stance': entry.isStance,
+          'is-core-buff': entry.isCoreBuff && !entry.isStance,
           'multi-stack': !entry.isStance && (entry.bar.stacks ?? 1) > 1,
           'end-expiry': entry.endReason === 'expiry',
           'end-remove': entry.endReason === 'remove' || entry.endReason === 'dispel',
@@ -28,6 +29,8 @@
       :data-provider-key="entry.bar.providerKey || ''"
       :data-category="entry.bar.category || 'self'"
       :data-is-stance="entry.isStance ? 'true' : 'false'"
+      :data-core-buff="entry.isCoreBuff ? 'true' : undefined"
+      :data-core-buff-role="entry.bar.coreBuffRole || undefined"
       :data-sub-row="entry.subRow"
       :data-end-reason="entry.endReason || ''"
       :data-visual-seam="entry.hasVisualSeam ? 'true' : 'false'"
@@ -121,6 +124,7 @@
 <script setup>
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import { formatSeconds } from './cnDisplayFormat';
+import { resolveCnBuffEndReason, resolveCnBuffProviderName } from './cnCoreBuffPresentation';
 
 const props = defineProps({
   bars: { type: Array, default: () => [] },
@@ -142,7 +146,11 @@ const bandRootRef = ref(null);
 const overflowOpen = ref(false);
 
 function isStanceBar(bar) {
-  return Boolean(bar?.isStance || bar?.elementId === 101010129);
+  return Boolean(bar?.isStance || bar?.elementId === 101010129 || bar?.coreBuffRole === 'core-stance');
+}
+
+function isCoreBuffBar(bar) {
+  return Boolean(bar?.isCoreBuff);
 }
 
 function intervalsOverlap(aStart, aEnd, bStart, bEnd) {
@@ -157,6 +165,7 @@ const packedEntries = computed(() => {
     return rawBars.map(bar => ({
       bar,
       isStance: false,
+      isCoreBuff: isCoreBuffBar(bar),
       subRow: Math.max(0, Number(bar.subRow ?? 0)),
       insetLeftPx: 0,
       insetRightPx: 0,
@@ -173,8 +182,8 @@ const packedEntries = computed(() => {
     .filter(bar => !isStanceBar(bar))
     .slice()
     .sort((a, b) => {
-      const aPri = a.label === '结缘超限强度' ? 0 : 1;
-      const bPri = b.label === '结缘超限强度' ? 0 : 1;
+      const aPri = (isCoreBuffBar(a) || a.label === '结缘超限强度') ? 0 : 1;
+      const bPri = (isCoreBuffBar(b) || b.label === '结缘超限强度') ? 0 : 1;
       if (aPri !== bPri) return aPri - bPri;
       return (a.startMs ?? 0) - (b.startMs ?? 0) || (a.endMs ?? 0) - (b.endMs ?? 0);
     });
@@ -183,6 +192,7 @@ const packedEntries = computed(() => {
   const stanceItems = stanceBars.map(bar => ({
     bar,
     isStance: true,
+    isCoreBuff: isCoreBuffBar(bar),
     subRow: 0,
     insetLeftPx: 0,
     insetRightPx: 0,
@@ -219,6 +229,7 @@ const packedEntries = computed(() => {
     return {
       bar,
       isStance: false,
+      isCoreBuff: isCoreBuffBar(bar),
       subRow: assignedRow,
       insetLeftPx: 0,
       insetRightPx: 0,
@@ -278,12 +289,19 @@ function resolveStanceLabelLayout(bar, leftPx, widthPx) {
       })();
 
   const safeSegments = subtractObstacleIntervals(innerStart, innerEnd, avoidMarkers);
-  const tiers = [
-    { minWidth: 62, showStamp: true, labelText: fullLabel },
-    { minWidth: 48, showStamp: false, labelText: fullLabel },
-    { minWidth: 28, showStamp: false, labelText: shortLabel },
-    { minWidth: 12, showStamp: true, labelText: '' },
-  ];
+  const isShortStance = fullLabel.length <= 2;
+  const tiers = isShortStance
+    ? [
+        { minWidth: 42, showStamp: true, labelText: fullLabel },
+        { minWidth: 26, showStamp: false, labelText: fullLabel },
+        { minWidth: 12, showStamp: true, labelText: '' },
+      ]
+    : [
+        { minWidth: 62, showStamp: true, labelText: fullLabel },
+        { minWidth: 48, showStamp: false, labelText: fullLabel },
+        { minWidth: 28, showStamp: false, labelText: shortLabel },
+        { minWidth: 12, showStamp: true, labelText: '' },
+      ];
 
   for (const tier of tiers) {
     if (widthPx < tier.minWidth) continue;
@@ -323,7 +341,7 @@ const visibleBarEntries = computed(() => {
   return packedEntries.value
     .filter(item => item.subRow < props.maxRows)
     .map(item => {
-      const { bar, isStance, subRow, insetLeftPx, insetRightPx } = item;
+      const { bar, isStance, isCoreBuff, subRow, insetLeftPx, insetRightPx } = item;
       const rawLeftPct = clampPercent(((bar.startMs ?? 0) / duration) * 100);
       const rawRightPct = clampPercent(((bar.endMs ?? bar.startMs ?? 0) / duration) * 100);
       const rawWidthPct = Math.max(0, rawRightPct - rawLeftPct);
@@ -351,6 +369,7 @@ const visibleBarEntries = computed(() => {
         return {
           bar,
           isStance: true,
+          isCoreBuff,
           subRow,
           endReason,
           hasVisualSeam: insetLeftPx > 0 || insetRightPx > 0,
@@ -367,6 +386,7 @@ const visibleBarEntries = computed(() => {
       return {
         bar,
         isStance: false,
+        isCoreBuff,
         subRow,
         endReason,
         hasVisualSeam: false,
@@ -439,6 +459,7 @@ onBeforeUnmount(() => {
 function showLabel(bar) {
   const duration = Math.max(1, props.durationMs || 1);
   const pxWidth = ((bar.endMs - bar.startMs) / duration) * (props.trackWidthPx || 1200);
+  if (isCoreBuffBar(bar)) return pxWidth >= 48;
   return pxWidth >= (props.isEnemy ? 40 : 72);
 }
 
@@ -471,6 +492,7 @@ function refreshTickStyle(bar, tickMs) {
 
 function stampGlyph(bar) {
   if (isStanceBar(bar)) return '态';
+  if (isCoreBuffBar(bar)) return '核';
   if (bar.category === 'debuff') return '减';
   if (bar.category === 'env') return '境';
   if (bar.category === 'kibo') return '环';
@@ -485,6 +507,7 @@ function stampGlyph(bar) {
 
 function categoryLabel(bar) {
   if (isStanceBar(bar)) return '角色形态';
+  if (isCoreBuffBar(bar)) return '核心增益';
   if (props.isEnemy || bar.category === 'debuff') return '敌方减益';
   if (bar.category === 'env') return '环境增益';
   if (bar.category === 'kibo') return '奇波光环';
@@ -499,30 +522,41 @@ function categoryLabel(bar) {
 
 function handleSelectBar(bar) {
   const stance = isStanceBar(bar);
+  const coreBuff = isCoreBuffBar(bar);
   emit('select-buff', {
     ...bar,
     isStance: stance,
+    isCoreBuff: coreBuff,
     isDebuff: !stance && Boolean(props.isEnemy || bar.category === 'debuff'),
-    sourceKindLabel: stance ? '角色形态' : (bar.sourceKindLabel || categoryLabel(bar)),
+    sourceKindLabel: stance ? '角色形态' : (coreBuff ? '核心增益' : (bar.sourceKindLabel || categoryLabel(bar))),
   });
 }
 
-function endReasonLabel(reason, stance = false) {
-  if (reason === 'expiry') return '自然到期';
-  if (reason === 'dispel' || reason === 'remove') return stance ? '被清除/重挂' : '提前清除';
+function endReasonLabel(reason, stance = false, bar = null) {
+  const resolved = resolveCnBuffEndReason(bar, { reason, allBars: props.bars });
+  if (resolved.kind === 'reapplied' || resolved.kind === 'consumed-brave-spear' || resolved.kind === 'expiry') {
+    return resolved.label;
+  }
+  if (resolved.kind === 'remove') {
+    return (stance && Number(bar?.elementId) !== 109002157) ? '被清除/重挂' : '提前清除';
+  }
   return '持续至轴末';
+}
+
+function sanitizeProviderLabel(bar) {
+  return resolveCnBuffProviderName(bar);
 }
 
 function formatBarTitle(bar) {
   const stance = isStanceBar(bar);
-  const kind = stance ? '角色形态' : (bar.sourceKindLabel || categoryLabel(bar));
+  const kind = stance ? '角色形态' : (isCoreBuffBar(bar) ? '核心增益' : (bar.sourceKindLabel || categoryLabel(bar)));
   const stacks = !stance && (bar.stacks ?? 1) > 1 ? ` ×${bar.stacks}` : '';
-  const sourceText = bar.providerLabel || bar.providerKey || (props.isEnemy ? '敌方状态' : '自身');
+  const sourceText = sanitizeProviderLabel(bar);
   const effectText = bar.effectSummary && bar.effectSummary !== bar.label ? ` · 效果：${bar.effectSummary}` : '';
   const rawEndHint = stance && Number.isFinite(bar.rawEndMs) && bar.rawEndMs > (bar.endMs ?? 0)
     ? ` · 原计划结束 ${formatSeconds(bar.rawEndMs)}`
     : '';
-  return `【${kind}】${bar.label}${stacks} · 来源：${sourceText}${effectText} · ${formatSeconds(bar.startMs)}–${formatSeconds(bar.endMs)}（${endReasonLabel(bar.reason ?? bar.endReason, stance)}）${rawEndHint}`;
+  return `【${kind}】${bar.label}${stacks} · 来源：${sourceText}${effectText} · ${formatSeconds(bar.startMs)}–${formatSeconds(bar.endMs)}（${endReasonLabel(bar.reason ?? bar.endReason, stance, bar)}）${rawEndHint}`;
 }
 </script>
 
@@ -601,6 +635,32 @@ function formatBarTitle(bar) {
 .cn-buff-bar.is-stance .cn-buff-stamp.is-stance-stamp {
   background: var(--cn-special);
   color: var(--cn-on-special);
+}
+
+.cn-buff-bar.is-core-buff {
+  border: 1px solid var(--buff-color);
+  background: color-mix(in srgb, var(--buff-color) 15%, var(--surface));
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.cn-buff-bar.is-core-buff .cn-buff-label {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.cn-buff-bar.is-core-buff .cn-buff-stamp {
+  background: var(--buff-color);
+  color: var(--surface);
+}
+
+:global([data-theme='dark'] .cn-buff-band .cn-buff-bar.is-core-buff) {
+  background: color-mix(in srgb, var(--buff-color) 20%, var(--surface));
+  color: var(--ink);
+}
+
+:global([data-theme='dark'] .cn-buff-band .cn-buff-bar.is-core-buff .cn-buff-stamp) {
+  color: var(--surface);
 }
 
 .cn-stance-content {
