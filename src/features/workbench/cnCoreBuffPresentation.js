@@ -1,9 +1,179 @@
 import { CN_PLANNING_CATALOGS } from '../../data/cnCurrentPlanningCatalog';
+import { CN_CORE_BUFFS } from '../../domain/cnCoreBuffRegistry';
 import { getCnPlanningPets } from '../../domain/cnPetPlanning';
 
 const SUMMER_COURAGE_ELEMENT_ID = 109002157;
 const SUMMER_BRAVE_SPEAR_SKILL_ID = 10900241;
 const RAW_PROVIDER_ID_RE = /^(?:(?:hero|actor|kibo|pet|abyss)[:\-]\d+|pet:[^:]+:\d+|abyss:.*)$/i;
+const CORE_BUFF_BY_ELEMENT_ID = new Map(CN_CORE_BUFFS.map(row => [Number(row.elementId), row]));
+
+const HANDOFF_BLOCKED_REASONS = new Set([
+  'handoff-insufficient-sp',
+  'switch-target-unavailable',
+  'pet-instance-unavailable',
+  'native-pet-sp-or-cooldown',
+]);
+
+const HANDOFF_UNVERIFIED_REASONS = new Set([
+  'unverified-derived-handoff',
+  'same-tick-trigger-order-unproven',
+  'static-handoff-context-unverified',
+  'static-handoff-effect-grade-unmeasured',
+  'static-handoff-effect-sp-unproved',
+  'static-handoff-ultimate-sp-unproved',
+  'no-comparable-source-damage',
+  'damage-evidence-unbound',
+  'replay-evidence-unavailable',
+  'candidate-replay-limit',
+]);
+
+export function getCnCoreBuffMeta(bar) {
+  const id = Number(bar?.elementId);
+  return Number.isSafeInteger(id) ? CORE_BUFF_BY_ELEMENT_ID.get(id) ?? null : null;
+}
+
+export function formatCnCoreBuffStackSummary(bar) {
+  if (!bar) return '';
+  const cap = Number.isSafeInteger(bar.stackCap)
+    ? bar.stackCap
+    : (Number.isSafeInteger(getCnCoreBuffMeta(bar)?.stackCap) ? getCnCoreBuffMeta(bar).stackCap : null);
+  const current = Number.isFinite(bar.stacks) ? Math.max(0, Math.trunc(bar.stacks)) : null;
+  const peak = Number.isFinite(bar.maxStacks) ? Math.max(0, Math.trunc(bar.maxStacks)) : current;
+  if (cap != null) {
+    if (peak != null && current != null && peak > current) {
+      return `最高 ${peak}/${cap} 层`;
+    }
+    if (peak != null && peak > 0) {
+      return `${peak}/${cap} 层`;
+    }
+    return `上限 ${cap} 层`;
+  }
+  if (peak != null && peak > 1) return `×${peak}`;
+  return '';
+}
+
+export function formatCnHandoffPointLabel(point) {
+  if (!point) return '';
+  if (point.kind === 'effectSafe') return '保效果最佳衔接';
+  if (point.kind === 'safe') return '不丢伤最佳衔接';
+  if (point.kind === 'earliest') return '最早可断';
+  return String(point.label || '');
+}
+
+export function formatCnHandoffPreservedEffectsSummary(guide) {
+  if (guide?.preservedEffects?.status !== 'preserved') return '';
+  const effects = Array.isArray(guide.preservedEffects.effects) ? guide.preservedEffects.effects : [];
+  if (!effects.length) return '';
+  const names = [];
+  const seen = new Set();
+  const pushName = text => {
+    if (!text || seen.has(text)) return;
+    seen.add(text);
+    names.push(text);
+  };
+  for (const eff of effects) {
+    if (!eff) continue;
+    const core = eff.elementId != null ? CORE_BUFF_BY_ELEMENT_ID.get(Number(eff.elementId)) : null;
+    if (core?.label) {
+      pushName(core.label);
+    } else if (eff.kind === 'skill-qualification') {
+      pushName('强化技能资格');
+    } else if (eff.kind === 'resource') {
+      pushName('技能资源');
+    } else if (eff.kind === 'effect') {
+      pushName('核心状态效果');
+    }
+  }
+  return names.length ? `保留：${names.join('、')}` : '';
+}
+
+export function hasCnVerifiedEffectSafe(guide) {
+  return Boolean(
+    guide &&
+    guide.preservedEffects?.status === 'preserved' &&
+    Number.isFinite(guide.effectSafe?.inputAtMs)
+  );
+}
+
+export function isCnHandoffBlockedGuide(guide) {
+  if (!guide) return false;
+  if (guide.status === 'blocked') return true;
+  const reasons = Array.isArray(guide.reasons) ? guide.reasons : [];
+  return reasons.some(reason => HANDOFF_BLOCKED_REASONS.has(reason));
+}
+
+export function isCnHandoffUnverifiedGuide(guide) {
+  if (!guide) return false;
+  if (isCnHandoffBlockedGuide(guide)) return false;
+  if (Number.isFinite(guide.safe?.inputAtMs) || hasCnVerifiedEffectSafe(guide)) return false;
+  if (guide.skipVerification === true || guide.reason === 'unverified-derived-handoff') return true;
+  if (guide.status === 'candidate' || guide.status === 'unknown') return true;
+  const reasons = Array.isArray(guide.reasons) ? guide.reasons : [];
+  return reasons.some(reason => HANDOFF_UNVERIFIED_REASONS.has(reason));
+}
+
+export function classifyCnHandoffState(guide, snapped = null) {
+  if (snapped && Number.isFinite(snapped.inputAtMs)) {
+    const sec = `${(snapped.inputAtMs / 1000).toFixed(2)}s`;
+    if (snapped.kind === 'safe') {
+      return {
+        state: 'safe',
+        label: '不丢伤最佳衔接',
+        badgeText: '不丢伤最佳衔接',
+        bannerText: `◆ 不丢伤最佳衔接 · ${sec}`,
+      };
+    }
+    if (snapped.kind === 'effectSafe') {
+      return {
+        state: 'effectSafe',
+        label: '保效果最佳衔接',
+        badgeText: '保效果最佳衔接',
+        bannerText: `✦ 保效果最佳衔接 · ${sec}`,
+      };
+    }
+    if (snapped.kind === 'earliest') {
+      return {
+        state: 'earliest',
+        label: '最早可断',
+        badgeText: '最早可断 · 可能丢后端伤',
+        bannerText: `▽ 最早可断 · ${sec} · 可能丢后端伤`,
+      };
+    }
+    const label = formatCnHandoffPointLabel(snapped) || '衔接';
+    return {
+      state: 'sustained',
+      label,
+      badgeText: label,
+      bannerText: `‖ ${label} · ${sec}`,
+    };
+  }
+  if (isCnHandoffBlockedGuide(guide)) {
+    const reasons = Array.isArray(guide?.reasons) ? guide.reasons : [];
+    const detail = reasons.includes('handoff-insufficient-sp') || reasons.includes('native-pet-sp-or-cooldown')
+      ? '资源不足'
+      : '资源不足';
+    return {
+      state: 'blocked',
+      label: detail,
+      badgeText: detail,
+      bannerText: `${detail} · 当前无法衔接该动作`,
+    };
+  }
+  if (isCnHandoffUnverifiedGuide(guide)) {
+    return {
+      state: 'unverified',
+      label: '自然结束 · 保伤待核',
+      badgeText: '自然结束 · 保伤待核',
+      bannerText: '自然结束 · 保伤待核',
+    };
+  }
+  return {
+    state: '',
+    label: '',
+    badgeText: '',
+    bannerText: '',
+  };
+}
 
 function normalizeHeroNumericId(raw) {
   if (Number.isSafeInteger(raw)) return raw;
@@ -79,6 +249,86 @@ function resolveAbyssDisplayName(rawKey, { report = null } = {}) {
     return roomId && roomId !== 'unknown' ? `${abyss.environmentName} (#${roomId})` : abyss.environmentName;
   }
   return '深渊环境';
+}
+
+export function resolveCnBuffEffectiveProvider(
+  bar,
+  { actors = [], kibos = [], report = null, actions = [], allBars = [] } = {},
+) {
+  const coreMeta = getCnCoreBuffMeta(bar);
+  if (coreMeta?.inheritsOnSwitch) {
+    const ownerHeroId = Number(coreMeta.characterId);
+    const targetHeroId = normalizeHeroNumericId(bar?.targetId ?? bar?.ownerActorId);
+    if (Number.isSafeInteger(ownerHeroId) && targetHeroId != null && targetHeroId !== ownerHeroId) {
+      const explicitMatchesOwner =
+        bar?.inheritedOnSwitch === true ||
+        normalizeHeroNumericId(bar?.providerKey) === ownerHeroId ||
+        normalizeHeroNumericId(bar?.sourceActorId) === ownerHeroId;
+
+      let verifiedInheritance = explicitMatchesOwner;
+      if (!verifiedInheritance && bar?.actionId) {
+        const candidateActions = [
+          ...(Array.isArray(report?.actions) ? report.actions : []),
+          ...(Array.isArray(actions) ? actions : []),
+        ];
+        const sourceAction = candidateActions.find(a => a && a.id === bar.actionId);
+        const sourceActionOwner = sourceAction
+          ? normalizeHeroNumericId(sourceAction.actorId ?? sourceAction.actorCharacterId)
+          : null;
+        if (sourceActionOwner === ownerHeroId) {
+          const barStartMs = Number(bar.startMs);
+          const switchRequests = [
+            ...(Array.isArray(report?.teamSwitches?.requests) ? report.teamSwitches.requests : []),
+            ...(Array.isArray(report?.playerSwitchState?.requests) ? report.playerSwitchState.requests : []),
+          ];
+          const hasSwitchReceipt = Number.isFinite(barStartMs) && (
+            switchRequests.some(req =>
+              req &&
+              req.accepted !== false &&
+              normalizeHeroNumericId(req.targetActorId ?? req.targetCharacterId) === targetHeroId &&
+              Number(req.timeMs) === barStartMs,
+            ) ||
+            candidateActions.some(a =>
+              a?.type === 'switch' &&
+              normalizeHeroNumericId(a.targetActorId ?? a.targetCharacterId) === targetHeroId &&
+              Number(a.startMs) === barStartMs,
+            )
+          );
+          const candidateBars = [
+            ...(Array.isArray(allBars) ? allBars : []),
+            ...(Array.isArray(report?.timelineOverlays?.buffBars) ? report.timelineOverlays.buffBars : []),
+          ];
+          const hasOwnerBar = candidateBars.some(other =>
+            other &&
+            other !== bar &&
+            Number(other.elementId) === Number(bar.elementId) &&
+            normalizeHeroNumericId(other.targetId ?? other.ownerActorId) === ownerHeroId &&
+            (
+              other.actionId === bar.actionId ||
+              (Number.isFinite(barStartMs) && Number(other.startMs) <= barStartMs && Number(other.endMs) >= barStartMs)
+            ),
+          );
+          if (hasSwitchReceipt || hasOwnerBar) {
+            verifiedInheritance = true;
+          }
+        }
+      }
+
+      if (verifiedInheritance) {
+        const ownerProviderKey = `hero:${ownerHeroId}`;
+        return {
+          providerKey: ownerProviderKey,
+          providerName: resolveHeroDisplayName(ownerProviderKey, { actors, report }),
+          inheritedOnSwitch: true,
+        };
+      }
+    }
+  }
+  return {
+    providerKey: bar?.providerKey ?? null,
+    providerName: resolveCnBuffProviderName(bar, { actors, kibos, report }),
+    inheritedOnSwitch: false,
+  };
 }
 
 export function resolveCnBuffProviderName(bar, { actors = [], kibos = [], report = null } = {}) {

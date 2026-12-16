@@ -71,24 +71,37 @@ function classifyHit(s,delta,identity,mark,light,trace) {
     elementLabel:elementKey==null?null:elementLabels[elementKey]};
 }
 
-const displayName = value => typeof value==='string'&&value.trim()&&value.trim()!=='被动'?value.trim():null;
+const developerSkillName = /^(?:ski+l{1,2}|被动(?:技能)?$|重击\s*未蓄力$)/iu;
+function displayName(value) {
+  const name = typeof value === 'string' ? value.trim() : '';
+  return name && !developerSkillName.test(name) ? name : null;
+}
+
 function skillPresentation(report, skillId, action, controlId, formIndex) {
-  const source=report.planningAdapter?.actionPresentations?.[skillId];
+  const presentations=report.planningAdapter?.actionPresentations;
+  const source=presentations?.[skillId];
+  const isPublicBeta=report.identity?.build===CN_PUBLIC_BETA_BUILD;
+  if(isPublicBeta&&skillId===10900241&&[0,1,2].includes(formIndex)&&(controlId==null||controlId===10900241)){
+    const name=formIndex===0?'重击突刺':'勇毅投枪';
+    return {name,variantName:name,familyName:'重击',kind:'charged-attack',standardName:'重击'};
+  }
   // Full reports preserve the execution control and form even when no UI display has been projected.
   const derived=skillId===10101042&&controlId===skillId&&Number.isSafeInteger(formIndex)&&
-    report.identity?.build===CN_PUBLIC_BETA_BUILD?
+    isPublicBeta?
     getCnPlanningActionPresentation(skillId,formIndex,source,CN_PUBLIC_BETA_SOURCE_ID,controlId):null;
   const projected=action?.display;
   const provesOtherForm=formIndex!=null&&projected?.evidence?.formIndex!=null&&projected.evidence.formIndex!==formIndex||
     controlId!=null&&projected?.evidence?.controlId!=null&&projected.evidence.controlId!==controlId;
   const display=(provesOtherForm?null:projected)??derived?.display;
-  const variantName=displayName(display?.variantName);
+  const standardName=displayName(source?.standardName);
+  const sourceName=displayName(source?.name);
+  const isBaseHeavy=source?.actionKind==='charged-attack'&&skillId%100===10;
+  const variantName=displayName(display?.variantName)??(isBaseHeavy&&!sourceName?standardName:null);
   const familyName=(provesOtherForm?null:displayName(action?.flavorName))??
-    (derived?.display?displayName(derived.name):null)??displayName(display?.familyName);
+    (derived?.display?displayName(derived.name):null)??displayName(display?.familyName)??
+    (isBaseHeavy&&!sourceName?displayName(presentations?.[skillId-9]?.name):null);
   const withFamily=variantName&&familyName&&familyName!==variantName?`${variantName} · ${familyName}`:variantName;
-  const fallback=skillId===10101042?
-    displayName(source?.name)??displayName(source?.standardName)??`技能 #${skillId}`:source?.name??null;
-  const standardName=skillId===10101042?displayName(source?.standardName):source?.standardName;
+  const fallback=sourceName??standardName??(skillId===10101042?`技能 #${skillId}`:null);
   return {name:withFamily??fallback,variantName,familyName,kind:source?.actionKind??null,standardName:variantName??standardName??null};
 }
 

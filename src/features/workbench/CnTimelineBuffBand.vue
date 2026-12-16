@@ -65,7 +65,7 @@
           aria-hidden="true"
         >
           {{ stampGlyph(entry.bar) }}
-          <em v-if="(entry.bar.stacks ?? 1) > 1" class="cn-buff-stack">×{{ entry.bar.stacks }}</em>
+          <em v-if="barStackCount(entry.bar) > 1" class="cn-buff-stack">×{{ barStackCount(entry.bar) }}</em>
         </span>
         <span
           v-if="entry.showBody"
@@ -124,7 +124,11 @@
 <script setup>
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import { formatSeconds } from './cnDisplayFormat';
-import { resolveCnBuffEndReason, resolveCnBuffProviderName } from './cnCoreBuffPresentation';
+import {
+  formatCnCoreBuffStackSummary,
+  resolveCnBuffEffectiveProvider,
+  resolveCnBuffEndReason,
+} from './cnCoreBuffPresentation';
 
 const props = defineProps({
   bars: { type: Array, default: () => [] },
@@ -153,6 +157,15 @@ function isCoreBuffBar(bar) {
   return Boolean(bar?.isCoreBuff);
 }
 
+function barStackCount(bar) {
+  const stacks = Number(bar?.stacks ?? 1);
+  const maxStacks = Number(bar?.maxStacks ?? stacks);
+  if (isCoreBuffBar(bar) && Number.isFinite(maxStacks) && maxStacks > 1) {
+    return maxStacks;
+  }
+  return Number.isFinite(stacks) ? stacks : 1;
+}
+
 function intervalsOverlap(aStart, aEnd, bStart, bEnd) {
   return aStart < bEnd && bStart < aEnd;
 }
@@ -161,11 +174,12 @@ const packedEntries = computed(() => {
   const rawBars = Array.isArray(props.bars) ? props.bars : [];
   if (!rawBars.length) return [];
   const hasStance = !props.isEnemy && rawBars.some(isStanceBar);
-  if (!hasStance) {
+  const hasCoreBuff = !props.isEnemy && rawBars.some(isCoreBuffBar);
+  if (!hasStance && !hasCoreBuff) {
     return rawBars.map(bar => ({
       bar,
       isStance: false,
-      isCoreBuff: isCoreBuffBar(bar),
+      isCoreBuff: false,
       subRow: Math.max(0, Number(bar.subRow ?? 0)),
       insetLeftPx: 0,
       insetRightPx: 0,
@@ -197,7 +211,9 @@ const packedEntries = computed(() => {
     insetLeftPx: 0,
     insetRightPx: 0,
   }));
-  rowOccupied.set(0, stanceBars.map(b => [Number(b.startMs ?? 0), Number(b.endMs ?? b.startMs ?? 0)]));
+  if (stanceBars.length) {
+    rowOccupied.set(0, stanceBars.map(b => [Number(b.startMs ?? 0), Number(b.endMs ?? b.startMs ?? 0)]));
+  }
 
   for (let i = 0; i < stanceItems.length - 1; i += 1) {
     const curr = stanceItems[i];
@@ -543,20 +559,22 @@ function endReasonLabel(reason, stance = false, bar = null) {
   return '持续至轴末';
 }
 
-function sanitizeProviderLabel(bar) {
-  return resolveCnBuffProviderName(bar);
-}
-
 function formatBarTitle(bar) {
   const stance = isStanceBar(bar);
-  const kind = stance ? '角色形态' : (isCoreBuffBar(bar) ? '核心增益' : (bar.sourceKindLabel || categoryLabel(bar)));
-  const stacks = !stance && (bar.stacks ?? 1) > 1 ? ` ×${bar.stacks}` : '';
-  const sourceText = sanitizeProviderLabel(bar);
+  const coreBuff = isCoreBuffBar(bar);
+  const kind = stance ? '角色形态' : (coreBuff ? '核心增益' : (bar.sourceKindLabel || categoryLabel(bar)));
+  const coreStackSummary = !stance && coreBuff ? formatCnCoreBuffStackSummary(bar) : '';
+  const stacks = coreStackSummary
+    ? `（${coreStackSummary}）`
+    : (!stance && (bar.stacks ?? 1) > 1 ? ` ×${bar.stacks}` : '');
+  const effectiveProvider = resolveCnBuffEffectiveProvider(bar, { allBars: props.bars });
+  const sourceText = effectiveProvider.providerName;
+  const inheritNote = effectiveProvider.inheritedOnSwitch ? '（切人继承）' : '';
   const effectText = bar.effectSummary && bar.effectSummary !== bar.label ? ` · 效果：${bar.effectSummary}` : '';
   const rawEndHint = stance && Number.isFinite(bar.rawEndMs) && bar.rawEndMs > (bar.endMs ?? 0)
     ? ` · 原计划结束 ${formatSeconds(bar.rawEndMs)}`
     : '';
-  return `【${kind}】${bar.label}${stacks} · 来源：${sourceText}${effectText} · ${formatSeconds(bar.startMs)}–${formatSeconds(bar.endMs)}（${endReasonLabel(bar.reason ?? bar.endReason, stance, bar)}）${rawEndHint}`;
+  return `【${kind}】${bar.label}${stacks} · 来源：${sourceText}${inheritNote}${effectText} · ${formatSeconds(bar.startMs)}–${formatSeconds(bar.endMs)}（${endReasonLabel(bar.reason ?? bar.endReason, stance, bar)}）${rawEndHint}`;
 }
 </script>
 

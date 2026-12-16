@@ -786,6 +786,7 @@
             :theme="cnWorkbenchTheme"
             :form-badge="cnLibraryDragGhost.formBadge"
             :form-badge-tone="cnLibraryDragGhost.formBadgeTone"
+            :handoff-state="cnLibraryDragGhost.handoffState"
           />
           <div v-if="cnCompactWorkbench && (cnActiveConflict || cnUnlocatedIssue)" class="cn-axis-issues" data-testid="cn-axis-issues">
             <div v-if="cnActiveConflict" class="cn-axis-conflict">
@@ -850,6 +851,30 @@
                   :disabled="cnAppendQueue.length > 0 || cnNormalChainRunning || cnHandoffVerifyRunning" :value="cnPlanningStartText"
                   @input="cnPlanningStartText = $event.target.value" @change="setCnPlanningActionStart($event.target.value)" />
               </label>
+              <div
+                v-if="cnSelectedChargingAction && cnSelectedChargeTierPresets.length"
+                class="cn-charge-tier-group"
+                role="group"
+                aria-label="蓄力档位快捷切换"
+                data-testid="cn-planning-charge-presets"
+              >
+                <button
+                  v-for="preset in cnSelectedChargeTierPresets"
+                  :key="preset.key"
+                  type="button"
+                  class="cn-charge-tier-chip"
+                  :class="{ 'is-active': (preset.chargeDurationMs ?? null) === (cnSelectedChargingAction.chargeDurationMs ?? null) }"
+                  :aria-pressed="(preset.chargeDurationMs ?? null) === (cnSelectedChargingAction.chargeDurationMs ?? null) ? 'true' : 'false'"
+                  :disabled="cnAppendQueue.length > 0 || cnNormalChainRunning || cnHandoffVerifyRunning"
+                  :data-preset-key="preset.key"
+                  :data-charge-ms="preset.chargeDurationMs ?? 'auto'"
+                  :data-cn-tooltip="`${preset.label} · ${preset.description}`"
+                  data-testid="cn-charge-tier-chip"
+                  @click="setCnPlanningChargeDuration(preset.chargeDurationMs == null ? '' : String(preset.chargeDurationMs))"
+                >
+                  {{ preset.label }}
+                </button>
+              </div>
               <label v-if="cnSelectedChargingAction" class="cn-planning-time-edit">
                 <span>蓄力 (ms)</span>
                 <input type="number" min="0" step="20" data-testid="cn-planning-charge-ms" placeholder="自动"
@@ -936,12 +961,17 @@
             :actions="cnPlanningActions"
             :first-lethal="cnTimelineFirstLethal"
             :clock-basis="cnClockBasis"
+            :readonly="Boolean(cnRecoveredReplay)"
+            :charge-edit-disabled="cnAppendQueue.length > 0 || cnNormalChainRunning || cnHandoffVerifyRunning"
+            :baseline="cnPlanningExecutionBaseline"
+            :baselines-by-character="cnPlanningBaselinesByCharacter"
             @open-report="openCnCombatReportWithLens"
             @open-graph="openCnHitOriginGraph"
             @locate-source="handleCnHitOriginLocateSource"
             @select-action="locateCnPlanningAction"
             @update:focus-item="cnFocusItem = $event"
             @clear-focus="clearCnAnalysisFocus"
+            @update-action-charge="handleCnUpdateActionCharge"
           />
           <CnReportResourceCurves
             v-if="cnSettledDisplayReport?.resourceCurves"
@@ -2367,6 +2397,12 @@ import {
   resolveCnPetCodexBonus,
 } from '../domain/cnPanelCultivation';
 import * as cnPlanningTimelineApi from '../domain/cnPlanningTimeline';
+import { listCnChargeTierPresets } from '../domain/cnChargeTierPresets';
+import {
+  classifyCnHandoffState,
+  formatCnHandoffPointLabel,
+  hasCnVerifiedEffectSafe,
+} from '../features/workbench/cnCoreBuffPresentation';
 import {projectCnPlanningTimeline,getCnPlanningActionPresentation,CN_PLANNING_INPUT_STEP_MS,snapCnPlanningInputMs,resolveCnPlanningMovedStarts,suggestCnPlanningAppendStart,suggestCnPlanningSwitchStart,resolveCnPlanningAppendSuggestion,resolveCnPlanningSwitchSuggestion,projectCnHandoffRuler,snapCnHandoffRuler,lookupCnStaticActionBestCutoffMs,resolveCnStaticHandoffGuide,resolveCnNextPresentationHint} from '../domain/cnPlanningTimeline';
 import { createCnRecoveredBattleAxis, loadCnRecoveredChargingPrograms, projectCnRecoveredActionBlocks, projectCnRecoveredBattleReview, selectCnRecoveredReplay } from '../domain/cnRecoveredBattleAxis';
 import {createCnTimelineGesturePreview} from '../features/workbench/cnTimelineGesturePreview';
@@ -3364,6 +3400,7 @@ function isCnHandoffGuideSettled(guide) {
   if (guide.skipVerification === true || guide.reason === 'unverified-derived-handoff' || guide.reasons?.includes('unverified-derived-handoff')) return true;
   if (guide.source === 'static-catalog') return true;
   if (guide.status === 'verified' && Number.isFinite(guide.safe?.inputAtMs)) return true;
+  if (hasCnVerifiedEffectSafe(guide)) return true;
   if (guide.status === 'blocked') return true;
   if ((guide.next?.inputType === 'pet' || (guide.next?.inputType === 'switch' && guide.actionId == null)) &&
     guide.earliest?.evidence === 'replayed' && Number.isFinite(guide.earliest?.effectiveAtMs)) return true;
@@ -3476,7 +3513,7 @@ function resolveActionLibraryEntryDropPosition(state, laneId, clientX, { altKey 
     handoffGuide: guide,
     handoffSnap: {
       kind: snapped.kind,
-      label: snapped.label,
+      label: formatCnHandoffPointLabel(snapped),
       inputAtMs: snapped.inputAtMs,
       warning: snapped.kind === 'earliest' ? '可能丢后端伤' : '',
     },
@@ -5215,19 +5252,9 @@ const cnLibraryDragGhost = computed(() => {
     (drag.entry.type === 'kiboEvent' ? drag.ownerName : '') ||
     targetRow?.querySelector?.('strong')?.textContent?.trim() ||
     '';
-  const isUnverifiedCandidate = Boolean(
-    drag.handoffGuide?.status === 'candidate' &&
-    !Number.isFinite(drag.handoffGuide?.safe?.inputAtMs) &&
-    (drag.handoffGuide.skipVerification === true ||
-      drag.handoffGuide.reason === 'unverified-derived-handoff' ||
-      drag.handoffGuide.reasons?.includes('unverified-derived-handoff') ||
-      drag.handoffGuide.reasons?.includes('same-tick-trigger-order-unproven'))
-  );
-  const snapBadge = drag.handoffSnap
-    ? `${drag.handoffSnap.label}${drag.handoffSnap.warning ? ` · ${drag.handoffSnap.warning}` : ''}`
-    : (isUnverifiedCandidate
-      ? '自然结束 · 保伤待核'
-      : (drag.altKey && drag.handoffGuide ? 'Alt 已解除磁吸' : ''));
+  const handoffStateInfo = classifyCnHandoffState(drag.handoffGuide ?? null, drag.handoffSnap ?? null);
+  const snapBadge = handoffStateInfo.badgeText
+    || (drag.altKey && drag.handoffGuide ? 'Alt 已解除磁吸' : '');
   const targetLaneLabel = [baseLaneLabel, snapBadge].filter(Boolean).join(' · ');
   let ghostClientY = Number(drag.clientY) || 0;
   if (drag.targetLaneId) {
@@ -5246,6 +5273,7 @@ const cnLibraryDragGhost = computed(() => {
     label: drag.label || drag.entry.label || '',
     formBadge: derivedDisplay?.badge || '',
     formBadgeTone: derivedDisplay?.variantKey === 'special-heavy' ? 'outlined' : 'solid',
+    handoffState: handoffStateInfo.state || '',
     ownerName: drag.ownerName || '',
     estimatedDurationMs: Number(drag.estimatedDurationMs) || 1200,
     slotColorVar: drag.slotColorVar || '--slot-a',
@@ -9739,19 +9767,40 @@ const cnSelectedChargingAction=computed(()=>{
   const hero=cnPlanningSource.value.heroes?.find(hero=>hero.characterId===action?.actorCharacterId);
   return action?.type==='skill'&&hero?.actions.find(entry=>entry.skillId===action.skillId)?.actionKind==='charged-attack'?action:null;
 });
+const cnSelectedChargeTierPresets=computed(()=>{
+  const action=cnSelectedChargingAction.value;
+  if(!action||!isPublicCnPlanning.value||cnRecoveredReplay.value)return [];
+  return listCnChargeTierPresets(action.actorCharacterId,action.skillId);
+});
 const cnPlanningChargeText=ref('');
 watch(()=>[cnSelectedChargingAction.value?.id,cnSelectedChargingAction.value?.chargeDurationMs],([id,duration])=>{
   cnPlanningChargeText.value=id&&duration!=null?String(duration):'';
 },{immediate:true});
-function setCnPlanningChargeDuration(value){
+function setCnPlanningChargeDuration(value, targetActionId = null){
   if(cnAppendQueue.value.length||cnNormalChainRunning.value||cnHandoffVerifyRunning.value)return;
-  const selected=cnSelectedChargingAction.value,number=value===''?null:Number(value);
+  const candidate = targetActionId
+    ? actionDrafts.value.find(action => action.id === targetActionId)
+    : cnSelectedChargingAction.value;
+  const hero = cnPlanningSource.value.heroes?.find(h => h.characterId === candidate?.actorCharacterId);
+  const selected = candidate?.type === 'skill' &&
+    hero?.actions.find(entry => entry.skillId === candidate.skillId)?.actionKind === 'charged-attack'
+    ? candidate
+    : null;
+  const number=value===''||value==null?null:Number(value);
   if(!selected||number!=null&&(!Number.isSafeInteger(number)||number<0))return;
   const duration=number==null?null:snapCnPlanningInputMs(number);
   if((selected.chargeDurationMs??null)===duration)return;
   recordWorkbenchHistorySnapshot();
   actionDrafts.value=actionDrafts.value.map(action=>action.id===selected.id?createWorkbenchActionDraft({...action,chargeDurationMs:duration}):action);
-  cnPlanningChargeText.value=duration==null?'':String(duration);markDraftDirty();
+  if(cnSelectedChargingAction.value?.id===selected.id){
+    cnPlanningChargeText.value=duration==null?'':String(duration);
+  }
+  markDraftDirty();
+}
+function handleCnUpdateActionCharge(payload){
+  if(!payload?.actionId)return;
+  const raw=payload.chargeDurationMs==null?'':String(payload.chargeDurationMs);
+  setCnPlanningChargeDuration(raw, payload.actionId);
 }
 // A worker publication can re-render this field between typing and blur.
 // Keep its edit buffer separate so the uncommitted text is not overwritten by
@@ -16355,6 +16404,39 @@ function getLocalStorage() {
   background: color-mix(in srgb, var(--warn) 16%, transparent);
 }
 .cn-compact-workbench .cn-planning-time-edit { display: inline-flex; gap: 5px; align-items: center; white-space: nowrap; color: var(--muted); }
+.cn-compact-workbench .cn-charge-tier-group {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 3px;
+}
+.cn-compact-workbench .cn-charge-tier-chip {
+  height: 22px;
+  padding: 0 6px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-btn);
+  background: var(--surface);
+  color: var(--ink);
+  font-family: var(--f-mono);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
+}
+.cn-compact-workbench .cn-charge-tier-chip:hover:not(:disabled) {
+  border-color: var(--ink);
+}
+.cn-compact-workbench .cn-charge-tier-chip.is-active {
+  border-color: var(--sel);
+  background: var(--sel);
+  color: var(--on-sel);
+}
+.cn-compact-workbench .cn-charge-tier-chip:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
 .cn-compact-workbench .cn-planning-time-edit input {
   width: 68px;
   padding: 2px 5px;

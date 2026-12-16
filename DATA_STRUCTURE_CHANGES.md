@@ -30486,4 +30486,17 @@ cnNativeLayerState复用当前共享印记／resolveProperty，按实际AfterSki
 - `cn3217420HandoffCatalog` 的可选 `compound` 记录输入控制和形态、末段控制和形态、前驱及其间隔、定弦、按住时长和有证普攻窗口。`tailStartDeltaMs`、自然长、截尾和所有转移时点均相对手输动作起点。普通连段的 `normalStage` 按实际控制及形态区分夏儿 A2/A3。
 - 工作台动作投影可读 `compoundHandoff`、`display.variantName`、`display.variantKey`、`display.stage`、`display.badge` 和 `display.evidence`。复合重击使用一个手输动作，完整结算时长在 `sourceDurationMs`，占轴截尾在 `displayDurationMs`。上下文缺证时可读 `handoffVerification: 'unverified-derived-handoff'`。
 - 衔接指南的 `actionId` 是手输根动作，`executingActionId` 是有回执时的末段。`status: 'verified'` 的 `safe` 是真实保伤点。`uncertainInputAtMs` 标记同刻顺序未证的绝对时点，`skipVerification` 表示保留静态候选或自然结束。未证刻度的 `snapEligible` 为 `false`。
+
+### 非伤害动作的保效果证据
+
+- `effectSafe` 是与 `safe` 同形的只读衔接点。它与保伤状态独立，空伤害集合继续返回 `safe: null`。`preservedEffects` 提供 `status`（`preserved` 或 `changed`）、`evidence` 和 `effects[]`。每项带实际来源、目标、触发时刻及已记录的值、层数或技能槽资格。可证明的原生寿命一并提供。
+- 静态目录的 `effectSafeDeltaMs` 和效果时点均相对手输动作起点。`witnessReceiptId` 引用离线见证，运行时重放使用 `receiptId`。冷却对齐、未测手势或搭档、观察窗不足均不给静态保效果吸附点。
+- 标尺项 `kind: 'effectSafe'` 使用「保效果」，追加建议使用 `source: 'effect-safe'`。角色的保伤截尾仍只读取已核验 HP 证据。项目保存与第二被动合同沿用现有版本。
 - `timelineOverlays.buffBars` 可选 `isCoreBuff` 和 `coreBuffRole`，当前角色态为 `core-stance`，条件增益为 `core-buff`。两者保留各自原生 `elementId`、实例、时窗与结束原因，读取 `label` 和 `effectSummary` 显示。项目保存格式沿用既有字段。
+
+### 复合动作的前缀与蓄力证据
+
+- `compound.phases` 保留同一手输动作下各执行段的 `controlId`、`formIndex` 与相对起点 `startDeltaMs`。新见证覆盖 A、H、E、R 和切人，分别给出实测许可、保伤或保效果状态。需要上下文区分的 `inputWitness` 记录依次执行的输入技能、相对时刻、普攻手势和明确按住时长。未结算轴仅使用对应的已观测前缀。夏儿第二次投枪的见证按定弦绑定完整前缀。
+- `later-input-verified` 表示保伤点经单点重放确认。若同时有 `uncertainInputAtMs`，它仍指向更早的未定序候选。
+- 静态复合动作接 R 的已核验刻度要求当前前缀有可施放的 SP 证据。`static-handoff-ultimate-sp-unproved` 表示缺少该证据，刻度不可吸附。技能冷却修正只影响其记录的技能或槽位。
+- 重击的只读投影新增 `effectiveHoldDurationMs` 与 `effectiveHoldEvidence`。证据对象包含 `inputActionId`、`actorId`、`inputSkillId`、`inputStartMs`、`source`。已结算先读本次真实按住和松手回执。静态使用 `compound.effectiveHoldDurationMs` 中核验的松手时长，来源为 `static-verified-release`。普通重击无证据时 `effectiveHoldDurationMs` 为 `null`，同帧未定序的衔接保留待核。样式占轴、自然结束与存档内的 `chargeDurationMs` 各自保留原有语义。

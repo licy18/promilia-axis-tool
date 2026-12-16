@@ -523,4 +523,99 @@ describe('CnHitOriginGraphDialog interactions & accessibility', () => {
     expect(dialog.textContent).not.toContain('星赋');
     expect(nodeCards.every(card => card.getAttribute('data-node-kind') !== 'staticSource')).toBe(true);
   });
+
+  it('T1-C: Summer full-charge brave-spear DAG renders 勇毅投枪 and 重击 with zero 重击 未蓄力 or Skill2 - 重击 placeholders', async () => {
+    const report = {
+      identity: { build: '3217420' },
+      planningAdapter: {
+        actionPresentations: {
+          10900210: { name: '重击 未蓄力', standardName: '重击', actionKind: 'charged-attack' },
+          10900241: { name: 'Skill2 - 重击', standardName: '重击', actionKind: 'charged-attack' },
+        },
+      },
+      playerSwitchState: {
+        roster: [{ actorId: 'actor-109002', characterId: 109002, displayName: '夏儿', slot: 0 }],
+      },
+      actions: [
+        { id: 'act-h', actorId: 'actor-109002', skillId: 10900210, startMs: 1800, endMs: 3360 },
+        { id: 'act-spear', actorId: 'actor-109002', skillId: 10900241, startMs: 3360, endMs: 6200 },
+      ],
+      mainSkillLifecycles: [
+        { actionId: 'act-h', actorId: 'actor-109002', skillId: 10900210, controlId: 10900210, formIndex: 0, startedAtMs: 1800, stoppedAtMs: 3360 },
+        { actionId: 'act-spear', actorId: 'actor-109002', skillId: 10900241, controlId: 10900241, formIndex: 1, startedAtMs: 3360, stoppedAtMs: 6200 },
+      ],
+      triggeredSkillGroups: [
+        { actionId: 'act-h', finalActionId: 'act-spear', sourceActionIds: ['act-h', 'act-spear'], occupancyActionIds: ['act-h', 'act-spear'] },
+      ],
+      snapshots: [
+        {
+          trackKey: 'enemyHpDamage',
+          hitKey: 'summer-spear-hit-1',
+          targetId: 'enemy',
+          timeMs: 3720,
+          actionId: 'act-spear',
+          actorId: 'actor-109002',
+          skillId: 10900241,
+          controlId: 10900241,
+          formIndex: 1,
+          delta: 4820,
+          applied: 4820,
+          critical: false,
+          calculationBreakdown: { finalDamage: 4820, steps: [] },
+        },
+      ],
+      deltas: [
+        {
+          trackKey: 'enemyHpDamage',
+          hitKey: 'summer-spear-hit-1',
+          targetId: 'enemy',
+          timeMs: 3720,
+          actionId: 'act-spear',
+          actorId: 'actor-109002',
+          skillId: 10900241,
+          delta: 4820,
+          applied: 4820,
+        },
+      ],
+      damageAttribution: {
+        totalDamage: 4820,
+        byProvider: [{ providerKey: 'hero:109002', total: 4820 }],
+        byAction: [{ actionId: 'act-spear', total: 4820, hitCount: 1 }],
+        hits: [{ hitKey: 'summer-spear-hit-1', actionId: 'act-spear', final: 4820, providerKey: 'hero:109002' }],
+      },
+      timelineOverlays: { buffBars: [], enemyDebuffs: [], cooldownBars: [], markTracks: [] },
+    };
+
+    const wrapper = mount(CnHitOriginGraphDialog, {
+      attachTo: document.body,
+      props: {
+        theme: 'light',
+        report,
+        reportRevision: 't1c-summer-dag-1',
+        selection: {
+          reportRevision: 't1c-summer-dag-1',
+          trackKey: 'enemyHpDamage',
+          hitKey: 'summer-spear-hit-1',
+          targetId: 'enemy',
+          snapshotIndex: 0,
+        },
+        origin: 'panel',
+        actors: [{ id: 'actor-109002', characterId: 109002, name: '夏儿' }],
+      },
+    });
+    activeWrappers.push(wrapper);
+    await nextTick();
+    await nextTick();
+
+    const dialog = document.body.querySelector('[data-testid="cn-origin-graph-dialog"]');
+    expect(dialog).toBeTruthy();
+    const allText = dialog.textContent || '';
+    expect(allText).toContain('勇毅投枪');
+    expect(allText).toContain('重击');
+    expect(allText).not.toContain('重击 未蓄力');
+    expect(allText).not.toContain('Skill2 - 重击');
+    expect(allText).not.toContain('星赋');
+
+    wrapper.unmount();
+  });
 });

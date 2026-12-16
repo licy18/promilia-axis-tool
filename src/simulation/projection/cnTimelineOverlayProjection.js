@@ -462,6 +462,7 @@ function projectBuffAndDebuffBars(report, observationEndMs, extra = {}) {
 
   const heroKiboByTarget = new Map();
   const enemyRaw = [];
+  const pairedCoreBuffs = new Map();
 
   for (const { instanceId, events } of grouped.values()) {
     const first = events[0];
@@ -545,8 +546,11 @@ function projectBuffAndDebuffBars(report, observationEndMs, extra = {}) {
     }
     const hasDirectAttributeModifiers = hasNonZeroModifiers(modifiers);
     const elementId = first.elementId ?? first.sourceIdentity?.elementConfigId ?? null;
-    const coreBuff = targetKind === 'hero' ? getCnCoreBuff({characterId:normalizeCnHeroId(first.targetId),
-      elementId,effectId:first.effectId}) : null;
+    const coreBuff = targetKind === 'hero' ? getCnCoreBuff({
+      characterId: normalizeCnHeroId(first.targetId),
+      sourceCharacterId: normalizeCnHeroId(actionById.get(first.actionId)?.actorId ?? first.sourceActorId ?? first.actorId),
+      elementId, effectId: first.effectId,
+    }) : null;
     const effectSummary = coreBuff?.effectSummary ?? (hasDirectAttributeModifiers
       ? formatModifiersSummary(modifiers, label)
       : (label ? `${label} · 无直接属性修正的功能／控制状态` : '无直接属性修正的功能／控制状态'));
@@ -580,6 +584,11 @@ function projectBuffAndDebuffBars(report, observationEndMs, extra = {}) {
       isDebuff,
       isInternalControl,
       ...(coreBuff ? { isCoreBuff: true, coreBuffRole: coreBuff.role, isStance: coreBuff.role === 'core-stance' } : {}),
+      ...(coreBuff?.stackCap != null ? {
+        stackCap: coreBuff.stackCap,
+        stackChanges: events.filter(ev => Number.isSafeInteger(ev.stackAfter) && ev.stackAfter !== ev.stackBefore)
+          .map(ev => ({ timeMs: ev.timeMs, stacks: ev.stackAfter })),
+      } : {}),
       hasDirectAttributeModifiers,
       rawLabel: String(rawLabel ?? '').trim(),
       label: coreBuff?.label ?? label,
@@ -594,6 +603,7 @@ function projectBuffAndDebuffBars(report, observationEndMs, extra = {}) {
       subRow: 0,
     };
 
+    if (coreBuff?.pairedElementId != null) pairedCoreBuffs.set(bar, coreBuff.pairedElementId);
     if (targetKind === 'enemy') {
       enemyRaw.push(bar);
     } else {
@@ -618,7 +628,14 @@ function projectBuffAndDebuffBars(report, observationEndMs, extra = {}) {
     });
   }
   for (const list of heroKiboByTarget.values()) {
-    buffBars.push(...assignGreedySubRows(list));
+    // Keep a single charge bar when both native grade tracks describe the same acquisition and consumption.
+    const visible = pairedCoreBuffs.size ? list.filter(bar => {
+      const pairedElementId = pairedCoreBuffs.get(bar);
+      return pairedElementId == null || !list.some(other => other.isCoreBuff && other.elementId === pairedElementId &&
+        other.actionId === bar.actionId && other.startMs === bar.startMs && other.endMs === bar.endMs &&
+        other.endReason === bar.endReason);
+    }) : list;
+    buffBars.push(...assignGreedySubRows(visible));
   }
   buffBars.sort((a, b) => String(a.targetId ?? '').localeCompare(String(b.targetId ?? '')) || a.startMs - b.startMs || a.subRow - b.subRow);
 

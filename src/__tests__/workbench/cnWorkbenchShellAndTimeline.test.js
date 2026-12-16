@@ -5625,4 +5625,196 @@ describe('W2-A 4-Tab Character Drawer, Panels, Shell Bars & Dialogs', () => {
       vi.resetModules();
     }
   }, 30000);
+
+  it('T1-C: prioritizes all 8 core buffs + Sifria in CnTimelineBuffBand above generic buffs without raw IDs', async () => {
+    const { default: CnTimelineBuffBand } = await import('../../features/workbench/CnTimelineBuffBand.vue');
+    const genericA = {
+      id: 'buff:generic-1', targetKind: 'hero', targetId: 'actor-103002', label: '套装增伤',
+      category: 'loadout', providerKey: 'hero:103002', startMs: 0, endMs: 30000, durationMs: 30000,
+      isCoreBuff: false, isStance: false, endReason: 'end', subRow: 0,
+    };
+    const genericB = {
+      id: 'buff:generic-2', targetKind: 'hero', targetId: 'actor-103002', label: '奇波常驻光环',
+      category: 'kibo', providerKey: 'kibo:500537', startMs: 0, endMs: 30000, durationMs: 30000,
+      isCoreBuff: false, isStance: false, endReason: 'end', subRow: 1,
+    };
+    const rubyAmmo = {
+      id: 'buff:ruby-ammo', elementId: 103002047, targetKind: 'hero', targetId: 'actor-103002', label: '弹药',
+      category: 'self', providerKey: 'hero:103002', startMs: 540, endMs: 3660, durationMs: 3120,
+      stacks: 1, maxStacks: 3, stackCap: 12, isCoreBuff: true, coreBuffRole: 'core-buff', isStance: false,
+      effectSummary: '记录常规弹药，至多 12 发', endReason: 'remove', subRow: 2,
+    };
+    const rubyQual = {
+      id: 'buff:ruby-qual', elementId: 103002283, targetKind: 'hero', targetId: 'actor-103002', label: '强化资格',
+      category: 'self', providerKey: 'hero:103002', startMs: 540, endMs: 4540, durationMs: 4000,
+      stacks: 1, maxStacks: 1, isCoreBuff: true, coreBuffRole: 'core-buff', isStance: false,
+      effectSummary: '记录强化普攻的短时衔接资格', endReason: 'expiry', subRow: 3,
+    };
+    const wrapper = mount(CnTimelineBuffBand, {
+      attachTo: document.body,
+      props: {
+        bars: [genericA, genericB, rubyAmmo, rubyQual],
+        durationMs: 30000,
+        compact: true,
+        maxRows: 2,
+        trackWidthPx: 1200,
+      },
+    });
+    try {
+      await nextTick();
+      const visibleIds = wrapper.findAll('[data-testid="cn-timeline-buff-bar"]').map(el => el.attributes('data-buff-id'));
+      expect(visibleIds).toContain('buff:ruby-ammo');
+      expect(visibleIds).toContain('buff:ruby-qual');
+      const ammoBar = wrapper.get('[data-testid="cn-timeline-buff-bar"][data-buff-id="buff:ruby-ammo"]');
+      expect(ammoBar.attributes('data-cn-tooltip')).toContain('弹药（最高 3/12 层）');
+      expect(ammoBar.attributes('data-cn-tooltip')).toContain('来源：红宝石');
+      expect(ammoBar.attributes('data-cn-tooltip')).not.toContain('103002047');
+
+      await wrapper.setProps({
+        bars: [{
+          id: 'buff:lily-will', elementId: 102001421, targetKind: 'hero', targetId: 'actor-101010', label: '意志',
+          category: 'self', providerKey: 'hero:102001', startMs: 0, endMs: 8000, durationMs: 8000,
+          stacks: 1, maxStacks: 1, isCoreBuff: true, coreBuffRole: 'core-buff', isStance: false,
+          effectSummary: '切换主控角色时可继承剩余时间', endReason: 'expiry',
+        }],
+      });
+      await nextTick();
+      const lilyTip = wrapper.get('[data-testid="cn-timeline-buff-bar"][data-buff-id="buff:lily-will"]').attributes('data-cn-tooltip') || '';
+      expect(lilyTip).toContain('来源：莉莉（切人继承）');
+      expect(lilyTip).not.toContain('102001');
+    } finally {
+      wrapper.unmount();
+    }
+  });
+
+  it('T1-C: Workbench multi-tier charge preset chips sync bidirectionally with Undo/Redo, 0ms static width/form switch, and 0 Worker calls', async () => {
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const sentRequests = [];
+    class StubCnWorker {
+      constructor() { this.listeners = new Set(); }
+      addEventListener(t, fn) { if (t === 'message') this.listeners.add(fn); }
+      removeEventListener(t, fn) { if (t === 'message') this.listeners.delete(fn); }
+      postMessage(msg) { sentRequests.push(msg); }
+      terminate() {}
+    }
+
+    let wrapper = null;
+    try {
+      vi.stubEnv('MODE', 'cn-boss-public-beta');
+      vi.resetModules();
+      vi.stubGlobal('Worker', StubCnWorker);
+      window.localStorage.clear();
+
+      const [
+        { default: PublicWorkbench },
+        { default: PublicTimeline },
+        { default: PublicCharSelect },
+      ] = await Promise.all([
+        import('../../views/Workbench.vue'),
+        import('../../features/workbench/TimelineGridPreview.vue'),
+        import('../../features/workbench/CnPlanningCharacterSelect.vue'),
+      ]);
+
+      wrapper = mount(PublicWorkbench, { attachTo: host });
+      await flushPromises();
+      await nextTick();
+
+      const autoCheckbox = wrapper.get('[data-testid="cn-strip-auto-calc-input"]');
+      if (autoCheckbox.element.checked) {
+        await autoCheckbox.setValue(false);
+        await nextTick();
+      }
+      const timelineComp = wrapper.findComponent(PublicTimeline);
+      const slot0Select = wrapper.findAllComponents(PublicCharSelect)[0];
+
+      // 1) Mitty (108003) H -> 4 preset chips, clicking 600ms updates value & input with 0 Worker, Undo/Redo works
+      const mittyHero = slot0Select.props('heroes').find(h => Number(h.characterId) === 108003);
+      slot0Select.vm.$emit('change-slot', 0, mittyHero.ownerKey);
+      await flushPromises();
+      await nextTick();
+
+      const workerBefore = sentRequests.length;
+      const btnMittyH = wrapper.findAll('[data-testid="workbench-skill-entry"]').find(b => b.text().includes('重击'));
+      await btnMittyH.trigger('click');
+      await nextTick();
+
+      const mittyChips = wrapper.findAll('[data-testid="cn-charge-tier-chip"]');
+      expect(mittyChips.map(c => c.text())).toEqual(['自动', '120ms', '600ms', '1200ms']);
+      expect(mittyChips[0].attributes('aria-pressed')).toBe('true');
+
+      await mittyChips[2].trigger('click'); // 600ms
+      await nextTick();
+      expect(wrapper.get('[data-testid="cn-planning-charge-ms"]').element.value).toBe('600');
+      expect(wrapper.findAll('[data-testid="cn-charge-tier-chip"]')[2].attributes('aria-pressed')).toBe('true');
+      const mittyAction600 = timelineComp.props('actions').find(a => !a.sourceTriggeredFragment);
+      expect(mittyAction600.chargeDurationMs).toBe(600);
+      expect(Number(mittyAction600.displayDurationMs)).toBeGreaterThan(0);
+      expect(sentRequests.length).toBe(workerBefore);
+
+      // Undo (Ctrl+Z) -> reverts to 自动 (null)
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'z', ctrlKey: true, bubbles: true }));
+      await nextTick();
+      expect(wrapper.get('[data-testid="cn-planning-charge-ms"]').element.value).toBe('');
+      expect(wrapper.findAll('[data-testid="cn-charge-tier-chip"]')[0].attributes('aria-pressed')).toBe('true');
+      expect(sentRequests.length).toBe(workerBefore);
+
+      // Redo (Ctrl+Y) -> restores 600ms
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'y', ctrlKey: true, bubbles: true }));
+      await nextTick();
+      expect(wrapper.get('[data-testid="cn-planning-charge-ms"]').element.value).toBe('600');
+      expect(wrapper.findAll('[data-testid="cn-charge-tier-chip"]')[2].attributes('aria-pressed')).toBe('true');
+      expect(sentRequests.length).toBe(workerBefore);
+
+      // 2) Summer (109002) E@0 + H@1800 -> 2 preset chips (自动, 120ms), toggling 120ms switches brave-spear -> heavy-thrust in 0ms
+      for (const action of [...timelineComp.props('actions')]) {
+        timelineComp.vm.$emit('delete-action', action.id);
+      }
+      await nextTick();
+      const summerHero = slot0Select.props('heroes').find(h => Number(h.characterId) === 109002);
+      slot0Select.vm.$emit('change-slot', 0, summerHero.ownerKey);
+      await flushPromises();
+      await nextTick();
+      const summerBtns = wrapper.findAll('[data-testid="workbench-skill-entry"]');
+      await summerBtns.find(b => b.text().includes('星鸣技')).trigger('click');
+      await nextTick();
+      await summerBtns.find(b => b.text().includes('重击')).trigger('click');
+      await nextTick();
+
+      const summerChips = wrapper.findAll('[data-testid="cn-charge-tier-chip"]');
+      expect(summerChips.map(c => c.text())).toEqual(['自动', '120ms']);
+      const summerAutoH = timelineComp.props('actions').find(a => (a.inputSkillId ?? a.skillId) === 10900210);
+      expect(summerAutoH.display?.variantKey).toBe('brave-spear');
+
+      await summerChips[1].trigger('click'); // 120ms
+      await nextTick();
+      const summerShortH = timelineComp.props('actions').find(a => (a.inputSkillId ?? a.skillId) === 10900210);
+      expect(summerShortH.chargeDurationMs).toBe(120);
+      expect(summerShortH.display?.variantKey).toBe('heavy-thrust');
+      expect(sentRequests.length).toBe(workerBefore);
+
+      // 3) Katalu (112001) H -> 0 preset chips, retains single custom input only
+      for (const action of [...timelineComp.props('actions')]) {
+        timelineComp.vm.$emit('delete-action', action.id);
+      }
+      await nextTick();
+      const kataluHero = slot0Select.props('heroes').find(h => Number(h.characterId) === 112001);
+      slot0Select.vm.$emit('change-slot', 0, kataluHero.ownerKey);
+      await flushPromises();
+      await nextTick();
+      await wrapper.findAll('[data-testid="workbench-skill-entry"]').find(b => b.text().includes('重击')).trigger('click');
+      await nextTick();
+      expect(wrapper.find('[data-testid="cn-planning-charge-presets"]').exists()).toBe(false);
+      expect(wrapper.find('[data-testid="cn-planning-charge-ms"]').exists()).toBe(true);
+      expect(sentRequests.length).toBe(workerBefore);
+    } finally {
+      wrapper?.unmount();
+      host.remove();
+      await flushPromises();
+      window.localStorage.clear();
+      vi.unstubAllGlobals();
+      vi.unstubAllEnvs();
+      vi.resetModules();
+    }
+  }, 30000);
 });

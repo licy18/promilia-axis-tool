@@ -1,5 +1,6 @@
 import {it,expect} from 'vitest';
-import {projectCnActionCompletions,collectCnActionDamageFacts,getCnContextualDamageHitKeys,projectCnStableDamageIdentities} from '../../simulation/projection/cnActionCompletions';
+import {projectCnActionCompletions,collectCnActionDamageFacts,getCnContextualDamageHitKeys,projectCnStableDamageIdentities,
+  compareCnActionEffects} from '../../simulation/projection/cnActionCompletions';
 it('never substitutes a different branch or a duplicate for the same stable hit',()=>{
   const life={actionId:'H',skillId:42,formIndex:0,termination:'source-input-interruption',stoppedAtMs:900};
   const expected='H:bullet:1:1:damage:0',later='H:bullet:90:1:damage:0';
@@ -15,6 +16,43 @@ it('never substitutes a different branch or a duplicate for the same stable hit'
   expect(project(null)).toMatchObject({status:'unverified',confirmedMissingCount:0});
   expect(project('parent-0/branch-1/leaf-0',[delta(later),delta('H:bullet:91:1:damage:0')]))
     .toMatchObject({status:'unverified',confirmedMissingCount:0});
+});
+
+it('binds an item program to its exact parent actuation and rejects a repeated receipt',()=>{
+  const parent={kind:'source-bullet-item-identity',id:'H:bullet:1:2',actorId:'hero',actionId:'H',skillId:10,
+    targetId:'enemy',sourceIdentityPath:['shooter',2,0],
+    items:[{index:0,sourceKey:'asset:spawn',elementId:103}]};
+  const hit=(id, timeMs)=>({hitKey:`${id}:item:0:103:frame:12:instruction:3:damage:0`,
+    actionId:'H',trackKey:'enemyHpDamage',damage:true,timeMs});
+  const expected=hit(parent.id,500);
+  const later={...parent,id:'H:bullet:8:2'};
+  const actual=hit(later.id,700);
+  const displayFacts=[{actionId:'H',skillId:10,formIndex:0,
+    ...collectCnActionDamageFacts({packets:[expected],bulletRuns:{journal:[parent]}},['H'])}];
+  const project=(journal,deltas)=>projectCnActionCompletions({
+    lifecycles:[{actionId:'H',skillId:10,formIndex:0,termination:'source-player-switch-stop',stoppedAtMs:300}],
+    displayFacts,deltas,damageIdentities:projectCnStableDamageIdentities(journal),
+  })[0];
+  expect(project([later],[actual])).toMatchObject({status:'complete-follow-through',shiftedHitCount:1,tailContinues:true});
+  expect(project([later],[])).toMatchObject({status:'damage-interrupted',confirmedMissingCount:1});
+  expect(project([{...later,sourceIdentityPath:['different-shooter',2,0]}],[actual]))
+    .toMatchObject({status:'damage-interrupted',confirmedMissingCount:1});
+  expect(project([{...later,targetId:'different-enemy'}],[actual]))
+    .toMatchObject({status:'damage-interrupted',confirmedMissingCount:1});
+  expect(project([later,later],[actual])).toMatchObject({status:'unverified',confirmedMissingCount:0});
+  expect(project([later],[actual,actual])).toMatchObject({status:'unverified',confirmedMissingCount:0});
+});
+
+it('requires the same effect recipients, amounts, order and at least the original native lifetime',()=>{
+  const ammo={kind:'resource',receiptId:'grant',targetId:'hero',timeMs:540,before:0,after:1,expiresAtMs:null};
+  const buff={kind:'effect',receiptId:'stance',targetId:'hero',timeMs:540,after:1,durationMs:4000,expiresAtMs:4560};
+  const reference={complete:true,effects:[ammo,buff]};
+  const compare=effects=>compareCnActionEffects(reference,{ordered:true,effects});
+  expect(compare([ammo,{...buff,expiresAtMs:4600}])).toMatchObject({status:'preserved'});
+  for(const effects of [[{...ammo,targetId:'other'},buff],[{...ammo,after:2},buff],
+    [ammo,{...buff,expiresAtMs:4540}],[buff,ammo]])
+    expect(compare(effects)).toMatchObject({status:'changed',effects:[]});
+  expect(compareCnActionEffects(reference,{ordered:false,effects:[ammo,buff]})).toMatchObject({status:'changed'});
 });
 
 it('compares wind consumption as a required leaf of its exact native bullet branch', () => {

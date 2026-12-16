@@ -1,3 +1,5 @@
+import {compareSourceSequencePaths} from '../../domain/actionSourceSequence';
+
 const PROGRAM_DAMAGE_SCOPE='source-program-with-contextual-after-damage';
 const actuationIndices=new WeakMap();
 
@@ -6,13 +8,20 @@ export function projectCnStableDamageIdentities(bulletJournal=[],actionIds=null)
   let indexed=actuationIndices.get(bulletJournal);
   if(!indexed||indexed.length!==bulletJournal.length){
     const receipts=new Map();
-    for(const row of bulletJournal)if(row.kind==='source-bullet-actuation-identity')
-      receipts.set(row.id,receipts.has(row.id)?null:row);
+    for(const row of bulletJournal)if(['source-bullet-actuation-identity','source-bullet-item-identity'].includes(row.kind)){
+      const key=JSON.stringify([row.kind,row.id]);
+      receipts.set(key,receipts.has(key)?null:row);
+    }
     const byAction=new Map();
     for(const receipt of receipts.values()){
       if(!receipt)continue;
       if(!byAction.has(receipt.actionId))byAction.set(receipt.actionId,[]);
-      for(const leaf of receipt.leaves)byAction.get(receipt.actionId).push({
+      for(const item of receipt.items??[])byAction.get(receipt.actionId).push({
+        itemInstanceId:`${receipt.id}:item:${item.index}:${item.elementId}`,
+        identity:JSON.stringify([receipt.actorId,receipt.actionId,receipt.skillId,receipt.sourceIdentityPath,
+          receipt.targetId,item.sourceKey,item.elementId,item.index]),
+      });
+      for(const leaf of receipt.leaves??[])byAction.get(receipt.actionId).push({
         hitKey:leaf.consumeElementId==null?`${receipt.id}:damage:${leaf.index}`:
           `cn-mark:${receipt.id}:consume-pack:${leaf.index}:inject:0:consumed:0`,
         identity:JSON.stringify([receipt.actorId,receipt.actionId,receipt.skillId,receipt.sourceIdentityPath,
@@ -23,6 +32,23 @@ export function projectCnStableDamageIdentities(bulletJournal=[],actionIds=null)
     actuationIndices.set(bulletJournal,indexed);
   }
   return [...(actionIds??indexed.byAction.keys())].flatMap(id=>indexed.byAction.get(id)??[]);
+}
+
+function indexDamageIdentityRows(rows){
+  const direct=new Map(),items=new Map();
+  for(const row of rows)if(row.hitKey!=null)
+    direct.set(row.hitKey,direct.has(row.hitKey)?null:row.identity);
+  for(const row of rows)if(row.itemInstanceId)
+    items.set(row.itemInstanceId,items.has(row.itemInstanceId)?null:row.identity);
+  return {get(hitKey){
+    if(direct.has(hitKey))return direct.get(hitKey);
+    if(!items.size)return null;
+    // Item programs use the authored skill frame and instruction ordinal here.
+    // The parent's receipt contains the independent bullet actuation path.
+    const item=/^(.*:item:\d+:\d+):(?:loop:(\d+):)?frame:(\d+):instruction:(\d+):damage:(\d+)$/.exec(hitKey);
+    const parent=item&&items.get(item[1]);
+    return parent?JSON.stringify([parent,'item-program',...item.slice(2)]):null;
+  }};
 }
 
 export function projectCnCompletionStops(scenario,lifecycles=[]){
@@ -107,11 +133,99 @@ export function getCnContextualDamageHitKeys({sourceDamageEvents=[],markPackets=
   return [...keys];
 }
 
+// These source shapes have audited non-HP outputs. Extending this list
+// requires a closed source contract for the effects and their eligibility.
+const effectContracts=new Map([
+  [10300210,['103002047','103002087']],
+  [19900812,['199008026']],
+]);
+
+export function collectCnActionEffectFacts(simulation,life,members,observationEndMs){
+  const required=life.formIndex===0?effectContracts.get(life.controlId):null;
+  if(!required||!Array.isArray(simulation.effectTimeline?.events))return null;
+  const ids=new Set(members),events=simulation.effectTimeline.events;
+  const effects=[];
+  const owns=row=>ids.has(row.actionId)&&(row.sourceActorId??row.actorId)===life.actorId&&row.timeMs<=observationEndMs;
+  for(const event of events){
+    const {effectId,actionId,commandId,timeMs,targetId,stackBefore,stackAfter,eventType,after}=event;
+    const element=/^cn-native-counter:.*\/ast_(\d+)\.asset\|\d+$/.exec(effectId??'')?.[1];
+    if(!ids.has(actionId)||event.actorId!==life.actorId||!required.includes(element)||!after||timeMs>observationEndMs)continue;
+    const lifetime=after.sourceIdentity?.elementLifetime;
+    effects.push({kind:element==='103002047'?'resource':'effect',actionId,sourceKey:effectId,receiptId:commandId,
+      elementId:Number(element),targetId,timeMs,eventType,before:stackBefore,after:stackAfter,sourceSequencePath:after.sourceSequencePath,
+      modifiers:(after.modifiers??[]).map(({attributeId,bucket,valueRaw,propertyTags})=>({attributeId,bucket,valueRaw,propertyTags})),
+      durationMs:lifetime?.sourceDurationMs??null,expiresAtMs:lifetime?.expiresAtMs??null});
+  }
+  for(const row of simulation.cnActorHealing??[])if(owns(row)&&Number.isFinite(row.requestedHealing))
+    effects.push({kind:'healing',actionId:row.actionId,receiptId:row.hitKey,elementId:row.elementId,
+      targetId:row.targetEntityId??row.actorId,timeMs:row.timeMs,sourceSequencePath:row.sourceSequencePath,
+      requested:row.requestedHealing,applied:row.appliedHealing??Math.min(row.requestedHealing,row.maxHp-row.beforeHp)});
+  for(const row of simulation.cnLayerInjections??[])if(owns(row)&&
+    ['native-source-shield','native-source-player-shield'].includes(row.kind)&&Number.isFinite(row.amount))
+    effects.push({kind:'shield',actionId:row.actionId,receiptId:row.id,elementId:row.elementId,
+      instanceId:row.instanceId??null,targetId:row.targetEntityId??row.playerId,timeMs:row.timeMs,
+      sourceSequencePath:row.sourceSequencePath,value:row.amount,capacity:row.capacity,operation:row.operation??'grant',
+      durationMs:row.lifetimeReference?.sourceDurationMs??null,expiresAtMs:row.lifetimeReference?.expiresAtMs??null});
+  for(const row of simulation.cnActionProgramRuns?.journal??[])if(owns(row)&&
+    row.kind==='summoned-item-cast'&&row.instancePending===false&&row.instanceId)
+    effects.push({kind:'summon',actionId:row.actionId,receiptId:row.id,instanceId:row.instanceId,unitId:row.unitId,
+      skillId:row.skillId,targetId:row.actorId,timeMs:row.timeMs,sourceSequencePath:row.sourceSequencePath,
+      expiresAtMs:row.destroyedAtMs??null});
+  for(const row of simulation.cnBuffSkillIndices?.elementWindows??[])if(owns({...row,timeMs:row.startMs}))
+    effects.push({kind:'stance',actionId:row.actionId,receiptId:row.applicationId,elementId:row.elementId,
+      targetId:row.actorId,timeMs:row.startMs,sourceSequencePath:row.startSourceSequencePath,
+      after:row.layerCount,expiresAtMs:row.endMs});
+  const indices=simulation.cnSkillIndices??[];
+  const durations=new Map(indices.filter(row=>row.kind==='source-original-skill-duration'&&ids.has(row.actionId))
+    .map(row=>[row.id,row]));
+  const ownerOf=id=>typeof id==='string'?[...ids].find(actionId=>id.startsWith(actionId+':')):null;
+  for(const row of indices){
+    const duration=durations.get(row.id),actionId=duration?.actionId??ownerOf(row.id);
+    if(row.actorId!==life.actorId||!actionId||row.operation!=='apply'||row.applied!==true||
+      !Number.isInteger(row.slot)||row.timeMs>observationEndMs)continue;
+    effects.push({kind:'skill-qualification',actionId,sourceKey:row.sourceKey,receiptId:row.id,
+      targetId:row.actorId,skillId:row.skillId,slot:row.slot,formIndex:row.index,timeMs:row.timeMs,
+      sourceSequencePath:row.sourceSequencePath,durationMs:duration?.durationMs??null,expiresAtMs:duration?.expiresAtMs??null});
+  }
+  effects.sort((a,b)=>a.timeMs-b.timeMs||compareSourceSequencePaths(a.sourceSequencePath??[],b.sourceSequencePath??[]));
+  const ordered=effects.every((row,index)=>row.receiptId&&Number.isFinite(row.timeMs)&&
+    (effects[index-1]?.timeMs!==row.timeMs||row.sourceSequencePath?.length&&effects[index-1].sourceSequencePath?.length&&
+      compareSourceSequencePaths(effects[index-1].sourceSequencePath,row.sourceSequencePath)<0));
+  const complete=required.every(element=>effects.some(row=>row.elementId===Number(element)))&&
+    (life.controlId!==10300210||effects.some(row=>row.kind==='skill-qualification'&&row.slot===1&&row.formIndex===1))&&
+    ordered&&!effects.some(row=>row.expiresAtMs!=null&&row.expiresAtMs>observationEndMs);
+  return {effects,complete,ordered};
+}
+
+export function compareCnActionEffects(reference,actual){
+  if(!reference?.complete||!actual)return null;
+  // The declared lifetime belongs to the granted instance. A successor can
+  // spend a granted charge or qualification, including after a same-tick grant.
+  // Native freeze can defer expiration, but may not shorten the grant.
+  const signature=({expiresAtMs, sourceSequencePath, ...row})=>JSON.stringify(row);
+  const retained=actual.ordered&&reference.effects.length===actual.effects.length&&reference.effects.every((row,index)=>{
+    const other=actual.effects[index];
+    return signature(row)===signature(other)&&
+      (row.expiresAtMs==null||other.expiresAtMs!=null&&other.expiresAtMs>=row.expiresAtMs);
+  });
+  return Object.freeze({status:retained?'preserved':'changed',evidence:'source-effect-replay',
+    effects:Object.freeze((retained?actual.effects:[]).map(row=>Object.freeze({...row,
+      ...(row.sourceSequencePath?{sourceSequencePath:Object.freeze([...row.sourceSequencePath])}:{}),
+      ...(row.modifiers?{modifiers:Object.freeze(row.modifiers.map(modifier=>Object.freeze({...modifier,
+        propertyTags:Object.freeze([...(modifier.propertyTags??[])])})))}:{})})))});
+}
+
 export function collectCnActionDamageFacts(state,actionIds){
   const ids=new Set(actionIds),packets=state.packets.filter(packet=>ids.has(packet.actionId)&&packet.damage);
   const contextual=new Set(getCnContextualDamageHitKeys({sourceDamageEvents:state.sourceDamageEvents,markPackets:packets}));
   const keys=[...new Set(packets.map(packet=>packet.hitKey))];
+  const seen=new Set(),duplicateDamageHitKeys=new Set();
+  for(const packet of packets){
+    if(seen.has(packet.hitKey))duplicateDamageHitKeys.add(packet.hitKey);
+    seen.add(packet.hitKey);
+  }
   const program=new Set(keys.filter(key=>!contextual.has(key)));
+  const identities=indexDamageIdentityRows(projectCnStableDamageIdentities(state.bulletRuns?.journal,ids));
   const sourceEvents=state.sourceDamageEvents??[],causeTimes=new Map(sourceEvents.map(e=>[e.hitKey,e.timeMs]));
   // A prefix can admit a delayed controlling-hero passive at a different hit
   // than the full axis. Retain the entire native body, tied to its accepted
@@ -126,8 +240,12 @@ export function collectCnActionDamageFacts(state,actionIds){
   return {damageHitScope:PROGRAM_DAMAGE_SCOPE,
     ...(Array.isArray(state.pendingDamageActions)?{observationComplete:!state.pendingDamageActions.some(action=>ids.has(action.actionId))}:{}),
     damageHitTimings:packets.map(packet=>({hitKey:packet.hitKey,timeMs:packet.timeMs})),damageHitKeys:keys,
-    damageIdentities:projectCnStableDamageIdentities(state.bulletRuns?.journal,ids).filter(row=>program.has(row.hitKey)),
+    damageIdentities:[...program].flatMap(hitKey=>{
+      const identity=identities.get(hitKey);
+      return identity?[{hitKey,identity}]:[];
+    }),
     programDamageHitKeys:[...program],contextualDamageHitKeys:keys.filter(key=>contextual.has(key)),
+    ...(duplicateDamageHitKeys.size?{duplicateDamageHitKeys:[...duplicateDamageHitKeys]}:{}),
     ...(conditionalDamageGroups.length?{conditionalDamageGroups}:{})};
 }
 
@@ -175,20 +293,32 @@ export function projectCnActionCompletions({lifecycles=[],displayFacts=[],deltas
   const facts=new Map(displayFacts.map(f=>[f.actionId,f]));
   const partitions=new Map(displayFacts.map(f=>[f.actionId,partitionDamageFact(f)]));
   const actualContextual=new Set(contextualDamageHitKeys);
-  const actualIdentities=new Map(damageIdentities.map(row=>[row.hitKey,row.identity]));
+  const actualIdentities=indexDamageIdentityRows(damageIdentities);
   const stops=new Map(completionStops.map(row=>[row.sourceActionId,row]));
   const livesById=new Map(lifecycles.map(life=>[life.actionId,life]));
   const matchedFact=id=>{const f=facts.get(id),life=livesById.get(id);
     return f&&life&&f.skillId===life.skillId&&f.formIndex===life.formIndex&&partitions.get(id)?f:null;};
-  const hits=new Map();
+  const hits=new Map(),duplicates=new Map();
   for(const delta of deltas)if(delta.trackKey==='enemyHpDamage'&&delta.hitKey){
     if(!hits.has(delta.actionId))hits.set(delta.actionId,new Map());
-    hits.get(delta.actionId).set(delta.hitKey,delta.timeMs);
+    const actionHits=hits.get(delta.actionId);
+    if(actionHits.has(delta.hitKey)){
+      if(!duplicates.has(delta.actionId))duplicates.set(delta.actionId,new Set());
+      duplicates.get(delta.actionId).add(delta.hitKey);
+    }
+    actionHits.set(delta.hitKey,delta.timeMs);
   }
   return (onlyActionId==null?lifecycles:lifecycles.filter(life=>life.actionId===onlyActionId)).map(life=>{
     const group=triggeredSkillGroups.find(group=>group.actionId===life.actionId),members=group?.sourceActionIds??[life.actionId];
     if(group)life={...life,stoppedAtMs:group.stoppedAtMs,termination:group.termination};
-    const fact=facts.get(life.actionId),allActual=new Map(members.flatMap(id=>[...(hits.get(id)??new Map())]));
+    const fact=facts.get(life.actionId),allActual=new Map(),duplicatedRaw=new Set();
+    for(const id of members){
+      for(const key of duplicates.get(id)??[])duplicatedRaw.add(key);
+      for(const [key,time] of hits.get(id)??[]){
+        if(allActual.has(key))duplicatedRaw.add(key);
+        allActual.set(key,time);
+      }
+    }
     const rejected=new Set(rejectedDamageHits.filter(hit=>members.includes(hit.actionId)).map(hit=>hit.hitKey));
     const superseded=new Set(supersededDamageHits.filter(hit=>members.includes(hit.actionId)).map(hit=>hit.hitKey));
     let expectedFacts=matchedFact(life.actionId)?[fact]:null;
@@ -203,14 +333,17 @@ export function projectCnActionCompletions({lifecycles=[],displayFacts=[],deltas
         cast.causedByHitKey===group.causedByHitKey&&cast.loadPolicy==='source-logic-six-load-passive-level-one'&&cast.mainSkillInterrupted===false)):[];
     const inactiveHits=new Set(inactiveConditional.flatMap(group=>group.hitKeys));
     const actual=scoped?new Map([...allActual].filter(([key])=>!actualContextual.has(key))):allActual;
+    const ambiguousActual=[...duplicatedRaw].some(key=>actual.has(key));
     const timings=new Map((expectedFacts??[]).flatMap(f=>f.damageHitTimings??[]).map(hit=>[hit.hitKey,hit.timeMs]));
     const reference=expectedFacts?[...new Set(expectedFacts.flatMap(f=>f.damageHitKeys))].filter(key=>!rejected.has(key)&&!superseded.has(key)):null;
     const sourceExpected=expectedFacts?[...new Set(expectedFacts.flatMap(f=>scoped?partitions.get(f.actionId).program:f.damageHitKeys))].filter(key=>!rejected.has(key)&&!superseded.has(key)&&!inactiveHits.has(key)):null;
     const outside=sourceExpected?.filter(key=>Number.isFinite(observationEndMs)&&timings.get(key)>observationEndMs)??[];
     const excluded=new Set(outside),expected=sourceExpected?.filter(key=>!excluded.has(key))??null;
     const expectedIdentities=new Map((expectedFacts??[]).flatMap(f=>f.damageIdentities??[]).map(row=>[row.hitKey,row.identity]));
-    const {missing,confirmedMissingCount=0,unverified,shiftedHitCount,rekeyed=[]}=compareDamageIdentities(
-      expected,actual,expectedIdentities,actualIdentities,timings,expectedFacts?.some(f=>Array.isArray(f.damageIdentities)));
+    const ambiguousReference=expectedFacts?.some(f=>f.duplicateDamageHitKeys?.some(key=>expected?.includes(key)));
+    const {missing,confirmedMissingCount=0,unverified,shiftedHitCount,rekeyed=[]}=ambiguousActual||ambiguousReference?
+      {missing:expected,unverified:true,shiftedHitCount:0}:compareDamageIdentities(
+        expected,actual,expectedIdentities,actualIdentities,timings,expectedFacts?.some(f=>Array.isArray(f.damageIdentities)));
     const natural=life.termination==='configured-frame-count';
     const stopped=['source-input-interruption','source-player-switch-stop'].includes(life.termination);
     const pending=pendingDamageActions.find(action=>members.includes(action.actionId));

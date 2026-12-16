@@ -12,6 +12,7 @@ import {applyCnBossReleaseScope} from '../../domain/cnBossRelease';
 import {createCnTeamPlanningInput} from '../../domain/cnTeamPlanning';
 import {createImmutableRuntimeSource} from '../../domain/immutableRuntimeData';
 import {createCnPlanningWorkerRuntime} from '../../features/workbench/cnPlanningWorkerRuntime';
+import {projectCnPlanningTimeline,resolveCnStaticHandoffGuide} from '../../domain/cnPlanningTimeline';
 
 vi.hoisted(()=>vi.stubEnv('MODE','cn-boss-public-beta'));
 vi.setConfig({testTimeout:30000});
@@ -33,11 +34,11 @@ const sourceFor=characterId=>{
 const skill=(characterId,type)=>characterId*100+[0,1,10,12,13][type];
 const action=(characterId,skillId,startMs,id)=>createCnPlanningActionDraft({catalog,id,characterId,skillId,startMs});
 
-function fixture(characterId,first,nextType,observationMs=12000){
+function fixture(characterId,first,nextType,observationMs=12000,settings={}){
   const actorId=`actor-${characterId}`,nextSkillId=skill(characterId,nextType);
   const options={planning:normalizeCnPlanning({mode:CN_PLANNING_MODE,source:catalog}),teamSlots:[{characterId}],observationMs,
-    baseline:{...CN_PLANNING_REFERENCE_BASELINE,initialEnergy:100},
-    actions:[action(characterId,first,0,'a0')]};
+    baseline:{...CN_PLANNING_REFERENCE_BASELINE,initialEnergy:100,...settings.baseline},
+    actions:settings.actions??[action(characterId,first,0,'a0')]};
   const bind=actions=>applyCnBossReleaseScope(createCnCharacterPlanningInput({...options,actions},sourceFor(characterId)));
   const input=bind(options.actions);
   const core=createCanonicalHeadlessCombatCore({gameData:input.gameData});
@@ -48,12 +49,117 @@ function fixture(characterId,first,nextType,observationMs=12000){
     try{
       return {result:core.replayCnHandoffInput(bind([...options.actions,action(characterId,nextSkillId,inputAtMs,'a1')]),fullOptions),actionId:'a1'};
     }catch(error){
-      if(!/来源许可窗口|受到来源输入屏蔽限制/.test(error.message))throw error;
+      if(error.message==='CN insufficient SP for action a1')return {rejected:true,reason:'insufficient-sp'};
+      if(!/来源许可窗口|受到来源输入屏蔽限制|来源冷却尚未恢复/.test(error.message))throw error;
       return {rejected:true};
     }
   };
-  return {core,input,result,query,replay};
+  return {core,bind,input,result,query,replay};
 }
+
+it.each([
+  [101003,10100310,3,480],
+  [101014,10101412,1,1020],
+  [101014,10101413,1,4640],
+  [108002,10800213,1,3940],
+])('matches the detached source after a real %i follow-up',async(characterId,first,next,at)=>{
+  const f=fixture(characterId,first,next,30000);
+  const guide=await verifyCnHandoffGuide({...f,query:{...f.query,anchorMs:at-20},maxReplays:2});
+  expect(guide).toMatchObject({status:'verified',safe:{inputAtMs:at},missingHitKeys:[],tailContinues:true});
+  const deltas=result=>result.simulation.threeValueRuntimeProjection.runtimeStateSnapshots.runtimeDeltas
+    .filter(row=>row.trackKey==='enemyHpDamage'&&row.actionId==='a0');
+  const branch=characterId===101003?':item:':characterId===101014?':coffin:cast:':':enemy:cast:';
+  const independent=rows=>rows.filter(row=>row.hitKey.includes(branch));
+  const reference=independent(deltas(f.result));
+  const actual=independent(deltas(f.replay({inputAtMs:at}).result));
+  expect(reference.length).toBeGreaterThan(0);
+  expect(actual).toHaveLength(reference.length);
+});
+
+it.each([[4,2080],[5,3180]])('retains Han normal %i item hits after the source stop',async(stage,at)=>{
+  const actions=[0,320,960,1500,2360].slice(0,stage).map((time,index)=>({
+    ...action(101003,10100301,time,index===stage-1?'a0':`normal-${index}`),normalInputMode:'tap',
+  }));
+  const f=fixture(101003,10100301,3,30000,{actions});
+  const check=(anchorMs,maxReplays)=>verifyCnHandoffGuide({...f,query:{...f.query,anchorMs},maxReplays});
+  expect(await check(at-20,1)).toMatchObject({safe:null});
+  expect(await check(at-20,2)).toMatchObject({safe:{inputAtMs:at},tailContinues:true,status:'verified'});
+});
+
+it.each([
+  [103002,10300210,520,540,800,103002047],
+  [199008,19900812,900,920,1020,199008026],
+])('preserves %i source effects without certifying HP',async(characterId,first,early,onTime,normalAt,elementId)=>{
+  const f=fixture(characterId,first,4,30000);
+  const check=(fixture,anchorMs,maxReplays)=>verifyCnHandoffGuide({...fixture,
+    query:{...fixture.query,anchorMs},maxReplays});
+  expect(await check(f,early,1)).toMatchObject({safe:null,effectSafe:null,preservedEffects:{status:'changed'}});
+  const retained=await check(f,early,2);
+  expect(retained).toMatchObject({safe:null,effectSafe:{inputAtMs:onTime},preservedEffects:{
+    status:'preserved',effects:expect.arrayContaining([expect.objectContaining({elementId,after:1})]),
+  }});
+  const normal=fixture(characterId,first,1,30000);
+  expect(await check(normal,normalAt,1)).toMatchObject({safe:null,effectSafe:{inputAtMs:normalAt}});
+  if(characterId===103002){
+    expect(normal.replay({inputAtMs:540})).toEqual({rejected:true});
+    expect(normal.replay({inputAtMs:800}).result.simulation.cnActionProgramRuns.mainSkillLifecycles.at(-1))
+      .toMatchObject({controlId:10300201,formIndex:1});
+    expect(retained.preservedEffects.effects).toEqual(expect.arrayContaining([
+      expect.objectContaining({elementId:103002087,after:1}),
+      expect.objectContaining({kind:'skill-qualification',slot:1,formIndex:1}),
+    ]));
+  }else{
+    const actions=[action(199008,19900810,0,'before'),action(199008,19900812,720,'a0')];
+    const recast=fixture(199008,19900812,3,30000,{actions});
+    expect(recast.replay({inputAtMs:4800}).result.simulation.cnActionProgramRuns.mainSkillLifecycles.at(-1))
+      .toMatchObject({controlId:19900812,formIndex:1});
+    const qualification=recast.result.simulation.cnSkillIndices;
+    expect(qualification).toEqual(expect.arrayContaining([expect.objectContaining({
+      actorId:'actor-199008',operation:'apply',slot:3,skillId:19900812,index:1,applied:true,
+    })]));
+  }
+});
+
+it('jumps a rejected idle skill to the native cooldown boundary within eight replays',async()=>{
+  const f=fixture(101010,10101012,3,30000);
+  const native=f.result.simulation.cnCooldownReadiness.find(row=>row.inputSkillId===10101012);
+  expect(native).toMatchObject({ready:false,fromMs:4640});
+  const replay=vi.fn(f.replay);
+  const guide=await verifyCnHandoffGuide({...f,replay});
+  expect(guide.reasons).not.toContain('candidate-replay-limit');
+  expect(guide.earliest?.inputAtMs).toBe(native.nextReadyAtMs);
+  expect(replay).toHaveBeenCalledTimes(2);
+});
+
+it('does not probe sub-cost SP gains as full energy after a real Lanxiangzi R',async()=>{
+  const f=fixture(101014,10101413,4,30000);
+  const replay=vi.fn(f.replay);
+  const guide=await verifyCnHandoffGuide({...f,replay});
+  expect(guide).toMatchObject({earliest:null,safe:null,status:'blocked',reasons:expect.arrayContaining(['handoff-insufficient-sp'])});
+  expect(guide.reasons).not.toContain('candidate-replay-limit');
+  expect(replay).toHaveBeenCalledTimes(1);
+});
+
+it.each([[10800112,5380],[10800113,5340]])('settles Terara %i → H with the native Lv.100 panel', (first,at)=>{
+  const f=fixture(108001,first,2,30000,{baseline:{nativePanel:1,characterLevel:100}});
+  const {result}=f.replay({inputAtMs:at});
+  const s=result.simulation;
+  expect(s.cnActionProgramRuns.mainSkillLifecycles.slice(-2)).toMatchObject([
+    {controlId:10800110,formIndex:0,startedAtMs:at,stoppedAtMs:at+20},
+    {controlId:10800110,formIndex:1,startedAtMs:at+20},
+  ]);
+  expect(s.cnActorHealing.some(row=>row.generated>0)).toBe(true);
+  const characterId=108001,actorId='actor-108001',baseline={nativePanel:1,characterLevel:100,grade:0};
+  const planning=normalizeCnPlanning({mode:CN_PLANNING_MODE,source:catalog});
+  const actions=[action(characterId,first,0,'a0'),action(characterId,10800110,at,'a1')];
+  const report=createCnResultReport(f.core.simulateForCnReport(f.bind(actions)),'terara-compound',
+    {requestedWindowMs:30000,teamSlots:[{characterId}]});
+  const readOptions={planning,report,actions,baseline,current:true};
+  const projected=projectCnPlanningTimeline(readOptions).find(row=>row.id==='a1');
+  expect(projected).toMatchObject({displayDurationMs:3420,compoundHandoff:{tailStartDeltaMs:20,tailFormIndex:1}});
+  expect(resolveCnStaticHandoffGuide({...readOptions,actorId,actionKind:'normal-attack',skillId:10800101}))
+    .toMatchObject({actionId:'a1',status:'verified',safe:{inputAtMs:at+3420}});
+});
 
 it('uses observed, gapped Update pairs and retains duplicate updates',()=>{
   const f=fixture(101010,10101010,1);

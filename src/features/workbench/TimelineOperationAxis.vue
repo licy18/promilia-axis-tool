@@ -22,10 +22,13 @@
         :class="{
           selected: bar.actionId === selectedActionId,
           'is-overlapped': bar.isOverlapped,
+          'is-auto-full-charge': holdBarSource(bar) === 'auto-full-charge',
+          'is-declared-hold': holdBarSource(bar) === 'declared',
         }"
         :style="holdBarStyle(bar)"
         :data-action-id="bar.actionId"
         :data-hold-sub-lane="bar.subLane"
+        :data-hold-source="holdBarSource(bar)"
         :data-interval-width-px="bar.widthPx"
         data-testid="workbench-timeline-operation-hold-bar"
       >
@@ -100,6 +103,7 @@
       :data-actor-slot="marker.actorSlot ?? undefined"
       :aria-pressed="marker.actionId === selectedActionId"
       :data-mode="marker.mode"
+      :data-hold-source="marker.holdDurationSource || ''"
       :data-start-ms="marker.startMs"
       :data-end-ms="marker.endMs ?? ''"
       :data-execution-start-ms="marker.executionStartMs ?? marker.startMs"
@@ -872,13 +876,34 @@ function clusterHasSelected(cluster) {
   );
 }
 
+const holdSourceByOperationId = computed(
+  () => new Map(projection.value.markers.map(marker => [marker.id, marker.holdDurationSource || '']))
+);
+
+function holdBarSource(bar) {
+  return holdSourceByOperationId.value.get(bar?.operationId) || '';
+}
+
+function holdDurationSourceLabel(source) {
+  if (source === 'auto-full-charge') return '自动满蓄';
+  if (source === 'declared') return '手动蓄力';
+  if (source === 'trigger') return '按住触发';
+  return '';
+}
+
 function markerTitle(marker) {
-  const modeLabel = marker.mode === 'hold' ? '长按' : '短按';
+  const hasHoldSpan = marker.mode === 'hold' && marker.endMs != null && marker.endMs > marker.startMs;
+  const sourceLabel = hasHoldSpan ? holdDurationSourceLabel(marker.holdDurationSource) : '';
+  const holdSpanMs = hasHoldSpan ? formatMilliseconds(marker.endMs - marker.startMs) : null;
+  const modeLabel = marker.mode === 'hold'
+    ? (hasHoldSpan
+      ? (sourceLabel ? `长按（${sourceLabel} ${holdSpanMs} ms）` : `长按（${holdSpanMs} ms）`)
+      : '长按（持续时间未确认）')
+    : '短按';
   const timeLabel = `${formatMilliseconds(marker.startMs)} ms`;
-  const rangeLabel =
-    marker.mode === 'hold' && marker.endMs != null && marker.endMs > marker.startMs
-      ? ` - ${formatMilliseconds(marker.endMs)} ms`
-      : '';
+  const rangeLabel = hasHoldSpan
+    ? ` - ${formatMilliseconds(marker.endMs)} ms`
+    : '';
   const executionLabel =
     marker.executionStartMs != null &&
     Math.abs(Number(marker.executionStartMs) - Number(marker.startMs)) > 0.001
@@ -899,7 +924,9 @@ function markerAriaLabel(marker) {
   const parts = [keySpeech, modeLabel, marker.actionName];
   if (marker.mode === 'hold') {
     if (marker.endMs != null && marker.endMs > marker.startMs) {
+      const sourceLabel = holdDurationSourceLabel(marker.holdDurationSource);
       parts.push(`${startLabel} 至 ${formatMilliseconds(marker.endMs)} ms`);
+      if (sourceLabel) parts.push(sourceLabel);
     } else {
       parts.push(startLabel, '持续时间未确认');
     }
@@ -938,7 +965,10 @@ function formatPopoverTime(item) {
   const startText = `${formatMilliseconds(item.startMs)}ms`;
   if (item.mode === 'hold') {
     if (item.endMs != null && item.endMs > item.startMs) {
-      return `${startText}–${formatMilliseconds(item.endMs)}ms`;
+      const sourceLabel = holdDurationSourceLabel(item.holdDurationSource);
+      return sourceLabel
+        ? `${startText}–${formatMilliseconds(item.endMs)}ms（${sourceLabel}）`
+        : `${startText}–${formatMilliseconds(item.endMs)}ms`;
     }
     return `${startText}（时长未确认）`;
   }

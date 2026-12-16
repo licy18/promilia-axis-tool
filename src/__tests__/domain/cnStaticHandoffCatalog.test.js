@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import roster from '../../data/cn3217420PlanningCatalog.json';
 import { CN_STATIC_HANDOFF_CATALOG, buildCnStaticHandoffGuide,
-  lookupCnStaticActionBestCutoffMs, lookupCnStaticHandoffEntry } from '../../domain/cnStaticHandoffCatalog';
+  lookupCnStaticActionBestCutoffMs, lookupCnStaticCompoundHandoffEntry, lookupCnStaticHandoffEntry,
+  lookupCnStaticWitnessedHandoffEntry } from '../../domain/cnStaticHandoffCatalog';
 import {projectCnHandoffRuler,projectCnPlanningTimeline,resolveCnNextPresentationHint,resolveCnPlanningAppendSuggestion,
   resolveCnStaticHandoffGuide,resolveCnStaticNormalChainPlan,snapCnHandoffRuler} from '../../domain/cnPlanningTimeline';
 import {CN_PLANNING_MODE,createCnPlanningActionDraft,createCnPlanningSwitchDraft,normalizeCnPlanning,resolveCnPlanningSource} from '../../domain/cnPlanningDraft';
@@ -184,7 +185,8 @@ describe('frozen 3217420 handoff catalog', () => {
     expect(characterIds).toEqual(roster.characters.map(hero => hero.characterId).sort((a, b) => a - b));
     expect(characterIds).toHaveLength(23);
     expect(entries.filter(entry=>!entry.sourceContext&&!entry.compound)).toHaveLength(173);
-    expect(entries.filter(entry=>entry.compound).every(entry=>entry.characterId===109002)).toBe(true);
+    expect(new Set(entries.filter(entry=>entry.compound).map(entry=>entry.characterId)))
+      .toEqual(new Set([101007,101008,107001,108001,108002,108003,108005,109002,112001,199003]));
     const identities = new Set();
     const assertTime = value => {
       expect(Number.isSafeInteger(value)).toBe(true);
@@ -202,6 +204,7 @@ describe('frozen 3217420 handoff catalog', () => {
       const safe = [];
       for (const row of Object.values(entry.transitions)) {
         expect(['verified', 'candidate', 'unknown', 'blocked']).toContain(row.status);
+        expect(row.reasons??[]).not.toContain('compound-successor-unmeasured');
         for (const [field, value] of Object.entries(row))
           if (field.endsWith('DeltaMs') && value != null) assertTime(value);
         for (const hold of row.holdAttackConditions ?? []) {
@@ -223,6 +226,103 @@ describe('frozen 3217420 handoff catalog', () => {
     for (const characterId of characterIds) expect(new Set(entries.filter(row => row.characterId === characterId)
       .map(row => row.actionKind))).toEqual(new Set(kinds.slice(0, 4)));
   });
+
+  it('records each witnessed phase without borrowing a different hold or authored prefix',()=>{
+    const {entries}=CN_STATIC_HANDOFF_CATALOG;
+    const byHero=characterId=>entries.filter(entry=>entry.characterId===characterId);
+    const cases=[
+      [101007,['1/0','2/0','4/1','4/2','4/3','4/4','4/5']],
+      [101008,['42/0','42/1','42/2','42/3','43/0','46/0']],
+      [107001,['12/0','42/0','10/4','41/4']],
+      [108003,['10/0','10/1','41/0','42/0']],
+      [108005,['10/0','10/1']],
+      [112001,['10/1','10/3','10/4','41/1','41/3']],
+      [199003,['10/0','41/0','42/0','43/0','43/1']],
+    ];
+    for(const [characterId,expected] of cases){
+      const forms=byHero(characterId).flatMap(row=>[row,...(row.compound?.phases??[])]);
+      expect(forms.map(row=>`${row.controlId%100}/${row.formIndex}`)).toEqual(expect.arrayContaining(expected));
+    }
+    const summer=byHero(109002).filter(row=>row.compound);
+    expect(summer.filter(row=>!row.compound.inputWitness)).toHaveLength(42);
+    expect(summer.filter(row=>row.compound.inputWitness)).toHaveLength(7);
+    expect(summer.filter(row=>row.compound.chargeDurationMs==null).every(row=>row.compound.effectiveHoldDurationMs===1560)).toBe(true);
+    expect(summer.filter(row=>row.compound.chargeDurationMs===120).every(row=>row.compound.effectiveHoldDurationMs===120)).toBe(true);
+    for(const [characterId,releases] of [[108003,[[120,10,1],[600,41,0],[1200,42,0],[2000,42,0]]],
+      [199003,[[120,41,0],[600,41,0],[1200,42,0],[2000,43,0]]]]){
+      for(const [hold,end,form] of releases){
+        const skillId=characterId*100+10;
+        const row=lookupCnStaticWitnessedHandoffEntry(characterId,0,[[skillId,0,null,hold]]);
+        expect(row).toMatchObject({controlId:characterId*100+end,formIndex:form,
+          compound:{chargeDurationMs:hold,tailStartDeltaMs:hold,effectiveHoldDurationMs:hold}});
+        expect(lookupCnStaticWitnessedHandoffEntry(characterId,0,[[skillId,0,null,hold+20]])).toBeNull();
+      }
+    }
+    for(const row of byHero(108005).filter(row=>row.compound))expect(row.bestCutoffDeltaMs).toBeNull();
+  });
+
+  it.each([
+    [101007, null, 160, ['star-skill','ultimate']],
+    [107001, null, 60, ['ultimate']],
+    [108005, 20, 20, ['switch']],
+  ])('keeps the same-tick boundary for hero %s out of verified snapping',(characterId,chargeDurationMs,uncertainDeltaMs,nextKinds)=>{
+    const row=CN_STATIC_HANDOFF_CATALOG.entries.find(entry=>entry.characterId===characterId&&entry.compound&&
+      entry.compound.chargeDurationMs===chargeDurationMs);
+    for(const kind of nextKinds)expect(row.transitions[kind]).toMatchObject({status:'candidate',safeDeltaMs:null,uncertainDeltaMs,
+      reasons:expect.arrayContaining(['same-tick-trigger-order-unproven'])});
+  });
+
+  it('uses five measured transitions for every new form and keys charge releases exactly',()=>{
+    const ids=[101003,101014,103002,108001,108002,199008];
+    const rows=CN_STATIC_HANDOFF_CATALOG.entries.filter(entry=>ids.includes(entry.characterId));
+    for(const entry of rows){
+      expect(Object.keys(entry.transitions)).toEqual(kinds);
+      expect(Object.values(entry.transitions).flatMap(transition=>transition.reasons??[]))
+        .not.toContain('compound-successor-unmeasured');
+    }
+    const forms=(id)=>new Set(rows.filter(row=>row.characterId===id).map(row=>`${row.controlId%100}/${row.formIndex}`));
+    for(const [id,witnessed] of [[101003,['43/0']],[103002,['1/1']],[108001,['10/1']],
+      [108002,['10/1','10/2','10/3','10/4','42/0']],[199008,['12/1']]])
+      expect([...forms(id)]).toEqual(expect.arrayContaining(witnessed));
+    for(const [chargeDurationMs,formIndex,tailStartDeltaMs] of [[120,1,520],[2000,2,2000]]){
+      const compound={inputControlId:10800210,inputFormIndex:0,grade:0,chargeDurationMs};
+      const row=lookupCnStaticCompoundHandoffEntry(108002,compound);
+      expect(row?.compound).toMatchObject({tailFormIndex:formIndex,tailStartDeltaMs,chargeDurationMs});
+      expect(lookupCnStaticCompoundHandoffEntry(108002,{...compound,chargeDurationMs:chargeDurationMs+20})).toBeNull();
+    }
+    for(const [id,controls] of [[101003,[4,5,10]],[101014,[12,13]],[108002,[13]]]){
+      const relevant=rows.filter(row=>row.characterId===id&&controls.includes(row.controlId%100)&&row.formIndex===0);
+      expect(relevant).toHaveLength(controls.length);
+      expect(relevant.flatMap(row=>Object.values(row.transitions).flatMap(row=>row.reasons??[])))
+        .not.toContain('damage-evidence-unbound');
+    }
+  });
+
+  it.each([[103002,10300210,540,103002047],[199008,19900812,920,199008026]])(
+    'keeps %i effect snap points independent of HP safety',(characterId,skillId,deltaMs,elementId)=>{
+      const actorId=`actor-${characterId}`,startedAtMs=1000;
+      const options={characterId,actorId,skillId,actionId:'previous',startedAtMs,
+        next:{actorId,inputType:4,skillId:characterId*100+13}};
+      const unproved=buildCnStaticHandoffGuide(options);
+      expect(unproved).toMatchObject({safe:null,effectSafe:null,preservedEffects:null,
+        reasons:expect.arrayContaining(['static-handoff-effect-sp-unproved'])});
+      expect(projectCnHandoffRuler({guide:unproved,timeToPx:ms=>ms/20}).points.some(point=>point.kind==='effectSafe')).toBe(false);
+      const proved={...options,ultimateSpProved:true};
+      const guide=buildCnStaticHandoffGuide(proved);
+      expect(guide).toMatchObject({safe:null,effectSafe:{inputAtMs:startedAtMs+deltaMs},preservedEffects:{
+        status:'preserved',evidence:'static-effect-witness',
+        effects:expect.arrayContaining([expect.objectContaining({elementId,timeMs:startedAtMs+deltaMs})]),
+      }});
+      const ruler=projectCnHandoffRuler({guide,timeToPx:ms=>ms/20});
+      expect(snapCnHandoffRuler(ruler,(startedAtMs+deltaMs)/20))
+        .toMatchObject({kind:'effectSafe',label:'保效果',snapEligible:true});
+      expect(ruler.points.some(point=>point.kind==='safe')).toBe(false);
+      expect(buildCnStaticHandoffGuide({...proved,observationMs:1500}).effectSafe).toBeNull();
+      expect(buildCnStaticHandoffGuide({...proved,cooldownReadiness:[{actorId,slot:4,skillId:characterId*100+13,
+        ready:false,nextReadyAtMs:3000}]}).effectSafe).toBeNull();
+      expect(buildCnStaticHandoffGuide({...proved,grade:6}).effectSafe).toBeNull();
+      expect(buildCnStaticHandoffGuide({...options,next:{actorId,inputType:1,skillId:characterId*100+1}}).effectSafe).not.toBeNull();
+    });
 
   it('preserves the seven witnessed Xiaoyu forms and keeps different predecessors separate',()=>{
     const entries=CN_STATIC_HANDOFF_CATALOG.entries.filter(entry=>entry.characterId===101010);

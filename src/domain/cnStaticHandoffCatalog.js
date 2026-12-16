@@ -10,6 +10,9 @@ const byKind = new Map();
 const byContext = new Map();
 const byContextConsensus = new Map();
 const byCompoundInput = new Map();
+const byInputWitness = new Map();
+const compoundSkillInputs = new Set();
+const witnessedSkillInputs = new Set();
 const inputKindBySkill = new Map();
 const switchActorIds = new Set(data.characterIds.map(id => `actor-${id}`));
 
@@ -24,13 +27,24 @@ function freeze(value) {
 export const CN_STATIC_HANDOFF_CATALOG = freeze(data);
 
 const compoundInputKey = (characterId,{inputControlId,inputFormIndex,predecessorControlId=null,predecessorFormIndex=null,
-  predecessorDeltaMs=null,grade,chargeDurationMs=null}) =>
-  keyOf(characterId,inputControlId,inputFormIndex,predecessorControlId,predecessorFormIndex,predecessorDeltaMs,grade,chargeDurationMs);
+  predecessorDeltaMs=null,grade,chargeDurationMs=null,inputWitness=null}) =>
+  keyOf(characterId,inputControlId,inputFormIndex,predecessorControlId,predecessorFormIndex,predecessorDeltaMs,grade,chargeDurationMs,
+    inputWitness==null?null:JSON.stringify(inputWitness));
 
 for (const entry of data.entries) {
   const { characterId, skillId, controlId, formIndex, actionKind } = entry;
+  const inputWitness=entry.inputWitness??entry.compound?.inputWitness;
+  if(inputWitness){
+    const grade=entry.compound?.grade??entry.sourceContext?.grade;
+    const key=keyOf(characterId,grade,JSON.stringify(inputWitness));
+    byInputWitness.set(key,byInputWitness.has(key)?null:entry);
+    witnessedSkillInputs.add(keyOf(characterId,entry.inputSkillId));
+  }
   if(entry.compound){
-    byCompoundInput.set(compoundInputKey(characterId,entry.compound),entry);
+    const key=compoundInputKey(characterId,entry.compound);
+    if(!byCompoundInput.has(key))byCompoundInput.set(key,[]);
+    byCompoundInput.get(key).push(entry);
+    compoundSkillInputs.add(keyOf(characterId,entry.inputSkillId));
     continue;
   }
   if(entry.sourceContext){
@@ -53,11 +67,24 @@ for (const entry of data.entries) {
 
 /** A compound record is keyed by the authored root and uses its time origin. */
 export function lookupCnStaticCompoundHandoffEntry(characterId,compound) {
-  const entry=byCompoundInput.get(compoundInputKey(characterId,compound));
-  if(!entry||compound.tailControlId!=null&&entry.controlId!==compound.tailControlId||
-    compound.tailFormIndex!=null&&entry.formIndex!==compound.tailFormIndex||
-    compound.tailStartDeltaMs!=null&&entry.compound.tailStartDeltaMs!==compound.tailStartDeltaMs)return null;
-  return entry;
+  const rows=byCompoundInput.get(compoundInputKey(characterId,compound));
+  const matches=rows?.filter(entry=>(compound.tailControlId==null||entry.controlId===compound.tailControlId)&&
+    (compound.tailFormIndex==null||entry.formIndex===compound.tailFormIndex)&&
+    (compound.tailStartDeltaMs==null||entry.compound.tailStartDeltaMs===compound.tailStartDeltaMs)&&
+    (compound.inputSkillId==null||entry.inputSkillId===compound.inputSkillId));
+  return matches?.length===1?matches[0]:null;
+}
+
+export function lookupCnStaticWitnessedHandoffEntry(characterId,grade,inputWitness){
+  return byInputWitness.get(keyOf(characterId,grade,JSON.stringify(inputWitness)))??null;
+}
+
+export function hasCnStaticCompoundSkillInput(characterId,inputSkillId){
+  return compoundSkillInputs.has(keyOf(characterId,inputSkillId));
+}
+
+export function hasCnStaticWitnessedSkillInput(characterId,inputSkillId){
+  return witnessedSkillInputs.has(keyOf(characterId,inputSkillId));
 }
 
 // An executed control/form may have more than one witnessed entry path.
@@ -206,12 +233,16 @@ function matchesReferenceOpening(cooldown, context, entry, { actorId, actionId, 
  * timeline report and the baseline used to request it. Its cooldownReadiness
  * supplies the rows by default. A readiness array alone cannot prove an
  * opening, even when a row reports zero remaining time.
+ * Ultimate effect timings additionally require an SP proof for this prefix.
  * @returns {Readonly<object> | null}
  */
 export function buildCnStaticHandoffGuide({
   characterId, actorId, actionId, startedAtMs, skillId, controlId, formIndex, actionKind,
   next, prefixKey, sourceContext, compound, executingActionId=actionId,
   cooldownContext, cooldownReadiness = cooldownContext?.report?.cooldownReadiness, observationMs = Infinity,
+  grade=cooldownContext?.baseline?.grade??data.reference.grade,
+  ultimateSpProved = false,
+  compoundUltimateSpProved = false,
 } = {}) {
   if (!next || !Number.isSafeInteger(startedAtMs) || startedAtMs < 0 ||
     next.actorId != null && next.actorId !== actorId || next.petInstanceId != null) return null;
@@ -242,7 +273,7 @@ export function buildCnStaticHandoffGuide({
   if (differentPartner) reasons.add('static-handoff-switch-target-unmeasured');
   if (differentGesture) reasons.add('static-handoff-gesture-unmeasured');
   const cooldown = cooldownFor(cooldownReadiness, nextInput, kind);
-  const referenceOpening = row.status === 'verified' && !unmeasured &&
+  const referenceOpening = (row.status === 'verified'||Number.isFinite(row.effectSafeDeltaMs)) && !unmeasured &&
     matchesReferenceOpening(cooldown, cooldownContext, entry, { actorId, actionId, startedAtMs });
   const readyAtMs = referenceOpening ? null : cooldownBoundary(cooldown, data.reference.stepMs);
   let aligned = false;
@@ -265,21 +296,32 @@ export function buildCnStaticHandoffGuide({
   const route = row.earliestRoute ?? (kind === 'switch' ? 'switch' : 'idle');
   const earliest = point('earliest', route);
   const sustained = point('sustained', row.sustainedGesture === 'hold' ? 'hold' : route, row.sustainedGesture);
-  const rawSafe = unmeasured ? null : point('safe', row.safeRoute ?? route);
+  const compoundSpUnproved=kind==='ultimate'&&entry.compound?.phases&&row.safeDeltaMs!=null&&!compoundUltimateSpProved;
+  const rawSafe = unmeasured || compoundSpUnproved ? null : point('safe', row.safeRoute ?? route);
+  const effectGrade=entry.sourceContext?.grade??entry.compound?.grade??data.reference.grade;
+  const effectSpUnproved=kind==='ultimate'&&row.preservedEffects?.length&&ultimateSpProved!==true;
+  const rawEffectSafe=unmeasured||grade!==effectGrade||effectSpUnproved||!row.preservedEffects?.length
+    ?null:point('effectSafe',row.effectSafeRoute??route);
+  if(row.preservedEffects?.length&&grade!==effectGrade)reasons.add('static-handoff-effect-grade-unmeasured');
+  if(effectSpUnproved)reasons.add('static-handoff-effect-sp-unproved');
+  if(compoundSpUnproved)reasons.add('static-handoff-ultimate-sp-unproved');
   const naturalEnd = entry.naturalStopDeltaMs == null ? null : startedAtMs + entry.naturalStopDeltaMs;
   const naturalStopMs = naturalEnd != null && naturalEnd <= observationMs ? naturalEnd : null;
   const observationIncomplete = rawSafe != null && (naturalStopMs == null ||
     startedAtMs + (entry.lastDamageDeltaMs ?? 0) > observationMs);
+  const effectObservationIncomplete=rawEffectSafe!=null&&(naturalStopMs==null||row.preservedEffects.some(effect=>
+    effect.expiresDeltaMs!=null&&startedAtMs+effect.expiresDeltaMs>observationMs));
   if (aligned) reasons.add('static-handoff-cooldown-aligned');
   const cooldownUnknown = Boolean(cooldown && !referenceOpening && readyAtMs == null);
   if (cooldownUnknown) reasons.add('static-handoff-cooldown-readiness-unobserved');
-  if (clipped || observationIncomplete) reasons.add('static-handoff-observation-incomplete');
+  if (clipped || observationIncomplete || effectObservationIncomplete) reasons.add('static-handoff-observation-incomplete');
   const safe = cooldownUnknown || observationIncomplete ? null : rawSafe;
-  const referenceSpRejected=kind==='ultimate'&&entry.sourceContext&&row.status==='blocked'&&
+  const effectSafe=cooldownUnknown||aligned||effectObservationIncomplete?null:rawEffectSafe;
+  const referenceSpRejected=kind==='ultimate'&&(entry.sourceContext||entry.compound?.phases)&&row.status==='blocked'&&
     reasons.has('handoff-insufficient-sp');
   if(referenceSpRejected)reasons.add('static-handoff-context-unverified');
   const status = cooldownUnknown || observationIncomplete || clipped && !safe || referenceSpRejected
-    ? 'unknown' : (aligned || unmeasured) && row.status === 'verified' ? 'candidate' : row.status;
+    ? 'unknown' : (aligned || unmeasured || compoundSpUnproved) && row.status === 'verified' ? 'candidate' : row.status;
   const holdAttackConditions = row.holdAttackConditions?.filter(condition =>
     startedAtMs + condition.conditionalDeltaMs < observationMs).map(condition => Object.freeze({
       executingActionId: actionId, ordinal: condition.ordinal, frame: condition.frame, updateCount: condition.updateCount,
@@ -296,7 +338,13 @@ export function buildCnStaticHandoffGuide({
     next: nextInput, nextActionKey: JSON.stringify([nextInput.actorId, nextInput.inputType, nextInput.skillId,
       nextInput.targetActorId, nextInput.petInstanceId, nextInput.gesture, nextInput.heldSinceMs]),
     naturalStopMs, earliest: cooldownUnknown ? null : earliest, sustained: cooldownUnknown ? null : sustained, safe, status,
-    stopsPredecessor: safe && !aligned ? row.stopsPredecessor : null,
+    ...(row.preservedEffects?{effectSafe,preservedEffects:effectSafe?Object.freeze({
+      status:'preserved',evidence:'static-effect-witness',
+      effects:Object.freeze(row.preservedEffects.map(({timeDeltaMs,expiresDeltaMs,...effect})=>Object.freeze({
+        ...effect,timeMs:startedAtMs+timeDeltaMs,expiresAtMs:expiresDeltaMs==null?null:startedAtMs+expiresDeltaMs,
+      }))),
+    }):null}:{}),
+    stopsPredecessor: (safe||effectSafe) && !aligned ? row.stopsPredecessor : null,
     reasons: Object.freeze([...reasons]), missingHitKeys: noKeys, tailContinues: row.tailContinues ?? null,
     ...(row.presentation?.length&&!unmeasured&&!aligned&&!cooldownUnknown&&!clipped?{
       presentation: Object.freeze(row.presentation.map(({inputDeltaMs,...form})=>Object.freeze({

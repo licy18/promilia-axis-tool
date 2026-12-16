@@ -330,4 +330,114 @@ describe('TimelineOperationAxis', () => {
 
     wrapper.unmount();
   });
+
+  it('T1-C: distinguishes auto-full-charge y=20..22 hold bars from declared holds and never fabricates unresolved holds', async () => {
+    const wrapper = mount(TimelineOperationAxis, {
+      attachTo: document.body,
+      props: {
+        planningMode: true,
+        compact: true,
+        trackWidthPx: 900,
+        durationMs: 30_000,
+        actors: [
+          { id: 'actor-108003', characterId: 108003, name: '米蒂' },
+          { id: 'actor-199003', characterId: 199003, name: '诺诺' },
+          { id: 'actor-101010', characterId: 101010, name: '涂山小玉' },
+        ],
+        actions: [
+          {
+            id: 'mitty-auto-h',
+            type: 'skill',
+            actorId: 'actor-108003',
+            skillId: 10800310,
+            inputSkillId: 10800310,
+            actionKind: 'charged-attack',
+            inputActionKind: 'charged-attack',
+            name: '重击',
+            startMs: 0,
+            chargeDurationMs: null,
+            effectiveHoldDurationMs: 1120,
+            effectiveHoldEvidence: {
+              inputActionId: 'mitty-auto-h',
+              actorId: 'actor-108003',
+              inputSkillId: 10800310,
+              inputStartMs: 0,
+              source: 'source-release',
+            },
+            timing: { status: 'computed' },
+          },
+          {
+            id: 'nono-declared-h',
+            type: 'skill',
+            actorId: 'actor-199003',
+            skillId: 19900310,
+            inputSkillId: 19900310,
+            actionKind: 'charged-attack',
+            inputActionKind: 'charged-attack',
+            name: '重击',
+            startMs: 4000,
+            chargeDurationMs: 600,
+            timing: { status: 'computed' },
+          },
+          {
+            id: 'xiaoyu-unproved-h',
+            type: 'skill',
+            actorId: 'actor-101010',
+            skillId: 10101010,
+            inputSkillId: 10101010,
+            actionKind: 'charged-attack',
+            inputActionKind: 'charged-attack',
+            name: '重击',
+            startMs: 8000,
+            chargeDurationMs: null,
+            effectiveHoldDurationMs: null,
+            timing: { status: 'computed' },
+          },
+        ],
+      },
+    });
+    try {
+      await nextTick();
+      const holdBars = wrapper.findAll('[data-testid="workbench-timeline-operation-hold-bar"]');
+      expect(holdBars).toHaveLength(2);
+
+      const autoBar = wrapper.get('[data-testid="workbench-timeline-operation-hold-bar"][data-action-id="mitty-auto-h"]');
+      expect(autoBar.attributes('data-hold-source')).toBe('auto-full-charge');
+      expect(autoBar.classes()).toContain('is-auto-full-charge');
+      expect(autoBar.attributes('style')).toContain('top: 21px');
+      expect(autoBar.attributes('style')).toContain('height: 2px');
+      expect(Number(autoBar.attributes('data-interval-width-px'))).toBeCloseTo((1120 / 30000) * 900, 3);
+
+      const declaredBar = wrapper.get('[data-testid="workbench-timeline-operation-hold-bar"][data-action-id="nono-declared-h"]');
+      expect(declaredBar.attributes('data-hold-source')).toBe('declared');
+      expect(declaredBar.classes()).toContain('is-declared-hold');
+
+      // Xiaoyu has NO hold bar fabricated
+      expect(wrapper.find('[data-testid="workbench-timeline-operation-hold-bar"][data-action-id="xiaoyu-unproved-h"]').exists()).toBe(false);
+
+      const autoMarker = wrapper.get('[data-testid="workbench-timeline-operation-marker"][data-input-action-id="mitty-auto-h"]');
+      expect(autoMarker.attributes('data-hold-source')).toBe('auto-full-charge');
+      expect(autoMarker.attributes('data-cn-tooltip')).toContain('自动满蓄');
+      expect(autoMarker.attributes('data-cn-tooltip')).toContain('1120 ms');
+
+      const declaredMarker = wrapper.get('[data-testid="workbench-timeline-operation-marker"][data-input-action-id="nono-declared-h"]');
+      expect(declaredMarker.attributes('data-hold-source')).toBe('declared');
+      expect(declaredMarker.attributes('data-cn-tooltip')).toContain('手动蓄力');
+      expect(declaredMarker.attributes('data-cn-tooltip')).toContain('600 ms');
+
+      const unprovedMarker = wrapper.get('[data-testid="workbench-timeline-operation-marker"][data-input-action-id="xiaoyu-unproved-h"]');
+      expect(unprovedMarker.attributes('data-hold-source')).toBe('');
+      expect(unprovedMarker.attributes('data-cn-tooltip')).toContain('持续时间未确认');
+
+      // Popover list also distinguishes 自动满蓄 vs 手动蓄力
+      wrapper.vm.openAllInputsPopover(autoMarker.element);
+      await nextTick();
+      const popover = document.body.querySelector('[data-testid="workbench-timeline-operation-popover"]');
+      expect(popover.textContent).toContain('自动满蓄');
+      expect(popover.textContent).toContain('手动蓄力');
+      expect(popover.textContent).toContain('时长未确认');
+    } finally {
+      wrapper.unmount();
+    }
+  });
 });

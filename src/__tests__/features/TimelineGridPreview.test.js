@@ -6775,6 +6775,10 @@ describe('TimelineGridPreview', () => {
     const files = [
       'src/features/workbench/CnTimelineBuffBand.vue',
       'src/features/workbench/CnSelectionDamageDetail.vue',
+      'src/features/workbench/CnRightAnalysisPanel.vue',
+      'src/features/workbench/CnLibraryDragGhost.vue',
+      'src/features/workbench/TimelineOperationAxis.vue',
+      'src/features/workbench/CnHitOriginGraphDialog.vue',
       'src/features/workbench/TimelineGridPreview.vue',
       'src/views/Workbench.vue',
     ];
@@ -6917,6 +6921,341 @@ describe('TimelineGridPreview', () => {
       expect(enemyTip).toContain('来源：柯瑞夏');
       expect(enemyTip).not.toContain('敌方状态');
       expect(enemyTip).not.toContain('500537');
+    } finally {
+      wrapper.unmount();
+    }
+  });
+
+  it('T1-C: distinguishes all 5 handoff states (earliest / safe / effectSafe / unverified / blocked) with strict snap gating for Ruby H & Maple E', async () => {
+    const rubyActions = [
+      {
+        id: 'ruby-h',
+        type: 'skill',
+        actorId: 'actor-103002',
+        actorCharacterId: 103002,
+        skillId: 10300210,
+        inputSkillId: 10300210,
+        actionKind: 'charged-attack',
+        inputActionKind: 'charged-attack',
+        name: '重击',
+        timelineName: '重击',
+        startMs: 0,
+        durationMs: 3500,
+        displayDurationMs: 3500,
+        optimalDisplayCutoffMs: null,
+        optimalDisplayNaturalDurationMs: 3500,
+        timing: { status: 'pending' },
+      },
+      {
+        id: 'ruby-e',
+        type: 'skill',
+        actorId: 'actor-103002',
+        actorCharacterId: 103002,
+        skillId: 10300212,
+        inputSkillId: 10300212,
+        actionKind: 'star-skill',
+        inputActionKind: 'star-skill',
+        name: '星鸣技',
+        timelineName: '星鸣技',
+        startMs: 2000,
+        durationMs: 1200,
+        displayDurationMs: 1200,
+        timing: { status: 'pending' },
+      },
+      {
+        id: 'ruby-r',
+        type: 'skill',
+        actorId: 'actor-103002',
+        actorCharacterId: 103002,
+        skillId: 10300213,
+        inputSkillId: 10300213,
+        actionKind: 'ultimate',
+        inputActionKind: 'ultimate',
+        name: '星决技',
+        timelineName: '星决技',
+        startMs: 4000,
+        durationMs: 1600,
+        displayDurationMs: 1600,
+        timing: { status: 'pending' },
+      },
+    ];
+
+    const wrapper = mount(TimelineGridPreview, {
+      attachTo: document.body,
+      props: createTimelineProps({
+        compactPlanning: true,
+        planningMode: true,
+        snapMs: 20,
+        durationMs: 30000,
+        cnStaticHandoffCatalog: true,
+        cnPlanningSourceSnapshotId: 'cn-pc-3217420-planning',
+        cnPlanningBaseline: { grade: 0, initialEnergy: 0 },
+        cnPlanningBaselinesByCharacter: { 103002: { grade: 0, initialEnergy: 0 } },
+        actors: [{ id: 'actor-103002', characterId: 103002, name: '红宝石' }],
+        actions: rubyActions,
+      }),
+    });
+    try {
+      await nextTick();
+      const trackRect = createRect(0, 100, 3000, 94);
+      const laneEl = wrapper.get('[data-testid="workbench-timeline-lane"]').element;
+      const rowEl = wrapper.get('[data-testid="workbench-timeline-row"]').element;
+      const vpEl = wrapper.get('[data-testid="workbench-timeline-viewport"]').element;
+      laneEl.getBoundingClientRect = () => trackRect;
+      rowEl.getBoundingClientRect = () => trackRect;
+      vpEl.getBoundingClientRect = () => createRect(0, 80, 3000, 300);
+
+      // Action hover tooltip on Ruby H distinguishes 保效果最佳衔接 and never says 保伤
+      const rubyHTip = wrapper.get('[data-testid="workbench-timeline-action"][data-action-id="ruby-h"]').attributes('data-cn-tooltip') || '';
+      expect(rubyHTip).toContain('保效果最佳衔接');
+      expect(rubyHTip).not.toContain('保伤');
+
+      // 1) Drag Ruby E behind Ruby H: 540ms renders effectSafe glyph & snaps; 20ms earliest is NOT snap-eligible
+      const blockE = wrapper.get('[data-testid="workbench-timeline-action"][data-action-id="ruby-e"]');
+      const eStartX = (2000 / 30000) * 3000;
+      const near540X = (540 / 30000) * 3000 + 2; // within 6px of 540ms
+      blockE.element.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, button: 0, clientX: eStartX, clientY: 140 }));
+      window.dispatchEvent(new MouseEvent('pointermove', { clientX: near540X, clientY: 140 }));
+      await nextTick();
+
+      const effMarker = wrapper.get('[data-testid="cn-handoff-marker"][data-handoff-kind="effectSafe"]');
+      expect(effMarker.attributes('data-input-ms')).toBe('540');
+      expect(effMarker.attributes('data-snap-eligible')).toBe('true');
+      expect(effMarker.find('[data-handoff-glyph-kind="effectSafe"]').exists()).toBe(true);
+      expect(effMarker.attributes('data-cn-tooltip')).toContain('保效果最佳衔接');
+      expect(effMarker.attributes('data-cn-tooltip')).not.toContain('保伤');
+
+      const earliestMarker = wrapper.get('[data-testid="cn-handoff-marker"][data-handoff-kind="earliest"]');
+      expect(earliestMarker.attributes('data-input-ms')).toBe('20');
+      expect(earliestMarker.attributes('data-snap-eligible')).toBe('false');
+
+      const ghost = document.body.querySelector('[data-testid="cn-action-drag-ghost"]');
+      expect(ghost.getAttribute('data-handoff-state')).toBe('effectSafe');
+      expect(ghost.textContent).toContain('保效果最佳衔接');
+      expect(ghost.textContent).not.toContain('保伤');
+      const alignLine = wrapper.get('[data-testid="cn-action-drag-align-line"]');
+      expect(alignLine.classes()).toContain('is-snap-effectSafe');
+
+      // Move near 20ms (unverified earliest) -> must NOT snap to 20ms!
+      const near20X = (40 / 30000) * 3000; // 4px = 2px away from 20ms (2px)
+      window.dispatchEvent(new MouseEvent('pointermove', { clientX: near20X, clientY: 140 }));
+      await nextTick();
+      expect(wrapper.get('[data-testid="cn-action-drag-align-line"]').attributes('data-handoff-snap')).toBe('');
+      expect(wrapper.get('[data-testid="cn-action-drag-align-line"]').attributes('data-start-ms')).toBe('40');
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      await nextTick();
+
+      // 2) Ruby H -> R at 0 SP (unproved): effectSafe withdrawn, never snaps to 20ms, ghost shows 自然结束 · 保伤待核
+      const blockR = wrapper.get('[data-testid="workbench-timeline-action"][data-action-id="ruby-r"]');
+      const rStartX = (4000 / 30000) * 3000;
+      blockR.element.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, button: 0, clientX: rStartX, clientY: 140 }));
+      window.dispatchEvent(new MouseEvent('pointermove', { clientX: near20X, clientY: 140 }));
+      await nextTick();
+      expect(wrapper.find('[data-testid="cn-handoff-marker"][data-handoff-kind="effectSafe"]').exists()).toBe(false);
+      expect(wrapper.get('[data-testid="cn-action-drag-align-line"]').attributes('data-handoff-snap')).toBe('');
+      const ghost0Sp = document.body.querySelector('[data-testid="cn-action-drag-ghost"]');
+      expect(ghost0Sp.getAttribute('data-handoff-state')).toBe('unverified');
+      expect(ghost0Sp.textContent).toContain('自然结束 · 保伤待核');
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      await nextTick();
+
+      // 3) Blocked live guide (handoff-insufficient-sp) shows 资源不足 state on drag ghost & feedback bar
+      await wrapper.setProps({
+        cnHandoffPrefixKey: 'blocked-prefix',
+        cnHandoffGuides: [
+          {
+            prefixKey: 'blocked-prefix',
+            actorId: 'actor-103002',
+            actionId: 'ruby-h',
+            next: { actorId: 'actor-103002', inputType: 4, skillId: 10300213, gesture: 'tap', heldSinceMs: null },
+            status: 'blocked',
+            reasons: ['handoff-insufficient-sp'],
+            earliest: null,
+            safe: null,
+            effectSafe: null,
+            naturalStopMs: 3500,
+          },
+        ],
+      });
+      await nextTick();
+      blockR.element.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, button: 0, clientX: rStartX, clientY: 140 }));
+      window.dispatchEvent(new MouseEvent('pointermove', { clientX: (1000 / 30000) * 3000, clientY: 140 }));
+      await nextTick();
+      const blockedGhost = document.body.querySelector('[data-testid="cn-action-drag-ghost"]');
+      expect(blockedGhost.getAttribute('data-handoff-state')).toBe('blocked');
+      expect(blockedGhost.textContent).toContain('资源不足');
+      expect(wrapper.get('[data-testid="cn-drag-feedback"]').text()).toContain('资源不足');
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      await nextTick();
+    } finally {
+      wrapper.unmount();
+    }
+
+    // 4) Maple (199008) E@0 -> R at 100 SP snaps to effectSafe 920ms (never 保伤)
+    const mapleWrapper = mount(TimelineGridPreview, {
+      attachTo: document.body,
+      props: createTimelineProps({
+        compactPlanning: true,
+        planningMode: true,
+        snapMs: 20,
+        durationMs: 30000,
+        cnStaticHandoffCatalog: true,
+        cnPlanningSourceSnapshotId: 'cn-pc-3217420-planning',
+        cnPlanningBaseline: { grade: 0, initialEnergy: 100 },
+        cnPlanningBaselinesByCharacter: { 199008: { grade: 0, initialEnergy: 100 } },
+        actors: [{ id: 'actor-199008', characterId: 199008, name: '枫糖' }],
+        actions: [
+          {
+            id: 'maple-e',
+            type: 'skill',
+            actorId: 'actor-199008',
+            actorCharacterId: 199008,
+            skillId: 19900812,
+            inputSkillId: 19900812,
+            actionKind: 'star-skill',
+            inputActionKind: 'star-skill',
+            name: '星鸣技',
+            timelineName: '星鸣技',
+            startMs: 0,
+            durationMs: 4080,
+            displayDurationMs: 4080,
+            optimalDisplayCutoffMs: null,
+            optimalDisplayNaturalDurationMs: 4080,
+            timing: { status: 'pending' },
+          },
+          {
+            id: 'maple-r',
+            type: 'skill',
+            actorId: 'actor-199008',
+            actorCharacterId: 199008,
+            skillId: 19900813,
+            inputSkillId: 19900813,
+            actionKind: 'ultimate',
+            inputActionKind: 'ultimate',
+            name: '星决技',
+            timelineName: '星决技',
+            startMs: 3000,
+            durationMs: 1600,
+            displayDurationMs: 1600,
+            timing: { status: 'pending' },
+          },
+        ],
+      }),
+    });
+    try {
+      await nextTick();
+      const trackRect = createRect(0, 100, 3000, 94);
+      const laneEl = mapleWrapper.get('[data-testid="workbench-timeline-lane"]').element;
+      const rowEl = mapleWrapper.get('[data-testid="workbench-timeline-row"]').element;
+      const vpEl = mapleWrapper.get('[data-testid="workbench-timeline-viewport"]').element;
+      laneEl.getBoundingClientRect = () => trackRect;
+      rowEl.getBoundingClientRect = () => trackRect;
+      vpEl.getBoundingClientRect = () => createRect(0, 80, 3000, 300);
+
+      const mapleR = mapleWrapper.get('[data-testid="workbench-timeline-action"][data-action-id="maple-r"]');
+      mapleR.element.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, button: 0, clientX: 300, clientY: 140 }));
+      window.dispatchEvent(new MouseEvent('pointermove', { clientX: 93, clientY: 140 })); // 930ms -> within 6px of 920ms (92px)
+      await nextTick();
+      const alignLine = mapleWrapper.get('[data-testid="cn-action-drag-align-line"]');
+      expect(alignLine.attributes('data-handoff-snap')).toBe('effectSafe');
+      expect(alignLine.attributes('data-start-ms')).toBe('920');
+      const mapleGhost = document.body.querySelector('[data-testid="cn-action-drag-ghost"]');
+      expect(mapleGhost.textContent).toContain('保效果最佳衔接');
+      expect(mapleGhost.textContent).not.toContain('保伤');
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      await nextTick();
+    } finally {
+      mapleWrapper.unmount();
+    }
+  });
+
+  it('T1-C R1: resolves Lily (102001) inherited 意志 provider as 莉莉（切人继承）even when native layer writes recipient actor-199001 into sourceActorId/providerKey, while keeping external kibo/unknown providers intact', async () => {
+    const lilyReport = {
+      actions: [
+        { id: 'import0', actorId: 'actor-102001', skillId: 10200112, startMs: 0, endMs: 1200 },
+      ],
+      teamSwitches: {
+        requests: [
+          { id: 'import1', sourceActorId: 'actor-102001', targetActorId: 'actor-199001', timeMs: 8200, accepted: true },
+        ],
+      },
+      playerSwitchState: {
+        roster: [
+          { actorId: 'actor-102001', characterId: 102001, displayName: '莉莉', slot: 0 },
+          { actorId: 'actor-199001', characterId: 199001, displayName: '星临者', slot: 1 },
+        ],
+      },
+      timelineOverlays: {
+        buffBars: [
+          {
+            id: 'buff:lily-orig',
+            elementId: 102001421,
+            targetKind: 'hero',
+            targetId: 'actor-102001',
+            sourceActorId: 'actor-102001',
+            providerKey: 'hero:102001',
+            actionId: 'import0',
+            label: '意志',
+            category: 'self',
+            isCoreBuff: true,
+            coreBuffRole: 'core-buff',
+            isInternalControl: false,
+            startMs: 20,
+            endMs: 9540,
+            durationMs: 9520,
+            endReason: 'remove',
+          },
+          {
+            id: 'buff:lily-inherited',
+            elementId: 102001421,
+            targetKind: 'hero',
+            targetId: 'actor-199001',
+            // Native layer overwrites sourceActorId/providerKey with recipient actor-199001
+            sourceActorId: 'actor-199001',
+            providerKey: 'hero:199001',
+            actionId: 'import0',
+            label: '意志',
+            category: 'self',
+            isCoreBuff: true,
+            coreBuffRole: 'core-buff',
+            isInternalControl: false,
+            startMs: 8200,
+            endMs: 24020,
+            durationMs: 15820,
+            endReason: 'expiry',
+          },
+        ],
+        enemyDebuffs: [],
+        cooldownBars: [],
+        markTracks: [],
+      },
+    };
+    const wrapper = mount(TimelineGridPreview, {
+      attachTo: document.body,
+      props: createTimelineProps({
+        compactPlanning: true,
+        planningMode: true,
+        durationMs: 30000,
+        actors: [
+          { id: 'actor-102001', characterId: 102001, name: '莉莉' },
+          { id: 'actor-199001', characterId: 199001, name: '星临者' },
+        ],
+        actions: [],
+        cnSettledReport: lilyReport,
+        cnTimelineOverlays: lilyReport.timelineOverlays,
+        cnOverlayLayers: { hits: true, buffs: true, cooldowns: true, marks: true, internalBuffs: false },
+      }),
+    });
+    try {
+      await nextTick();
+      const origTip = wrapper.get('[data-testid="cn-timeline-buff-bar"][data-buff-id="buff:lily-orig"]').attributes('data-cn-tooltip') || '';
+      expect(origTip).toContain('来源：莉莉');
+      expect(origTip).not.toContain('切人继承');
+
+      const inheritedTip = wrapper.get('[data-testid="cn-timeline-buff-bar"][data-buff-id="buff:lily-inherited"]').attributes('data-cn-tooltip') || '';
+      expect(inheritedTip).toContain('来源：莉莉（切人继承）');
+      expect(inheritedTip).not.toContain('来源：星临者');
+      expect(inheritedTip).toContain('8.200 秒–24.020 秒');
     } finally {
       wrapper.unmount();
     }

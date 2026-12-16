@@ -129,11 +129,16 @@
           :actions="actions"
           :first-lethal="firstLethal"
           :clock-basis="clockBasis"
+          :readonly="readonly"
+          :charge-edit-disabled="chargeEditDisabled"
+          :baseline="baseline"
+          :baselines-by-character="baselinesByCharacter"
           @select-action="emit('select-action', $event)"
           @update:focus-item="emit('update:focusItem', $event)"
           @clear-focus="emit('clear-focus')"
           @open-graph="emit('open-graph', $event)"
           @locate-source="emit('locate-source', $event)"
+          @update-action-charge="emit('update-action-charge', $event)"
         >
           <template #composition>
             <CnDamageCompositionChart
@@ -172,6 +177,10 @@ const props = defineProps({
   actions: { type: Array, default: () => [] },
   firstLethal: { type: Object, default: null },
   clockBasis: { type: String, default: 'elapsed' },
+  readonly: { type: Boolean, default: false },
+  chargeEditDisabled: { type: Boolean, default: false },
+  baseline: { type: Object, default: null },
+  baselinesByCharacter: { type: Object, default: () => ({}) },
 });
 
 const emit = defineEmits([
@@ -182,6 +191,7 @@ const emit = defineEmits([
   'clear-focus',
   'open-graph',
   'locate-source',
+  'update-action-charge',
 ]);
 
 const lens = ref('attribution');

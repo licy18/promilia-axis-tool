@@ -35,7 +35,16 @@
                   : (isFocusedDebuff ? `敌方减益 · ${buffSourceKindLabel(focusedBuff)}` : buffSourceKindLabel(focusedBuff)))
             }}
           </span>
-          <span v-if="(!isFocusedStance && !isFocusedCoreBuff) || Number(focusedBuff.stacks) > 1" class="detail-badge">{{ focusedBuff.stacks }} 层</span>
+          <span
+            v-if="focusedBuffStackBadgeText"
+            class="detail-badge"
+            data-testid="cn-detail-buff-stack-badge"
+          >{{ focusedBuffStackBadgeText }}</span>
+          <span
+            v-if="isFocusedCoreBuffInherited"
+            class="detail-badge is-focus"
+            data-testid="cn-detail-buff-inherited-badge"
+          >切人继承</span>
         </div>
       </header>
 
@@ -104,13 +113,16 @@
         <p v-if="isBuffFunctionalOnly" class="detail-functional-note" data-testid="cn-detail-buff-functional-note">
           功能／生存／控制状态（不直接计入伤害乘区）
         </p>
+        <p v-if="focusedBuffStackChangesText" class="detail-sub" data-testid="cn-detail-buff-stack-changes">
+          层数变化：{{ focusedBuffStackChangesText }}
+        </p>
         <p v-if="focusedBuff.refreshTimesMs?.length" class="detail-sub">
           刷新／叠层时刻：{{ focusedBuff.refreshTimesMs.map(ms => formatSeconds(ms)).join('、') }}
         </p>
       </div>
 
       <div class="detail-section">
-        <span class="detail-section-title">关联 rDPS 贡献（{{ providerName(focusedBuff.providerKey) }}）</span>
+        <span class="detail-section-title">关联 rDPS 贡献（{{ focusedBuffEffectiveProvider?.providerName || providerName(focusedBuff.providerKey) }}）</span>
         <p v-if="!linkedBuffAttribution.length" class="detail-muted">当前无外部 rDPS 分账明细或为自身常驻加成。</p>
         <ul v-else class="detail-list">
           <li v-for="(item, idx) in linkedBuffAttribution" :key="idx" class="detail-list-row">
@@ -337,12 +349,66 @@
       </header>
 
       <section
+        v-if="actionChargeConfig"
+        class="detail-charge-card"
+        data-testid="cn-detail-charge-section"
+      >
+        <div class="detail-charge-head">
+          <span class="detail-section-title">蓄力时长</span>
+          <span class="detail-charge-active-label mono" data-testid="cn-detail-charge-active-label">
+            {{ actionChargeConfig.chargeDurationMs == null ? '自动' : `${actionChargeConfig.chargeDurationMs}ms` }}
+          </span>
+        </div>
+        <div class="detail-charge-controls">
+          <div
+            v-if="actionChargeConfig.presets.length"
+            class="detail-charge-presets"
+            role="group"
+            aria-label="蓄力档位快捷切换"
+            data-testid="cn-detail-charge-presets"
+          >
+            <button
+              v-for="preset in actionChargeConfig.presets"
+              :key="preset.key"
+              type="button"
+              class="detail-charge-chip"
+              :class="{ 'is-active': (preset.chargeDurationMs ?? null) === actionChargeConfig.chargeDurationMs }"
+              :aria-pressed="(preset.chargeDurationMs ?? null) === actionChargeConfig.chargeDurationMs ? 'true' : 'false'"
+              :disabled="chargeEditDisabled"
+              :data-preset-key="preset.key"
+              :data-charge-ms="preset.chargeDurationMs ?? 'auto'"
+              :data-cn-tooltip="`${preset.label} · ${preset.description}`"
+              data-testid="cn-detail-charge-tier-chip"
+              @click="selectDetailChargePreset(preset)"
+            >
+              {{ preset.label }}
+            </button>
+          </div>
+          <label class="detail-charge-input-wrap">
+            <span>自定义 (ms)</span>
+            <input
+              type="number"
+              min="0"
+              step="20"
+              placeholder="自动"
+              data-testid="cn-detail-charge-ms"
+              data-cn-tooltip="留空按来源自动释放或持续"
+              :disabled="chargeEditDisabled"
+              :value="detailChargeText"
+              @input="detailChargeText = $event.target.value"
+              @change="commitDetailChargeInput($event.target.value)"
+            />
+          </label>
+        </div>
+      </section>
+
+      <section
         v-if="actionCompletionNotice"
         class="detail-completion-card"
-        :class="actionCompletionNotice.kind === 'interrupted' ? 'is-interrupted' : 'is-shifted'"
+        :class="actionCompletionCardClass"
         :data-completion-kind="actionCompletionNotice.kind"
         data-testid="cn-detail-action-completion-card"
-        :role="actionCompletionNotice.kind === 'interrupted' ? 'alert' : 'status'"
+        :role="actionCompletionNotice.kind === 'interrupted' || actionCompletionNotice.kind === 'blocked' ? 'alert' : 'status'"
       >
         <strong class="detail-completion-title" data-testid="cn-detail-action-completion-title">
           {{ actionCompletionNotice.title }}
@@ -643,9 +709,19 @@ import { computed, ref, watch } from 'vue';
 import { CN_PLANNING_CATALOGS } from '../../data/cnCurrentPlanningCatalog';
 import { getCnPlanningPets } from '../../domain/cnPetPlanning';
 import { CN_MARK_LABELS } from '../../domain/cnCommonMarks';
+import { listCnChargeTierPresets } from '../../domain/cnChargeTierPresets';
+import { resolveCnStaticHandoffGuide } from '../../domain/cnPlanningTimeline';
+import { lookupCnStaticHandoffEntry } from '../../domain/cnStaticHandoffCatalog';
 import { getCnHitIndex, listActionHits, projectHitDetail } from '../../simulation/projection/cnHitProvenanceProjection';
 import { formatInt, formatMs, formatPercent, formatSeconds } from './cnDisplayFormat';
-import { resolveCnBuffEndReason } from './cnCoreBuffPresentation';
+import {
+  formatCnCoreBuffStackSummary,
+  formatCnHandoffPreservedEffectsSummary,
+  getCnCoreBuffMeta,
+  hasCnVerifiedEffectSafe,
+  resolveCnBuffEffectiveProvider,
+  resolveCnBuffEndReason,
+} from './cnCoreBuffPresentation';
 import CnHitDamageLedger from './CnHitDamageLedger.vue';
 
 const props = defineProps({
@@ -660,9 +736,21 @@ const props = defineProps({
   actions: { type: Array, default: () => [] },
   firstLethal: { type: Object, default: null },
   clockBasis: { type: String, default: 'elapsed' },
+  readonly: { type: Boolean, default: false },
+  chargeEditDisabled: { type: Boolean, default: false },
+  baseline: { type: Object, default: null },
+  baselinesByCharacter: { type: Object, default: () => ({}) },
 });
 
-const emit = defineEmits(['select-action', 'seek-ms', 'update:focusItem', 'clear-focus', 'open-graph', 'locate-source']);
+const emit = defineEmits([
+  'select-action',
+  'seek-ms',
+  'update:focusItem',
+  'clear-focus',
+  'open-graph',
+  'locate-source',
+  'update-action-charge',
+]);
 
 const fallbackRevisions = new WeakMap();
 let fallbackRevSeq = 0;
@@ -981,6 +1069,41 @@ const focusedCd = computed(() => {
 
 const isFocusedStance = computed(() => Boolean(focusedBuff.value?.isStance || focusedBuff.value?.coreBuffRole === 'core-stance'));
 const isFocusedCoreBuff = computed(() => Boolean(focusedBuff.value?.isCoreBuff && !isFocusedStance.value));
+const focusedCoreBuffMeta = computed(() => (focusedBuff.value ? getCnCoreBuffMeta(focusedBuff.value) : null));
+const focusedBuffStackBadgeText = computed(() => {
+  const b = focusedBuff.value;
+  if (!b) return '';
+  if (isFocusedCoreBuff.value) {
+    const coreSummary = formatCnCoreBuffStackSummary(b);
+    if (coreSummary) return coreSummary;
+  }
+  if ((!isFocusedStance.value && !isFocusedCoreBuff.value) || Number(b.stacks) > 1) {
+    return `${b.stacks} 层`;
+  }
+  return '';
+});
+const focusedBuffEffectiveProvider = computed(() => {
+  const b = focusedBuff.value;
+  if (!b) return null;
+  return resolveCnBuffEffectiveProvider(b, {
+    actors: props.actors,
+    report: props.report,
+    actions: props.actions,
+    allBars: props.report?.timelineOverlays?.buffBars ?? [],
+  });
+});
+const isFocusedCoreBuffInherited = computed(() => Boolean(
+  focusedBuff.value &&
+  isFocusedCoreBuff.value &&
+  focusedBuffEffectiveProvider.value?.inheritedOnSwitch,
+));
+const focusedBuffStackChangesText = computed(() => {
+  const changes = focusedBuff.value?.stackChanges;
+  if (!Array.isArray(changes) || !changes.length) return '';
+  const shown = changes.slice(0, 8).map(row => `${formatSeconds(row.timeMs)} → ${row.stacks} 层`);
+  if (changes.length > 8) shown.push(`等共 ${changes.length} 次变化`);
+  return shown.join(' · ');
+});
 
 const focusedBuffCarrierLabel = computed(() => {
   const b = focusedBuff.value;
@@ -1074,6 +1197,18 @@ function buffSourceKindLabel(bar) {
 }
 
 function buffApplierLabel(bar) {
+  if (!bar) return '未知施加者';
+  const effective = bar === focusedBuff.value && focusedBuffEffectiveProvider.value
+    ? focusedBuffEffectiveProvider.value
+    : resolveCnBuffEffectiveProvider(bar, {
+        actors: props.actors,
+        report: props.report,
+        actions: props.actions,
+        allBars: props.report?.timelineOverlays?.buffBars ?? [],
+      });
+  if (effective?.providerName && effective.providerName !== '未知来源') {
+    return effective.providerName;
+  }
   if (bar?.providerKey) {
     const resolved = providerName(bar.providerKey);
     if (resolved && resolved !== '未知来源') return resolved;
@@ -1378,20 +1513,275 @@ function compareSourceSequencePaths(a, b) {
   return 0;
 }
 
+const actionChargeConfig = computed(() => {
+  if (props.readonly || mode.value !== 'action') return null;
+  const aid = actionSummary.value?.actionId;
+  if (aid == null || aid === '') return null;
+  const propAction = (props.actions ?? []).find(a => a.id === aid) ?? null;
+  if (
+    !propAction ||
+    propAction.type === 'switch' ||
+    propAction.type === 'kiboEvent' ||
+    propAction.sourceTriggeredFragment ||
+    propAction.derivedReadonly ||
+    propAction.nativePetAi
+  ) {
+    return null;
+  }
+  const kind = propAction.inputActionKind ?? propAction.actionKind;
+  if (kind !== 'charged-attack') return null;
+  const characterId = normalizeHeroNumericId(propAction.actorCharacterId ?? propAction.actorId);
+  const inputSkillId = Number(propAction.inputSkillId ?? propAction.skillId);
+  const presets = Number.isSafeInteger(characterId) && Number.isSafeInteger(inputSkillId)
+    ? listCnChargeTierPresets(characterId, inputSkillId)
+    : [];
+  const chargeDurationMs = Number.isSafeInteger(propAction.chargeDurationMs) ? propAction.chargeDurationMs : null;
+  return {
+    actionId: propAction.id,
+    characterId,
+    inputSkillId,
+    chargeDurationMs,
+    presets,
+  };
+});
+
+const detailChargeText = ref('');
+watch(
+  () => [actionChargeConfig.value?.actionId, actionChargeConfig.value?.chargeDurationMs],
+  ([id, duration]) => {
+    detailChargeText.value = id && duration != null ? String(duration) : '';
+  },
+  { immediate: true },
+);
+
+function selectDetailChargePreset(preset) {
+  if (props.chargeEditDisabled || !actionChargeConfig.value) return;
+  const next = preset?.chargeDurationMs == null ? null : Number(preset.chargeDurationMs);
+  detailChargeText.value = next == null ? '' : String(next);
+  emit('update-action-charge', {
+    actionId: actionChargeConfig.value.actionId,
+    chargeDurationMs: next,
+  });
+}
+
+function commitDetailChargeInput(rawValue) {
+  if (props.chargeEditDisabled || !actionChargeConfig.value) return;
+  const trimmed = String(rawValue ?? '').trim();
+  if (trimmed === '') {
+    detailChargeText.value = '';
+    emit('update-action-charge', {
+      actionId: actionChargeConfig.value.actionId,
+      chargeDurationMs: null,
+    });
+    return;
+  }
+  const parsed = Number(trimmed);
+  if (!Number.isSafeInteger(parsed) || parsed < 0) {
+    const current = actionChargeConfig.value.chargeDurationMs;
+    detailChargeText.value = current == null ? '' : String(current);
+    return;
+  }
+  const snapped = Math.round(parsed / 20) * 20;
+  detailChargeText.value = String(snapped);
+  emit('update-action-charge', {
+    actionId: actionChargeConfig.value.actionId,
+    chargeDurationMs: snapped,
+  });
+}
+
+const EFFECT_SAFE_INPUT_TYPES = Object.freeze({
+  'normal-attack': 1,
+  'charged-attack': 2,
+  'star-skill': 3,
+  ultimate: 4,
+});
+
+function resolveActionEffectSafeInfo(propAction) {
+  if (!propAction || propAction.type === 'switch' || propAction.type === 'kiboEvent') return null;
+  const charId = normalizeHeroNumericId(propAction.actorCharacterId ?? propAction.actorId);
+  const skillId = Number(propAction.inputSkillId ?? propAction.skillId);
+  if (!Number.isSafeInteger(charId) || !Number.isSafeInteger(skillId)) return null;
+  const entry = lookupCnStaticHandoffEntry({
+    characterId: charId,
+    skillId,
+    controlId: propAction.mainLifecycle?.controlId != null ? Number(propAction.mainLifecycle.controlId) : undefined,
+    formIndex: propAction.mainLifecycle?.formIndex ?? 0,
+    actionKind: propAction.inputActionKind ?? propAction.actionKind,
+    sourceContext: propAction.sourceHandoffContext,
+  });
+  if (!entry || entry.bestCutoffDeltaMs != null) return null;
+  const effectTransitions = Object.entries(entry.transitions ?? {}).filter(
+    ([, t]) => Number.isFinite(t?.effectSafeDeltaMs) && Array.isArray(t?.preservedEffects) && t.preservedEffects.length > 0,
+  );
+  if (!effectTransitions.length) return null;
+
+  const actorId = `actor-${charId}`;
+  const semantic = (props.actions ?? [])
+    .filter(a => a && !a.sourceTriggeredFragment && !a.derivedReadonly && !a.nativePetAi && a.type !== 'kiboEvent')
+    .slice()
+    .sort((a, b) => Number(a.startMs ?? 0) - Number(b.startMs ?? 0));
+
+  const propStartMs = Number(propAction.startMs ?? 0);
+  let nextAction = null;
+  for (const candidate of semantic) {
+    if (candidate.id === propAction.id || Number(candidate.startMs ?? 0) <= propStartMs) continue;
+    if (candidate.type === 'switch') {
+      const targetCharId = normalizeHeroNumericId(candidate.targetCharacterId ?? candidate.targetActorId);
+      if (targetCharId != null && targetCharId !== charId) {
+        nextAction = candidate;
+      }
+      break;
+    }
+    const candCharId = normalizeHeroNumericId(candidate.actorCharacterId ?? candidate.actorId);
+    if (candCharId === charId) {
+      nextAction = candidate;
+      break;
+    }
+  }
+
+  if (!nextAction) {
+    return { mode: 'category-only' };
+  }
+
+  let nextSpec = null;
+  if (nextAction.type === 'switch') {
+    const targetCharId = normalizeHeroNumericId(nextAction.targetCharacterId ?? nextAction.targetActorId);
+    if (targetCharId != null && targetCharId !== charId) {
+      nextSpec = {
+        actorId,
+        inputType: 'switch',
+        targetActorId: `actor-${targetCharId}`,
+        gesture: 'command',
+        heldSinceMs: null,
+      };
+    }
+  } else {
+    const nextKind = nextAction.inputActionKind ?? nextAction.actionKind;
+    const inputType = EFFECT_SAFE_INPUT_TYPES[nextKind];
+    const nextSkillId = Number(nextAction.inputSkillId ?? nextAction.skillId);
+    if (inputType && Number.isSafeInteger(nextSkillId)) {
+      nextSpec = {
+        actorId,
+        inputType,
+        skillId: nextSkillId,
+        gesture: 'tap',
+        heldSinceMs: null,
+      };
+    }
+  }
+  if (!nextSpec) {
+    return { mode: 'unverified-successor' };
+  }
+
+  const prefixActions = semantic.filter(a => Number(a.startMs ?? 0) <= propStartMs);
+  const reportCoversOnlyPrefix = Boolean(
+    !props.stale &&
+    props.report &&
+    Array.isArray(props.report.actions) &&
+    props.report.actions.length === prefixActions.length,
+  );
+  const spentSpBeforeNext = Boolean(
+    nextSpec.inputType === 4 &&
+    props.report?.deltas?.some(
+      row => row?.actorId === actorId && row.trackKey === 'selfEnergyChange' && row.delta < 0 && Number(row.timeMs) < Number(nextAction.startMs ?? Infinity),
+    ),
+  );
+  if (spentSpBeforeNext) {
+    return { mode: 'unverified-successor' };
+  }
+  const guide = resolveCnStaticHandoffGuide({
+    actions: prefixActions,
+    projectedActions: prefixActions,
+    report: reportCoversOnlyPrefix ? props.report : null,
+    baseline: props.baseline,
+    baselinesByCharacter: props.baselinesByCharacter,
+    actorId,
+    handoffQuery: { actorId, actionId: propAction.id, next: nextSpec },
+    prefixKey: 'static-catalog',
+    observationMs: Number.isFinite(props.report?.observationEndMs) ? props.report.observationEndMs : 30000,
+  });
+
+  if (!hasCnVerifiedEffectSafe(guide)) {
+    return { mode: 'unverified-successor' };
+  }
+
+  const effectSafeAtMs = guide.effectSafe.inputAtMs;
+  const deltaMs = effectSafeAtMs - propStartMs;
+  const nextStartMs = Number(nextAction.startMs ?? 0);
+  const nextName = nextAction.timelineName || nextAction.name || (nextAction.type === 'switch' ? '切人' : '后继动作');
+  return {
+    mode: 'verified-successor',
+    effectSafeAtMs,
+    deltaMs,
+    nextStartMs,
+    nextName,
+    satisfied: nextStartMs >= effectSafeAtMs,
+    preservedSummary: formatCnHandoffPreservedEffectsSummary(guide),
+  };
+}
+
+function buildActionEffectSafeNotice(effectSafeInfo) {
+  if (!effectSafeInfo) return null;
+  if (effectSafeInfo.mode === 'verified-successor') {
+    const deltaLabel = `+${(effectSafeInfo.deltaMs / 1000).toFixed(2)}s`;
+    if (effectSafeInfo.satisfied) {
+      return {
+        kind: 'effect-safe',
+        title: '保效果最佳衔接',
+        summaryLine: `当前动作为效果／资源型技能（不以伤害段数判伤），后继「${effectSafeInfo.nextName}」（${formatSeconds(effectSafeInfo.nextStartMs)}）已满足已核验保效果时点 ${formatSeconds(effectSafeInfo.effectSafeAtMs)}（${deltaLabel}）。`,
+        guidanceLine: effectSafeInfo.preservedSummary || '',
+      };
+    }
+    return {
+      kind: 'effect-safe',
+      title: '保效果最佳衔接 · 早于保效果时点',
+      summaryLine: `当前动作为效果／资源型技能（不以伤害段数判伤），后继「${effectSafeInfo.nextName}」（${formatSeconds(effectSafeInfo.nextStartMs)}）早于已核验保效果时点 ${formatSeconds(effectSafeInfo.effectSafeAtMs)}（${deltaLabel}），可能丢失核心效果。`,
+      guidanceLine: `可将「${effectSafeInfo.nextName}」移至 ${formatSeconds(effectSafeInfo.effectSafeAtMs)} 后以保留核心效果。`,
+    };
+  }
+  if (effectSafeInfo.mode === 'unverified-successor') {
+    return {
+      kind: 'effect-safe',
+      title: '保效果最佳衔接',
+      summaryLine: '当前动作为效果／资源型技能（不以伤害段数判伤），当前后继在现有配队／能量条件下的保效果时点未获核验，不借用其他后继或配队见证。',
+      guidanceLine: '可在时间轴拖动后继或调整能量／配队后，以衔接标尺为准查看已核验保效果时点。',
+    };
+  }
+  return {
+    kind: 'effect-safe',
+    title: '保效果最佳衔接',
+    summaryLine: '当前动作为效果／资源型技能（不以伤害段数判伤），不同后继的保效果衔接时点取决于角色、后继技能与当前能量条件。',
+    guidanceLine: '拖入或拖动后续动作时，可在时间轴衔接标尺查看当前后继对应的已核验保效果时点。',
+  };
+}
+
 const actionCompletionNotice = computed(() => {
   const summary = actionSummary.value;
   const aid = summary?.actionId;
   if (aid == null || aid === '') return null;
   const propAction = (props.actions ?? []).find(a => a.id === aid) ?? null;
+  if (propAction?.timingWarning && /(?:能量不足|资源不足|SP|冷却)/iu.test(String(propAction.timingWarning))) {
+    return {
+      kind: 'blocked',
+      title: '资源不足 · 当前无法执行或衔接',
+      summaryLine: String(propAction.timingWarning),
+      guidanceLine: '请调整初始能量、前置回能动作或延后施放时点。',
+    };
+  }
   const fromPropAction = propAction?.completion ?? null;
   const fromReportAction = (props.report?.actions ?? []).find(a => a.id === aid)?.completion ?? null;
   const fromReportList = (props.report?.actionCompletions ?? []).find(c => c.actionId === aid) ?? null;
+  const effectSafeInfo = resolveActionEffectSafeInfo(propAction);
   const isUnverifiedCompound = Boolean(
     propAction &&
+    !effectSafeInfo &&
     (propAction.handoffVerification === 'unverified-derived-handoff' ||
       (propAction.provisionalDerived && propAction.optimalDisplayCutoffMs == null && Number.isFinite(propAction.optimalDisplayNaturalDurationMs)))
   );
   if (!fromPropAction && !fromReportAction && !fromReportList) {
+    if (effectSafeInfo) {
+      return buildActionEffectSafeNotice(effectSafeInfo);
+    }
     if (isUnverifiedCompound) {
       return {
         kind: 'unverified-handoff',
@@ -1519,6 +1909,10 @@ const actionCompletionNotice = computed(() => {
     };
   }
 
+  if (effectSafeInfo) {
+    return buildActionEffectSafeNotice(effectSafeInfo);
+  }
+
   if (isUnverifiedCompound) {
     return {
       kind: 'unverified-handoff',
@@ -1529,6 +1923,13 @@ const actionCompletionNotice = computed(() => {
   }
 
   return null;
+});
+
+const actionCompletionCardClass = computed(() => {
+  const kind = actionCompletionNotice.value?.kind;
+  if (kind === 'interrupted' || kind === 'blocked') return 'is-interrupted';
+  if (kind === 'effect-safe') return 'is-effect-safe';
+  return 'is-shifted';
 });
 
 const actionPostKillNotice = computed(() => {
@@ -1777,7 +2178,8 @@ const linkedBuffAttribution = computed(() => {
   const bar = focusedBuff.value;
   const providers = props.report?.damageAttribution?.byProvider ?? [];
   if (!bar || !providers.length) return [];
-  const p = providers.find(row => row.providerKey === bar.providerKey);
+  const effectiveKey = focusedBuffEffectiveProvider.value?.providerKey ?? bar.providerKey;
+  const p = providers.find(row => row.providerKey === effectiveKey);
   if (!p) return [];
   const rows = [];
   for (const out of p.outgoing ?? []) {
@@ -2789,6 +3191,123 @@ button:focus-visible {
 .detail-completion-card.is-shifted .detail-completion-title {
   color: var(--ink);
   font-weight: 600;
+}
+
+.detail-completion-card.is-effect-safe {
+  border: 1px solid color-mix(in srgb, #1d4ed8 42%, transparent);
+  background: color-mix(in srgb, #1d4ed8 10%, var(--surface));
+  color: var(--body);
+}
+
+.detail-completion-card.is-effect-safe .detail-completion-title {
+  color: #1d4ed8;
+  font-weight: 700;
+}
+
+:global([data-theme='dark'] .cn-selection-detail .detail-completion-card.is-effect-safe) {
+  border-color: color-mix(in srgb, #60a5fa 48%, transparent);
+  background: color-mix(in srgb, #60a5fa 14%, var(--surface));
+  color: var(--ink);
+}
+
+:global([data-theme='dark'] .cn-selection-detail .detail-completion-card.is-effect-safe .detail-completion-title) {
+  color: #93c5fd;
+}
+
+.detail-charge-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 7px 9px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-btn, 4px);
+  background: var(--panel);
+}
+
+.detail-charge-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.detail-charge-active-label {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.detail-charge-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.detail-charge-presets {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+
+.detail-charge-chip {
+  height: 24px;
+  padding: 0 7px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-btn, 3px);
+  background: var(--surface);
+  color: var(--ink);
+  font-family: var(--f-mono);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1;
+  cursor: pointer;
+  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
+}
+
+.detail-charge-chip:hover:not(:disabled) {
+  border-color: var(--ink);
+}
+
+.detail-charge-chip.is-active {
+  border-color: var(--sel);
+  background: var(--sel);
+  color: var(--on-sel);
+}
+
+.detail-charge-chip:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.detail-charge-input-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
+  font-size: 11px;
+  color: var(--body);
+  white-space: nowrap;
+}
+
+.detail-charge-input-wrap input {
+  width: 64px;
+  height: 24px;
+  padding: 0 5px;
+  border: 1px solid var(--line-field);
+  border-radius: var(--r-btn, 3px);
+  background: var(--surface);
+  color: var(--ink);
+  font-family: var(--f-mono);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+:global([data-theme='dark'] .cn-selection-detail .detail-charge-chip.is-active) {
+  border-color: var(--sel);
+  background: var(--sel);
+  color: var(--on-sel);
 }
 
 .detail-completion-line {

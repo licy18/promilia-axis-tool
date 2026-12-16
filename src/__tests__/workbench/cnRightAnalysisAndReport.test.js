@@ -2372,4 +2372,339 @@ describe('W2-B CnRightAnalysisPanel & 3-Layer CnCombatReportDialog', () => {
       detail.unmount();
     }
   });
+
+  it('T1-C: renders 8 priority core buffs + Sifria cleanly, distinguishes Ruby H/Maple E effect-safe & blocked notices, and provides charge tier preset chips with zero native select/title', async () => {
+    const coreBuffFixtures = [
+      { id: 'buff:pepe', elementId: 101008038, label: '阴阳聚气', targetId: 'actor-101008', providerKey: 'hero:101008', effectSummary: '星鸣技或星决技后获得，期间可施放强化重击', stacks: 1, maxStacks: 1 },
+      { id: 'buff:lan', elementId: 101014086, label: '木棺强化', targetId: 'actor-101014', providerKey: 'hero:101014', effectSummary: '星鸣技提升木棺 1 级，星决技提升 2 级，至多 3 级', stacks: 3, maxStacks: 3, stackCap: 3, stackChanges: [{ timeMs: 0, stacks: 1 }, { timeMs: 1200, stacks: 3 }] },
+      { id: 'buff:lily', elementId: 102001421, label: '意志', targetId: 'actor-101010', providerKey: 'hero:102001', effectSummary: '星鸣技或星决技后获得，切换主控角色时可继承剩余时间', stacks: 1, maxStacks: 1 },
+      { id: 'buff:ruby-qual', elementId: 103002283, label: '强化资格', targetId: 'actor-103002', providerKey: 'hero:103002', effectSummary: '记录强化普攻的短时衔接资格，实际施放仍受弹药与连段条件约束', stacks: 1, maxStacks: 1 },
+      { id: 'buff:ruby-ammo', elementId: 103002047, label: '弹药', targetId: 'actor-103002', providerKey: 'hero:103002', effectSummary: '记录常规弹药，至多 12 发。强化普攻消耗 1 发，耗尽可提前结束', stacks: 1, maxStacks: 3, stackCap: 12, stackChanges: [{ timeMs: 540, stacks: 1 }, { timeMs: 1600, stacks: 3 }, { timeMs: 3660, stacks: 0 }] },
+      { id: 'buff:sifria', elementId: 107001006, label: '风语', targetId: 'actor-107001', providerKey: 'hero:107001', effectSummary: '普攻或闪击命中时叠加，显示战报记录的层数，至多 10 层', stacks: 10, maxStacks: 10, stackCap: 10, stackChanges: [{ timeMs: 200, stacks: 1 }, { timeMs: 4200, stacks: 10 }] },
+      { id: 'buff:terara', elementId: 108001191, label: '炽腾', targetId: 'actor-108001', providerKey: 'hero:108001', effectSummary: '期间可触发一次派生重击，触发后结束', stacks: 1, maxStacks: 1 },
+      { id: 'buff:mitty', elementId: 108003118, label: '蓄电', targetId: 'actor-108003', providerKey: 'hero:108003', effectSummary: '满蓄力重击追加箭矢并消耗蓄电', stacks: 1, maxStacks: 1 },
+      { id: 'buff:moyin', elementId: 109001270, label: '璀璨', targetId: 'actor-109001', providerKey: 'hero:109001', effectSummary: '星鸣技追击后获得，普攻第四段命中后可消耗雷印记造成超限伤害', stacks: 1, maxStacks: 1 },
+      { id: 'buff:maple', elementId: 199008300, label: '喵喵连击', targetId: 'actor-199008', providerKey: 'hero:199008', effectSummary: '期间命中附加真实伤害，施放星鸣技可获得第二段资格', stacks: 1, maxStacks: 1 },
+    ].map(row => ({
+      ...row,
+      effectId: `cn-native-counter:Assets/ast_${row.elementId}.asset|0`,
+      targetKind: 'hero',
+      category: 'self',
+      sourceKind: 'skill',
+      sourceKindLabel: '角色技能',
+      isCoreBuff: true,
+      coreBuffRole: 'core-buff',
+      isStance: false,
+      isInternalControl: false,
+      hasDirectAttributeModifiers: false,
+      startMs: 540,
+      endMs: 6540,
+      durationMs: 6000,
+      endReason: 'expiry',
+    }));
+
+    const actions = [
+      { id: 'a-ruby-h', type: 'skill', actorId: 'actor-103002', actorCharacterId: 103002, skillId: 10300210, inputSkillId: 10300210, actionKind: 'charged-attack', inputActionKind: 'charged-attack', name: '重击', startMs: 0, durationMs: 3500 },
+      { id: 'a-maple-e', type: 'skill', actorId: 'actor-199008', actorCharacterId: 199008, skillId: 19900812, inputSkillId: 19900812, actionKind: 'star-skill', inputActionKind: 'star-skill', name: '星鸣技', startMs: 0, durationMs: 4080 },
+      { id: 'a-blocked-r', type: 'skill', actorId: 'actor-103002', actorCharacterId: 103002, skillId: 10300213, inputSkillId: 10300213, actionKind: 'ultimate', inputActionKind: 'ultimate', name: '星决技', startMs: 1000, durationMs: 1600, timingWarning: '能量不足，当前无法施放星决技' },
+      { id: 'a-mitty-h', type: 'skill', actorId: 'actor-108003', actorCharacterId: 108003, skillId: 10800310, inputSkillId: 10800310, actionKind: 'charged-attack', inputActionKind: 'charged-attack', name: '重击', startMs: 0, durationMs: 1200, chargeDurationMs: null },
+      { id: 'a-katalu-h', type: 'skill', actorId: 'actor-112001', actorCharacterId: 112001, skillId: 11200110, inputSkillId: 11200110, actionKind: 'charged-attack', inputActionKind: 'charged-attack', name: '重击', startMs: 0, durationMs: 3400, chargeDurationMs: null },
+    ];
+
+    const report = {
+      observationEndMs: 30000,
+      actions: actions.map(a => ({ id: a.id, actorId: a.actorId, skillId: a.skillId, startMs: a.startMs, endMs: a.startMs + a.durationMs })),
+      damageAttribution: { totalDamage: 1000, byProvider: [], byAction: [], hits: [] },
+      snapshots: [],
+      deltas: [],
+      timelineOverlays: { buffBars: coreBuffFixtures, enemyDebuffs: [], cooldownBars: [], markTracks: [] },
+    };
+
+    const detail = mount(CnSelectionDamageDetail, {
+      attachTo: document.body,
+      props: {
+        report,
+        reportRevision: 't1c-detail-1',
+        theme: 'light',
+        actors: [
+          { id: 'actor-101008', characterId: 101008, name: '佩佩' },
+          { id: 'actor-101014', characterId: 101014, name: '兰香子' },
+          { id: 'actor-102001', characterId: 102001, name: '莉莉' },
+          { id: 'actor-101010', characterId: 101010, name: '涂山小玉' },
+          { id: 'actor-103002', characterId: 103002, name: '红宝石' },
+          { id: 'actor-107001', characterId: 107001, name: '西芙莉雅' },
+          { id: 'actor-108001', characterId: 108001, name: '忒拉拉' },
+          { id: 'actor-108003', characterId: 108003, name: '米蒂' },
+          { id: 'actor-109001', characterId: 109001, name: '末音' },
+          { id: 'actor-199008', characterId: 199008, name: '枫糖' },
+          { id: 'actor-112001', characterId: 112001, name: '卡塔露' },
+        ],
+        actions,
+        focusItem: { kind: 'buff', id: coreBuffFixtures[0].id, data: coreBuffFixtures[0] },
+      },
+    });
+    try {
+      for (const bar of coreBuffFixtures) {
+        await detail.setProps({ focusItem: { kind: 'buff', id: bar.id, data: bar } });
+        await nextTick();
+        const card = detail.get('[data-testid="cn-detail-buff"]');
+        expect(card.text()).toContain(bar.label);
+        expect(card.text()).toContain('核心增益');
+        expect(detail.find('[data-testid="cn-detail-buff-functional-note"]').exists()).toBe(false);
+        const gridText = detail.get('[data-testid="cn-detail-buff-source-grid"]').text();
+        expect(gridText).not.toContain(String(bar.elementId));
+        expect(gridText).not.toContain('cn-native-counter');
+        expect(gridText).not.toContain('hero:');
+      }
+      // Verify Lily inherited badge
+      await detail.setProps({ focusItem: { kind: 'buff', id: 'buff:lily', data: coreBuffFixtures[2] } });
+      await nextTick();
+      expect(detail.find('[data-testid="cn-detail-buff-inherited-badge"]').exists()).toBe(true);
+      expect(detail.get('[data-testid="cn-detail-buff"]').text()).toContain('莉莉');
+      expect(detail.get('[data-testid="cn-detail-buff"]').text()).toContain('涂山小玉');
+
+      // Verify Ruby ammo stack badge & stackChanges
+      await detail.setProps({ focusItem: { kind: 'buff', id: 'buff:ruby-ammo', data: coreBuffFixtures[4] } });
+      await nextTick();
+      expect(detail.get('[data-testid="cn-detail-buff-stack-badge"]').text()).toContain('3/12');
+      expect(detail.get('[data-testid="cn-detail-buff-stack-changes"]').text()).toContain('0.540');
+
+      // Ruby H & Maple E -> effect-safe notice (never 保伤)
+      await detail.setProps({ selectedActionId: 'a-ruby-h', focusItem: { kind: 'action', id: 'a-ruby-h' } });
+      await nextTick();
+      const rubyNotice = detail.get('[data-testid="cn-detail-action-completion-card"]');
+      expect(rubyNotice.attributes('data-completion-kind')).toBe('effect-safe');
+      expect(rubyNotice.text()).toContain('保效果最佳衔接');
+      expect(rubyNotice.text()).not.toContain('保伤');
+
+      await detail.setProps({ selectedActionId: 'a-maple-e', focusItem: { kind: 'action', id: 'a-maple-e' } });
+      await nextTick();
+      expect(detail.get('[data-testid="cn-detail-action-completion-card"]').attributes('data-completion-kind')).toBe('effect-safe');
+
+      // Blocked action -> 资源不足 notice
+      await detail.setProps({ selectedActionId: 'a-blocked-r', focusItem: { kind: 'action', id: 'a-blocked-r' } });
+      await nextTick();
+      const blockedNotice = detail.get('[data-testid="cn-detail-action-completion-card"]');
+      expect(blockedNotice.attributes('data-completion-kind')).toBe('blocked');
+      expect(blockedNotice.text()).toContain('资源不足');
+
+      // Mitty H -> 4 preset chips + custom input, zero native select / [title]
+      await detail.setProps({ selectedActionId: 'a-mitty-h', focusItem: { kind: 'action', id: 'a-mitty-h' } });
+      await nextTick();
+      const chargeSection = detail.get('[data-testid="cn-detail-charge-section"]');
+      expect(chargeSection.findAll('select')).toHaveLength(0);
+      expect(chargeSection.findAll('[title]')).toHaveLength(0);
+      const chips = detail.findAll('[data-testid="cn-detail-charge-tier-chip"]');
+      expect(chips.map(c => c.text())).toEqual(['自动', '120ms', '600ms', '1200ms']);
+      expect(chips[0].attributes('aria-pressed')).toBe('true');
+      await chips[3].trigger('click');
+      await nextTick();
+      expect(detail.emitted('update-action-charge')?.at(-1)).toEqual([{ actionId: 'a-mitty-h', chargeDurationMs: 1200 }]);
+
+      // Katalu H -> no preset chips, only single custom input
+      await detail.setProps({ selectedActionId: 'a-katalu-h', focusItem: { kind: 'action', id: 'a-katalu-h' } });
+      await nextTick();
+      expect(detail.find('[data-testid="cn-detail-charge-section"]').exists()).toBe(true);
+      expect(detail.find('[data-testid="cn-detail-charge-presets"]').exists()).toBe(false);
+      expect(detail.find('[data-testid="cn-detail-charge-ms"]').exists()).toBe(true);
+    } finally {
+      detail.unmount();
+    }
+  });
+
+  it('T1-C R1: resolves Lily inherited 意志 provider in right detail from source action + switch receipt, and gates Maple solo / 0 SP vs 100 SP effect-safe copy without publishing team-only 0.02s', async () => {
+    const lilyOrigBar = {
+      id: 'buff:lily-orig',
+      elementId: 102001421,
+      effectId: 'cn-native-counter:Assets/ast_102001421.asset/0',
+      targetKind: 'hero',
+      targetId: 'actor-102001',
+      sourceActorId: 'actor-102001',
+      providerKey: 'hero:102001',
+      actionId: 'import0',
+      label: '意志',
+      category: 'self',
+      sourceKind: 'skill',
+      sourceKindLabel: '角色技能',
+      isCoreBuff: true,
+      coreBuffRole: 'core-buff',
+      isStance: false,
+      isInternalControl: false,
+      hasDirectAttributeModifiers: false,
+      effectSummary: '星鸣技或星决技后获得，切换主控角色时可继承剩余时间',
+      startMs: 20,
+      endMs: 9540,
+      durationMs: 9520,
+      stacks: 1,
+      maxStacks: 1,
+      endReason: 'remove',
+    };
+    const lilyInheritedBar = {
+      ...lilyOrigBar,
+      id: 'buff:lily-inherited',
+      targetId: 'actor-199001',
+      // Native layer overwrites sourceActorId/providerKey with recipient actor-199001
+      sourceActorId: 'actor-199001',
+      providerKey: 'hero:199001',
+      startMs: 8200,
+      endMs: 24020,
+      durationMs: 15820,
+      endReason: 'expiry',
+    };
+    const lilyReport = {
+      observationEndMs: 30000,
+      actions: [{ id: 'import0', actorId: 'actor-102001', skillId: 10200112, startMs: 0, endMs: 1200 }],
+      teamSwitches: {
+        requests: [{ id: 'import1', sourceActorId: 'actor-102001', targetActorId: 'actor-199001', timeMs: 8200, accepted: true }],
+      },
+      playerSwitchState: {
+        roster: [
+          { actorId: 'actor-102001', characterId: 102001, displayName: '莉莉', slot: 0 },
+          { actorId: 'actor-199001', characterId: 199001, displayName: '星临者', slot: 1 },
+        ],
+      },
+      damageAttribution: { totalDamage: 1000, byProvider: [], byAction: [], hits: [] },
+      snapshots: [],
+      deltas: [],
+      timelineOverlays: { buffBars: [lilyOrigBar, lilyInheritedBar], enemyDebuffs: [], cooldownBars: [], markTracks: [] },
+    };
+
+    const lilyDetail = mount(CnSelectionDamageDetail, {
+      attachTo: document.body,
+      props: {
+        report: lilyReport,
+        reportRevision: 't1c-r1-lily',
+        theme: 'light',
+        actors: [
+          { id: 'actor-102001', characterId: 102001, name: '莉莉' },
+          { id: 'actor-199001', characterId: 199001, name: '星临者' },
+        ],
+        actions: [{ id: 'import0', type: 'skill', actorId: 'actor-102001', actorCharacterId: 102001, skillId: 10200112, name: '星鸣技', startMs: 0, durationMs: 1200 }],
+        focusItem: { kind: 'buff', id: 'buff:lily-inherited' },
+      },
+    });
+    try {
+      await nextTick();
+      const card = lilyDetail.get('[data-testid="cn-detail-buff"]');
+      expect(card.find('[data-testid="cn-detail-buff-inherited-badge"]').exists()).toBe(true);
+      expect(card.text()).toContain('施加者');
+      expect(card.text()).toContain('莉莉');
+      expect(card.text()).toContain('接收目标');
+      expect(card.text()).toContain('星临者');
+      expect(card.text()).toContain('关联 rDPS 贡献（莉莉）');
+      expect(card.text()).not.toContain('关联 rDPS 贡献（星临者）');
+      expect(card.text()).toContain('8.200 秒');
+      expect(card.text()).toContain('24.020 秒');
+    } finally {
+      lilyDetail.unmount();
+    }
+
+    // Maple solo E@0 (0 SP & 100 SP) MUST NOT publish team-only switch 0.02s; Maple E@0 + R@920 only publishes 0.92s when 100 SP is proved
+    const mapleE = {
+      id: 'maple-e',
+      type: 'skill',
+      actorId: 'actor-199008',
+      actorCharacterId: 199008,
+      skillId: 19900812,
+      inputSkillId: 19900812,
+      actionKind: 'star-skill',
+      inputActionKind: 'star-skill',
+      name: '星鸣技',
+      startMs: 0,
+      durationMs: 4080,
+    };
+    const mapleR = {
+      id: 'maple-r',
+      type: 'skill',
+      actorId: 'actor-199008',
+      actorCharacterId: 199008,
+      skillId: 19900813,
+      inputSkillId: 19900813,
+      actionKind: 'ultimate',
+      inputActionKind: 'ultimate',
+      name: '星决技',
+      startMs: 920,
+      durationMs: 3300,
+    };
+    const mapleBaseReport = {
+      observationEndMs: 30000,
+      actions: [{ id: 'maple-e', actorId: 'actor-199008', skillId: 19900812, startMs: 0, endMs: 4080 }],
+      damageAttribution: { totalDamage: 0, byProvider: [], byAction: [], hits: [] },
+      snapshots: [],
+      deltas: [],
+      timelineOverlays: { buffBars: [], enemyDebuffs: [], cooldownBars: [], markTracks: [] },
+    };
+
+    for (const initialEnergy of [0, 100]) {
+      const soloDetail = mount(CnSelectionDamageDetail, {
+        attachTo: document.body,
+        props: {
+          report: mapleBaseReport,
+          reportRevision: `t1c-r1-maple-solo-${initialEnergy}`,
+          theme: 'dark',
+          actors: [{ id: 'actor-199008', characterId: 199008, name: '枫糖' }],
+          actions: [mapleE],
+          baseline: { grade: 0, initialEnergy },
+          baselinesByCharacter: { 199008: { grade: 0, initialEnergy } },
+          selectedActionId: 'maple-e',
+          focusItem: { kind: 'action', id: 'maple-e' },
+        },
+      });
+      try {
+        await nextTick();
+        const card = soloDetail.get('[data-testid="cn-detail-action-completion-card"]');
+        expect(card.attributes('data-completion-kind')).toBe('effect-safe');
+        expect(card.text()).toContain('保效果最佳衔接');
+        expect(card.text()).not.toContain('0.02s');
+        expect(card.text()).not.toContain('0.020');
+        expect(card.text()).not.toContain('保伤');
+      } finally {
+        soloDetail.unmount();
+      }
+    }
+
+    // Maple E@0 + R@920 at 0 SP -> must NOT borrow 0.92s; at 100 SP -> publishes verified 0.920s (+0.92s)
+    const maplePairDetail = mount(CnSelectionDamageDetail, {
+      attachTo: document.body,
+      props: {
+        report: {
+          ...mapleBaseReport,
+          actions: [
+            { id: 'maple-e', actorId: 'actor-199008', skillId: 19900812, startMs: 0, endMs: 920 },
+            { id: 'maple-r', actorId: 'actor-199008', skillId: 19900813, startMs: 920, endMs: 4220 },
+          ],
+        },
+        reportRevision: 't1c-r1-maple-pair',
+        theme: 'dark',
+        actors: [{ id: 'actor-199008', characterId: 199008, name: '枫糖' }],
+        actions: [mapleE, mapleR],
+        baseline: { grade: 0, initialEnergy: 0 },
+        baselinesByCharacter: { 199008: { grade: 0, initialEnergy: 0 } },
+        selectedActionId: 'maple-e',
+        focusItem: { kind: 'action', id: 'maple-e' },
+      },
+    });
+    try {
+      await nextTick();
+      const card0 = maplePairDetail.get('[data-testid="cn-detail-action-completion-card"]');
+      expect(card0.text()).toContain('保效果最佳衔接');
+      expect(card0.text()).not.toContain('0.02s');
+      expect(card0.text()).not.toContain('0.92s');
+      expect(card0.text()).not.toContain('保伤');
+
+      await maplePairDetail.setProps({
+        baseline: { grade: 0, initialEnergy: 100 },
+        baselinesByCharacter: { 199008: { grade: 0, initialEnergy: 100 } },
+      });
+      await nextTick();
+      const card100 = maplePairDetail.get('[data-testid="cn-detail-action-completion-card"]');
+      expect(card100.text()).toContain('保效果最佳衔接');
+      expect(card100.text()).toContain('0.920');
+      expect(card100.text()).toContain('+0.92s');
+      expect(card100.text()).not.toContain('0.02s');
+      expect(card100.text()).not.toContain('保伤');
+    } finally {
+      maplePairDetail.unmount();
+    }
+  });
 });

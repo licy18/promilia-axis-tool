@@ -293,6 +293,32 @@ describe('projectTimelineOperationInputs', () => {
     ).toBe(false);
   });
 
+  it('uses declared, anchored and trigger hold evidence in that order', () => {
+    const effectiveHoldEvidence = {
+      inputActionId: 'h', actorId: 'actor-109002', inputSkillId: 10900210, inputStartMs: 500, source: 'source-release',
+    };
+    const cases = [
+      [{ chargeDurationMs: 120, effectiveHoldDurationMs: 1560, effectiveHoldEvidence }, 120, 'declared'],
+      [{ chargeDurationMs: null, effectiveHoldDurationMs: 1560, effectiveHoldEvidence,
+        compoundHandoff: { tailStartDeltaMs: 1800 } }, 1560, 'auto-full-charge'],
+      [{ chargeDurationMs: null, compoundHandoff: { tailStartDeltaMs: 1560 } }, null, null],
+      [{ chargeDurationMs: null, effectiveHoldDurationMs: 1560 }, null, null],
+      [{ chargeDurationMs: null, inputTrigger: { mode: 'hold', holdTriggerTimeMs: 250 } }, 250, 'trigger'],
+      [{ chargeDurationMs: null, effectiveHoldDurationMs: 0, durationMs: 3400 }, null, null],
+    ];
+    for (const [evidence, holdMs, holdDurationSource] of cases) {
+      const inputTrigger = holdDurationSource === 'trigger' || holdMs == null ? undefined : { holdTriggerTimeMs: 250 };
+      const action = { id: 'h', type: 'skill', actorId: 'actor-109002', skillId: 10900210, actionKind: 'charged-attack',
+        startMs: 500, inputTrigger, ...evidence };
+      const durationMs = holdDurationSource === 'trigger' ? 700 : 3000;
+      const endMs = holdMs == null ? null : Math.min(durationMs, action.startMs + holdMs);
+      const { markers } = projectTimelineOperationInputs({ actions: [action], durationMs, planningMode: true });
+      expect(markers[0]).toMatchObject({ endMs, durationMs: endMs == null ? 0 : endMs - action.startMs, holdDurationSource });
+      const layout = layoutTimelineOperationMarkers(markers, { durationMs, compact: true });
+      expect(layout.markers[0].hasHoldInterval).toBe(holdMs != null);
+    }
+  });
+
   it('projects only planned manual keys, including hold windows, pet slots and a single joint strike', () => {
     const actors = [{ id: 'hero', characterId: 101010 }, null, { id: 'next', characterId: 109002, name: '夏儿' }];
     const pet = { type: 'kiboEvent', actorId: 'hero', actionKind: 'pet-command' };

@@ -3,10 +3,14 @@
     <div
       v-if="active"
       class="cn-library-drag-ghost"
-      :class="{ 'in-timeline': inTimeline, 'is-switch': isSwitch }"
+      :class="[
+        { 'in-timeline': inTimeline, 'is-switch': isSwitch },
+        handoffState ? `is-handoff-${handoffState}` : '',
+      ]"
       :data-theme="theme"
       :style="ghostStyle"
       :data-in-timeline="inTimeline ? 'true' : 'false'"
+      :data-handoff-state="handoffState || ''"
       data-testid="cn-library-drag-ghost"
       aria-hidden="true"
     >
@@ -51,6 +55,7 @@ const props = defineProps({
   theme: { type: String, default: 'light' },
   formBadge: { type: String, default: '' },
   formBadgeTone: { type: String, default: 'solid' },
+  handoffState: { type: String, default: '' },
 });
 
 const durationText = computed(() => {
@@ -116,6 +121,38 @@ const ghostStyle = computed(() => {
 
 .cn-library-drag-ghost.is-switch {
   --ghost-accent: var(--warn);
+}
+
+.cn-library-drag-ghost.is-handoff-safe {
+  border-left-color: #0f766e;
+}
+
+.cn-library-drag-ghost[data-theme='dark'].is-handoff-safe {
+  border-left-color: #2dd4bf;
+}
+
+.cn-library-drag-ghost.is-handoff-effectSafe {
+  border-left-color: #1d4ed8;
+}
+
+.cn-library-drag-ghost[data-theme='dark'].is-handoff-effectSafe {
+  border-left-color: #60a5fa;
+}
+
+.cn-library-drag-ghost.is-handoff-earliest {
+  border-left-color: #c2410c;
+}
+
+.cn-library-drag-ghost[data-theme='dark'].is-handoff-earliest {
+  border-left-color: #fb923c;
+}
+
+.cn-library-drag-ghost.is-handoff-blocked {
+  border-left-color: var(--mark, #c23b3d);
+}
+
+.cn-library-drag-ghost.is-handoff-unverified {
+  border-left-color: var(--warn, #7c560f);
 }
 
 .cn-ghost-top {

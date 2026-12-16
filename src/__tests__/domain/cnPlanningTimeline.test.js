@@ -4,6 +4,7 @@ import { projectCnPlanningTimeline,snapCnPlanningInputMs,getCnPlanningActionPres
   resolveCnPlanningAppendSuggestion,resolveCnPlanningSwitchSuggestion,projectCnHandoffRuler,snapCnHandoffRuler,
   resolveCnStaticHandoffGuide,resolveCnStaticNormalChainPlan } from '../../domain/cnPlanningTimeline';
 import {cnHandoffNextActionKey} from '../../simulation/projection/cnHandoffGuides';
+import {projectCnPlanningDragDisplay} from '../../features/workbench/cnPlanningDragDisplay';
 import han from '../../data/generated/cn-character-sources/cnCharacterSource_101003.json';
 
 it.each([false,true])('continues the unsettled E and single A prefix on the native tap windows (Xunlang: %s)',async equipped=>{
@@ -472,12 +473,17 @@ it('resolves 0ms static click-append for hero skills, switches, cooldown alignme
   });
   expect(aniseCooldown).toMatchObject({startMs:26120,source:'cooldown-aligned',status:'candidate'});
 
-  // Ruby heavy (unknown) gracefully falls back to naturalStopMs 3500ms
-  expect(resolveCnPlanningAppendSuggestion({
+  const ruby={
     actions:[{id:'rb-h',type:'skill',actorCharacterId:103002,skillId:10300210,startMs:0}],
     actorId:'actor-103002',skillId:10300213,actionKind:'ultimate',
-    sourceSnapshotId:'cn-pc-3217420-planning',staticHandoffCatalog:true,observationMs:30000,
-  })).toMatchObject({startMs:3500,source:'natural-stop',status:'unknown'});
+    sourceSnapshotId:'cn-pc-3217420-planning',staticHandoffCatalog:true,observationMs:30000,baseline:{initialEnergy:100},
+  };
+  expect(resolveCnPlanningAppendSuggestion(ruby)).toMatchObject({
+    startMs:540,source:'effect-safe',status:'unknown',
+    guide:{safe:null,effectSafe:{inputAtMs:540},preservedEffects:{status:'preserved'}},
+  });
+  expect(resolveCnPlanningAppendSuggestion({...ruby,baseline:{...ruby.baseline,grade:6}}))
+    .toMatchObject({startMs:3500,source:'natural-stop',status:'unknown',guide:{safe:null,effectSafe:null}});
 
   // Static guide ruler exposes all 3 markers and allows snapping to safe & earliest
   const guide=resolveCnStaticHandoffGuide({
@@ -487,6 +493,224 @@ it('resolves 0ms static click-append for hero skills, switches, cooldown alignme
   const ruler=projectCnHandoffRuler({guide,timeToPx:ms=>ms/10});
   expect(ruler.points.map(p=>p.kind)).toEqual(['earliest','sustained','safe']);
   expect(snapCnHandoffRuler(ruler,148)).toMatchObject({kind:'safe',inputAtMs:1480});
+});
+
+it.each([[103002,10300210,540],[199008,19900812,920]])(
+  'requires current SP evidence before %i can snap to a preserved effect for R',(characterId,skillId,safeMs)=>{
+    const actorId=`actor-${characterId}`;
+    const root={id:'lead',type:'skill',actorCharacterId:characterId,skillId,startMs:0};
+    const r={id:'prior-r',type:'skill',actorCharacterId:characterId,skillId:characterId*100+13,startMs:0};
+    const options={actions:[root],actorId,skillId:r.skillId,actionKind:'ultimate',staticHandoffCatalog:true,observationMs:30000};
+    const full={...options,baseline:{initialEnergy:100}};
+    const witnessed=resolveCnPlanningAppendSuggestion(full);
+    expect(witnessed).toMatchObject({source:'effect-safe',startMs:safeMs,guide:{safe:null,
+      effectSafe:{inputAtMs:safeMs},preservedEffects:{status:'preserved'}}});
+    expect(resolveCnPlanningAppendSuggestion(options).guide.reasons).toContain('static-handoff-effect-sp-unproved');
+    for(const unsupported of [options,{...full,baseline:{initialEnergy:0}},
+      {...full,baselinesByCharacter:{[characterId]:{initialEnergy:0}}},
+      {...full,actions:[r,{...root,startMs:10000}]},
+      {...full,current:false,report:{identity:{sourceSnapshotId:'cn-pc-3217420-planning'}}}]){
+      const suggestion=resolveCnPlanningAppendSuggestion(unsupported);
+      expect(suggestion.source).not.toBe('effect-safe');
+      expect(suggestion.guide?.safe??null).toBeNull();
+      expect(suggestion.guide?.effectSafe??null).toBeNull();
+      expect(suggestion.guide?.preservedEffects??null).toBeNull();
+      const ruler=projectCnHandoffRuler({guide:suggestion.guide,timeToPx:ms=>ms/20});
+      expect(ruler.points.some(point=>point.kind==='effectSafe'&&point.snapEligible)).toBe(false);
+    }
+  });
+
+it('uses the same settled opening witness for Han Youyou 43/0 cutoff and snapping',async()=>{
+  vi.stubEnv('MODE','cn-boss-public-beta');
+  vi.resetModules();
+  try{
+    const [{createCnPlanningWorkerRuntime},drafts,{CN_PLANNING_REFERENCE_BASELINE}]=await Promise.all([
+      import('../../features/workbench/cnPlanningWorkerRuntime'),import('../../domain/cnPlanningDraft'),
+      import('../../domain/cnPlanningCalculation'),
+    ]);
+    const planning=drafts.createCurrentCnPlanning(),characterId=101003,actorId='actor-101003';
+    const baseline={...CN_PLANNING_REFERENCE_BASELINE,initialEnergy:100,grade:6,nativePanel:1,characterLevel:100};
+    const e=drafts.createCnPlanningActionDraft({id:'e',characterId,skillId:10100312,startMs:0});
+    const options={planning,actions:[e],teamSlots:[{characterId}],observationMs:30000,baseline};
+    const runtime=createCnPlanningWorkerRuntime();
+    const observe=options=>runtime({kind:'cn-planning',resultMode:'full',bossScope:true,options});
+    const full=await observe(options);
+    expect(full).toMatchObject({ok:true,report:{mainSkillLifecycles:expect.arrayContaining([
+      expect.objectContaining({actionId:'e',controlId:10100343,formIndex:0,stoppedAtMs:3000}),
+    ])}});
+    const settled={...options,report:full.report,current:true};
+    const next={actorId,skillId:10100313,actionKind:'ultimate'};
+    expect(resolveCnStaticHandoffGuide({...settled,...next})).toMatchObject({status:'verified',safe:{inputAtMs:880}});
+    expect(projectCnPlanningTimeline(settled)[0]).toMatchObject({durationMs:3000,
+      displayDurationMs:880,optimalDisplayCutoffMs:880});
+    for(const mismatched of [{...settled,current:false},{...settled,baseline:{...baseline,grade:5}},
+      {...settled,contextKey:'edited',reportContextKey:'old'},
+      {...settled,actions:[{...e,startMs:4000}]}]){
+      expect(projectCnPlanningTimeline(mismatched)[0].optimalDisplayCutoffMs).toBeUndefined();
+      expect(resolveCnStaticHandoffGuide({...mismatched,...next})?.safe).toBeNull();
+    }
+    const a=drafts.createCnPlanningActionDraft({id:'a',characterId,skillId:10100301,startMs:0,normalInputMode:'tap'});
+    const nonOpening={...options,actions:[a,{...e,startMs:5000}]};
+    const later=await observe(nonOpening);
+    expect(later).toMatchObject({ok:true,report:{mainSkillLifecycles:expect.arrayContaining([
+      expect.objectContaining({actionId:'e',controlId:10100343,formIndex:0}),
+    ])}});
+    const settledLater={...nonOpening,report:later.report,current:true};
+    expect(projectCnPlanningTimeline(settledLater).find(action=>action.id==='e').optimalDisplayCutoffMs).toBeUndefined();
+    expect(resolveCnStaticHandoffGuide({...settledLater,...next})).toMatchObject({status:'candidate',safe:null});
+  }finally{vi.unstubAllEnvs();}
+});
+
+it('retains all three Lulu off-cooldown points only with an untouched full charge pool',async()=>{
+  vi.stubEnv('MODE','cn-boss-public-beta');
+  vi.resetModules();
+  try{
+    const [{createCnPlanningWorkerRuntime},drafts,{CN_PLANNING_REFERENCE_BASELINE}]=await Promise.all([
+      import('../../features/workbench/cnPlanningWorkerRuntime'),import('../../domain/cnPlanningDraft'),
+      import('../../domain/cnPlanningCalculation'),
+    ]);
+    const planning=drafts.createCurrentCnPlanning(),characterId=108002,actorId='actor-108002';
+    const input=(id,skillId,startMs)=>drafts.createCnPlanningActionDraft({id,characterId,skillId,startMs});
+    const heavy={...input('h',10800210,0),chargeDurationMs:120};
+    const runtime=createCnPlanningWorkerRuntime();
+    const observe=async(actions,grade)=>{
+      const baseline={...CN_PLANNING_REFERENCE_BASELINE,initialEnergy:100,grade,...(grade>0?{nativePanel:1,characterLevel:100}:{})};
+      const options={planning,actions,teamSlots:[{characterId}],observationMs:30000,baseline};
+      const full=await runtime({kind:'cn-planning',resultMode:'full',bossScope:true,options});
+      expect(full).toMatchObject({ok:true});
+      return {...options,report:full.report,current:true,actorId,skillId:10800212,actionKind:'star-skill'};
+    };
+    for(const [actions,grade,expected] of [[[heavy],0,700],[[{...heavy,chargeDurationMs:2000}],0,2400],
+      [[input('r',10800213,0),{...input('a',10800201,6500),normalInputMode:'tap'}],6,6680]]){
+      const options=await observe(actions,grade),{report}=options;
+      const row=report.cooldownReadiness.find(row=>row.inputSkillId===10800212);
+      expect(row).toMatchObject({mode:'charge',count:2,maximum:2,remainingRawQ16:'0'});
+      expect(resolveCnStaticHandoffGuide(options)).toMatchObject({status:'verified',safe:{inputAtMs:expected}});
+      const stale=resolveCnStaticHandoffGuide({...options,current:false});
+      expect(stale.status).toBe('candidate');
+      expect(stale.safe?.inputAtMs??row.fromMs).toBe(row.fromMs);
+      const wrongGrade=resolveCnStaticHandoffGuide({...options,baseline:{...options.baseline,grade:grade===6?0:6}});
+      expect(wrongGrade.status).toBe('candidate');
+      expect(wrongGrade.safe?.inputAtMs??row.fromMs).toBe(row.fromMs);
+      const changedContext=resolveCnStaticHandoffGuide({...options,contextKey:'new',reportContextKey:'old'});
+      expect(changedContext.status).toBe('candidate');
+      expect(changedContext.safe?.inputAtMs??row.fromMs).toBe(row.fromMs);
+      for(const [reason,conflicting] of [['different period',{cooldownMs:22000}],
+        ['slot reassignment',{report:{...report,effects:{...report.effects,skillIndices:[{actorId,slot:3,applied:true}]}}}],
+        ['cooldown modification',{report:{...report,effects:{...report.effects,cooldownModifications:[{actorId,skillId:10800212}]}}}]]){
+        expect(resolveCnStaticHandoffGuide({...options,...conflicting}),reason)
+          .toMatchObject({status:'candidate',safe:{inputAtMs:row.fromMs}});
+      }
+    }
+    const spent=await observe([input('e',10800212,0),{...heavy,startMs:1660}],0);
+    expect(spent.report.cooldownReadiness.find(row=>row.inputSkillId===10800212)).toMatchObject({mode:'charge',count:1});
+    expect(resolveCnStaticHandoffGuide(spent)?.status).not.toBe('verified');
+  }finally{vi.unstubAllEnvs();}
+});
+
+it('projects measured forms and releases in draft and full reports without mixing charge durations',async()=>{
+  vi.stubEnv('MODE','cn-boss-public-beta');
+  vi.resetModules();
+  try{
+    const [{createCnPlanningWorkerRuntime},drafts,{CN_PLANNING_REFERENCE_BASELINE}]=await Promise.all([
+      import('../../features/workbench/cnPlanningWorkerRuntime'),import('../../domain/cnPlanningDraft'),
+      import('../../domain/cnPlanningCalculation'),
+    ]);
+    const planning=drafts.createCurrentCnPlanning(),runtime=createCnPlanningWorkerRuntime();
+    for(const [characterId,inputs,tail,hold,natural] of [
+      [101008,[[12,0],[10,1920]],[43,0],520,4760],
+      [108003,[[10,0,600]],[41,0],600,2260],
+      [108005,[[10,0,20]],[10,1],20,3400],
+      [112001,[[12,0],[10,1460]],[41,1],1020,5880],
+      [112001,[[13,0],[10,4760]],[41,3],1880,6620],
+      [199003,[[10,0,1200]],[42,0],1200,4140],
+    ]){
+      const actions=inputs.map(([slot,startMs,chargeDurationMs],i)=>drafts.createCnPlanningActionDraft({
+        id:`input-${i}`,characterId,skillId:characterId*100+slot,startMs,chargeDurationMs,
+      }));
+      const options={planning,actions,baseline:{...CN_PLANNING_REFERENCE_BASELINE,initialEnergy:100},
+        teamSlots:[{characterId}],observationMs:30000};
+      const root=actions.at(-1),proof={tailControlId:characterId*100+tail[0],tailFormIndex:tail[1]};
+      expect(projectCnPlanningTimeline(options).find(row=>row.id===root.id)).toMatchObject({
+        compoundHandoff:proof,effectiveHoldDurationMs:hold,effectiveHoldEvidence:{source:'static-verified-release'},
+        optimalDisplayNaturalDurationMs:natural,
+      });
+      const full=await runtime({kind:'cn-planning',resultMode:'full',bossScope:true,options});
+      expect(full.ok,full.error).toBe(true);
+      const block=projectCnPlanningTimeline({...options,report:full.report,current:true}).find(row=>row.id===root.id);
+      expect(block).toMatchObject({compoundHandoff:proof,durationMs:natural,effectiveHoldDurationMs:hold,
+        effectiveHoldEvidence:{inputActionId:root.id,inputStartMs:root.startMs,source:'source-release'}});
+      if(characterId===108005)expect(block.displayDurationMs).toBe(natural);
+      if(characterId===101008||characterId===112001)expect(block.displayDurationMs).toBeLessThan(natural);
+      if(characterId===112001)expect(block.name).toContain('重击 · 蓄力');
+      const unseen={...options,actions:[...actions.slice(0,-1),{...root,chargeDurationMs:hold+20}]};
+      expect(projectCnPlanningTimeline(unseen).find(row=>row.id===root.id)).toMatchObject({effectiveHoldDurationMs:null});
+    }
+  }finally{vi.unstubAllEnvs();}
+});
+
+it('reprojects an edited charge from the authored hold rather than the retained execution group',async()=>{
+  vi.stubEnv('MODE','cn-boss-public-beta');
+  vi.resetModules();
+  try{
+    const [{createCnPlanningWorkerRuntime},drafts,{CN_PLANNING_REFERENCE_BASELINE}]=await Promise.all([
+      import('../../features/workbench/cnPlanningWorkerRuntime'),import('../../domain/cnPlanningDraft'),
+      import('../../domain/cnPlanningCalculation'),
+    ]);
+    const planning=drafts.createCurrentCnPlanning(),runtime=createCnPlanningWorkerRuntime();
+    for(const [characterId,grade,automaticWidth,physicalHold,shortWidth,controlId,formIndex,variantName,customWidth] of [
+      [108003,0,1180,1120,140,10800310,1,null,620],
+      [199003,0,3120,1280,1040,19900341,0,null,1520],
+      [109002,1,4420,1560,340,10900241,0,'重击 · 突刺',null],
+    ]){
+      const make=(id,slot,startMs)=>drafts.createCnPlanningActionDraft({id,characterId,skillId:characterId*100+slot,startMs});
+      const heavy=make('h',10,grade?1800:0);
+      const prefix=grade?[make('e',12,0)]:[];
+      const withHold=chargeDurationMs=>[...prefix,{...heavy,chargeDurationMs}];
+      const automatic=withHold(null),short=withHold(120);
+      const options={planning,baseline:{...CN_PLANNING_REFERENCE_BASELINE,initialEnergy:100,grade,nativePanel:1,characterLevel:50},
+        teamSlots:[{characterId}],observationMs:30000};
+      const run=actions=>runtime({kind:'cn-planning',resultMode:'full',bossScope:true,options:{...options,actions}});
+      const projected=(actions,report,current)=>projectCnPlanningTimeline({...options,actions,report,current});
+      const block=(actions,report,current)=>projected(actions,report,current).find(row=>row.id==='h');
+      const autoFull=await run(automatic),shortFull=await run(short);
+      expect(autoFull.ok,autoFull.error).toBe(true);
+      expect(shortFull.ok,shortFull.error).toBe(true);
+      const autoView=block(automatic,autoFull.report,true);
+      expect(autoView).toMatchObject({displayDurationMs:automaticWidth,effectiveHoldDurationMs:physicalHold});
+      const shortShape={displayDurationMs:shortWidth,optimalDisplayCutoffMs:shortWidth,effectiveHoldDurationMs:120,
+        compoundHandoff:{tailControlId:controlId,tailFormIndex:formIndex},...(variantName?{display:{variantName}}:{})};
+      expect(block(short,shortFull.report,true)).toMatchObject(shortShape);
+      expect(block(short,null,false)).toMatchObject(shortShape);
+      for(const current of [false,true])expect(block(short,autoFull.report,current)).toMatchObject({...shortShape,
+        durationMs:0,sourceDurationMs:null,mainLifecycle:null,timing:{status:'pending'},completion:{status:'unverified'},
+        effectiveHoldEvidence:{source:'static-verified-release'}});
+      const retained=projected(short,autoFull.report,false);
+      expect(projectCnPlanningDragDisplay(retained).find(row=>row.id==='h')).toMatchObject({displayDurationMs:shortWidth});
+      if(prefix.length)expect(retained.find(row=>row.id==='e')).toMatchObject({timing:{status:'stale'},
+        sourceDurationMs:projected(automatic,autoFull.report,true).find(row=>row.id==='e').sourceDurationMs,
+        mainLifecycle:{controlId:10900212}});
+
+      expect(block(automatic,autoFull.report,false)).toMatchObject({displayDurationMs:automaticWidth,timing:{status:'stale'}});
+      expect(block(automatic,shortFull.report,false)).toMatchObject({displayDurationMs:automaticWidth,
+        effectiveHoldDurationMs:physicalHold,mainLifecycle:null,timing:{status:'pending'}});
+      expect(block(short,autoFull.report,false)).toMatchObject(shortShape);
+      for(const hold of [160,physicalHold]){
+        const uncertain=projected(withHold(hold),autoFull.report,false);
+        expect(uncertain.find(row=>row.id==='h')).toMatchObject({sourceDurationMs:null,mainLifecycle:null,
+          optimalDisplayCutoffMs:null,handoffVerification:'unverified-derived-handoff',effectiveHoldDurationMs:null,
+          timing:{status:'pending'}});
+        expect(projectCnPlanningDragDisplay(uncertain).find(row=>row.id==='h').displayDurationMs).toBeGreaterThan(0);
+      }
+      if(customWidth!=null){
+        const custom=withHold(600),fresh=await run(custom);
+        expect(fresh.ok,fresh.error).toBe(true);
+        expect(block(custom,fresh.report,true)).toMatchObject({displayDurationMs:customWidth,effectiveHoldDurationMs:600});
+        expect(block(custom,shortFull.report,false)).toMatchObject({displayDurationMs:customWidth,effectiveHoldDurationMs:600,
+          mainLifecycle:null,timing:{status:'pending'}});
+      }
+    }
+  }finally{vi.unstubAllEnvs();}
 });
 
 it('cuts A5 special heavy and snaps E to the verified point at grades 0, 1, and 6', async () => {

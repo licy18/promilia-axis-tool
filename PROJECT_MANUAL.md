@@ -6551,3 +6551,24 @@ AFTER_COMMON_CORE_PROGRESS.md／after-common-core-review.json记录本批24参�
   - `排轴器-Reviewer-2` 三路独立复审（T0-A `#c4d50e16`、T0-B `#039ea411`、T0-C `#0e6abcd9`）全 **`ready`**；
   - `排轴器-Tester`（`#bea3ca84` `ready`）：22 套联合 Vitest **468/468** + 旧版 `2451868` 回归 **1/1**；夏儿局部目录 `--check` 退出 0 且其余 22 角色 189 行逐字节未动；双静态门禁 `0/0` & `7/7`；四场深渊 **5,761** 逐击实跑与冻结基线 **逐字节一致**（`35,145,892 B / 153AC85A…98F7`）；公测构建 `dist-cn-development`（入口 `index-CzjFWsqP.js`，暗夜 CSS 污染 0 条、产物可见「星赋」0 处）并热切 `5186`（13/13 字节一致、冒烟 0 报错）；
   - `排轴器-Inspector`（`#da7fb584` `ready`，0 阻断、0 Nit）：`1440×900` 宣纸 + `1920×1080` 暗夜真实 Edge 12 张实拍 PNG（SHA-256 零偏差）全过。角色第二被动（P2）继续保持 `uniformly-unwired`。
+
+## 2026-12-16（续）：全 23 角色衔接/形态/核心 Buff 整改 · T1 批次（通用道具/召唤稳定身份、独立 `✦ 保效果`、14 角色全 5 向目录、8+1 核心 Buff、多档蓄力切换、自动满蓄按键线与 DAG 清占位）
+
+- **T1-A 证据底座与 6 角色全 5 向刷新（寒悠悠 / 兰香子 / 璐璐卡 / 红宝石 / 枫糖 / 忒拉拉）**：
+  - 泛化 `src/simulation/compiler/cnSharedBulletRuntime.js` 与 `src/simulation/projection/cnActionCompletions.js` 的道具/召唤层级稳定命中身份（`parent spawn → item/summon → cast → sub-emitter → target → leaf & consume`），全目录 **27 条 `damage-evidence-unbound` 全部清零**（寒悠悠 `480/580/820/880ms`、兰香子 `1020/4640ms`、璐璐卡 `520/3940ms` 均保留离手尾段截尾，重复或冲突来源仍保持 `unbound`）；
+  - 新增独立 `preservedEffects` / `effectSafe` 保效果证据契约（与 `verifiedSafe` 保伤严格分立，0-HP 效果招式绝不误标保伤），落地 10 条保效果衔接（红宝石 `H→R/E 540ms` 保留弹药 `047=1` & `H→A 800ms` 进 `01/1`，枫糖 `E→R 920ms` 保留 `026` & `E→A 1020ms`；0 SP 反例诚实撤回吸附）；
+  - `cnHandoffGuides.js` 支持按已证冷却/SP/技能槽边界跳过必然不合法探针，忒拉拉 `E/R→H` 切换原生 Lv.100 面板复现 `10/1` 与治疗（截尾 `+3420ms`）。
+- **T1-B1 核心 Buff 扩充、DAG 清占位、自动满蓄按键线与多档蓄力预设模块**：
+  - `src/domain/cnCoreBuffRegistry.js` 与 `src/simulation/projection/cnTimelineOverlayProjection.js` 按 3217420 完整报告实证新增 8+1 优先核心 Buff：佩佩「阴阳聚气 `038`」、兰香子「木棺强化 `086`（`1/3` 层）」、莉莉「意志 `421`（实证双人切人继承保留原到期）」、红宝石「弹药 `047`（`1/12` 层）」+「强化资格 `283`（隐藏伴随 `087`）」、西芙莉雅「风语 `006`（只读 `1–10` 层）」、忒拉拉「炽腾 `191`」、米蒂「蓄电 `118/170`（同源同窗去重）」、末音「璀璨 `270`」、枫糖「喵喵连击 `300`」；
+  - `src/simulation/projection/cnHitProvenanceProjection.js` 清洗全 11 角色 `10` 号重击 `Skill*` 及 `被动` 开发占位名，夏儿 `41/0` 显示 **`重击突刺`**、`41/1,2` 显示 **`勇毅投枪`**（彻底消除 DAG 与账本中的 `重击 未蓄力` 与 `Skill2 - 重击`，保持原 A–F 逐击守恒零回归）；
+  - `src/simulation/projection/projectTimelineOperationInputs.js` 支持基于真实 3217420 释放证据（`effectiveHoldDurationMs` / `compoundHandoff.tailStartDeltaMs`）的自动满蓄按住区间投影（区分 `declared / auto-full-charge / trigger`，无证保持 `endMs: null`）；
+  - 新增纯只读模块 `src/domain/cnChargeTierPresets.js`（`listCnChargeTierPresets`），逐条经真实核心验证 4 角色 13 条原生蓄力预设（夏儿 `120ms`、米蒂 `120/600/1200ms`、诺诺 `120/1200/2000ms`、璐璐卡 `120/2000ms`，卡塔露无多档分支诚实返回 `[]`）。
+- **T1-B2 夏儿全 5 向后继补全与第一批 7 角色派生/蓄力目录刷新**：
+  - 刷新夏儿（`109002`）及芃芃 / 佩佩 / 西芙莉雅 / 米蒂 / 卡塔露 / 姬瑟贝露 / 诺诺共 8 角色 143 条全 5 向目录（累计 T1 共刷新 14 角色至 293 条，其余 9 角色 94 条逐字节未动，全目录 **`compound-successor-unmeasured` `154 → 0`**）：夏儿长轴 `E → 投枪 → A5 → A6 → 投枪 → R` 精准截尾 **`2.82s`（0 弦）/ `3.86s`（1–6 弦）** 并吸附 **`◆ 10.26s / 12.32s`**（`H / E / 切人` 全 5 向及 105 个边界点均通过，含已结算轴拖动既有 `R/E`）；米蒂/诺诺按蓄力时长精准分键，卡塔露持盾不误裁；`cnPlanningTimeline.js` 透出有证 `effectiveHoldDurationMs`（30s 三人满配投影 P95 `0.11ms`）。
+- **T1-C 前端五类标尺、多档蓄力快捷芯片、满蓄按键线与核心 Buff 轨显**：
+  - `TimelineGridPreview.vue`、`CnLibraryDragGhost.vue`、`CnSelectionDamageDetail.vue` 与 `cnCoreBuffPresentation.js` 区分五类衔接状态，新增钴蓝四角星 **`✦ 保效果最佳衔接`** 标尺/磁吸与详情卡（20ms 未证与 0 SP 绝不吸附）；
+  - `Workbench.vue` 与 `CnSelectionDamageDetail.vue` 双向同步多档蓄力快捷芯片 + 自定义 `蓄力 (ms)`（修复切档后旧 `full` 覆盖，支持 Undo/Redo、关闭自动重算 0ms 切静态宽且 0 Worker、1440×900 零溢出）；`TimelineOperationAxis.vue` 渲染自动满蓄 `1.56s ↔ 0.12s` 长按条；`CnTimelineBuffBand.vue` 将全部 8+1 核心 Buff 优先排入前两行（对比度 `≥14:1`、莉莉切人继承准确署名 `莉莉` + 接收目标与继承徽标、零原始 ID 泄漏）。
+- **全线验证通过**：
+  - `排轴器-Reviewer-2` 四路独立复审（T1-A `#1485958c`、T1-B1 `#7e351cd3`、T1-B2 `#9dcf2cad`、T1-C 集成 `#0051ef06` **`ready`**）全部过审；
+  - `排轴器-Tester`（`#cfea097f` `ready`）：41 套联合 Vitest **748/748** + 旧版 `2451868` 回归 **1/1**；14 角色目录语义比对通过且两项原因计数均清零；双静态门禁 `0/0`（`cnChargeTierPresets.js` 生产可达）& `7/7`；四场深渊 **5,761** 逐击实跑与冻结基线 **逐字节一致**（`35,145,892 B / 153AC85A…98F7`）；公测构建 `dist-cn-development`（入口 `index-DjgbXs9F.js`，暗夜 CSS 根污染 `0` 条、产物可见「星赋」`0` 处）并热切 `5186`（13/13 字节一致、冒烟 `0` 报错）；
+  - `排轴器-Inspector`（`#dc18e851` `ready`，0 阻断、0 Nit）：`1440×900` 宣纸 + `1920×1080` 暗夜真实 Edge 14 张实拍 PNG（SHA-256 零偏差）全过。角色第二被动（P2）继续保持 `uniformly-unwired`。

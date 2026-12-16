@@ -931,7 +931,7 @@ function nodeDisplayTitle(node) {
     const resolved = resolveActorName(node.fields?.entityId ?? node.title);
     return resolved || node.title;
   }
-  if ((node.kind === 'action' || node.kind === 'cast') && node.fields?.variantName && node.subtitle) {
+  if ((node.kind === 'action' || node.kind === 'cast') && node.fields?.variantName) {
     return node.fields.variantName;
   }
   return node.title || nodeKindLabel(node.kind);
@@ -1023,6 +1023,8 @@ const FIELD_LABELS = {
   entityId: '实体标识',
   petId: '奇波编号',
   formIndex: '形态槽位',
+  variantName: '形态名称',
+  familyName: '技能大类',
   controlId: '控制技能',
   instanceId: '实例编号',
   instanceKey: '效果键',

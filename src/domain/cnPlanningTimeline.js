@@ -7,12 +7,16 @@ import {getCnPlayerSwitchSource} from '../simulation/mechanics/cnPlayerSwitchSta
 import {CN_PUBLIC_BETA_SOURCE_ID} from '../simulation/compiler/cnSourceSnapshot';
 import {CN_PET_COMMAND_REJECTION_TEXT,CN_PET_JOINT_STRIKE_SLOT} from './cnPetPlanning';
 import {cnHandoffNextActionKey,indexCnHandoffGuides} from '../simulation/projection/cnHandoffGuides';
+import {indexCnAutomaticHoldReceipts,projectCnAutomaticHoldEvidence} from '../simulation/projection/projectTimelineOperationInputs';
 import {
   buildCnStaticHandoffGuide,
   lookupCnStaticActionBestCutoffMs,
   lookupCnStaticHandoffEntry,
   lookupCnStaticDerivationWindow,
   lookupCnStaticCompoundHandoffEntry,
+  lookupCnStaticWitnessedHandoffEntry,
+  hasCnStaticCompoundSkillInput,
+  hasCnStaticWitnessedSkillInput,
   CN_STATIC_HANDOFF_CATALOG,
 } from './cnStaticHandoffCatalog';
 
@@ -83,6 +87,7 @@ function cnHandoffCharacterId(action,actorId){
 function cnHandoffGuideQuality(guide){
   if(!guide)return 0;
   if(guide.status==='verified'&&Number.isFinite(guide.safe?.inputAtMs))return 4;
+  if(Number.isFinite(guide.effectSafe?.inputAtMs)&&guide.preservedEffects?.status==='preserved')return 3.5;
   if(guide.status==='blocked')return 3;
   if(guide.status==='candidate'&&Number.isFinite(guide.safe?.inputAtMs))return 2.5;
   if(guide.status==='candidate')return 2;
@@ -150,6 +155,19 @@ function planningHandoffForm(action, report) {
   };
 }
 
+function matchesCurrentHandoffReport(report, current, reportContextKey, contextKey) {
+  return current!==false&&report?.identity?.sourceSnapshotId===CN_PUBLIC_BETA_SOURCE_ID&&
+    (reportContextKey==null||contextKey==null||reportContextKey===contextKey);
+}
+
+function openingHanHandoffContext(action, life, report, actions, grade, current) {
+  if(!current||life?.controlId!==10100343||life.formIndex!==0||
+    (action.inputSkillId??action.skillId)!==10100312||!matchingPlanningOutput(action,report)||
+    actions.some(other=>other!==action&&!other.sourceTriggeredFragment&&!other.derivedReadonly&&
+      (other.type==null||other.type==='skill')&&cnHandoffActorId(other)===cnHandoffActorId(action)&&other.startMs<=action.startMs))return null;
+  return {predecessorControlId:null,predecessorFormIndex:null,inputGesture:'tap',grade};
+}
+
 function planningCompoundGroup(action, report) {
   const group=report?.triggeredSkillGroups?.find(row=>row.actionId===action.id);
   return group?.finalActionId&&group.finalActionId!==action.id&&matchingPlanningOutput(action,report) ? group : null;
@@ -177,8 +195,8 @@ function summerCompoundEntry(actions,root,report,baseline,baselinesByCharacter,t
   const observedRoot=matchingPlanningOutput(root,report);
   if(observedRoot&&!tail)return null;
   if(!tail&&(setup.firstPassiveStartup||actions.some(row=>row.type==='switch'&&row.startMs<=root.startMs)))return null;
-  let previousForm=previous?planningHandoffForm(previous,report):null;
-  if(previous&&!previousForm.proved){
+  let previousForm=previous&&matchingPlanningOutput(previous,report)?planningHandoffForm(previous,report):null;
+  if(previous&&!previousForm?.proved){
     const inputId=previous.inputSkillId??previous.skillId;
     if(inputId===10900213&&!tail&&(setup.initialEnergy??100)<100)return null;
     if(inputId===10900212||inputId===10900213){
@@ -186,7 +204,7 @@ function summerCompoundEntry(actions,root,report,baseline,baselinesByCharacter,t
     }else{
       const route=normalCatalogRows.get(summerHeroId);
       const times=inputs.length===route?.length?staticNormalChainTimes(route,inputs[0].startMs):null;
-      const isTap=row=>row?.skillId===10900201&&row.normalInputMode==='tap'&&row.chargeDurationMs==null;
+      const isTap=row=>(row?.inputSkillId??row?.skillId)===10900201&&row.normalInputMode==='tap'&&row.chargeDurationMs==null;
       const opening=times&&inputs.every((row,i)=>isTap(row)&&row.startMs===times[i]);
       const [heavy,a5,a6]=inputs.slice(-3);
       let continued=false;
@@ -202,6 +220,7 @@ function summerCompoundEntry(actions,root,report,baseline,baselinesByCharacter,t
     }
   }
   const rootLife=observedRoot?report.mainSkillLifecycles?.find(row=>row.actionId===root.id):null;
+  const exact=authoredHandoffWitness(actions,root,setup);
   return lookupCnStaticCompoundHandoffEntry(summerHeroId,{
     inputControlId:rootLife?.controlId??summerHeavyId,inputFormIndex:rootLife?.formIndex??0,
     tailControlId:tail?.mainLifecycle.controlId,tailFormIndex:tail?.mainLifecycle.formIndex,
@@ -209,7 +228,54 @@ function summerCompoundEntry(actions,root,report,baseline,baselinesByCharacter,t
     predecessorControlId:previousForm?.controlId??null,predecessorFormIndex:previousForm?.formIndex??null,
     predecessorDeltaMs:previous?root.startMs-previous.startMs:null,
     grade:setup.grade??0,chargeDurationMs:root.chargeDurationMs??null,
+    inputWitness:exact?.compound?.inputWitness,
   });
+}
+
+function authoredHandoffWitness(actions,root,setup){
+  const actorId=cnHandoffActorId(root),characterId=cnHandoffCharacterId(root,actorId);
+  if(!hasCnStaticWitnessedSkillInput(characterId,root.inputSkillId??root.skillId)||setup?.firstPassiveStartup)return null;
+  const prefix=actions.filter(row=>row.startMs<=root.startMs&&!row.sourceTriggeredFragment&&!row.derivedReadonly&&!row.nativePetAi)
+    .sort((a,b)=>a.startMs-b.startMs);
+  // Exact authored history is part of each offline witness. A switch or a
+  // different actor can change the resource and skill-index inputs.
+  if(prefix.at(-1)!==root||prefix.some(row=>cnHandoffActorId(row)!==actorId||row.type!=null&&row.type!=='skill'))return null;
+  const inputs=prefix.map(row=>[row.inputSkillId??row.skillId,row.startMs-root.startMs,
+    row.normalInputMode??null,row.chargeDurationMs??null]);
+  if((setup?.initialEnergy??0)<CN_STATIC_HANDOFF_CATALOG.reference.initialEnergy){
+    const ultimate=lookupCnStaticHandoffEntry({characterId,actionKind:'ultimate'})?.inputSkillId;
+    if(inputs.some(([skillId])=>skillId===ultimate))return null;
+  }
+  return lookupCnStaticWitnessedHandoffEntry(characterId,setup?.grade??0,inputs);
+}
+
+function observedHandoffCompoundEntry(actions,root,report,baseline,baselinesByCharacter,tail,group){
+  const characterId=cnHandoffCharacterId(root,cnHandoffActorId(root));
+  const inputSkillId=root.inputSkillId??root.skillId;
+  if(!tail||!hasCnStaticCompoundSkillInput(characterId,inputSkillId)||!matchingPlanningOutput(root,report))return null;
+  const life=report.mainSkillLifecycles?.find(row=>row.actionId===root.id);
+  const previous=actions.filter(row=>row.startMs<root.startMs&&!row.sourceTriggeredFragment&&!row.derivedReadonly&&
+    (row.type==null||row.type==='skill')&&cnHandoffActorId(row)===cnHandoffActorId(root))
+    .sort((a,b)=>a.startMs-b.startMs).at(-1);
+  const form=previous?planningHandoffForm(previous,report):null;
+  if(!life||previous&&!form.proved)return null;
+  const entry=lookupCnStaticCompoundHandoffEntry(characterId,{
+    inputSkillId,
+    inputControlId:life.controlId,inputFormIndex:life.formIndex,
+    tailControlId:tail.mainLifecycle.controlId,tailFormIndex:tail.mainLifecycle.formIndex,
+    tailStartDeltaMs:tail.startMs-root.startMs,
+    predecessorControlId:form?.controlId??null,predecessorFormIndex:form?.formIndex??null,
+    predecessorDeltaMs:previous?root.startMs-previous.startMs:null,
+    grade:baselinesByCharacter?.[characterId]?.grade??baseline?.grade??0,
+    chargeDurationMs:root.chargeDurationMs??null,
+  });
+  if(!entry?.compound.phases)return entry;
+  const observed=group?.sourceActionIds.map(id=>report.mainSkillLifecycles.find(row=>row.actionId===id));
+  return observed?.length===entry.compound.phases.length&&entry.compound.phases.every((expected,index)=>{
+    const actual=observed[index];
+    return actual?.controlId===expected.controlId&&actual.formIndex===expected.formIndex&&
+      actual.startedAtMs-root.startMs===expected.startDeltaMs;
+  })?entry:null;
 }
 
 function derivedHandoffCandidate(selector,life,observation){
@@ -239,7 +305,27 @@ function firstObservedNormal(report,actionId,beforeMs=Infinity){
   return earliest;
 }
 
-function selectStaticCooldownReadiness({actions=[],report=null,cooldownReadiness,actorId,nextSkillId,nextInputType,predecessorStartMs,cooldownMs}){
+function provesUntouchedChargePool(row, report, actions, grade) {
+  // A later ready receipt alone cannot prove earlier readiness. Idle recovery
+  // starts full, so require evidence that this exact pool was never touched.
+  if(row.mode!=='charge'||!report?.cooldownReadiness?.includes(row))return false;
+  const observedGrade=report.gradeAttributes?.find(item=>item.actorId===row.actorId)?.source?.grade??
+    (report.planningAdapter?.genericTeam?0:report.planningAdapter?.grade??0);
+  return observedGrade===grade&&Number.isSafeInteger(row.maximum)&&row.maximum>0&&row.count===row.maximum&&
+    row.policy==='source-idle-recovered-charge-reference'&&row.serverStateObserved===false&&
+    row.inputSkillId===row.skillId&&row.controlId===row.skillId&&
+    Array.isArray(report.controlBindings)&&Array.isArray(report.effects?.skillIndices)&&
+    Array.isArray(report.effects?.cooldownModifications)&&
+    !report.effects.skillIndices.some(event=>event.actorId===row.actorId&&event.slot===row.slot&&event.applied!==false)&&
+    !report.effects.cooldownModifications.some(event=>(!event.actorId||event.actorId===row.actorId)&&
+      (event.skillId==null||Number(event.skillId)===row.skillId))&&
+    !report.actions?.some(action=>action.actorId===row.actorId&&action.skillId===row.skillId)&&
+    !report.controlBindings?.some(binding=>binding.actorId===row.actorId&&binding.controlId===row.controlId)&&
+    matchesRetainedPlanningPrefix(actions,report,row.fromMs);
+}
+
+function selectStaticCooldownReadiness({actions=[],report=null,cooldownReadiness,actorId,nextSkillId,nextInputType,
+  predecessorStartMs,cooldownMs,currentReport,authoredActions,grade}){
   const raw=Array.isArray(cooldownReadiness)?cooldownReadiness:(report?.cooldownReadiness??[]);
   const hasPriorCast=nextSkillId!=null&&actions.some(action=>
     !action.sourceTriggeredFragment&&!action.derivedReadonly&&!action.nativePetAi&&
@@ -250,7 +336,8 @@ function selectStaticCooldownReadiness({actions=[],report=null,cooldownReadiness
   const mods=report?.effects?.cooldownModifications??[];
   const hasMod=nextSkillId!=null&&mods.some(mod=>
     (!mod.actorId||mod.actorId===actorId)&&
-    (mod.skillId==null||Number(mod.skillId)===Number(nextSkillId))
+    (mod.skillId!=null?Number(mod.skillId)===Number(nextSkillId):
+      mod.slot==null||nextInputType==null||mod.slot===nextInputType)
   );
   const filtered=raw.filter(row=>{
     if(!row||typeof row.ready!=='boolean')return false;
@@ -261,9 +348,9 @@ function selectStaticCooldownReadiness({actions=[],report=null,cooldownReadiness
     const isIdleRecoveredSnapshot=row.ready===true&&
       row.initialReference==='idle-recovered'&&
       row.remainingRawQ16==='0'&&
-      row.mode==='default'&&
-      row.fromMs===row.nextReadyAtMs;
-    if(isIdleRecoveredSnapshot&&!hasPriorCast&&!hasMod)return false;
+      Number.isFinite(row.fromMs)&&row.fromMs===row.nextReadyAtMs;
+    if(isIdleRecoveredSnapshot&&!hasPriorCast&&!hasMod&&(row.mode==='default'||
+      (cooldownMs==null||cooldownMs===row.cooldownMs)&&provesUntouchedChargePool(row,currentReport,authoredActions,grade)))return false;
     return true;
   });
   const hasMatchingRow=filtered.some(row=>row.actorId===actorId&&
@@ -281,6 +368,70 @@ function selectStaticCooldownReadiness({actions=[],report=null,cooldownReadiness
     }
   }
   return filtered;
+}
+
+function provesCompoundUltimateSp({setup,actions,root,characterId,actorId,report,currentReport,excludedCast}) {
+  if(setup?.initialEnergy!==CN_STATIC_HANDOFF_CATALOG.reference.initialEnergy||report&&!currentReport)return false;
+  const ultimate=lookupCnStaticHandoffEntry({characterId,actionKind:'ultimate'})?.inputSkillId;
+  return ultimate!=null&&actions.every(row=>row.startMs>root.startMs||row.sourceTriggeredFragment||row.derivedReadonly||
+    row.nativePetAi||(row.type==null||row.type==='skill')&&(row.inputSkillId??row.skillId)!==ultimate)&&
+    !currentReport?.deltas?.some(row=>row.actorId===actorId&&row.trackKey==='selfEnergyChange'&&row.delta<0&&
+      !(excludedCast&&row.actionId===excludedCast.actionId&&row.timeMs>excludedCast.pointMs))&&
+    !currentReport?.effects?.skillIndices?.some(row=>row.actorId===actorId&&row.slot===4&&row.applied===true);
+}
+
+function findExcludedSummerCast({entry,startedAtMs,next,actions,report}) {
+  const kind=next.inputType===3?'star-skill':next.inputType===4?'ultimate':null;
+  const transition=kind&&entry?.transitions[kind];
+  if(!report||!entry?.compound.inputWitness||transition?.status!=='verified'||!Number.isSafeInteger(transition.safeDeltaMs))return null;
+  const pointMs=startedAtMs+transition.safeDeltaMs;
+  const inputIds=new Set(actions.map(row=>row.id));
+  const old=report.actions?.find(row=>row.actorId===next.actorId&&row.skillId===next.skillId&&row.startMs>pointMs&&
+    !inputIds.has(row.id)&&report.planningAdapter?.actions?.some(input=>input.actionId===row.id&&input.skillId===next.skillId));
+  if(!old)return null;
+  return {actionId:old.id,startMs:old.startMs,pointMs,prefixMatches:matchesRetainedPlanningPrefix(actions,report,pointMs+1)};
+}
+
+function recoverSummerCooldownBeforeExcludedCast({excludedCast,actions,report,next,cooldownMs,readiness}) {
+  if(!excludedCast.prefixMatches)return null;
+  const {actorId,skillId,inputType:slot}=next;
+  const {startMs,pointMs,actionId}=excludedCast;
+  const initial=readiness.find(row=>row.actorId===actorId&&row.slot===slot&&row.inputSkillId===skillId);
+  if(initial?.mode!=='default'||initial.controlId!==skillId||initial.skillId!==skillId||
+    !Number.isSafeInteger(initial.fromMs)||initial.fromMs<=startMs||
+    cooldownMs!=null&&cooldownMs!==initial.cooldownMs)return null;
+
+  const windows=report.timelineReview?.cooldownWindows;
+  const indices=report.effects?.skillIndices,modifications=report.effects?.cooldownModifications;
+  if(!Array.isArray(windows)||!Array.isArray(indices)||!Array.isArray(modifications)||
+    indices.some(row=>row.actorId===actorId&&row.slot===slot&&row.applied!==false&&!(row.timeMs>pointMs)))return null;
+  const slotWindows=windows.filter(row=>row.actorId===actorId&&row.slot===slot&&row.skillId===skillId&&!row.recovery);
+  const opensWith=(window,id,at)=>window.startMs===at&&window.transitions?.some(row=>
+    row.kind==='cast'&&row.actionId===id&&row.timeMs===at&&row.after?.ready===false);
+  if(!slotWindows.some(window=>opensWith(window,actionId,startMs)))return null;
+  const precedingCast=actions.findLast(row=>row.startMs<=pointMs&&cnHandoffActorId(row)===actorId&&
+    (row.inputSkillId??row.skillId)===skillId);
+  if(!precedingCast)return null;
+  const current=slotWindows.filter(row=>row.startMs>=precedingCast.startMs&&row.startMs<=pointMs);
+  const [window]=current;
+  const close=window?.transitions?.at(-1);
+  if(current.length!==1||!opensWith(window,precedingCast.id,precedingCast.startMs)||
+    window.baseDurationMs!==initial.cooldownMs||window.closed!==true||!Number.isSafeInteger(window.endMs)||window.endMs>pointMs||
+    close?.timeMs!==window.endMs||close.after?.ready!==true)return null;
+
+  // The retained cooldown window must account for every relevant prefix modification.
+  const applied=window.transitions.filter(row=>row.kind==='modify');
+  for(const modification of modifications){
+    if((modification.actorId&&modification.actorId!==actorId)||modification.timeMs>pointMs||
+      (modification.skillId!=null?Number(modification.skillId)!==skillId:
+        modification.slot!=null&&modification.slot>=0&&modification.slot!==slot))continue;
+    const matched=applied.findIndex(row=>row.actionId===modification.actionId&&row.timeMs===modification.timeMs);
+    if(matched<0)return null;
+    applied.splice(matched,1);
+  }
+  if(applied.length)return null;
+  return readiness.map(row=>row===initial?{...row,fromMs:window.endMs,nextReadyAtMs:window.endMs,
+    ready:true,remainingMs:0,remainingRawQ16:'0'}:row);
 }
 
 export function resolveCnStaticHandoffGuide(options={}, {proveOrdinaryAppend=false}={}){
@@ -319,6 +470,9 @@ export function resolveCnStaticHandoffGuide(options={}, {proveOrdinaryAppend=fal
   const resolvedActorId=actorId??`actor-${characterId}`;
   const startedAtMs=Number(predecessor.startMs);
   if(!Number.isSafeInteger(startedAtMs)||startedAtMs<0)return null;
+  const setup=baselinesByCharacter?.[characterId]??baseline;
+  const grade=setup?.grade??baseline?.grade??0;
+  const currentReport=matchesCurrentHandoffReport(report,options.current,options.reportContextKey,options.contextKey)?report:null;
 
   const compound=planningCompoundGroup(predecessor,report);
   const compoundTail=compound&&planningCompoundTail(compound,report,resolvedActorId,startedAtMs);
@@ -329,6 +483,11 @@ export function resolveCnStaticHandoffGuide(options={}, {proveOrdinaryAppend=fal
   const phase=tail??predecessor;
   const life=(matchingPlanningOutput(phase,report)?report?.mainSkillLifecycles?.find(item=>item.actionId===phase.id):null)??phase.mainLifecycle??null;
   const form=planningHandoffForm(phase,report);
+  const witnessed=!summerHeavy&&!compound&&!form.proved?authoredHandoffWitness(actions,predecessor,setup):null;
+  if(witnessed&&!witnessed.compound){
+    const {skillId,controlId,formIndex,sourceContext}=witnessed;
+    Object.assign(form,{skillId,controlId,formIndex,sourceContext,proved:true});
+  }
   form.actionKind??=lookupCnStaticHandoffEntry({characterId,skillId:Number(phase.inputSkillId??phase.skillId)})?.actionKind;
   const hasPrior=semantic.some(action=>action!==predecessor&&action.startMs<startedAtMs&&
     (action.type==='skill'||action.type==null)&&cnHandoffActorId(action)===resolvedActorId);
@@ -387,26 +546,67 @@ export function resolveCnStaticHandoffGuide(options={}, {proveOrdinaryAppend=fal
     actions:semantic,report,cooldownReadiness,actorId:resolvedActorId,
     nextSkillId:next.skillId!=null?Number(next.skillId):null,
     nextInputType:Number.isInteger(next.inputType)?next.inputType:null,
-    predecessorStartMs:tail?.startMs??startedAtMs,cooldownMs,
+    predecessorStartMs:tail?.startMs??startedAtMs,cooldownMs,currentReport,authoredActions:actions,grade,
   });
+  const ultimateInput=next.inputType===4||next.inputType==null&&(next.actionKind==='ultimate'||
+    next.skillId===lookupCnStaticHandoffEntry({characterId,actionKind:'ultimate'})?.inputSkillId);
+  const fullStartingSp=setup?.initialEnergy===CN_STATIC_HANDOFF_CATALOG.reference.initialEnergy;
+  const compoundUltimateSpProved=ultimateInput&&provesCompoundUltimateSp({setup,actions:semantic,
+    root:predecessor,characterId,actorId:resolvedActorId,report,currentReport});
 
   const baseSelector={
     characterId,actorId:resolvedActorId,actionId:phase.id,startedAtMs:phase.startMs,
     ...form,
     next,prefixKey:prefixKey||'static-catalog',
+    grade,
+    // The effect witness for R starts with a full pool and a single opening
+    // action. Later casts need live admission evidence for the current prefix.
+    ultimateSpProved:ultimateInput&&fullStartingSp&&
+      startedAtMs===0&&actions.length===1&&(!report||currentReport&&
+        report.planningAdapter?.actions?.length===1&&matchingPlanningOutput(predecessor,report)&&
+        !report.deltas?.some(row=>row.actorId===resolvedActorId&&row.trackKey==='selfEnergyChange'&&row.delta<0)&&
+        !report.effects?.skillIndices?.some(row=>row.actorId===resolvedActorId&&row.slot===4&&row.applied===true)),
+    compoundUltimateSpProved,
     cooldownContext:report&&baseline?{report,baseline}:undefined,
     cooldownReadiness:effectiveReadiness,
     observationMs:Number.isFinite(observationMs)&&observationMs>0?observationMs:Infinity,
   };
+  // The drag and append callers supply a report only for the current axis.
+  const observedCompound=currentReport&&tail&&!summerHeavy?
+    observedHandoffCompoundEntry(semantic,predecessor,report,baseline,baselinesByCharacter,tail,compound):null;
+  const measuredCompound=observedCompound??(witnessed?.compound?witnessed:null);
+  if(measuredCompound)return buildCnStaticHandoffGuide({...baseSelector,actionId:predecessor.id,startedAtMs,
+    executingActionId:tail?.id??predecessor.id,compound:measuredCompound.compound});
+  if(form.controlId===10100343)baseSelector.sourceContext=
+    openingHanHandoffContext(predecessor,life,report,actions,grade,currentReport!=null);
   if(summerHeavy){
-    const entry=summerCompoundEntry(semantic,predecessor,report,baseline,baselinesByCharacter,compoundTail);
+    const observedTail=currentReport?compoundTail:null;
+    const entry=summerCompoundEntry(semantic,predecessor,currentReport,baseline,baselinesByCharacter,observedTail);
+    const excludedCast=findExcludedSummerCast({entry,startedAtMs,next,actions,report:currentReport});
+    const repeatedE=next.inputType===3&&semantic.some(row=>cnHandoffActorId(row)===resolvedActorId&&
+      (row.inputSkillId??row.skillId)===10900212);
+    const cooldownEvidence=effectiveReadiness?.some(row=>row.actorId===resolvedActorId&&
+      (row.inputSkillId===10900212||row.skillId===10900212||row.slot===3));
     const authored={...baseSelector,actionId:predecessor.id,startedAtMs,
-      executingActionId:compoundTail?.id??predecessor.id,compound:entry?.compound};
-    if(!entry)return derivedHandoffCandidate(authored,compoundTail?.mainLifecycle,{executingActionId:authored.executingActionId});
+      executingActionId:observedTail?.id??predecessor.id,compound:entry?.compound,
+      ...(repeatedE&&!cooldownEvidence&&(!entry?.compound.inputWitness||excludedCast)?
+        {cooldownReadiness:[{actorId:resolvedActorId,slot:3,inputSkillId:10900212,ready:false}]}:{})};
+    if(excludedCast?.prefixMatches&&next.inputType===4)authored.compoundUltimateSpProved=provesCompoundUltimateSp({setup,
+      actions:semantic,root:predecessor,characterId,actorId:resolvedActorId,report,currentReport,excludedCast});
+    if(excludedCast&&next.inputType===3&&(cooldownReadiness==null||cooldownReadiness===report.cooldownReadiness)){
+      authored.cooldownReadiness=recoverSummerCooldownBeforeExcludedCast({excludedCast,actions:semantic,report,next,cooldownMs,
+        readiness:effectiveReadiness})??authored.cooldownReadiness;
+    }
+    if(!entry)return derivedHandoffCandidate(authored,observedTail?.mainLifecycle,{executingActionId:authored.executingActionId});
     const guide=buildCnStaticHandoffGuide(authored);
     return guide&&guide.status!=='verified'?Object.freeze({...guide,skipVerification:true}):guide;
   }
-  const unresolvedForm=compound&&!compoundTail||!form.proved&&(phase.timing?.status==='stale'||hasPrior&&
+  const staleHanForm=characterId===101003&&!form.proved&&report?.mainSkillLifecycles?.some(row=>
+    row.actionId===predecessor.id&&row.controlId===10100343);
+  const unmatchedCharge=predecessor.chargeDurationMs!=null&&!form.proved&&
+    hasCnStaticCompoundSkillInput(characterId,predecessor.inputSkillId??predecessor.skillId);
+  const unmatchedCompound=compound&&(!compoundTail||hasCnStaticCompoundSkillInput(characterId,predecessor.inputSkillId??predecessor.skillId));
+  const unresolvedForm=unmatchedCompound||unmatchedCharge||staleHanForm||!form.proved&&(phase.timing?.status==='stale'||hasPrior&&
     (characterId===101010||form.actionKind==='normal-attack'||form.actionKind==='charged-attack'));
   const derived=Boolean(form.sourceContext||form.formIndex>0||
     form.proved&&form.controlId!==Number(predecessor.inputSkillId??predecessor.skillId));
@@ -418,7 +618,8 @@ export function resolveCnStaticHandoffGuide(options={}, {proveOrdinaryAppend=fal
     lookupCnStaticHandoffEntry({characterId:switchCharacterId,actionKind:'normal-attack'})!=null:
     publicSkill!=null&&(next.skillId==null||publicSkill.inputSkillId===next.skillId)&&
     (next.inputType==null||handoffInputTypes[nextKind]===next.inputType);
-  if(legalNext&&(unresolvedForm||derived)&&(!guide||guide.status==='unknown'||guide.status==='candidate'&&!guide.safe)){
+  if(legalNext&&(unresolvedForm||derived)&&(!guide||!guide.effectSafe&&
+    (guide.status==='unknown'||guide.status==='candidate'&&!guide.safe))){
     if(guide?.reasons?.includes('static-handoff-context-unverified'))return guide;
     return derivedHandoffCandidate(baseSelector,form.proved?life:null,tail?{
       earliest:nextKind==='normal-attack'?firstObservedNormal(report,tail.id,baseSelector.observationMs):null}:null);
@@ -1081,7 +1282,8 @@ function chooseCnPlanningHandoff(liveGuide,staticGuide){
     if(!liveGuide)return staticGuide;
     return Object.freeze({...liveGuide,status:'candidate',reason:staticGuide.reason,
       reasons:Object.freeze([...new Set([...(liveGuide.reasons??[]),...staticGuide.reasons])]),
-      naturalStopMs:liveGuide.naturalStopMs??staticGuide.naturalStopMs,safe:null,skipVerification:true});
+      naturalStopMs:liveGuide.naturalStopMs??staticGuide.naturalStopMs,safe:null,
+      ...(liveGuide.effectSafe?{effectSafe:null,preservedEffects:null}:{}),skipVerification:true});
   }
   return cnHandoffGuideQuality(staticGuide)>cnHandoffGuideQuality(liveGuide)?staticGuide:liveGuide;
 }
@@ -1100,6 +1302,8 @@ export function resolveCnPlanningAppendSuggestion(options={}){
   const guide=chooseCnPlanningHandoff(liveGuide,staticGuide);
   const safe=cnHandoffSafeStart(guide);
   if(safe!=null)return cnHandoffSuggestion(safe,'safe',guide);
+  if(guide?.preservedEffects?.status==='preserved'&&Number.isFinite(guide.effectSafe?.inputAtMs))
+    return cnHandoffSuggestion(guide.effectSafe.inputAtMs,'effect-safe',guide);
   if(guide?.source==='static-catalog'&&guide.status==='candidate'&&
     guide.reasons?.includes('static-handoff-cooldown-aligned')&&Number.isFinite(guide.safe?.inputAtMs)){
     return cnHandoffSuggestion(guide.safe.inputAtMs,'cooldown-aligned',guide);
@@ -1191,13 +1395,14 @@ export function projectCnHandoffRuler({guide,staticHints=[],timeToPx,minimumGapP
     ['earliest','最早可断',guide?.earliest],
     ['sustained',sustainedLabel,sustainedLabel?guide.sustained:null],
     ['safe','不丢伤最佳衔接',showSafe?guide.safe:null],
+    ['effectSafe','保效果',guide?.preservedEffects?.status==='preserved'?guide.effectSafe:null],
   ];
   const staticVerified=guide?.source==='static-catalog'&&guide?.status==='verified';
   const points=entries.flatMap(([kind,label,point])=>{
     if(!Number.isFinite(point?.inputAtMs)||!timeToPx)return [];
     const xPx=timeToPx(point.inputAtMs);
     return Number.isFinite(xPx)?[{...point,kind,label,xPx,
-      snapEligible:kind==='safe'||point.evidence==='replayed'&&Number.isFinite(point.effectiveAtMs)||
+      snapEligible:kind==='safe'||kind==='effectSafe'||point.evidence==='replayed'&&Number.isFinite(point.effectiveAtMs)||
         staticVerified&&kind==='earliest'&&Number.isFinite(point.effectiveAtMs)}]:[];
   }).sort((a,b)=>a.xPx-b.xPx||a.inputAtMs-b.inputAtMs);
   const groups=[];
@@ -1207,7 +1412,7 @@ export function projectCnHandoffRuler({guide,staticHints=[],timeToPx,minimumGapP
     else groups.push({points:[point]});
   }
   const markers=groups.map(({points})=>{
-    const representative=points.find(point=>point.kind==='safe')??points[0];
+    const representative=points.find(point=>point.kind==='safe')??points.find(point=>point.kind==='effectSafe')??points[0];
     return {xPx:representative.xPx,inputAtMs:representative.inputAtMs,labels:points.map(point=>point.label),
       points:points.map(point=>({...point,deltaMs:point.inputAtMs-representative.inputAtMs}))};
   });
@@ -1222,7 +1427,7 @@ export function snapCnHandoffRuler({points=[]}={},startPx,{windowPx=6,disabled=f
   for(const point of points){
     if(!point.snapEligible)continue;
     const gap=Math.abs(point.xPx-startPx);
-    if(gap<distance||gap===distance&&(!best||point.kind==='safe')){
+    if(gap<distance||gap===distance&&(!best||point.kind==='safe'||point.kind==='effectSafe'&&best.kind!=='safe')){
       best=point;distance=gap;
     }
   }
@@ -1285,7 +1490,47 @@ function pendingCnActionDuration(action,sourceAction,kind){
   return estimate??(kind==='pet-command'?1200:kind==='joint-attack'?2000:CN_PLANNING_INPUT_STEP_MS);
 }
 
-function applyCnOptimalDisplayCutoffs(projected,compoundTails,pendingDurations,burstParents,summerCompounds){
+function compoundDisplayCutoff(entry,action,following,tail,{actions,report,currentReport,baseline,baselinesByCharacter,outputs,editedChargeInputs}){
+  if(!entry)return null;
+  // An edited hold uses the same authored witnesses as a draft without a report.
+  if(editedChargeInputs.has(action.id))report=currentReport=null;
+  const {characterId,compound}=entry;
+  const {actorId,startMs}=action;
+  const nextKind=following?.type==='switch'?'switch':following?.inputActionKind??following?.actionKind;
+  const partner=characterId===199001?'actor-101003':'actor-199001';
+  const setup=baselinesByCharacter?.[characterId]??baseline;
+  let cutoff=null;
+  for(const [kind,transition] of Object.entries(entry.transitions)){
+    const delta=transition.safeDeltaMs;
+    if(transition.status!=='verified'||transition.stopsPredecessor!==true||!Number.isSafeInteger(delta)||delta<=0)continue;
+    const exactSuccessor=kind===nextKind&&following.startMs===startMs+delta&&
+      (kind!=='switch'||following.targetActorId===partner);
+    if(exactSuccessor&&currentReport&&following.timing?.status==='computed'&&action.sourceDurationMs===delta&&
+      outputs.get(action.id)?.startMs===startMs&&
+      (kind==='switch'?currentReport.teamSwitches?.requests.some(row=>row.id===following.id&&
+        row.timeMs===following.startMs&&row.sourceActorId===actorId&&row.targetActorId===partner):
+        outputs.get(following.id)?.startMs===following.startMs))return delta;
+    if(kind==='switch'&&!exactSuccessor||!exactSuccessor&&cutoff!=null&&cutoff<=delta)continue;
+    if(kind==='ultimate'||kind==='star-skill'){
+      const nextSkillId=lookupCnStaticHandoffEntry({characterId,actionKind:kind})?.inputSkillId;
+      const inputType=handoffInputTypes[kind];
+      const prefix=actions.filter(row=>row.startMs<=startMs);
+      const readiness=selectStaticCooldownReadiness({actions:prefix,report:currentReport,cooldownReadiness:undefined,
+        actorId,nextSkillId,nextInputType:inputType,predecessorStartMs:tail?.startMs??startMs,currentReport,
+        authoredActions:actions,grade:compound.grade});
+      const guide=buildCnStaticHandoffGuide({characterId,actorId,actionId:action.id,startedAtMs:startMs,compound,
+        next:{inputType,skillId:nextSkillId},cooldownReadiness:readiness,
+        compoundUltimateSpProved:kind==='ultimate'&&provesCompoundUltimateSp({setup,actions:prefix,root:action,
+          characterId,actorId,report,currentReport})});
+      if(guide?.status!=='verified'||guide.safe?.inputAtMs!==startMs+delta)continue;
+    }
+    if(exactSuccessor)return delta;
+    cutoff=delta;
+  }
+  return cutoff;
+}
+
+function applyCnOptimalDisplayCutoffs(projected,compoundTails,pendingDurations,burstParents,compoundEntries,context){
   const semantic=projected
     .filter(action=>action&&(!action.sourceTriggeredFragment||action.derivedFromActionId)&&action.type!=='kiboEvent')
     .sort((a,b)=>a.startMs-b.startMs);
@@ -1303,14 +1548,16 @@ function applyCnOptimalDisplayCutoffs(projected,compoundTails,pendingDurations,b
     const pendingNext=action.sourceDurationMs==null?semantic.slice(i+1).find(row=>
       row.type==='skill'&&row.actorId===action.actorId&&row.startMs>action.startMs):null;
     const pendingGap=pendingNext?pendingNext.startMs-action.startMs:Infinity;
-    if(charId===summerHeroId&&isSummerHeavy(action)){
-      const entry=summerCompounds.get(action.id);
+    if(compoundEntries.has(action.id)||charId===summerHeroId&&isSummerHeavy(action)){
+      const entry=compoundEntries.get(action.id);
       const natural=entry?.naturalStopDeltaMs??(action.sourceDurationMs==null?null:action.durationMs);
-      const cutoff=entry?.bestCutoffDeltaMs??null;
+      const following=entry&&semantic.slice(i+1).find(row=>row.actorId===action.actorId);
+      const cutoff=compoundDisplayCutoff(entry,action,following,compoundTails.get(action.id),context);
       action.optimalDisplayNaturalDurationMs=natural;
       action.optimalDisplayCutoffMs=cutoff;
-      const span=action.sourceDurationMs??pendingGap;
-      action.displayDurationMs=Math.min(cutoff??natural??pendingDurations.get(action.id),span);
+      const occupancy=cutoff??natural??pendingDurations.get(action.id);
+      action.displayNaturalDurationMs=Math.min(occupancy,action.sourceDurationMs??Infinity);
+      action.displayDurationMs=Math.min(action.displayNaturalDurationMs,pendingGap);
       continue;
     }
     if(action.provisionalDerived){
@@ -1399,27 +1646,58 @@ function applyCnOptimalDisplayCutoffs(projected,compoundTails,pendingDurations,b
   }
 }
 
+function findEditedCnChargeInputs(actions,report,outputs,currentReport){
+  const edited=new Set();
+  if(!report)return edited;
+  const receipts=new Map();
+  for(const receipt of report.chargingInputs??[]){
+    const id=receipt.semanticActionId??receipt.actionId;
+    // Even an ignored or interrupted release records the requested duration.
+    if(id!=null)receipts.set(id,receipts.has(id)?null:receipt);
+  }
+  for(const action of actions){
+    if(!outputs.has(action.id)||action.sourceTriggeredFragment||action.derivedReadonly)continue;
+    const characterId=cnHandoffCharacterId(action),skillId=action.inputSkillId??action.skillId;
+    if(lookupCnStaticHandoffEntry({characterId,skillId,actionKind:'charged-attack'})?.inputSkillId!==skillId)continue;
+    const receipt=receipts.get(action.id);
+    if(receipts.has(action.id)){
+      if(!receipt||receipt.actorId!==cnHandoffActorId(action)||
+        (receipt.durationMs??null)!==(action.chargeDurationMs??null))edited.add(action.id);
+    }else if(!currentReport&&hasCnStaticCompoundSkillInput(characterId,skillId)){
+      edited.add(action.id);
+    }
+  }
+  return edited;
+}
+
 // This is a display projection of the core's completed lifecycle, never a
 // duration formula or a mutation of the semantic input saved in the project.
 export function projectCnPlanningTimeline({planning,actions=[],report=null,current=false,reportContextKey,contextKey,
   actionIssues=[],optimalDisplayCutoff=true,prefixKey,stanceWindows=report?.stanceWindows,
   baseline,baselinesByCharacter,teamSlots,initialActorId,petDeployments}={}){
   const source=resolveCnPlanningSource(planning);
+  const currentHandoffReport=matchesCurrentHandoffReport(report,current,reportContextKey,contextKey);
+  const automaticHoldReceipts=currentHandoffReport?indexCnAutomaticHoldReceipts(report.chargingInputs):null;
+  const explicitHoldReceipts=new Map(currentHandoffReport?(report.chargingInputs??[])
+    .filter(row=>row.mode==='explicit-duration'&&row.status==='source-release-resolved')
+    .map(row=>[row.semanticActionId??row.actionId,row]):[]);
   const outputs=new Map((report?.actions??[]).map(action=>[action.id,action]));
   const lives=new Map((report?.mainSkillLifecycles??[]).map(life=>[life.actionId,life]));
   const displayFacts=new Map((report?.displayFacts??[]).map(fact=>[fact.actionId,fact]));
   const completions=new Map((report?.actionCompletions??[]).map(fact=>[fact.actionId,fact]));
   const sourceContexts=new Map((report?.sourceHandoffContexts??[]).map(row=>[row.actionId,row]));
-  const hints=source.catalog?.sourceSnapshotId===CN_PUBLIC_BETA_SOURCE_ID
+  const publicBeta=source.catalog?.sourceSnapshotId===CN_PUBLIC_BETA_SOURCE_ID;
+  const editedChargeInputs=publicBeta?findEditedCnChargeInputs(actions,report,outputs,currentHandoffReport):new Set();
+  const hints=publicBeta
     ?projectCnPlanningHints(actions.slice().sort((a,b)=>a.startMs-b.startMs),{
-      planning,report,current,reportContextKey,contextKey,prefixKey,stanceWindows,
+      planning,report,current:current&&!editedChargeInputs.size,reportContextKey,contextKey,prefixKey,stanceWindows,
       baseline,baselinesByCharacter,teamSlots,initialActorId,petDeployments,
     }):new Map();
   const compoundTails=new Map();
-  const summerCompounds=new Map();
+  const compoundEntries=new Map();
   const pendingDurations=new Map(),burstParents=new Set();
   const burstFragments=actions.flatMap(action=>{
-    if(action.actorCharacterId!==101010||action.skillId!==10101010)return [];
+    if(action.actorCharacterId!==101010||action.skillId!==10101010||editedChargeInputs.has(action.id))return [];
     const output=outputs.get(action.id),life=lives.get(action.id);
     const finalId=report?.triggeredSkillGroups?.find(group=>group.actionId===action.id)?.finalActionId;
     const final=outputs.get(finalId),finalLife=lives.get(finalId);
@@ -1446,7 +1724,7 @@ export function projectCnPlanningTimeline({planning,actions=[],report=null,curre
   });
   const burstIds=new Set(burstFragments.map(fragment=>fragment.id));
   const viewActions=[...actions,...burstFragments,...switchFragments,...fragments.flatMap(fragment=>{
-    if(burstIds.has(fragment.actionId))return [];
+    if(burstIds.has(fragment.actionId)||editedChargeInputs.has(fragment.sourceInputActionId))return [];
     const origin=actions.find(action=>action.id===fragment.sourceInputActionId);
     if(!origin)return [];
     const oldOrigin=outputs.get(origin.id),offset=origin.startMs-(oldOrigin?.startMs??origin.startMs);
@@ -1461,8 +1739,10 @@ export function projectCnPlanningTimeline({planning,actions=[],report=null,curre
         timing:{source:CN_PLANNING_MODE,status:current&&request?'computed':'pending'},
         note:'切换前台；入场和退场星携由核心按实际冷却、合轴与离场状态派生'};
     }
-    const output=outputs.get(action.id),triggerGroup=report?.triggeredSkillGroups?.find(group=>group.actionId===action.id);
-    const inputLife=lives.get(action.id);
+    const chargeEdited=editedChargeInputs.has(action.id);
+    const output=chargeEdited?null:outputs.get(action.id);
+    const triggerGroup=chargeEdited?null:report?.triggeredSkillGroups?.find(group=>group.actionId===action.id);
+    const inputLife=chargeEdited?null:lives.get(action.id);
     const life=triggerGroup&&!burstParents.has(action.id)?{...inputLife,stoppedAtMs:triggerGroup.stoppedAtMs,termination:triggerGroup.termination}:inputLife;
     const sourceHero=source.heroes?.find(hero=>hero.characterId===action.actorCharacterId);
     const sourceAction=sourceHero?.actions.find(entry=>entry.skillId===action.skillId);
@@ -1473,24 +1753,40 @@ export function projectCnPlanningTimeline({planning,actions=[],report=null,curre
     const compound=canDisplay&&!burstParents.has(action.id)&&triggerGroup?.finalActionId&&triggerGroup.finalActionId!==action.id;
     const tail=compound&&planningCompoundTail(triggerGroup,report,cnHandoffActorId(action),output.startMs);
     if(compound)compoundTails.set(action.id,tail?{...tail,startMs:action.startMs+tail.startMs-output.startMs}:null);
-    const summerHeavy=isSummerHeavy(action)&&!action.sourceTriggeredFragment&&source.catalog?.sourceSnapshotId===CN_PUBLIC_BETA_SOURCE_ID;
-    const summerEntry=summerHeavy?summerCompoundEntry(actions,action,current?report:null,baseline,baselinesByCharacter,current?tail:null):null;
-    if(summerEntry)summerCompounds.set(action.id,summerEntry);
+    const publicInput=!action.sourceTriggeredFragment&&publicBeta;
+    const summerHeavy=publicInput&&isSummerHeavy(action);
+    const chargeCurrent=currentHandoffReport&&!chargeEdited;
+    const summerEntry=summerHeavy?summerCompoundEntry(actions,action,chargeCurrent?report:null,
+      baseline,baselinesByCharacter,chargeCurrent?tail:null):null;
+    const setup=baselinesByCharacter?.[action.actorCharacterId]??baseline;
+    const retainedCharge=compound&&sourceAction?.actionKind==='charged-attack'&&
+      (reportContextKey==null||contextKey==null||reportContextKey===contextKey);
+    const witnessed=publicInput&&(!canDisplay||!currentHandoffReport&&retainedCharge)?authoredHandoffWitness(actions,action,setup):null;
+    const measuredEntry=summerEntry??(currentHandoffReport&&tail&&publicInput?
+      observedHandoffCompoundEntry(actions,action,report,baseline,baselinesByCharacter,tail,triggerGroup):witnessed);
+    const measuredCompound=measuredEntry?.compound;
+    const chargeWitnessMissing=publicInput&&hasCnStaticCompoundSkillInput(action.actorCharacterId,action.skillId)&&
+      (compound||chargeEdited||!canDisplay&&action.chargeDurationMs!=null)&&!measuredEntry;
+    if(measuredEntry||chargeWitnessMissing)compoundEntries.set(action.id,measuredEntry);
     const burstFragment=burstIds.has(action.id);
     const tap=report?.normalInputGestures?.find(input=>input.actionId===action.id);
     const instantCounter=action.actorCharacterId===101010&&inputLife?.stoppedAtMs===output?.startMs;
     const terminal=(tap||instantCounter)&&triggerGroup?outputs.get(triggerGroup.finalActionId):null;
     const terminalPresentation=terminal?report?.planningAdapter?.actionPresentations?.[terminal.skillId]:null;
     const normalTerminal=terminalPresentation?.actionKind==='normal-attack'?terminal:null;
-    const presentationOutput=summerHeavy&&canDisplay&&tail?tail:normalTerminal??(instantCounter?terminal:null)??output;
+    const presentationOutput=(summerHeavy||measuredCompound?.phases)&&canDisplay&&tail?tail:normalTerminal??(instantCounter?terminal:null)??output;
     const presentationLife=presentationOutput!==output?lives.get(presentationOutput?.id):life;
     const displayedLife=instantCounter&&terminal?presentationLife:life;
-    const presentationSkillId=presentationOutput?.skillId??summerEntry?.skillId;
-    const presentationFormIndex=presentationLife?.formIndex??summerEntry?.formIndex;
+    const presentationSkillId=presentationOutput?.skillId??measuredEntry?.skillId;
+    const presentationFormIndex=presentationLife?.formIndex??measuredEntry?.formIndex;
     const actualPresentation=canDisplay?report?.planningAdapter?.actionPresentations?.[presentationSkillId]:null;
-    const item=getCnPlanningActionPresentation(canDisplay?presentationSkillId:hint?.skillId??summerEntry?.skillId??action.skillId,
-      canDisplay?presentationFormIndex:hint?.formIndex??summerEntry?.formIndex??0,actualPresentation??sourceAction,
-      source.catalog?.sourceSnapshotId,canDisplay?(presentationLife?.controlId??presentationSkillId):hint?.controlId??summerEntry?.controlId??null);
+    const item=getCnPlanningActionPresentation(canDisplay?presentationSkillId:hint?.skillId??measuredEntry?.skillId??action.skillId,
+      canDisplay?presentationFormIndex:hint?.formIndex??measuredEntry?.formIndex??0,actualPresentation??sourceAction,
+      source.catalog?.sourceSnapshotId,canDisplay?(presentationLife?.controlId??presentationSkillId):hint?.controlId??measuredEntry?.controlId??null);
+    if(action.actorCharacterId===112001&&measuredCompound?.effectiveHoldDurationMs>0){
+      item.standardName=`重击 · 蓄力 ${(measuredCompound.effectiveHoldDurationMs/1000).toFixed(2)} 秒`;
+      item.name=sourceAction?.name??'重击';
+    }
     if(action.sourceSwitchTriggerPhase){
       item.standardName=action.sourceSwitchTriggerPhase==='on-enter'?'入场星携':'退场星携';item.actionKind='star-carry';
     }
@@ -1507,6 +1803,9 @@ export function projectCnPlanningTimeline({planning,actions=[],report=null,curre
     if(!item.display&&sequence!=null&&!action.sourceTriggeredFragment)name+=` · 第${sequence}段`;
     if(action.sourceTriggeredFragment&&!action.sourceSwitchTriggerPhase&&!burstFragment)name+=` · 追击`;
     const timingStatus=canDisplay?(current?'computed':'stale'):'pending';
+    const sourceHandoffContext=canDisplay&&(inputLife?.controlId===10100343?
+      openingHanHandoffContext(action,inputLife,report,actions,
+        baselinesByCharacter?.[action.actorCharacterId]?.grade??baseline?.grade??0,currentHandoffReport):sourceContexts.get(action.id));
     const pendingDuration=pendingCnActionDuration(action,sourceAction,item.actionKind);
     if(!canDisplay)pendingDurations.set(action.id,pendingDuration);
     const displayFact=displayFacts.get(action.id);
@@ -1520,14 +1819,38 @@ export function projectCnPlanningTimeline({planning,actions=[],report=null,curre
       completion?.pendingReason==='bullet-firing-observation-incomplete'?'观察窗口内未发完':status==='natural-end'?'自然结束':status==='complete-follow-through'?
       (item.actionKind==='normal-attack'?'连段衔接 · 伤害完整':'完整出伤后衔接'):
       status==='damage-interrupted'&&completion?.confirmedMissingCount>0?`打断 · 少${completion.confirmedMissingCount}次伤害`:'衔接结果待确认';
+    const holdReceipt=automaticHoldReceipts?.get(action.id);
+    // Summer's native full-charge transition enters the spear immediately from this input's charging body.
+    const fullChargeTailMs=summerHeavy&&inputLife?.controlId===summerHeavyId&&inputLife?.formIndex===0&&
+      tail?.mainLifecycle?.controlId===summerSpearId&&[0,1,2].includes(tail.mainLifecycle.formIndex)&&
+      inputLife.stoppedAtMs===tail.startMs&&tail.mainLifecycle.startedAtMs===tail.startMs?tail.startMs:null;
+    const automaticHold=holdReceipt&&sourceAction?.actionKind==='charged-attack'&&!action.sourceTriggeredFragment?
+      projectCnAutomaticHoldEvidence({action,output,priorInput,actorId:cnHandoffActorId(action),
+        observationEndMs:report.observationEndMs,receipt:holdReceipt,fullChargeTailMs}):null;
+    const explicitHold=explicitHoldReceipts.get(action.id);
+    const matchedRelease=explicitHold?.actorId===cnHandoffActorId(action)&&explicitHold.durationMs===action.chargeDurationMs&&
+      Number.isSafeInteger(explicitHold.durationMs)&&explicitHold.durationMs>0&&output?.startMs===action.startMs&&
+      explicitHold.inputTimeMs===action.startMs+explicitHold.durationMs&&explicitHold.inputTimeMs<=report.observationEndMs;
+    const witnessedBodyRelease=holdReceipt?.status==='source-hold-body'&&action.chargeDurationMs==null&&
+      holdReceipt.actorId===cnHandoffActorId(action)&&measuredCompound?.effectiveHoldDurationMs>0&&
+      output?.startMs===action.startMs&&Number.isSafeInteger(tail?.startMs)&&holdReceipt.stoppedAtMs===tail.startMs&&
+      inputLife?.stoppedAtMs===tail.startMs&&tail.startMs-action.startMs===measuredCompound.effectiveHoldDurationMs;
+    const staticHold=timingStatus!=='stale'?measuredCompound?.effectiveHoldDurationMs:null;
+    const holdDuration=matchedRelease?explicitHold.durationMs:witnessedBodyRelease?holdReceipt.stoppedAtMs-action.startMs:staticHold??null;
+    const hold=automaticHold??(holdDuration!=null?{effectiveHoldDurationMs:holdDuration,effectiveHoldEvidence:{
+      inputActionId:action.id,actorId:cnHandoffActorId(action),inputSkillId:action.skillId,inputStartMs:action.startMs,
+      source:matchedRelease||witnessedBodyRelease?'source-release':'static-verified-release',
+    }}:{effectiveHoldDurationMs:null});
     return {id:action.id,type:'skill',actorId:`actor-${action.actorCharacterId}`,skillId:canDisplay?(summerHeavy&&tail?tail.skillId:instantCounter&&terminal?terminal.skillId:output.skillId):hint?.skillId??summerEntry?.skillId??action.skillId,
       inputSkillId:action.skillId,name,flavorName:item.name??sourceAction?.name,actionKind:item.actionKind,icon:item.icon,
       ...(display?{display}:{}),
       inputActionKind:sourceAction?.actionKind,
       ...(hint?{provisionalDerived:true,presentationHint:hint}:{}),
-      ...(summerEntry?{compoundHandoff:summerEntry.compound}:summerHeavy?{handoffVerification:'unverified-derived-handoff'}:{}),
-      ...(canDisplay&&sourceContexts.has(action.id)?{sourceHandoffContext:sourceContexts.get(action.id)}:{}),
+      ...(measuredCompound?{compoundHandoff:measuredCompound}:summerHeavy||chargeWitnessMissing?{handoffVerification:'unverified-derived-handoff'}:{}),
+      ...(sourceHandoffContext?{sourceHandoffContext}:{}),
+      ...(action.normalInputMode!=null?{normalInputMode:action.normalInputMode}:{}),
       ...(action.chargeDurationMs != null ? { chargeDurationMs: action.chargeDurationMs } : {}),
+      ...(sourceAction?.actionKind==='charged-attack'?hold:{}),
       timelineName:action.sourceSwitchTriggerPhase?item.standardName:action.sourceTriggeredFragment&&!burstFragment?`${item.display?.variantName??item.standardName??item.name}追击`:
         display?.variantName??(sequence!=null?`${enhanced?'强化':''}普攻${sequence}`:item.standardName??item.name),
       shortName:action.sourceSwitchTriggerPhase?(action.sourceSwitchTriggerPhase==='on-enter'?'入':'退'):action.sourceTriggeredFragment&&!burstFragment?'追':`${ACTION_SHORT_NAMES[item.actionKind]??item.standardName??item.name}${sequence??''}`,
@@ -1550,7 +1873,9 @@ export function projectCnPlanningTimeline({planning,actions=[],report=null,curre
   });
   if(source.catalog?.sourceSnapshotId===CN_PUBLIC_BETA_SOURCE_ID){
     projectCnPetActionLanes(projected,outputs,report,current);
-    if(optimalDisplayCutoff!==false)applyCnOptimalDisplayCutoffs(projected,compoundTails,pendingDurations,burstParents,summerCompounds);
+    if(optimalDisplayCutoff!==false)applyCnOptimalDisplayCutoffs(projected,compoundTails,pendingDurations,burstParents,compoundEntries,{
+      actions,report,currentReport:currentHandoffReport?report:null,baseline,baselinesByCharacter,outputs,editedChargeInputs,
+    });
   }
   if (actionIssues.length) {
     const byId = new Map(projected.map(action => [action.id, action]));

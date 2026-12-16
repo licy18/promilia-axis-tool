@@ -213,11 +213,7 @@ export function createCnSharedBulletRuntime({scenario,binding,freezeWorld,freeze
     const match = /^\d+:(\d+)(?::contact:\d+)?$/.exec(id.slice(entry.run.id.length + 1));
     if (!match) return null;
     const root = entry.context.rootBornRequest, born = entry.context.currentBornRequest;
-    const prefix = root?.actionId + ':emitter:';
-    const emission = root?.id.startsWith(prefix) ? root.id.slice(prefix.length) : '';
-    const lineage = entry.context.depth ? entry.context.sourceLineage :
-      /^\d+:\d+(?::(?:ring-born|born):\d+)?$/.test(emission)
-        ? [root.sourceKey, emission, root.bulletId, root.shootSlotId, root.bornIndex ?? 0] : null;
+    const lineage = entry.context.depth ? entry.context.sourceLineage : rootLineage(root,entry.context.ownerEntityId);
     if (!lineage || !born.sourceKey) return null;
     const action = Number(match[1]), key = kind + ':' + action;
     const counts = entry.sourceActuatorCounts ??= new Map(), last = counts.get(key);
@@ -225,6 +221,20 @@ export function createCnSharedBulletRuntime({scenario,binding,freezeWorld,freeze
     const ordinal = last?.id === request ? last.ordinal : (last?.ordinal ?? -1) + 1;
     counts.set(key, {id:request,ordinal});
     return [[lineage,born.sourceKey,born.bulletId,born.shootSlotId,born.bornIndex??0],action,ordinal];
+  }
+  function rootLineage(root,ownerEntityId){
+    if(!root?.sourceKey||typeof root.actionId!=='string')return null;
+    const cast=root.nativeCoffinCastId??root.nativeEnemyCastId;
+    const instance=root.summonedItemInstanceId??ownerEntityId;
+    const prefix=(cast??root.actionId)+':emitter:';
+    const emission=root.id.startsWith(prefix)?root.id.slice(prefix.length):'';
+    if(!/^\d+:\d+(?::(?:ring-born|born):\d+)?$/.test(emission))return null;
+    const shot=[root.sourceKey,emission,root.bulletId,root.shootSlotId,root.bornIndex??0];
+    if(!cast)return shot;
+    if(typeof instance!=='string'||!instance.startsWith(root.actionId+':')||!cast.startsWith(instance+':cast:'))return null;
+    const birth=instance.slice(root.actionId.length+1),castOrdinal=cast.slice(instance.length+6);
+    if(!/^(?:loop:\d+:)?summon:\d+:(?:coffin|elf|enemy)$/.test(birth)||!/^\d+$/.test(castOrdinal))return null;
+    return ['summon',birth,Number(castOrdinal),root.skillId,shot];
   }
   function collect(entry,delta){
     for (const event of delta.events) {
@@ -241,6 +251,12 @@ export function createCnSharedBulletRuntime({scenario,binding,freezeWorld,freeze
     // damage leaf ast_796) from a descendant bullet's own-element action.
     // Record the possible addresses. Only settled hits enter completion facts.
     for (const event of delta.ownEvents ?? []) {
+      const items=event.ownElements.flatMap((ref,index)=>
+        ref.type==='ConfigTSummonElementParams'&&ref.resolved&&Number.isSafeInteger(ref.elementId)&&ref.sourceKey
+          ?[{index,elementId:ref.elementId,sourceKey:ref.sourceKey}]:[]);
+      const itemSource=items.length&&sourceActuation(entry,event.id,'item-creation');
+      if(itemSource)result.journal.push({kind:'source-bullet-item-identity',id:event.id,actorId:event.actorId,
+        actionId:event.actionId,skillId:event.skillId,targetId:scenario.enemy.id,items,sourceIdentityPath:itemSource});
       if (event.skillId !== 10101042 || event.consumePackTargetAdmitted !== true) continue;
       const leaves = event.ownElements.flatMap((ref, index) =>
         ref.type === 'ConfigTConsumePackElementParams' && ref.resolved &&

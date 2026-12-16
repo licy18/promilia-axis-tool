@@ -11,6 +11,41 @@ export const TIMELINE_OPERATION_INPUT_CONTRACT_NAME =
   'AzPrTimelineOperationInputProjection';
 const planningDerivedKinds = new Set(['star-carry', 'entry-skill', 'exit-skill', 'pet-response', 'pet-triggered-cast']);
 
+export function indexCnAutomaticHoldReceipts(receipts) {
+  const byInputId = new Map();
+  for (const receipt of receipts ?? []) {
+    if (receipt.durationMs != null || !(
+      receipt.mode === 'automatic-source-final-stage' && receipt.status === 'source-release-resolved' ||
+      receipt.mode === 'automatic-source-hold' && receipt.status === 'source-hold-body'
+    )) continue;
+    const inputId = receipt.semanticActionId ?? receipt.actionId;
+    if (inputId != null) byInputId.set(inputId, byInputId.has(inputId) ? null : receipt);
+  }
+  return byInputId;
+}
+
+export function projectCnAutomaticHoldEvidence({ action, output, priorInput, actorId, observationEndMs, receipt, fullChargeTailMs }) {
+  if (action.id == null || actorId == null || action.chargeDurationMs != null || !receipt || output?.id !== action.id ||
+      output.actorId !== actorId || output.startMs !== action.startMs ||
+      priorInput?.actionId !== action.id || priorInput.skillId !== action.skillId ||
+      receipt.actorId !== actorId || (receipt.semanticActionId ?? receipt.actionId) !== action.id ||
+      receipt.semanticActionId != null && receipt.semanticInputStartMs !== action.startMs) return null;
+
+  // timeMs is the dispatched successor's time and may include a delay after release.
+  const resolvedRelease = receipt.status === 'source-release-resolved';
+  const releaseMs = resolvedRelease ? receipt.inputTimeMs :
+    receipt.stoppedAtMs === fullChargeTailMs ? fullChargeTailMs : null;
+  if (!Number.isFinite(releaseMs) || releaseMs <= action.startMs ||
+      !Number.isFinite(observationEndMs) || releaseMs > observationEndMs) return null;
+  return {
+    effectiveHoldDurationMs: releaseMs - action.startMs,
+    effectiveHoldEvidence: {
+      inputActionId: action.id, actorId, inputSkillId: action.skillId, inputStartMs: action.startMs,
+      source: resolvedRelease ? 'source-release' : 'summer-spear',
+    },
+  };
+}
+
 export function projectTimelineOperationInputs({
   actions = [],
   actors = [],
@@ -659,10 +694,17 @@ function createActionMarker({
   const binding = resolveAzPrActionInputBinding(action, actionMapping);
   if (!binding) return null;
   const inputTrigger = planningMode ? action.inputTrigger : resolveActionInputTrigger(action, actionMapping);
-  const declaredHoldMs = planningMode ? finiteNumber(action.chargeDurationMs) : 0;
-  const mode = declaredHoldMs > 0 ? 'hold' : inputTrigger?.mode ??
+  const declaredHoldMs = planningMode ? Math.max(0, finiteNumber(action.chargeDurationMs)) : 0;
+  const evidence = action.effectiveHoldEvidence;
+  const autoHoldMs = planningMode && binding.command === 'charged-attack' && action.chargeDurationMs == null &&
+    action.timing?.status !== 'stale' && !action.displayTimingPending && evidence &&
+    evidence.inputActionId === action.id && evidence.actorId === action.actorId &&
+    evidence.inputSkillId === (action.inputSkillId ?? action.skillId) && evidence.inputStartMs === action.startMs
+    ? Math.max(0, finiteNumber(action.effectiveHoldDurationMs))
+    : 0;
+  const mode = declaredHoldMs > 0 || autoHoldMs > 0 ? 'hold' : inputTrigger?.mode ??
     (planningMode ? action.inputMode : undefined) ?? binding.defaultMode ?? 'press';
-  const requestedHoldMs = declaredHoldMs || finiteNumber(inputTrigger?.holdTriggerTimeMs);
+  const requestedHoldMs = declaredHoldMs || autoHoldMs || finiteNumber(inputTrigger?.holdTriggerTimeMs);
   const holdDurationMs = mode === 'hold' && requestedHoldMs > 0 ? requestedHoldMs : null;
   const contextualInputScheduling = planningMode ? null : action.contextualInputScheduling ?? null;
   const physicalInput = planningMode ? null : action.physicalInput ?? null;
@@ -705,6 +747,9 @@ function createActionMarker({
     startMs,
     endMs,
     durationMs: endMs == null ? 0 : endMs - startMs,
+    holdDurationSource: mode === 'hold' && endMs > startMs
+      ? declaredHoldMs > 0 ? 'declared' : autoHoldMs > 0 ? 'auto-full-charge' : 'trigger'
+      : null,
     actionId: String(action.id ?? ''),
     relatedActionIds: jointAttackPair
       ? [String(action.id), String(jointAttackPair.kiboAction.id)]

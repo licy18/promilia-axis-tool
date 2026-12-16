@@ -334,11 +334,13 @@
 
     <slot name="review-detail" />
     <div v-if="planningMode" class="cn-drag-feedback" :class="[cnDragFeedbackStatus,{'pending-warning':planningPreview?.pendingError}]"
-      data-testid="cn-drag-feedback" :data-status="cnDragFeedbackStatus" :data-handoff-snap="activeCnHandoffOverlay?.snapped?.kind || ''" :data-cn-tooltip="planningPreview?.error || undefined" role="status">
-      <WarningFilled v-if="cnDragFeedbackStatus==='blocked' || cnWrongDropLaneId || dragState?.outOfBounds" aria-hidden="true" />
+      data-testid="cn-drag-feedback" :data-status="cnDragFeedbackStatus" :data-handoff-snap="activeCnHandoffOverlay?.snapped?.kind || ''" :data-handoff-state="activeCnHandoffState.state || ''" :data-cn-tooltip="planningPreview?.error || undefined" role="status">
+      <WarningFilled v-if="cnDragFeedbackStatus==='blocked' || cnWrongDropLaneId || dragState?.outOfBounds || activeCnHandoffState.state==='blocked'" aria-hidden="true" />
       <span v-if="dragState?.outOfBounds">已拖出时间轴区域 · 松手将取消还原 · Esc 取消</span>
       <span v-else-if="cnLibraryDrag && !cnLibraryDrag.targetLaneId">{{ cnLibraryDropInstruction }}</span>
       <span v-else-if="activeCnHandoffOverlay?.snapped">{{ formatCnHandoffSnapBanner(activeCnHandoffOverlay.snapped) }}</span>
+      <span v-else-if="activeCnHandoffState.state === 'blocked'">{{ activeCnHandoffState.bannerText }}</span>
+      <span v-else-if="activeCnHandoffState.state === 'unverified'">{{ activeCnHandoffState.bannerText }}</span>
       <span v-else-if="activeCnHandoffOverlay?.altDisabled && activeCnHandoffOverlay.ruler.markers.length">Alt 已解除衔接微磁吸 · 自由 20ms 网格对齐 · Esc 取消</span>
       <span v-else>{{ planningPreview?.status==='blocked' ? `当前位置冲突：${planningPreview.error}` :
         planningPreview?.pendingError ? `正在确认当前位置 · 上次检查：${planningPreview.pendingError}` :
@@ -1019,9 +1021,10 @@
                 :data-merged-count="marker.points.length"
                 :data-delta-ms="marker.points.map(point => point.deltaMs).join(',')"
                 :data-snapped="isCnHandoffMarkerSnapped(marker) ? 'true' : 'false'"
+                :data-snap-eligible="marker.points.some(point => point.snapEligible) ? 'true' : 'false'"
                 :data-glyph-row="activeCnHandoffOverlay.markerLayouts[markerIndex]?.glyphRow ?? 0"
                 :data-label-row="activeCnHandoffOverlay.markerLayouts[markerIndex]?.row ?? 0"
-                :data-cn-tooltip="formatCnHandoffMarkerTooltip(marker) || undefined"
+                :data-cn-tooltip="formatCnHandoffMarkerTooltip(marker, activeCnHandoffOverlay.guide) || undefined"
                 :style="{ left: `${clampPercent(durationMs > 0 ? (marker.inputAtMs / durationMs) * 100 : 0)}%` }"
               >
                 <span
@@ -1046,6 +1049,16 @@
                       height="9"
                     >
                       <polygon points="5,0.6 9.4,5 5,9.4 0.6,5" fill="currentColor" />
+                    </svg>
+                    <svg
+                      v-else-if="glyphKind === 'effectSafe'"
+                      class="cn-handoff-glyph-icon is-glyph-effectSafe"
+                      data-handoff-glyph-kind="effectSafe"
+                      viewBox="0 0 10 10"
+                      width="9"
+                      height="9"
+                    >
+                      <polygon points="5,0.4 6.5,3.5 9.6,5 6.5,6.5 5,9.6 3.5,6.5 0.4,5 3.5,3.5" fill="currentColor" />
                     </svg>
                     <svg
                       v-else-if="glyphKind === 'earliest'"
@@ -1907,10 +1920,12 @@
         class="cn-action-drag-ghost"
         :class="[
           cnActionDragGhost.snapKind ? `is-snap-${cnActionDragGhost.snapKind}` : '',
+          cnActionDragGhost.handoffState ? `is-state-${cnActionDragGhost.handoffState}` : '',
           { 'is-out-of-bounds': cnActionDragGhost.outOfBounds },
         ]"
         :data-theme="cnActionDragGhost.theme"
         :data-snap-kind="cnActionDragGhost.snapKind || ''"
+        :data-handoff-state="cnActionDragGhost.handoffState || ''"
         :data-out-of-bounds="cnActionDragGhost.outOfBounds ? 'true' : 'false'"
         :style="cnActionDragGhost.style"
         data-testid="cn-action-drag-ghost"
@@ -2073,6 +2088,7 @@ import {
   snapCnHandoffRuler,
   snapCnPlanningInputMs,
 } from '../../domain/cnPlanningTimeline';
+import { lookupCnStaticHandoffEntry } from '../../domain/cnStaticHandoffCatalog';
 import { formatStat } from './cnDisplayFormat';
 import CnLevelSliderInput from './CnLevelSliderInput.vue';
 import { useCnLoadoutModalFocus } from './CnDirectLoadoutModal.vue';
@@ -2099,7 +2115,15 @@ import { resolveWorkbenchActionVisualIdentity } from '../../domain/workbenchActi
 import { resolveVerifiedActionRuntimeResolution } from './verifiedActionMechanicsTrace';
 import { projectTimelineStateDisplaySeries } from '../../simulation/projection/projectTimelineStateDisplaySeries';
 import { readCnSpecialResourceCurveAt } from '../../simulation/projection/cnTimelineOverlayProjection';
-import { resolveCnBuffEndReason, resolveCnBuffProviderName } from './cnCoreBuffPresentation';
+import {
+  classifyCnHandoffState,
+  formatCnHandoffPointLabel,
+  formatCnHandoffPreservedEffectsSummary,
+  hasCnVerifiedEffectSafe,
+  resolveCnBuffEffectiveProvider,
+  resolveCnBuffEndReason,
+  resolveCnBuffProviderName,
+} from './cnCoreBuffPresentation';
 import { isSwitchTriggeredDerivedAction } from '../../simulation/generation/switchTriggeredActionGeneration';
 import TimelineInitialEnergyInput from './TimelineInitialEnergyInput.vue';
 import CnTimelineBuffBand from './CnTimelineBuffBand.vue';
@@ -3402,6 +3426,7 @@ function resolveCnActionHandoffSpec(action) {
 function cnDragHandoffGuideQuality(guide) {
   if (!guide) return 0;
   if (guide.status === 'verified' && Number.isFinite(guide.safe?.inputAtMs)) return 4;
+  if (hasCnVerifiedEffectSafe(guide)) return 3.5;
   if (guide.status === 'blocked') return 3;
   if (guide.status === 'candidate' && Number.isFinite(guide.safe?.inputAtMs)) return 2.5;
   if (guide.status === 'candidate') return 2;
@@ -3522,6 +3547,8 @@ function computeDragHandoffRuler(state, rectWidth, referenceMs) {
 function cnHandoffMarkerPrimaryKind(marker) {
   const safe = marker?.points?.find(point => point.kind === 'safe');
   if (safe) return 'safe';
+  const effectSafe = marker?.points?.find(point => point.kind === 'effectSafe');
+  if (effectSafe) return 'effectSafe';
   return marker?.points?.[0]?.kind ?? 'earliest';
 }
 function cnHandoffMarkerKinds(marker) {
@@ -3533,15 +3560,12 @@ function cnHandoffMarkerKinds(marker) {
 }
 function formatCnHandoffSnapBanner(snap) {
   if (!snap) return '';
-  const sec = `${(snap.inputAtMs / 1000).toFixed(2)}s`;
-  if (snap.kind === 'safe') return `◆ ${snap.label} · ${sec}`;
-  if (snap.kind === 'earliest') return `▽ ${snap.label} · ${sec} · 可能丢后端伤`;
-  return `‖ ${snap.label} · ${sec}`;
+  return classifyCnHandoffState(null, snap).bannerText;
 }
 function formatCnHandoffMarkerSummary(marker) {
   const points = marker?.points ?? [];
   if (!points.length) return '';
-  if (points.length === 1) return points[0].label;
+  if (points.length === 1) return formatCnHandoffPointLabel(points[0]);
   const kinds = cnHandoffMarkerKinds(marker);
   const allCoincident = points.every(point => !point.deltaMs);
   if (allCoincident && kinds.length === 2 && kinds.includes('earliest') && kinds.includes('sustained')) {
@@ -3553,19 +3577,31 @@ function formatCnHandoffMarkerSummary(marker) {
   const seen = new Set();
   for (const point of points) {
     const deltaText = point.deltaMs ? `(${point.deltaMs > 0 ? '+' : ''}${point.deltaMs}ms)` : '';
-    const token = `${point.label}${deltaText}`;
+    const token = `${formatCnHandoffPointLabel(point)}${deltaText}`;
     if (seen.has(token)) continue;
     seen.add(token);
     parts.push(token);
   }
   return parts.join(' · ');
 }
-function formatCnHandoffMarkerTooltip(marker) {
+function formatCnHandoffMarkerTooltip(marker, guide = null) {
+  const preservedSummary = formatCnHandoffPreservedEffectsSummary(guide);
   return (marker?.points ?? []).map(point => {
+    const label = formatCnHandoffPointLabel(point);
     const sec = `${(point.inputAtMs / 1000).toFixed(2)}s`;
     const delta = point.deltaMs ? ` (${point.deltaMs > 0 ? '+' : ''}${point.deltaMs}ms)` : '';
-    const warn = point.kind === 'earliest' ? ' · 可能丢后端伤' : '';
-    return `${point.label} · ${sec}${delta}${warn}`;
+    if (point.kind === 'effectSafe') {
+      return preservedSummary
+        ? `${label} · ${sec}${delta} · ${preservedSummary}`
+        : `${label} · ${sec}${delta}`;
+    }
+    if (point.kind === 'earliest') {
+      const warn = point.snapEligible === false
+        ? ' · 未核验（不磁吸）'
+        : ' · 可能丢后端伤';
+      return `${label} · ${sec}${delta}${warn}`;
+    }
+    return `${label} · ${sec}${delta}`;
   }).join('\n');
 }
 function estimateCnHandoffLabelWidthPx(text, { mono = false } = {}) {
@@ -3791,6 +3827,17 @@ const activeCnHandoffOverlay = computed(() => {
   }
   return null;
 });
+const activeCnHandoffState = computed(() => {
+  const state = dragState.value;
+  if (state?.moved && !state.outOfBounds) {
+    return classifyCnHandoffState(state.handoffGuide ?? null, state.handoffSnap ?? null);
+  }
+  const libDrag = cnLibraryDrag.value;
+  if (libDrag?.targetLaneId) {
+    return classifyCnHandoffState(libDrag.handoffGuide ?? null, libDrag.handoffSnap ?? null);
+  }
+  return { state: '', label: '', badgeText: '', bannerText: '' };
+});
 const cnLibraryAlignPillStyle = computed(() => {
   const overlay = activeCnHandoffOverlay.value;
   if (!overlay || overlay.source !== 'library' || cnDropTimeNearRight.value || overlay.alignPillLeftOffsetPx <= 4) {
@@ -3942,16 +3989,9 @@ const cnActionDragGhost = computed(() => {
   const lane = timelineLanes.value.find(item => item.id === state.initialLaneId);
   const accentVar = lane ? cnLaneColorVar(lane) : '--slot-a';
   const snapped = state.handoffSnap ?? null;
-  const isUnverifiedCandidate = Boolean(
-    !state.outOfBounds &&
-    !snapped &&
-    state.handoffGuide?.status === 'candidate' &&
-    !Number.isFinite(state.handoffGuide?.safe?.inputAtMs) &&
-    (state.handoffGuide.skipVerification === true ||
-      state.handoffGuide.reason === 'unverified-derived-handoff' ||
-      state.handoffGuide.reasons?.includes('unverified-derived-handoff') ||
-      state.handoffGuide.reasons?.includes('same-tick-trigger-order-unproven'))
-  );
+  const handoffStateInfo = state.outOfBounds
+    ? { state: '', bannerText: '' }
+    : classifyCnHandoffState(state.handoffGuide ?? null, snapped);
   const confirmedDisplay = state.actionIds.length === 1 ? (action.display ?? null) : null;
   const confirmedBadge = confirmedDisplay?.badge ?? null;
   return {
@@ -3963,11 +4003,8 @@ const cnActionDragGhost = computed(() => {
       : (confirmedDisplay?.variantName || action.timelineName || action.name || '动作'),
     timeText: `${(startMs / 1000).toFixed(2)}s · ${frame}F`,
     snapKind: state.outOfBounds ? '' : (snapped?.kind || ''),
-    snapText: state.outOfBounds
-      ? ''
-      : (snapped
-        ? formatCnHandoffSnapBanner(snapped)
-        : (isUnverifiedCandidate ? '自然结束 · 保伤待核' : '')),
+    handoffState: handoffStateInfo.state || '',
+    snapText: state.outOfBounds ? '' : (handoffStateInfo.bannerText || ''),
     outOfBounds: Boolean(state.outOfBounds),
     altDisabled: Boolean(state.altKey),
     style: {
@@ -5299,8 +5336,19 @@ function cnBuffBarsForLane(lane) {
     return bars
       .filter(b => b.targetKind === 'hero' && b.targetId === lane.actorId && visibleFilter(b))
       .map(bar => {
-        const providerLabel = resolveCnBuffProviderLabel(bar);
-        const enriched = providerLabel && bar.providerLabel !== providerLabel ? { ...bar, providerLabel } : bar;
+        const effectiveProvider = resolveCnBuffEffectiveProvider(bar, {
+          actors: props.actors,
+          kibos: props.kibos,
+          report: effectiveReport,
+          actions: props.actions,
+          allBars: bars,
+        });
+        const enriched = {
+          ...bar,
+          ...(effectiveProvider.providerKey ? { providerKey: effectiveProvider.providerKey } : {}),
+          ...(effectiveProvider.providerName ? { providerLabel: effectiveProvider.providerName } : {}),
+          ...(effectiveProvider.inheritedOnSwitch ? { inheritedOnSwitch: true } : {}),
+        };
         if (!enriched.isStance && enriched.elementId !== 101010129 && enriched.coreBuffRole !== 'core-stance') {
           return annotateEndReason(enriched);
         }
@@ -6694,6 +6742,29 @@ function isCnActionTimingPending(action) {
   return !['computed', 'observed'].includes(action.timing?.status) || Boolean(action.displayTimingPending);
 }
 
+function resolveCnActionEffectSafeCatalogMeta(action) {
+  if (!action || action.type !== 'skill') return null;
+  const charId = Number(
+    action.actorCharacterId ?? (/^actor-(\d+)$/.exec(String(action.actorId ?? ''))?.[1] ?? NaN)
+  );
+  const skillId = Number(action.inputSkillId ?? action.skillId);
+  if (!Number.isSafeInteger(charId) || !Number.isSafeInteger(skillId)) return null;
+  const entry = lookupCnStaticHandoffEntry({
+    characterId: charId,
+    skillId,
+    controlId: action.mainLifecycle?.controlId != null ? Number(action.mainLifecycle.controlId) : undefined,
+    formIndex: action.mainLifecycle?.formIndex ?? 0,
+    actionKind: action.inputActionKind ?? action.actionKind,
+    sourceContext: action.sourceHandoffContext,
+  });
+  if (!entry || entry.bestCutoffDeltaMs != null) return null;
+  const effectTransitions = Object.entries(entry.transitions ?? {}).filter(
+    ([, t]) => Number.isFinite(t?.effectSafeDeltaMs) && Array.isArray(t?.preservedEffects) && t.preservedEffects.length > 0
+  );
+  if (!effectTransitions.length) return null;
+  return { entry, effectTransitions };
+}
+
 function actionDetail(action) {
   if (props.planningMode) {
     const shownMs = resolveTimelineActionDisplayDurationMs(action);
@@ -6708,6 +6779,10 @@ function actionDetail(action) {
     const cutoffText = cutoffApplied
       ? `占轴 ${(shownMs / 1000).toFixed(2)}s（最佳衔接）· 完整收招 ${(fullMs / 1000).toFixed(2)}s`
       : null;
+    const effectSafeMeta = !cutoffApplied ? resolveCnActionEffectSafeCatalogMeta(action) : null;
+    const resourceBlocked = Boolean(
+      action.timingWarning && /(?:能量不足|资源不足|SP|冷却)/iu.test(String(action.timingWarning))
+    );
     if (props.compactPlanning) {
       if (action.timing?.status === 'observed') {
         const observedLabel =
@@ -6720,19 +6795,33 @@ function actionDetail(action) {
       }
       const unverifiedHandoff = Boolean(
         !cutoffApplied &&
+        !effectSafeMeta &&
         (action.handoffVerification === 'unverified-derived-handoff' ||
           (action.provisionalDerived && action.optimalDisplayCutoffMs == null && Number.isFinite(action.optimalDisplayNaturalDurationMs)))
       );
       const isSettled = action.timing?.status === 'computed' && !action.displayTimingPending;
+      if (resourceBlocked) {
+        return shownMs > 0
+          ? `${Number((shownMs / 1000).toFixed(3))}秒 · 资源不足 · ${action.timingWarning}`
+          : `资源不足 · ${action.timingWarning}`;
+      }
       if (isSettled) {
         const statusText = action.completion?.label ?? '已结算';
-        if (cutoffText) return `${cutoffText} · ${statusText}`;
+        if (cutoffText) return `${cutoffText} · ${statusText} · 不丢伤最佳衔接`;
+        if (effectSafeMeta) {
+          return `${Number((shownMs / 1000).toFixed(3))}秒 · 保效果最佳衔接 · ${statusText}`;
+        }
         if (unverifiedHandoff && action.completion?.status !== 'damage-interrupted') {
           return `${Number((shownMs / 1000).toFixed(3))}秒 · 自然结束 · 保伤待核`;
         }
         return `${Number((shownMs / 1000).toFixed(3))}秒 · ${statusText}`;
       }
-      if (cutoffText) return `${cutoffText} · 静态预估`;
+      if (cutoffText) return `${cutoffText} · 静态预估 · 不丢伤最佳衔接`;
+      if (effectSafeMeta) {
+        return shownMs > 0
+          ? `${Number((shownMs / 1000).toFixed(3))}秒 · 保效果最佳衔接 · 静态预估`
+          : '保效果最佳衔接 · 静态预估';
+      }
       if (unverifiedHandoff) {
         return shownMs > 0
           ? `${Number((shownMs / 1000).toFixed(3))}秒 · 自然结束 · 保伤待核`
@@ -7595,7 +7684,7 @@ function handleDragMove(event) {
           currentOffsetMs = clampedCandidate;
           handoffSnap = {
             kind: snapped.kind,
-            label: snapped.label,
+            label: formatCnHandoffPointLabel(snapped),
             inputAtMs: snapped.inputAtMs,
             warning: snapped.kind === 'earliest' ? '可能丢后端伤' : '',
           };
@@ -9316,6 +9405,7 @@ h2 {
   --timestop-wash: rgba(0, 0, 0, 0.42);
   --timestop-line: #c5bdb278;
   --handoff-safe: #2dd4bf;
+  --handoff-effect-safe: #60a5fa;
   --handoff-earliest: #fb923c;
   --handoff-sustained: #facc15;
   --handoff-on-badge: #121519;
@@ -11576,6 +11666,13 @@ h2 {
   background: #0f766e;
   color: #ffffff;
 }
+.compact-planning .cn-library-align-line.is-snap-effectSafe {
+  border-left-color: #1d4ed8;
+}
+.compact-planning .cn-library-align-line.is-snap-effectSafe .cn-library-align-pill {
+  background: #1d4ed8;
+  color: #ffffff;
+}
 .compact-planning .cn-library-align-line.is-snap-earliest {
   border-left-color: #c2410c;
 }
@@ -11600,6 +11697,13 @@ h2 {
   background: #2dd4bf;
   color: #0f1716;
 }
+:global([data-theme='dark'] .timeline-panel.compact-planning .cn-library-align-line.is-snap-effectSafe) {
+  border-left-color: #60a5fa;
+}
+:global([data-theme='dark'] .timeline-panel.compact-planning .cn-library-align-line.is-snap-effectSafe .cn-library-align-pill) {
+  background: #60a5fa;
+  color: #0f172a;
+}
 :global([data-theme='dark'] .timeline-panel.compact-planning .cn-library-align-line.is-snap-earliest) {
   border-left-color: #fb923c;
 }
@@ -11616,6 +11720,7 @@ h2 {
 }
 .cn-handoff-ruler {
   --handoff-safe: #0f766e;
+  --handoff-effect-safe: #1d4ed8;
   --handoff-earliest: #c2410c;
   --handoff-sustained: #854d0e;
   --handoff-on-badge: #ffffff;
@@ -11628,6 +11733,7 @@ h2 {
 :global([data-theme='dark'] .timeline-panel .cn-handoff-ruler),
 :global([data-theme='dark'] .cn-handoff-ruler) {
   --handoff-safe: #2dd4bf;
+  --handoff-effect-safe: #60a5fa;
   --handoff-earliest: #fb923c;
   --handoff-sustained: #facc15;
   --handoff-on-badge: #121519;
@@ -11643,6 +11749,10 @@ h2 {
 .cn-handoff-marker.is-kind-safe {
   --handoff-color: var(--handoff-safe);
   color: var(--handoff-safe);
+}
+.cn-handoff-marker.is-kind-effectSafe {
+  --handoff-color: var(--handoff-effect-safe);
+  color: var(--handoff-effect-safe);
 }
 .cn-handoff-marker.is-kind-earliest {
   --handoff-color: var(--handoff-earliest);
@@ -11662,6 +11772,10 @@ h2 {
   transform: translateX(-0.75px);
 }
 .cn-handoff-marker.is-kind-safe .cn-handoff-stem {
+  z-index: 2;
+  border-left: 1.5px solid currentColor;
+}
+.cn-handoff-marker.is-kind-effectSafe .cn-handoff-stem {
   z-index: 2;
   border-left: 1.5px solid currentColor;
 }
@@ -11690,6 +11804,9 @@ h2 {
 .cn-handoff-marker.is-kind-safe .cn-handoff-glyph {
   z-index: 6;
 }
+.cn-handoff-marker.is-kind-effectSafe .cn-handoff-glyph {
+  z-index: 6;
+}
 .cn-handoff-glyph.is-multi-glyph {
   padding: 0 2px;
   border-radius: 3px;
@@ -11697,6 +11814,9 @@ h2 {
 }
 .cn-handoff-glyph-icon.is-glyph-safe {
   color: var(--handoff-safe);
+}
+.cn-handoff-glyph-icon.is-glyph-effectSafe {
+  color: var(--handoff-effect-safe);
 }
 .cn-handoff-glyph-icon.is-glyph-earliest {
   color: var(--handoff-earliest);
@@ -11778,6 +11898,18 @@ h2 {
 }
 .cn-action-drag-ghost[data-theme='dark'].is-snap-safe {
   border-left-color: #2dd4bf;
+}
+.cn-action-drag-ghost.is-snap-effectSafe {
+  border-left-color: #1d4ed8;
+}
+.cn-action-drag-ghost[data-theme='dark'].is-snap-effectSafe {
+  border-left-color: #60a5fa;
+}
+.cn-action-drag-ghost.is-state-blocked {
+  border-left-color: var(--mark, #c23b3d);
+}
+.cn-action-drag-ghost.is-state-unverified {
+  border-left-color: var(--warn, #7c560f);
 }
 .cn-action-drag-ghost.is-snap-earliest {
   border-left-color: #c2410c;

@@ -19,9 +19,9 @@ const fixtures=[
 ];
 
 let runtime, draft, base;
-function makeOptions({keys=seq,times:at=times,team=false,extra={},id=101010,pet=500001}={}) {
+function makeOptions({keys=seq,times:at=times,team=false,extra={},id=101010,pet=500001,charges=[]}={}) {
   const actions=keys.map((k,i)=>draft.createCnPlanningActionDraft({characterId:id,id:'a'+i,
-    skillId:id*100+k,startMs:at[i],...(k===1?{normalInputMode:'tap'}:{})}));
+    skillId:id*100+k,startMs:at[i],chargeDurationMs:charges[i],...(k===1?{normalInputMode:'tap'}:{})}));
   const baseline={...base,nativePanel:1,initialEnergy:100,characterLevel:100,grade:6,...extra};
   const teamIds=team?[id,107002,199001]:[id];
   const options={planning:draft.createCurrentCnPlanning(),teamSlots:teamIds.map(characterId=>({characterId})),baseline,actions,observationMs:30000};
@@ -205,6 +205,56 @@ describe('3217420 full Worker hit provenance A–F',()=>{
       }
     }
   });
+
+  it.each([
+    [0, 120, 0, '重击突刺'], [0, null, 1, '勇毅投枪'], [1, null, 2, '勇毅投枪'],
+  ])('names Summer grade %i hold %s by the executed release form', async (grade, charge, formIndex, name) => {
+    const result=await runtime({id:20,kind:'cn-planning',bossScope:true,resultMode:'full',
+      options:makeOptions({id:109002,keys:[12,10],times:[0,1800],charges:[null,charge],extra:{grade}})});
+    expect(result.ok,result.error).toBe(true);
+    const index=getCnHitIndex(result.report,'summer');
+    const rows=listActionHits(index,'a1').filter(row=>row.skill.id===10900241);
+    expect(rows.length).toBeGreaterThan(0);
+    for(const row of rows) {
+      expect(row.skill).toMatchObject({name,formIndex,standardName:'重击'});
+      const graph=projectHitOrigins(index,row.selection,'all');
+      const hit=graph.nodes.find(node=>node.kind==='hit');
+      const releaseAction=graph.nodes.find(node=>node.kind==='action'&&node.fields.skillId===10900241);
+      const releaseCast=graph.nodes.find(node=>node.kind==='cast'&&node.fields.skillId===10900241);
+      const rootCast=graph.nodes.find(node=>node.kind==='cast'&&node.fields.actionId==='a1');
+      const starSkill=graph.nodes.find(node=>node.kind==='cast'&&node.fields.actionId==='a0');
+      expect(releaseAction?.title).toBe(name);
+      expect(releaseCast?.title).toBe(name);
+      expect(rootCast?.title).toMatch(/^重击/u);
+      expect(starSkill?.title).toBe('旋光');
+      expect(graph.edges).toEqual(expect.arrayContaining([
+        expect.objectContaining({from:hit.id,to:releaseAction.id,relation:'producedBy'}),
+        expect.objectContaining({from:releaseAction.id,to:releaseCast.id,relation:'originCast'}),
+        expect.objectContaining({from:releaseCast.id,to:rootCast.id,relation:'originCast'}),
+        expect.objectContaining({from:rootCast.id,to:starSkill.id,relation:'originCast'}),
+      ]));
+      expect(graph.nodes.map(node=>node.title).join(' ')).not.toMatch(/重击\s*未蓄力|Skill\d|被动/u);
+    }
+  });
+
+  it.each([101003,101007,101010,101014,103002,108001,109002,111001,112001,112002,199001])(
+    'keeps the development heavy name out of the actual %i hit presentation', async characterId=>{
+      const result=await runtime({id:21,kind:'cn-planning',bossScope:true,resultMode:'full',
+        options:makeOptions({id:characterId,keys:characterId===103002?[10,1]:[10],
+          times:[0,3500],extra:{grade:0}})});
+      expect(result.ok,result.error).toBe(true);
+      const index=getCnHitIndex(result.report,'heavy');
+      expect(result.report.planningAdapter.actionPresentations[characterId*100+10].name).toMatch(/^Skill/u);
+      expect(result.report.mainSkillLifecycles).toContainEqual(expect.objectContaining({controlId:characterId*100+10}));
+      const rows=listActionHits(index,characterId===103002?'a1':'a0');
+      expect(rows.length).toBeGreaterThan(0);
+      for(const row of rows){
+        const graph=projectHitOrigins(index,row.selection,'all');
+        const titles=[row.skill.name,...graph.nodes.map(node=>node.title)];
+        expect(titles.filter(Boolean)).not.toContain('被动');
+        expect(titles.filter(Boolean).join(' ')).not.toMatch(/重击\s*未蓄力|Skill\d/u);
+      }
+    });
 
   it('renders base-minimum-only wind, light and true damage without inventing steps or mark packs',()=>{
     const index=indexes[4];
