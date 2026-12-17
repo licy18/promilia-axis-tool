@@ -190,15 +190,32 @@ export function compileCnProject(project, gameData, options) {
 export function createCnStaticProjectCompiler(project, gameData) {
   if(![project,gameData].every(isImmutableRuntimeDefinition))
     throw new TypeError('CN static compilation requires immutable project and source definitions');
+  return bindCnProjectCompiler(project,gameData);
+}
+
+// The synchronous expander owns this compiler. Its input actor and enemy
+// references stay fixed for that expansion, including all bridge candidates.
+export function bindCnExpansionCompiler(project,gameData,compile){
+  return compile===compileCnProject?bindCnProjectCompiler(project,gameData):compile;
+}
+
+function bindCnProjectCompiler(project,gameData){
   const prepared = compileStaticProject(project, gameData);
   const { sourceSnapshot } = prepared;
   const frozenSnapshot = sourceSnapshot ? snapshotRuntimeDefinition(sourceSnapshot) : sourceSnapshot;
   const immutableLogicRowsIndex = getLogicRowsIndex(gameData.nativeSkillLogicRows);
+  const frozenActors=prepared.actors.map(actor=>{
+    const shared={};
+    for(const key of ['cnCultivationAttributes','cnGradeAttributes','cnProtocolAttributes','cnStaticProperties','source']){
+      if(actor[key]!=null)shared[key]=snapshotRuntimeDefinition(actor[key]);
+    }
+    return {...actor,...shared};
+  });
   return (candidate, candidateData, options) => {
     assertProject(candidate);
     if (candidate.actors !== project.actors || candidate.enemy !== project.enemy || candidateData !== gameData)
       fail('project', 'CN static compilation requires the prepared actor, enemy and source definitions');
-    const actors = clonePreservingImmutable(prepared.actors);
+    const actors = clonePreservingImmutable(frozenActors);
     const enemy = clonePreservingImmutable(prepared.enemy);
     const byId = new Map(actors.map(actor => [actor.id, actor]));
     return compileActions(candidate, gameData, { ...prepared, sourceSnapshot: frozenSnapshot, actors, byId, enemy, logicRowsIndex: immutableLogicRowsIndex }, options);

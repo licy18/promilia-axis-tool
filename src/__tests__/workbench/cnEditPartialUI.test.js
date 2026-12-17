@@ -210,6 +210,7 @@ function makeStrictFullReport(overrides = {}) {
     kind: 'cn-headless-result-report',
     observationEndMs: 30000,
     identity: { sourceSnapshotId: 'cn-pc-3217420-planning' },
+    effects: {},
     criticalConfiguration: { critMode: 'expected', seed: null },
     actions: [
       { id: 'act-e1', actorId: 'actor-109002', skillId: 10900212, startMs: 0, endMs: 1800 },
@@ -686,6 +687,13 @@ describe('P0-B: edit-partial-v1 worker client, state helpers & UI diagnostics', 
                   partial: false,
                   policy: msg.policy,
                   report: makeStrictFullReport({
+                    hashes: {
+                      algorithm: 'fnv1a64-utf8-v1',
+                      input: msg.options?.verifyCanonicalHashes && workerMode !== 'unsigned'
+                        ? (msg.options.baseline?.ordinaryCritical === 1 ? '0123456789abcde1' : '0123456789abcde0')
+                        : null,
+                      data: msg.options?.verifyCanonicalHashes && workerMode !== 'unsigned' ? '0123456789abcdef' : null,
+                    },
                     actions: [{ id: firstActionId, actorId: 'actor-109002', skillId: 10900212, startMs: 0, endMs: 1800 }],
                     mainSkillLifecycles: [{ actionId: firstActionId, actorId: 'actor-109002', skillId: 10900212, controlId: 10900212, formIndex: 0, startedAtMs: 0, stoppedAtMs: 1800, termination: 'natural-end' }],
                     damageAttribution: {
@@ -709,10 +717,11 @@ describe('P0-B: edit-partial-v1 worker client, state helpers & UI diagnostics', 
     document.body.appendChild(host);
     let wrapper = null;
     try {
-      const [{ default: Workbench }, { default: PublicTimeline }, { default: PublicCharSelect }] = await Promise.all([
+      const [{ default: Workbench }, { default: PublicTimeline }, { default: PublicCharSelect }, { default: ReportDialog }] = await Promise.all([
         import('../../views/Workbench.vue'),
         import('../../features/workbench/TimelineGridPreview.vue'),
         import('../../features/workbench/CnPlanningCharacterSelect.vue'),
+        import('../../features/workbench/CnCombatReportDialog.vue'),
       ]);
       wrapper = mount(Workbench, { attachTo: host });
       await flushPromises();
@@ -814,7 +823,7 @@ describe('P0-B: edit-partial-v1 worker client, state helpers & UI diagnostics', 
       timelineComp.vm.$emit('update-duration', 30000);
       await nextTick();
 
-      // Calculate -> partial: false restores strict report, clears partial reference, and re-enables top report & PNG export
+      // A complete edit report restores the timeline and unlocks the formal entry.
       await wrapper.get('[data-testid="cn-strip-calculate"]').trigger('click');
       await flushPromises();
       await nextTick();
@@ -826,6 +835,50 @@ describe('P0-B: edit-partial-v1 worker client, state helpers & UI diagnostics', 
       expect(wrapper.get('[data-testid="cn-analysis-open-report"]').attributes('disabled')).toBeUndefined();
       expect(wrapper.get('[data-testid="workbench-open-runtime"]').attributes('disabled')).toBeUndefined();
       expect(wrapper.get('[data-testid="workbench-export-project-png"]').attributes('disabled')).toBeUndefined();
+
+      // The same input needs a canonical receipt before opening a formal report.
+      const beforeOpen = sentRequests.length;
+      await topReportBtn.trigger('click');
+      await flushPromises();
+      await nextTick();
+      expect(sentRequests).toHaveLength(beforeOpen + 1);
+      expect(sentRequests.at(-1)).toMatchObject({ policy: 'strict', options: { verifyCanonicalHashes: true } });
+      let dialog = wrapper.findComponent(ReportDialog);
+      const firstReport = dialog.props('report');
+      expect(firstReport.hashes).toMatchObject({ input: expect.stringMatching(/^[a-f0-9]{16}$/u), data: '0123456789abcdef' });
+      dialog.vm.$emit('close');
+      await nextTick();
+      await topReportBtn.trigger('click');
+      await nextTick();
+      expect(sentRequests).toHaveLength(beforeOpen + 1);
+      dialog = wrapper.findComponent(ReportDialog);
+      expect(dialog.props('report')).toBe(firstReport);
+
+      // An open dialog refreshes from a signed result and keeps the prior
+      // formal report if a Worker replies without its fingerprints.
+      dialog.vm.$emit('update:critMode', 1);
+      await flushPromises();
+      await nextTick();
+      expect(sentRequests.at(-1).options).toMatchObject({ verifyCanonicalHashes: true, baseline: { ordinaryCritical: 1 } });
+      const refreshedReport = dialog.props('report');
+      expect(refreshedReport.hashes.input).not.toBe(firstReport.hashes.input);
+      expect(refreshedReport.hashes.data).toBe(firstReport.hashes.data);
+      workerMode = 'unsigned';
+      dialog.vm.$emit('update:critMode', 2);
+      await flushPromises();
+      await nextTick();
+      expect(sentRequests.at(-1).options).toMatchObject({ verifyCanonicalHashes: true, baseline: { ordinaryCritical: 2 } });
+      expect(dialog.props('report')).toBe(refreshedReport);
+
+      await wrapper.get('[data-testid="cn-strip-calculate"]').trigger('click');
+      await flushPromises();
+      await nextTick();
+      expect(sentRequests.at(-1).policy).toBe('edit-partial-v1');
+      expect(sentRequests.at(-1).options.verifyCanonicalHashes).toBeUndefined();
+      expect(wrapper.get('[data-testid="cn-strip-calculate"]').text()).toContain('打开战报');
+      expect(dialog.props('report')).toBe(refreshedReport);
+      dialog.vm.$emit('close');
+      await nextTick();
 
       // True hard error (ok: false) shows error state instead of partial overlay
       workerMode = 'hard-error';

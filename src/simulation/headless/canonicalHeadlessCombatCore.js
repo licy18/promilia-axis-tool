@@ -185,6 +185,7 @@ export function createCanonicalHeadlessCombatCore({
 } = {}) {
   assertGameData(gameData);
   const authoritativeCompilations = new WeakSet();
+  const unhashedCompilations = new WeakSet();
   let timelinePrefix=null,extendedInputPrefix=false,prefixCacheRejectReason=null;
 
   function catalog() {
@@ -217,6 +218,7 @@ export function createCanonicalHeadlessCombatCore({
     prefixCacheRejectReason=null;
     if(IS_CN_BOSS_RELEASE&&gameData.kind!=='cn-headless-source')
       throw new Error('固定 Boss 工作台只接受当前国服来源');
+    const computeHashes = fingerprints && options.skipFingerprints !== true && options.skipCanonicalHashes !== true;
     let cnCombatContract = resolveCnHeadlessContract(input, options, simulationOptions);
     if (isCompilation(input)) {
       if (!authoritativeCompilations.has(input)) {
@@ -230,6 +232,11 @@ export function createCanonicalHeadlessCombatCore({
         ]);
       }
       assertScenarioDerivationAuthority(input.scenario);
+      if (computeHashes && unhashedCompilations.has(input)) {
+        const compilation = {...input,...projectCompilationFingerprints(input.scenario,input.input,true)};
+        authoritativeCompilations.add(compilation);
+        return compilation;
+      }
       return input;
     }
     const projectInput = input?.project ?? input;
@@ -293,7 +300,8 @@ export function createCanonicalHeadlessCombatCore({
         if(previewObservations&&!prefix)prefixCacheRejectReason=timelinePrefix?'team-prefix-not-equivalent':'no-prior-preview';
       }else if(cnCombatContract.sourceInputSequence!=null){
         const prefix=!fingerprints&&canExtendCnTimelinePrefix(timelinePrefix,normalizedInput)?timelinePrefix:null;
-        scenario=expandCnSourceInputSequence({project:normalizedInput.project,scenario,gameData,contract:cnCombatContract,collectTimelineDisplayFacts:!fingerprints||options.collectTimelineDisplayFacts===true,prefix,compile:cnProjectCompiler});
+        scenario=expandCnSourceInputSequence({project:normalizedInput.project,scenario,gameData,contract:cnCombatContract,collectTimelineDisplayFacts:!fingerprints||options.collectTimelineDisplayFacts===true,prefix,compile:cnProjectCompiler,
+          prefixCache:options.expandPrefixCache,prefixCacheScope:options.expandPrefixCacheScope});
         extendedInputPrefix=prefix!=null;
         if(previewObservations&&!prefix)prefixCacheRejectReason=timelinePrefix?'source-prefix-not-equivalent':'no-prior-preview';
       }
@@ -304,7 +312,23 @@ export function createCanonicalHeadlessCombatCore({
       }
     }
     assertScenarioDerivationAuthority(scenario);
-  const computeHashes = fingerprints && options.skipFingerprints !== true;
+    const compilation = {
+      schemaVersion: CANONICAL_HEADLESS_COMBAT_CORE_SCHEMA_VERSION,
+      contractName: CANONICAL_HEADLESS_COMBAT_CORE_CONTRACT,
+      kind: CANONICAL_HEADLESS_COMBAT_COMPILATION_KIND,
+      input: normalizedInput,
+      project: normalizedInput.project,
+      scenario,
+      diagnostics: options.canonicalizeTrace === false ? (scenario.diagnostics ?? {}) : canonicalizeValue(scenario.diagnostics ?? {}),
+      ...projectCompilationFingerprints(scenario,normalizedInput,computeHashes),
+    };
+    if (fingerprints && options.skipCanonicalHashes === true) unhashedCompilations.add(compilation);
+    authoritativeCompilations.add(compilation);
+    return compilation;
+  }
+
+  function projectCompilationFingerprints(scenario,normalizedInput,computeHashes) {
+    const cnCombatContract = normalizedInput.cnCombatContract;
     const dataIdentity = computeHashes ? createDataIdentity({ scenario, gameData }) : {};
     if (cnCombatContract) dataIdentity.cnCombat = {
       rulesetId: cnCombatContract.rulesetId,
@@ -312,12 +336,6 @@ export function createCanonicalHeadlessCombatCore({
       scheduling: cnCombatContract.scheduling,
       ...(scenario.sourceSnapshot?{sourceSnapshotId:scenario.sourceSnapshot.id,dataBuild:scenario.sourceSnapshot.dataBuild,mechanicsBuild:scenario.sourceSnapshot.mechanicsBuild,packageBuilds:scenario.sourceSnapshot.packageBuilds}:{}),
     };
-    const kiboAutoCastDerivationAuthority =
-      projectKiboAutoCastDerivationRegistry(
-        scenario.kiboAutoCastDerivationRegistry
-      );
-    const switchTriggerGenerationAuthority =
-      projectSwitchTriggerGenerationAuthority(scenario.switchTriggerGeneration);
     // hashCanonicalValue canonicalizes once. Pre-canonicalizing the same
     // multi-megabyte contract here duplicated that work on every edit.
     const inputProjection = computeHashes ? {
@@ -328,18 +346,11 @@ export function createCanonicalHeadlessCombatCore({
       ),
       critical: scenario.combatScenario?.critical ?? null,
       dataIdentity,
-      kiboAutoCastDerivationAuthority,
-      switchTriggerGenerationAuthority,
+      kiboAutoCastDerivationAuthority: projectKiboAutoCastDerivationRegistry(scenario.kiboAutoCastDerivationRegistry),
+      switchTriggerGenerationAuthority: projectSwitchTriggerGenerationAuthority(scenario.switchTriggerGeneration),
       ...(cnCombatContract ? { cnCombatContract: normalizedInput.cnCombatContract } : {}),
     } : null;
-    const compilation = {
-      schemaVersion: CANONICAL_HEADLESS_COMBAT_CORE_SCHEMA_VERSION,
-      contractName: CANONICAL_HEADLESS_COMBAT_CORE_CONTRACT,
-      kind: CANONICAL_HEADLESS_COMBAT_COMPILATION_KIND,
-      input: normalizedInput,
-      project: normalizedInput.project,
-      scenario,
-      diagnostics: options.canonicalizeTrace === false ? (scenario.diagnostics ?? {}) : canonicalizeValue(scenario.diagnostics ?? {}),
+    return {
       hashes: {
         algorithm: CANONICAL_HASH_ALGORITHM,
         input: computeHashes ? hashCanonicalValue(inputProjection) : null,
@@ -347,8 +358,6 @@ export function createCanonicalHeadlessCombatCore({
       },
       dataIdentity,
     };
-    authoritativeCompilations.add(compilation);
-    return compilation;
   }
 
   function validate(input, options = {}) {
@@ -382,8 +391,9 @@ export function createCanonicalHeadlessCombatCore({
     const simulation = executeSimulation(compilation,options);
     const trace = createCanonicalCombatTrace({ compilation, simulation });
     const evaluation = createCanonicalCombatEvaluation(simulation);
-    const traceHash = hashCanonicalValue(trace);
-    const buildHash = hashCanonicalValue({
+    const computeHashes = options.skipCanonicalHashes !== true;
+    const traceHash = computeHashes ? hashCanonicalValue(trace) : null;
+    const buildHash = computeHashes ? hashCanonicalValue({
       objectiveContract:
         compilation.scenario.combatScenario?.objectiveContract ?? null,
       optimizationScenarioPolicy:
@@ -400,7 +410,7 @@ export function createCanonicalHeadlessCombatCore({
       inputHash: compilation.hashes.input,
       dataHash: compilation.hashes.data,
       traceHash,
-    });
+    }) : null;
     return {
       schemaVersion: CANONICAL_HEADLESS_COMBAT_CORE_SCHEMA_VERSION,
       contractName: CANONICAL_HEADLESS_COMBAT_CORE_CONTRACT,
@@ -412,7 +422,7 @@ export function createCanonicalHeadlessCombatCore({
       hashes: {
         ...compilation.hashes,
         trace: traceHash,
-        evaluation: hashCanonicalValue(evaluation),
+        evaluation: computeHashes ? hashCanonicalValue(evaluation) : null,
         build: buildHash,
       },
       traceHash,

@@ -1,4 +1,4 @@
-import {compileCnProject} from './compileCnProject';
+import {bindCnExpansionCompiler,compileCnProject} from './compileCnProject';
 import {captureCnProgramFormPrefix} from './compileCnActionProgramInputs';
 import {isCnObservedSourceData} from '../mechanics/cnNativePrefixReadCache';
 import {createCnCombatTimelinePreview as createCnCombatTimelineAdapter,observeCnJointStrikeInput} from '../mechanics/cnCombatTimelineAdapter';
@@ -16,6 +16,8 @@ import {resolveCnSkillConfiguration} from '../mechanics/cnSkillLevels';
 import {resolveCnSkillCooldown,selectCnSkillCooldownModifications} from '../mechanics/cnSkillCooldown';
 import {isCnHandoffProbeInput} from '../mechanics/cnHandoffProbe';
 import {cnActionRejection} from '../../domain/cnActionRejection';
+import {captureCnCompileCheckpoint,cnCompileCheckpointContext,cnCompileInputPrefix,cnExpandedScenarioFields,
+  createCnCompileCheckpointAccess,restoreCnCompileCheckpoint} from './cnCompileCheckpoints';
 import {supportsCnTriggeredSkillCast} from '../mechanics/cnTriggeredSkillCasts';
 import {createCnNormalTapReference} from '../../domain/actionInputSemantics';
 import {resolveCnPlayerControlAt} from '../mechanics/cnPlayerSwitchState';
@@ -115,7 +117,8 @@ export function findCnPendingSourceMainSkillCast({scenario,state,contract,gameDa
     .sort((a,b)=>a.timeMs-b.timeMs||compareSourceSequencePaths(a.sourceSequencePath,b.sourceSequencePath))[0];
 }
 
-export function expandCnSourceInputSequence({project,scenario,gameData,contract,collectTimelineDisplayFacts=false,prefix=null,compile=compileCnProject}) {
+export function expandCnSourceInputSequence({project,scenario,gameData,contract,collectTimelineDisplayFacts=false,
+  prefix=null,compile=compileCnProject,prefixCache=null,prefixCacheScope=null}) {
   const binding=contract?.sourceInputSequence;
   if(binding==null)return scenario;
   const root=scenario.actions[0];
@@ -149,18 +152,32 @@ export function expandCnSourceInputSequence({project,scenario,gameData,contract,
   const seed=prefix?{...prefix.scenario,time:scenario.time,cnPostCounterBridgeInputs:[],sourceProject:{...prefix.scenario.sourceProject,time:project.time,metadata:project.metadata}}:scenario;
   const expanded=expandCnLinearInputs({sourceProject:project,scenario:seed,gameData,contract,
     inputs:[previous,...binding.inputs.slice(previousInputs?.length??0)],counterDurationMs:binding.counterDurationMs,general,collectTimelineDisplayFacts,
-    autoNormalChain:binding.autoNormalChain,initialRoutedInputs:prefix?.scenario.cnPostCounterBridgeInputs??[],compile});
+    autoNormalChain:binding.autoNormalChain,initialRoutedInputs:prefix?.scenario.cnPostCounterBridgeInputs??[],compile,
+    prefixCache:prefix?null:prefixCache,prefixCacheScope});
   if(controlled)bindCnQualifiedInitialEntry({scenario:expanded,contract,root:expanded.actions[0]});
   return expanded;
 }
 
 export function expandCnLinearInputs({sourceProject,scenario,gameData,contract,inputs,counterDurationMs,general=false,collectTimelineDisplayFacts=false,autoNormalChain,
-  initialRoutedInputs=[],beforeMs=Infinity,beforeActionId,initialObservation=null,initialObservedProgramPrefix=null,onObservedProgramPrefix=null,compile=compileCnProject}) {
-  let next=scenario;
+  initialRoutedInputs=[],beforeMs=Infinity,beforeActionId,initialObservation=null,initialObservedProgramPrefix=null,onObservedProgramPrefix=null,
+  compile=compileCnProject,prefixCache=null,prefixCacheScope=null,resumeCheckpoint=null,onTerminalCheckpoint}) {
+  compile=bindCnExpansionCompiler(sourceProject,gameData,compile);
+  const terminalIndex=inputs.length-1;
+  const checkpoints=prefixCache&&terminalIndex>1&&!autoNormalChain&&!contract.teamNormalChain
+    ?createCnCompileCheckpointAccess(prefixCache,cnCompileCheckpointContext({project:sourceProject,contract,gameData,inputs,
+      scope:prefixCacheScope,flags:['linear',counterDurationMs,general,collectTimelineDisplayFacts,initialRoutedInputs,
+        contract.teamSwitches?.inputs,scenario.cnTeamSwitchState,
+        scenario.actions.map(({actor:_actor,target:_target,...action})=>action),
+        cnExpandedScenarioFields.map(key=>scenario[key]),
+      ]})):null;
+  const checkpointKey=checkpoints?.key(cnCompileInputPrefix(contract,inputs.slice(0,terminalIndex)));
+  const checkpoint=resumeCheckpoint??checkpoints?.get(checkpointKey);
+  let next=checkpoint?restoreCnCompileCheckpoint(scenario,checkpoint.scenario):scenario;
   // The prefix is already executed to establish input permissions. Retain its
   // observed natural stop for display clipping, without another simulation or
   // deriving durations from frame counts. Full combat compilation is unchanged.
-  const displayFacts=new Map((scenario.cnTimelineDisplayFacts??[]).map(fact=>[fact.actionId,structuredClone(fact)]));
+  const displayFacts=new Map(checkpoint?structuredClone(checkpoint.displayFacts):
+    (scenario.cnTimelineDisplayFacts??[]).map(fact=>[fact.actionId,structuredClone(fact)]));
   const collectDisplayFacts=(state,actions,observedScenario=next)=>{
     if(!collectTimelineDisplayFacts)return;
     for(const life of state.programRuns.mainSkillLifecycles??[]){
@@ -198,8 +215,8 @@ export function expandCnLinearInputs({sourceProject,scenario,gameData,contract,i
     throw new Error('CN resource normal chain requires bounded source-owned input identities');
   const autoSeen=new Set();let autoCount=1,resourceSpent=false;
   {
-    const ids=new Set(project.actions.map(a=>a.id));
-    const routed=structuredClone(initialRoutedInputs);
+    const ids=new Set(checkpoint?.ids??project.actions.map(a=>a.id));
+    const routed=structuredClone(checkpoint?.routed??initialRoutedInputs);
     let working={...contract,automaticActionBridges:{...contract.automaticActionBridges,
       inputs:[...contract.automaticActionBridges.inputs,...routed],successors:[]}};
     const initialWorking=working;
@@ -213,7 +230,8 @@ export function expandCnLinearInputs({sourceProject,scenario,gameData,contract,i
         input.routing==='active-cast-skill'&&input.skillEventType===3)&&
       !initialObservation.triggeredSkillCasts.some(request=>request.executionStatus==='pending-main-skill-cast')&&
       !contract.shieldEvents?.some(event=>Number.isInteger(event.timeMs)&&event.timeMs>scenario.time.durationMs)?initialObservation:null;
-    const prefixPreviews=new WeakMap(),formFactContracts=new WeakMap();let observedProgramPrefix=initialObservedProgramPrefix;
+    const prefixPreviews=new WeakMap(),formFactContracts=new WeakMap();
+    let observedProgramPrefix=checkpoint?.scenario.observedProgramPrefix??initialObservedProgramPrefix;
     const readPreview=state=>{
       const cached=prefixPreviews.get(state);
       return cached?.contract===working?cached.preview:null;
@@ -328,7 +346,16 @@ export function expandCnLinearInputs({sourceProject,scenario,gameData,contract,i
       const expanded=expandCnCounterSuccessors({project:projectAt(state),scenario:state,gameData,contract:counterContract});
       ids.add(actionId);return expanded;
     };
-    for(let i=1;;i++) {
+    for(let i=checkpoint?terminalIndex:1;;i++) {
+      // Stop before any dispatch that depends on the next authored time.
+      if((checkpoints||onTerminalCheckpoint)&&!checkpoint&&i===terminalIndex){
+        const captured={
+          scenario:captureCnCompileCheckpoint(next,observedProgramPrefix),ids:[...ids],
+          routed:structuredClone(routed),displayFacts:structuredClone([...displayFacts]),
+        };
+        if(checkpoints)checkpoints.set(checkpointKey,captured);
+        onTerminalCheckpoint?.(captured);
+      }
       const nextInput=binding.inputs[i];
       const nextInputTime=nextInput?.timeMs??beforeMs;
       const boundaryActionId=nextInput?.actionId??beforeActionId;
@@ -446,7 +473,7 @@ export function expandCnLinearInputs({sourceProject,scenario,gameData,contract,i
         const chained={...working,automaticActionBridges:{...working.automaticActionBridges,
           inputs:[...working.automaticActionBridges.inputs,route],successors:[{sourceActionId:predecessor.id,actionId:item.actionId,
             durationMs:item.durationMs,skillLevel:1,skillLevelSource:'actor-owned'}]}};
-        next=expandCnBridgeSuccessors({project:projectAt(next),scenario:next,gameData,contract:chained});
+        next=expandCnBridgeSuccessors({project:projectAt(next),scenario:next,gameData,contract:chained,compile});
         next=recordPressOnly(next,pressOnly,item,predecessor,state);
         routed.push(route);working={...chained,automaticActionBridges:{...chained.automaticActionBridges,successors:[]}};
         continue;
@@ -462,7 +489,7 @@ export function expandCnLinearInputs({sourceProject,scenario,gameData,contract,i
           inputs:[...working.automaticActionBridges.inputs,route],
           successors:[{sourceActionId:predecessor.id,actionId:item.actionId,durationMs:item.durationMs,skillLevel:1,
             skillLevelSource:'actor-owned'}]}};
-        next=expandCnBridgeSuccessors({project:projectAt(next),scenario:next,gameData,contract:chained});
+        next=expandCnBridgeSuccessors({project:projectAt(next),scenario:next,gameData,contract:chained,compile});
         routed.push(route);working={...chained,automaticActionBridges:{...chained.automaticActionBridges,successors:[]}};
       }
     }

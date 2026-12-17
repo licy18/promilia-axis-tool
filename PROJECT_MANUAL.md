@@ -6602,3 +6602,15 @@ AFTER_COMMON_CORE_PROGRESS.md／after-common-core-review.json记录本批24参�
   - `排轴器-Reviewer-2`（`#7ea28771` 联合复审闭环 5 处边界）+ Leader（R2 3 项 Nit 全量 diff 复核）；
   - `排轴器-Tester`（`#2c0567dc` 60 套 **993/993** + `#23927439` R2 5 套 **198/198** + 旧版 `1/1` + 双静态门禁 `460/456/4/0/0` & `7/7` + 四场深渊 **5,761** 逐击 `Buffer.equals=true` + 公测构建 `index-Wbkdn6hF.js` 暗夜 CSS 根泄漏 `0` + `5186` 冒烟 `0` 报错）全部 **`ready`**；
   - `排轴器-Inspector` R1（`#e34283de` 8 PNG）+ R2（`#92c5b095` 7 PNG）双屏双主题真实 Edge 实拍 **`ready`**（0 阻断、0 Nit、SHA-256 零偏差）。角色第二被动（P2）继续保持 `uniformly-unwired`。
+
+## 2026-12-17（续）：Endaxis 级实时拖动与容错部分结算 · P1（同核大提速与 `≤256 KiB` 轻量编辑通道）
+
+- **P1-A 编译期去重与切人检查点缓存修复**：
+  - 修复 `src/simulation/compiler/expandCnTeamInputs.js` 批量推进漏记中间输入导致切人检查点永不命中的 Bug（读写共用同一完整有序输入键，防撞反例全过）；
+  - 新增 `src/simulation/compiler/cnCompileCheckpoints.js`，配合 `compileCnProject.js`、`expandCnPostCounterInputs.js` 与 `expandCnBridgeSuccessors.js` 复用单人末输入前/队伍末批次编译前缀与不可变静态定义：30s 夏儿单人前缀预演 `13→2` 次、静态编译 `14→2` 次；三人满配前缀预演 `39→3` 次、静态编译 `16→0` 次。
+- **P1-B 跳过交互全树 FNV 指纹与无损极速回执 `resultMode: 'edit-fast'`**：
+  - `canonicalHeadlessCombatCore.js` 新增显式 opt-in `skipCanonicalHashes`（编辑期省去 `443 / 2,710ms` FNV-1a 全树哈希；默认 `strict`、正式战报弹窗 `Workbench.vue` 与深渊实录保留完整五项原指纹）；
+  - `cnHeadlessResultReport.js`、`cnEditOverlayProjection.js`、`cnPlanningWorkerRuntime.js`、`cnHeadlessWorker.js` 与 `cnHeadlessWorkerClient.js` 新增无损轻线包 `resultMode: 'edit-fast'`（A `8.15 MiB → 91 KiB` / B `12.04 MiB → 217 KiB`，Edge 克隆 `32.8→0.6ms` / `48.9→1.3ms`，真实 Edge 端到端热态加速 **A `1,222.9→216.8ms`（~5.6×）/ B `14,324.1→1,170.6ms`（~12.2×）**，六轨与 `full` 逐字段一致且缓存按模式/策略/指纹开关严格隔离）。
+- **全线验证通过**：
+  - `排轴器-Reviewer-2`（`#78499de1` `ready_with_nits`）：首轮 `#459f7d22` 闭环正式战报弹窗指纹隔离，A/B 整份 strict JSON 与 `29cb9984` `Buffer.equals = true`；
+  - `排轴器-Tester`（`#200cecef` `ready`）：89 套联合 Vitest **1,188/1,188** + 旧版 `1/1`；双静态门禁 `461/457/4/0/0` & `7/7`；四场深渊 **5,761** 笔逐击 `Buffer.equals = true`（`5DC00852…F49A`）；公测构建 `index-B32lt-7P.js`（暗夜 CSS 根泄漏 `0`、源码四域「星赋」`0`）并热切 `5186`（13/13 字节一致、冒烟 `0` 报错）。角色第二被动（P2）继续保持 `uniformly-unwired`。

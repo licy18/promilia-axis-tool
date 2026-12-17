@@ -390,9 +390,124 @@ function resolveCnCriticalConfiguration(result, options = null) {
   return null;
 }
 
+function attachTimelineProjections(report,result,options) {
+  report.timelineOverlays=projectCnTimelineOverlays(report,{
+    timelineCooldownReview:result.simulation?.timelineCooldownReview,
+    effectTimeline:result.simulation?.effectTimeline,
+  });
+  report.resourceCurves=projectCnResourceCurves(report,{
+    runtimeStateSnapshots:result.simulation?.threeValueRuntimeProjection?.runtimeStateSnapshots,
+    teamSlots:options.teamSlots,
+  });
+  report.damageCurve=projectCnDamageCurve(report);
+}
+
+function projectCnTimelineEffects(result,cn,petRuntime,isLoadoutEffect,nativeLoadoutExpiries) {
+  return {
+    wind:(cn.cnWindMarkGains?.journal??[]).map(event),
+    light:(cn.cnLightConsumptions?.journal??[]).map(event),
+    cooldownModifications:structuredClone(cn.cnCooldownModifications??[]),
+    ownSpRecovery:structuredClone(cn.cnOwnSpRecovery??[]),
+    commonMarks:(cn.cnCommonMarkAcquisitions??[]).map(event),
+    commonMarkContainers:result.simulation.effectTimeline.events.filter(e=>e.effectId?.startsWith('cn-mark-container:')&&
+      e.timeMs<=result.compilation.scenario.time.durationMs).map(e=>({...pick(e,['eventId','actionId','actorId','timeMs','sourceSequencePath','type','targetId','stackAfter']),
+        elementId:e.sourceIdentity?.elementConfigId})),
+    buffLifecycles:projectCnBuffLifecycles({
+      effectTimeline:result.simulation.effectTimeline,
+      observationEndMs:result.compilation.scenario.time.durationMs,
+      petRuntime,
+      nativeLoadoutExpiries,
+    }),
+    loadoutLifecycle:result.simulation.effectTimeline.events.filter(e=>isLoadoutEffect(e)&&e.timeMs<=result.compilation.scenario.time.durationMs)
+      .map(e=>({...pick(e,['eventId','actionId','actorId','targetId','targetKind','timeMs','type','effectId','effectName','stackBefore','stackAfter',
+        'sourceSequencePath','ownership','modifiers','sourceIdentity','appliedToCalculators']),
+          ...(e.type==='EFFECT_REFRESHED'&&e.after?.sourceIdentity?.stackPayloadPolicy===NATIVE_OVERLYING_PAYLOAD_POLICY?{activeStack:{
+            sourceActorId:e.after.sourceActorId,skillLevel:e.after.sourceIdentity.skillLevel,modifiers:e.after.modifiers,
+            expiresAtMs:e.after.sourceIdentity.elementLifetime?.expiresAtMs??e.after.expiresAtMs}}:{}),
+         ...(e.type==='EFFECT_REMOVED'&&(e.sourceIdentity?.targetRemovalReason==='source-lifetime'||
+           nativeLoadoutExpiries.has(`${e.targetId}|${e.effectId}|${e.timeMs}`)||
+          e.sourceIdentity?.nativeLoadoutPolicy&&nativeLoadoutExpiries.has(`${e.targetId}|${e.sourceIdentity.ownedParentEffectId}|${e.timeMs}`))?
+          {type:'EFFECT_EXPIRED',sourceEventType:e.type}:{} )})),
+  };
+}
+
 export function createCnResultReport(result,inputPath,options={}) {
   const cn=result.trace.cnCombat,states=cn.threeValue;
   const petRuntime=cn.cnActionProgramRuns?.nativePetCommands;
+  const {scenario}=result.compilation;
+  const {editFast=false}=options;
+  const observationEndMs=scenario.time?.durationMs;
+  const targetEnemyPreset=scenario.sourceProject?.metadata?.targetEnemyPreset;
+  const layerJournal=cn.cnLayerInjections??[];
+  const playerSwitchState=cn.cnActionProgramRuns?.playerSwitchState;
+  const stanceWindows=projectCnStanceWindows(scenario,cn.cnBuffSkillIndices?.elementWindows);
+  const specialResources=projectCnHeroSpecialResources(scenario,cn.cnNativeCounters);
+  const actions=scenario.actions.map(a=>pick(a,['id','actorId','skillId','skillLevel','startMs','endMs','durationMs']));
+  const mainSkillLifecycles=structuredClone(cn.cnActionProgramRuns?.mainSkillLifecycles??[]);
+  const triggeredSkillGroups=projectCnTriggeredSkillGroups({scenario,lifecycles:mainSkillLifecycles});
+  const triggeredSkillFragments=projectCnTriggeredSkillFragments({scenario,lifecycles:mainSkillLifecycles});
+  const chargingInputs=structuredClone(cn.cnActionBridges?.chargingPlans??[]);
+  const normalInputGestures=projectCnNormalInputGestures({scenario});
+  const teamSwitches=projectCnTeamSwitches(scenario);
+  const playerSwitchExits=cn.cnActionProgramRuns?.playerSwitchExits?structuredClone(cn.cnActionProgramRuns.playerSwitchExits):null;
+  const windowMs=options.requestedWindowMs;
+  const sharedSkillProperty=e=>['source-skill-property-graph-reference','source-fixed-boss-effect-graph-reference'].includes(e.sourceIdentity?.nativeLoadoutPolicy)&&
+    (e.sourceIdentity.nativeBeforeSkillEffectsEventId||e.sourceIdentity.nativeAfterSkillEffectsEventId||
+      e.sourceIdentity.timeTrigger?.policy==='source-companion-time-loop-property-reference');
+  const isLoadoutEffect=e=>e.effectId?.startsWith('cn-equipment:')||sharedSkillProperty(e)||
+    e.sourceIdentity?.nativeLoadoutPolicy===CN_PRELOADED_OWNER_PROPERTY_POLICY||
+    e.sourceIdentity?.nativeLoadoutPolicy==='source-after-heal-effect-graph-reference'&&!!e.sourceIdentity.nativeAfterHealEventId||
+    e.sourceIdentity?.nativeLoadoutPolicy==='source-switch-enter-property-graph-reference'&&!!e.sourceIdentity.nativeSwitchEventId||
+    e.sourceIdentity?.nativeLoadoutPolicy==='source-after-element-get-property-reference'&&!!e.sourceIdentity.nativeElementEventId||
+    e.sourceIdentity?.nativeLoadoutPolicy==='source-before-critical-property-reference'&&!!e.sourceIdentity.nativeBeforeCriticalEventId||
+    e.sourceIdentity?.nativeLoadoutPolicy==='source-owner-damage-property-graph-reference'&&!!e.sourceIdentity.nativeDamagePropertyEventId||
+    e.sourceIdentity?.nativeLoadoutPolicy==='source-owner-time-loop-target-break-reference'&&!!e.sourceIdentity.nativeTargetBreakEventId||
+    ['source-self-owned-buff-before-skill-reference','source-after-damage-self-property-reference','source-self-owned-buff-after-damage-reference','source-before-damage-self-property-reference','source-before-damage-party-property-reference','source-before-skill-party-effects-reference','source-before-skill-self-property-reference','source-after-skill-party-effects-reference','source-controlled-hero-shared-consume-reference','source-timed-owner-damage-window-reference','source-timed-owner-property-reference','source-owner-acquisition-property-reference','source-owner-marker-consumption-reference','source-owner-damage-chain-reference','source-fixed-battle-owner-property-reference'].includes(e.sourceIdentity?.nativeLoadoutPolicy)&&
+    e.sourceIdentity.nativeDurationMs!==undefined;
+  const nativeLoadoutExpiries=new Set(layerJournal.filter(e=>e.kind==='native-element-expiry'&&e.applied&&e.sourceKey)
+    .map(e=>`${e.targetEntityId??e.actorId}|${e.sourceKey}|${e.timeMs}`));
+  const totals=Object.fromEntries(['enemyHpDamage','enemyToughnessDamage','selfEnergyChange'].map(track=>[track,
+    states.runtimeDeltas.filter(d=>d.trackKey===track).reduce((sum,d)=>sum+d.delta,0)]));
+  const appliedTotals=sumCnAppliedTotals(states.snapshots);
+  const fixedBossMetrics=projectCnFixedBossMetrics(result.compilation.scenario,states,{programs:cn.cnActionProgramRuns,
+    requestedWindows:Number.isSafeInteger(windowMs)&&windowMs>0?[windowMs]:[]});
+  const timelineEffects=projectCnTimelineEffects(result,cn,petRuntime,isLoadoutEffect,nativeLoadoutExpiries);
+  if(editFast){
+    // Raw runtime rows provide the curve evidence, without cloning traces or
+    // constructing the full snapshot, effects and provenance audit tables.
+    const timelineInput={observationEndMs,stanceWindows,specialResources,actions,targetEnemyPreset,
+      playerSwitchState,nativePets:petRuntime,targetWeakBreak:cn.cnActionProgramRuns?.targetWeakBreak,
+      cooldownReadiness:cn.cnCooldownReadiness,effects:timelineEffects,
+      snapshots:states.snapshots,deltas:states.runtimeDeltas};
+    attachTimelineProjections(timelineInput,result,options);
+    return {schemaVersion:1,kind:'cn-edit-fast-report',inputPath,observationEndMs,actions,mainSkillLifecycles,
+      triggeredSkillGroups,triggeredSkillFragments,chargingInputs,normalInputGestures,teamSwitches,playerSwitchExits,
+      stanceWindows,specialResources,totals,appliedTotals,
+      ...(fixedBossMetrics?{clockTrace:fixedBossMetrics.clockTrace,metricsByBasis:fixedBossMetrics.metricsByBasis}:{}),
+      timelineOverlays:timelineInput.timelineOverlays,resourceCurves:timelineInput.resourceCurves,
+      damageCurve:timelineInput.damageCurve,
+      // The state accumulator emits one snapshot and one applied delta for
+      // each packet, in the same order. The applied delta carries its actor.
+      hitMarkers:states.snapshots.flatMap((row,index)=>row.trackKey==='enemyHpDamage'?[{
+        timeMs:row.timeMs,actionId:row.actionId??null,actorId:states.runtimeDeltas[index]?.actorId??null,
+        targetId:row.targetEnemyId??null,
+      }]:[]),
+      ...(options.includeNonCriticalReference?{nonCriticalReference:options.nonCriticalReference??timelineInput.damageCurve}:{}),
+    };
+  }
+
+  const values=state=>({
+    ...Object.fromEntries(['enemyHp','enemyToughness','selfEnergy','actorHp'].filter(k=>state?.[k]).map(k=>[k,
+      pick(state[k],['currentValue','maxValue','initialValue'])])),
+    ...(state?.enemyHpBar ? { enemyHpBar: pick(state.enemyHpBar,['index','maxHp','remainingHp']) } : {}),
+  });
+  const unknownPrograms=(cn.cnActionProgramRuns?.unhandled??[]).filter(op=>!(op.executionAllowed===true&&
+    op.instruction?.behaviorType==='ConfigCullEntityTimeScaleData'&&cn.cnActionProgramRuns?.worldTimeScale)).map(op=>({...event(op),
+    instruction:pick(op.instruction,['opcode','ordinal','behaviorType','startFrame','endFrame'])}));
+  const postHpExpiries=projectPostHpPropertyExpiries(layerJournal,result.simulation.effectTimeline,observationEndMs);
+  const targetJournal=cn.cnTargetElementJournal??[],loadoutTargetBreaks=targetJournal.filter(e=>
+    e.kind==='target-source-event-trigger'&&e.nativeTargetBreakEventId);
+  const activeEffects=result.simulation?.effectTimeline?.activeEffects??[];
   const unboundPetContacts=(cn.cnBulletRuns?.unhandled??[]).filter(row=>row.reason==='pet-bullet-receiving-camp-unbound')
     .map(row=>pick(row,['nativePetInstanceId','nativePetCastId','bulletId','bulletInstanceId','timeMs','bulletFilterType','skillTargetType']));
   const unboundPetDirectContacts=(cn.cnActionProgramRuns?.unhandled??[]).filter(row=>row.reason==='pet-v2-contact-field-unbound')
@@ -425,25 +540,6 @@ export function createCnResultReport(result,inputPath,options={}) {
     });
     return [key,diag];
   }));
-  const layerJournal=cn.cnLayerInjections??[],postHpExpiries=projectPostHpPropertyExpiries(layerJournal,result.simulation.effectTimeline,result.compilation.scenario.time.durationMs);
-  const targetJournal=cn.cnTargetElementJournal??[],loadoutTargetBreaks=targetJournal.filter(e=>
-    e.kind==='target-source-event-trigger'&&e.nativeTargetBreakEventId);
-  const sharedSkillProperty=e=>['source-skill-property-graph-reference','source-fixed-boss-effect-graph-reference'].includes(e.sourceIdentity?.nativeLoadoutPolicy)&&
-    (e.sourceIdentity.nativeBeforeSkillEffectsEventId||e.sourceIdentity.nativeAfterSkillEffectsEventId||
-      e.sourceIdentity.timeTrigger?.policy==='source-companion-time-loop-property-reference');
-  const isLoadoutEffect=e=>e.effectId?.startsWith('cn-equipment:')||sharedSkillProperty(e)||
-    e.sourceIdentity?.nativeLoadoutPolicy===CN_PRELOADED_OWNER_PROPERTY_POLICY||
-    e.sourceIdentity?.nativeLoadoutPolicy==='source-after-heal-effect-graph-reference'&&!!e.sourceIdentity.nativeAfterHealEventId||
-    e.sourceIdentity?.nativeLoadoutPolicy==='source-switch-enter-property-graph-reference'&&!!e.sourceIdentity.nativeSwitchEventId||
-    e.sourceIdentity?.nativeLoadoutPolicy==='source-after-element-get-property-reference'&&!!e.sourceIdentity.nativeElementEventId||
-    e.sourceIdentity?.nativeLoadoutPolicy==='source-before-critical-property-reference'&&!!e.sourceIdentity.nativeBeforeCriticalEventId||
-    e.sourceIdentity?.nativeLoadoutPolicy==='source-owner-damage-property-graph-reference'&&!!e.sourceIdentity.nativeDamagePropertyEventId||
-    e.sourceIdentity?.nativeLoadoutPolicy==='source-owner-time-loop-target-break-reference'&&!!e.sourceIdentity.nativeTargetBreakEventId||
-    ['source-self-owned-buff-before-skill-reference','source-after-damage-self-property-reference','source-self-owned-buff-after-damage-reference','source-before-damage-self-property-reference','source-before-damage-party-property-reference','source-before-skill-party-effects-reference','source-before-skill-self-property-reference','source-after-skill-party-effects-reference','source-controlled-hero-shared-consume-reference','source-timed-owner-damage-window-reference','source-timed-owner-property-reference','source-owner-acquisition-property-reference','source-owner-marker-consumption-reference','source-owner-damage-chain-reference','source-fixed-battle-owner-property-reference'].includes(e.sourceIdentity?.nativeLoadoutPolicy)&&
-    e.sourceIdentity.nativeDurationMs!==undefined;
-  const activeEffects=result.simulation?.effectTimeline?.activeEffects??[];
-  const nativeLoadoutExpiries=new Set(layerJournal.filter(e=>e.kind==='native-element-expiry'&&e.applied&&e.sourceKey)
-    .map(e=>`${e.targetEntityId??e.actorId}|${e.sourceKey}|${e.timeMs}`));
   const summonedItems=projectCnSummonedItems(cn.cnActionProgramRuns?.journal);
   const summonedItemSettlements=summonedItems.filter(item=>item.actionId===null).flatMap(item=>{
     const deltas=states.runtimeDeltas.filter(delta=>delta.actionId===null&&delta.actorId===item.actorId&&
@@ -460,17 +556,6 @@ export function createCnResultReport(result,inputPath,options={}) {
   for(const delta of states.runtimeDeltas){
     const key=`${delta.hitKey}|${delta.trackKey}`;markPacketDeltas.set(key,(markPacketDeltas.get(key)??0)+delta.delta);
   }
-  const totals=Object.fromEntries(['enemyHpDamage','enemyToughnessDamage','selfEnergyChange'].map(track=>[track,
-    states.runtimeDeltas.filter(d=>d.trackKey===track).reduce((sum,d)=>sum+d.delta,0)]));
-  const appliedTotals=sumCnAppliedTotals(states.snapshots);
-  const values=state=>({
-    ...Object.fromEntries(['enemyHp','enemyToughness','selfEnergy','actorHp'].filter(k=>state?.[k]).map(k=>[k,
-      pick(state[k],['currentValue','maxValue','initialValue'])])),
-    ...(state?.enemyHpBar ? { enemyHpBar: pick(state.enemyHpBar,['index','maxHp','remainingHp']) } : {}),
-  });
-  const unknownPrograms=(cn.cnActionProgramRuns?.unhandled??[]).filter(op=>!(op.executionAllowed===true&&
-    op.instruction?.behaviorType==='ConfigCullEntityTimeScaleData'&&cn.cnActionProgramRuns?.worldTimeScale)).map(op=>({...event(op),
-    instruction:pick(op.instruction,['opcode','ordinal','behaviorType','startFrame','endFrame'])}));
   const templates=result.compilation.input?.cnCombatContract?.automaticActionPrograms?.templates??[];
   const instructionCoverage=result.compilation.scenario.actions.map(action=>{
     const form=cn.cnActionProgramRuns?.formSelections?.find(s=>s.actionId===action.id);
@@ -500,22 +585,16 @@ export function createCnResultReport(result,inputPath,options={}) {
       effectiveLevel:owned.level,levelSourceSkillId:owned.levelSourceSkillId,chargeBefore:cooldown.count,chargeAfter:cooldown.count-1,
       maximum:cooldown.maximum,cooldownMs:cooldown.cooldownMs,initialReference:cooldown.initialReference,serverStateObserved:false}];
   });
-  const playerSwitchState=cn.cnActionProgramRuns?.playerSwitchState;
-  const triggeredSkillGroups=projectCnTriggeredSkillGroups({scenario:result.compilation.scenario,lifecycles:cn.cnActionProgramRuns?.mainSkillLifecycles});
   if(playerSwitchState&&planningAdapter?.initialEntry)planningAdapter.initialEntry={...planningAdapter.initialEntry,
     policy:'source-player-switch-qualified-reference',prerequisitesAssumedSatisfied:false,validatedPlayerStateReference:true,
     requestId:playerSwitchState.releases.find(r=>r.actionId===result.compilation.scenario.actions[0]?.id)?.requestId??playerSwitchState.requests[0]?.id,
     serverReceiptObserved:false,
     scope:'已按声明玩家状态核对切人资格、两套CD和资源；外部控制/空间为参考，完整队伍与实战尚未验收'};
-  const targetEnemyPreset=result.compilation.scenario.sourceProject?.metadata?.targetEnemyPreset;
   const contactAdmissionMeta=result.compilation.scenario.sourceProject?.metadata?.contactAdmission;
-  const windowMs=options?.requestedWindowMs;
-  const fixedBossMetrics=projectCnFixedBossMetrics(result.compilation.scenario,states,{programs:cn.cnActionProgramRuns,
-    requestedWindows:Number.isSafeInteger(windowMs)&&windowMs>0?[windowMs]:[]});
   const criticalConfiguration=resolveCnCriticalConfiguration(result,options);
   const report={schemaVersion:1,kind:'cn-headless-result-report',inputPath,identity:cn.identity,observationEndMs:result.compilation.scenario.time?.durationMs,
-    stanceWindows:projectCnStanceWindows(result.compilation.scenario,cn.cnBuffSkillIndices?.elementWindows),
-    specialResources:projectCnHeroSpecialResources(result.compilation.scenario,cn.cnNativeCounters),
+    stanceWindows,
+    specialResources,
     ...(targetEnemyPreset?{targetEnemyPreset:structuredClone(targetEnemyPreset)}:{}),
     ...(contactAdmissionMeta?{contactAdmission:structuredClone(contactAdmissionMeta)}:{}),
     ...(fixedBossMetrics?{fixedBossMetrics,clockTrace:fixedBossMetrics.clockTrace,metricsByBasis:fixedBossMetrics.metricsByBasis}:{}),
@@ -555,7 +634,7 @@ export function createCnResultReport(result,inputPath,options={}) {
       ['policy','sourceSnapshotId','scope','hostOrderObserved','connectedTimeDomains','cooldownPolicy','sources','localScaleChanges'])):null,
     refundClock:cn.cnWindMarkGains?.refundClock??null,
     hashes:result.compilation.hashes,
-    actions:result.compilation.scenario.actions.map(a=>pick(a,['id','actorId','skillId','skillLevel','startMs','endMs','durationMs'])),
+    actions,
     controlBindings:projectCnControlBindings(result.compilation.scenario.actions),
     instructionCoverage,
     interruptWindows:cn.cnActionProgramRuns?.interruptWindows??[],
@@ -563,9 +642,9 @@ export function createCnResultReport(result,inputPath,options={}) {
     inputControls:cn.cnActionProgramRuns?.inputControls?structuredClone(cn.cnActionProgramRuns.inputControls):null,
     groundDodge:cn.cnActionProgramRuns?.groundDodge?structuredClone(cn.cnActionProgramRuns.groundDodge):null,
     playerSwitchState:playerSwitchState?structuredClone(playerSwitchState):null,
-    teamSwitches:projectCnTeamSwitches(result.compilation.scenario),
-    playerSwitchExits:cn.cnActionProgramRuns?.playerSwitchExits?structuredClone(cn.cnActionProgramRuns.playerSwitchExits):null,
-    mainSkillLifecycles:structuredClone(cn.cnActionProgramRuns?.mainSkillLifecycles??[]),
+    teamSwitches,
+    playerSwitchExits,
+    mainSkillLifecycles,
     damageIdentities:projectCnStableDamageIdentities(result.simulation?.cnBulletRuns?.journal),
     completionStops:projectCnCompletionStops(result.compilation.scenario,cn.cnActionProgramRuns?.mainSkillLifecycles),
     sourceHandoffContexts:projectCnHandoffSourceContexts(result.compilation.scenario,cn.cnActionProgramRuns?.mainSkillLifecycles),
@@ -602,10 +681,10 @@ export function createCnResultReport(result,inputPath,options={}) {
     gradeSkillReplacements,
     triggeredSkillCasts:structuredClone(cn.cnTriggeredSkillCasts??[]),
     triggeredSkillGroups,
-    triggeredSkillFragments:projectCnTriggeredSkillFragments({scenario:result.compilation.scenario,lifecycles:cn.cnActionProgramRuns?.mainSkillLifecycles}),
+    triggeredSkillFragments,
     interruptRequests:(cn.cnActionBridges?.requests??[]).filter(r=>r.requestKind==='interrupt-cast-skill'),
-    chargingInputs:structuredClone(cn.cnActionBridges?.chargingPlans??[]),
-    normalInputGestures:projectCnNormalInputGestures({scenario:result.compilation.scenario}),
+    chargingInputs,
+    normalInputGestures,
     independentSkillRequests:(cn.cnActionProgramRuns?.journal??[]).filter(j=>j.kind==='independent-skill-request').map(j=>pick(j,
       ['id','kind','actorId','actionId','skillId','formIndex','independentSkillGroup','startFrame','independentInstructionOrdinals','timeMs','sourceKey','sourceSequencePath','instancePending','instanceId','executionPolicy','creationPanel','creationPanelMeaning','attributeSnapshot','lifecycle','scope','sourceScope'])),
     bulletSpawns:bulletSpawns.map(s=>pick(s,
@@ -663,8 +742,8 @@ export function createCnResultReport(result,inputPath,options={}) {
         ...(diag?.calculationTrace?.length?{calculationTrace:diag.calculationTrace}:{}),
       };
     }),
-    effects:{wind:(cn.cnWindMarkGains?.journal??[]).map(event),light:(cn.cnLightConsumptions?.journal??[]).map(event),
-      cooldownModifications:structuredClone(cn.cnCooldownModifications??[]),
+    effects:{wind:timelineEffects.wind,light:timelineEffects.light,
+      cooldownModifications:timelineEffects.cooldownModifications,
       targetElements:structuredClone(targetJournal),
       ...(petRuntime?{petModifiers:result.simulation.effectTimeline.events.filter(e=>e.sourceIdentity?.nativePetCastId&&
         e.appliedToCalculators&&['EFFECT_APPLIED','EFFECT_REFRESHED'].includes(e.type)&&e.modifiers.some(modifier=>modifier.valueRaw!==0))
@@ -678,13 +757,11 @@ export function createCnResultReport(result,inputPath,options={}) {
           selfEnergyChange:markPacketDeltas.get(`${packet.hitKey}|selfEnergyChange`)??0};
       }),
       summonTriggers:structuredClone(cn.cnSummonTriggers??[]),
-      ownSpRecovery:structuredClone(cn.cnOwnSpRecovery??[]),
+      ownSpRecovery:timelineEffects.ownSpRecovery,
       actorHealing:structuredClone(cn.cnActorHealing??[]).sort((a,b)=>a.timeMs-b.timeMs||compareSourceSequencePaths(a.sourceSequencePath,b.sourceSequencePath)),
-      commonMarks:(cn.cnCommonMarkAcquisitions??[]).map(event),
+      commonMarks:timelineEffects.commonMarks,
       sourceLightHits:structuredClone(cn.cnSourceLight?.hits??[]),
-      commonMarkContainers:result.simulation.effectTimeline.events.filter(e=>e.effectId?.startsWith('cn-mark-container:')&&
-        e.timeMs<=result.compilation.scenario.time.durationMs).map(e=>({...pick(e,['eventId','actionId','actorId','timeMs','sourceSequencePath','type','targetId','stackAfter']),
-          elementId:e.sourceIdentity?.elementConfigId})),
+      commonMarkContainers:timelineEffects.commonMarkContainers,
       commonMarkHits:(cn.cnCommonMarkPackets??[]).map(packet=>({...packet,
         enemyHpDamage:markPacketDeltas.get(`${packet.hitKey}|enemyHpDamage`)??0,
         selfEnergyChange:markPacketDeltas.get(`${packet.hitKey}|selfEnergyChange`)??0}))
@@ -729,22 +806,8 @@ export function createCnResultReport(result,inputPath,options={}) {
         ...(row.targetElementChecks?{targetElementChecks:structuredClone(row.targetElementChecks)}:{}),
         ...(row.ownerElementChecks?{ownerElementChecks:structuredClone(row.ownerElementChecks)}:{}),
         ...(row.damageSlotChecks?{damageSlotChecks:structuredClone(row.damageSlotChecks)}:{})})),
-      buffLifecycles:projectCnBuffLifecycles({
-        effectTimeline:result.simulation.effectTimeline,
-        observationEndMs:result.compilation.scenario.time.durationMs,
-        petRuntime,
-        nativeLoadoutExpiries,
-      }),
-      loadoutLifecycle:result.simulation.effectTimeline.events.filter(e=>isLoadoutEffect(e)&&e.timeMs<=result.compilation.scenario.time.durationMs)
-        .map(e=>({...pick(e,['eventId','actionId','actorId','targetId','targetKind','timeMs','type','effectId','effectName','stackBefore','stackAfter',
-          'sourceSequencePath','ownership','modifiers','sourceIdentity','appliedToCalculators']),
-            ...(e.type==='EFFECT_REFRESHED'&&e.after?.sourceIdentity?.stackPayloadPolicy===NATIVE_OVERLYING_PAYLOAD_POLICY?{activeStack:{
-              sourceActorId:e.after.sourceActorId,skillLevel:e.after.sourceIdentity.skillLevel,modifiers:e.after.modifiers,
-              expiresAtMs:e.after.sourceIdentity.elementLifetime?.expiresAtMs??e.after.expiresAtMs}}:{}),
-           ...(e.type==='EFFECT_REMOVED'&&(e.sourceIdentity?.targetRemovalReason==='source-lifetime'||
-             nativeLoadoutExpiries.has(`${e.targetId}|${e.effectId}|${e.timeMs}`)||
-            e.sourceIdentity?.nativeLoadoutPolicy&&nativeLoadoutExpiries.has(`${e.targetId}|${e.sourceIdentity.ownedParentEffectId}|${e.timeMs}`))?
-            {type:'EFFECT_EXPIRED',sourceEventType:e.type}:{} )})),
+      buffLifecycles:timelineEffects.buffLifecycles,
+      loadoutLifecycle:timelineEffects.loadoutLifecycle,
       freezeAdmissions:(cn.cnActionProgramRuns?.journal??[]).filter(row=>row.kind==='source-freeze-admission').map(row=>({...event(row),
         ...pick(row,['attackerEntityId','executorEntityId','sourceEntityId','creatorEntityId','injectionKind','controlSourceSequencePath','hostPhaseObserved'])})),
       freeze:(cn.cnActionProgramRuns?.freezeRequests??[]).map(r=>pick(r,['eventId','timeMs','sourceKey','kind','id','accepted','reason','remaining','scale',
@@ -763,15 +826,7 @@ export function createCnResultReport(result,inputPath,options={}) {
     report.actionCompletions=projectCnFullReportActionCompletions(report);
   }
   report.damageAttribution=computeCnDamageAttribution(report);
-  report.timelineOverlays=projectCnTimelineOverlays(report,{
-    timelineCooldownReview:result.simulation?.timelineCooldownReview,
-    effectTimeline:result.simulation?.effectTimeline,
-  });
-  report.resourceCurves=projectCnResourceCurves(report,{
-    runtimeStateSnapshots:result.simulation?.threeValueRuntimeProjection?.runtimeStateSnapshots,
-    teamSlots:options.teamSlots,
-  });
-  report.damageCurve=projectCnDamageCurve(report);
+  attachTimelineProjections(report,result,options);
   report.nonCriticalReference=options?.nonCriticalReference
     ??(report.damageAttribution.critMode==='none'
       ?report.damageCurve

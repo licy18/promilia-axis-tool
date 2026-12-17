@@ -55,7 +55,7 @@ describe('P0-A edit-partial-v1',()=>{
     expect(strict.ok,strict.error).toBe(true);
     const legal=await runtime(request({...opts,policy:'edit-partial-v1',revision:1},{id:2,fileName:'same'}));
     expect(legal).toMatchObject({ok:true,partial:false,editOverlay:null,policy:'edit-partial-v1',performance:{cacheHit:false}});
-    expect(legal.report).toEqual(strict.report);
+    expect(legal.report).toEqual({...strict.report,hashes:{...strict.report.hashes,input:null,data:null}});
     const invalid={...opts,actions:[...opts.actions,heroAction(xiaoyu,13,8000,'early-r')]};
     expect((await edit(runtime,invalid)).partial).toBe(true);
     expect((await runtime(request(invalid))).ok).toBe(false);

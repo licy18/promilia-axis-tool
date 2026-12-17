@@ -1,4 +1,4 @@
-import {compileCnProject} from './compileCnProject';
+import {bindCnExpansionCompiler,compileCnProject} from './compileCnProject';
 import {compileCnTeamSwitches} from './compileCnTeamSwitches';
 import {expandCnLinearInputs,expandCnPermissionInput,findCnPendingSourceMainSkillCast} from './expandCnPostCounterInputs';
 import {captureCnProgramFormPrefix,setCnScenarioObservedProgramPrefix} from './compileCnActionProgramInputs';
@@ -8,9 +8,8 @@ import {getCnPendingContactFreezeBlocks} from '../mechanics/cnInputControls';
 import {resolveCnPlayerControlAt} from '../mechanics/cnPlayerSwitchState';
 import {collectCnActionDamageFacts} from '../projection/cnActionCompletions';
 import {cnActionRejection} from '../../domain/cnActionRejection';
-
-const preserved=['cnBridgeDerivations','cnCounterDerivations','cnInstantCounterSources','cnPostCounterInputDerivations',
-  'cnPostCounterBridgeInputs','cnTriggeredSkillDerivations','cnTimelineDisplayFacts'];
+import {captureCnCompileCheckpoint,cnCompileCheckpointContext,cnCompileInputPrefix,cnExpandedScenarioFields,
+  createCnCompileCheckpointAccess,restoreCnCompileCheckpoint} from './cnCompileCheckpoints';
 
 // Route all actors' semantic inputs through the ORIGINAL source permissions and
 // shared world. Leave-skill starts are discovered from that world's exit wait,
@@ -18,6 +17,7 @@ const preserved=['cnBridgeDerivations','cnCounterDerivations','cnInstantCounterS
 export function expandCnTeamInputs({project,scenario,gameData,contract,collectTimelineDisplayFacts=false,prefix=null,batchNormals=false,
   onSwitchCheckpoint,compile=compileCnProject,prefixCache=null,prefixCacheScope=null}){
   if(!contract.teamSwitches)return scenario;
+  compile=bindCnExpansionCompiler(project,gameData,compile);
   const durationMs=scenario.time.durationMs;
   const processed=new Set(prefix?.input.cnCombatContract.teamSwitches.inputs.map(input=>input.id)??[]);
   const completed=new Set(prefix?.input.cnCombatContract.teamInputs.map(input=>input.actionId)??[]);
@@ -25,48 +25,40 @@ export function expandCnTeamInputs({project,scenario,gameData,contract,collectTi
     ...contract.teamSwitches.inputs.map(input=>({...input,kind:'switch',timeMs:input.timeMs}))]
     .filter(event=>!completed.has(event.actionId)&&!processed.has(event.id))
     .sort((a,b)=>a.timeMs-b.timeMs||(a.kind==='switch'?0:1)-(b.kind==='switch'?0:1));
-  const cloneCheckpointScenario=(state)=>({
-    ...state,
-    actions:state.actions.map(action=>({...action})),
-    ...Object.fromEntries(preserved.filter(key=>state[key]!=null).map(key=>[key,structuredClone(state[key])])),
-  });
-  const canUseSwitchCache=Boolean(prefixCache&&!prefix&&!contract.teamNormalChain&&events.length>0);
-  const checkpointEventKey=event=>event.kind==='switch'
-    ?['sw',event.id,event.actorId,event.targetActorId,event.timeMs]
-    :['sk',event.actionId,event.actorId,event.skillId,event.resolvedSkillId??null,event.timeMs,event.chargeDurationMs??null,event.inputType??null];
-  const checkpointHeaderKey=canUseSwitchCache?JSON.stringify([
-    prefixCacheScope,durationMs,collectTimelineDisplayFacts,batchNormals,
-    contract.actionCosts?.policy??null,scenario.cnInstantCounterSources??[],
-    contract.nativePetCommands?.commands??[],
-  ]):null;
+  const checkpoints=prefixCache&&!prefix&&!contract.teamNormalChain&&events.length
+    ?createCnCompileCheckpointAccess(prefixCache,cnCompileCheckpointContext({project,contract,gameData,inputs:events,
+      scope:prefixCacheScope,flags:['team',collectTimelineDisplayFacts,batchNormals,scenario.cnInstantCounterSources]})):null;
+  const eventKeys=checkpoints?cnCompileInputPrefix(contract,events):null;
+  const switchBoundary=index=>events[index].kind==='switch'&&
+    (index===events.length-1||events[index+1].timeMs>events[index].timeMs);
+  const switchKey=index=>checkpoints.key(['switch',eventKeys.slice(0,index+1)]);
+  const terminal=events.at(-1),previous=events.at(-2);
+  let terminalKey=null;
+  if(checkpoints&&terminal?.kind==='skill'&&previous?.kind==='skill'&&terminal.actorId===previous.actorId&&
+      terminal.timeMs>previous.timeMs){
+    const [input,tap,charge]=eventKeys.at(-1);
+    terminalKey=checkpoints.key(['terminal',eventKeys.slice(0,-1),{...input,timeMs:undefined},tap,charge]);
+  }
   let startEventIndex=0;
   let restoredSwitchCheckpoint=null;
-  if(canUseSwitchCache){
-    const prefixTuples=[];
-    const candidateKeys=[];
-    for(let i=0;i<events.length;i++){
-      prefixTuples.push(checkpointEventKey(events[i]));
-      if(events[i].kind==='switch'&&(i+1>=events.length||events[i+1].timeMs>events[i].timeMs)){
-        candidateKeys.push({index:i,key:`${checkpointHeaderKey}|${JSON.stringify(prefixTuples)}`});
-      }
-    }
-    for(let j=candidateKeys.length-1;j>=0;j--){
-      const cached=prefixCache.get(candidateKeys[j].key);
+  if(checkpoints){
+    for(let index=events.length-1;index>=0;index--){
+      if(!switchBoundary(index))continue;
+      const cached=checkpoints.get(switchKey(index));
       if(cached){
-        prefixCache.delete(candidateKeys[j].key);
-        prefixCache.set(candidateKeys[j].key,cached);
         restoredSwitchCheckpoint=cached;
-        startEventIndex=candidateKeys[j].index+1;
+        startEventIndex=index+1;
         break;
       }
     }
   }
-  let next=restoredSwitchCheckpoint?{...cloneCheckpointScenario(restoredSwitchCheckpoint.scenario),time:scenario.time,sourceProject:scenario.sourceProject}
+  let next=restoredSwitchCheckpoint?restoreCnCompileCheckpoint(scenario,restoredSwitchCheckpoint.scenario)
     :(prefix?{...prefix.scenario,time:scenario.time,sourceProject:scenario.sourceProject}:{...scenario,actions:[]}),working=contract;
   if(restoredSwitchCheckpoint){
     for(const id of restoredSwitchCheckpoint.processedIds)processed.add(id);
   }
-  const displayFacts=new Map(restoredSwitchCheckpoint
+  const terminalCheckpoint=checkpoints?.get(terminalKey);
+  const displayFacts=new Map(terminalCheckpoint?structuredClone(terminalCheckpoint.displayFacts):restoredSwitchCheckpoint
     ?restoredSwitchCheckpoint.displayFacts.map(([k,v])=>[k,structuredClone(v)])
     :(prefix?.displayFacts??(prefix?.scenario.cnTimelineDisplayFacts??[]).map(fact=>[fact.actionId,fact])));
   const asProject=state=>({...project,actions:state.actions.map(action=>({id:action.id,type:'skill',actorId:action.actorId,
@@ -82,7 +74,7 @@ export function expandCnTeamInputs({project,scenario,gameData,contract,collectTi
     const switches=compileCnTeamSwitches({scenario:next,contract:{...contract,teamSwitches:binding},gameData,sourceState});
     bindSwitches(binding,switches);return switches;
   };
-  let lastPreview,displayObservation,observedProgramPrefix=restoredSwitchCheckpoint?.observedProgramPrefix??null;
+  let lastPreview,displayObservation,observedProgramPrefix=restoredSwitchCheckpoint?.scenario.observedProgramPrefix??null;
   const observedFormContracts=new WeakMap();
   const preview=timeMs=>{
     if(lastPreview?.scenario===next&&lastPreview.contract===working&&lastPreview.timeMs===timeMs)return lastPreview.state;
@@ -123,7 +115,7 @@ export function expandCnTeamInputs({project,scenario,gameData,contract,collectTi
     value.actions.push({...action,durationMs:durationMs-action.startMs});
     const previous=next;
     next=compile(value,gameData,{cnActionCostPolicy:contract.actionCosts?.policy,cnInstantCounterSources:previous.cnInstantCounterSources});
-    for(const key of preserved)if(previous[key])next[key]=previous[key];
+    for(const key of cnExpandedScenarioFields)if(previous[key])next[key]=previous[key];
     refresh();
   };
   const flushLeaves=(untilMs,switchBoundary=false)=>{
@@ -167,10 +159,23 @@ export function expandCnTeamInputs({project,scenario,gameData,contract,collectTi
   }
   else if(prefix?.afterSwitch)bindSwitches(contract.teamSwitches,next.cnTeamSwitchState);
   else refresh();
-  const savedPrefixTuples=canUseSwitchCache?events.slice(0,startEventIndex).map(checkpointEventKey):[];
+  if(terminalCheckpoint){
+    // Resume inside the same final batch. All previous inputs and switches
+    // are identical, and the edited event is still its last same-owner row.
+    for(const id of terminalCheckpoint.processedIds)processed.add(id);
+    const binding={...contract.teamSwitches,inputs:contract.teamSwitches.inputs.filter(input=>processed.has(input.id))};
+    bindSwitches(binding,structuredClone(terminalCheckpoint.switches));
+    const input={...terminal,durationMs:durationMs-terminal.timeMs,sourceActionId:previous.actionId};
+    next=expandCnLinearInputs({sourceProject:asProject(next),scenario:next,gameData,contract:working,general:true,
+      counterDurationMs:durationMs,collectTimelineDisplayFacts,resumeCheckpoint:terminalCheckpoint.linear,
+      onObservedProgramPrefix:nextPrefix=>{observedProgramPrefix=nextPrefix;},
+      inputs:[previous,input],compile});
+    refresh();
+    collectNaturalDisplay();
+    startEventIndex=events.length;
+  }
   for(let eventIndex=startEventIndex;eventIndex<events.length;eventIndex++){
     const event=events[eventIndex];
-    if(canUseSwitchCache)savedPrefixTuples.push(checkpointEventKey(event));
     const {state,simultaneousCharge}=flushLeaves(event.timeMs,event.kind==='switch');
     const initialObservation=displayObservation?.scenario===next&&displayObservation.contract===working?displayObservation.state:null;
     displayObservation=null;
@@ -205,18 +210,13 @@ export function expandCnTeamInputs({project,scenario,gameData,contract,collectTi
       // semantic events will also flush releases that waited for a main skill.
       const current=preview(event.timeMs),exit=current.programRuns.playerSwitchExits?.exits.find(exit=>exit.requestId===event.id&&exit.leaveSkillPending&&exit.leaveSkillReleaseAtMs===event.timeMs);
       if(exit){const action=working.teamSwitchState.generated.find(action=>action.id===exit.leaveSkillActionId);append({...action,startMs:event.timeMs},current);}
-      if(canUseSwitchCache&&(eventIndex+1>=events.length||events[eventIndex+1].timeMs>event.timeMs)){
-        const ckKey=`${checkpointHeaderKey}|${JSON.stringify(savedPrefixTuples)}`;
-        if(!prefixCache.has(ckKey)){
-          prefixCache.set(ckKey,{
-            scenario:cloneCheckpointScenario(next),
+      if(checkpoints&&switchBoundary(eventIndex)){
+          checkpoints.set(switchKey(eventIndex),{
+            scenario:captureCnCompileCheckpoint(next,observedProgramPrefix),
             switches:structuredClone(working.teamSwitchState),
             processedIds:[...processed],
             displayFacts:[...displayFacts.entries()].map(([k,v])=>[k,structuredClone(v)]),
-            observedProgramPrefix,
           });
-          if(prefixCache.size>48)prefixCache.delete(prefixCache.keys().next().value);
-        }
       }
       continue;
     }
@@ -237,6 +237,10 @@ export function expandCnTeamInputs({project,scenario,gameData,contract,collectTi
       }
     }
     const following=events[lastIndex+1],batch=events.slice(eventIndex,lastIndex+1);
+    const onTerminalCheckpoint=terminalKey!==null&&!following&&batch.length>1?linear=>{
+      checkpoints.set(terminalKey,{linear,switches:structuredClone(working.teamSwitchState),
+        processedIds:[...processed],displayFacts:structuredClone([...displayFacts])});
+    }:undefined;
     const inputs=batch.map((item,index)=>({...item,durationMs:durationMs-item.timeMs,
       sourceActionId:index?batch[index-1].actionId:parent?.id}));
     const input=inputs[0];
@@ -245,7 +249,7 @@ export function expandCnTeamInputs({project,scenario,gameData,contract,collectTi
       counterDurationMs:durationMs,collectTimelineDisplayFacts,initialRoutedInputs:next.cnPostCounterBridgeInputs??[],beforeMs:following?.timeMs??Infinity,
       beforeActionId:following?.actionId??following?.id,
       initialObservation,initialObservedProgramPrefix:observedProgramPrefix,onObservedProgramPrefix:nextPrefix=>{observedProgramPrefix=nextPrefix;},
-      inputs:[{actionId:parent.id,timeMs:parent.startMs},...inputs],compile});
+      inputs:[{actionId:parent.id,timeMs:parent.startMs},...inputs],compile,onTerminalCheckpoint});
     if(contract.teamNormalChain?.seedActionId===event.actionId)next=expandCnLinearInputs({sourceProject:asProject(next),scenario:{...next,cnPostCounterBridgeInputs:[]},gameData,contract:working,
       general:true,counterDurationMs:durationMs,collectTimelineDisplayFacts,initialRoutedInputs:next.cnPostCounterBridgeInputs??[],
       initialObservedProgramPrefix:observedProgramPrefix,onObservedProgramPrefix:nextPrefix=>{observedProgramPrefix=nextPrefix;},

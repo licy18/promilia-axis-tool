@@ -202,6 +202,7 @@ export function createCnPlanningWorkerRuntime({loadTemplate=defaultTemplate,load
   let templatePromise=null,teamPreview=null;
   const lastByPolicy=new Map();
   const characterCoreByPolicy=new Map();
+  const characterPrefixCaches=new WeakMap();
   const teamStaticContexts=new Map();
   const handoffVerificationCache=new Map();
   const loadoutBySource=new Map();
@@ -213,6 +214,7 @@ export function createCnPlanningWorkerRuntime({loadTemplate=defaultTemplate,load
         previous.hasCultivationDefinitions===hasCultivationDefinitions)return previous.core;
     const core=createCanonicalHeadlessCombatCore({gameData});
     characterCoreByPolicy.set(policy,{source,hasLoadoutDefinitions,hasCultivationDefinitions,core});
+    characterPrefixCaches.set(core,new Map());
     return core;
   };
   const coreForTeamPreview=input=>{
@@ -226,8 +228,17 @@ export function createCnPlanningWorkerRuntime({loadTemplate=defaultTemplate,load
   const processRequest=async (data,edit=null)=>{
     const started=performance.now(),sample={cacheHit:false};
     const policy=edit?CN_EDIT_SETTLEMENT_POLICY:'strict';
-    const last=edit?.replay?null:lastByPolicy.get(policy);
-    const remember=(key,report,resultMode)=>{if(!edit?.replay)lastByPolicy.set(policy,{key,report,resultMode});};
+    const resultMode=['cn-planning','cn-character-source'].includes(data.kind)&&
+      ['timeline','normal-chain','verify-handoff','edit-fast'].includes(data.resultMode)?data.resultMode:'full';
+    const editFast=resultMode==='edit-fast';
+    const skipCanonicalHashes=!data.options?.recoveredAbyssCasts&&data.verifyCanonicalHashes!==true&&
+      data.options?.verifyCanonicalHashes!==true&&
+      (Boolean(edit)||editFast||data.skipCanonicalHashes===true||data.options?.skipCanonicalHashes===true);
+    const includeNonCriticalReference=!editFast||data.includeNonCriticalReference===true||
+      data.options?.includeNonCriticalReference===true;
+    const cacheScope=JSON.stringify([policy,editFast?'edit-fast':'regular',skipCanonicalHashes,includeNonCriticalReference]);
+    const last=edit?.replay?null:lastByPolicy.get(cacheScope);
+    const remember=(key,report,resultMode)=>{if(!edit?.replay)lastByPolicy.set(cacheScope,{key,report,resultMode});};
     const allowIdle=edit?.allowIdle===true;
     let checkingAuthoredInputs=true;
     try{
@@ -237,8 +248,7 @@ export function createCnPlanningWorkerRuntime({loadTemplate=defaultTemplate,load
       }
       let input,inputSource=null,staticPlan=null,runHeroActions=null,runCommands=null,runScheduledCommands=null,runPetReference=null,replayCandidateOptions=null;
       let key=null;
-      const resultMode=['cn-planning','cn-character-source'].includes(data.kind)&&['timeline','normal-chain','verify-handoff'].includes(data.resultMode)?data.resultMode:'full';
-      const handoffQueries=data.kind==='cn-planning'&&Array.isArray(data.options?.handoffQueries)&&data.options.handoffQueries.length
+      const handoffQueries=!editFast&&data.kind==='cn-planning'&&Array.isArray(data.options?.handoffQueries)&&data.options.handoffQueries.length
         ?data.options.handoffQueries:undefined;
       const handoffObservationMs=handoffQueries?(data.options.observationMs??CN_DEFAULT_SOURCE_OBSERVATION_MS):undefined;
       let handoffRequestIdentity,handoffKeyInput;
@@ -593,9 +603,13 @@ export function createCnPlanningWorkerRuntime({loadTemplate=defaultTemplate,load
         remember(key,report,resultMode);
         return {id:data.id,ok:true,resultMode,report,performance:sample};
       }
+      const expandPrefixCache=staticPlan?.expandPrefixCache??characterPrefixCaches.get(core);
       const result=core.simulateForCnReport({project:input.project,cnCombatContract:input.cnCombatContract},
-        {batchTeamNormals:true,canonicalizeTrace:false,collectTimelineDisplayFacts:data.kind==='cn-planning',...(staticPlan?{compileProject:staticPlan.compileProject,trustedContract:true,
-          expandPrefixCache:staticPlan.expandPrefixCache,expandPrefixCacheScope:runScheduledCommands??[]}:{}),
+        {batchTeamNormals:true,canonicalizeTrace:false,skipCanonicalHashes,
+          collectTimelineDisplayFacts:!editFast&&data.kind==='cn-planning',
+          ...(staticPlan?{compileProject:staticPlan.compileProject,trustedContract:true}:{}),
+          ...(expandPrefixCache?{expandPrefixCache,expandPrefixCacheScope:runScheduledCommands??
+            input.cnCombatContract?.nativePetCommands?.commands??[]}:{}),
           ...(handoffQueries?{handoffQueries,handoffRequestIdentity}:{}),simulationOptions:{captureCnTimelineReview}});
       Object.assign(sample,result.performance);time=performance.now();
       if(edit){
@@ -611,7 +625,7 @@ export function createCnPlanningWorkerRuntime({loadTemplate=defaultTemplate,load
       let nonCriticalReference=null;
       const usesOrdinaryCrit=input.project.actors?.some(actor=>
         actor.loadoutCriticalPolicy==='native-random-sample'||actor.loadoutCriticalPolicy==='expected-critical-reference');
-      if(usesOrdinaryCrit){
+      if(includeNonCriticalReference&&usesOrdinaryCrit){
         let nonCritInput=null,nonCritCompileProject=null;
         if(staticPlan){
           if(!staticPlan.nonCrit){
@@ -652,15 +666,16 @@ export function createCnPlanningWorkerRuntime({loadTemplate=defaultTemplate,load
             expandPrefixCache:staticPlan.nonCrit.expandPrefixCache,expandPrefixCacheScope:runScheduledCommands??[]}:{}),simulationOptions:{captureCnTimelineReview:false}});
         nonCriticalReference=projectCnNonCriticalReference(nonCritResult);
       }
-      const criticalConfiguration=resolveCnWorkerCriticalConfiguration(input,data);
+      const criticalConfiguration=editFast?undefined:resolveCnWorkerCriticalConfiguration(input,data);
       const requestedWindowMs=data.kind==='cn-planning'?data.options.baseline?.requestedClockWindowMs:undefined;
-      const report=createCnResultReport(result,data.fileName,{nonCriticalReference,criticalConfiguration,requestedWindowMs,teamSlots:data.options?.teamSlots});
-      if(data.kind==='cn-planning')report.normalContinuations=projectCnNormalContinuations({
+      const report=createCnResultReport(result,data.fileName,{editFast,includeNonCriticalReference,nonCriticalReference,
+        criticalConfiguration,requestedWindowMs,teamSlots:data.options?.teamSlots});
+      if(!editFast&&data.kind==='cn-planning')report.normalContinuations=projectCnNormalContinuations({
         scenario:result.compilation.scenario,contract:result.compilation.input.cnCombatContract,simulation:result.simulation,
       });
       if(input.project.metadata?.recoveredAbyssCalculation)
         report.recoveredAbyssCalculation=input.project.metadata.recoveredAbyssCalculation;
-      if(captureCnTimelineReview)report.timelineReview=projectCnTimelineReview(result,report);
+      if(!editFast&&captureCnTimelineReview)report.timelineReview=projectCnTimelineReview(result,report);
       if(key&&last?.key===key&&Array.isArray(last.report.displayFacts)){
         const display=last.report;
         report.displayFacts=display.displayFacts;
@@ -675,7 +690,7 @@ export function createCnPlanningWorkerRuntime({loadTemplate=defaultTemplate,load
   };
   return async data=>{
     const editing=(data.policy??data.options?.policy)===CN_EDIT_SETTLEMENT_POLICY&&
-      data.kind==='cn-planning'&&(data.resultMode??'full')==='full'&&
+      data.kind==='cn-planning'&&['full','edit-fast'].includes(data.resultMode??'full')&&
       !data.options?.recoveredAbyssCasts&&!Array.isArray(data.options?.observedDamageContacts);
     let response;
     try{response=editing?await settleCnEditRequest(data,processRequest):await processRequest(data);}

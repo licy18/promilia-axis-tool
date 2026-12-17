@@ -1,4 +1,5 @@
 import {cnHandoffNextActionKey} from '../../simulation/projection/cnHandoffGuides';
+import {unpackCnEditFastResponse} from '../../simulation/projection/cnEditOverlayProjection';
 
 const handoffStatuses=new Set(['verified','candidate','unknown','blocked']);
 
@@ -71,6 +72,10 @@ function createCnPlanningWorkerLane({createWorker,onPerformance,settlement=false
       if(worker!==instance||!active||data.id!==active.id||
           settlement&&(data.ok||data.requestKey!==undefined)&&data.requestKey!==active.key)return;
       const task=active;active=null;
+      if(task.resultMode==='edit-fast'){
+        try{data=unpackCnEditFastResponse(data);}
+        catch(error){settle(task,error);pump();return;}
+      }
       const sample={...data.performance,resultMode:task.resultMode,roundTripMs:performance.now()-task.postedAt,queueMs:task.postedAt-task.queuedAt,postMessageMs:task.postMessageMs,canceled:task.settled};
       if(data.ok&&task.resultMode==='verify-handoff'&&!matchesHandoffVerification(data,task.options.handoffQueries)){
         const error=new Error('当前计算 Worker 未返回匹配的衔接验证回执');

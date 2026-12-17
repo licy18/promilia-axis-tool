@@ -2421,6 +2421,7 @@ import { createCnRecoveredBattleAxis, loadCnRecoveredChargingPrograms, projectCn
 import {createCnTimelineGesturePreview} from '../features/workbench/cnTimelineGesturePreview';
 import {getCnPlanningNormalChain} from '../features/workbench/cnPlanningNormalChain';
 import {projectCnFullReportActionCompletions} from '../simulation/projection/cnActionCompletions';
+import { CANONICAL_HASH_ALGORITHM } from '../simulation/headless/canonicalSerialization';
 import {normalizeCnPlanningSwitchPlan,inspectCnPlanningSwitchPlan,getCnPlanningSwitchExternalHeroes,CN_SWITCH_OBSERVED_CHARACTER_ID} from '../domain/cnPlanningPlayerSwitches';
 import { CN_PLANNING_REFERENCE_BASELINE } from '../domain/cnPlanningCalculation';
 import {
@@ -3825,9 +3826,16 @@ let cnCalculationJob=null,cnCalculationSequence=0,workbenchFileImportSequence=0;
 const cnFullReportError = ref('');
 const cnCombatReportKey = ref('');
 const cnCombatReportSessionId = ref(0);
+function isCnFormalPlanningReport(report) {
+  const fingerprint = /^[0-9a-f]{16}$/u;
+  return report?.kind === 'cn-headless-result-report' &&
+    report.hashes?.algorithm === CANONICAL_HASH_ALGORITHM &&
+    typeof report.hashes.input === 'string' && fingerprint.test(report.hashes.input) &&
+    typeof report.hashes.data === 'string' && fingerprint.test(report.hashes.data);
+}
 const cnFullResultReport = computed(() =>
   cnTimelineReportKey.value === cnTimelineInputKey.value &&
-  cnTimelineReport.value?.kind === 'cn-headless-result-report'
+  isCnFormalPlanningReport(cnTimelineReport.value)
     ? cnTimelineReport.value
     : null
 );
@@ -12298,7 +12306,12 @@ async function runCnPlanningCalculation({ openReport = true, quiet = false, poli
     if (cnActiveEditOverlay.value) focusCnEditDiagnostic();
     return false;
   }
-  if(cnTimelineReportKey.value===cnTimelineInputKey.value&&cnTimelineReport.value?.kind==='cn-headless-result-report'){
+  const formalRequest = openReport === true || openReport === 'if-open';
+  const currentReport = cnTimelineReportKey.value === cnTimelineInputKey.value ? cnTimelineReport.value : null;
+  const cachedReport = formalRequest
+    ? cnFullResultReport.value
+    : currentReport?.kind === 'cn-headless-result-report' ? currentReport : null;
+  if(cachedReport){
     clearCnEditOverlay();
     cnFullReportError.value = '';
     if(shouldApplyReportToOpenDialog({
@@ -12308,7 +12321,7 @@ async function runCnPlanningCalculation({ openReport = true, quiet = false, poli
       sessionAtStart: openSession,
       currentSession: cnCombatReportSessionId.value,
     })){
-      cnReportRecomputed.value=true;cnReportInputOrigin.value='页面规划与参考面板';cnCombatReport.value=cnTimelineReport.value;cnCombatReportKey.value=cnTimelineReportKey.value;
+      cnReportRecomputed.value=true;cnReportInputOrigin.value='页面规划与参考面板';cnCombatReport.value=cachedReport;cnCombatReportKey.value=cnTimelineReportKey.value;
     }
     return true;
   }
@@ -12332,7 +12345,8 @@ async function runCnPlanningCalculation({ openReport = true, quiet = false, poli
     if (sequence !== cnCalculationSequence) return false;
     const revision = ++cnEditOverlayRevisionSeq;
     cnCalculationJob=client.start(
-      options,
+      // An open dialog still needs partial diagnostics when the edited axis is invalid.
+      formalRequest ? { ...options, verifyCanonicalHashes: true } : options,
       `页面规划：${cnPlanningActiveHero.value?.name??'角色'}来源参考`,
       { bossScope: IS_CN_BOSS_RELEASE, policy: requestPolicy, revision },
     );
@@ -12349,6 +12363,9 @@ async function runCnPlanningCalculation({ openReport = true, quiet = false, poli
           : '部分结算完成（存在待修正动作）';
       }
       return false;
+    }
+    if (formalRequest && !isCnFormalPlanningReport(result)) {
+      throw new Error('正式战报缺少完整计算指纹');
     }
     clearCnEditOverlay();
     acceptCnTimelineReport(result,key);

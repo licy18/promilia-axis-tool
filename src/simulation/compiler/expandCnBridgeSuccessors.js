@@ -7,12 +7,12 @@ import {compileCnSharedIndependentPrograms} from './compileCnSharedIndependentPr
 // Resolve a declared continuation from the actual predecessor clock/bridge.
 // Duration and internal source-level remain explicit until their auto binding
 // is available. Chained declarations are resolved in dependency order.
-export function expandCnBridgeSuccessors({ project, scenario, gameData, contract }) {
+export function expandCnBridgeSuccessors({ project, scenario, gameData, contract, compile=compileCnProject }) {
   const selections = contract?.automaticActionBridges?.successors;
   if (selections == null) return scenario;
   if (!Array.isArray(selections) || !contract.automaticActionPrograms)
     throw new Error('CN bridge successors require automatic program inputs');
-  const expanded = structuredClone(project), used = new Set();
+  const expanded = {...project,actions:project.actions.map(action=>({...action}))}, used = new Set();
   const derivations = structuredClone(scenario.cnBridgeDerivations??[]);
   const counterDerivations=structuredClone(scenario.cnCounterDerivations??[]);
   const instantSources=structuredClone(scenario.cnInstantCounterSources??[]);
@@ -66,7 +66,7 @@ export function expandCnBridgeSuccessors({ project, scenario, gameData, contract
       skillId: request.targetSkillId, skillLevel: level, startMs: request.timeMs, durationMs: selection.durationMs });
     used.add(selection.sourceActionId);
     derivations.push({ actionId: selection.actionId, ...request });
-    scenario=compileCnProject(expanded,gameData,{cnActionCostPolicy:contract.actionCosts?.policy,cnInstantCounterSources:instantSources});
+    scenario=compile(expanded,gameData,{cnActionCostPolicy:contract.actionCosts?.policy,cnInstantCounterSources:instantSources});
     scenario.cnBridgeDerivations=[...derivations];
     if(counterDerivations.length)scenario.cnCounterDerivations=structuredClone(counterDerivations);
     if(instantSources.length)scenario.cnInstantCounterSources=[...instantSources];

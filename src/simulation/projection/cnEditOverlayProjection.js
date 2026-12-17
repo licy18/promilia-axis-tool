@@ -45,8 +45,7 @@ export function projectCnEditDiagnostic({rejection, error, input}) {
   };
 }
 
-// Export only timeline display facts from the strictly settled subset.
-// None of the score, export, or damage provenance report travels with it.
+// Export only the editing view of the strictly settled subset.
 export function projectCnEditOverlay({report, revision, contextHash, acceptedIds, diagnostics}) {
   return snapshotRuntimeDefinition({
     kind: 'cn-edit-overlay',
@@ -69,5 +68,69 @@ export function projectCnEditOverlay({report, revision, contextHash, acceptedIds
     mainSkillLifecycles: report.mainSkillLifecycles ?? [],
     totals: report.totals ?? null,
     appliedTotals: report.appliedTotals ?? null,
+    ...(report.kind === 'cn-edit-fast-report' ? {
+      metricsByBasis: report.metricsByBasis ?? null,
+      hitMarkers: report.hitMarkers,
+      triggeredSkillGroups: report.triggeredSkillGroups,
+      triggeredSkillFragments: report.triggeredSkillFragments,
+      normalInputGestures: report.normalInputGestures,
+      chargingInputs: report.chargingInputs,
+      teamSwitches: report.teamSwitches,
+      playerSwitchExits: report.playerSwitchExits,
+      ...(report.nonCriticalReference ? {nonCriticalReference:report.nonCriticalReference} : {}),
+    } : {}),
   });
+}
+
+function packRows(rows) {
+  const fieldSets = [];
+  const fieldSetIds = new Map();
+  const values = rows.map(row => {
+    const fields = Object.keys(row);
+    const signature = fields.join('\0');
+    let id = fieldSetIds.get(signature);
+    if (id === undefined) {
+      id = fieldSets.length;
+      fieldSetIds.set(signature, id);
+      fieldSets.push(fields);
+    }
+    const cells = Object.values(row);
+    cells.unshift(id);
+    return cells;
+  });
+  return [fieldSets, values];
+}
+
+function unpackRows([fieldSets, values]) {
+  return values.map(cells => {
+    const fields = fieldSets[cells[0]];
+    const row = {};
+    for (let i = 0; i < fields.length; i++) row[fields[i]] = cells[i + 1];
+    return row;
+  });
+}
+
+// The edit-fast wire uses row key tables to avoid repeating display field
+// names. The solver, report cache and consumers keep the same object shape.
+export function packCnEditFastResponse(response) {
+  const key = response.partial ? 'editOverlay' : 'report';
+  const view = response[key];
+  if (!response.ok || !Array.isArray(view?.hitMarkers)) return response;
+  const {timelineOverlays, hitMarkers, ...rest} = view;
+  return {...response, editFastWireVersion: 1, [key]: {...rest,
+    timelineOverlays: Object.fromEntries(Object.entries(timelineOverlays).map(([track, rows]) => [track, packRows(rows)])),
+    hitMarkers: packRows(hitMarkers),
+  }};
+}
+
+export function unpackCnEditFastResponse(response) {
+  if (response.editFastWireVersion === undefined) return response;
+  if (response.editFastWireVersion !== 1) throw new Error('未知的极速编辑回执版本');
+  const {editFastWireVersion: _version, ...rest} = response;
+  const key = response.partial ? 'editOverlay' : 'report';
+  const view = response[key];
+  return {...rest, [key]: {...view,
+    timelineOverlays: Object.fromEntries(Object.entries(view.timelineOverlays).map(([track, rows]) => [track, unpackRows(rows)])),
+    hitMarkers: unpackRows(view.hitMarkers),
+  }};
 }
