@@ -493,14 +493,16 @@ describe('W2-B CnRightAnalysisPanel & 3-Layer CnCombatReportDialog', () => {
     expect(topRows[0].text()).toContain('1,000');
     expect(detailWrapper.text()).not.toContain('88,888');
 
-    // Legacy report without damageAttribution -> no Top aggregation, no self/ext split fabrication
+    // Legacy report without damageAttribution -> no Top aggregation, no self/ext split fabrication, zero raw field names
     const legacyNoAttr = { ...conflictingReport, damageAttribution: null };
     await detailWrapper.setProps({ report: legacyNoAttr, focusItem: null });
-    expect(detailWrapper.get('[data-testid="cn-top-skills-missing"]').text()).toContain('damageAttribution.byAction');
+    expect(detailWrapper.get('[data-testid="cn-top-skills-missing"]').text()).toContain('未包含核心动作归因');
+    expect(detailWrapper.get('[data-testid="cn-top-skills-missing"]').text()).not.toContain('damageAttribution');
 
     await detailWrapper.setProps({ report: legacyNoAttr, focusItem: { kind: 'action', id: 'a-1' } });
     expect(detailWrapper.get('[data-testid="cn-detail-action-total"]').text()).toBe('—');
     expect(detailWrapper.get('[data-testid="cn-detail-attribution-split"]').text()).toContain('不重算自身与外部增伤');
+    expect(detailWrapper.get('[data-testid="cn-detail-attribution-split"]').text()).not.toContain('damageAttribution');
 
     // 3. CnDamageDonutPanel & CnReportSummary & CnHitList read authoritative damageAttribution / totals
     const donutWrapper = mount(CnDamageDonutPanel, {

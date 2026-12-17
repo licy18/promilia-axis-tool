@@ -157,7 +157,7 @@ function bindFixedBossBulletScene(binding,fixedOwnerFrame,build){
       {...template,conditions:{...template.conditions,[key]:false}}:template)};
 }
 
-export function applyCnBossReleaseScope(input,petReference=null) {
+export function applyCnBossReleaseScope(input,petReference=null,{allowIdle=false}={}) {
   const project = input?.project;
   const contract = input?.cnCombatContract;
   const team=contract?.teamSwitches?.policy==='source-team-switch-actions-reference';
@@ -170,7 +170,7 @@ export function applyCnBossReleaseScope(input,petReference=null) {
         (isCnBossReleaseActionAllowed(actor.characterId,action.skillId,contract?.sourceSnapshotId)||mappedTeamInputAllowed(actor,action)||team&&contract.teamSwitchState.generated.some(generated=>generated.id===action.id&&generated.skillId===action.skillId)))))
     throw new Error('输入不在当前固定 Boss 动作范围内。');
   const petOnly=project.actions.length===0&&petReference?.commands?.length>0;
-  if (!team&&((!petOnly&&!Array.isArray(contract?.sourceInputSequence?.inputs)) ||
+  if (!team&&((!petOnly&&!(allowIdle&&project.actions.length===0)&&!Array.isArray(contract?.sourceInputSequence?.inputs)) ||
       contract.sourceInputSequence?.inputs.some(item => ![1, 2, 3, 4, CN_PET_COMMAND_INPUT, CN_JOINT_STRIKE_INPUT, 11].includes(item.inputType)) ||
       contract.counterTriggers?.successors?.length || contract.counterDispels?.length))
     throw new Error('固定 Boss 验收版只接受常规来源窗口输入，反击与位移攻击暂缓。');

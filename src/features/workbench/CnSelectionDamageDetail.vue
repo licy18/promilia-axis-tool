@@ -347,12 +347,63 @@
           <span class="detail-badge" :class="actionOriginBadgeClass(actionSummary.originKind)" data-testid="cn-detail-action-origin">
             {{ actionSummary.originLabel }}
           </span>
-          <span class="detail-time-mono">
-            {{ formatSeconds(actionSummary.startMs) }} – {{ actionSummary.endMs != null ? formatSeconds(actionSummary.endMs) : '—' }}
-            <template v-if="actionSummary.durationMs != null"> · {{ formatSeconds(actionSummary.durationMs) }}</template>
+          <span class="detail-time-mono" data-testid="cn-detail-action-time">
+            <template v-if="selectedActionDiagnosticView">
+              起点 {{ formatSeconds(actionSummary.startMs) }} · {{ selectedActionDiagnosticView.severity === 'uncertain' ? '待确认' : '未生效' }}
+            </template>
+            <template v-else>
+              {{ formatSeconds(actionSummary.startMs) }} – {{ actionSummary.endMs != null ? formatSeconds(actionSummary.endMs) : '—' }}
+              <template v-if="actionSummary.durationMs != null"> · {{ formatSeconds(actionSummary.durationMs) }}</template>
+            </template>
           </span>
         </div>
       </header>
+
+      <section
+        v-if="selectedActionDiagnosticView"
+        class="detail-diagnostic-card"
+        :class="selectedActionDiagnosticView.severity === 'uncertain' ? 'is-uncertain' : 'is-rejected'"
+        :data-diagnostic-severity="selectedActionDiagnosticView.severity"
+        :data-diagnostic-code="selectedActionDiagnosticView.code"
+        data-testid="cn-detail-action-diagnostic-card"
+        role="alert"
+      >
+        <div class="detail-diagnostic-head">
+          <span class="detail-diagnostic-pill">{{ selectedActionDiagnosticView.severityLabel }}</span>
+          <strong class="detail-diagnostic-title" data-testid="cn-detail-action-diagnostic-title">
+            {{ selectedActionDiagnosticView.title }}
+          </strong>
+        </div>
+        <p
+          v-if="selectedActionDiagnosticView.detail"
+          class="detail-diagnostic-line"
+          data-testid="cn-detail-action-diagnostic-detail"
+        >
+          {{ selectedActionDiagnosticView.detail }}
+        </p>
+        <p class="detail-diagnostic-footnote" data-testid="cn-detail-action-diagnostic-footnote">
+          {{ autoCalc
+            ? '该动作未计入部分结算伤害；调整时点或前置条件后将自动重新核验。'
+            : '该动作未计入部分结算伤害；调整时点或前置条件后，点击「立即计算」重新核验。' }}
+        </p>
+        <div
+          v-if="selectedActionDiagnosticView.relatedActions.length"
+          class="detail-diagnostic-related"
+          data-testid="cn-detail-action-diagnostic-related"
+        >
+          <span class="detail-diagnostic-related-label">关联动作：</span>
+          <button
+            v-for="rel in selectedActionDiagnosticView.relatedActions"
+            :key="rel.id"
+            type="button"
+            class="detail-diagnostic-locate-btn"
+            data-testid="cn-detail-diagnostic-locate-btn"
+            @click="emit('select-action', rel.id)"
+          >
+            {{ rel.name }}（{{ formatSeconds(rel.startMs) }}）→
+          </button>
+        </div>
+      </section>
 
       <section
         v-if="actionChargeConfig"
@@ -409,7 +460,7 @@
       </section>
 
       <section
-        v-if="actionCompletionNotice"
+        v-if="!selectedActionDiagnosticView && actionCompletionNotice"
         class="detail-completion-card"
         :class="actionCompletionCardClass"
         :data-completion-kind="actionCompletionNotice.kind"
@@ -436,7 +487,16 @@
       </section>
 
       <p
-        v-if="actionPostKillNotice"
+        v-if="!selectedActionDiagnosticView && partial && !report"
+        class="detail-functional-note"
+        data-testid="cn-detail-partial-accepted-note"
+        role="status"
+      >
+        该动作已在部分结算中生效；修正轴内待处理冲突后可查看完整逐击伤害明细与来源图。
+      </p>
+
+      <p
+        v-if="!selectedActionDiagnosticView && !(partial && !report) && actionPostKillNotice"
         class="detail-post-kill-note"
         data-testid="cn-detail-action-post-kill-note"
         role="status"
@@ -444,7 +504,11 @@
         {{ actionPostKillNotice.message }}
       </p>
 
-      <dl class="detail-tri-metrics" data-testid="cn-detail-action-kpi-strip">
+      <dl
+        v-if="!selectedActionDiagnosticView && !(partial && !report)"
+        class="detail-tri-metrics"
+        data-testid="cn-detail-action-kpi-strip"
+      >
         <div class="tri-cell is-primary">
           <dt>动作总伤</dt>
           <dd data-testid="cn-detail-action-total">{{ formatInt(actionSummary.totalDamage) }}</dd>
@@ -467,7 +531,7 @@
       </dl>
 
       <p
-        v-if="actionSummary.isZeroDamageAction && !actionPostKillNotice?.allPostKill && actionCompletionNotice?.kind !== 'interrupted'"
+        v-if="!selectedActionDiagnosticView && !(partial && !report) && actionSummary.isZeroDamageAction && !actionPostKillNotice?.allPostKill && actionCompletionNotice?.kind !== 'interrupted'"
         class="detail-functional-note"
         data-testid="cn-detail-action-zero-dmg-note"
       >
@@ -475,14 +539,18 @@
       </p>
 
       <p
-        v-if="!actionSummary.hits.length && actionCompletionNotice?.kind === 'interrupted'"
+        v-if="!selectedActionDiagnosticView && !(partial && !report) && !actionSummary.hits.length && actionCompletionNotice?.kind === 'interrupted'"
         class="detail-muted"
         data-testid="cn-detail-action-no-hits"
       >
         没有已结算的命中
       </p>
 
-      <div v-if="actionSummary.hits.length" class="detail-section" data-testid="cn-detail-action-hits-section">
+      <div
+        v-if="!selectedActionDiagnosticView && !(partial && !report) && actionSummary.hits.length"
+        class="detail-section"
+        data-testid="cn-detail-action-hits-section"
+      >
         <div class="detail-section-head">
           <span class="detail-section-title">逐段命中（点击查看单笔账本）</span>
           <span class="detail-section-count mono">
@@ -552,9 +620,13 @@
         </ul>
       </div>
 
-      <div class="detail-section" data-testid="cn-detail-attribution-split">
+      <div
+        v-if="!selectedActionDiagnosticView && !(partial && !report)"
+        class="detail-section"
+        data-testid="cn-detail-attribution-split"
+      >
         <span class="detail-section-title">外部增益贡献拆分</span>
-        <p v-if="!attributionSplit.available" class="detail-muted">当前战报缺少归因分账（damageAttribution），不重算自身与外部增伤。</p>
+        <p v-if="!attributionSplit.available" class="detail-muted">当前战报未包含外部增益贡献拆分，不重算自身与外部增伤。</p>
         <div v-else class="detail-list">
           <div class="detail-list-row">
             <span>自身裸伤 + 自拐</span>
@@ -655,6 +727,36 @@
       </details>
     </article>
 
+    <!-- Partial Overview Mode (no focused item while in edit-partial-v1) -->
+    <div v-else-if="partial && editOverlay" class="detail-top is-partial" data-testid="cn-detail-partial-overview">
+      <div class="detail-top-header">
+        <h4>部分结算 · 待修正动作</h4>
+        <span class="detail-muted">仅含已生效动作</span>
+      </div>
+      <p class="detail-partial-intro">
+        已接纳 {{ editOverlay.acceptedIds?.length ?? 0 }} 项动作（时间轴 Buff、印记、CD、停表与曲线保持实时显示）；以下 {{ partialDiagnosticsList.length }} 项动作未生效，点击即可定位：
+      </p>
+      <ul v-if="partialDiagnosticsList.length" class="detail-partial-diag-list" data-testid="cn-detail-partial-diagnostics-list">
+        <li v-for="item in partialDiagnosticsList" :key="item.rootActionId">
+          <button
+            type="button"
+            class="detail-partial-diag-btn"
+            :class="item.severity === 'uncertain' ? 'is-uncertain' : 'is-rejected'"
+            :data-diagnostic-code="item.code"
+            data-testid="cn-detail-partial-diag-row"
+            @click="emit('select-action', item.rootActionId)"
+          >
+            <div class="detail-partial-diag-row-head">
+              <span class="detail-diagnostic-pill">{{ item.severityLabel }}</span>
+              <strong>{{ item.actionName }}</strong>
+              <span v-if="item.timeMs != null" class="mono detail-muted">{{ formatSeconds(item.timeMs) }}</span>
+            </div>
+            <span class="detail-partial-diag-summary">{{ item.summary }}</span>
+          </button>
+        </li>
+      </ul>
+    </div>
+
     <!-- Default Mode: Composition + Top 6 Skills + Key Status Summary -->
     <div v-else class="detail-top" data-testid="cn-detail-top-skills">
       <slot name="composition" />
@@ -664,7 +766,7 @@
       </div>
 
       <p v-if="!hasAttributionByAction" class="detail-muted" data-testid="cn-top-skills-missing">
-        当前战报缺少核心动作归因（<code>damageAttribution.byAction</code>），不从原始扣血列表拟合排行。
+        当前战报未包含核心动作归因，不从原始扣血列表拟合排行。
       </p>
       <p v-else-if="!topSkills.length" class="detail-muted">当前窗口暂无动作归因伤害。</p>
       <ul v-else class="top-skill-list">
@@ -720,6 +822,7 @@ import { resolveCnStaticHandoffGuide } from '../../domain/cnPlanningTimeline';
 import { lookupCnStaticHandoffEntry } from '../../domain/cnStaticHandoffCatalog';
 import { getCnHitIndex, listActionHits, projectHitDetail } from '../../simulation/projection/cnHitProvenanceProjection';
 import { formatInt, formatMs, formatPercent, formatSeconds } from './cnDisplayFormat';
+import { formatCnActionDiagnosticText } from './cnWorkbenchStateHelpers';
 import {
   formatCnCoreBuffStackSummary,
   formatCnHandoffPreservedEffectsSummary,
@@ -735,6 +838,10 @@ import CnHitDamageLedger from './CnHitDamageLedger.vue';
 const props = defineProps({
   report: { type: Object, default: null },
   reportRevision: { type: [String, Number], default: '' },
+  editOverlay: { type: Object, default: null },
+  partial: { type: Boolean, default: false },
+  autoCalc: { type: Boolean, default: false },
+  actionDiagnosticsById: { type: [Object, Map], default: null },
   theme: { type: String, default: 'light' },
   stale: { type: Boolean, default: false },
   updating: { type: Boolean, default: false },
@@ -1050,16 +1157,24 @@ const totalTeamDamage = computed(() => (
   null
 ));
 
+const effectiveTimelineOverlays = computed(() =>
+  props.editOverlay?.timelineOverlays ?? props.report?.timelineOverlays ?? null
+);
+const effectiveStanceWindows = computed(() =>
+  props.editOverlay?.stanceWindows ?? props.report?.stanceWindows ?? []
+);
+
 const focusedBuff = computed(() => {
   if (props.focusItem?.kind !== 'buff') return null;
-  const overlays = props.report?.timelineOverlays;
+  const overlays = effectiveTimelineOverlays.value;
   if (!overlays) return null;
   const fromBars = [...(overlays.buffBars ?? []), ...(overlays.enemyDebuffs ?? [])].find(
     b => b.id === props.focusItem.id,
   );
   if (!fromBars) return null;
-  if (fromBars.isStance && Array.isArray(props.report?.stanceWindows) && fromBars.applicationId != null) {
-    const matchedWindow = props.report.stanceWindows.some(w => w.applicationId === fromBars.applicationId);
+  const stanceWindows = effectiveStanceWindows.value;
+  if (fromBars.isStance && Array.isArray(stanceWindows) && stanceWindows.length && fromBars.applicationId != null) {
+    const matchedWindow = stanceWindows.some(w => w.applicationId === fromBars.applicationId);
     if (!matchedWindow) return null;
   }
   return fromBars;
@@ -1067,7 +1182,7 @@ const focusedBuff = computed(() => {
 
 const focusedMark = computed(() => {
   if (props.focusItem?.kind !== 'mark') return null;
-  const tracks = props.report?.timelineOverlays?.markTracks;
+  const tracks = effectiveTimelineOverlays.value?.markTracks;
   if (!Array.isArray(tracks)) return null;
   for (const track of tracks) {
     const seg = (track.segments ?? []).find(s => s.id === props.focusItem.id);
@@ -1078,7 +1193,7 @@ const focusedMark = computed(() => {
 
 const focusedCd = computed(() => {
   if (props.focusItem?.kind !== 'cd') return null;
-  const bars = props.report?.timelineOverlays?.cooldownBars;
+  const bars = effectiveTimelineOverlays.value?.cooldownBars;
   if (!Array.isArray(bars)) return null;
   return bars.find(b => b.id === props.focusItem.id || b.actionId === props.focusItem.id) ?? null;
 });
@@ -1105,7 +1220,7 @@ const focusedBuffEffectiveProvider = computed(() => {
     actors: props.actors,
     report: props.report,
     actions: props.actions,
-    allBars: props.report?.timelineOverlays?.buffBars ?? [],
+    allBars: effectiveTimelineOverlays.value?.buffBars ?? [],
   });
 });
 const isFocusedCoreBuffInherited = computed(() => Boolean(
@@ -1135,7 +1250,7 @@ const focusedBuffCarrierLabel = computed(() => {
 const focusedStanceWindow = computed(() => {
   const b = focusedBuff.value;
   if (!b?.isStance) return null;
-  const windows = props.report?.stanceWindows ?? [];
+  const windows = effectiveStanceWindows.value;
   return windows.find(w =>
     (b.applicationId != null && w.applicationId === b.applicationId) ||
     (w.elementId === b.elementId && w.startMs === b.startMs && w.endMs === b.endMs && w.actorId === (b.targetId ?? b.ownerActorId))
@@ -1817,6 +1932,74 @@ function buildActionEffectSafeNotice(effectSafeInfo) {
     guidanceLine: '拖入或拖动后续动作时，可在时间轴衔接标尺查看该后继对应的已核验保效果时点；实际释放条件以冷却条、能量曲线与完整结算为准。',
   };
 }
+
+const selectedActionDiagnostic = computed(() => {
+  const aid = actionSummary.value?.actionId ?? effectiveActionId.value;
+  if (aid == null || aid === '') return null;
+  const propAction = (props.actions ?? []).find(a => a.id === aid) ?? null;
+  const rootId = propAction?.sourceInputActionId ?? aid;
+  const lookup = props.actionDiagnosticsById;
+  if (lookup instanceof Map) {
+    const found = lookup.get(aid) ?? lookup.get(rootId) ?? null;
+    if (found) return found;
+  } else if (lookup && typeof lookup === 'object') {
+    const found = lookup[aid] ?? lookup[rootId] ?? null;
+    if (found) return found;
+  }
+  const overlayList = Array.isArray(props.editOverlay?.diagnostics) ? props.editOverlay.diagnostics : [];
+  return overlayList.find(d => d?.rootActionId === aid || d?.rootActionId === rootId) ?? null;
+});
+
+const selectedActionDiagnosticView = computed(() => {
+  const diag = selectedActionDiagnostic.value;
+  if (!diag) return null;
+  const relatedIds = Array.isArray(diag.relatedActionIds) ? diag.relatedActionIds : [];
+  const relatedActions = relatedIds
+    .filter(id => id != null && id !== '' && id !== diag.rootActionId)
+    .map(id => {
+      const meta = resolveActionMeta(id, null);
+      return {
+        id,
+        name: meta?.name || '关联动作',
+        startMs: meta?.startMs ?? 0,
+      };
+    });
+  const formatted = formatCnActionDiagnosticText(diag, {
+    relatedActionNames: relatedActions.map(rel => rel.name),
+  });
+  return {
+    severity: diag.severity === 'uncertain' ? 'uncertain' : 'rejected',
+    code: diag.code ?? 'rejected-action',
+    severityLabel: formatted.severityLabel,
+    title: formatted.title,
+    detail: formatted.detail,
+    summary: formatted.summary,
+    relatedActions,
+  };
+});
+
+const partialDiagnosticsList = computed(() => {
+  const list = Array.isArray(props.editOverlay?.diagnostics) ? props.editOverlay.diagnostics : [];
+  return list
+    .filter(d => d?.rootActionId)
+    .map(diag => {
+      const relatedActionNames = (Array.isArray(diag.relatedActionIds) ? diag.relatedActionIds : [])
+        .filter(id => id != null && id !== '' && id !== diag.rootActionId)
+        .map(id => resolveActionMeta(id, null)?.name)
+        .filter(Boolean);
+      const formatted = formatCnActionDiagnosticText(diag, { relatedActionNames });
+      const meta = resolveActionMeta(diag.rootActionId, null);
+      return {
+        rootActionId: diag.rootActionId,
+        severity: diag.severity === 'uncertain' ? 'uncertain' : 'rejected',
+        code: diag.code ?? 'rejected-action',
+        severityLabel: formatted.severityLabel,
+        summary: formatted.summary,
+        actionName: meta?.name || '动作',
+        timeMs: diag.timeMs ?? meta?.startMs ?? null,
+      };
+    });
+});
 
 const actionCompletionNotice = computed(() => {
   const summary = actionSummary.value;
@@ -3377,6 +3560,186 @@ button:focus-visible {
   margin: 0;
   font-size: 11px;
   line-height: 1.45;
+}
+
+.detail-diagnostic-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 9px 10px;
+  border-radius: var(--r-card, 6px);
+  border: 1px solid #b42318;
+  background: color-mix(in srgb, #b42318 10%, var(--surface));
+  color: var(--ink);
+}
+
+.detail-diagnostic-card.is-uncertain {
+  border-color: #b45309;
+  border-style: dashed;
+  background: color-mix(in srgb, #d97706 11%, var(--surface));
+}
+
+:global([data-theme='dark'] .cn-selection-detail .detail-diagnostic-card.is-rejected) {
+  border-color: #f87171;
+  background: color-mix(in srgb, #ef4444 18%, var(--surface));
+  color: var(--ink);
+}
+
+:global([data-theme='dark'] .cn-selection-detail .detail-diagnostic-card.is-uncertain) {
+  border-color: #fbbf24;
+  background: color-mix(in srgb, #f59e0b 16%, var(--surface));
+  color: var(--ink);
+}
+
+.detail-diagnostic-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.detail-diagnostic-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 700;
+  background: #b42318;
+  color: #ffffff;
+  white-space: nowrap;
+}
+
+.is-uncertain .detail-diagnostic-pill {
+  background: #92400e;
+  color: #ffffff;
+}
+
+:global([data-theme='dark'] .cn-selection-detail .detail-diagnostic-pill) {
+  background: #f87171;
+  color: #1c1010;
+}
+
+:global([data-theme='dark'] .cn-selection-detail .is-uncertain .detail-diagnostic-pill) {
+  background: #fbbf24;
+  color: #1f1608;
+}
+
+.detail-diagnostic-title {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #912018;
+}
+
+.is-uncertain .detail-diagnostic-title {
+  color: #92400e;
+}
+
+:global([data-theme='dark'] .cn-selection-detail .detail-diagnostic-title) {
+  color: #fecaca;
+}
+
+:global([data-theme='dark'] .cn-selection-detail .is-uncertain .detail-diagnostic-title) {
+  color: #fde68a;
+}
+
+.detail-diagnostic-line {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--ink);
+}
+
+.detail-diagnostic-footnote {
+  margin: 0;
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.detail-diagnostic-related {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+  padding-top: 4px;
+  border-top: 1px solid color-mix(in srgb, var(--line) 75%, transparent);
+}
+
+.detail-diagnostic-related-label {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.detail-diagnostic-locate-btn {
+  padding: 2px 7px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-btn, 4px);
+  background: var(--panel);
+  color: var(--ink);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.detail-diagnostic-locate-btn:hover {
+  border-color: var(--focus);
+  color: var(--focus);
+}
+
+.detail-partial-intro {
+  margin: 0 0 8px;
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: var(--body);
+}
+
+.detail-partial-diag-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.detail-partial-diag-btn {
+  width: 100%;
+  text-align: left;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 7px 9px;
+  border-radius: var(--r-btn, 4px);
+  border: 1px solid color-mix(in srgb, #b42318 45%, var(--line));
+  background: color-mix(in srgb, #b42318 8%, var(--surface));
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.detail-partial-diag-btn.is-uncertain {
+  border-color: color-mix(in srgb, #b45309 50%, var(--line));
+  background: color-mix(in srgb, #d97706 9%, var(--surface));
+}
+
+:global([data-theme='dark'] .cn-selection-detail .detail-partial-diag-btn.is-rejected) {
+  border-color: color-mix(in srgb, #f87171 55%, var(--line));
+  background: color-mix(in srgb, #ef4444 16%, var(--surface));
+}
+
+:global([data-theme='dark'] .cn-selection-detail .detail-partial-diag-btn.is-uncertain) {
+  border-color: color-mix(in srgb, #fbbf24 55%, var(--line));
+  background: color-mix(in srgb, #f59e0b 14%, var(--surface));
+}
+
+.detail-partial-diag-row-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+}
+
+.detail-partial-diag-summary {
+  font-size: 11px;
+  color: var(--body);
 }
 
 .detail-completion-line.is-guidance {

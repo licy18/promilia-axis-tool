@@ -1,4 +1,5 @@
 import {createCnCharacterPlanningInput,inspectCnCharacterPlanning} from './cnCharacterPlanning';
+import {cnActionRejection} from './cnActionRejection';
 import {resolveCnPlanningSource,createCnPlanningActionDraft,validateCnPlanningActions} from './cnPlanningDraft';
 import {createCnTeamSwitchBinding,compileCnTeamSwitches,assertCnTeamForegroundInputs} from '../simulation/compiler/compileCnTeamSwitches';
 import {compileCnProject} from '../simulation/compiler/compileCnProject';
@@ -259,7 +260,15 @@ export function bindCnTeamPlanningActions(options,base,sources,compile=compileCn
   for(const [index,action]of project.actions.entries()){
     const next=project.actions.slice(index+1).find(next=>next.actorId===action.actorId);
     if(next)action.durationMs=next.startMs-action.startMs;
-    if(action.durationMs<=0)throw new Error('同一角色的普通输入不能与其派生星携技同刻释放');
+    if(action.durationMs<=0){
+      const rejected=next&&!next.sourceSwitchActionId?next:action;
+      const related=next===rejected?action:next;
+      throw cnActionRejection('同一角色的普通输入不能与其派生星携技同刻释放',
+        rejected.sourceSwitchActionId?null:rejected.id,next?'duplicate-timestamp':'invalid-draft',{
+          actorId:rejected.actorId,timeMs:rejected.startMs,
+          relatedActionIds:[related?.sourceSwitchActionId??related?.id],sourceEvidence:'source-team-action-order',
+        });
+    }
   }
   return {project,gameData,cnCombatContract:contract};
 }

@@ -101,7 +101,7 @@ export function inspectCnTeamPlanning(options){
 
 export function inspectCnCharacterPlanning({planning,actions=[],teamSlots=[],baseline={},baselinesByCharacter,contactAdmission=null,targetAvailableAtMs,playerSwitches,loadoutCatalog,
   petDeployments,petCommands=[],petCatalogue,projectTransport,cnHomeTotems=projectTransport?.cnHomeTotems}={},
-  {playerSwitchPolicy=null}={}){
+  {playerSwitchPolicy=null,allowIdle=false}={}){
   const source=resolveCnPlanningSource(planning),issues=validateCnPlanningActions(planning,actions,teamSlots);
   const cultivationCatalog=cultivationForSource(source.catalog?.sourceSnapshotId);
   let targetEnemyPreset=null;
@@ -120,7 +120,7 @@ export function inspectCnCharacterPlanning({planning,actions=[],teamSlots=[],bas
   issues.push(...inspectCnPetPlanning({actions,teamSlots,petDeployments,petCatalogue,sourceSnapshotId:source.catalog?.sourceSnapshotId}));
   if(selected.length!==1||!hero)issues.push('当前参考计算需选择一个观察角色，队伍联动仍在接入');
   if(source.historical)issues.push('该角色通用接口只接受当前客户端来源');
-  if(!actions.length&&!petCommands.length)issues.push('请先添加来源动作');
+  if(!allowIdle&&!actions.length&&!petCommands.length)issues.push('请先添加来源动作');
   if(actions.some(action=>action.actorCharacterId!==hero?.characterId))issues.push('动作与当前观察角色不一致');
   let capturedOpeningPanel=null;
   if(baseline.capturedOpeningPanel!=null){
@@ -211,7 +211,7 @@ export function createCnCharacterPlanningInput(options,source,loadoutCatalog=opt
   const input=createCnCharacterSourceInput({...source,actions:options.actions,observationMs:options.observationMs,
     contactAdmission:options.contactAdmission??options.baseline?.contactAdmission??null,
     petCommandEnabled:options.petDeployments?.some(row=>row.ownerActorId===`actor-${support.characterId}`),
-    allowIdle:options.petCommands?.length>0,baseline:{...baseline,
+    allowIdle:actorContext.allowIdle===true||options.petCommands?.length>0,baseline:{...baseline,
     skillBaseLevels:support.skillPlan.levels,characterLevel:options.baseline.nativePanel?
       options.baseline.characterLevel:options.baseline.referenceCharacterLevel??50}});
   applyCnCharacterBulletSceneReference(input,sceneReference);

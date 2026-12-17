@@ -10,7 +10,7 @@
     </div>
 
     <template v-else>
-      <div class="cn-strip-metrics" :class="{ 'is-preserved-stale': usingPreservedReport }">
+      <div class="cn-strip-metrics" :class="{ 'is-preserved-stale': usingPreservedReport, 'is-partial': isPartialState }">
         <div
           class="cn-metric-item is-dps"
           :class="{ 'is-pre-kill': useKillDps }"
@@ -21,8 +21,9 @@
           <strong data-testid="cn-strip-dps">{{ dpsText }}</strong>
         </div>
         <div class="cn-metric-item">
-          <small>总伤害</small>
+          <small data-testid="cn-strip-total-label">{{ isPartialState ? '部分总伤' : '总伤害' }}</small>
           <strong data-testid="cn-strip-total-damage">{{ totalDamageText }}</strong>
+          <small v-if="isPartialState" class="cn-partial-scope-note" data-testid="cn-strip-partial-note">仅含已生效动作</small>
         </div>
         <div v-if="basisMetrics" class="cn-metric-item">
           <small>有效时长</small>
@@ -47,6 +48,16 @@
         >
           计算失败
         </span>
+        <button
+          v-else-if="isPartialState"
+          type="button"
+          class="cn-strip-badge is-partial"
+          :data-cn-tooltip="partialBadgeTooltip || undefined"
+          data-testid="cn-strip-partial-badge"
+          @click="emit('focus-diagnostic')"
+        >
+          部分结算 · {{ partialDiagnosticCount }} 项待修正
+        </button>
         <span
           v-else-if="blocked"
           class="cn-strip-badge is-warn"
@@ -135,11 +146,15 @@
 import { computed } from 'vue';
 import CnCritModeControl from './CnCritModeControl.vue';
 import { formatDps, formatInt, formatPercent, formatStat } from './cnDisplayFormat';
+import { formatCnActionDiagnosticText } from './cnWorkbenchStateHelpers';
 
 const props = defineProps({
   report: { type: Object, default: null },
   preservedReport: { type: Object, default: null },
   recoveredReport: { type: Object, default: null },
+  editOverlay: { type: Object, default: null },
+  partial: { type: Boolean, default: false },
+  partialDiagnostics: { type: Array, default: () => [] },
   clockBasis: { type: String, default: 'elapsed' },
   windowMs: { type: Number, default: null },
   autoCalc: { type: Boolean, default: false },
@@ -156,16 +171,45 @@ const props = defineProps({
   embedded: { type: Boolean, default: false },
 });
 
-const emit = defineEmits(['update:critMode', 'update:critSeed', 'update:autoCalc', 'update:clockBasis', 'calculate', 'favorite']);
+const emit = defineEmits(['update:critMode', 'update:critSeed', 'update:autoCalc', 'update:clockBasis', 'calculate', 'favorite', 'focus-diagnostic']);
 
 const hasReport = computed(() =>
-  Boolean(props.recoveredReport || (!props.stale && !props.blocked && !props.errorMessage &&
+  Boolean(props.recoveredReport || (!props.stale && !props.blocked && !props.errorMessage && !props.partial &&
     props.report?.kind === 'cn-headless-result-report'))
 );
+
+const isPartialState = computed(() =>
+  Boolean(
+    !hasReport.value &&
+    !props.blocked &&
+    !props.errorMessage &&
+    (props.partial || props.editOverlay?.kind === 'cn-edit-overlay')
+  )
+);
+
+const partialDiagnosticList = computed(() => {
+  if (Array.isArray(props.partialDiagnostics) && props.partialDiagnostics.length) return props.partialDiagnostics;
+  return Array.isArray(props.editOverlay?.diagnostics) ? props.editOverlay.diagnostics : [];
+});
+
+const partialDiagnosticCount = computed(() => {
+  if (partialDiagnosticList.value.length > 0) return partialDiagnosticList.value.length;
+  const rej = Array.isArray(props.editOverlay?.rejectedIds) ? props.editOverlay.rejectedIds.length : 0;
+  const unc = Array.isArray(props.editOverlay?.uncertainIds) ? props.editOverlay.uncertainIds.length : 0;
+  return Math.max(1, rej + unc);
+});
+
+const partialBadgeTooltip = computed(() => {
+  if (!isPartialState.value) return '';
+  const first = partialDiagnosticList.value[0];
+  const firstText = first ? formatCnActionDiagnosticText(first).summary : (props.statusReason || '存在未生效动作');
+  return `${firstText} · 点击定位待修正动作（仅含已生效动作，非正式严格战报）`;
+});
 
 const usingPreservedReport = computed(() =>
   Boolean(
     !hasReport.value &&
+    !isPartialState.value &&
     props.stale &&
     !props.blocked &&
     !props.errorMessage &&
@@ -218,18 +262,43 @@ const useKillDps = computed(() => {
   return true;
 });
 const dpsLabel = computed(() => {
+  if (isPartialState.value) return '部分 DPS';
   if (useKillDps.value) return '击杀前 DPS';
   return basisWindow.value ? `${compactSeconds(basisWindow.value.durationMs)} 窗 DPS` : 'DPS';
 });
 
-const totalDamage = computed(() => displayReport.value?.damageCurve?.total ??
-  basisMetrics.value?.observedHpDamage ?? displayReport.value?.totals?.enemyHpDamage ?? null);
+const partialTotalDamage = computed(() => {
+  if (!isPartialState.value) return null;
+  const ov = props.editOverlay;
+  const candidates = [
+    ov?.appliedTotals?.enemyHpDamage,
+    ov?.damageCurve?.total,
+    ov?.totals?.enemyHpDamage,
+  ];
+  for (const val of candidates) {
+    if (Number.isFinite(Number(val))) return Number(val);
+  }
+  return null;
+});
+
+const totalDamage = computed(() => {
+  if (isPartialState.value) return partialTotalDamage.value;
+  return displayReport.value?.damageCurve?.total ??
+    basisMetrics.value?.observedHpDamage ?? displayReport.value?.totals?.enemyHpDamage ?? null;
+});
 
 const totalDamageText = computed(() =>
   Number.isFinite(totalDamage.value) ? formatInt(totalDamage.value) : '—'
 );
 
 const dpsText = computed(() => {
+  if (isPartialState.value) {
+    const partialDps = props.editOverlay?.damageCurve?.dps ??
+      (Number.isFinite(partialTotalDamage.value) && Number(props.editOverlay?.observationEndMs) > 0
+        ? partialTotalDamage.value / (Number(props.editOverlay.observationEndMs) / 1000)
+        : null);
+    return Number.isFinite(partialDps) ? formatDps(partialDps) : '—';
+  }
   if (useKillDps.value) return formatDps(basisMetrics.value.killDps);
   if (basisWindow.value?.status === 'incomplete') {
     return activeClockBasis.value === 'campaign' ? '表显窗不足' : '经过窗不足';
@@ -426,6 +495,48 @@ const deltaPercentText = computed(() => {
   background: var(--panel);
   color: var(--muted);
   border: 1px solid var(--line-strong);
+}
+
+.cn-strip-badge.is-partial {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 24px;
+  padding: 2px 9px;
+  background: color-mix(in srgb, #b42318 12%, var(--surface));
+  color: #912018;
+  border: 1px solid #b42318;
+  font-family: var(--f-sans);
+  cursor: pointer;
+}
+
+.cn-strip-badge.is-partial:hover {
+  background: color-mix(in srgb, #b42318 20%, var(--surface));
+}
+
+.cn-strip-badge.is-partial:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: 1px;
+}
+
+:global([data-theme='dark'] .cn-result-strip .cn-strip-badge.is-partial) {
+  background: color-mix(in srgb, #f87171 18%, var(--surface));
+  color: #fecaca;
+  border-color: #f87171;
+}
+
+:global([data-theme='dark'] .cn-result-strip .cn-strip-badge.is-partial:hover) {
+  background: color-mix(in srgb, #f87171 28%, var(--surface));
+}
+
+.cn-partial-scope-note {
+  font-size: 10px;
+  color: #912018;
+  font-weight: 600;
+}
+
+:global([data-theme='dark'] .cn-result-strip .cn-partial-scope-note) {
+  color: #fca5a5;
 }
 
 .cn-strip-controls {

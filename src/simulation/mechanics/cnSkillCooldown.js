@@ -2,6 +2,7 @@ import {qFromInt,qFromFloat,qDiv,qSub,qAdd,qMul,qToNumber,qMax} from './verified
 import {compareSourceSequencePaths} from '../../domain/actionSourceSequence';
 import {resolveActiveEffectsAt} from '../runtime/effectRuntimeTimeline';
 import {isCnHandoffProbeInput} from './cnHandoffProbe';
+import {cnActionRejection} from '../../domain/cnActionRejection';
 
 // CoolDown.Default/Charge share RefreshCoolTime. Source-bound callers provide
 // already admitted increments; this controller never evaluates combat effects.
@@ -106,7 +107,13 @@ export function resolveCnSkillCooldown({scenario,contract,actor,skillId,timeMs,c
     settlingPath=event.kind==='cast'?[event.timeMs/20,0,Number.MAX_SAFE_INTEGER,Math.max(0,scenario.actions.findIndex(action=>action.startMs===event.timeMs&&action.skillId===skillId))]:event.sourceSequencePath;
     const before=onTransition?pool.snapshot():null;
     if(event.kind==='cast'){
-      if(isCnHandoffProbeInput(event.actionId)&&!pool.snapshot().ready)continue;
+      if(!pool.ready()){
+        if(isCnHandoffProbeInput(event.actionId))continue;
+        const state=before??pool.snapshot();
+        throw cnActionRejection(state.mode==='charge'?'已有动作在充能耗尽时释放':'已有动作在来源冷却中释放',
+          event.actionId,'cooldown-not-ready',{actorId:actor.id,timeMs:event.timeMs,
+            remainingMs:state.remainingMs,readyAtMs:event.timeMs+state.remainingMs,sourceEvidence:'source-skill-cooldown'});
+      }
       pool.cast();
     }
     else if(!applyModification(event))continue;

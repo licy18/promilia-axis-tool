@@ -7,6 +7,7 @@ import {createCnCombatTimelinePreview} from '../mechanics/cnCombatTimelineAdapte
 import {getCnPendingContactFreezeBlocks} from '../mechanics/cnInputControls';
 import {resolveCnPlayerControlAt} from '../mechanics/cnPlayerSwitchState';
 import {collectCnActionDamageFacts} from '../projection/cnActionCompletions';
+import {cnActionRejection} from '../../domain/cnActionRejection';
 
 const preserved=['cnBridgeDerivations','cnCounterDerivations','cnInstantCounterSources','cnPostCounterInputDerivations',
   'cnPostCounterBridgeInputs','cnTriggeredSkillDerivations','cnTimelineDisplayFacts'];
@@ -178,13 +179,25 @@ export function expandCnTeamInputs({project,scenario,gameData,contract,collectTi
       processed.add(event.id);
       const switches=refresh(state);
       const request=switches.state.requests.find(request=>request.id===event.id);
-      if(!request.accepted)throw new Error(`切人 ${request.id} 未通过：${request.reason}`);
+      if(!request.accepted){
+        const code=request.reason==='native-switch-state-cooldown'?'switch-cooldown':'rejected-action';
+        const remainingMs=code==='switch-cooldown'?request.before.stateCooldownSeconds*1000:null;
+        throw cnActionRejection(`切人 ${request.id} 未通过：${request.reason}`,request.id,code,{
+          actorId:contract.teamSwitches.roster.find(row=>row.slot===request.before.controlledSlot)?.actorId,
+          timeMs:event.timeMs,remainingMs,readyAtMs:remainingMs==null?null:event.timeMs+remainingMs,
+          sourceEvidence:request.reason,
+        });
+      }
       if(simultaneousCharge?.actorId===request.sourceActorId)
-        throw new Error(`切人 ${request.id} 在 ${event.timeMs}ms 与自动派生技能 ${simultaneousCharge.skillId} 的蓄力松手同帧，需要明确先后顺序`);
+        throw cnActionRejection(`切人 ${request.id} 在 ${event.timeMs}ms 与自动派生技能 ${simultaneousCharge.skillId} 的蓄力松手同帧，需要明确先后顺序`,
+          request.id,'same-tick-uncertain',{actorId:request.sourceActorId,timeMs:event.timeMs,
+            relatedActionIds:[simultaneousCharge.sourceActionId],sourceEvidence:'source-charge-release-order'});
       const pendingSwitchFreeze=getCnPendingContactFreezeBlocks({controls:state.programRuns.inputControls,actorId:request.sourceActorId,timeMs:event.timeMs});
       if(pendingSwitchFreeze.length){
         const first=pendingSwitchFreeze.reduce((a,b)=>a.timeMs<=b.timeMs?a:b);
-        throw new Error(`切人 ${request.id} 在 ${event.timeMs}ms 的离场与输入时钟待定：前置动作 ${first.actionId} 在 ${first.timeMs}ms 存在未证实接触的卡肉冻结（${first.pendingReason}）`);
+        throw cnActionRejection(`切人 ${request.id} 在 ${event.timeMs}ms 的离场与输入时钟待定：前置动作 ${first.actionId} 在 ${first.timeMs}ms 存在未证实接触的卡肉冻结（${first.pendingReason}）`,
+          request.id,'same-tick-uncertain',{actorId:request.sourceActorId,timeMs:event.timeMs,
+            relatedActionIds:[first.actionId],sourceEvidence:first.sourceKey});
       }
       const enter=switches.generated.find(action=>action.sourceSwitchActionId===event.id&&action.sourceTriggerPhase==='on-enter');
       if(enter)append(enter,state);
@@ -230,6 +243,7 @@ export function expandCnTeamInputs({project,scenario,gameData,contract,collectTi
     if(!parent)next=expandCnPermissionInput({sourceProject:asProject(next),scenario:next,gameData,contract:working,input,state,compile});
     else next=expandCnLinearInputs({sourceProject:asProject(next),scenario:{...next,cnPostCounterBridgeInputs:[]},gameData,contract:working,general:true,
       counterDurationMs:durationMs,collectTimelineDisplayFacts,initialRoutedInputs:next.cnPostCounterBridgeInputs??[],beforeMs:following?.timeMs??Infinity,
+      beforeActionId:following?.actionId??following?.id,
       initialObservation,initialObservedProgramPrefix:observedProgramPrefix,onObservedProgramPrefix:nextPrefix=>{observedProgramPrefix=nextPrefix;},
       inputs:[{actionId:parent.id,timeMs:parent.startMs},...inputs],compile});
     if(contract.teamNormalChain?.seedActionId===event.actionId)next=expandCnLinearInputs({sourceProject:asProject(next),scenario:{...next,cnPostCounterBridgeInputs:[]},gameData,contract:working,

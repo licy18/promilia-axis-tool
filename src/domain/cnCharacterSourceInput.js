@@ -1,6 +1,7 @@
 // Assemble source bindings for the existing canonical core. No character
 // timing, multipliers or successor order is inferred from numeric skill IDs.
 import {resolveCnSkillConfiguration} from '../simulation/mechanics/cnSkillLevels';
+import {cnActionRejection} from './cnActionRejection';
 import {createCnNormalTapBinding} from './actionInputSemantics';
 import {CN_MARK_ELEMENT_NAMES} from './cnCommonMarks';
 import {createCnBulletReferenceBinding} from '../simulation/mechanics/cnBulletReferenceBinding';
@@ -132,18 +133,28 @@ export function createCnCharacterSourceInput({bundle,programs,objects,formulas,r
     skill.levels.some(level=>Number.isSafeInteger(level.controlId)&&definedControls.has(level.controlId))]));
   const initialActions=actions.map((input,index)=>{
     if(!active.has(input.skillId)||!Number.isSafeInteger(input.startMs)||input.startMs<0||input.startMs%20!==0||input.startMs>=observationMs)
-      throw new Error('动作必须属于当前角色固定场景并在20ms输入网格上');
+      throw cnActionRejection('动作必须属于当前角色固定场景并在20ms输入网格上',input.id,'invalid-draft',{
+        actorId,timeMs:input.startMs,sourceEvidence:'source-character-input',
+      });
     return {id:input.id??`source-input-${index}`,type:'skill',actorId,targetId:'target',skillId:input.skillId,
       ...(petCommand?.skillId===input.skillId?{sourceSlot:petCommand.origin.slot}:{}),
       skillLevel:owned[input.skillId]??1,startMs:input.startMs,durationMs:observationMs-input.startMs,
       ...(input.chargeDurationMs==null?{}:{chargeDurationMs:input.chargeDurationMs})};
   }).sort((a,b)=>a.startMs-b.startMs);
-  if((!initialActions.length&&!allowIdle)||initialActions.some((action,index)=>index>0&&action.startMs<=initialActions[index-1].startMs))
-    throw new Error('当前来源动作需按严格递增的时点输入');
+  if(!initialActions.length&&!allowIdle)throw new Error('当前来源动作需按严格递增的时点输入');
+  const duplicateIndex=initialActions.findIndex((action,index)=>index>0&&action.startMs<=initialActions[index-1].startMs);
+  if(duplicateIndex>=0)throw cnActionRejection('当前来源动作需按严格递增的时点输入',
+    initialActions[duplicateIndex].id,'duplicate-timestamp',{actorId,timeMs:initialActions[duplicateIndex].startMs,
+      relatedActionIds:[initialActions[duplicateIndex-1].id],sourceEvidence:'source-character-input'});
   const nativeRoot=hero.actions.find(action=>action.skillId===initialActions[0]?.skillId);
-  if(nativeRoot&&nativeRoot.skillId===jointStrike?.skillId)throw new Error('星结合击需要前序削韧开放目标窗口');
-  if(initialActions.slice(1).some(action=>hero.actions.find(input=>input.skillId===action.skillId)?.inputType===203))
-    throw new Error('后续入场需绑定该角色实际切人状态，不能用普通技能输入替代');
+  if(nativeRoot&&nativeRoot.skillId===jointStrike?.skillId)
+    throw cnActionRejection('星结合击需要前序削韧开放目标窗口',initialActions[0].id,'pet-unavailable',{
+      actorId,timeMs:initialActions[0].startMs,sourceEvidence:'source-joint-strike-window',
+    });
+  const laterEntry=initialActions.slice(1).find(action=>hero.actions.find(input=>input.skillId===action.skillId)?.inputType===203);
+  if(laterEntry)throw cnActionRejection('后续入场需绑定该角色实际切人状态，不能用普通技能输入替代',laterEntry.id,'invalid-draft',{
+    actorId,timeMs:laterEntry.startMs,sourceEvidence:'source-player-switch-entry',
+  });
   if(initialActions.length>1&&!sourceTables)throw new Error('连续输入需要当前来源冷却与技能逻辑表');
   const sequence=sourceTables&&nativeRoot?{policy:'standing-general-source-input-sequence',counterDurationMs:observationMs,
     ...(nativeRoot.inputType===203?{initialEntry:{policy:'explicit-preconditions-satisfied-reference',sourceSlot:203,prerequisitesAssumedSatisfied:true}}:{}),

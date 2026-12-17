@@ -1,4 +1,5 @@
 import { createThreeValueMechanicsAdapterRegistry } from './threeValueMechanicsAdapter';
+import {cnActionRejection} from '../../domain/cnActionRejection';
 import {CN_PUBLIC_BETA_BUILD,CN_PUBLIC_BETA_SOURCE_ID,isCnRuntimeIdentity} from '../compiler/cnSourceSnapshot';
 import {projectCnNormalPressContinuations} from '../projection/cnNormalContinuations';
 import { compileCnActionProgramInputs,getCnScenarioObservedProgramPrefix } from '../compiler/compileCnActionProgramInputs';
@@ -3291,8 +3292,17 @@ function createCnCombatTimelineBinding({scenario,contract,actionExecutionPlan=nu
           return {delta:confirmed.after-current,status:'cn-recorded-sp-resync',sourceKind:'cn-recorded-action-cost',numericPrecision:'exact',
             trace:[{name:'recorded-sp-at-skill-cost',...confirmed,predictedBefore:current,correction:confirmed.before-current}]};
         }
-        if(!Number.isFinite(current)||qFromFloat(current)<qFromFloat(packet.energy.amount))
-          throw new Error(`CN insufficient SP for action ${packet.actionId}`);
+        if(!Number.isFinite(current)||qFromFloat(current)<qFromFloat(packet.energy.amount)){
+          const message=`CN insufficient SP for action ${packet.actionId}`;
+          if(!Number.isFinite(current)||!Number.isFinite(packet.energy.amount))throw new Error(message);
+          const derived=scenario.cnTriggeredSkillDerivations?.find(row=>row.actionId===packet.actionId);
+          const sourceAction=scenario.actions.find(row=>row.id===packet.actionId);
+          const rootActionId=derived?.semanticActionId??sourceAction?.sourceSwitchActionId??packet.actionId;
+          throw cnActionRejection(message,packet.actionId,'insufficient-sp',{
+            rootActionId,actorId:packet.actorId,timeMs,available:current,required:packet.energy.amount,
+            sourceEvidence:'source-base-sp-cost',
+          });
+        }
       }
       const ownSp=packet.energy.nativeOwnElement?evaluateCnOwnSpRecovery({request:packet.energy.nativeOwnElement,formulas:ownBinding.formulas,
         resolveProperty:query=>nativeLayers.resolveProperty(query)}):null;

@@ -15,6 +15,7 @@ import {resolveCnGradeSkillId} from '../mechanics/cnGradeAttributes';
 import {resolveCnSkillConfiguration} from '../mechanics/cnSkillLevels';
 import {resolveCnSkillCooldown,selectCnSkillCooldownModifications} from '../mechanics/cnSkillCooldown';
 import {isCnHandoffProbeInput} from '../mechanics/cnHandoffProbe';
+import {cnActionRejection} from '../../domain/cnActionRejection';
 import {supportsCnTriggeredSkillCast} from '../mechanics/cnTriggeredSkillCasts';
 import {createCnNormalTapReference} from '../../domain/actionInputSemantics';
 import {resolveCnPlayerControlAt} from '../mechanics/cnPlayerSwitchState';
@@ -154,7 +155,7 @@ export function expandCnSourceInputSequence({project,scenario,gameData,contract,
 }
 
 export function expandCnLinearInputs({sourceProject,scenario,gameData,contract,inputs,counterDurationMs,general=false,collectTimelineDisplayFacts=false,autoNormalChain,
-  initialRoutedInputs=[],beforeMs=Infinity,initialObservation=null,initialObservedProgramPrefix=null,onObservedProgramPrefix=null,compile=compileCnProject}) {
+  initialRoutedInputs=[],beforeMs=Infinity,beforeActionId,initialObservation=null,initialObservedProgramPrefix=null,onObservedProgramPrefix=null,compile=compileCnProject}) {
   let next=scenario;
   // The prefix is already executed to establish input permissions. Retain its
   // observed natural stop for display clipping, without another simulation or
@@ -247,7 +248,7 @@ export function expandCnLinearInputs({sourceProject,scenario,gameData,contract,i
         semanticActionId:action.id,interruptedSemanticActionId:action.id,executionStatus:'expanded-action',inputGesture:reference.inputGesture}];
       return expanded;
     };
-    const expandPendingSkillCasts=(initial,beforeMs=Infinity)=>{
+    const expandPendingSkillCasts=(initial,beforeMs=Infinity,boundaryActionId)=>{
       if(!hasSourceSkillCasts&&!working.automaticChargingInputs?.inputs.length&&!working.normalInputGestures?.inputs.length)return initial;
       let state=initial;
       const observed=new Set();
@@ -258,7 +259,9 @@ export function expandCnLinearInputs({sourceProject,scenario,gameData,contract,i
         if(pendingCounter&&(!request||pendingCounter.startMs<=request.timeMs))return state;
         if(!request||request.timeMs>beforeMs)return state;
         if(request.timeMs===beforeMs&&request.triggerPhase!=='charging')
-          throw new Error(`${beforeMs}ms 的输入与自动派生技能 ${request.skillId} 同帧，需要明确先后顺序`);
+          throw cnActionRejection(`${beforeMs}ms 的输入与自动派生技能 ${request.skillId} 同帧，需要明确先后顺序`,
+            boundaryActionId,'same-tick-uncertain',{actorId:request.actorId,timeMs:beforeMs,
+              relatedActionIds:[request.sourceActionId],sourceEvidence:request.sourceKey??'source-triggered-main-skill'});
         const predecessor=state.actions.filter(action=>action.actorId===request.actorId&&action.startMs<=request.timeMs).at(-1);
         if(request.sourceActionId!==predecessor.id)throw new Error('跨输入动作的自动追击还缺少主技能切换顺序');
         const semanticRoot=id=>state.cnTriggeredSkillDerivations?.find(d=>d.actionId===id)?.semanticActionId??id;
@@ -293,7 +296,7 @@ export function expandCnLinearInputs({sourceProject,scenario,gameData,contract,i
         ids.add(actionId);
       }
     };
-    const expandPendingCounter=(state,beforeMs=Infinity)=>{
+    const expandPendingCounter=(state,beforeMs=Infinity,boundaryActionId)=>{
       const source=state.actions.at(-1);
       // With listener-acquisition routing only an own listener creates the
       // source event. Avoid replaying the entire prefix for FX-only actions.
@@ -314,7 +317,9 @@ export function expandCnLinearInputs({sourceProject,scenario,gameData,contract,i
         !state.cnCounterDerivations?.some(d=>d.eventId===r.eventId));
       if(!requests.length||requests[0].timeMs>beforeMs)return state;
       if(requests.length!==1||requests[0].timeMs===beforeMs)
-        throw new Error('CN simultaneous input and counter cast require explicit native ordering');
+        throw cnActionRejection('CN simultaneous input and counter cast require explicit native ordering',
+          requests.length===1?boundaryActionId:null,'same-tick-uncertain',{actorId:source.actorId,
+            timeMs:beforeMs,relatedActionIds:[source.id],sourceEvidence:'source-counter-cast-order'});
       const actionId=`auto-burst-${source.id}`;
       if(ids.has(actionId))throw new Error('CN repeated counter action identity conflicts with an input');
       const durationMs=Math.min(parent.endMs-parent.startMs,scenario.time.durationMs-requests[0].timeMs);
@@ -324,11 +329,13 @@ export function expandCnLinearInputs({sourceProject,scenario,gameData,contract,i
       ids.add(actionId);return expanded;
     };
     for(let i=1;;i++) {
-      const nextInputTime=i<binding.inputs.length?binding.inputs[i].timeMs:beforeMs;
-      next=expandPendingSkillCasts(next,nextInputTime);
+      const nextInput=binding.inputs[i];
+      const nextInputTime=nextInput?.timeMs??beforeMs;
+      const boundaryActionId=nextInput?.actionId??beforeActionId;
+      next=expandPendingSkillCasts(next,nextInputTime,boundaryActionId);
       // Consume the first pending counter cast before reading a later
       // listener against the same unspent resource.
-      next=expandPendingCounter(next,nextInputTime);
+      next=expandPendingCounter(next,nextInputTime,boundaryActionId);
       let inputPreviewState,inputPreviewScenario;
       if(i===binding.inputs.length){
         if(!autoNormalChain)break;
@@ -398,9 +405,12 @@ export function expandCnLinearInputs({sourceProject,scenario,gameData,contract,i
       const switchEntry=general&&item.inputType===11&&working.playerSwitches?.actionPolicy===CN_CONTROLLED_HERO_ACTION_POLICY;
       if(item.sourceActionId!==previous.actionId||!((general?[1,2,3,4,7,CN_JOINT_STRIKE_INPUT,CN_PET_COMMAND_INPUT]:[1,2]).includes(item.inputType)||switchEntry)||!item.actionId||ids.has(item.actionId)||
           !Number.isSafeInteger(item.timeMs)||item.timeMs<=previous.timeMs||!Number.isSafeInteger(item.durationMs)||item.durationMs<=0)
-        throw new Error('CN post-counter continuation requires ordered unique semantic inputs');
+        throw cnActionRejection('CN post-counter continuation requires ordered unique semantic inputs',
+          !ids.has(item.actionId)&&item.timeMs===previous.timeMs?item.actionId:null,'duplicate-timestamp',{
+            actorId:item.actorId,timeMs:item.timeMs,relatedActionIds:[previous.actionId],sourceEvidence:'source-ordered-inputs',
+          });
       ids.add(item.actionId);
-      next=expandPendingCounter(next,item.timeMs);
+      next=expandPendingCounter(next,item.timeMs,item.actionId);
       const predecessor=item.actorId?next.actions.filter(action=>action.actorId===item.actorId).at(-1):next.actions.at(-1);
       if(general) {
         const state=inputPreviewScenario===next?inputPreviewState:previewPrefix(next);
@@ -413,7 +423,8 @@ export function expandCnLinearInputs({sourceProject,scenario,gameData,contract,i
           resolveCnNormalPressOnlyInput({scenario:next,contract:working,state,action:predecessor,timeMs:item.timeMs}):null;
         if(pressOnly)item={...item,inputType:2};
         if(item.inputType!==CN_JOINT_STRIKE_INPUT)
-          assertCnSourceInputAllowed({controls:state.programRuns.inputControls,actorId:predecessor.actorId,timeMs:item.timeMs,inputType:item.inputType});
+          assertCnSourceInputAllowed({controls:state.programRuns.inputControls,actorId:predecessor.actorId,timeMs:item.timeMs,inputType:item.inputType,
+            actionId:item.actionId});
         const observed=state.programRuns.unhandled.filter(o=>o.actionId===predecessor.id&&o.phase==='update'&&o.executionAllowed&&o.timeMs===item.timeMs&&
           o.instruction?.behaviorType==='ConfigEventBridgeBehaviorData');
         // Continuous operations have already been consumed by the bridge
@@ -455,7 +466,7 @@ export function expandCnLinearInputs({sourceProject,scenario,gameData,contract,i
         routed.push(route);working={...chained,automaticActionBridges:{...chained.automaticActionBridges,successors:[]}};
       }
     }
-    next=expandPendingCounter(next,beforeMs);
+    next=expandPendingCounter(next,beforeMs,beforeActionId);
     // Pending-skill expansion may already have observed this whole world.
     // Reuse it only before publishing the routed inputs, while the same
     // scenario and contract still agree with the finalization below.
@@ -519,13 +530,18 @@ function copySourceProject(project,compile) {
 
 export function expandCnPermissionInput({sourceProject,scenario,gameData,contract,input,state,compile=compileCnProject}) {
   const parent=input.actorId?scenario.actions.filter(action=>action.actorId===input.actorId).at(-1):scenario.actions.at(-1),permission=({1:'normalAttack',2:'heavy',3:'skill2',4:'skill3',7:'dodge'})[input.inputType];
+  const facts={actorId:input.actorId??parent?.actorId,timeMs:input.timeMs};
+  const reject=(message,code,evidence)=>cnActionRejection(message,input.actionId,code,{...facts,...evidence});
   const petCommand=input.inputType===CN_PET_COMMAND_INPUT,jointStrike=input.inputType===CN_JOINT_STRIKE_INPUT;
   const sourceSlot=jointStrike?CN_HERO_JOINT_STRIKE_SLOT:petCommand?CN_PET_COMMAND_SLOT:input.inputType;
   const lifetime=state.programRuns.mainSkillLifecycles?.find(l=>l.actionId===parent?.id&&
     (l.sourceConfiguredStopReached||contract.teamSwitches&&l.playerStopApplied));
   const idle=!parent&&!!contract.teamSwitches||lifetime?.stoppedAtMs!=null&&lifetime.stoppedAtMs<=input.timeMs;
   if(!parent&&!idle||parent&&(input.timeMs<=parent.startMs||input.timeMs>=parent.endMs&&!idle))
-    throw new Error('CN source input requires an active predecessor or a source-stopped main player');
+    throw cnActionRejection('CN source input requires an active predecessor or a source-stopped main player',
+      parent&&parent.startMs===input.timeMs?input.actionId:null,'duplicate-timestamp',{
+        ...facts,relatedActionIds:[parent?.id],sourceEvidence:'source-ordered-inputs',
+      });
   const windows=state.programRuns.interruptWindows.filter(w=>w.actionId===parent?.id&&w.dispatchKind==='stop-current-skill'&&
     w.inputPermissions[permission]===true&&w.observedUpdateTimes.includes(input.timeMs));
   if(!jointStrike&&!windows.length&&!idle) {
@@ -536,7 +552,8 @@ export function expandCnPermissionInput({sourceProject,scenario,gameData,contrac
       cnNormalPressContinuations:state.normalPressContinuations,
     }}).filter(w=>(w.executingActionId??w.actionId)===parent.id).flatMap(w=>w.timesMs):[];
     const next=[...interrupts,...continuations].filter(t=>t>input.timeMs).sort((a,b)=>a-b)[0];
-    throw new Error(`${input.timeMs}ms的${({1:'普攻',2:'重击',3:'战技',4:'星决',7:'闪避',8:'奇波指挥'})[input.inputType]}输入未经过来源许可窗口${next==null?'':`；下个已观测许可时点为${next}ms`}`);
+    throw reject(`${input.timeMs}ms的${({1:'普攻',2:'重击',3:'战技',4:'星决',7:'闪避',8:'奇波指挥'})[input.inputType]}输入未经过来源许可窗口${next==null?'':`；下个已观测许可时点为${next}ms`}`,
+      'permission-window',{nextPermissionMs:next,relatedActionIds:[parent.id],sourceEvidence:'source-interrupt-window'});
   }
   const actor=scenario.actors.find(a=>a.id===(input.actorId??parent.actorId)),bundle=gameData.heroBundles.find(b=>b.hero.id===actor.characterId),hero=bundle?.hero;
   const slots=String(hero?.skillList??'').split('|').map(v=>v.split('#').map(Number));
@@ -544,33 +561,36 @@ export function expandCnPermissionInput({sourceProject,scenario,gameData,contrac
   if(jointStrike){
     const path=[input.timeMs/contract.independentPrograms.stepMs,1];
     const controlled=contract.teamSwitchState?resolveCnPlayerControlAt(contract.teamSwitchState.state,input.timeMs,path)?.actorId:scenario.actors[0]?.id;
-    if(controlled!==actor.id||actor.initialHp===0)throw new Error('星结合击需要存活的实际前台角色');
-    if(!idle&&parent.skillId===slots.find(([slot])=>slot===4)?.[1])throw new Error('星决施放期间不能发动星结合击');
+    const unavailable=(message,sourceEvidence)=>reject(message,'pet-unavailable',{sourceEvidence});
+    if(controlled!==actor.id||actor.initialHp===0)throw unavailable('星结合击需要存活的实际前台角色','source-joint-strike-owner');
+    if(!idle&&parent.skillId===slots.find(([slot])=>slot===4)?.[1])throw unavailable('星决施放期间不能发动星结合击','source-joint-strike-hero-timeline');
     const force=state.programRuns.interruptWindows.some(w=>w.actionId===parent?.id&&
       (w.inputPermissions.joint===true||w.inputPermissions.dodge===true)&&w.observedUpdateTimes.includes(input.timeMs));
-    if(!force)assertCnSourceInputAllowed({controls:state.programRuns.inputControls,actorId:actor.id,timeMs:input.timeMs,inputType:input.inputType});
+    if(!force)assertCnSourceInputAllowed({controls:state.programRuns.inputControls,actorId:actor.id,timeMs:input.timeMs,inputType:input.inputType,
+      actionId:input.actionId});
     else{
       const pendingFreeze=getCnPendingContactFreezeBlocks({controls:state.programRuns.inputControls,actorId:actor.id,timeMs:input.timeMs});
       if(pendingFreeze.length){
         const first=pendingFreeze.reduce((a,b)=>a.timeMs<=b.timeMs?a:b);
-        throw new Error(`${input.timeMs}ms的星结合击输入许可待定：前置动作 ${first.actionId} 在 ${first.timeMs}ms 存在未证实接触的卡肉冻结（${first.pendingReason}）`);
+        throw reject(`${input.timeMs}ms的星结合击输入许可待定：前置动作 ${first.actionId} 在 ${first.timeMs}ms 存在未证实接触的卡肉冻结（${first.pendingReason}）`,
+          'same-tick-uncertain',{relatedActionIds:[first.actionId],sourceEvidence:first.sourceKey});
       }
     }
     const observed=observeCnJointStrikeInput({scenario,contract,timeMs:input.timeMs});
     const window=observed.jointStrike?.windows.at(-1);
-    if(!window||window.closedAtMs!=null)throw new Error('目标当前没有开放的合击窗口');
+    if(!window||window.closedAtMs!=null)throw unavailable('目标当前没有开放的合击窗口','source-joint-strike-window');
     const pet=[...(observed.petCommands?.instances.values()??[])].find(p=>p.ownerActorId===actor.id);
     if(!pet?.slots.has(CN_PET_JOINT_STRIKE_SLOT)||pet.jointStrike||[205,206].includes(pet.active?.cast.slot)||
         (pet.cooldownUntil.get(CN_PET_JOINT_STRIKE_SLOT)??0)>input.timeMs)
-      throw new Error('出战奇波的合击技能当前未就绪');
+      throw unavailable('出战奇波的合击技能当前未就绪','source-pet-joint-strike-readiness');
     const source=pet.source.fieldSource.jointStrike;
     const distance=scenario.sourceProject?.metadata?.cnBossScenario?.initialDistanceMeters;
     if(!Number.isFinite(distance)||distance>source.triggerDistance)
-      throw new Error('星结合击需要同一固定 Boss 锁点及合法距离');
+      throw unavailable('星结合击需要同一固定 Boss 锁点及合法距离','source-joint-strike-distance');
     const stepMs=contract.independentPrograms.stepMs,f=Math.fround;
     let castAtMs=input.timeMs;
     for(let elapsed=0;elapsed<source.displacementSeconds;elapsed=f(elapsed+f(stepMs/1000)))castAtMs+=stepMs;
-    if(castAtMs>=input.timeMs+input.durationMs)throw new Error('当前观察窗容不下合击发招');
+    if(castAtMs>=input.timeMs+input.durationMs)throw unavailable('当前观察窗容不下合击发招','source-joint-strike-start');
     jointRequest={actionId:input.actionId,actorId:actor.id,characterName:bundle.name,petInstanceId:pet.id,targetId:scenario.enemy.id,
       timeMs:input.timeMs,castAtMs,windowId:window.id,kind:window.kind,pointIndex:window.pointIndex,
       slowSeconds:source.slowSeconds,slowCurve:source.slowCurve};
@@ -600,10 +620,14 @@ export function expandCnPermissionInput({sourceProject,scenario,gameData,contrac
         skillId:target,skillIndices:state.skillIndices,hero});
       chargeCooldown=resolveCnSkillCooldown({scenario,contract,actor,skillId:target,timeMs:input.timeMs,controlId:configuration.controlId,modifications,
         effectTimeline:state.effectTimeline,slot:sourceSlot});
-      if(!chargeCooldown.ready)throw new Error(`${sourceCharge||replacement?'充能耗尽，':''}来源冷却尚未恢复（${chargeCooldown.remainingMs.toFixed(0)}ms）`);
+      if(!chargeCooldown.ready)throw reject(`${sourceCharge||replacement?'充能耗尽，':''}来源冷却尚未恢复（${chargeCooldown.remainingMs.toFixed(0)}ms）`,
+        'cooldown-not-ready',{remainingMs:chargeCooldown.remainingMs,readyAtMs:input.timeMs+chargeCooldown.remainingMs,
+          sourceEvidence:'source-skill-cooldown'});
     }else{
       const last=scenario.actions.filter(a=>a.actorId===actor.id&&a.skillId===target).at(-1);
-      if(last&&input.timeMs-last.startMs<row.coolDown)throw new Error(`CN source input cooldown ${row.coolDown}ms is not ready`);
+      if(last&&input.timeMs-last.startMs<row.coolDown)throw reject(`CN source input cooldown ${row.coolDown}ms is not ready`,
+        'cooldown-not-ready',{remainingMs:last.startMs+row.coolDown-input.timeMs,readyAtMs:last.startMs+row.coolDown,
+          relatedActionIds:[last.id],sourceEvidence:'source-skill-cooldown'});
     }
   }
   const project={...copySourceProject(sourceProject,compile),actions:scenario.actions.map(a=>({id:a.id,type:'skill',actorId:a.actorId,targetId:a.targetId,

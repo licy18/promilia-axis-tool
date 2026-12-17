@@ -22,6 +22,7 @@ import {evaluateCnNativeFormula} from './cnNativeFormula';
 import {createCnPetSkillForms} from './cnSkillIndexState';
 import {CN_PUBLIC_BETA_SOURCE_ID} from '../compiler/cnSourceSnapshot';
 import {isCnHandoffProbeInput} from './cnHandoffProbe';
+import {cnActionRejection} from '../../domain/cnActionRejection';
 
 function createCnPetTimedFormTreeFallback({source,objects,record}){
   const forms=source.alternateForms??[];
@@ -1282,7 +1283,9 @@ export function createCnPetCommandRuntime({prepared,scenario,contract,world,free
     if(!instance||instance.id!==request.petInstanceId||!instance.slots.has(CN_PET_JOINT_STRIKE_SLOT)||
         instance.jointStrike||castingUltimate(instance)||
         !groupReady(instance,CN_PET_JOINT_STRIKE_SLOT,request.timeMs,path))
-      throw new Error('星结合击需要实际就绪的出战搭档');
+      throw cnActionRejection('星结合击需要实际就绪的出战搭档',request.actionId,'pet-unavailable',{
+        actorId:request.actorId,timeMs:request.timeMs,sourceEvidence:'source-pet-joint-strike-readiness',
+      });
     if(isOrdinarySlot(instance.active?.cast.slot))stop(instance,request.timeMs,[...path,0],'joint-strike');
     instance.jointStrike=request;
     instance.field.visible=instance.field.stay=true;
@@ -1369,7 +1372,9 @@ export function createCnPetCommandRuntime({prepared,scenario,contract,world,free
       recoverBefore(timeMs,path);
       const reason=rejectReason(instance,command,command.heroSourceSequencePath??path);
       if(probeEnergy(command,reason,path))break;
-      if(reason&&command.heroActionId)throw new Error(`奇波指挥 ${command.heroActionId} 未由搭档接收：${reason}`);
+      if(reason&&command.heroActionId)throw cnActionRejection(`奇波指挥 ${command.heroActionId} 未由搭档接收：${reason}`,
+        command.heroActionId,'pet-unavailable',{actorId:command.ownerActorId,timeMs:command.timeMs,
+          available:instance?.sp,required:instance?.maxSp,sourceEvidence:reason});
       receipts.push({kind:'native-pet-command-receipt',id:command.id,actorId:instance.ownerActorId,nativePetInstanceId:instance.id,
         ...(command.heroActionId?{heroActionId:command.heroActionId,heroSourceSequencePath:command.heroSourceSequencePath}:{}),
         timeMs,sourceSequencePath:path,admitted:reason==null,reason,energy:instance.sp,maxSp:instance.maxSp});
@@ -1416,13 +1421,17 @@ export function createCnPetCommandRuntime({prepared,scenario,contract,world,free
     recoverBefore(command.timeMs,path);
     const instance=byOwner.get(action.actorId),reason=rejectReason(instance,command,path);
     if(probeEnergy(command,reason,path)){heroCommands.set(action.id,{...command,probeOnly:true});return;}
-    if(reason)throw new Error(`奇波指挥 ${action.id} 未通过：${({
+    if(reason)throw cnActionRejection(`奇波指挥 ${action.id} 未通过：${({
       'no-pet':'角色未出战奇波','owner-not-controlled':'角色不在前台','pet-in-skill':'奇波仍在施技',
       'pet-energy-not-full':'奇波能量未满','pet-skill-cooldown':'奇波技能未冷却'
-    })[reason]}`);
+    })[reason]}`,action.id,'pet-unavailable',{actorId:action.actorId,timeMs:action.startMs,
+      available:instance?.sp,required:instance?.maxSp,sourceEvidence:reason});
     const entries=commands.get(command.timeMs)??[];
-    if(heroCommands.has(action.id)||entries.some(row=>row.ownerActorId===action.actorId))
-      throw new Error('同一搭档不能在同一时刻接收两次指挥');
+    const concurrent=entries.find(row=>row.ownerActorId===action.actorId);
+    if(heroCommands.has(action.id)||concurrent)
+      throw cnActionRejection('同一搭档不能在同一时刻接收两次指挥',heroCommands.has(action.id)?null:action.id,
+        'duplicate-timestamp',{actorId:action.actorId,timeMs:action.startMs,
+          relatedActionIds:[concurrent?.heroActionId??concurrent?.id],sourceEvidence:'native-pet-command-order'});
     stopOrdinaryForCommand(instance,command.timeMs,[...path,0]);
     commands.set(command.timeMs,[...entries,command]);heroCommands.set(action.id,command);
     receipts.push({kind:'native-hero-pet-energy-gate',timeMs:command.timeMs,sourceSequencePath:path,

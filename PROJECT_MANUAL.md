@@ -6589,3 +6589,16 @@ AFTER_COMMON_CORE_PROGRESS.md／after-common-core-review.json记录本批24参�
   - `排轴器-Reviewer-2` T2 三路（`#0322b3b6` / `#9367254c` / `#a665ca01`）与补丁联合复审（`#2700d27d`）全部 **`ready`**；
   - `排轴器-Tester`（`#c639b693` `ready`）：49 套联合 Vitest **856/856** + 旧版 `2451868` 回归 **1/1**；双静态门禁 `0/0` & `7/7`；目录四项缺陷 `0`；四场深渊 **5,761** 逐击既有字段严格守恒零伤害漂移（仅新增 `factors[].factor` ×27,115 只读字段）；公测构建 `dist-cn-development`（入口 `index-BTlqFEQO.js`，暗夜 CSS 根泄漏 `0`、源码四域「星赋」`0`）并热切 `5186`（13/13 字节一致、冒烟 `0` 报错）；
   - `排轴器-Inspector` T2（`#d2a95b01` 12 PNG）与收口补丁（`#dee962a1` 9 PNG）双屏双主题真实 Edge 实拍全 **`ready`**（0 阻断、0 Nit、SHA-256 零偏差）。角色第二被动（P2）继续保持 `uniformly-unwired`。
+
+## 2026-12-17：Endaxis 级实时拖动与容错部分结算 · P0（`edit-partial-v1` 不清空状态机与冲突原地诊断）
+
+- **后端容错部分结算引擎与只读 `cn-edit-overlay` 投影**：
+  - 新增 `src/domain/cnActionRejection.js` 与 `src/simulation/projection/cnEditOverlayProjection.js`，在 `cnPlanningWorkerRuntime.js` 显式接入 `policy: 'edit-partial-v1'`（默认 `'strict'`、深渊实录、正式导出与 5,761 逐击完全隔离）；
+  - 覆盖 CD 未好、SP 不足、切人冷却、非前台、许可窗、同刻、同帧待证、奇波 Q/F 与草稿预检 7+1 类违例，保留精确剩余 CD / 差额 SP / 下次许可元数据，自动剔除违例根动作并以严格核心收敛剩余合法子集（全拒绝仍经 `cnBossRelease.js` 编辑专用 `allowIdle` 路径输出真实基线曲线；真核心异常绝不降格）。
+- **前端不清空与冲突动作原地标红诊断闭环**：
+  - `cnHeadlessWorkerClient.js` 按 `policy` 隔离缓存且部分回执绝不污染 strict 缓存；`cnWorkbenchStateHelpers.js` 与 `Workbench.vue` 在撞 CD / 0 SP 等部分结算态下继续渲染全部合法动作的 Buff、印记、CD 条、停表幕布、SP 与敌方韧性曲线，并严格锁定完整战报/DAG/正式 PNG，待违例修复后自动清除红标并恢复严格战报；
+  - `TimelineGridPreview.vue` 原地呈现朱红/琥珀框与 `!`/`?` 角标（窄块 `1.25×` 右避让 `padding: 0 17px 0 3px`，实测净距 `14.50px` 零交叠）；`CnResultStrip.vue` 呈现可点击「部分结算 · N 项待修正」定位徽标；`CnSelectionDamageDetail.vue` 与 `CnRightAnalysisPanel.vue` 展示纯中文结构化诊断卡（隐藏未生效空归因块且零 `damageAttribution` 源码词、0 SP 精度去重、未生效时间头显 `起点 ... · 未生效`、手动/自动重算脚注准确分流）。
+- **全线验证通过**：
+  - `排轴器-Reviewer-2`（`#7ea28771` 联合复审闭环 5 处边界）+ Leader（R2 3 项 Nit 全量 diff 复核）；
+  - `排轴器-Tester`（`#2c0567dc` 60 套 **993/993** + `#23927439` R2 5 套 **198/198** + 旧版 `1/1` + 双静态门禁 `460/456/4/0/0` & `7/7` + 四场深渊 **5,761** 逐击 `Buffer.equals=true` + 公测构建 `index-Wbkdn6hF.js` 暗夜 CSS 根泄漏 `0` + `5186` 冒烟 `0` 报错）全部 **`ready`**；
+  - `排轴器-Inspector` R1（`#e34283de` 8 PNG）+ R2（`#92c5b095` 7 PNG）双屏双主题真实 Edge 实拍 **`ready`**（0 阻断、0 Nit、SHA-256 零偏差）。角色第二被动（P2）继续保持 `uniformly-unwired`。

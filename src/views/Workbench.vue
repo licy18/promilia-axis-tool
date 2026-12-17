@@ -117,9 +117,10 @@
             class="nav-button run-command"
             data-testid="workbench-open-runtime"
             type="button"
-            :disabled="isCnPlanning ? (!cnRecoveredReplay && (!cnPlanningCalculationSupport.supported || cnCalculationRunning)) : !mainFlowCommandSurface.openRuntimeResults.view.enabled"
+            :disabled="isCnPlanning ? (!cnRecoveredReplay && (!cnPlanningCalculationSupport.supported || cnCalculationRunning || cnPartialFormalLock)) : !mainFlowCommandSurface.openRuntimeResults.view.enabled"
+            :data-cn-tooltip="isCnPlanning && cnPartialFormalLock ? (cnActiveEditOverlay ? '当前存在待修正动作（部分结算），修正全部冲突后可查看完整战报' : '当前为待重算的部分结算参照，请先点击「立即计算」完成核验') : undefined"
             @click="
-              cnRecoveredReplay ? openCnRecoveredClockReport() : isCnPlanning ? runCnPlanningCalculation() : dispatchWorkbenchFlowAction(
+              cnRecoveredReplay ? openCnRecoveredClockReport() : isCnPlanning ? (cnCompactWorkbench ? openCnCombatReportWithLens() : runCnPlanningCalculation()) : dispatchWorkbenchFlowAction(
                 mainFlowCommandSurface.openRuntimeResults.action
               )
             "
@@ -215,7 +216,8 @@
                 :data-exporting="pngExporting ? 'true' : 'false'"
                 data-testid="workbench-export-project-png"
                 type="button"
-                :disabled="pngExporting || (isCnPlanning && cnPlanningSource.status !== 'ready')"
+                :disabled="pngExporting || (isCnPlanning && (cnPlanningSource.status !== 'ready' || cnPartialFormalLock))"
+                :data-cn-tooltip="isCnPlanning && cnPartialFormalLock ? (cnActiveEditOverlay ? '当前存在待修正动作（部分结算），修正全部冲突后可导出正式 PNG' : '当前为待重算的部分结算参照，请先点击「立即计算」完成核验后再导出正式 PNG') : undefined"
                 @click="exportProjectPng"
               >
                 <Picture class="button-icon" />
@@ -286,6 +288,9 @@
         :report="cnFullReportViewState.displayReport"
         :preserved-report="cnPreservedStaleReport"
         :recovered-report="cnRecoveredClockReport"
+        :edit-overlay="cnActiveEditOverlay"
+        :partial="Boolean(cnActiveEditOverlay)"
+        :partial-diagnostics="cnFullReportViewState.diagnostics"
         :clock-basis="cnClockBasis"
         :window-ms="cnScoreWindowMs"
         :crit-mode="cnCritMode"
@@ -299,13 +304,14 @@
         :auto-calc="cnAutoCalc"
         :embedded="true"
         :disabled="!cnRecoveredReplay && (!cnPlanningCalculationSupport.supported || cnCalculationRunning)"
-        :status-reason="cnFullReportViewState.errorMessage || cnUnlocatedIssue"
+        :status-reason="cnFullReportViewState.errorMessage || cnFullReportViewState.partialError || cnUnlocatedIssue"
         @update:crit-mode="updateCnCritMode"
         @update:crit-seed="updateCnCritSeed"
         @update:auto-calc="cnAutoCalc = $event"
         @update:clock-basis="cnClockBasis = $event"
         @calculate="handleCnStripCalculate"
         @favorite="openWorkbenchPresetLibrary"
+        @focus-diagnostic="focusCnEditDiagnostic"
       />
     </div>
     <WorkbenchScenarioBar
@@ -632,6 +638,7 @@
             :timeline-topology="cnPlanningTimelineTopology" :kibos="cnPlanningPets"
             :planning-preview="cnMovePreviewDisplay"
             :planning-conflicts="cnConflictActions"
+            :cn-action-diagnostics-by-id="cnActionDiagnosticsById"
             :planning-review="cnTimelineReviewPresentation" :selected-review-ids="cnTimelineReviewIds"
             :clock-trace="cnTimelineClockTrace"
             :clock-skill-names="cnTimelineClockSkillNames"
@@ -950,6 +957,10 @@
           <CnRightAnalysisPanel
             :report="cnSettledDisplayReport"
             :report-revision="cnSettledDisplayReportRevision"
+            :edit-overlay="cnActiveEditOverlay"
+            :partial="Boolean(cnActiveEditOverlay)"
+            :auto-calc="cnAutoCalc"
+            :action-diagnostics-by-id="cnActionDiagnosticsById"
             :theme="cnWorkbenchTheme"
             :selected-action-id="selectedActionId || null"
             :focus-item="cnFocusItem"
@@ -969,14 +980,15 @@
             @open-graph="openCnHitOriginGraph"
             @locate-source="handleCnHitOriginLocateSource"
             @select-action="locateCnPlanningAction"
+            @focus-diagnostic="focusCnEditDiagnostic"
             @update:focus-item="cnFocusItem = $event"
             @clear-focus="clearCnAnalysisFocus"
             @update-action-charge="handleCnUpdateActionCharge"
           />
           <CnReportResourceCurves
-            v-if="cnSettledDisplayReport?.resourceCurves"
+            v-if="cnSettledDisplayReport?.resourceCurves || cnVisualEditOverlay?.resourceCurves"
             class="cn-mobile-only-curves"
-            :resource-curves="cnSettledDisplayReport.resourceCurves"
+            :resource-curves="cnVisualEditOverlay?.resourceCurves ?? cnSettledDisplayReport.resourceCurves"
             :theme="cnWorkbenchTheme"
             :playhead-ms="cnPlayheadMs"
             :actors="cnPlanningActors"
@@ -2379,6 +2391,7 @@ import CnTeamBonusModal from '../features/workbench/CnTeamBonusModal.vue';
 import { IS_CN_PUBLIC_BETA } from '../domain/buildProfile';
 import { IS_CN_BOSS_RELEASE, CN_BOSS_RELEASE_SCOPE, CN_BOSS_RELEASE_EXAMPLES, CN_PUBLIC_BETA_QUICK_START_EXAMPLE_ID, createCnBossReleaseDraft, inspectCnBossReleaseActions, applyCnBossReleaseScope,isCnBossReleaseActionAllowed,withCnBossLoadoutReference } from '../domain/cnBossRelease';
 import {
+  buildCnActionDiagnosticsMap,
   resolveCnFullReportViewState,
   resolveCnCombatReportSyncState,
   resolveCnCombatReportDialogCritProps,
@@ -2659,6 +2672,11 @@ const cnPendingInitialFullCalc = ref(
 );
 const cnLastFullResultReport = shallowRef(null);
 const cnLastFullResultCritKey = ref('');
+const cnEditOverlay = shallowRef(null);
+const cnEditOverlayKey = ref('');
+const cnEditOverlayContextKey = ref('');
+const cnEditOverlayError = ref('');
+let cnEditOverlayRevisionSeq = 0;
 const cnFullReportRefreshing = ref(false);
 let cnAutoFullTimer = null;
 watch(cnAutoCalc, enabled => {
@@ -2810,16 +2828,28 @@ const cnInspectorHeading = computed(() => {
     return `${cnPlanningActiveHero.value?.name ?? '角色'} · ${cnInspectorPanels.find(panel => panel.id === mode).label}`;
   return mode === 'target' ? '敌人配置' : '切人与初始前台';
 });
-const cnPlanningActions = computed(() => projectCnRecoveredActionBlocks(projectCnPlanningTimeline({planning:cnPlanning.value,actions:actionDrafts.value,
-  report:cnRecoveredReplay.value ? null : cnTimelineReport.value,current:cnTimelineReportKey.value===cnTimelineInputKey.value,
-  baseline:cnPlanningExecutionBaseline.value,baselinesByCharacter:cnPlanningBaselinesByCharacter.value,
-  teamSlots:teamSlots.value,initialActorId:cnPlanningSwitchState.value.initialActorId,
-  petDeployments:cnPlanningPetDeployments.value,
-  reportContextKey:cnTimelineReportContextKey.value,contextKey:cnHandoffContextKey.value,
-  optimalDisplayCutoff:!cnRecoveredReplay.value,
-  prefixKey:cnActiveHandoffPrefixKey.value||undefined,
-  actionIssues:cnCompactWorkbench.value && !cnRecoveredReplay.value ? cnPlanningCalculationSupport.value.actionIssues : undefined}),
-  cnRecoveredReplay.value));
+const cnPlanningActions = computed(() => {
+  const usePartialOverlay = Boolean(
+    cnCompactWorkbench.value &&
+    !cnRecoveredReplay.value &&
+    cnEditOverlay.value?.kind === 'cn-edit-overlay' &&
+    cnEditOverlayKey.value === cnTimelineInputKey.value &&
+    !(cnTimelineReportKey.value === cnTimelineInputKey.value && cnTimelineReport.value?.kind === 'cn-headless-result-report') &&
+    !cnFullReportError.value,
+  );
+  return projectCnRecoveredActionBlocks(projectCnPlanningTimeline({planning:cnPlanning.value,actions:actionDrafts.value,
+    report:cnRecoveredReplay.value ? null : (usePartialOverlay ? cnEditOverlay.value : cnTimelineReport.value),
+    current:usePartialOverlay ? true : cnTimelineReportKey.value===cnTimelineInputKey.value,
+    baseline:cnPlanningExecutionBaseline.value,baselinesByCharacter:cnPlanningBaselinesByCharacter.value,
+    teamSlots:teamSlots.value,initialActorId:cnPlanningSwitchState.value.initialActorId,
+    petDeployments:cnPlanningPetDeployments.value,
+    reportContextKey:usePartialOverlay ? cnHandoffContextKey.value : cnTimelineReportContextKey.value,
+    contextKey:cnHandoffContextKey.value,
+    optimalDisplayCutoff:!cnRecoveredReplay.value,
+    prefixKey:cnActiveHandoffPrefixKey.value||undefined,
+    actionIssues:cnCompactWorkbench.value && !cnRecoveredReplay.value ? cnPlanningCalculationSupport.value.actionIssues : undefined}),
+    cnRecoveredReplay.value);
+});
 const cnConflictActions = computed(() => cnPlanningActions.value.filter(action => action.timingWarning && !action.sourceTriggeredFragment));
 const cnSelectedConflictIndex = computed(() => cnConflictActions.value.findIndex(action => action.id === selectedActionId.value));
 const cnActiveConflict = computed(() => cnConflictActions.value[Math.max(cnSelectedConflictIndex.value, 0)]);
@@ -3806,6 +3836,9 @@ const cnFullReportViewState = computed(() =>
     inputKey: cnTimelineInputKey.value,
     report: cnTimelineReport.value,
     reportKey: cnTimelineReportKey.value,
+    editOverlay: cnCompactWorkbench.value && !cnRecoveredReplay.value ? cnEditOverlay.value : null,
+    editOverlayKey: cnCompactWorkbench.value && !cnRecoveredReplay.value ? cnEditOverlayKey.value : '',
+    editOverlayError: cnEditOverlayError.value,
     timelineStatus: cnTimelineStatus.value,
     supportSupported: cnPlanningCalculationSupport.value.supported,
     fullReportError: cnFullReportError.value,
@@ -3818,6 +3851,12 @@ const cnFullReportViewState = computed(() =>
   })
 );
 const cnDisplayFullReport = computed(() => cnFullReportViewState.value.displayReport);
+const cnActiveEditOverlay = computed(() =>
+  cnCompactWorkbench.value && !cnRecoveredReplay.value && cnFullReportViewState.value.status === 'partial'
+    ? cnFullReportViewState.value.editOverlay
+    : null
+);
+const cnActionDiagnosticsById = computed(() => buildCnActionDiagnosticsMap(cnActiveEditOverlay.value));
 const cnPreservedStaleReport = computed(() => {
   const state = cnFullReportViewState.value;
   const isStaleOrPreviewing =
@@ -3835,7 +3874,7 @@ const cnPreservedStaleReport = computed(() => {
 const cnRetainedDisplayReport = computed(() => {
   if (!cnCompactWorkbench.value || cnRecoveredReplay.value) return null;
   const state = cnFullReportViewState.value;
-  if (state.blocked || state.errorMessage || state.status === 'empty' || actionDrafts.value.length === 0) {
+  if (state.blocked || state.errorMessage || state.status === 'empty' || state.status === 'partial' || actionDrafts.value.length === 0) {
     return null;
   }
   if (state.status !== 'stale' && state.status !== 'loading') return null;
@@ -3848,9 +3887,32 @@ const cnRetainedDisplayReport = computed(() => {
   return cnLastFullResultReport.value;
 });
 const cnSettledDisplayReport = shallowRef(null);
+const cnEditOverlayContextSignature = computed(() =>
+  `${scenarioWorkspace.value.activeScenarioId}:${cnHandoffContextKey.value}`
+);
+const cnRetainedEditOverlay = computed(() => {
+  if (!cnCompactWorkbench.value || cnRecoveredReplay.value) return null;
+  if (cnActiveEditOverlay.value) return null;
+  if (cnSettledDisplayReport.value) return null;
+  const state = cnFullReportViewState.value;
+  if (state.blocked || state.errorMessage || state.status === 'empty' || actionDrafts.value.length === 0) {
+    return null;
+  }
+  if (state.status !== 'stale' && state.status !== 'loading') return null;
+  if (cnEditOverlay.value?.kind !== 'cn-edit-overlay') return null;
+  if (!cnEditOverlayContextKey.value || cnEditOverlayContextKey.value !== cnEditOverlayContextSignature.value) {
+    return null;
+  }
+  return cnEditOverlay.value;
+});
+const cnVisualEditOverlay = computed(() => {
+  if (!cnCompactWorkbench.value || cnRecoveredReplay.value) return null;
+  return cnActiveEditOverlay.value ?? cnRetainedEditOverlay.value ?? null;
+});
+const cnPartialFormalLock = computed(() => Boolean(cnVisualEditOverlay.value));
 const cnTimelineClockTrace = computed(() => cnRecoveredReplay.value
   ? cnRecoveredLog.value?.clockTrace ?? null
-  : (cnDisplayFullReport.value?.clockTrace ?? cnSettledDisplayReport.value?.clockTrace ?? null));
+  : (cnDisplayFullReport.value?.clockTrace ?? cnVisualEditOverlay.value?.clockTrace ?? cnSettledDisplayReport.value?.clockTrace ?? null));
 const cnTimelineFirstLethal = computed(() => {
   const report = cnRecoveredReplay.value
     ? cnRecoveredLog.value
@@ -3879,17 +3941,20 @@ const cnBaselineResourceCurves = computed(() =>
 );
 const cnDisplayTimelineOverlays = computed(() =>
   cnCompactWorkbench.value
-    ? (cnSettledDisplayReport.value?.timelineOverlays ?? EMPTY_CN_TIMELINE_OVERLAYS)
+    ? (cnVisualEditOverlay.value?.timelineOverlays ?? cnSettledDisplayReport.value?.timelineOverlays ?? EMPTY_CN_TIMELINE_OVERLAYS)
     : null,
 );
 const cnDisplayStanceWindows = computed(() =>
   cnCompactWorkbench.value
-    ? (cnSettledDisplayReport.value?.stanceWindows ?? [])
+    ? (cnVisualEditOverlay.value?.stanceWindows ?? cnSettledDisplayReport.value?.stanceWindows ?? [])
     : [],
 );
 const cnCurrentSpecialResourceReport = computed(() => {
   if (cnRecoveredReplay.value) return cnRecoveredLog.value ?? null;
   if (cnDisplayFullReport.value?.specialResources) return cnDisplayFullReport.value;
+  if (Array.isArray(cnVisualEditOverlay.value?.specialResources) && cnVisualEditOverlay.value.specialResources.length > 0) {
+    return cnVisualEditOverlay.value;
+  }
   if (
     cnTimelineReportKey.value === cnTimelineInputKey.value &&
     Array.isArray(cnTimelineReport.value?.specialResources) &&
@@ -3919,18 +3984,25 @@ const cnDisplaySpecialResourceState = computed(() => {
 });
 const cnDisplayResourceCurves = computed(() =>
   cnCompactWorkbench.value
-    ? (cnSettledDisplayReport.value?.resourceCurves ?? cnBaselineResourceCurves.value)
+    ? (cnVisualEditOverlay.value?.resourceCurves ?? cnSettledDisplayReport.value?.resourceCurves ?? cnBaselineResourceCurves.value)
     : null,
 );
 const cnShowingStaleReport = computed(() => {
   if (!cnCompactWorkbench.value || cnRecoveredReplay.value) return false;
+  if (cnActiveEditOverlay.value) return false;
   if (!cnSettledDisplayReport.value) return false;
   return !cnDisplayFullReport.value || Boolean(cnFullReportViewState.value.stale);
 });
 const cnCurvesStatus = computed(() => {
   if (!cnCompactWorkbench.value) return 'ready';
   if (cnCalculationRunning.value || cnFullReportRefreshing.value) {
-    return cnSettledDisplayReport.value ? 'updating' : 'calculating';
+    return (cnSettledDisplayReport.value || cnVisualEditOverlay.value) ? 'updating' : 'calculating';
+  }
+  if (cnActiveEditOverlay.value) {
+    return cnActiveEditOverlay.value.resourceCurves ? 'ready' : 'pending';
+  }
+  if (cnRetainedEditOverlay.value) {
+    return cnRetainedEditOverlay.value.resourceCurves ? 'stale' : 'pending';
   }
   if (!cnSettledDisplayReport.value) return 'pending';
   if (cnShowingStaleReport.value) return 'stale';
@@ -3971,6 +4043,7 @@ const cnHitOriginGraphLocateDisabledReason = computed(() => {
 });
 function openCnHitOriginGraph(payload = {}) {
   const origin = payload.origin === 'report' ? 'report' : 'panel';
+  if (origin === 'panel' && cnActiveEditOverlay.value) return;
   const report = origin === 'report'
     ? (cnActiveCombatReport.value ?? cnSettledDisplayReport.value)
     : (cnSettledDisplayReport.value ?? cnActiveCombatReport.value);
@@ -4049,7 +4122,7 @@ async function handleCnHitOriginLocateSource(locator) {
 }
 
 const cnDefaultTimelineHits = computed(() =>
-  cnCompactWorkbench.value
+  cnCompactWorkbench.value && !cnActiveEditOverlay.value
     ? projectCnDefaultTimelineHits({
         report: cnSettledDisplayReport.value,
         actors: cnPlanningActors.value,
@@ -4152,6 +4225,8 @@ const cnCombatReportSyncState = computed(() =>
     calculationRunning: cnCalculationRunning.value,
     fullReportRefreshing: cnFullReportRefreshing.value,
     fullReportError: cnFullReportError.value,
+    partialOverlay: cnActiveEditOverlay.value,
+    partialDiagnosticCount: cnFullReportViewState.value.diagnostics?.length ?? 0,
     supportIssues: cnPlanningCalculationSupport.value.issues ?? [],
   })
 );
@@ -6165,6 +6240,8 @@ watch(
     cnTimelineReportKey,
     cnTimelineInputKey,
     () => cnTimelineReport.value?.kind,
+    cnEditOverlayKey,
+    () => cnEditOverlay.value?.kind,
     () => cnRecoveredReplay.value?.captureId,
     cnCalculationRunning,
     cnFullReportRefreshing,
@@ -6186,6 +6263,8 @@ watch(
     reportKey,
     inputKey,
     kind,
+    editOverlayKey,
+    editOverlayKind,
     recoveredId,
     calcRunning,
     quietRefreshing,
@@ -6208,7 +6287,10 @@ watch(
     }
     if (!compact || recoveredId || calcRunning || quietRefreshing || chainRunning || fullErr) return;
     if (staticFirst) {
-      if (reportKey === inputKey && kind === 'cn-headless-result-report') {
+      if (
+        (reportKey === inputKey && kind === 'cn-headless-result-report') ||
+        (editOverlayKey === inputKey && editOverlayKind === 'cn-edit-overlay')
+      ) {
         if (pendingInitial) cnPendingInitialFullCalc.value = false;
         return;
       }
@@ -6265,6 +6347,7 @@ watch(() => actionDrafts.value.length, len => {
     cnFocusItem.value = null;
     cnLastFullResultReport.value = null;
     cnLastFullResultCritKey.value = '';
+    clearCnEditOverlay();
   }
 });
 
@@ -6273,6 +6356,7 @@ watch(() => scenarioWorkspace.value.activeScenarioId, () => {
   clearCnPlanningActionNotice();
   cnFullReportError.value = '';
   cnFocusItem.value = null;
+  clearCnEditOverlay();
   cnHitOriginGraphSession.value = null;
   cnReportRevisionEpoch.value += 1;
   cnLastFullResultReport.value = null;
@@ -11075,6 +11159,13 @@ async function exportImportedAnalysisReportPng() {
 }
 
 async function exportProjectPng() {
+  if (isCnPlanning.value && cnPartialFormalLock.value) {
+    draftStatus.value = cnActiveEditOverlay.value
+      ? '当前存在待修正动作（部分结算），修正全部冲突后可导出正式 PNG'
+      : '当前为待重算的部分结算参照，请先点击「立即计算」完成核验后再导出正式 PNG';
+    if (cnActiveEditOverlay.value) focusCnEditDiagnostic();
+    return false;
+  }
   if (
     pngExporting.value ||
     typeof document === 'undefined' ||
@@ -11748,7 +11839,14 @@ function openCnCombatReportWithLens({ lens = 'attribution' } = {}) {
     openCnRecoveredClockReport();
     return;
   }
-  void runCnPlanningCalculation({ openReport: true });
+  if (cnPartialFormalLock.value) {
+    draftStatus.value = cnActiveEditOverlay.value
+      ? '当前存在待修正动作（部分结算），请先修正后再查看完整战报'
+      : '当前为待重算的部分结算参照，请先点击「立即计算」完成核验后再查看完整战报';
+    if (cnActiveEditOverlay.value) focusCnEditDiagnostic();
+    return;
+  }
+  void runCnPlanningCalculation({ openReport: true, policy: 'strict' });
 }
 
 function closeCnCombatReport() {
@@ -11935,6 +12033,36 @@ function cancelCnTimelinePreview(){
   cnTimelineSequence++;clearTimeout(cnTimelineTimer);cnTimelineTimer=null;
   cnTimelineJob?.cancel();cnTimelineJob=null;
 }
+function clearCnEditOverlay() {
+  cnEditOverlay.value = null;
+  cnEditOverlayKey.value = '';
+  cnEditOverlayContextKey.value = '';
+  cnEditOverlayError.value = '';
+}
+function acceptCnEditPartialOverlay(overlay, key, errorText = '') {
+  cnEditOverlay.value = overlay ? markRaw(overlay) : null;
+  cnEditOverlayKey.value = overlay ? key : '';
+  cnEditOverlayContextKey.value = overlay ? cnEditOverlayContextSignature.value : '';
+  cnEditOverlayError.value = overlay ? String(errorText || '') : '';
+  if (cnHitOriginGraphSession.value?.origin === 'panel') {
+    cnHitOriginGraphSession.value = null;
+  }
+}
+function focusCnEditDiagnostic(targetActionId = null) {
+  const diagnostics = cnFullReportViewState.value.diagnostics ?? [];
+  if (!diagnostics.length) return;
+  if (targetActionId && diagnostics.some(d => d?.rootActionId === targetActionId)) {
+    locateCnPlanningAction(targetActionId);
+    return;
+  }
+  const currentIdx = diagnostics.findIndex(d => d?.rootActionId === selectedActionId.value);
+  const nextDiag = currentIdx >= 0
+    ? diagnostics[(currentIdx + 1) % diagnostics.length]
+    : diagnostics[0];
+  if (nextDiag?.rootActionId) {
+    locateCnPlanningAction(nextDiag.rootActionId);
+  }
+}
 function acceptCnTimelineReport(report,key){
   if (
     report?.kind === 'cn-headless-timeline-preview' &&
@@ -11979,6 +12107,7 @@ function acceptCnTimelineReport(report,key){
   }
   cnTimelineReport.value=rawReport;cnTimelineReportKey.value=key;cnTimelineStatus.value='ready';cnTimelineError.value='';
   if (rawReport?.kind === 'cn-headless-result-report') {
+    clearCnEditOverlay();
     cnLastFullResultReport.value = rawReport;
     cnLastFullResultCritKey.value = `${cnCritMode.value}:${cnCritSeed.value}`;
   }
@@ -12141,7 +12270,7 @@ function resumeCnPlanningCalculationInPlace() {
   return runCnPlanningCalculation({ openReport: false, quiet: false });
 }
 
-async function runCnPlanningCalculation({ openReport = true, quiet = false } = {}) {
+async function runCnPlanningCalculation({ openReport = true, quiet = false, policy = null } = {}) {
   const openSession = cnCombatReportSessionId.value;
   if(cnAppendQueue.value.length||cnNormalChainRunning.value||cnHandoffVerifyRunning.value){
     if(!quiet){
@@ -12160,7 +12289,17 @@ async function runCnPlanningCalculation({ openReport = true, quiet = false } = {
     if (!quiet) draftStatus.value = cnPlanningCalculationSupport.value.issues.join('；');
     return false;
   }
+  if (openReport === true && cnPartialFormalLock.value) {
+    if (!quiet) {
+      draftStatus.value = cnActiveEditOverlay.value
+        ? '当前存在待修正动作（部分结算），请先修正后再查看完整战报'
+        : '当前为待重算的部分结算参照，请先点击「立即计算」完成核验后再查看完整战报';
+    }
+    if (cnActiveEditOverlay.value) focusCnEditDiagnostic();
+    return false;
+  }
   if(cnTimelineReportKey.value===cnTimelineInputKey.value&&cnTimelineReport.value?.kind==='cn-headless-result-report'){
+    clearCnEditOverlay();
     cnFullReportError.value = '';
     if(shouldApplyReportToOpenDialog({
       openMode: openReport,
@@ -12173,6 +12312,11 @@ async function runCnPlanningCalculation({ openReport = true, quiet = false } = {
     }
     return true;
   }
+  const requestPolicy = policy ?? (
+    cnCompactWorkbench.value && isPublicCnPlanning.value && !cnRecoveredReplay.value && openReport !== true
+      ? 'edit-partial-v1'
+      : 'strict'
+  );
   cancelCnCalculation();
   cnPendingInitialFullCalc.value = false;
   const sequence = ++cnCalculationSequence;
@@ -12186,11 +12330,28 @@ async function runCnPlanningCalculation({ openReport = true, quiet = false } = {
     const {key,options}=prepareCnPlanningInputSnapshot();
     const client=await getCnPlanningWorker();
     if (sequence !== cnCalculationSequence) return false;
-    cnCalculationJob=client.start(options,`页面规划：${cnPlanningActiveHero.value?.name??'角色'}来源参考`,{bossScope:IS_CN_BOSS_RELEASE});
-    const report=await cnCalculationJob.promise;
+    const revision = ++cnEditOverlayRevisionSeq;
+    cnCalculationJob=client.start(
+      options,
+      `页面规划：${cnPlanningActiveHero.value?.name??'角色'}来源参考`,
+      { bossScope: IS_CN_BOSS_RELEASE, policy: requestPolicy, revision },
+    );
+    const result=await cnCalculationJob.promise;
     if(sequence!==cnCalculationSequence||key!==cnTimelineInputKey.value)return false;
     cancelCnTimelinePreview();
-    acceptCnTimelineReport(report,key);
+    if (result?.kind === 'cn-edit-partial-result' && result.partial === true && result.editOverlay) {
+      acceptCnEditPartialOverlay(result.editOverlay, key, result.error || '');
+      cnFullReportError.value = '';
+      if (!quiet) {
+        const count = Array.isArray(result.editOverlay.diagnostics) ? result.editOverlay.diagnostics.length : 0;
+        draftStatus.value = count > 0
+          ? `部分结算完成：${count} 项动作待修正`
+          : '部分结算完成（存在待修正动作）';
+      }
+      return false;
+    }
+    clearCnEditOverlay();
+    acceptCnTimelineReport(result,key);
     cnFullReportError.value = '';
     const appliedToDialog = shouldApplyReportToOpenDialog({
       openMode: openReport,
@@ -12208,6 +12369,7 @@ async function runCnPlanningCalculation({ openReport = true, quiet = false } = {
     if (sequence === cnCalculationSequence) {
       cnCalculationRunning.value = false;
       cnFullReportRefreshing.value = false;
+      clearCnEditOverlay();
       cnFullReportError.value = error?.message || '计算失败';
       if (!quiet) draftStatus.value = `规划计算不可用：${error.message}`;
     }
@@ -12446,6 +12608,7 @@ function applyWorkbenchScenarioDraftState(draft) {
   cnReportRevisionEpoch.value += 1;
   cnLastFullResultReport.value = null;
   cnLastFullResultCritKey.value = '';
+  clearCnEditOverlay();
   cnFullReportError.value = '';
   timelineDurationMs.value = normalizeWorkbenchTimelineDuration(
     draft.durationMs
@@ -12529,6 +12692,7 @@ function clearWorkbenchProjectTransientState() {
   cnReportRevisionEpoch.value += 1;
   cnLastFullResultReport.value = null;
   cnLastFullResultCritKey.value = '';
+  clearCnEditOverlay();
   cnFullReportError.value = '';
   if (isCnPlanning.value) {
     setWorkbenchActionSelection([], '', { anchorActionId: '' });

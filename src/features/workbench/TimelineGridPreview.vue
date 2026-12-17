@@ -1401,7 +1401,10 @@
                   'cn-timing-pending': isCnActionTimingPending(action),
                   'cn-preview-changed': planningMode && isPlanningPreviewChanged(action),
                   'cn-preview-conflict': planningMode && (action.timingWarning || planningConflictIds.has(planningEditActionId(action))),
-                  'cn-damage-interrupted': planningMode && action.timing?.status==='computed' && !action.displayTimingPending && action.completion?.status==='damage-interrupted',
+                  'cn-diag-rejected': Boolean(planningMode && resolveCnActionDiagnostic(action)?.severity === 'rejected'),
+                  'cn-diag-uncertain': Boolean(planningMode && resolveCnActionDiagnostic(action)?.severity === 'uncertain'),
+                  'has-cn-diagnostic-badge': Boolean(planningMode && resolveCnActionDiagnostic(action)),
+                  'cn-damage-interrupted': planningMode && !resolveCnActionDiagnostic(action) && action.timing?.status==='computed' && !action.displayTimingPending && action.completion?.status==='damage-interrupted',
                   'cn-preview-insert': planningMode && planningPreview?.kind==='insert' && !actionsById.has(action.id),
                   'cn-unnamed-skill': Boolean(action.skillLabel && !action.skillLabel.named),
                   'cn-ultimate-action': action.actionKind === 'ultimate',
@@ -1450,6 +1453,8 @@
               :data-timing-status="action.timing?.status ?? ''"
               :data-preview-changed="isPlanningPreviewChanged(action) ? 'true' : 'false'"
               :data-preview-conflict="(action.timingWarning || planningConflictIds.has(planningEditActionId(action))) ? 'true' : 'false'"
+              :data-diagnostic-severity="planningMode ? (resolveCnActionDiagnostic(action)?.severity ?? '') : ''"
+              :data-diagnostic-code="planningMode ? (resolveCnActionDiagnostic(action)?.code ?? '') : ''"
               :data-cursor-active="
                 isActionActiveAtTimelineCursor(action) ? 'true' : 'false'
               "
@@ -1551,7 +1556,14 @@
                   actionDetail(action)
                 }}</small>
               </span>
-              <span v-if="planningMode && action.timing?.status==='computed' && !action.displayTimingPending && action.completion?.status==='damage-interrupted'"
+              <span
+                v-if="planningMode && resolveCnActionDiagnostic(action)"
+                class="cn-diagnostic-badge"
+                :class="resolveCnActionDiagnostic(action).severity === 'uncertain' ? 'is-uncertain' : 'is-rejected'"
+                data-testid="cn-action-diagnostic-badge"
+                aria-hidden="true"
+              >{{ resolveCnActionDiagnostic(action).severity === 'uncertain' ? '?' : '!' }}</span>
+              <span v-else-if="planningMode && action.timing?.status==='computed' && !action.displayTimingPending && action.completion?.status==='damage-interrupted'"
                 class="cn-damage-warning" data-testid="cn-action-damage-warning" :data-cn-tooltip="action.completion.label || undefined" aria-label="动作被打断，部分伤害未打出">!</span>
               <button
                 v-if="
@@ -2091,6 +2103,7 @@ import {
 } from '../../domain/cnPlanningTimeline';
 import { lookupCnStaticHandoffEntry } from '../../domain/cnStaticHandoffCatalog';
 import { formatStat } from './cnDisplayFormat';
+import { formatCnActionDiagnosticText } from './cnWorkbenchStateHelpers';
 import CnLevelSliderInput from './CnLevelSliderInput.vue';
 import { useCnLoadoutModalFocus } from './CnDirectLoadoutModal.vue';
 import {
@@ -2232,6 +2245,7 @@ const props = defineProps({
   clockBasis: { type: String, default: 'elapsed' },
   planningPreview: {type:Object,default:null},
   planningConflicts: {type:Array,default:() => []},
+  cnActionDiagnosticsById: { type: [Object, Map], default: null },
   planningContextKey: {type:String,default:''},
   zoomResetKey: {type:String,default:''},
   characters: {
@@ -6644,13 +6658,15 @@ function resolveCnActionFormPresentation(action) {
   const variantKey = display?.variantKey ?? null;
   if (!variantKey || variantKey === 'normal') return null;
 
+  const hasDiagBadge = Boolean(resolveCnActionDiagnostic(action));
   const hasDamageWarning = Boolean(
+    !hasDiagBadge &&
     action.timing?.status === 'computed' &&
     !action.displayTimingPending &&
     action.completion?.status === 'damage-interrupted'
   );
   const renderedWidthPx = resolveCnActionRenderedWidthPx(action);
-  const availableWidthPx = Math.max(0, renderedWidthPx - (hasDamageWarning ? 10 : 2));
+  const availableWidthPx = Math.max(0, renderedWidthPx - (hasDiagBadge ? 18 : hasDamageWarning ? 10 : 2));
   const singleBadgeMinAvailablePx = hasDamageWarning ? 22 : 31;
   const enhancedNormalBadgeMinAvailablePx = hasDamageWarning ? 26 : 36;
   const ultraNarrow = renderedWidthPx < 10;
@@ -6715,12 +6731,14 @@ function resolveCnActionFormPresentation(action) {
 function actionLabel(action) {
   if (props.planningMode) {
     const width = resolveCnActionRenderedWidthPx(action);
+    const hasDiagBadge = Boolean(resolveCnActionDiagnostic(action));
     const hasDamageWarning = Boolean(
+      !hasDiagBadge &&
       action.timing?.status === 'computed' &&
       !action.displayTimingPending &&
       action.completion?.status === 'damage-interrupted'
     );
-    const availableWidth = Math.max(0, width - (hasDamageWarning ? 10 : 2));
+    const availableWidth = Math.max(0, width - (hasDiagBadge ? 18 : hasDamageWarning ? 10 : 2));
     if (availableWidth < 10) return '';
     const derivedLabel = resolveCnPublicBetaDerivedActionLabel(action);
     const rawName =
@@ -6734,7 +6752,7 @@ function actionLabel(action) {
     if (availableWidth >= name.length * 12 + 12) return name;
     const rawShort = derivedLabel?.shortName ?? action.shortName ?? name;
     const short = isCnDeveloperPlaceholderName(rawShort) ? (derivedLabel?.standardName ?? '技') : rawShort;
-    const netContentWidth = Math.max(0, width - (hasDamageWarning ? 12 : 4));
+    const netContentWidth = Math.max(0, width - (hasDiagBadge ? 18 : hasDamageWarning ? 12 : 4));
     const normalSeqMatch = /^A(\d+)$/.exec(String(short));
     if (normalSeqMatch && netContentWidth < 16) {
       return normalSeqMatch[1].length === 1 ? normalSeqMatch[1] : 'A';
@@ -6760,8 +6778,23 @@ const LEGACY_COMPACT_TIMELINE_NOTES = new Set([
   '该角色接入中的参考占轴，完整机制尚未验收',
 ]);
 
+function resolveCnActionDiagnostic(action) {
+  if (!action || !props.cnActionDiagnosticsById) return null;
+  if (action.sourceTriggeredFragment && !action.pairedJointAttack) return null;
+  const mapOrObj = props.cnActionDiagnosticsById;
+  const rootId = planningEditActionId(action);
+  if (mapOrObj instanceof Map) {
+    return mapOrObj.get(rootId) ?? mapOrObj.get(action.id) ?? null;
+  }
+  if (typeof mapOrObj === 'object') {
+    return mapOrObj[rootId] ?? mapOrObj[action.id] ?? null;
+  }
+  return null;
+}
+
 function isCnActionTimingPending(action) {
   if (!props.planningMode) return false;
+  if (resolveCnActionDiagnostic(action)) return false;
   if (props.compactPlanning) {
     const hasStaticDisplay =
       resolveTimelineActionDisplayDurationMs(action) > 0 ||
@@ -6903,8 +6936,9 @@ function actionDetail(action) {
 
 function getActionReadiness(action) {
   if (props.planningMode) {
-    const blocked=Boolean(action.timingWarning)||planningConflictIds.value.has(planningEditActionId(action));
-    return {status:blocked?'blocked':action.timing?.status==='computed'?'ready':'unverified',executable:!blocked&&action.timing?.status==='computed'};
+    const diag = resolveCnActionDiagnostic(action);
+    const blocked = Boolean(action.timingWarning) || planningConflictIds.value.has(planningEditActionId(action)) || diag?.severity === 'rejected';
+    return {status:blocked?'blocked':diag?.severity==='uncertain'?'unverified':action.timing?.status==='computed'?'ready':'unverified',executable:!blocked&&diag?.severity!=='uncertain'&&action.timing?.status==='computed'};
   }
   return (
     readinessByActionId.value.get(action?.id) ?? {
@@ -6941,11 +6975,21 @@ function formatTimelineActionTitle(action) {
       ? (candidateFlavor && candidateFlavor !== primaryName ? candidateFlavor : null)
       : (!isCnDeveloperPlaceholderName(rawFlavor) && rawFlavor !== primaryName ? rawFlavor : null);
     const startText = Number.isFinite(Number(action.startMs)) ? `起点 ${(Number(action.startMs) / 1000).toFixed(2)}s` : null;
+    const diag = resolveCnActionDiagnostic(action);
+    const diagRelatedNames = diag && Array.isArray(diag.relatedActionIds)
+      ? diag.relatedActionIds
+          .map(relId => props.actions.find(item => item.id === relId))
+          .filter(Boolean)
+          .map(rel => rel.display?.variantName ?? rel.timelineName ?? rel.name ?? '')
+          .filter(Boolean)
+      : [];
+    const diagText = diag ? formatCnActionDiagnosticText(diag, { relatedActionNames: diagRelatedNames }).summary : null;
     const displayNote =
       props.compactPlanning && LEGACY_COMPACT_TIMELINE_NOTES.has(String(action.note ?? '').trim())
         ? null
         : action.note;
     return [
+      diagText,
       actorName,
       primaryName,
       familyName,
@@ -12415,6 +12459,66 @@ h2 {
 .compact-planning .action-block.cn-preview-conflict {
   border-color: var(--mark);
   box-shadow: 0 0 0 1px var(--mark);
+}
+.compact-planning .action-block.cn-diag-rejected {
+  border: 1.5px solid #b42318;
+  background: color-mix(in srgb, #b42318 14%, var(--surface));
+  color: var(--ink);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, #b42318 32%, transparent);
+}
+:global([data-theme='dark'] .timeline-panel.compact-planning .action-block.cn-diag-rejected) {
+  border-color: #f87171;
+  background: color-mix(in srgb, #ef4444 22%, var(--surface));
+  color: var(--ink);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, #f87171 42%, transparent);
+}
+.compact-planning .action-block.cn-diag-uncertain {
+  border: 1.5px dashed #b45309;
+  background: color-mix(in srgb, #d97706 14%, var(--surface));
+  color: var(--ink);
+}
+:global([data-theme='dark'] .timeline-panel.compact-planning .action-block.cn-diag-uncertain) {
+  border-color: #fbbf24;
+  background: color-mix(in srgb, #f59e0b 20%, var(--surface));
+  color: var(--ink);
+}
+.compact-planning .action-block.has-cn-diagnostic-badge .action-block-copy {
+  padding: 0 17px 0 3px;
+}
+.compact-planning .action-block.has-cn-diagnostic-badge.is-cn-ultra-narrow .action-block-copy {
+  padding: 0;
+}
+.cn-diagnostic-badge {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 13px;
+  height: 13px;
+  border-radius: 999px;
+  font-size: 9px;
+  font-weight: 800;
+  line-height: 1;
+  pointer-events: none;
+}
+.cn-diagnostic-badge.is-rejected {
+  background: #b42318;
+  color: #ffffff;
+}
+:global([data-theme='dark'] .timeline-panel .cn-diagnostic-badge.is-rejected) {
+  background: #f87171;
+  color: #1c1010;
+}
+.cn-diagnostic-badge.is-uncertain {
+  background: #92400e;
+  color: #ffffff;
+}
+:global([data-theme='dark'] .timeline-panel .cn-diagnostic-badge.is-uncertain) {
+  background: #fbbf24;
+  color: #1f1608;
 }
 .compact-planning .action-block .overlap-badge {
   border-color: var(--mark);

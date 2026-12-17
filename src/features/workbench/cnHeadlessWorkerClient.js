@@ -37,8 +37,9 @@ export function createCnPlanningWorkerClient({createWorker=()=>new Worker(new UR
   return {
     start(options,fileName,settings={}){
       const resultMode=settings.resultMode??'full';
+      const policy=settings.policy??options?.policy??'strict';
       if(resultMode==='full'||resultMode==='timeline')
-        settlement.cancelObsolete(editIdentity(options,settings.bossScope??false));
+        settlement.cancelObsolete(editIdentity(options,settings.bossScope??false,policy));
       return (resultMode==='full'?settlement:interactive).start(options,fileName,settings);
     },
     verifyHandoff:interactive.verifyHandoff,
@@ -46,9 +47,9 @@ export function createCnPlanningWorkerClient({createWorker=()=>new Worker(new UR
   };
 }
 
-function editIdentity(options,bossScope){
+function editIdentity(options,bossScope,policy='strict'){
   const {handoffQueries,...edit}=options??{};
-  return JSON.stringify({edit,bossScope});
+  return JSON.stringify({edit,bossScope,policy});
 }
 
 // Each lane has one active request and one latest pending request.
@@ -75,8 +76,17 @@ function createCnPlanningWorkerLane({createWorker,onPerformance,settlement=false
         const error=new Error('当前计算 Worker 未返回匹配的衔接验证回执');
         error.code='CN_HANDOFF_VERIFICATION_UNAVAILABLE';
         settle(task,error);
+      }else if(data.ok&&data.partial===true&&data.editOverlay){
+        settle(task,null,{
+          kind:'cn-edit-partial-result',
+          partial:true,
+          policy:data.policy??task.policy,
+          report:null,
+          error:data.error??'',
+          editOverlay:data.editOverlay,
+        });
       }else if(data.ok){
-        if(!task.settled)last={key:task.key,report:data.report};
+        if(!task.settled&&!data.partial&&data.report)last={key:task.key,report:data.report};
         settle(task,null,data.report);
       }else settle(task,new Error(data.error||'三测计算失败'));
       onPerformance(sample);pump();
@@ -96,19 +106,23 @@ function createCnPlanningWorkerLane({createWorker,onPerformance,settlement=false
     active=task;
     try{
       const instance=ensureWorker();task.postedAt=performance.now();
-      instance.postMessage({id:task.id,kind:'cn-planning',options:task.options,bossScope:task.bossScope,resultMode:task.resultMode,fileName:task.fileName,
+      instance.postMessage({id:task.id,kind:'cn-planning',options:task.options,bossScope:task.bossScope,resultMode:task.resultMode,
+        policy:task.policy,...(task.revision!==undefined?{revision:task.revision}:{}),fileName:task.fileName,
         ...(settlement?{requestKey:task.key}:{})});
       task.postMessageMs=performance.now()-task.postedAt;
     }catch(error){fail(error);}
   }
   const client={
-    start(options,fileName,{bossScope=false,resultMode='full',handoffQueries}={}){
+    start(options,fileName,{bossScope=false,resultMode='full',handoffQueries,policy,revision}={}){
+      const resolvedPolicy=policy??options?.policy??'strict';
+      const resolvedRevision=revision!==undefined?revision:options?.revision;
       const suppliedOptions=handoffQueries===undefined?options:{...options,handoffQueries};
       // Bind the cache key, outgoing request and reply validation to the input at enqueue time.
       const requestOptions=resultMode==='verify-handoff'?structuredClone(suppliedOptions):suppliedOptions;
-      const task={id:++sequence,options:requestOptions,fileName,bossScope,resultMode,queuedAt:performance.now(),settled:false,
-        ...(settlement?{editKey:editIdentity(requestOptions,bossScope)}:{}),
-        key:JSON.stringify({options:requestOptions,bossScope,resultMode})};
+      const task={id:++sequence,options:requestOptions,fileName,bossScope,resultMode,policy:resolvedPolicy,
+        ...(resolvedRevision!==undefined?{revision:resolvedRevision}:{}),queuedAt:performance.now(),settled:false,
+        ...(settlement?{editKey:editIdentity(requestOptions,bossScope,resolvedPolicy)}:{}),
+        key:JSON.stringify({options:requestOptions,bossScope,resultMode,policy:resolvedPolicy})};
       const promise=new Promise((resolve,reject)=>{task.resolve=resolve;task.reject=reject;});
       if(disposed)settle(task,canceled());
       else{

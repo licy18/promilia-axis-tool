@@ -3,6 +3,7 @@ import {compileCnPlayerSwitchState,getCnPlayerSwitchSource} from '../mechanics/c
 import {resolveCnSkillConfiguration} from '../mechanics/cnSkillLevels';
 import {resolveCnGradeSkillId} from '../mechanics/cnGradeAttributes';
 import {resolveCnSkillCooldown,selectCnSkillCooldownModifications} from '../mechanics/cnSkillCooldown';
+import {cnActionRejection} from '../../domain/cnActionRejection';
 
 export const CN_TEAM_SWITCH_POLICY='source-team-switch-actions-reference';
 export const CN_TEAM_CONTROL_POLICY='source-team-controlled-actions-reference';
@@ -70,7 +71,8 @@ export function assertCnTeamForegroundInputs({scenario,switches,actions=scenario
         generated.startMs===action.startMs&&generated.skillId===action.skillId))continue;
     const window=switches.controlTimeline.intervals.find(window=>window.actorId===action.actorId&&
       window.startMs<=action.startMs&&action.startMs<window.endMs);
-    if(!window)throw new Error(`动作 ${action.id} 必须在该角色的前台窗口释放（${action.startMs}ms）`);
+    if(!window)throw cnActionRejection(`动作 ${action.id} 必须在该角色的前台窗口释放（${action.startMs}ms）`,
+      action.id,'not-foreground',{actorId:action.actorId,timeMs:action.startMs,sourceEvidence:CN_TEAM_CONTROL_POLICY});
   }
 }
 

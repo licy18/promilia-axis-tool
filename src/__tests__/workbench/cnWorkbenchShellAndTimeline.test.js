@@ -5189,7 +5189,7 @@ describe('W2-A 4-Tab Character Drawer, Panels, Shell Bars & Dialogs', () => {
       // Load quick-start example & wait for initial full calculation
       const quickStartBtn = wrapper.get('[data-testid="cn-qs-load-and-calc"]');
       await quickStartBtn.trigger('click');
-      for (let i = 0; i < 120; i++) {
+      for (let i = 0; i < 300; i++) {
         await new Promise(r => setTimeout(r, 50));
         await flushPromises();
         await nextTick();

@@ -11,8 +11,18 @@
         <div class="panel-title-wrap">
           <span class="panel-accent-bar" aria-hidden="true" />
           <h3>实时伤害分析</h3>
+          <button
+            v-if="isPartialMode"
+            type="button"
+            class="panel-partial-pill"
+            data-cn-tooltip="存在未生效动作，点击定位待修正动作（仅展示部分结算覆盖，完整战报已锁定）"
+            data-testid="cn-analysis-partial"
+            @click="emit('focus-diagnostic')"
+          >
+            部分结算 · {{ partialDiagnosticCount }} 项待修正
+          </button>
           <span
-            v-if="loading && report"
+            v-else-if="loading && report"
             class="panel-updating-pill"
             role="status"
             data-cn-tooltip="正在重算最新结果，当前保留上次结算分析"
@@ -34,7 +44,8 @@
         <button
           type="button"
           class="panel-open-report-btn"
-          :disabled="!report"
+          :disabled="!report || isPartialMode"
+          :data-cn-tooltip="isPartialMode ? '当前存在待修正动作（部分结算），修正全部冲突后可查看完整战报' : undefined"
           data-testid="cn-analysis-open-report"
           @click="emit('open-report', { lens })"
         >
@@ -42,7 +53,7 @@
         </button>
       </header>
 
-      <div v-if="report" class="donut-toolbar">
+      <div v-if="report && !isPartialMode" class="donut-toolbar">
         <div class="donut-lens-tabs" role="tablist" aria-label="伤害口径切换">
           <button
             type="button"
@@ -87,19 +98,19 @@
       </div>
     </div>
 
-    <div v-if="loading && !report" class="panel-skeleton" role="status" data-testid="cn-analysis-loading">
+    <div v-if="loading && !report && !isPartialMode" class="panel-skeleton" role="status" data-testid="cn-analysis-loading">
       <div class="skeleton-bar" />
       <div class="skeleton-bar is-short" />
       <span>正在实时结算分析...</span>
     </div>
 
-    <div v-else-if="!report" class="panel-empty" data-testid="cn-analysis-empty">
+    <div v-else-if="!report && !isPartialMode" class="panel-empty" data-testid="cn-analysis-empty">
       <strong>暂无结算报告</strong>
       <p>在时间轴排入动作并触发结算后，将实时展示 aDPS / rDPS 贡献归因与命中拆解。</p>
     </div>
 
     <div v-else class="panel-body">
-      <section class="panel-section">
+      <section v-if="report && !isPartialMode" class="panel-section">
         <CnDamageDonutPanel
           v-model:lens="lens"
           :report="report"
@@ -118,8 +129,12 @@
         :style="{ scrollMarginTop: `${stickyHeaderHeightPx + 8}px` }"
       >
         <CnSelectionDamageDetail
-          :report="report"
+          :report="isPartialMode ? null : report"
           :report-revision="reportRevision"
+          :edit-overlay="isPartialMode ? editOverlay : null"
+          :partial="isPartialMode"
+          :auto-calc="autoCalc"
+          :action-diagnostics-by-id="actionDiagnosticsById"
           :theme="theme"
           :stale="stale"
           :updating="Boolean(loading && report)"
@@ -127,7 +142,7 @@
           :selected-action-id="selectedActionId"
           :actors="actors"
           :actions="actions"
-          :first-lethal="firstLethal"
+          :first-lethal="isPartialMode ? null : firstLethal"
           :clock-basis="clockBasis"
           :readonly="readonly"
           :charge-edit-disabled="chargeEditDisabled"
@@ -142,6 +157,7 @@
         >
           <template #composition>
             <CnDamageCompositionChart
+              v-if="report && !isPartialMode"
               :report="report"
               :report-revision="reportRevision"
               :theme="theme"
@@ -166,6 +182,10 @@ import { formatInt } from './cnDisplayFormat';
 const props = defineProps({
   report: { type: Object, default: null },
   reportRevision: { type: [String, Number], default: '' },
+  editOverlay: { type: Object, default: null },
+  partial: { type: Boolean, default: false },
+  autoCalc: { type: Boolean, default: false },
+  actionDiagnosticsById: { type: [Object, Map], default: null },
   theme: { type: String, default: 'light' },
   selectedActionId: { type: String, default: null },
   focusItem: { type: Object, default: null },
@@ -186,6 +206,7 @@ const props = defineProps({
 const emit = defineEmits([
   'open-report',
   'select-action',
+  'focus-diagnostic',
   'seek-ms',
   'update:focusItem',
   'clear-focus',
@@ -237,8 +258,18 @@ function alignDetailBelowStickyHeader() {
   }
 }
 
+const isPartialMode = computed(() => Boolean(props.partial && props.editOverlay?.kind === 'cn-edit-overlay'));
+const partialDiagnosticCount = computed(() => {
+  const list = Array.isArray(props.editOverlay?.diagnostics) ? props.editOverlay.diagnostics : [];
+  if (list.length > 0) return list.length;
+  const rej = Array.isArray(props.editOverlay?.rejectedIds) ? props.editOverlay.rejectedIds.length : 0;
+  const unc = Array.isArray(props.editOverlay?.uncertainIds) ? props.editOverlay.uncertainIds.length : 0;
+  return Math.max(1, rej + unc);
+});
+
 const reportStatus = computed(() => {
-  if (props.loading) return props.report ? 'updating' : 'loading';
+  if (props.loading) return (props.report || isPartialMode.value) ? 'updating' : 'loading';
+  if (isPartialMode.value) return 'partial';
   if (!props.report) return 'empty';
   if (props.stale) return 'stale';
   return 'ready';
@@ -518,6 +549,31 @@ const linkedProviderKey = computed(() => {
   font-family: var(--f-display);
   font-size: 16px;
   color: var(--ink);
+}
+
+.panel-partial-pill {
+  display: inline-flex;
+  align-items: center;
+  min-height: 20px;
+  padding: 1px 7px;
+  border-radius: var(--r-btn);
+  border: 1px solid #b42318;
+  background: color-mix(in srgb, #b42318 12%, var(--surface));
+  color: #912018;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.panel-partial-pill:hover {
+  background: color-mix(in srgb, #b42318 20%, var(--surface));
+}
+
+:global([data-theme='dark'] .cn-right-analysis-panel .panel-partial-pill) {
+  border-color: #f87171;
+  background: color-mix(in srgb, #f87171 18%, var(--surface));
+  color: #fecaca;
 }
 
 .panel-open-report-btn {

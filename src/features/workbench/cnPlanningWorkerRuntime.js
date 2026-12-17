@@ -11,13 +11,16 @@ import {createCnCharacterPlanningInput,sanitizeCnCapturedOpeningPanel} from '../
 import {createCnTeamPlanningInput,prepareCnTeamPlanningBase,bindCnTeamPlanningActions} from '../../domain/cnTeamPlanning';
 import {createCnStaticProjectCompiler} from '../../simulation/compiler/compileCnProject';
 import {snapshotRuntimeDefinition} from '../../domain/immutableRuntimeData';
-import {collectCnPetDeployments,isCnPlanningPetCommand} from '../../domain/cnPetPlanning';
+import {CN_PET_COMMAND_REJECTION_TEXT,collectCnPetDeployments,getCnJointStrikeAction,isCnPlanningPetCommand} from '../../domain/cnPetPlanning';
 import {createCnPlanningActionDraft,createCnPlanningSwitchDraft,resolveCnPlanningSource,validateCnPlanningActions} from '../../domain/cnPlanningDraft';
 import {projectCnHandoffGuides,verifyCnHandoffGuide,withCnHandoffProbe} from '../../simulation/projection/cnHandoffGuides';
 import {buildCnStaticHandoffGuide} from '../../domain/cnStaticHandoffCatalog';
 import {CN_PUBLIC_BETA_SOURCE_ID} from '../../simulation/compiler/cnSourceSnapshot';
 import {WORKBENCH_TIMELINE_DURATION_OPTIONS_MS} from '../../domain/workbenchTimelineDuration';
 import {normalizeCnPlanningResourceBaselines} from '../../domain/cnHeroSpecialResources';
+import {CN_EDIT_SETTLEMENT_POLICY,cnActionRejection} from '../../domain/cnActionRejection';
+import {stableHash,stableSerialize} from '../../domain/contractValues';
+import {projectCnEditDiagnostic,projectCnEditOverlay} from '../../simulation/projection/cnEditOverlayProjection';
 
 const defaultTemplate=async()=>(await import('../../data/cnPlanningSupportedFreeInput.json')).default;
 export const defaultCharacterSource=async (id,sourceSnapshotId)=>(await import('../../data/cnCharacterRuntimeSource')).loadCnCharacterRuntimeSource(id,sourceSnapshotId);
@@ -79,19 +82,138 @@ function resolveActorCharacterId(actorId,teamSlots=[]){
   return parsed?Number(parsed[1]):null;
 }
 
+function assertCnEditDraft(options,sourceSnapshotId,deployments){
+  const source=resolveCnPlanningSource(options.planning);
+  if(source.status!=='ready')return; // Preserve global source validation.
+  const observationMs=options.observationMs??CN_DEFAULT_SOURCE_OBSERVATION_MS;
+  const selected=options.teamSlots.filter(slot=>slot.characterId!=null);
+  const onGrid=(ms,isSwitch=false)=>Number.isSafeInteger(ms)&&ms>=0&&ms%20===0&&
+    (isSwitch?ms<=observationMs:ms<observationMs);
+  const owners=new Set(deployments?.map(row=>row.ownerActorId)??[]);
+  const switches=new Map();
+  for(const row of options.actions){
+    const actorId=row.actorCharacterId==null?null:`actor-${row.actorCharacterId}`;
+    const facts={actorId,timeMs:row.startMs,sourceEvidence:'planning-draft'};
+    const isSwitch=row.type==='switch';
+    const invalid=!['skill','switch'].includes(row.type)||isSwitch&&selected.length<2;
+    const issues=validateCnPlanningActions(options.planning,[row],options.teamSlots);
+    const selectedActor=selected.some(slot=>Number(slot.characterId)===Number(row.actorCharacterId));
+    const hero=selectedActor?source.heroes.find(item=>item.characterId===Number(row.actorCharacterId)):null;
+    const skill=hero?.actions.find(item=>item.skillId===Number(row.skillId));
+    const validReference=isSwitch?selected.some(slot=>Number(slot.characterId)===Number(row.targetCharacterId)):Boolean(skill);
+    // A known action with a mismatched source identity is an untrusted
+    // binding, separate from an unsupported slot or an off-grid draft.
+    if(issues.length&&validReference)throw new Error(issues.join('；'));
+    if(invalid||!onGrid(row.startMs,isSwitch)||issues.length)throw cnActionRejection(
+      issues[0]??(invalid?'动作不属于当前排轴输入范围':'动作需位于观察窗内并按 20ms 对齐'),row.id,'invalid-draft',facts);
+    if(isSwitch){
+      if(switches.has(row.startMs))throw cnActionRejection('切人动作不能同刻输入',row.id,'duplicate-timestamp',{
+        ...facts,relatedActionIds:[switches.get(row.startMs)],
+      });
+      switches.set(row.startMs,row.id);
+    }
+    if(row.type==='skill'&&selected.length>1&&(skill?.inputType===201||skill?.inputType===203))
+      throw cnActionRejection('队伍星携由切人自动派生，请使用切人动作',row.id,'invalid-draft',facts);
+    const petSkill=isCnPlanningPetCommand(row,sourceSnapshotId)||
+      row.type==='skill'&&getCnJointStrikeAction(row.actorCharacterId,sourceSnapshotId)?.skillId===row.skillId;
+    if(petSkill&&!owners.has(actorId))throw cnActionRejection('该角色没有出战奇波',row.id,'pet-unavailable',{
+      ...facts,sourceEvidence:'no-pet',
+    });
+  }
+  for(const row of options.petCommands??[]){
+    const facts={actorId:row.ownerActorId,timeMs:row.timeMs,sourceEvidence:'planning-pet-command'};
+    if(!onGrid(row.timeMs))throw cnActionRejection('奇波指挥需位于观察窗内并按 20ms 对齐',row.id,'invalid-draft',facts);
+    if(!owners.has(row.ownerActorId))throw cnActionRejection('该角色没有出战奇波',row.id,'pet-unavailable',{
+      ...facts,sourceEvidence:'no-pet',
+    });
+  }
+}
+
+const editFailure=(response,performance=response.performance)=>({
+  ...response,partial:false,policy:CN_EDIT_SETTLEMENT_POLICY,report:null,editOverlay:null,performance,
+});
+
+async function settleCnEditRequest(data,processRequest){
+  const started=performance.now();
+  const {policy:_policy,revision:_revision,...options}=data.options;
+  const authored=options.actions.map((row,index)=>({id:row?.id,timeMs:row?.startMs,
+    actorId:row?.actorCharacterId==null?null:`actor-${row.actorCharacterId}`,phase:row?.type==='switch'?0:1,index}));
+  for(const row of options.petCommands??[])authored.push({id:row?.id,timeMs:row?.timeMs,actorId:row?.ownerActorId,
+    phase:2,index:authored.length});
+  const authoredIds=new Set(authored.map(row=>row.id));
+  if(authored.some(row=>typeof row.id!=='string'||!row.id)||authoredIds.size!==authored.length){
+    return editFailure({id:data.id,ok:false,error:'编辑结算需要唯一的原始动作标识',performance:{totalMs:performance.now()-started}});
+  }
+  const time=row=>Number.isFinite(row.timeMs)?row.timeMs:Infinity;
+  const remaining=authored.sort((a,b)=>(time(a)===time(b)?0:time(a)-time(b))||a.phase-b.phase||a.index-b.index);
+  const diagnostics=[];
+  let attempts=0,verifiedPrefix=0;
+  const maxAttempts=1+remaining.length*(remaining.length+3)/2;
+  const run=async(inputs,replay)=>{
+    if(++attempts>maxAttempts)throw new Error('编辑结算未能在有限输入集合内收敛');
+    const ids=new Set(inputs.map(row=>row.id));
+    const nextOptions={...options,actions:options.actions.filter(row=>ids.has(row.id))};
+    if(replay)delete nextOptions.handoffQueries;
+    if(options.petCommands?.length){
+      const commands=options.petCommands.filter(row=>ids.has(row.id));
+      if(commands.length)nextOptions.petCommands=commands;
+      else delete nextOptions.petCommands;
+    }
+    if(options.normalChainAuto&&!ids.has(options.normalChainAuto.seedActionId))delete nextOptions.normalChainAuto;
+    return processRequest({...data,options:nextOptions},{replay,allowIdle:inputs.length===0});
+  };
+  const performanceFor=response=>({...response.performance,totalMs:performance.now()-started,settlementAttempts:attempts});
+  let inspected=remaining,response=await run(remaining,false);
+  while(!response.ok){
+    const rejection=response.rejection;
+    const rootId=!authoredIds.has(rejection?.rootActionId)&&options.normalChainAuto?.ids?.includes(rejection?.rootActionId)
+      ?options.normalChainAuto.seedActionId:rejection?.rootActionId;
+    const index=inspected.findIndex(row=>row.id===rootId);
+    if(index<verifiedPrefix){
+      const {rejection:_internal,...failure}=response;
+      return editFailure(failure,performanceFor(response));
+    }
+    if(index>verifiedPrefix){
+      // Compilation can reject a later row before runtime evaluates an
+      // earlier SP cost. Check that prefix before removing the later row.
+      const prefix=remaining.slice(0,index);
+      const proof=await run(prefix,true);
+      if(!proof.ok){inspected=prefix;response=proof;continue;}
+      verifiedPrefix=index;
+    }
+    diagnostics.push(projectCnEditDiagnostic({rejection,error:response.error,input:remaining[index]}));
+    remaining.splice(index,1);
+    inspected=remaining;
+    response=await run(remaining,true);
+  }
+  const performanceResult=performanceFor(response);
+  if(!diagnostics.length)return {...response,partial:false,policy:CN_EDIT_SETTLEMENT_POLICY,editOverlay:null,performance:performanceResult};
+  const {actions:_actions,petCommands:_commands,normalChainAuto:_auto,handoffQueries:_queries,...context}=options;
+  const editOverlay=projectCnEditOverlay({report:response.report,revision:data.revision??data.options.revision,
+    contextHash:stableHash(stableSerialize({options:context,bossScope:data.bossScope===true})),
+    acceptedIds:remaining.map(row=>row.id),diagnostics});
+  return {id:data.id,ok:true,partial:true,policy:CN_EDIT_SETTLEMENT_POLICY,report:null,
+    error:`${diagnostics[0].title} · ${diagnostics[0].detail}`,editOverlay,performance:performanceResult};
+}
+
 // This worker owns the source template, adapter, canonical core and full report.
 // Only the small semantic draft crosses the UI thread on ordinary edits.
 export function createCnPlanningWorkerRuntime({loadTemplate=defaultTemplate,loadLoadout=defaultLoadout,loadCharacterSource=defaultCharacterSource,loadPetSource=defaultPetSource}={}){
-  let templatePromise=null,last=null,characterCore=null,teamPreview=null;
+  let templatePromise=null,teamPreview=null;
+  const lastByPolicy=new Map();
+  const characterCoreByPolicy=new Map();
   const teamStaticContexts=new Map();
   const handoffVerificationCache=new Map();
   const loadoutBySource=new Map();
-  const coreForSource=(source,gameData)=>{
+  const coreForSource=(source,gameData,policy='strict')=>{
     if(!Object.isFrozen(source.bundle)||!Object.isFrozen(source.objects))return createCanonicalHeadlessCombatCore({gameData});
     const hasLoadoutDefinitions=Boolean(gameData.nativeLoadoutCatalog),hasCultivationDefinitions=Boolean(gameData.nativeCultivationCatalog);
-    if(characterCore?.source!==source||characterCore.hasLoadoutDefinitions!==hasLoadoutDefinitions||characterCore.hasCultivationDefinitions!==hasCultivationDefinitions)
-      characterCore={source,hasLoadoutDefinitions,hasCultivationDefinitions,core:createCanonicalHeadlessCombatCore({gameData})};
-    return characterCore.core;
+    const previous=characterCoreByPolicy.get(policy);
+    if(previous?.source===source&&previous.hasLoadoutDefinitions===hasLoadoutDefinitions&&
+        previous.hasCultivationDefinitions===hasCultivationDefinitions)return previous.core;
+    const core=createCanonicalHeadlessCombatCore({gameData});
+    characterCoreByPolicy.set(policy,{source,hasLoadoutDefinitions,hasCultivationDefinitions,core});
+    return core;
   };
   const coreForTeamPreview=input=>{
     const {gameData,cnCombatContract}=input,skills=cnCombatContract.teamInputs;
@@ -101,8 +223,13 @@ export function createCnPlanningWorkerRuntime({loadTemplate=defaultTemplate,load
     teamPreview={count:skills.length,gameData,core};
     return core;
   };
-  const processRequest=async data=>{
+  const processRequest=async (data,edit=null)=>{
     const started=performance.now(),sample={cacheHit:false};
+    const policy=edit?CN_EDIT_SETTLEMENT_POLICY:'strict';
+    const last=edit?.replay?null:lastByPolicy.get(policy);
+    const remember=(key,report,resultMode)=>{if(!edit?.replay)lastByPolicy.set(policy,{key,report,resultMode});};
+    const allowIdle=edit?.allowIdle===true;
+    let checkingAuthoredInputs=true;
     try{
       if(data.kind==='cn-planning'&&data.options){
         const options=normalizeCnPlanningResourceBaselines(data.options);
@@ -157,6 +284,7 @@ export function createCnPlanningWorkerRuntime({loadTemplate=defaultTemplate,load
         const petDeployments=data.options.petDeployments??(savedDeployments.length?savedDeployments:undefined);
         if(targetAvailableAtMs!=null&&(typeof targetAvailableAtMs!=='number'||!Number.isFinite(targetAvailableAtMs)||targetAvailableAtMs<0))
           throw new Error('目标可攻击出场时刻必须为非负有限数');
+        if(edit)assertCnEditDraft(data.options,sourceSnapshotId,Array.isArray(petDeployments)?petDeployments:null);
         let petReference=null;
         let normalizedPetDeployments=petDeployments;
         if(petDeployments!=null||data.options.petCommands!=null){
@@ -199,7 +327,7 @@ export function createCnPlanningWorkerRuntime({loadTemplate=defaultTemplate,load
           if(petCatalogue)options={...options,petCatalogue};
           const activePetRef=petReference&&options.petCommands!=null?{...petReference,commands:options.petCommands}:petReference;
           if(!activePetRef||sourceSnapshotId!==CN_PUBLIC_BETA_SOURCE_ID)
-            return applyCnBossReleaseScope(buildInput(options),activePetRef);
+            return applyCnBossReleaseScope(buildInput(options),activePetRef,{allowIdle});
 
           const commands=[],heroActions=[];
           for(const action of options.actions){
@@ -207,7 +335,7 @@ export function createCnPlanningWorkerRuntime({loadTemplate=defaultTemplate,load
               commands.push({id:action.id,ownerActorId:`actor-${action.actorCharacterId}`,timeMs:action.startMs});
             else heroActions.push(action);
           }
-          if(!commands.length)return applyCnBossReleaseScope(buildInput(options),activePetRef);
+          if(!commands.length)return applyCnBossReleaseScope(buildInput(options),activePetRef,{allowIdle});
           const issues=validateCnPlanningActions(options.planning,options.actions,options.teamSlots);
           if(issues.length)throw new Error(issues.join('；'));
           const scheduledCommands=[...activePetRef.commands,...commands];
@@ -243,6 +371,7 @@ export function createCnPlanningWorkerRuntime({loadTemplate=defaultTemplate,load
             const staticKey=JSON.stringify({
               options:{...opts,actions:undefined,petCommands:undefined,normalChain:undefined,normalChainAuto:undefined,handoffQueries:undefined},
               bossScope:data.bossScope===true,
+              policy,
               resultMode:previewMode?'timeline':'full',
               hasSceneRef:Boolean(sceneReference),
             });
@@ -312,7 +441,7 @@ export function createCnPlanningWorkerRuntime({loadTemplate=defaultTemplate,load
               if(preview.performance.extendedInputPrefix)extendedInputPreviews++;
               return preview.report;
             }});
-            last={key,report,resultMode};return {id:data.id,ok:true,report,performance:{totalMs:performance.now()-started,extendedInputPreviews,normalChainPreviews}};
+            remember(key,report,resultMode);return {id:data.id,ok:true,report,performance:{totalMs:performance.now()-started,extendedInputPreviews,normalChainPreviews}};
           }
           if(!data.options.recoveredAbyssCasts){
             staticPlan=await teamStaticContext(effectiveOptions);
@@ -351,11 +480,11 @@ export function createCnPlanningWorkerRuntime({loadTemplate=defaultTemplate,load
               if(preview.performance.extendedInputPrefix)extendedInputPreviews++;
               return preview.report;
             }});
-            last={key,report,resultMode};return {id:data.id,ok:true,report,performance:{totalMs:performance.now()-started,extendedInputPreviews,normalChainPreviews}};
+            remember(key,report,resultMode);return {id:data.id,ok:true,report,performance:{totalMs:performance.now()-started,extendedInputPreviews,normalChainPreviews}};
           }
           const singleOptions=resultMode==='timeline'?genericPreviewOptions(data.options):data.options;
           input=createPlanningInput(singleOptions,
-            options=>createCnCharacterPlanningInput(options,source,loadoutCatalog,sceneReference));
+            options=>createCnCharacterPlanningInput(options,source,loadoutCatalog,sceneReference,{allowIdle}));
           if(needsHandoffKeyInput(singleOptions))handoffKeyInput=()=>createPlanningInput(data.options,
             options=>createCnCharacterPlanningInput(options,source,loadoutCatalog,sceneReference));
           if(resultMode==='verify-handoff')replayCandidateOptions=opts=>({
@@ -366,7 +495,7 @@ export function createCnPlanningWorkerRuntime({loadTemplate=defaultTemplate,load
       }else input=data.kind==='cn-character-source'?createCnCharacterSourceInput(data.source):data.input;
       sample.prepareInputMs=performance.now()-started;
       let time=performance.now();
-      const core=inputSource?coreForSource(inputSource,input.gameData):
+      const core=inputSource?coreForSource(inputSource,input.gameData,policy):
         data.kind==='cn-planning'&&resultMode==='timeline'&&input.cnCombatContract.teamSwitches?
           coreForTeamPreview(input):(staticPlan?.core??createCanonicalHeadlessCombatCore({gameData:input.gameData}));
       if(resultMode==='timeline'){
@@ -382,7 +511,7 @@ export function createCnPlanningWorkerRuntime({loadTemplate=defaultTemplate,load
         Object.assign(sample,preview.performance);
         if(handoffQueries)sample.handoffReplayCount=0;
         sample.totalMs=performance.now()-started;
-        last={key,report,resultMode};
+        remember(key,report,resultMode);
         return {id:data.id,ok:true,report,performance:sample};
       }
       const captureCnTimelineReview=data.kind==='cn-planning'&&data.options.planning?.source?.sourceSnapshotId===CN_PUBLIC_BETA_SOURCE_ID;
@@ -461,7 +590,7 @@ export function createCnPlanningWorkerRuntime({loadTemplate=defaultTemplate,load
         sample.handoffReplayCount=candidateSeq;
         sample.reportMs=performance.now()-time;sample.totalMs=performance.now()-started;
         const report={schemaVersion:1,kind:'cn-handoff-verification-report',inputPath:data.fileName,prefixKey,handoffGuides};
-        last={key,report,resultMode};
+        remember(key,report,resultMode);
         return {id:data.id,ok:true,resultMode,report,performance:sample};
       }
       const result=core.simulateForCnReport({project:input.project,cnCombatContract:input.cnCombatContract},
@@ -469,6 +598,16 @@ export function createCnPlanningWorkerRuntime({loadTemplate=defaultTemplate,load
           expandPrefixCache:staticPlan.expandPrefixCache,expandPrefixCacheScope:runScheduledCommands??[]}:{}),
           ...(handoffQueries?{handoffQueries,handoffRequestIdentity}:{}),simulationOptions:{captureCnTimelineReview}});
       Object.assign(sample,result.performance);time=performance.now();
+      if(edit){
+        const refused=result.simulation.cnActionProgramRuns?.nativePetCommands?.receipts?.find(row=>
+          row.kind==='native-pet-command-receipt'&&row.admitted===false);
+        if(refused)throw cnActionRejection(CN_PET_COMMAND_REJECTION_TEXT[refused.reason]??'奇波未接收指挥',
+          refused.heroActionId??refused.id,'pet-unavailable',{actorId:refused.actorId,timeMs:refused.timeMs,
+            available:refused.energy,required:refused.maxSp,sourceEvidence:refused.reason});
+      }
+      // The non-critical counterfactual and report projection cannot veto a
+      // release that the authored axis already executed.
+      checkingAuthoredInputs=false;
       let nonCriticalReference=null;
       const usesOrdinaryCrit=input.project.actors?.some(actor=>
         actor.loadoutCriticalPolicy==='native-random-sample'||actor.loadoutCriticalPolicy==='expected-critical-reference');
@@ -528,12 +667,19 @@ export function createCnPlanningWorkerRuntime({loadTemplate=defaultTemplate,load
         report.actionCompletions=projectCnFullReportActionCompletions(report);
       }
       sample.reportMs=performance.now()-time;sample.totalMs=performance.now()-started;
-      if(key)last={key,report,resultMode};
+      if(key)remember(key,report,resultMode);
       return {id:data.id,ok:true,report,performance:sample};
-    }catch(error){return {id:data.id,ok:false,error:error.message??String(error),performance:{...sample,totalMs:performance.now()-started}};}
+    }catch(error){return {id:data.id,ok:false,error:error.message??String(error),
+      ...(edit&&checkingAuthoredInputs&&error.cnActionRejection?{rejection:error.cnActionRejection}:{}),
+      performance:{...sample,totalMs:performance.now()-started}};}
   };
   return async data=>{
-    const response=await processRequest(data);
+    const editing=(data.policy??data.options?.policy)===CN_EDIT_SETTLEMENT_POLICY&&
+      data.kind==='cn-planning'&&(data.resultMode??'full')==='full'&&
+      !data.options?.recoveredAbyssCasts&&!Array.isArray(data.options?.observedDamageContacts);
+    let response;
+    try{response=editing?await settleCnEditRequest(data,processRequest):await processRequest(data);}
+    catch(error){response=editFailure({id:data.id,ok:false,error:error.message??String(error),performance:{cacheHit:false}});}
     return data.requestKey===undefined?response:{...response,requestKey:data.requestKey};
   };
 }

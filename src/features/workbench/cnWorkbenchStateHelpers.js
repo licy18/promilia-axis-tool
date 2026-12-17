@@ -1,4 +1,77 @@
 import { CN_PLANNING_MODE } from '../../domain/cnPlanningDraft';
+import { CN_PLANNING_CATALOGS } from '../../data/cnCurrentPlanningCatalog';
+
+const KNOWN_DERIVED_SKILL_LABELS = Object.freeze({
+  10900241: '勇毅投枪',
+  10900143: '涌雷动之跃',
+  10100343: '星鸣技派生',
+  11100105: '疾风投羽追击',
+});
+
+let cachedCatalogSkillNames = null;
+let cachedCatalogHeroNames = null;
+
+function ensureCatalogNameMaps() {
+  if (cachedCatalogSkillNames && cachedCatalogHeroNames) return;
+  cachedCatalogSkillNames = new Map();
+  cachedCatalogHeroNames = new Map();
+  for (const catalog of Object.values(CN_PLANNING_CATALOGS ?? {})) {
+    for (const hero of catalog?.heroes ?? []) {
+      const charId = Number(hero?.characterId);
+      if (Number.isSafeInteger(charId) && hero?.name && !cachedCatalogHeroNames.has(charId)) {
+        cachedCatalogHeroNames.set(charId, hero.name);
+      }
+      for (const act of hero?.actions ?? []) {
+        const sid = Number(act?.skillId);
+        const label = act?.standardName || act?.name || '';
+        if (Number.isSafeInteger(sid) && label && !cachedCatalogSkillNames.has(sid)) {
+          cachedCatalogSkillNames.set(sid, label);
+        }
+      }
+    }
+  }
+}
+
+function resolveFriendlyCnSkillName(skillId, context = {}) {
+  const num = Number(skillId);
+  if (Number.isSafeInteger(num)) {
+    const custom = context.resolveSkillName?.(num);
+    if (typeof custom === 'string' && custom.trim() && !/\d{6,}/.test(custom)) {
+      return custom.trim();
+    }
+    if (KNOWN_DERIVED_SKILL_LABELS[num]) {
+      return KNOWN_DERIVED_SKILL_LABELS[num];
+    }
+    ensureCatalogNameMaps();
+    const fromCatalog = cachedCatalogSkillNames.get(num);
+    if (fromCatalog && !/\d{6,}/.test(fromCatalog)) {
+      return fromCatalog;
+    }
+  }
+  const related = Array.isArray(context.relatedActionNames)
+    ? context.relatedActionNames.find(name => typeof name === 'string' && name.trim() && !/\d{6,}/.test(name))
+    : '';
+  return related ? related.trim() : '';
+}
+
+function sanitizeCnDiagnosticCopy(text, context = {}) {
+  if (!text) return '';
+  let out = String(text);
+  out = out.replace(/(自动派生技能|派生技能|技能)\s*#?(\d{6,9})\b/gu, (_match, prefix, idStr) => {
+    const name = resolveFriendlyCnSkillName(Number(idStr), context);
+    return name ? `${prefix}「${name}」` : prefix;
+  });
+  out = out.replace(/\b(?:skill|control)\s*#?(\d{6,9})\b/giu, (_match, idStr) => {
+    const name = resolveFriendlyCnSkillName(Number(idStr), context);
+    return name ? `「${name}」` : '关联技能';
+  });
+  out = out.replace(/\bactor-(\d{5,9})\b/giu, (_match, idStr) => {
+    ensureCatalogNameMaps();
+    return cachedCatalogHeroNames.get(Number(idStr)) || '角色';
+  });
+  out = out.replace(/\bast_\d+(?:\.asset)?\b/giu, '状态效果');
+  return out;
+}
 
 const CRIT_MODE_LABEL = Object.freeze({
   0: 'none',
@@ -6,18 +79,123 @@ const CRIT_MODE_LABEL = Object.freeze({
   2: 'expected',
 });
 
+const DIAGNOSTIC_DEFAULT_TITLES = Object.freeze({
+  'cooldown-not-ready': '冷却尚未恢复',
+  'insufficient-sp': '星决能量不足',
+  'switch-cooldown': '切人冷却中',
+  'not-foreground': '未在前台',
+  'permission-window': '未进入动作许可窗口',
+  'duplicate-timestamp': '同刻输入冲突',
+  'same-tick-uncertain': '同帧先后待核验',
+  'pet-unavailable': '奇波特技不可用',
+  'invalid-draft': '动作参数无效',
+  'rejected-action': '动作当前无法施放',
+});
+
+function formatDiagSeconds(ms) {
+  const num = Number(ms);
+  if (!Number.isFinite(num)) return '';
+  return `${(num / 1000).toFixed(2)}s`;
+}
+
+function formatDiagNumber(val) {
+  const num = Number(val);
+  if (!Number.isFinite(num)) return '';
+  return Number.isInteger(num) ? String(num) : String(Number(num.toFixed(1)));
+}
+
+/**
+ * Indexes cn-edit-overlay diagnostics by rootActionId, prioritizing 'rejected'
+ * over 'uncertain' when multiple entries reference the same action.
+ */
+export function buildCnActionDiagnosticsMap(editOverlay) {
+  const map = new Map();
+  const list = Array.isArray(editOverlay?.diagnostics) ? editOverlay.diagnostics : [];
+  for (const diag of list) {
+    const id = diag?.rootActionId;
+    if (id == null || id === '') continue;
+    const key = String(id);
+    const prev = map.get(key);
+    if (!prev || (prev.severity !== 'rejected' && diag.severity === 'rejected')) {
+      map.set(key, diag);
+    }
+  }
+  return map;
+}
+
+/**
+ * Formats a structured partial-settlement action diagnostic into clean Chinese
+ * UI strings without leaking internal codes or asset IDs.
+ */
+export function formatCnActionDiagnosticText(diagnostic, context = {}) {
+  if (!diagnostic || typeof diagnostic !== 'object') {
+    return { title: '', detail: '', summary: '', severityLabel: '', metrics: [] };
+  }
+  const severity = diagnostic.severity === 'uncertain' ? 'uncertain' : 'rejected';
+  const severityLabel = severity === 'uncertain' ? '待证' : '未生效';
+  const rawTitle = typeof diagnostic.title === 'string' ? sanitizeCnDiagnosticCopy(diagnostic.title.trim(), context) : '';
+  const title = rawTitle || DIAGNOSTIC_DEFAULT_TITLES[diagnostic.code] || '动作存在冲突';
+  const rawDetail = typeof diagnostic.detail === 'string' ? sanitizeCnDiagnosticCopy(diagnostic.detail.trim(), context) : '';
+  const metrics = [];
+
+  if (diagnostic.remainingMs != null && Number.isFinite(Number(diagnostic.remainingMs)) && Number(diagnostic.remainingMs) > 0) {
+    metrics.push(`剩余 ${formatDiagSeconds(diagnostic.remainingMs)}`);
+  }
+  if (
+    diagnostic.available != null &&
+    diagnostic.required != null &&
+    Number.isFinite(Number(diagnostic.available)) &&
+    Number.isFinite(Number(diagnostic.required))
+  ) {
+    metrics.push(`当前 ${formatDiagNumber(diagnostic.available)} / 需 ${formatDiagNumber(diagnostic.required)}`);
+  }
+  if (diagnostic.nextPermissionMs != null && Number.isFinite(Number(diagnostic.nextPermissionMs))) {
+    metrics.push(`下个许可 ${formatDiagSeconds(diagnostic.nextPermissionMs)}`);
+  }
+
+  let detail = rawDetail;
+  const hasRemainingInDetail = /(?:剩余|还有)\s*\d+(?:\.\d+)?\s*(?:s|秒|ms)/i.test(detail);
+  const hasResourceRatioInDetail =
+    /(?:当前|可用|已有)[^\d\n]{0,10}\d+(?:\.\d+)?[\s\S]{0,18}(?:需要|需|消耗|门槛)[^\d\n]{0,8}\d+(?:\.\d+)?/i.test(detail) ||
+    /(?:SP|能量)[^\d\n]{0,10}\d+(?:\.\d+)?[\s\S]{0,18}(?:需要|需|\/)[^\d\n]{0,8}\d+(?:\.\d+)?/i.test(detail);
+  const hasNextPermInDetail = /(?:下[一个]?|最近)?(?:已观测)?许可[^\d\n]{0,10}\d+(?:\.\d+)?/i.test(detail);
+
+  if (!detail && metrics.length) {
+    detail = metrics.join(' · ');
+  } else if (detail && metrics.length) {
+    const missingMetrics = metrics.filter(item => {
+      if (item.startsWith('剩余 ') && hasRemainingInDetail) return false;
+      if (item.startsWith('当前 ') && hasResourceRatioInDetail) return false;
+      if (item.startsWith('下个许可 ') && hasNextPermInDetail) return false;
+      const numMatch = item.match(/\d+(?:\.\d+)?/);
+      return !numMatch || !detail.includes(numMatch[0]);
+    });
+    if (missingMetrics.length) {
+      detail = `${detail}（${missingMetrics.join(' · ')}）`;
+    }
+  }
+
+  const summary = detail && detail !== title ? `${title} · ${detail}` : title;
+  return { title, detail, summary, severityLabel, metrics };
+}
+
 /**
  * Resolves the authoritative view state for the workbench full report strip,
  * right analysis panel, timeline overlays, and resource curves.
  *
  * Strictly prevents displaying a stale/mismatched report (especially across
  * critMode/critSeed changes, blocked inputs, or failed quiet/loud refreshes)
- * as if it belonged to the current input key.
+ * as if it belonged to the current input key, while allowing an active
+ * `cn-edit-overlay` partial settlement to drive non-empty timeline visuals
+ * without ever impersonating a formal strict report.
  */
 export function resolveCnFullReportViewState({
   inputKey = '',
   report = null,
   reportKey = '',
+  editOverlay = null,
+  editOverlayKey = '',
+  editOverlayError = '',
   timelineStatus = 'idle',
   supportSupported = true,
   fullReportError = '',
@@ -32,6 +210,10 @@ export function resolveCnFullReportViewState({
     return {
       status: 'recovered',
       displayReport: null,
+      partial: false,
+      editOverlay: null,
+      diagnostics: [],
+      partialError: '',
       stale: false,
       blocked: false,
       errorMessage: '',
@@ -43,6 +225,10 @@ export function resolveCnFullReportViewState({
     return {
       status: 'empty',
       displayReport: null,
+      partial: false,
+      editOverlay: null,
+      diagnostics: [],
+      partialError: '',
       stale: false,
       blocked: false,
       errorMessage: '',
@@ -54,6 +240,10 @@ export function resolveCnFullReportViewState({
     return {
       status: 'error',
       displayReport: null,
+      partial: false,
+      editOverlay: null,
+      diagnostics: [],
+      partialError: '',
       stale: true,
       blocked: false,
       errorMessage: String(fullReportError),
@@ -65,6 +255,10 @@ export function resolveCnFullReportViewState({
     return {
       status: 'blocked',
       displayReport: null,
+      partial: false,
+      editOverlay: null,
+      diagnostics: [],
+      partialError: '',
       stale: true,
       blocked: true,
       errorMessage: '',
@@ -90,6 +284,10 @@ export function resolveCnFullReportViewState({
     return {
       status: 'ready',
       displayReport: report,
+      partial: false,
+      editOverlay: null,
+      diagnostics: [],
+      partialError: '',
       stale: false,
       blocked: false,
       errorMessage: '',
@@ -97,10 +295,35 @@ export function resolveCnFullReportViewState({
     };
   }
 
+  const isOverlayCurrent = Boolean(
+    editOverlay?.kind === 'cn-edit-overlay' &&
+    editOverlayKey &&
+    editOverlayKey === inputKey,
+  );
+  if (isOverlayCurrent) {
+    const diagnostics = Array.isArray(editOverlay.diagnostics) ? editOverlay.diagnostics : [];
+    return {
+      status: 'partial',
+      displayReport: null,
+      partial: true,
+      editOverlay,
+      diagnostics,
+      partialError: String(editOverlayError || diagnostics[0]?.title || ''),
+      stale: false,
+      blocked: false,
+      errorMessage: '',
+      loading: Boolean(calculationRunning || fullReportRefreshing || timelineStatus === 'running'),
+    };
+  }
+
   if (calculationRunning || fullReportRefreshing || timelineStatus === 'running') {
     return {
       status: 'loading',
       displayReport: null,
+      partial: false,
+      editOverlay: null,
+      diagnostics: [],
+      partialError: '',
       stale: true,
       blocked: false,
       errorMessage: '',
@@ -111,6 +334,10 @@ export function resolveCnFullReportViewState({
   return {
     status: 'stale',
     displayReport: null,
+    partial: false,
+    editOverlay: null,
+    diagnostics: [],
+    partialError: '',
     stale: true,
     blocked: false,
     errorMessage: '',
@@ -132,6 +359,8 @@ export function resolveCnCombatReportSyncState({
   calculationRunning = false,
   fullReportRefreshing = false,
   fullReportError = '',
+  partialOverlay = null,
+  partialDiagnosticCount = 0,
   supportIssues = [],
 } = {}) {
   if (!openReport) {
@@ -145,6 +374,17 @@ export function resolveCnCombatReportSyncState({
   }
   if (fullReportError) {
     return { status: 'error', message: `战报重算失败（当前显示为旧结果）：${fullReportError}` };
+  }
+  if (partialOverlay?.kind === 'cn-edit-overlay') {
+    const count = Number.isSafeInteger(partialDiagnosticCount) && partialDiagnosticCount > 0
+      ? partialDiagnosticCount
+      : (Array.isArray(partialOverlay.diagnostics) ? partialOverlay.diagnostics.length : 0);
+    return {
+      status: 'error',
+      message: count > 0
+        ? `当前轴存在 ${count} 项待修正动作（部分结算），完整战报未更新，当前显示为上次严格结果`
+        : '当前轴处于部分结算状态，完整战报未更新，当前显示为上次严格结果',
+    };
   }
   if (!supportSupported || timelineStatus === 'blocked') {
     const detail = supportIssues.length ? `：${supportIssues.join('；')}` : '';

@@ -1,6 +1,7 @@
 import source from '../../data/cnInputControlSource.json';
 import publicBeta from '../../data/cn3217420RuntimeSources.json';
 import {CN_PUBLIC_BETA_BUILD,isCnRuntimeIdentity} from '../compiler/cnSourceSnapshot';
+import {cnActionRejection} from '../../domain/cnActionRejection';
 
 // Input handles use the same executed source operations and frame clock as
 // attack permissions. Camera acquisition is an explicit logical reference,
@@ -89,13 +90,16 @@ export function getCnSourceInputBlocks({controls,actorId,timeMs,inputType}) {
     timeMs<w.endMs&&w.blockedUpdateTimes.includes(timeMs));
 }
 
-export function assertCnSourceInputAllowed({controls,actorId,timeMs,inputType}) {
+export function assertCnSourceInputAllowed({controls,actorId,timeMs,inputType,actionId}) {
   const blocked=getCnSourceInputBlocks({controls,actorId,timeMs,inputType});
   const playerInputType=source.inputEventToPlayerInputType[inputType];
-  if(blocked.length)throw new Error(`${timeMs}ms的${source.inputNames[playerInputType]??'动作'}受到来源输入屏蔽限制（${blocked.map(w=>w.sourceKey).join('，')}）`);
+  if(blocked.length)throw cnActionRejection(`${timeMs}ms的${source.inputNames[playerInputType]??'动作'}受到来源输入屏蔽限制（${blocked.map(w=>w.sourceKey).join('，')}）`,
+    actionId,'permission-window',{actorId,timeMs,relatedActionIds:blocked.map(window=>window.actionId),
+      sourceEvidence:blocked.map(window=>window.sourceKey).join('，')});
   const pendingFreeze=getCnPendingContactFreezeBlocks({controls,actorId,timeMs});
   if(pendingFreeze.length){
     const first=pendingFreeze.reduce((a,b)=>a.timeMs<=b.timeMs?a:b);
-    throw new Error(`${timeMs}ms的${source.inputNames[playerInputType]??'动作'}输入许可待定：前置动作 ${first.actionId} 在 ${first.timeMs}ms 存在未证实接触的卡肉冻结（${first.pendingReason}）`);
+    throw cnActionRejection(`${timeMs}ms的${source.inputNames[playerInputType]??'动作'}输入许可待定：前置动作 ${first.actionId} 在 ${first.timeMs}ms 存在未证实接触的卡肉冻结（${first.pendingReason}）`,
+      actionId,'same-tick-uncertain',{actorId,timeMs,relatedActionIds:[first.actionId],sourceEvidence:first.sourceKey});
   }
 }
