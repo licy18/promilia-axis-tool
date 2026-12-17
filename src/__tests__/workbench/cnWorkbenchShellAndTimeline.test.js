@@ -3169,17 +3169,17 @@ describe('W2-A 4-Tab Character Drawer, Panels, Shell Bars & Dialogs', () => {
         await nextTick();
       }
 
-      // 1) Add E@0ms with autoCalc ON -> 0 timeline & 0 verify-handoff calls; single debounced full fires after 450ms!
+      // 1) Add E@0ms with autoCalc ON -> 0 timeline & 0 verify-handoff calls; single debounced edit-fast fires after 450ms!
       await wrapper.get('[data-testid="workbench-skill-entry"][data-skill-id="10101012"]').trigger('click');
       await vi.waitFor(() =>
-        expect(workers.some(w => w.postMessage.mock.calls.some(([r]) => r.resultMode === 'full' && r.options.actions.length === 1))).toBe(true),
+        expect(workers.some(w => w.postMessage.mock.calls.some(([r]) => r.resultMode === 'edit-fast' && r.options.actions.length === 1))).toBe(true),
         { timeout: 2000 }
       );
       expect(workers.flatMap(w => w.postMessage.mock.calls).filter(([r]) => r.resultMode === 'timeline')).toHaveLength(0);
       expect(workers.flatMap(w => w.postMessage.mock.calls).filter(([r]) => r.resultMode === 'verify-handoff')).toHaveLength(0);
 
-      const fullWorker = workers.find(w => w.postMessage.mock.calls.some(([r]) => r.resultMode === 'full'));
-      const firstFullReq = fullWorker.postMessage.mock.calls.find(([r]) => r.resultMode === 'full')[0];
+      const fullWorker = workers.find(w => w.postMessage.mock.calls.some(([r]) => r.resultMode === 'edit-fast'));
+      const firstFullReq = fullWorker.postMessage.mock.calls.find(([r]) => r.resultMode === 'edit-fast')[0];
       const eAct = firstFullReq.options.actions[0];
       const rNext = { actorId: 'actor-101010', inputType: 4, skillId: 10101013, gesture: 'tap' };
       const candidateGuide = {
@@ -4012,15 +4012,15 @@ describe('W2-A 4-Tab Character Drawer, Panels, Shell Bars & Dialogs', () => {
       expect(workers.flatMap(w => w.postMessage.mock.calls).filter(([r]) => r.resultMode === 'timeline')).toHaveLength(0);
       expect(workers.flatMap(w => w.postMessage.mock.calls).filter(([r]) => r.resultMode === 'verify-handoff')).toHaveLength(0);
 
-      // 6) Enabling autoCalc triggers a single debounced full after 450ms (0 timeline calls), and a mid-flight edit terminates the stale quiet full!
+      // 6) Enabling autoCalc triggers a single debounced edit-fast after 450ms (0 timeline calls), and a mid-flight edit terminates the stale quiet calibration!
       await wrapper.get('[data-testid="cn-strip-auto-calc-input"]').setValue(true);
       await flushPromises();
       await nextTick();
       await vi.waitFor(() =>
-        expect(workers.flatMap(w => w.postMessage.mock.calls).filter(([r]) => r.resultMode === 'full').length).toBeGreaterThanOrEqual(2),
+        expect(workers.flatMap(w => w.postMessage.mock.calls).filter(([r]) => r.resultMode === 'edit-fast').length).toBeGreaterThanOrEqual(1),
         { timeout: 2000 }
       );
-      const quietWorker = workers.filter(w => w.postMessage.mock.calls.some(([r]) => r.resultMode === 'full')).at(-1);
+      const quietWorker = workers.filter(w => w.postMessage.mock.calls.some(([r]) => r.resultMode === 'edit-fast')).at(-1);
       expect(workers.flatMap(w => w.postMessage.mock.calls).filter(([r]) => r.resultMode === 'timeline')).toHaveLength(0);
       timelineComp.vm.$emit('move-selected-actions', { actionIds: [eActId], offsetMs: 20 });
       await flushPromises();
@@ -4293,7 +4293,7 @@ describe('W2-A 4-Tab Character Drawer, Panels, Shell Bars & Dialogs', () => {
           await vi.advanceTimersByTimeAsync(150);
           await flushPromises();
           expect(sentRequests).toHaveLength(1);
-          expect(sentRequests[0].mode).toBe('full');
+          expect(sentRequests[0].mode).toBe('edit-fast');
           sentRequests[0].worker.replyWithSettledReport(sentRequests[0].payload);
           await flushPromises();
           await nextTick();

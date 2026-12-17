@@ -424,11 +424,16 @@
             >{{ tick.label }}</span
           >
           <button v-for="pause in timeStopRuler.labels" :key="pause.clockStartMs" type="button"
-            class="cn-timestop-ruler" :class="{ 'is-text-omitted': pause.textHidden }"
+            class="cn-timestop-ruler" :class="{
+              'is-text-omitted': pause.textHidden,
+              'is-live-estimated': pause.livePreviewState === 'estimated',
+              'is-live-uncertain': pause.livePreviewState === 'uncertain',
+            }"
             :style="pause.labelStyle"
             :data-cn-tooltip="pause.title || undefined" :aria-label="pause.title"
             :data-start-ms="pause.startMs" :data-end-ms="pause.endMs"
             :data-text-omitted="pause.textHidden ? 'true' : undefined"
+            :data-live-preview-state="pause.livePreviewState || undefined"
             :data-testid="pause.recorded ? 'cn-recorded-pause' : 'cn-timestop-ruler'"
             @pointerdown.stop @click.stop="selectReviewPoint(pause.reviewIds ?? [], pause.startMs)">
             <span v-if="!pause.textHidden" data-testid="cn-timestop-duration">{{ pause.duration }}s</span>
@@ -756,7 +761,12 @@
           @contextmenu.prevent="openTimelineContextMenu"
         >
           <div v-for="pause in timeStopCurtains" :key="pause.clockStartMs" class="cn-timestop-curtain"
+            :class="{
+              'is-live-estimated': pause.livePreviewState === 'estimated',
+              'is-live-uncertain': pause.livePreviewState === 'uncertain',
+            }"
             :style="pause.style" :data-start-ms="pause.startMs" :data-end-ms="pause.endMs"
+            :data-live-preview-state="pause.livePreviewState || undefined"
             data-testid="cn-timestop-curtain" aria-hidden="true" />
           <div
             v-if="actionPlacementPreview?.active"
@@ -2033,7 +2043,7 @@
                 <small>{{ [cand.ownerName, cand.targetName].filter(Boolean).join(' · ') }}</small>
               </span>
               <strong class="cn-hit-cand-dmg mono">
-                {{ Number.isFinite(Number(cand.damage)) ? Math.round(Number(cand.damage)).toLocaleString('zh-CN') : '—' }}
+                {{ cand.damage != null && Number.isFinite(Number(cand.damage)) ? Math.round(Number(cand.damage)).toLocaleString('zh-CN') : '—' }}
               </strong>
             </button>
             <button
@@ -4433,13 +4443,17 @@ const timelineLanes = computed(() => {
         targetName: hit.targetName ?? '',
         selection: hit.selection ?? null,
         timeMs: Number(hit.timeMs) || 0,
-        damage: Number.isFinite(Number(hit.damage)) ? Number(hit.damage) : 0,
+        damage: hit.damage != null && Number.isFinite(Number(hit.damage)) ? Number(hit.damage) : null,
         critical: Boolean(hit.critical),
         isHighDamage: Boolean(hit.isHighDamage),
         actionId: hit.actionId ?? null,
+        actorId: hit.actorId ?? null,
         actionHitOrdinal: resolveCnActionHitOrdinal(hit, actionHitOrdinalMap),
         ownerName: hit.ownerName ?? '',
         skillName: hit.skillName ?? '',
+        editFastMarker: Boolean(hit.editFastMarker),
+        markerOrdinal: hit.markerOrdinal ?? null,
+        sameTimeOrdinal: hit.sameTimeOrdinal ?? null,
         recordedEvent: false,
       });
       reviewHitsByLane.set(lane, list);
@@ -5403,6 +5417,9 @@ function cnBuffBarsForLane(lane) {
           rawEndMs: matched.rawEndMs ?? enriched.rawEndMs ?? null,
           reason: matched.reason ?? enriched.endReason ?? null,
           endReason: matched.reason ?? enriched.endReason ?? null,
+          ...(enriched.livePreviewState ?? matched.livePreviewState
+            ? { livePreviewState: enriched.livePreviewState ?? matched.livePreviewState }
+            : {}),
         });
       });
   }
@@ -5783,16 +5800,23 @@ function openCnHitCandidateGraph(cand) {
             : null)
         : null);
   closeCnHitCandidatePopover(false);
-  const selection = cand.selection
-    ? { trackKey: 'enemyHpDamage', ...cand.selection }
-    : {
-        trackKey: 'enemyHpDamage',
-        hitKey: cand.hitKey,
-        targetId: cand.targetId ?? null,
-        snapshotIndex: cand.snapshotIndex ?? null,
-      };
+  const selection = {
+    trackKey: 'enemyHpDamage',
+    ...(cand.selection ?? {}),
+    hitKey: cand.selection?.hitKey ?? cand.hitKey,
+    targetId: cand.selection?.targetId ?? cand.targetId ?? null,
+    snapshotIndex: cand.selection?.snapshotIndex ?? cand.snapshotIndex ?? null,
+    timeMs: cand.timeMs ?? cand.selection?.timeMs ?? null,
+    actionId: cand.actionId ?? cand.selection?.actionId ?? null,
+    actorId: cand.actorId ?? cand.selection?.actorId ?? null,
+    actionHitOrdinal: cand.actionHitOrdinal ?? cand.selection?.actionHitOrdinal ?? null,
+    markerOrdinal: cand.markerOrdinal ?? cand.selection?.markerOrdinal ?? null,
+    sameTimeOrdinal: cand.sameTimeOrdinal ?? cand.selection?.sameTimeOrdinal ?? null,
+    editFastMarker: Boolean(cand.editFastMarker || cand.selection?.editFastMarker),
+  };
   emit('open-hit-graph', {
     selection,
+    candidate: cand,
     origin: 'panel',
     opener: persistentOpener,
     nodeId: null,
@@ -5904,7 +5928,7 @@ function handleSelectCnHit(hit, lane, event) {
   for (let i = 1; i < deduped.length; i++) {
     if (deduped[i]._centerDist < deduped[bestIdx]._centerDist - 0.5) bestIdx = i;
   }
-  const hasDamage = deduped.some(c => Number.isFinite(Number(c.damage)));
+  const hasDamage = deduped.some(c => c.damage != null && Number.isFinite(Number(c.damage)));
   const totalDamage = hasDamage ? deduped.reduce((sum, c) => sum + (Number(c.damage) || 0), 0) : null;
   const anchorRect = event?.currentTarget?.getBoundingClientRect?.();
   const hostThemeEl = resolveCnModalThemeSource(event?.currentTarget ?? null);
@@ -7237,12 +7261,16 @@ function clusterTimelineHitMarkers(rawHits, { clusterGapMs = 10, preserveReviewI
       targetName: item.targetName ?? '',
       selection: item.selection ?? null,
       timeMs: item.timeMs,
-      damage: Number.isFinite(Number(item.damage)) ? Number(item.damage) : null,
+      damage: item.damage != null && Number.isFinite(Number(item.damage)) ? Number(item.damage) : null,
       critical: Boolean(item.critical),
       actionId: item.actionId ?? null,
+      actorId: item.actorId ?? null,
       actionHitOrdinal: Number.isSafeInteger(item.actionHitOrdinal) && item.actionHitOrdinal > 0 ? item.actionHitOrdinal : null,
       ownerName: item.ownerName ?? '',
       skillName: item.skillName ?? '',
+      editFastMarker: Boolean(item.editFastMarker),
+      markerOrdinal: item.markerOrdinal ?? null,
+      sameTimeOrdinal: item.sameTimeOrdinal ?? null,
     };
     if (group && item.timeMs - group.timeMs <= clusterGapMs) {
       if (hitId && !group.ids.includes(hitId)) group.ids.push(hitId);
@@ -7349,8 +7377,15 @@ const timeStopCurtains = computed(() => {
     const source = recorded ? '实录同步停表' : '按原表 Cull 估算';
     const duration = formatStat((endElapsedMs - startElapsedMs) / 1000, 2);
     const anchor = recordedWindow?.axisStartMs != null ? ' · 按到包时刻对齐' : '';
-    const title = `${source} · ${cause} · ${formatStat(startMs / 1000)}–${formatStat(endMs / 1000)}s · 停表 ${duration}s${anchor}`;
+    const livePreviewState = interval.livePreviewState ?? null;
+    const previewSuffix = livePreviewState === 'estimated'
+      ? ' · 拖动预估'
+      : livePreviewState === 'uncertain'
+        ? ' · 拖动待核'
+        : '';
+    const title = `${source} · ${cause} · ${formatStat(startMs / 1000)}–${formatStat(endMs / 1000)}s · 停表 ${duration}s${anchor}${previewSuffix}`;
     return [{ clockStartMs: startElapsedMs, startMs, endMs, duration, title, recorded, reviewIds: recordedWindow?.reviewIds,
+      livePreviewState,
       leftPercent: left, widthPercent: width, centerPercent: left + width / 2, style: { left: `${left}%`, width: `${width}%` } }];
   });
 });
@@ -9448,6 +9483,28 @@ h2 {
   pointer-events: none;
   box-shadow: inset 5px 0 8px -6px var(--timestop-line, #5c58506b),
     inset -5px 0 8px -6px var(--timestop-line, #5c58506b);
+}
+
+.cn-timestop-curtain.is-live-estimated {
+  border-inline-style: dashed;
+  border-inline-color: color-mix(in srgb, var(--focus) 58%, var(--timestop-line, #5c58506b));
+  opacity: 0.78;
+}
+
+.cn-timestop-curtain.is-live-uncertain {
+  border-inline-style: dotted;
+  opacity: 0.66;
+}
+
+.cn-timestop-ruler.is-live-estimated,
+.cn-timestop-ruler.is-live-uncertain {
+  border-style: dashed;
+  opacity: 0.86;
+}
+
+:global([data-theme='dark'] .cn-timestop-curtain.is-live-estimated) {
+  border-inline-color: color-mix(in srgb, #7dd3fc 52%, var(--timestop-line, #c5bdb278));
+  opacity: 0.84;
 }
 
 .cn-timestop-ruler {

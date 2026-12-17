@@ -22,6 +22,8 @@
         :class="{
           'has-conflict': Boolean(bar.conflict?.detected),
           'is-selected': selectedId && selectedId === bar.id,
+          'is-live-estimated': bar.livePreviewState === 'estimated',
+          'is-live-uncertain': bar.livePreviewState === 'uncertain',
         }"
         :style="barStyle(bar)"
         :data-cn-tooltip="formatBarTitle(bar) || undefined"
@@ -29,6 +31,7 @@
         :data-cd-id="bar.id"
         :data-action-id="bar.actionId || ''"
         :data-conflict="bar.conflict?.detected ? 'true' : 'false'"
+        :data-live-preview-state="bar.livePreviewState || undefined"
         data-testid="cn-timeline-cooldown-bar"
         @pointerdown.stop
         @click.stop="emit('select-cooldown', bar)"
@@ -259,5 +262,33 @@ function formatBarTitle(bar) {
 .cn-cd-rail.is-kibo .cn-cd-saved-tail {
   top: 1px;
   height: 6px;
+}
+
+.cn-cd-bar.is-live-estimated {
+  border-top: 1px dashed color-mix(in srgb, var(--cd-color) 72%, var(--ink));
+  border-bottom: 1px dashed color-mix(in srgb, var(--cd-color) 72%, var(--ink));
+  opacity: 0.84;
+}
+
+.cn-cd-bar.is-live-uncertain {
+  border-top: 1px dotted color-mix(in srgb, var(--cd-color) 72%, var(--ink));
+  border-bottom: 1px dotted color-mix(in srgb, var(--cd-color) 72%, var(--ink));
+  opacity: 0.74;
+}
+
+.cn-cd-bar.has-conflict.is-live-estimated,
+.cn-cd-bar.has-conflict.is-live-uncertain {
+  border-top: 1px dashed var(--mark);
+  border-bottom: 1px dashed var(--mark);
+  opacity: 0.96;
+}
+
+:global([data-theme='dark'] .cn-cd-bar.has-conflict) {
+  color: #ffb4a8;
+  border-right-color: var(--mark);
+}
+
+:global([data-theme='dark'] .cn-cd-bar.is-live-estimated) {
+  opacity: 0.88;
 }
 </style>

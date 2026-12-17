@@ -514,7 +514,9 @@ describe('W2-B CnRightAnalysisPanel & 3-Layer CnCombatReportDialog', () => {
 
     await donutWrapper.setProps({ report: legacyNoAttr });
     expect(donutWrapper.get('[data-testid="cn-donut-center"] .donut-center-value').text()).toBe('1,500');
-    expect(donutWrapper.get('[data-testid="cn-donut-empty"]').text()).toContain('damageAttribution.bySource');
+    const donutEmptyText = donutWrapper.get('[data-testid="cn-donut-empty"]').text();
+    expect(donutEmptyText).toContain('未包含来源归因明细');
+    expect(donutEmptyText).not.toContain('damageAttribution');
 
     const summaryWrapper = mount(CnReportSummary, { props: { report: conflictingReport } });
     const kpiStrip = summaryWrapper.get('[data-testid="cn-report-kpi-strip"]');

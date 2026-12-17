@@ -297,6 +297,32 @@
       </div>
     </article>
 
+    <!-- Mode: Single Hit Upgrading from edit-fast to formal full -->
+    <article
+      v-else-if="mode === 'hit-upgrading'"
+      class="detail-card detail-hit-upgrading"
+      role="status"
+      data-testid="cn-detail-hit-upgrading"
+    >
+      <header class="detail-header">
+        <div class="detail-header-main">
+          <span class="detail-eyebrow">按需补算完整伤害账本</span>
+          <h4>{{ focusItem?.data?.skillName || '单笔命中详情' }}</h4>
+        </div>
+        <button
+          type="button"
+          class="detail-back-btn"
+          data-testid="cn-detail-hit-upgrading-back"
+          @click="emit('clear-focus')"
+        >
+          ← 返回全队概览
+        </button>
+      </header>
+      <p class="detail-muted">
+        当前时间轴处于极速校准结果，正在按需执行完整核验以展开该笔命中的伤害乘区与来源图…
+      </p>
+    </article>
+
     <!-- Mode: Single Hit Drill-down Ledger -->
     <article v-else-if="mode === 'hit'" class="detail-hit-ledger-wrap" data-testid="cn-detail-hit">
       <CnHitDamageLedger
@@ -840,6 +866,7 @@ const props = defineProps({
   reportRevision: { type: [String, Number], default: '' },
   editOverlay: { type: Object, default: null },
   partial: { type: Boolean, default: false },
+  hitUpgrading: { type: Boolean, default: false },
   autoCalc: { type: Boolean, default: false },
   actionDiagnosticsById: { type: [Object, Map], default: null },
   theme: { type: String, default: 'light' },
@@ -1393,7 +1420,11 @@ const mode = computed(() => {
       (snapIndex != null && props.report?.snapshots?.[snapIndex]?.trackKey === 'enemyHpDamage') ||
       hpSnapshots.value.some(s => s.hitKey === props.focusItem.id) ||
       (props.report?.damageAttribution?.hits ?? []).some(h => h.hitKey === props.focusItem.id);
-    return hasHitInReport ? 'hit' : 'top';
+    if (hasHitInReport) return 'hit';
+    if (props.hitUpgrading || props.report?.kind === 'cn-edit-fast-report' || props.focusItem.data?.editFastMarker) {
+      return 'hit-upgrading';
+    }
+    return 'top';
   }
   if (effectiveActionId.value != null) return 'action';
   return 'top';

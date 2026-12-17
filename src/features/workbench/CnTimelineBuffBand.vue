@@ -20,6 +20,8 @@
           'end-remove': entry.endReason === 'remove' || entry.endReason === 'dispel',
           'end-open': entry.isStance && (entry.endReason === 'observation-end' || entry.endReason === 'end'),
           'is-selected': selectedId && selectedId === entry.bar.id,
+          'is-live-estimated': entry.bar.livePreviewState === 'estimated',
+          'is-live-uncertain': entry.bar.livePreviewState === 'uncertain',
         },
       ]"
       :style="entry.style"
@@ -34,6 +36,7 @@
       :data-sub-row="entry.subRow"
       :data-end-reason="entry.endReason || ''"
       :data-visual-seam="entry.hasVisualSeam ? 'true' : 'false'"
+      :data-live-preview-state="entry.bar.livePreviewState || undefined"
       :data-testid="entry.isStance ? 'cn-timeline-stance-bar' : 'cn-timeline-buff-bar'"
       @pointerdown.stop
       @click.stop="handleSelectBar(entry.bar)"
@@ -888,5 +891,28 @@ function formatBarTitle(bar) {
   font-family: var(--f-mono);
   font-size: 9px;
   color: var(--muted);
+}
+
+.cn-buff-bar.is-live-estimated {
+  border-style: dashed;
+  opacity: 0.82;
+}
+
+.cn-buff-bar.is-live-uncertain {
+  border-style: dotted;
+  opacity: 0.72;
+}
+
+.cn-buff-bar.is-live-estimated .cn-buff-body,
+.cn-buff-bar.is-live-uncertain .cn-buff-body {
+  border-style: dashed;
+}
+
+:global([data-theme='dark'] .cn-buff-bar.is-live-estimated) {
+  opacity: 0.86;
+}
+
+:global([data-theme='dark'] .cn-buff-bar.is-live-uncertain) {
+  opacity: 0.76;
 }
 </style>

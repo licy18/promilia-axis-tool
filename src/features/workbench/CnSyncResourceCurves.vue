@@ -69,7 +69,24 @@
                 <line x1="0" :y1="criticalY" x2="1000" :y2="criticalY" class="cn-ref-line is-critical" />
                 <!-- Toughness area + step polyline -->
                 <polygon v-if="toughAreaPoints" :points="toughAreaPoints" class="cn-tough-area" />
-                <polyline v-if="toughLinePoints" :points="toughLinePoints" class="cn-tough-line" />
+                <polyline v-if="toughSplitLines.verified" :points="toughSplitLines.verified" class="cn-tough-line" />
+                <polyline
+                  v-if="toughSplitLines.estimated"
+                  :points="toughSplitLines.estimated"
+                  class="cn-tough-line is-estimated"
+                  stroke-dasharray="4 3"
+                  data-testid="cn-curve-estimated-segment"
+                  data-curve-kind="toughness"
+                />
+                <line
+                  v-if="hasEstimatedSplit"
+                  :x1="(estimatedSplitPct * 10).toFixed(1)"
+                  y1="0"
+                  :x2="(estimatedSplitPct * 10).toFixed(1)"
+                  y2="60"
+                  class="cn-estimated-split-line"
+                  data-testid="cn-curve-estimated-split"
+                />
               </svg>
               <span class="cn-threshold-tag" :style="{ top: `${(jointStrikeY / 60) * 100}%` }">70% 合击线</span>
               <span class="cn-threshold-tag is-critical" :style="{ top: `${(criticalY / 60) * 100}%` }">25% 临界</span>
@@ -166,34 +183,86 @@
                 />
                 <line x1="0" y1="32" x2="1000" y2="32" class="cn-ref-line is-mid-sp" />
                 <line x1="0" y1="51" x2="1000" y2="51" class="cn-ref-line is-zero-sp" />
-                <polyline
-                  v-for="(series, idx) in spSeries"
-                  :key="series.actorId"
-                  :points="buildSpStepLine(series.points, spMax, idx)"
-                  class="cn-sp-line"
-                  :class="{ dimmed: focusedSeriesId && focusedSeriesId !== series.actorId }"
-                  :style="{ stroke: `var(${slotColorVar(idx)})` }"
-                />
-                <polyline v-for="series in petSpSeries" :key="series.petInstanceId"
-                  :points="buildStepLine(series.points, series.maxSp, 58, 13, 7)"
-                  class="cn-sp-line is-pet" :class="{ dimmed: focusedSeriesId && focusedSeriesId !== series.petInstanceId }"
-                  :style="{ stroke: petColor(series.slotIndex) }"
-                  data-testid="cn-pet-sp-line" :data-pet-instance-id="series.petInstanceId"
-                  :data-cn-tooltip="`${series.petName} · ${petSpAt(series, playheadMs)}`" />
-                <polyline
-                  v-for="curve in normalizedSpecialCurves"
-                  :key="curve.focusKey"
-                  :points="buildStepLine(curve.points, curve.capacity, 58, 13, 7)"
-                  class="cn-sp-line is-special"
-                  :class="{
-                    dimmed: focusedSeriesId && focusedSeriesId !== curve.focusKey,
-                    focused: focusedSeriesId === curve.focusKey,
-                    'is-special-baseline': effectiveSpecialBaseline,
-                  }"
-                  data-testid="cn-special-resource-line"
-                  :data-actor-id="curve.actorId"
-                  :data-element-id="curve.elementId"
-                  :data-is-baseline="effectiveSpecialBaseline ? 'true' : 'false'"
+                <template v-for="entry in spSplitLines" :key="entry.actorId">
+                  <polyline
+                    v-if="entry.verified"
+                    :points="entry.verified"
+                    class="cn-sp-line"
+                    :class="{ dimmed: focusedSeriesId && focusedSeriesId !== entry.actorId }"
+                    :style="{ stroke: `var(${slotColorVar(entry.idx)})` }"
+                  />
+                  <polyline
+                    v-if="entry.estimated"
+                    :points="entry.estimated"
+                    class="cn-sp-line is-estimated"
+                    :class="{ dimmed: focusedSeriesId && focusedSeriesId !== entry.actorId }"
+                    :style="{ stroke: `var(${slotColorVar(entry.idx)})` }"
+                    stroke-dasharray="4 3"
+                    data-testid="cn-curve-estimated-segment"
+                    data-curve-kind="sp"
+                    :data-actor-id="entry.actorId"
+                  />
+                </template>
+                <template v-for="entry in petSpSplitLines" :key="entry.petInstanceId">
+                  <polyline
+                    v-if="entry.verified"
+                    :points="entry.verified"
+                    class="cn-sp-line is-pet"
+                    :class="{ dimmed: focusedSeriesId && focusedSeriesId !== entry.petInstanceId }"
+                    :style="{ stroke: petColor(entry.series.slotIndex) }"
+                    data-testid="cn-pet-sp-line"
+                    :data-pet-instance-id="entry.petInstanceId"
+                    :data-cn-tooltip="`${entry.series.petName} · ${petSpAt(entry.series, playheadMs)}`"
+                  />
+                  <polyline
+                    v-if="entry.estimated"
+                    :points="entry.estimated"
+                    class="cn-sp-line is-pet is-estimated"
+                    :class="{ dimmed: focusedSeriesId && focusedSeriesId !== entry.petInstanceId }"
+                    :style="{ stroke: petColor(entry.series.slotIndex) }"
+                    stroke-dasharray="4 3"
+                    data-testid="cn-curve-estimated-segment"
+                    data-curve-kind="pet-sp"
+                    :data-pet-instance-id="entry.petInstanceId"
+                  />
+                </template>
+                <template v-for="entry in specialSplitLines" :key="entry.focusKey">
+                  <polyline
+                    v-if="entry.verified"
+                    :points="entry.verified"
+                    class="cn-sp-line is-special"
+                    :class="{
+                      dimmed: focusedSeriesId && focusedSeriesId !== entry.focusKey,
+                      focused: focusedSeriesId === entry.focusKey,
+                      'is-special-baseline': effectiveSpecialBaseline,
+                    }"
+                    data-testid="cn-special-resource-line"
+                    :data-actor-id="entry.curve.actorId"
+                    :data-element-id="entry.curve.elementId"
+                    :data-is-baseline="effectiveSpecialBaseline ? 'true' : 'false'"
+                  />
+                  <polyline
+                    v-if="entry.estimated"
+                    :points="entry.estimated"
+                    class="cn-sp-line is-special is-estimated"
+                    :class="{
+                      dimmed: focusedSeriesId && focusedSeriesId !== entry.focusKey,
+                      focused: focusedSeriesId === entry.focusKey,
+                    }"
+                    stroke-dasharray="4 3"
+                    data-testid="cn-curve-estimated-segment"
+                    data-curve-kind="special"
+                    :data-actor-id="entry.curve.actorId"
+                    :data-element-id="entry.curve.elementId"
+                  />
+                </template>
+                <line
+                  v-if="hasEstimatedSplit"
+                  :x1="(estimatedSplitPct * 10).toFixed(1)"
+                  y1="0"
+                  :x2="(estimatedSplitPct * 10).toFixed(1)"
+                  y2="58"
+                  class="cn-estimated-split-line"
                 />
               </svg>
               <span
@@ -413,6 +482,7 @@ function updateSpecialTooltipPosition() {
 const isBaselineCurves = computed(() => Boolean(props.resourceCurves?.isBaseline));
 const effectiveStatus = computed(() => {
   if (
+    props.status === 'live-preview' ||
     props.status === 'updating' ||
     props.status === 'calculating' ||
     props.status === 'stale' ||
@@ -423,6 +493,7 @@ const effectiveStatus = computed(() => {
   return isBaselineCurves.value ? 'pending' : 'ready';
 });
 const statusPillText = computed(() => {
+  if (effectiveStatus.value === 'live-preview') return '拖动预估';
   if (effectiveStatus.value === 'updating') return '更新中…';
   if (effectiveStatus.value === 'calculating') return '计算中…';
   if (effectiveStatus.value === 'stale') return '旧结果 · 待重算';
@@ -430,6 +501,9 @@ const statusPillText = computed(() => {
   return '';
 });
 const statusPillTitle = computed(() => {
+  if (effectiveStatus.value === 'live-preview') {
+    return '拖动实时预估：实线为已核前缀，虚线为预估尾段，松手后自动校准';
+  }
   if (effectiveStatus.value === 'stale') {
     return '轴已改动，当前曲线展示上次结算结果；点击「立即计算」或按 Ctrl+Enter 更新';
   }
@@ -450,7 +524,7 @@ const spMax = computed(() => props.resourceCurves?.sp?.max ?? 100);
 const spSeries = computed(() => props.resourceCurves?.sp?.series ?? []);
 const petSpSeries = computed(() => props.resourceCurves?.petSp?.series ?? []);
 const effectiveSpecialBaseline = computed(() =>
-  Boolean(props.specialResourceIsBaseline || isBaselineCurves.value || effectiveStatus.value === 'pending' || effectiveStatus.value === 'calculating' || effectiveStatus.value === 'stale' || effectiveStatus.value === 'updating')
+  Boolean(props.specialResourceIsBaseline || isBaselineCurves.value || effectiveStatus.value === 'pending' || effectiveStatus.value === 'calculating' || effectiveStatus.value === 'stale' || effectiveStatus.value === 'updating' || effectiveStatus.value === 'live-preview')
 );
 const normalizedSpecialCurves = computed(() =>
   (props.specialResourceCurves ?? [])
@@ -585,14 +659,14 @@ const playheadReadout = computed(() => {
   return parts.join(' · ');
 });
 
-function buildStepLine(points, maxValue, height = 60, topPad = 4, bottomPad = 4, yOffset = 0) {
+function buildStepLine(points, maxValue, height = 60, topPad = 4, bottomPad = 4, yOffset = 0, endX = 1000) {
   if (!points?.length || !(maxValue > 0)) return '';
   const dur = effectiveDurationMs.value;
   const usableH = height - topPad - bottomPad;
   const coords = [];
   let prevY = null;
   for (const pt of points) {
-    const x = Math.max(0, Math.min(1000, (pt.timeMs / dur) * 1000));
+    const x = Math.max(0, Math.min(endX, (pt.timeMs / dur) * 1000));
     const ratio = Math.max(0, Math.min(1, pt.value / maxValue));
     const rawY = topPad + (1 - ratio) * usableH + yOffset;
     const y = Math.max(topPad - 3, Math.min(height - bottomPad + 3, rawY));
@@ -600,20 +674,102 @@ function buildStepLine(points, maxValue, height = 60, topPad = 4, bottomPad = 4,
     coords.push(`${x.toFixed(1)},${y.toFixed(1)}`);
     prevY = y;
   }
-  if (prevY != null) coords.push(`1000.0,${prevY.toFixed(1)}`);
+  if (prevY != null) coords.push(`${endX.toFixed(1)},${prevY.toFixed(1)}`);
   return coords.join(' ');
 }
+
+function splitStepLineAtMs(points, splitMs, maxValue, height = 60, topPad = 4, bottomPad = 4, yOffset = 0) {
+  if (!points?.length || !(maxValue > 0)) return { verified: '', estimated: '' };
+  const dur = effectiveDurationMs.value;
+  if (!Number.isFinite(splitMs) || splitMs >= dur) {
+    return {
+      verified: buildStepLine(points, maxValue, height, topPad, bottomPad, yOffset, 1000),
+      estimated: '',
+    };
+  }
+  const clampedSplit = Math.max(0, Math.min(dur, splitMs));
+  const splitX = Math.max(0, Math.min(1000, (clampedSplit / dur) * 1000));
+  const verifiedPts = clampedSplit > 0 ? points.filter(pt => pt.timeMs <= clampedSplit) : [];
+  const verified = verifiedPts.length > 0
+    ? buildStepLine(verifiedPts, maxValue, height, topPad, bottomPad, yOffset, splitX)
+    : '';
+  const startVal = sampleStepValue(points, clampedSplit) ?? points[0].value;
+  const estimatedPts = [
+    { timeMs: clampedSplit, value: startVal },
+    ...points.filter(pt => pt.timeMs > clampedSplit),
+  ];
+  const estimated = buildStepLine(estimatedPts, maxValue, height, topPad, bottomPad, yOffset, 1000);
+  return { verified, estimated };
+}
+
+const estimatedAfterMs = computed(() => {
+  if (props.status === 'live-preview' && props.resourceCurves?.isBaseline) return 0;
+  const raw = props.resourceCurves?.estimatedAfterMs ?? props.resourceCurves?.toughness?.estimatedAfterMs ?? null;
+  return Number.isFinite(raw) ? raw : null;
+});
+
+const hasEstimatedSplit = computed(() =>
+  estimatedAfterMs.value != null &&
+  estimatedAfterMs.value >= 0 &&
+  estimatedAfterMs.value < effectiveDurationMs.value
+);
+
+const estimatedSplitPct = computed(() =>
+  hasEstimatedSplit.value
+    ? Math.max(0, Math.min(100, (estimatedAfterMs.value / effectiveDurationMs.value) * 100))
+    : 0
+);
 
 function spSeriesYOffset(idx) {
   if (focusedSeriesId.value || spSeries.value.length <= 1) return 0;
   return (idx - (spSeries.value.length - 1) / 2) * 2.0;
 }
 
-function buildSpStepLine(points, maxValue, idx) {
-  return buildStepLine(points, maxValue, 58, 13, 7, spSeriesYOffset(idx));
-}
-
 const toughLinePoints = computed(() => buildStepLine(toughnessPoints.value, toughnessMax.value, 60, 4));
+const toughSplitLines = computed(() => {
+  const splitMs = props.status === 'live-preview' && props.resourceCurves?.isBaseline
+    ? 0
+    : (props.resourceCurves?.toughness?.estimatedAfterMs ?? estimatedAfterMs.value);
+  return splitStepLineAtMs(toughnessPoints.value, splitMs, toughnessMax.value, 60, 4);
+});
+
+const spSplitLines = computed(() =>
+  spSeries.value.map((series, idx) => {
+    const splitMs = props.status === 'live-preview' && props.resourceCurves?.isBaseline
+      ? 0
+      : (Number.isFinite(series.estimatedAfterMs) ? series.estimatedAfterMs : estimatedAfterMs.value);
+    const { verified, estimated } = splitStepLineAtMs(
+      series.points,
+      splitMs,
+      spMax.value,
+      58,
+      13,
+      7,
+      spSeriesYOffset(idx),
+    );
+    return { actorId: series.actorId, idx, verified, estimated };
+  })
+);
+
+const petSpSplitLines = computed(() =>
+  petSpSeries.value.map(series => {
+    const splitMs = props.status === 'live-preview' && props.resourceCurves?.isBaseline
+      ? 0
+      : (Number.isFinite(series.estimatedAfterMs) ? series.estimatedAfterMs : estimatedAfterMs.value);
+    const { verified, estimated } = splitStepLineAtMs(series.points, splitMs, series.maxSp, 58, 13, 7, 0);
+    return { petInstanceId: series.petInstanceId, series, verified, estimated };
+  })
+);
+
+const specialSplitLines = computed(() =>
+  normalizedSpecialCurves.value.map(curve => {
+    const splitMs = props.status === 'live-preview' && props.resourceCurves?.isBaseline
+      ? 0
+      : (Number.isFinite(curve.estimatedAfterMs) ? curve.estimatedAfterMs : estimatedAfterMs.value);
+    const { verified, estimated } = splitStepLineAtMs(curve.points, splitMs, curve.capacity, 58, 13, 7, 0);
+    return { focusKey: curve.focusKey, curve, verified, estimated };
+  })
+);
 
 const toughAreaPoints = computed(() => {
   if (!toughLinePoints.value) return '';
@@ -1212,6 +1368,36 @@ defineExpose({ setScrollLeft });
   stroke: var(--sec04);
   stroke-width: 1.75;
   vector-effect: non-scaling-stroke;
+}
+
+.cn-tough-line.is-estimated,
+.cn-sp-line.is-estimated {
+  opacity: 0.78;
+}
+
+.cn-estimated-split-line {
+  stroke: var(--focus);
+  stroke-width: 1;
+  stroke-dasharray: 2 2;
+  stroke-opacity: 0.7;
+  vector-effect: non-scaling-stroke;
+}
+
+.cn-curves-status-pill.is-live-preview {
+  color: var(--focus);
+  border-color: color-mix(in srgb, var(--focus) 50%, var(--line));
+  background: color-mix(in srgb, var(--focus) 12%, var(--surface));
+}
+
+:global([data-theme='dark'] .cn-curves-status-pill.is-live-preview) {
+  color: #7dd3fc;
+  border-color: color-mix(in srgb, #7dd3fc 42%, var(--line));
+  background: color-mix(in srgb, #7dd3fc 14%, var(--surface));
+}
+
+:global([data-theme='dark'] .cn-estimated-split-line) {
+  stroke: #7dd3fc;
+  stroke-opacity: 0.72;
 }
 
 .cn-sp-line {

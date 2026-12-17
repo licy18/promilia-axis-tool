@@ -56,6 +56,8 @@
               'end-consume': item.segment.endKind === 'consume',
               'end-expiry': item.segment.endKind === 'expiry',
               'is-selected': selectedFocus?.kind === 'mark' && selectedFocus.id === item.segment.id,
+              'is-live-estimated': item.segment.livePreviewState === 'estimated',
+              'is-live-uncertain': item.segment.livePreviewState === 'uncertain',
             }"
             :style="segmentStyle(item)"
             :data-cn-tooltip="formatSegmentTitle(item) || undefined"
@@ -63,6 +65,7 @@
             :data-segment-id="item.segment.id"
             :data-element-id="item.segment.elementId ?? ''"
             :data-provider-key="item.segment.providerKey || ''"
+            :data-live-preview-state="item.segment.livePreviewState || undefined"
             data-testid="cn-mark-segment"
             @pointerdown.stop
             @click.stop="emit('select-mark', item)"
@@ -516,6 +519,24 @@ defineExpose({ setScrollLeft });
 .cn-mark-expiry-tag {
   font-size: 9px;
   color: var(--muted);
+}
+
+.cn-mark-segment.is-live-estimated {
+  border-style: dashed;
+  opacity: 0.84;
+}
+
+.cn-mark-segment.is-live-uncertain {
+  border-style: dotted;
+  opacity: 0.74;
+}
+
+:global([data-theme='dark'] .cn-mark-segment.is-live-estimated) {
+  opacity: 0.88;
+}
+
+:global([data-theme='dark'] .cn-mark-segment.is-live-uncertain) {
+  opacity: 0.78;
 }
 
 .cn-mark-delta-tag {

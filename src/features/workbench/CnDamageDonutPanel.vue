@@ -74,9 +74,11 @@
     </div>
 
     <div v-if="!slices.length" class="donut-empty" data-testid="cn-donut-empty">
-      {{ report && !hasAttribution && !attribution?.bySource?.length
-        ? '当前战报缺少来源归因（damageAttribution.bySource），不重算角色分布。'
-        : '暂无伤害分布数据' }}
+      {{ report?.kind === 'cn-edit-fast-report'
+        ? '极速校准态暂未展开来源归因，点击「展开完整战报」可按需补算角色分布。'
+        : report && !hasAttribution && !attribution?.bySource?.length
+          ? '当前战报未包含来源归因明细，暂不展示角色分布。'
+          : '暂无伤害分布数据' }}
     </div>
 
     <ul v-else-if="effectiveLens === 'source'" class="donut-legend" data-testid="cn-donut-legend-adps">

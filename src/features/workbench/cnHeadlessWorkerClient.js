@@ -39,9 +39,10 @@ export function createCnPlanningWorkerClient({createWorker=()=>new Worker(new UR
     start(options,fileName,settings={}){
       const resultMode=settings.resultMode??'full';
       const policy=settings.policy??options?.policy??'strict';
-      if(resultMode==='full'||resultMode==='timeline')
+      const isSettlementMode=resultMode==='full'||resultMode==='edit-fast';
+      if(isSettlementMode||resultMode==='timeline')
         settlement.cancelObsolete(editIdentity(options,settings.bossScope??false,policy));
-      return (resultMode==='full'?settlement:interactive).start(options,fileName,settings);
+      return (isSettlementMode?settlement:interactive).start(options,fileName,settings);
     },
     verifyHandoff:interactive.verifyHandoff,
     dispose(){interactive.dispose();settlement.dispose();},

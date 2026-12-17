@@ -44,8 +44,8 @@
         <button
           type="button"
           class="panel-open-report-btn"
-          :disabled="!report || isPartialMode"
-          :data-cn-tooltip="isPartialMode ? '当前存在待修正动作（部分结算），修正全部冲突后可查看完整战报' : undefined"
+          :disabled="!report || isPartialMode || formalLocked"
+          :data-cn-tooltip="isPartialMode ? '当前存在待修正动作（部分结算），修正全部冲突后可查看完整战报' : formalLocked ? '拖动实时预览中，松手后再查看完整战报' : undefined"
           data-testid="cn-analysis-open-report"
           @click="emit('open-report', { lens })"
         >
@@ -84,7 +84,7 @@
           v-if="!hasAttribution"
           class="donut-pending-badge"
           data-testid="cn-rdps-disabled-hint"
-        >贡献口径待核心接入</span>
+        >{{ report?.kind === 'cn-edit-fast-report' ? '极速校准 · 展开完整战报可补算归因' : '贡献口径待核心接入' }}</span>
         <span
           v-else-if="effectiveLens === 'attribution' && conservation"
           class="donut-conservation-badge"
@@ -133,6 +133,7 @@
           :report-revision="reportRevision"
           :edit-overlay="isPartialMode ? editOverlay : null"
           :partial="isPartialMode"
+          :hit-upgrading="hitUpgrading"
           :auto-calc="autoCalc"
           :action-diagnostics-by-id="actionDiagnosticsById"
           :theme="theme"
@@ -184,6 +185,8 @@ const props = defineProps({
   reportRevision: { type: [String, Number], default: '' },
   editOverlay: { type: Object, default: null },
   partial: { type: Boolean, default: false },
+  formalLocked: { type: Boolean, default: false },
+  hitUpgrading: { type: Boolean, default: false },
   autoCalc: { type: Boolean, default: false },
   actionDiagnosticsById: { type: [Object, Map], default: null },
   theme: { type: String, default: 'light' },

@@ -6614,3 +6614,15 @@ AFTER_COMMON_CORE_PROGRESS.md／after-common-core-review.json记录本批24参�
 - **全线验证通过**：
   - `排轴器-Reviewer-2`（`#78499de1` `ready_with_nits`）：首轮 `#459f7d22` 闭环正式战报弹窗指纹隔离，A/B 整份 strict JSON 与 `29cb9984` `Buffer.equals = true`；
   - `排轴器-Tester`（`#200cecef` `ready`）：89 套联合 Vitest **1,188/1,188** + 旧版 `1/1`；双静态门禁 `461/457/4/0/0` & `7/7`；四场深渊 **5,761** 笔逐击 `Buffer.equals = true`（`5DC00852…F49A`）；公测构建 `index-B32lt-7P.js`（暗夜 CSS 根泄漏 `0`、源码四域「星赋」`0`）并热切 `5186`（13/13 字节一致、冒烟 `0` 报错）。角色第二被动（P2）继续保持 `uniformly-unwired`。
+
+## 2026-12-17（续二）：Endaxis 级实时拖动与容错部分结算 · P2（拖动 60fps 六轨实时联动与松手 `edit-fast` 校准）
+
+- **P2-A 纯同步六轨切片投影引擎**：
+  - 新增 `src/domain/cnDragLiveProjection.js` 与 `src/__tests__/domain/cnDragLiveProjection.test.js`（零 Worker、零 DOM，不可变预索引 `buildCnDragLiveIndex` + 逐帧切片投影 `projectCnDragLiveFrame`），兼容 `full` / `edit-fast` / `edit-overlay` 与冷启动；
+  - 实时驱动停表并集、Buff/形态、敌方印记/Debuff、技能 CD 池（含多充能与实时撞 CD / 切人 CD / 同刻冲突诊断，拖走减 CD 触发器诚实重核待证而不误信旧减 CD）、角色 SP/专属与敌方韧性曲线，实测真实 3217420 场景 A/B 500 帧纯投影 P95 `0.7867 / 1.2585 ms`。
+- **P2-B 前端 60fps rAF 实时联动与松手 `edit-fast` 极速校准**：
+  - `Workbench.vue`、`cnHeadlessWorkerClient.js`、`cnWorkbenchStateHelpers.js`、`TimelineGridPreview.vue`、`CnTimelineBuffBand.vue`、`CnTimelineCooldownRail.vue`、`CnTimelineMarksTrack.vue`、`CnSyncResourceCurves.vue`、`CnResultStrip.vue`、`CnRightAnalysisPanel.vue`、`CnDamageDonutPanel.vue` 与 `CnSelectionDamageDetail.vue` 解除拖动期冻结，接通 `rAF` 每帧零 Worker 实时联动六轨与实时撞 CD 标红（纯两动作 `◆`/`✦` 磁吸继续解耦不被隐藏）；
+  - 区分 `dirtyStartMs` 之前已核实线与之后预估虚线态；`edit-fast` 路由至 `settlement` 热通道共享编译检查点，拖动松手后自动重算走 `edit-fast` + `edit-partial-v1`（关自动重算全程 0 Worker），点击 `♦` 命中账本、完整战报、来源图与首次导出 PNG 均按需懒升级带规范指纹（`fnv1a64-utf8-v1` `input`/`data`）的严格 `full`，撤销/连拖以 `gestureEpoch` / `revision` 丢弃迟到回执。
+- **全线验证通过**：
+  - `排轴器-Reviewer-2`（`#1cca8e1e` `ready`）：两路首轮反例一轮闭环（6 弦夏儿减 CD 重核 + PNG 首次严格懒升级），真实 Edge 10 动作拖动 279 帧间隔 **P95 `16.8 ms`**（0 帧 `>25ms`、0 新增 Worker）、停表实时更新 101 次，8 套 Vitest **233/233**，10 份 SFC 暗夜根泄漏 `0`；
+  - `排轴器-Tester`（`#c800ceb4` `ready`）：93 套联合 Vitest **1,224/1,224** + 旧版 `1/1`；双静态门禁 `462/458/4/0/0` & `7/7`；`src/simulation/*` 与 `src/data/*` 零改动且四场深渊 **5,761** 笔逐击 `Buffer.equals = true`（`5DC00852…F49A`）；公测构建 `index-e3GDuNxx.js`（23 份 CSS 暗夜根泄漏 `0`）并热切 `5186`（13/13 字节一致、无头 Edge 冒烟 `0` 报错）。因团队 Gemini 周用量线 85% 暂停 `Inspector`，经用户拍板直接收口推送。角色第二被动（P2）继续保持 `uniformly-unwired`。

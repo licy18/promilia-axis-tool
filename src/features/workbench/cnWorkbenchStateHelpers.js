@@ -1,5 +1,23 @@
 import { CN_PLANNING_MODE } from '../../domain/cnPlanningDraft';
 import { CN_PLANNING_CATALOGS } from '../../data/cnCurrentPlanningCatalog';
+import { CANONICAL_HASH_ALGORITHM } from '../../simulation/headless/canonicalSerialization';
+
+const CANONICAL_FINGERPRINT_RE = /^[0-9a-f]{16}$/u;
+
+export function isCnVisualTimelineReport(report) {
+  return report?.kind === 'cn-headless-result-report' || report?.kind === 'cn-edit-fast-report';
+}
+
+export function isCnFormalPlanningReport(report) {
+  return (
+    report?.kind === 'cn-headless-result-report' &&
+    report.hashes?.algorithm === CANONICAL_HASH_ALGORITHM &&
+    typeof report.hashes.input === 'string' &&
+    CANONICAL_FINGERPRINT_RE.test(report.hashes.input) &&
+    typeof report.hashes.data === 'string' &&
+    CANONICAL_FINGERPRINT_RE.test(report.hashes.data)
+  );
+}
 
 const KNOWN_DERIVED_SKILL_LABELS = Object.freeze({
   10900241: '勇毅投枪',
@@ -267,7 +285,7 @@ export function resolveCnFullReportViewState({
   }
 
   const isKeyCurrent = Boolean(
-    report?.kind === 'cn-headless-result-report' &&
+    isCnVisualTimelineReport(report) &&
     reportKey &&
     reportKey === inputKey,
   );
@@ -284,6 +302,8 @@ export function resolveCnFullReportViewState({
     return {
       status: 'ready',
       displayReport: report,
+      formalReady: isCnFormalPlanningReport(report),
+      isEditFast: report?.kind === 'cn-edit-fast-report',
       partial: false,
       editOverlay: null,
       diagnostics: [],

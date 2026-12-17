@@ -130,8 +130,8 @@
         <button
           type="button"
           class="cn-strip-btn is-primary"
-          :disabled="disabled"
-          :data-cn-tooltip="hasReport ? '打开完整战报' : '立即计算（Ctrl+Enter / ⌘+Enter）'"
+          :disabled="disabled || formalLocked"
+          :data-cn-tooltip="formalLocked ? '拖动实时预览中，松手后再查看或计算战报' : hasReport ? '打开完整战报' : '立即计算（Ctrl+Enter / ⌘+Enter）'"
           data-testid="cn-strip-calculate"
           @click="emit('calculate')"
         >
@@ -146,7 +146,7 @@
 import { computed } from 'vue';
 import CnCritModeControl from './CnCritModeControl.vue';
 import { formatDps, formatInt, formatPercent, formatStat } from './cnDisplayFormat';
-import { formatCnActionDiagnosticText } from './cnWorkbenchStateHelpers';
+import { formatCnActionDiagnosticText, isCnVisualTimelineReport } from './cnWorkbenchStateHelpers';
 
 const props = defineProps({
   report: { type: Object, default: null },
@@ -167,6 +167,7 @@ const props = defineProps({
   errorMessage: { type: String, default: '' },
   empty: { type: Boolean, default: false },
   disabled: { type: Boolean, default: false },
+  formalLocked: { type: Boolean, default: false },
   statusReason: { type: String, default: '' },
   embedded: { type: Boolean, default: false },
 });
@@ -175,7 +176,7 @@ const emit = defineEmits(['update:critMode', 'update:critSeed', 'update:autoCalc
 
 const hasReport = computed(() =>
   Boolean(props.recoveredReport || (!props.stale && !props.blocked && !props.errorMessage && !props.partial &&
-    props.report?.kind === 'cn-headless-result-report'))
+    isCnVisualTimelineReport(props.report)))
 );
 
 const isPartialState = computed(() =>
@@ -213,7 +214,7 @@ const usingPreservedReport = computed(() =>
     props.stale &&
     !props.blocked &&
     !props.errorMessage &&
-    props.preservedReport?.kind === 'cn-headless-result-report'
+    isCnVisualTimelineReport(props.preservedReport)
   )
 );
 
