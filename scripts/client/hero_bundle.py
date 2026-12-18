@@ -251,7 +251,7 @@ def compile_native_skill_rows(build, origins, tables, texts, controls):
 
 def compile_hero_bundle(owner, cultivation, texts, controls):
     build = str(owner.get('build'))
-    if build not in ('2160028', '3217420') or any(str(x.get('build'))!=build for x in (cultivation,texts)):
+    if build not in ('2160028', '3217420', '35102511') or any(str(x.get('build'))!=build for x in (cultivation,texts)):
         raise ValueError('current CN source build required')
     if owner['kind']!='cn-native-owner-source-contract' or not owner['ownerKey'].startswith('hero:'):
         raise ValueError('native hero source contract required')

@@ -1,4 +1,4 @@
-import { CN_PUBLIC_BETA_SOURCE_ID } from '../simulation/compiler/cnSourceSnapshot';
+import { CN_LIVE_35102511_SOURCE_ID, CN_PUBLIC_BETA_SOURCE_ID } from '../simulation/compiler/cnSourceSnapshot';
 
 const empty = Object.freeze([]);
 export const CN_HERO_SPECIAL_RESOURCES = Object.freeze({
@@ -18,11 +18,15 @@ export const CN_HERO_SPECIAL_RESOURCES = Object.freeze({
 
 const editableResources = Object.freeze(Object.fromEntries(Object.entries(CN_HERO_SPECIAL_RESOURCES)
   .map(([id, rows]) => [id, Object.freeze(rows.filter(row => row.editableInitial))])));
+const liveHellfire=Object.freeze([Object.freeze({
+  elementId:104001132,name:'业火',min:0,capacity:6,editableInitial:false,
+})]);
 
 // Existing callers use this getter to create initial-value controls and inputs.
 export function getCnHeroSpecialResources(characterId, sourceSnapshotId = CN_PUBLIC_BETA_SOURCE_ID, { includeReadOnly = false } = {}) {
+  if(sourceSnapshotId===CN_LIVE_35102511_SOURCE_ID&&Number(characterId)===104001)return includeReadOnly?liveHellfire:empty;
   const registry = includeReadOnly ? CN_HERO_SPECIAL_RESOURCES : editableResources;
-  return sourceSnapshotId === CN_PUBLIC_BETA_SOURCE_ID && Object.hasOwn(registry, characterId)
+  return [CN_PUBLIC_BETA_SOURCE_ID,CN_LIVE_35102511_SOURCE_ID].includes(sourceSnapshotId) && Object.hasOwn(registry, characterId)
     ? registry[characterId] : empty;
 }
 

@@ -12,7 +12,7 @@ import {createCnTeamPlanningInput,prepareCnTeamPlanningBase,bindCnTeamPlanningAc
 import {createCnStaticProjectCompiler} from '../../simulation/compiler/compileCnProject';
 import {snapshotRuntimeDefinition} from '../../domain/immutableRuntimeData';
 import {CN_PET_COMMAND_REJECTION_TEXT,collectCnPetDeployments,getCnJointStrikeAction,isCnPlanningPetCommand} from '../../domain/cnPetPlanning';
-import {createCnPlanningActionDraft,createCnPlanningSwitchDraft,resolveCnPlanningSource,validateCnPlanningActions} from '../../domain/cnPlanningDraft';
+import {createCnPlanningActionDraft,createCnPlanningSwitchDraft,isCnBossPlanningSnapshot,resolveCnPlanningSource,validateCnPlanningActions} from '../../domain/cnPlanningDraft';
 import {projectCnHandoffGuides,verifyCnHandoffGuide,withCnHandoffProbe} from '../../simulation/projection/cnHandoffGuides';
 import {buildCnStaticHandoffGuide} from '../../domain/cnStaticHandoffCatalog';
 import {CN_PUBLIC_BETA_SOURCE_ID} from '../../simulation/compiler/cnSourceSnapshot';
@@ -25,9 +25,9 @@ import {projectCnEditDiagnostic,projectCnEditOverlay} from '../../simulation/pro
 const defaultTemplate=async()=>(await import('../../data/cnPlanningSupportedFreeInput.json')).default;
 export const defaultCharacterSource=async (id,sourceSnapshotId)=>(await import('../../data/cnCharacterRuntimeSource')).loadCnCharacterRuntimeSource(id,sourceSnapshotId);
 export const defaultPetSource=async (id,sourceSnapshotId)=>{
-  const source=(sourceSnapshotId==='cn-pc-3217420-planning'?
-    await import(`../../data/generated/cn-pet-sources/cn-pc-3217420-planning/pet-source-${id}.json`):
-    await import('../../data/generated/cnPetSignatureReference.json')).default;
+  const source=isCnBossPlanningSnapshot(sourceSnapshotId)?
+    await (await import('../../data/cnPlanningSourceData')).loadCnPlanningSourcePet(sourceSnapshotId,id):
+    (await import('../../data/generated/cnPetSignatureReference.json')).default;
   if(source.pet.id!==id||source.sourceSnapshotId!==sourceSnapshotId)throw new Error('该奇波尚未绑定当前出战来源');
   return source;
 };
@@ -336,7 +336,7 @@ export function createCnPlanningWorkerRuntime({loadTemplate=defaultTemplate,load
           if(!data.bossScope)return buildInput(options);
           if(petCatalogue)options={...options,petCatalogue};
           const activePetRef=petReference&&options.petCommands!=null?{...petReference,commands:options.petCommands}:petReference;
-          if(!activePetRef||sourceSnapshotId!==CN_PUBLIC_BETA_SOURCE_ID)
+          if(!activePetRef||!isCnBossPlanningSnapshot(sourceSnapshotId))
             return applyCnBossReleaseScope(buildInput(options),activePetRef,{allowIdle});
 
           const commands=[],heroActions=[];
@@ -408,7 +408,7 @@ export function createCnPlanningWorkerRuntime({loadTemplate=defaultTemplate,load
           }
           const buildTeamInput=(opts,ctx)=>{
               const commands=[],heroActions=[];
-              if(data.bossScope&&petReference&&sourceSnapshotId===CN_PUBLIC_BETA_SOURCE_ID){
+              if(data.bossScope&&petReference&&isCnBossPlanningSnapshot(sourceSnapshotId)){
                 for(const action of opts.actions){
                   if(isCnPlanningPetCommand(action,sourceSnapshotId))
                     commands.push({id:action.id,ownerActorId:`actor-${action.actorCharacterId}`,timeMs:action.startMs});
@@ -524,7 +524,7 @@ export function createCnPlanningWorkerRuntime({loadTemplate=defaultTemplate,load
         remember(key,report,resultMode);
         return {id:data.id,ok:true,report,performance:sample};
       }
-      const captureCnTimelineReview=data.kind==='cn-planning'&&data.options.planning?.source?.sourceSnapshotId===CN_PUBLIC_BETA_SOURCE_ID;
+      const captureCnTimelineReview=data.kind==='cn-planning'&&isCnBossPlanningSnapshot(data.options.planning?.source?.sourceSnapshotId);
       if(resultMode==='verify-handoff'){
         if(!replayCandidateOptions)throw new Error('当前规划配置不支持衔接验证');
         const execOptions={batchTeamNormals:true,...(staticPlan?{compileProject:staticPlan.compileProject,trustedContract:true,
@@ -580,7 +580,7 @@ export function createCnPlanningWorkerRuntime({loadTemplate=defaultTemplate,load
           const originalAction=owner?.actions.find(row=>row.skillId===original.skillId);
           const derived=life&&originalAction&&(life.formIndex>0||life.controlId!==originalAction.skillId);
           if(derived&&query.next?.inputType!=='pet'){
-            const staticGuide=buildCnStaticHandoffGuide({characterId:owner.characterId,skillId:life.skillId,
+            const staticGuide=buildCnStaticHandoffGuide({sourceSnapshotId:catalog.sourceSnapshotId,characterId:owner.characterId,skillId:life.skillId,
               actorId:life.actorId,actionId:life.actionId,startedAtMs:life.startedAtMs,next:query.next,
               actionKind:originalAction.actionKind,controlId:life.controlId,formIndex:life.formIndex,
               sourceContext:contexts.find(row=>row.actionId===life.actionId)});

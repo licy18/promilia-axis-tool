@@ -1,6 +1,6 @@
 import {evaluateCnNativeFormula} from './cnNativeFormula';
 import {resolveCnPlayerControlAt} from './cnPlayerSwitchState';
-import {CN_PUBLIC_BETA_SOURCE_ID} from '../compiler/cnSourceSnapshot';
+import {CN_LIVE_35102511_SOURCE_ID,CN_PUBLIC_BETA_SOURCE_ID} from '../compiler/cnSourceSnapshot';
 
 // Initial elements are an explicit table-declared reference, not a replay of a
 // captured server response. BeforeDamage observes an already computed output:
@@ -33,8 +33,8 @@ export function createCnHeroGradeElementRuntime({scenario,binding,objects=[],onC
     const f=trigger?.data?.fields,p=property?.data?.fields,c=f?.triggerConditionList?.map(c=>c.fields),effect=f?.triggerEffectList?.[0]?.fields;
     // Native ConditionFactory treats 8 as event element type and 14 as
     // Self stay type. The public source retains only the first check.
-    const publicBeta=binding.sourceSnapshotId===CN_PUBLIC_BETA_SOURCE_ID;
-    const expectedConditions=publicBeta?[[8,43]]:[[14,0],[8,43]];
+    const currentSource=[CN_PUBLIC_BETA_SOURCE_ID,CN_LIVE_35102511_SOURCE_ID].includes(binding.sourceSnapshotId);
+    const expectedConditions=currentSource?[[8,43]]:[[14,0],[8,43]];
     if(trigger?.source.type!=='ConfigTTriggerElementParams'||trigger.source.localId!=='0'||
         trigger.source.assetPath!=='Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_101010222.asset'||
         f.triggerType?.rawValue!==1||f.triggerParam1!==1||f.triggerConditionType?.rawValue!==0||f.combineType?.rawValue!==3||

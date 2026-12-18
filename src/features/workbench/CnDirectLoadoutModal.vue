@@ -289,8 +289,9 @@
                       <span class="card-rarity-strip" :style="card.accentCssVar ? { background: `var(${card.accentCssVar})` } : undefined" aria-hidden="true" />
                       <span class="card-top">
                         <span class="card-title-row">
+                          <img v-if="getNewIcon(card)" :src="getNewIcon(card)" width="28" height="28" alt="" loading="lazy" />
                           <span
-                            v-if="card.avatarInitial"
+                            v-else-if="card.avatarInitial"
                             class="card-pet-avatar"
                             :style="card.accentCssVar ? { borderColor: `var(${card.accentCssVar})`, color: `var(${card.accentCssVar})` } : undefined"
                             aria-hidden="true"
@@ -343,8 +344,9 @@
                       <span class="card-rarity-strip" :style="card.accentCssVar ? { background: `var(${card.accentCssVar})` } : undefined" aria-hidden="true" />
                       <span class="card-top">
                         <span class="card-title-row">
+                          <img v-if="getNewIcon(card)" :src="getNewIcon(card)" width="28" height="28" alt="" loading="lazy" />
                           <span
-                            v-if="card.avatarInitial"
+                            v-else-if="card.avatarInitial"
                             class="card-pet-avatar"
                             :style="card.accentCssVar ? { borderColor: `var(${card.accentCssVar})`, color: `var(${card.accentCssVar})` } : undefined"
                             aria-hidden="true"
@@ -708,6 +710,7 @@ export function useCnLoadoutModalFocus(dialogRef, { initialFocus, opener, close 
 
 <script setup>
 import { computed, ref } from 'vue';
+import {getWorkbenchLiveAssetUrl,getWorkbenchLiveSoulessenceIconUrl} from '../../data/cnCharacterPortraits';
 import { azprGeneratedData } from '../../data/azprGenerated';
 import { CN_MARK_ELEMENT_NAMES, CN_MARK_LABELS } from '../../domain/cnCommonMarks';
 import {
@@ -719,6 +722,13 @@ import {
 } from '../../domain/cnPanelCultivation';
 import { formatStat } from './cnDisplayFormat';
 import CnLevelSliderInput from './CnLevelSliderInput.vue';
+function getNewIcon(card){
+  if(activeMode.value==='pet')return getWorkbenchLiveAssetUrl(`tex_icon_pet_${card.id}.png`);
+  if(activeMode.value==='soulessence'&&props.catalog?.sourceSnapshotId==='cn-pc-35102511-planning')
+    return getWorkbenchLiveSoulessenceIconUrl(card.id);
+  return '';
+}
+
 
 const ELEMENT_COLOR_MAP = {
   火: '--el-fire',

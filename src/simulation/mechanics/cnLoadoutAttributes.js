@@ -2,7 +2,7 @@ import {resolveNativeEquipment} from '../../domain/nativeEquipment';
 import {parseCnNativeAttributePairs} from './cnNativeActorBaseAttributes';
 import {matchesCnPlanningSourceMetadata} from '../../data/cnPlanningSourceData';
 import {CN_CONTROLLED_HERO_ACTION_POLICY} from './cnPlayerSwitchState';
-import {CN_PUBLIC_BETA_BUILD} from '../compiler/cnSourceSnapshot';
+import {CN_PUBLIC_BETA_BUILD,isCnLive35102511Build} from '../compiler/cnSourceSnapshot';
 
 export const CN_FIXED_SCENE_LOADOUT_POLICY='source-fixed-boss-loadout-reference';
 export const CN_ALREADY_IN_FIELD_LOADOUT_POLICY='source-fixed-boss-already-in-field-reference';
@@ -50,7 +50,7 @@ export function compileCnLoadoutAttributes({actor,catalog,hero}) {
       if(entry.level!=null&&entry.row.skillId){
         const exact=t.skill_level.filter(r=>r.skillId===entry.row.skillId&&r.level===entry.level);
         if(exact.length===1)source=exact[0];
-        else if(exact.length===0&&catalog.build===CN_PUBLIC_BETA_BUILD){
+        else if(exact.length===0&&(catalog.build===CN_PUBLIC_BETA_BUILD||isCnLive35102511Build(catalog.build))){
           const profile=catalog.effects?.gradeSkills.find(row=>row.entryRowId===entry.row.Id&&row.skillEntryId===entry.skillEntryId&&
             row.skillId===entry.row.skillId&&row.level===entry.level);
           const fallback=profile?.configurationFallback;
@@ -112,7 +112,7 @@ export function compileCnLoadoutAttributes({actor,catalog,hero}) {
   const fixedScene=catalog.fixedSceneLoadoutReference;
   const localCooldown=fixedScene?.localCooldownReference;
   const localCooldownReference=cooldownAttributes.length&&fixedScene?.policy===CN_FIXED_SCENE_LOADOUT_POLICY&&
-    catalog.build===CN_PUBLIC_BETA_BUILD&&localCooldown?.sourceSnapshotId===catalog.sourceSnapshotId&&
+    (catalog.build===CN_PUBLIC_BETA_BUILD||isCnLive35102511Build(catalog.build))&&localCooldown?.sourceSnapshotId===catalog.sourceSnapshotId&&
     localCooldown.serverWriteback===false&&localCooldown.staticEquipmentAffectsPeriod===false&&
     cooldownAttributes.every(id=>localCooldown.staticEquipmentAttributeIds?.includes(id))?localCooldown:null;
   if(!localCooldownReference)for(const attributeId of cooldownAttributes)
@@ -132,7 +132,10 @@ export function compileCnLoadoutAttributes({actor,catalog,hero}) {
           p.skillEntryId===ref.skillEntryId&&p.entryRowId===ref.sourceRowId));
       const controlled=actor.playerSwitchPolicy===CN_CONTROLLED_HERO_ACTION_POLICY;
       if(candidates.length!==1)continue;
-      const profile=candidates[0],complete=controlled?profile.controlledAutomaticSupported:profile.automaticSupported;
+      const profile=candidates[0];
+      const liveSoulessence=isCnLive35102511Build(catalog.build)&&ref.origin==='soulessence'&&profile.supported===true&&
+        [1900680,1900690,1900700].includes(profile.skillEntryId)&&profile.rules.every(rule=>[1,5].includes(rule.eventType));
+      const complete=(controlled?profile.controlledAutomaticSupported:profile.automaticSupported)||liveSoulessence;
       const program=profile.nativeFixedSceneEffects;
       const hasPets=fixedScene?.petInstanceCount>0;
       const fixedTargetBreak=profile.nativeTimedTargetBreak?.policy==='source-owner-time-loop-target-break-reference';

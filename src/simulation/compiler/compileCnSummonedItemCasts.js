@@ -12,7 +12,7 @@ import {createCnActorSourceTrigger} from '../mechanics/cnBeforeSkillTriggers';
 import {supportsCnSummonedFollowTarget} from '../mechanics/cnSummonedEntityMotion';
 import {evaluateCnNativeFormula} from '../mechanics/cnNativeFormula';
 import {evaluateCnElementProbability} from '../mechanics/cnElementProbability';
-import {CN_PUBLIC_BETA_BUILD,isCnRuntimeBuild} from './cnSourceSnapshot';
+import {CN_PUBLIC_BETA_BUILD,isCnLive35102511Build,isCnRuntimeBuild} from './cnSourceSnapshot';
 import {resolveCnPetOutput} from '../mechanics/cnPetCommandRuntime';
 
 const commonCastGraph='Config/Battle/Graph/ast_battle_common_only_cast_skill.asset';
@@ -23,7 +23,7 @@ function bindPetSummonBehavior({scenario,reference,source,event,fields,petComman
   if(!pet||source.petId!==pet.instance.petId||source.ownerKey!==`pet:${pet.instance.petId}`||!declaration||
       declaration.fields.summonUnitId!==fields.summonUnitId||declaration.fields.behaviorIndex!==fields.behaviorIndex||
       event.instruction.behaviorType!=='ConfigSummonBehaviorData'||event.controlId!==pet.cast.controlId||
-      scenario.build!==CN_PUBLIC_BETA_BUILD||reference?.policy!=='stationary-owner-local-unit-scale-reference'||
+      scenario.build!==CN_PUBLIC_BETA_BUILD&&!isCnLive35102511Build(scenario.build)||reference?.policy!=='stationary-owner-local-unit-scale-reference'||
       reference.sourceSnapshotId!==scenario.sourceSnapshot?.id||reference.targetPoint?.id!==scenario.enemy.id||
       source.graphSource?.path!==commonCastGraph||source.graphSource.packageBuild!==scenario.build||
       !Number.isSafeInteger(source.graphDelayMs)||source.graphDelayMs<0||

@@ -4,7 +4,7 @@ import { CN_MARK_ELEMENT_NAMES, CN_MARK_LABELS } from '../../domain/cnCommonMark
 import { describeCnNativeProperty, formatCnNativePropertyDelta } from '../../data/cnBattlePropertyDisplay';
 import propertyDisplay from '../../data/cnBattlePropertyDisplay.json';
 import { CN_PLANNING_CATALOGS } from '../../data/cnCurrentPlanningCatalog';
-import { CN_PUBLIC_BETA_BUILD, CN_PUBLIC_BETA_SOURCE_ID } from '../compiler/cnSourceSnapshot';
+import { CN_LIVE_35102511_SOURCE_ID, CN_PUBLIC_BETA_BUILD, CN_PUBLIC_BETA_SOURCE_ID } from '../compiler/cnSourceSnapshot';
 
 const HP = 'enemyHpDamage';
 const empty = Object.freeze([]);
@@ -94,6 +94,14 @@ function displayName(value) {
 function skillPresentation(report, skillId, action, controlId, formIndex) {
   const presentations=report.planningAdapter?.actionPresentations;
   const source=presentations?.[skillId];
+  if(report.identity?.sourceSnapshotId===CN_LIVE_35102511_SOURCE_ID&&Math.floor(skillId/100)===104001){
+    const inputKind=source?.actionKind;
+    const labels={1:'普攻',2:'普攻',3:'普攻',4:'普攻',5:'普攻',10:'重击',12:'星鸣技',13:'星决技',
+      16:'奇波特技',21:'入场星携',26:'合击',27:'鬼手',61:'第一被动'};
+    const standardName=displayName(source?.standardName)??labels[skillId%100]??'源千代技能';
+    const familyName=displayName(source?.name);
+    return {name:familyName??standardName,variantName:standardName,familyName,kind:inputKind??null,standardName};
+  }
   const isPublicBeta=report.identity?.build===CN_PUBLIC_BETA_BUILD;
   if(isPublicBeta&&skillId===10900241&&[0,1,2].includes(formIndex)&&(controlId==null||controlId===10900241)){
     const name=formIndex===0?'重击突刺':'勇毅投枪';

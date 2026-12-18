@@ -3,6 +3,7 @@ import {compareSourceSequencePaths} from '../../domain/actionSourceSequence';
 import {createCnNormalTapReference} from '../../domain/actionInputSemantics';
 import {getCnSourceInputBlocks} from './cnInputControls';
 import {resolveCnPlayerControlAt} from './cnPlayerSwitchState';
+import {isCnLive35102511Build} from '../compiler/cnSourceSnapshot';
 
 export const cnProgramBridgeId=(actionId,ordinal)=>`program-bridge:${JSON.stringify([actionId,ordinal])}`;
 
@@ -239,11 +240,18 @@ function chargingRequest(entry,action,op,frameIndex,inputIndex){
 
 // Choose a real release input for the final admitted stage of the initial
 // source pass. The same dispatcher generates the actual successor request.
-export function compileCnAutomaticChargingInputs({scenario,operations,lifecycles=[],programs=[],journal:programJournal=[],binding,isControllingAt}){
+export function canCnLiveDispatchCharging({skill,requirePressTrigger,transformed=false,alreadyDispatched=false}){
+  return !transformed&&!alreadyDispatched&&skill!=null&&
+    (!requirePressTrigger||skill.inputTriggerType===1)&&String(skill.skillTag).split('|').some(tag=>['23','2','1'].includes(tag));
+}
+
+export function compileCnAutomaticChargingInputs({scenario,operations,lifecycles=[],programs=[],journal:programJournal=[],binding,
+  isControllingAt,skillLogicRows=[],authoredChargingRequests=[]}){
   if(!binding)return {requests:[],journal:[],plans:[]};
   if(binding.policy!=='source-semantic-charging-reference'||binding.sourceSnapshotId!==scenario.sourceSnapshot?.id||!Array.isArray(binding.inputs))
     throw new Error('语义蓄力需要当前来源与明确输入');
   const requests=[],journal=[],plans=[],seen=new Set();
+  const live=isCnLive35102511Build(scenario.build);
   const inputs=[...binding.inputs,...(scenario.cnTriggeredSkillDerivations??[])
     .filter(d=>d.triggerPhase==='input-press').map(d=>({actionId:d.actionId,durationMs:0}))];
   for(const input of inputs){
@@ -305,6 +313,15 @@ export function compileCnAutomaticChargingInputs({scenario,operations,lifecycles
       plans.push({...base,status:'cancelled-before-release',stoppedAtMs:life.stoppedAtMs});continue;
     }
     let releaseTime=consumed?.chargingInputTimeMs??(input.durationMs==null?null:sourceInput.startMs+input.durationMs),result;
+    if(live&&!consumed){
+      const logic=skillLogicRows.find(row=>row.skillId===life?.controlId);
+      if(!canCnLiveDispatchCharging({skill:logic,requirePressTrigger:input.durationMs!=null,
+        transformed:input.transformed===true,
+        alreadyDispatched:authoredChargingRequests.some(row=>row.sourceActionId===action.id)})){
+        plans.push({...base,status:'source-release-ignored',reason:'source-charging-dispatch-not-eligible',
+          requestedReleaseMs:releaseTime});continue;
+      }
+    }
     const execute=timeMs=>compileCnChargingInputRequests({scenario,operations,inputs:[{actionId:action.id,timeMs,skillEventType:4}]});
     if(releaseTime==null){
       const firstLoop=programJournal.find(row=>row.actionId===action.id&&row.kind==='source-count-loop');

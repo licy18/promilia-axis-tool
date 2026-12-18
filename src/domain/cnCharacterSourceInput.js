@@ -5,8 +5,9 @@ import {cnActionRejection} from './cnActionRejection';
 import {createCnNormalTapBinding} from './actionInputSemantics';
 import {CN_MARK_ELEMENT_NAMES} from './cnCommonMarks';
 import {createCnBulletReferenceBinding} from '../simulation/mechanics/cnBulletReferenceBinding';
-import {CN_PUBLIC_BETA_BUILD} from '../simulation/compiler/cnSourceSnapshot';
+import {CN_PUBLIC_BETA_BUILD,isCnLive35102511Build} from '../simulation/compiler/cnSourceSnapshot';
 import weakBreakReference from '../data/cnWeakBreakReference.json';
+import livePetActions from '../data/generated/cn35102511HeroPetCommandActions.json';
 import {getCnJointStrikeTargetSource} from '../data/cnPlanningSourceData';
 import {getCnPetCommandAction,getCnJointStrikeAction,withCnPetActions} from './cnPetPlanning';
 export function createCnReferenceTargetShields(value=0){
@@ -59,7 +60,15 @@ export function createCnCharacterSourceInput({bundle,programs,objects,formulas,r
   observationMs=CN_DEFAULT_SOURCE_OBSERVATION_MS,petCommandEnabled=false,allowIdle=false}={}){
   const resolvedContactAdmission=normalizeCnContactAdmission(contactAdmission??baseline?.contactAdmission??null);
   const catalogHero=roster?.characters?.find(character=>character.characterId===bundle?.hero?.id);
-  const hero=petCommandEnabled?withCnPetActions(catalogHero,roster?.sourceSnapshotId):catalogHero;
+  const live=isCnLive35102511Build(bundle?.build);
+  const livePetSource=live&&roster?.sourceSnapshotId===livePetActions.sourceSnapshotId&&catalogHero&&petCommandEnabled;
+  const petCommand=petCommandEnabled&&(livePetSource?livePetActions.actions.find(row=>row.characterId===catalogHero.characterId):
+    getCnPetCommandAction(catalogHero?.characterId,roster?.sourceSnapshotId));
+  const jointStrike=petCommandEnabled&&(livePetSource?livePetActions.jointStrikeActions.find(row=>row.characterId===catalogHero.characterId):
+    getCnJointStrikeAction(catalogHero?.characterId,roster?.sourceSnapshotId));
+  const hero=livePetSource?{...catalogHero,actions:[...catalogHero.actions,...[petCommand,jointStrike]
+    .filter(action=>action&&!catalogHero.actions.some(row=>row.skillId===action.skillId))]}:
+    petCommandEnabled?withCnPetActions(catalogHero,roster?.sourceSnapshotId):catalogHero;
   const targetShields=createCnReferenceTargetShields(baseline.targetShieldValue??0);
   if(!hero||bundle.sourceSnapshotId!==roster.sourceSnapshotId||programs.sourceSnapshotId!==roster.sourceSnapshotId||
       bundle.build!==roster.mechanicsBuild||programs.ownerKey!==bundle.ownerKey||hero.secondPassive?.policy!=='uniformly-unwired')
@@ -102,10 +111,13 @@ export function createCnCharacterSourceInput({bundle,programs,objects,formulas,r
   const runtimeBundle=summonSource?{...bundle,skills:[...bundle.skills,...summonSource.skills],controls:[...bundle.controls,...summonSource.controls]}:bundle;
   const combinedTargetObjects=summonSource?[...objects,...summonSource.objects.filter(o=>!objects.some(known=>known.key===o.key))]:objects;
   const targetObjects=[...combinedTargetObjects,...(breakReference.weakPointElement?.objects??[]).filter(o=>!combinedTargetObjects.some(known=>known.key===o.key))];
+  const summonBullets=summonSource?.bulletGraph;
+  const hostBulletGraph=bulletGraph&&live&&summonBullets?.build===bundle.build&&
+      summonBullets.sourceSnapshotId===roster.sourceSnapshotId&&summonBullets.issues?.length===0?
+    {...bulletGraph,bullets:[...bulletGraph.bullets,
+      ...summonBullets.bullets.filter(bullet=>!bulletGraph.bullets.some(known=>known.bulletId===bullet.bulletId))]}:bulletGraph;
   const owned=Object.fromEntries(hero.skillSystem.slice(0,4).map(skillId=>[skillId,baseline.skillBaseLevels?.[skillId]??level]));
-  const petCommand=petCommandEnabled&&getCnPetCommandAction(hero.characterId,roster.sourceSnapshotId);
   if(petCommand)owned[petCommand.skillId]=1;
-  const jointStrike=petCommandEnabled&&getCnJointStrikeAction(hero.characterId,roster.sourceSnapshotId);
   if(jointStrike)owned[jointStrike.skillId]=1;
   if(firstPassiveEnabled)owned[hero.skillSystem[4]]=1;
   const gradeReplacements=gradeSource?.stages?.find(stage=>stage.grade===(baseline.grade??0))?.skillReplacements??[];
@@ -195,7 +207,8 @@ export function createCnCharacterSourceInput({bundle,programs,objects,formulas,r
     sourceTables?.skillsub_logic.some(row=>row.skillId===template.skillId&&row.skillLogicType===6))
     .map(template=>({actorId,...template,
       logic:sourceTables.skillsub_logic.find(row=>row.skillId===template.skillId),
-      configuredFrameCounts:bundle.controls.find(control=>control.skillId===template.program.controlId)?.players?.[0]?.frameCountDict??[]}));
+      configuredFrameCounts:bundle.controls.find(control=>control.skillId===template.program.controlId)?.players?.[
+        live?template.program.formIndex??0:0]?.frameCountDict??[]}));
   const freezeFeedback={controlEffects:'none',phaseOrder:'freeze-before-action',completedPolicy:'release-before-action',enemyId:'target',objects,
     entityFlags:{actor:{ignoreEntityGlobalScale:false,ignoreSelfTimeScale:false},enemy:{ignoreEntityGlobalScale:false,ignoreSelfTimeScale:false}}};
   const snapshot={id:roster.sourceSnapshotId,rulesetId:bundle.rulesetId,dataBuild:roster.dataBuild,mechanicsBuild:roster.mechanicsBuild,
@@ -210,7 +223,7 @@ export function createCnCharacterSourceInput({bundle,programs,objects,formulas,r
       actors:[{id:actorId,characterId:hero.characterId,level:baseline.characterLevel??50,cultivation:{grade:0},
         ...(baseline.nativePanel===1?{}:{cnReferenceAttributes:{kind:'explicit-actor-reference-attributes',sourceSnapshotId:roster.sourceSnapshotId,
           attributes:[[1,baseline.attack],[3,baseline.actorDefense],[5,baseline.actorMaxHp],
-            ...(bundle.build===CN_PUBLIC_BETA_BUILD?[[229,referenceMastery]]:[])].filter(([,value])=>Number.isFinite(value))
+            ...(bundle.build===CN_PUBLIC_BETA_BUILD||live?[[229,referenceMastery]]:[])].filter(([,value])=>Number.isFinite(value))
             .map(([id,baseValue])=>({id,baseValue,percent:0,extraValue:0,source:'explicit-reference-panel'}))}}),
         initialEnergy:baseline.initialEnergy??100,stats:{maxSp:100},nativeOwnedSkills:{complete:true,levels:owned},baselineSource:'explicit-reference-panel'}],
       enemy:{id:'target',baselineSource:'explicit-reference-enemy',stats:{maxHp:1000000,
@@ -263,7 +276,7 @@ export function createCnCharacterSourceInput({bundle,programs,objects,formulas,r
           collidersByActorId:{[actorId]:bundle.unitBinding?.collider}},
         freezeFeedback},
       independentPrograms:{policy:'preloaded-shared-world-reference',stepMs:20,maxInstances:128,entityOrder:'main-before-independent-birth-order',attributeSnapshotPolicy:'creation-actor-battle-properties'},
-      ...(bulletGraph?{automaticBulletBirths:createCnBulletReferenceBinding({bulletGraph,targetObjects,
+      ...(hostBulletGraph?{automaticBulletBirths:createCnBulletReferenceBinding({bulletGraph:hostBulletGraph,targetObjects,
         owner:{actorId,sourceSnapshotId:roster.sourceSnapshotId,unitBinding:bundle.unitBinding}})}:{}),
       actionLayerBindings:{catalog:programs,objects,formulas:nativeFormulas,gradeByActor:{[actorId]:0},
         ...(triggeredPassivePrograms.length?{triggeredPassivePrograms,passiveFreezeFeedback:freezeFeedback}:{}),

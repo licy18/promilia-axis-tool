@@ -54,6 +54,7 @@ const props = defineProps({
   index: { type: Number, required: true },
   slots: { type: Array, required: true },
   heroes: { type: Array, required: true },
+  sourceSnapshotId: String,
 });
 const emit = defineEmits(['change-slot']);
 
@@ -91,7 +92,7 @@ const pickerItems = computed(() =>
       id: hero.characterId,
       name: hero.name,
       elementIds,
-      avatarUrl: getWorkbenchCharacterPortraitUrl(hero.characterId),
+      avatarUrl: getWorkbenchCharacterPortraitUrl(hero.characterId,props.sourceSnapshotId),
       pinned: isCurrent || inOtherSlot,
       badge: isCurrent ? '当前' : inOtherSlot ? `位置 ${otherSlotIndex + 1}` : '',
       badgeTone: isCurrent ? 'ok' : inOtherSlot ? 'neutral' : 'neutral',

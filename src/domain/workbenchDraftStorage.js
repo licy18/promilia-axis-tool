@@ -35,7 +35,7 @@ import {
   scaleLegacyNormalizedSpValue,
 } from './spUnitContract';
 import { normalizeWorkbenchTimelineDuration } from './workbenchTimelineDuration';
-import { CN_PLANNING_MODE, normalizeCnPlanning, normalizeCnPlanningTeamSlots, normalizeCnPlanningSelection, normalizeCnPlanningActionDrafts } from './cnPlanningDraft';
+import { CN_PLANNING_MODE, normalizeCnPlanning, normalizeCnPlanningTeamSlots, normalizeCnPlanningSelection, normalizeCnPlanningActionDrafts, resolveCnPlanningSource } from './cnPlanningDraft';
 import {getCnPanelCultivationCatalog,normalizeCnHeroFavorabilityLevel,normalizeCnPetCodex,normalizeCnHomeTotems} from './cnPanelCultivation';
 import {normalizeCnPetCultivationSelection} from './cnPetPlanning';
 
@@ -584,20 +584,22 @@ function migrateLegacyRuntimeSpEntry(entry) {
 function hasValidPlanningSources(payload) {
   if (Number(payload?.schemaVersion) < 18) return true;
   const drafts = [payload, ...(payload?.scenarioWorkspace?.scenarios ?? []).map(scenario => scenario?.draft)];
-  return drafts.every(draft =>
-    (draft?.cnPlanning == null ||
-      draft.cnPlanning.mode === 'legacy-preview' ||
-      draft.cnPlanning.mode === 'cn-current-source-planning') &&
-    (draft?.cnPlanning?.mode !== 'cn-current-source-planning' ||
-    (draft.cnPlanning.source && typeof draft.cnPlanning.source === 'object' &&
-      typeof draft.cnPlanning.source.sourceSnapshotId === 'string' &&
-      typeof draft.cnPlanning.source.dataBuild === 'string' &&
-      typeof draft.cnPlanning.source.mechanicsBuild === 'string' &&
-      typeof draft.cnPlanning.source.rulesetId === 'string' &&
-      draft.cnPlanning.source.packageBuilds &&
+  return drafts.every(draft => {
+    const planning = draft?.cnPlanning;
+    if (planning == null || planning.mode === 'legacy-preview') return true;
+    if (planning.mode !== CN_PLANNING_MODE) return false;
+    const source = planning.source;
+    if (!source || typeof source !== 'object' || Array.isArray(source)) return false;
+    const legacyIdentity = (source.sourceSnapshotId == null || source.sourceSnapshotId === '') &&
+      resolveCnPlanningSource(normalizeCnPlanning(planning)).status === 'ready';
+    return (typeof source.sourceSnapshotId === 'string' && source.sourceSnapshotId !== '' || legacyIdentity) &&
+      typeof source.dataBuild === 'string' &&
+      typeof source.mechanicsBuild === 'string' &&
+      typeof source.rulesetId === 'string' &&
+      source.packageBuilds &&
       ['raw_base_package', 'raw_streaming_package', 'raw_nostreaming_package', 'default_package']
-        .every(key => typeof draft.cnPlanning.source.packageBuilds[key] === 'string')))
-  );
+        .every(key => typeof source.packageBuilds[key] === 'string');
+  });
 }
 
 function isWorkbenchDraftPayload(payload) {

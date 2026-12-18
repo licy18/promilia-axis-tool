@@ -74,19 +74,20 @@ export function compareCnMutuallyExclusiveDeadlines(previous,next,{timeMs,clock}
 // BaseElement.Update (59f81a0) accumulates float32 deltas. This clock is an
 // next-grid-update reference; an optional current world scale is applied like
 // BaseElement.Update. The grid itself is unscaled, not observed host order.
-export function resolveCnElementReferenceLifetime({scenario,timeMs,totalMs,clock}) {
+export function resolveCnElementReferenceLifetime({scenario,timeMs,totalMs,clock,nativeFractionalMilliseconds=false}) {
   const remaining=scenario.time.durationMs-timeMs+1;
   if(!clock)return {durationMs:totalMs===-1?remaining:totalMs};
   if(clock.policy!=='source-unscaled-grid-reference'||clock.sourceSnapshotId!==scenario.sourceSnapshot?.id||
       !scenario.sourceSnapshot?.id||!Number.isSafeInteger(clock.stepMs)||clock.stepMs<1||clock.stepMs>1000||
       !Number.isSafeInteger(timeMs)||timeMs<0||timeMs>scenario.time.durationMs||
-      !Number.isSafeInteger(totalMs)||!(totalMs>=0||totalMs===-1))
+      !(nativeFractionalMilliseconds?Number.isFinite(totalMs):Number.isSafeInteger(totalMs))||!(totalMs>=0||totalMs===-1))
     throw new Error('CN element lifetime requires a declared source update clock');
   const reference={policy:clock.policy,stepMs:clock.stepMs,sourceDurationMs:totalMs,
     firstUpdate:'next-grid-tick-reference',phase:'after-source-actions-reference',
     ...(clock.elementTimeScalePolicy?{elementTimeScalePolicy:clock.elementTimeScalePolicy}: {})};
   if(totalMs===-1)return {durationMs:remaining,reference:{...reference,expiresAtMs:null}};
-  const totalSeconds=Math.fround(qToNumber(qDiv(qFromInt(totalMs),qFromInt(1000))));
+  const totalSeconds=nativeFractionalMilliseconds?Math.fround(totalMs/1000):
+    Math.fround(qToNumber(qDiv(qFromInt(totalMs),qFromInt(1000))));
   let elapsedSeconds=0,previous=timeMs;
   for(let next=(Math.floor(timeMs/clock.stepMs)+1)*clock.stepMs;next<=scenario.time.durationMs;next+=clock.stepMs){
     elapsedSeconds=Math.fround(elapsedSeconds+cnElementUpdateDelta(clock,next,(next-previous)/1000));previous=next;

@@ -56,12 +56,14 @@ function scenario(team=false){
 const ask=(runtime,options,resultMode,extra={})=>runtime({
   kind:'cn-planning',bossScope:true,resultMode,options,...extra,
 });
-const equalFields=['observationEndMs','totals','appliedTotals','actions','mainSkillLifecycles','clockTrace',
+const equalFields=['identity','observationEndMs','totals','appliedTotals','actions','mainSkillLifecycles','clockTrace',
   'timelineOverlays','resourceCurves','damageCurve','stanceWindows','specialResources','metricsByBasis',
-  'triggeredSkillGroups','triggeredSkillFragments','chargingInputs','normalInputGestures','teamSwitches','playerSwitchExits'];
+  'triggeredSkillGroups','triggeredSkillFragments','chargingInputs','normalInputGestures','teamSwitches','playerSwitchExits',
+  'sourceHandoffContexts'];
 
 function verifyTimeline(report,full){
   for(const field of equalFields) expect(report[field],field).toEqual(full[field]);
+  if(full.planningAdapter?.actions) expect(report.planningAdapter?.actions).toEqual(full.planningAdapter.actions);
   expect(report.hitMarkers).toEqual(full.deltas.filter(row=>row.trackKey==='enemyHpDamage').map(row=>({
     timeMs:row.timeMs,actionId:row.actionId??null,actorId:row.actorId??null,targetId:row.targetId??null,
   })));

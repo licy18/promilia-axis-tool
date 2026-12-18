@@ -1,4 +1,4 @@
-import {isCnRuntimeBuild,isCnRuntimeIdentity} from '../compiler/cnSourceSnapshot';
+import {isCnLive35102511Build,isCnRuntimeBuild,isCnRuntimeIdentity} from '../compiler/cnSourceSnapshot';
 
 // BaseElement/SkillDmgUp use the actual Parse skill ID, including the zero
 // identity of random Stack effects. An empty registered tag list is not null.
@@ -121,8 +121,12 @@ export function bindCnSkillDamagePacket(packet,binding) {
     const instance=instanceId?(enemyId?binding.enemyOwnedById?.[instanceId]:passiveId?binding.passiveOwnedById?.[instanceId]:binding.instanceOwnedById?.[instanceId]):null;
     if(instanceId&&(!instance||instance.actorId!==packet.actorId||instance.skillId!==skill.skillId&&!instance.skillIds?.includes(skill.skillId)))
       throw new Error('CN summoned skill level requires its executed instance state');
-    resolved=resolveCnOwnedSkillLevel({skillId:skill.skillId,parentSkillId:skill.levelResolution?.parentSkillId,
-      owned:instance?.owned??binding.ownedByActor?.[packet.actorId]});
+    const parentSkillId=skill.levelResolution?.parentSkillId;
+    const heroOwned=binding.ownedByActor?.[packet.actorId];
+    const liveItemParent=isCnLive35102511Build(binding.catalog.build)&&packet.sourceIdentity.summonedItemInstanceId&&
+      instance?.origin?.kind!=='source-pet-summon-behavior'&&parentSkillId>0&&Object.hasOwn(heroOwned?.levels??{},parentSkillId);
+    resolved=resolveCnOwnedSkillLevel({skillId:skill.skillId,parentSkillId,
+      owned:liveItemParent?heroOwned:instance?.owned??heroOwned});
   }
   // GetSkill(original) resolves the owned level through the grade map, while
   // BaseElement looks up element parameters in the original skill namespace.

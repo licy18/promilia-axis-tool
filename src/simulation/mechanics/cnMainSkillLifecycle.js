@@ -1,6 +1,7 @@
 import source from '../../data/cnMainLifecycleSource.json';
 import publicBeta from '../../data/cn3217420RuntimeSources.json';
-import {CN_PUBLIC_BETA_BUILD,isCnRuntimeIdentity} from '../compiler/cnSourceSnapshot';
+import liveSources from '../../data/cn35102511RuntimeSources.json';
+import {CN_PUBLIC_BETA_BUILD,isCnLive35102511Build,isCnRuntimeIdentity} from '../compiler/cnSourceSnapshot';
 
 export function bindCnMainSkillLifetime({scenario,contract,program}) {
   const binding=contract?.mainSkillLifecycle;
@@ -28,7 +29,8 @@ export function bindCnMainSkillLifetime({scenario,contract,program}) {
     bridge.unresolvedFields?.length===0&&bridge.fields?.bridge?.rawValue===3&&bridge.fields.interruptBehavior?.rawValue===0&&
     bridge.fields.type?.rawValue===0&&bridge.fields.baseOnInput===false&&bridge.fields.inputToIndex===false&&
     bridge.fields.isMainControlBehavior===false&&bridge.fields.isFormationControlBehavior===false&&bridge.fields.runOnRemote===false;
-  const mechanics=scenario.build===CN_PUBLIC_BETA_BUILD?publicBeta.mainSkillLifecycle:source;
+  const mechanics=isCnLive35102511Build(scenario.build)?liveSources.mainSkillLifecycle:
+    scenario.build===CN_PUBLIC_BETA_BUILD?publicBeta.mainSkillLifecycle:source;
   return {sourceId:mechanics.id,sourceSnapshotId:binding.sourceSnapshotId,controlId:program.controlId,formIndex:program.formIndex,
     ...(sourceControlOnly?{sourceControlOnly:true}:{}),
     configuredFrameCount:count,stopAfterFrame:count-1,frameGroupPolicy:binding.frameGroupPolicy,
@@ -38,7 +40,8 @@ export function bindCnMainSkillLifetime({scenario,contract,program}) {
 export function finishCnMainSkillLifetime({run,clock,sourceInputInterrupted=false,playerSwitchStop=null}) {
   const binding=run.clock.mainPlayerLifetime;
   if(!binding)return null;
-  const mechanics=binding.sourceId===publicBeta.mainSkillLifecycle.id?publicBeta.mainSkillLifecycle:source;
+  const mechanics=binding.sourceId===liveSources.mainSkillLifecycle?.id?liveSources.mainSkillLifecycle:
+    binding.sourceId===publicBeta.mainSkillLifecycle.id?publicBeta.mainSkillLifecycle:source;
   const reached=clock.finalFrame===binding.stopAfterFrame;
   const stoppedAtMs=clock.journal.at(-1)?.timeMs??run.clock.initialFrame.timeMs;
   const stopped=reached||sourceInputInterrupted||playerSwitchStop!=null;

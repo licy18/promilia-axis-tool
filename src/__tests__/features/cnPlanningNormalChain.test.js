@@ -38,7 +38,7 @@ it('requests the actual first normal input and uses its verified start before la
   const handoffQuery={actorId,actionId:'existing-0',next};
   const ids=['n1','n2','n3','n4','n5'];
   const handoffGuides=[{actorId,actionId:handoffQuery.actionId,next,nextActionKey:cnHandoffNextActionKey(next),prefixKey:'current',
-    naturalStopMs:4620,status:'verified',reasons:[],safe:{inputAtMs:1480,effectiveAtMs:1480,evidence:'replayed'}}];
+    sourceSnapshotId:'cn-pc-2451868-planning',naturalStopMs:4620,status:'verified',reasons:[],safe:{inputAtMs:1480,effectiveAtMs:1480,evidence:'replayed'}}];
   const preview=vi.fn(async nextOptions=>nextOptions.handoffQueries?{handoffGuides}:{actions:[...nextOptions.actions]});
   const request={ids,characterId:101010,skillId,handoffQuery};
   const result=await planCnNormalChain({options:input,request,preview,sourceWindowChain:true});

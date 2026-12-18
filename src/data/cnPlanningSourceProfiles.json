@@ -1,6 +1,7 @@
 {
   "schemaVersion": 1,
   "currentSnapshotId": "cn-pc-2451868-planning",
+  "publicPlanningSnapshotId": "cn-pc-35102511-planning",
   "profiles": [
     {
       "id": "cn-pc-2302423-planning",
@@ -87,6 +88,24 @@
         "work/cn-open-beta-3217420/combat-containers/report.json",
         "work/cn-open-beta-3217420/native-tables/report.json",
         "work/cn-open-beta-3217420/native-formula-source.json"
+      ]
+    },
+    {
+      "id": "cn-pc-35102511-planning",
+      "rulesetId": "cn-pc-1.0.0.30",
+      "dataBuild": "35102511",
+      "mechanicsBuild": "35102511",
+      "packageBuilds": {
+        "raw_base_package": "35102511",
+        "raw_streaming_package": "35102511",
+        "raw_nostreaming_package": "35102511",
+        "default_package": "35089360",
+        "static_package": "2868078"
+      },
+      "templateSourceSnapshotId": "cn-pc-35102511-planning",
+      "fixturePath": "work/cn-live-35102511/source-manifest.json",
+      "evidence": [
+        "work/cn-live-35102511/source-manifest.json"
       ]
     }
   ]

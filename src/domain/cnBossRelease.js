@@ -1,10 +1,12 @@
-import { createCurrentCnPlanning, createCnPlanningActionDraft, createCnPlanningSwitchDraft, CN_PLANNING_MODE } from './cnPlanningDraft';
-import {CN_CURRENT_PLANNING_CATALOG,CN_PLANNING_CATALOGS} from '../data/cnCurrentPlanningCatalog';
+import {normalizeCnPlanning,createCnPlanningActionDraft,createCnPlanningSwitchDraft,CN_PLANNING_MODE} from './cnPlanningDraft';
+import {CN_CURRENT_PLANNING_CATALOG,CN_NEW_PLANNING_CATALOG,CN_PLANNING_CATALOGS} from '../data/cnCurrentPlanningCatalog';
 import playableRoster from '../data/cnPlayablePlanningRoster.json';
 import {IS_CN_PUBLIC_BETA} from './buildProfile';
 import publicBeta from '../data/cn3217420RuntimeSources.json';
-import fixedBossBulletBody from '../data/cn3217420FixedBossBulletBody.json';
-import {CN_PUBLIC_BETA_BUILD,CN_PUBLIC_BETA_SOURCE_ID} from '../simulation/compiler/cnSourceSnapshot';
+import liveSources from '../data/cn35102511RuntimeSources.json';
+import betaFixedBossBulletBody from '../data/cn3217420FixedBossBulletBody.json';
+import liveFixedBossBulletBody from '../data/cn35102511FixedBossBulletBody.json';
+import {CN_PUBLIC_BETA_BUILD,CN_PUBLIC_BETA_SOURCE_ID,CN_LIVE_35102511_SOURCE_ID,isCnLive35102511Build} from '../simulation/compiler/cnSourceSnapshot';
 import {CN_FIXED_SCENE_LOADOUT_POLICY} from '../simulation/mechanics/cnLoadoutAttributes';
 import {CN_PET_COMMAND_REFERENCE} from '../simulation/mechanics/cnPetCommandRuntime';
 import {CN_JOINT_STRIKE_INPUT,CN_PET_COMMAND_INPUT,getCnJointStrikeAction,getCnPetCommandAction,normalizeCnPetCultivationSelection} from './cnPetPlanning';
@@ -13,7 +15,7 @@ import {normalizeCnPetCodex} from './cnPanelCultivation';
 export { IS_CN_BOSS_RELEASE } from './buildProfile';
 export const CN_BOSS_RELEASE_SCOPE = Object.freeze({
   id: 'cn-xiaoyu-fixed-boss-v1',
-  title: IS_CN_PUBLIC_BETA?'公测 3217420 · 固定 Boss 工作台':'三测 · 固定 Boss 工作台',
+  title: IS_CN_PUBLIC_BETA?`${CN_NEW_PLANNING_CATALOG.dataBuild} · 固定 Boss 工作台`:'三测 · 固定 Boss 工作台',
   characterId: 101010,
   characterIds:Object.freeze(CN_CURRENT_PLANNING_CATALOG.characters.map(hero=>hero.characterId)),
   enemyMoves: false,
@@ -25,7 +27,7 @@ export const CN_BOSS_RELEASE_SCOPE = Object.freeze({
 });
 
 const fixedSceneLoadoutReference=Object.freeze({policy:CN_FIXED_SCENE_LOADOUT_POLICY,scopeId:CN_BOSS_RELEASE_SCOPE.id});
-const localCooldownFor=sourceSnapshotId=>sourceSnapshotId===publicBeta.skillCooldown.sourceSnapshotId?publicBeta.skillCooldown:null;
+const localCooldownFor=sourceSnapshotId=>[publicBeta.skillCooldown,liveSources.skillCooldown].find(source=>source?.sourceSnapshotId===sourceSnapshotId)??null;
 export function withCnBossLoadoutReference(catalog,petInstanceCount=0) {
   if(!catalog)return catalog;
   const localCooldownReference=localCooldownFor(catalog.sourceSnapshotId);
@@ -71,7 +73,8 @@ export const CN_BOSS_RELEASE_EXAMPLES = Object.freeze(IS_CN_PUBLIC_BETA?[
 export function inspectCnBossReleaseActions({ planning, actions = [], teamSlots = [] } = {}) {
   const issues = [];
   if (planning?.mode !== CN_PLANNING_MODE) issues.push('固定 Boss 验收版只计算三测来源方案，请新建小玉方案或导入三测项目。');
-  if (teamSlots.some(slot => slot.characterId != null && !CN_BOSS_RELEASE_SCOPE.characterIds.includes(Number(slot.characterId))))
+  const authoredCatalog=CN_PLANNING_CATALOGS.find(row=>row.sourceSnapshotId===planning?.source?.sourceSnapshotId);
+  if (teamSlots.some(slot => slot.characterId != null && !authoredCatalog?.characters.some(hero=>hero.characterId===Number(slot.characterId))))
     issues.push('角色不属于当前客户端可用名单。');
   for (const action of actions) {
     if(action.type==='switch'){
@@ -87,13 +90,13 @@ export function inspectCnBossReleaseActions({ planning, actions = [], teamSlots 
 
 // Examples contain semantic inputs and editable reference panel values only.
 // All legal windows, actual variants, resources and damage use the existing core.
-export function createCnBossReleaseDraft(base, exampleId = 'eq') {
+export function createCnBossReleaseDraft(base, exampleId = 'eq', catalog = CN_CURRENT_PLANNING_CATALOG) {
   const emptyTeam = exampleId === 'blank-team';
   const example = emptyTeam || exampleId === 'empty' ? { id: exampleId, inputs: [], grade: 0 }
     : CN_BOSS_RELEASE_EXAMPLES.find(item => item.id === exampleId);
   if (!example) throw new Error(`未知固定 Boss 样例：${exampleId}`);
   const draft = structuredClone(base);
-  draft.cnPlanning = createCurrentCnPlanning();
+  draft.cnPlanning = normalizeCnPlanning({mode:CN_PLANNING_MODE,source:catalog});
   draft.durationMs = example.durationMs ?? 30000;
   const teamIds = emptyTeam ? [] : (example.teamCharacterIds ?? [101010]);
   const initialCharacterId = emptyTeam ? null : (example.initialCharacterId ?? teamIds[0] ?? 101010);
@@ -105,18 +108,18 @@ export function createCnBossReleaseDraft(base, exampleId = 'eq') {
     const id = `boss-${example.id}-${index + 1}`;
     if (Array.isArray(entry)) {
       const [skillId, startMs] = entry;
-      return createCnPlanningActionDraft({ id, characterId: initialCharacterId ?? 101010, skillId, startMs });
+      return createCnPlanningActionDraft({ catalog,id, characterId: initialCharacterId ?? 101010, skillId, startMs });
     }
     if (entry.type === 'switch') {
       return createCnPlanningSwitchDraft({
-        id,
+        catalog,id,
         actorCharacterId: entry.actorCharacterId,
         targetCharacterId: entry.targetCharacterId,
         startMs: entry.startMs,
       });
     }
     return createCnPlanningActionDraft({
-      id,
+      catalog,id,
       characterId: entry.characterId ?? initialCharacterId ?? 101010,
       skillId: entry.skillId,
       startMs: entry.startMs,
@@ -142,10 +145,11 @@ export function createCnBossReleaseDraft(base, exampleId = 'eq') {
 
 function bindFixedBossBulletScene(binding,fixedOwnerFrame,build){
   const result={...binding,fixedOwnerFrame};
-  if(build!==CN_PUBLIC_BETA_BUILD)return result;
+  const sources=isCnLive35102511Build(build)?liveSources:build===CN_PUBLIC_BETA_BUILD?publicBeta:null;
+  if(!sources?.fixedBossRay)return result;
   // The stationary reference has no world obstacle on this authored ray.
   // Its condition remains separate from the default-hit contact branch.
-  const ray=publicBeta.fixedBossRay;
+  const ray=sources.fixedBossRay;
   const bullet=binding.catalog.bullets.find(item=>item.bulletId===ray.bulletId);
   const condition=bullet?.branches.find(branch=>branch.index===ray.branchIndex)?.conditions[ray.conditionIndex];
   if(condition?.conditionType?.rawValue!==ray.conditionType||condition.campType?.rawValue!==ray.campType||
@@ -160,12 +164,15 @@ function bindFixedBossBulletScene(binding,fixedOwnerFrame,build){
 export function applyCnBossReleaseScope(input,petReference=null,{allowIdle=false}={}) {
   const project = input?.project;
   const contract = input?.cnCombatContract;
+  const characterIds=contract?.sourceSnapshotId===CN_LIVE_35102511_SOURCE_ID?
+    CN_PLANNING_CATALOGS.find(catalog=>catalog.sourceSnapshotId===contract.sourceSnapshotId)?.characters.map(hero=>hero.characterId)??[]:
+    CN_BOSS_RELEASE_SCOPE.characterIds;
   const team=contract?.teamSwitches?.policy==='source-team-switch-actions-reference';
   const mappedTeamInputAllowed=(actor,action)=>team&&(contract.teamInputs??[]).some(input=>input.actionId===action.id&&input.actorId===actor.id&&
     isCnBossReleaseActionAllowed(actor.characterId,input.skillId,contract.sourceSnapshotId)&&input.resolvedSkillId===action.skillId);
   if (!project || !Array.isArray(project.actions) || !Array.isArray(project.actors) ||
       (!team&&project.actors.length!==1)||team&&(project.actors.length<2||project.actors.length>3)||
-      project.actors.some(actor=>!CN_BOSS_RELEASE_SCOPE.characterIds.includes(Number(actor.characterId)))||
+      project.actors.some(actor=>!characterIds.includes(Number(actor.characterId)))||
       project.actions.some(action => action.type !== 'skill'||!project.actors.some(actor=>actor.id===action.actorId&&
         (isCnBossReleaseActionAllowed(actor.characterId,action.skillId,contract?.sourceSnapshotId)||mappedTeamInputAllowed(actor,action)||team&&contract.teamSwitchState.generated.some(generated=>generated.id===action.id&&generated.skillId===action.skillId)))))
     throw new Error('输入不在当前固定 Boss 动作范围内。');
@@ -177,6 +184,7 @@ export function applyCnBossReleaseScope(input,petReference=null,{allowIdle=false
   const assumptions = project.metadata?.cnBossScenario;
   if (assumptions && (assumptions.enemyMoves !== false || assumptions.enemyAttacks !== false || assumptions.defaultHit !== true))
     throw new Error('输入场景与固定、不攻击、默认命中的 Boss 范围不符。');
+  const fixedBossBulletBody=contract.sourceSnapshotId===CN_LIVE_35102511_SOURCE_ID?liveFixedBossBulletBody:betaFixedBossBulletBody;
   const body=contract.sourceSnapshotId===fixedBossBulletBody.sourceSnapshotId?
     {enemyId:fixedBossBulletBody.enemyId,name:fixedBossBulletBody.name,modelScale:fixedBossBulletBody.modelScale,
       capsules:fixedBossBulletBody.capsules}:null;

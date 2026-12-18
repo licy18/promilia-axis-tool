@@ -1,7 +1,7 @@
 // CN numeric stages. The timeline adapter owns HP protection,
 // integerization and shield settlement.
 import { qFromFloat, qFromInt, qMul, qDiv, qAdd, qToNumber } from './verifiedCombatFormulaRuntime.js';
-import {CN_PUBLIC_BETA_BUILD,CN_PUBLIC_BETA_RULESET} from '../compiler/cnSourceSnapshot.js';
+import {CN_PUBLIC_BETA_BUILD,CN_PUBLIC_BETA_RULESET,CN_LIVE_35102511_BUILD} from '../compiler/cnSourceSnapshot.js';
 
 export const CN_COMBAT_RULESET = 'cn-pc-0.3.0.6';
 // Current CombatNumericalCalculationEnv.Init skips miscellaneous for these formulas.
@@ -22,15 +22,24 @@ function result(mode,value,trace,extra={},profile=null) {
 }
 
 export function createCnPublicBetaDamageProfile(gameTable) {
-  if(gameTable?.source?.build!==CN_PUBLIC_BETA_BUILD||gameTable.source.directory!=='native-table-data'||!Array.isArray(gameTable.rows))
-    throw new Error('公测伤害超限强度系数需要 3217420 原生 game 表');
+  return createCnNativeDamageProfile(gameTable,CN_PUBLIC_BETA_BUILD);
+}
+
+export function createCnLive35102511DamageProfile(gameTable) {
+  return createCnNativeDamageProfile(gameTable,CN_LIVE_35102511_BUILD);
+}
+
+function createCnNativeDamageProfile(gameTable,build) {
+  if(gameTable?.source?.build!==build||gameTable.source.directory!=='native-table-data'||!Array.isArray(gameTable.rows))
+    throw new Error(build===CN_PUBLIC_BETA_BUILD?'公测伤害超限强度系数需要 3217420 原生 game 表':
+      '正式版伤害超限强度系数需要 35102511 原生 game 表');
   const divisor=title=>{
     const rows=gameTable.rows.filter(row=>row.title===title);
     const value=Math.fround(rows.length===1?Number(rows[0].value):NaN);
     if(!Number.isFinite(value)||value<=0)throw new Error(`公测超限强度系数缺失或无效：${title}`);
     return value;
   };
-  return Object.freeze({rulesetId:CN_PUBLIC_BETA_RULESET,build:CN_PUBLIC_BETA_BUILD,
+  return Object.freeze({rulesetId:CN_PUBLIC_BETA_RULESET,build,
     overlimitMasteryDivisor:divisor('MASTERY_CONSTANT'),directMasteryDivisor:divisor('MASTERY_CONSTANT_1')});
 }
 
@@ -66,7 +75,10 @@ export function calculateCnHealing(input) {
 }
 
 export function calculateCnDamage(input,profile=null) {
-  const publicBeta=profile?.rulesetId===CN_PUBLIC_BETA_RULESET&&profile.build===CN_PUBLIC_BETA_BUILD;
+  // Both sources verify the same DamageElement arithmetic. Each still
+  // resolves the divisors from the game table of its own snapshot.
+  const publicBeta=profile?.rulesetId===CN_PUBLIC_BETA_RULESET&&
+    [CN_PUBLIC_BETA_BUILD,CN_LIVE_35102511_BUILD].includes(profile.build);
   if(profile&&!publicBeta)throw new Error('未知国服伤害规则版本');
   if(publicBeta&&input?.mode==='zero'&&input.damageType===12)
     return result('zero',0,[{name:'source-zero-damage',value:0}],{stage:'native-zero-output'},profile);

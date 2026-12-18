@@ -23,7 +23,7 @@
             <span>战斗场景</span>
             <select class="cn-sr-only" data-testid="cn-target-abyss-room" :value="selectedRoom?.id ?? ''" @change="selectRoom($event.target.value)">
               <option value="">常规目标</option>
-              <option v-for="room in abyssRooms" :key="room.id" :value="room.id">{{ room.name }} · {{ room.id }} · {{ room.environment.name }}</option>
+              <option v-for="room in abyssRooms" :key="room.id" :value="room.id">{{ room.name }} · {{ room.id }} · {{ room.environment?.name ?? "可选环境" }}</option>
             </select>
           </div>
           <CnDrawerPicker
@@ -365,7 +365,7 @@ import CnDrawerPicker from './CnDrawerPicker.vue';
 import CnLevelSliderInput from './CnLevelSliderInput.vue';
 import CnPlanningLoadoutPanel from './CnPlanningLoadoutPanel.vue';
 const props=defineProps({ baseline: { type: Object, required: true }, support: { type: Object, required: true }, running: Boolean, publicSource: Boolean, cultivationLocked: Boolean,
-  section: { type: String, default: 'all' },
+  section: { type: String, default: 'all' }, sourceSnapshotId: { type: String, default: CN_PUBLIC_BETA_SOURCE_ID },
   loadoutCatalog:{type:Object,default:null},loadoutError:{type:String,default:''} });
 const emit = defineEmits(['update-baseline', 'calculate','load-catalog']);
 const heroFavorability = computed(() => resolveCnHeroFavorabilityBonus({
@@ -376,11 +376,11 @@ const heroFavorabilitySummary = computed(() => heroFavorability.value.displayRow
   .map(row => `${row.name} +${formatStat(row.value)}`)
   .join(' · '));
 
-const jointStrikeTargets=getCnJointStrikeTargetSource(CN_PUBLIC_BETA_SOURCE_ID)?.targets??[];
-const enemyPresets=getCnEnemyPresets(CN_PUBLIC_BETA_SOURCE_ID);
-const abyssRooms=getCnAbyssRooms(CN_PUBLIC_BETA_SOURCE_ID);
-const enemyNames=new Map(enemyPresets.map(enemy=>[enemy.id,enemy.name]));
-const selectedRoom=computed(()=>abyssRooms.find(room=>room.id===props.baseline.targetEnemyPreset?.abyssRoomId));
+const jointStrikeTargets=computed(()=>getCnJointStrikeTargetSource(props.sourceSnapshotId)?.targets??[]);
+const enemyPresets=computed(()=>getCnEnemyPresets(props.sourceSnapshotId));
+const abyssRooms=computed(()=>getCnAbyssRooms(props.sourceSnapshotId));
+const enemyNames=computed(()=>new Map(enemyPresets.value.map(enemy=>[enemy.id,enemy.name])));
+const selectedRoom=computed(()=>abyssRooms.value.find(room=>room.id===props.baseline.targetEnemyPreset?.abyssRoomId));
 const roomTargets=room=>room.waves.flatMap((wave,index)=>wave.enemies.map(({enemyId,packId})=>({
   enemyId,packId,spawnObjectId:wave.spawnObjectId,wave:index+1,
 })));
@@ -392,13 +392,13 @@ const selectedRoomTargetIndex=computed(()=>{
 });
 const unavailableReason={'missing-pack':'缺配置包','missing-attributes':'缺属性表'};
 const enemyFilter=ref('');
-const selectedEnemy=computed(()=>enemyPresets.find(enemy=>enemy.id===props.baseline.targetEnemyPreset?.enemyId));
+const selectedEnemy=computed(()=>enemyPresets.value.find(enemy=>enemy.id===props.baseline.targetEnemyPreset?.enemyId));
 const filteredEnemies=computed(()=>{
   const query=enemyFilter.value.trim();
-  if(!query)return enemyPresets;
-  return enemyPresets.filter(enemy=>enemy===selectedEnemy.value||enemy.name.includes(query)||String(enemy.id).includes(query));
+  if(!query)return enemyPresets.value;
+  return enemyPresets.value.filter(enemy=>enemy===selectedEnemy.value||enemy.name.includes(query)||String(enemy.id).includes(query));
 });
-const levelsFor=(enemyId,packId)=>getCnEnemyPresetLevels(CN_PUBLIC_BETA_SOURCE_ID,enemyId,packId);
+const levelsFor=(enemyId,packId)=>getCnEnemyPresetLevels(props.sourceSnapshotId,enemyId,packId);
 const enemyLevels=computed(()=>levelsFor(selectedEnemy.value?.id,props.baseline.targetEnemyPreset?.packId));
 const updateEnemyPreset=value=>emit('update-baseline',{key:'targetEnemyPreset',value});
 function setRoomTarget(room,index){
@@ -406,7 +406,7 @@ function setRoomTarget(room,index){
   updateEnemyPreset({enemyId,packId,spawnObjectId,level:room.level,abyssRoomId:room.id});
 }
 function selectRoom(value){
-  const room=abyssRooms.find(row=>row.id===Number(value));
+  const room=abyssRooms.value.find(row=>row.id===Number(value));
   if(room)setRoomTarget(room,0);
   else if(selectedRoom.value){
     const {enemyId,packId,level}=props.baseline.targetEnemyPreset;
@@ -422,7 +422,7 @@ function setEnemyPack(enemyId,packId){
 function selectEnemy(value){
   enemyFilter.value='';
   if(value===''){updateEnemyPreset(null);return;}
-  const enemy=enemyPresets.find(row=>row.id===Number(value));
+  const enemy=enemyPresets.value.find(row=>row.id===Number(value));
   if(enemy?.configurations.length)setEnemyPack(enemy.id,enemy.configurations[0].packId);
 }
 function selectEnemyPack(value){
@@ -468,14 +468,14 @@ function abyssModeLabel(room) {
 }
 const abyssRoomCategories = computed(() => {
   const seen = [];
-  for (const room of abyssRooms) {
+  for (const room of abyssRooms.value) {
     const mode = abyssModeLabel(room);
     if (!seen.includes(mode)) seen.push(mode);
   }
   return seen;
 });
 const abyssRoomPickerOptions = computed(() =>
-  abyssRooms.map(room => {
+  abyssRooms.value.map(room => {
     const isSel = Number(selectedRoom.value?.id) === Number(room.id);
     const mode = abyssModeLabel(room);
     return {
@@ -496,13 +496,13 @@ const selectedRoomTargetOptions = computed(() => {
   if (!selectedRoom.value) return [];
   return roomTargets(selectedRoom.value).map((target, index) => ({
     value: index,
-    label: `${enemyNames.get(target.enemyId) ?? target.enemyId}`,
+    label: `${enemyNames.value.get(target.enemyId) ?? target.enemyId}`,
     sublabel: `第 ${target.wave} 波 · #${target.enemyId}`,
   }));
 });
 const enemyPickerOptions = computed(() => {
   const activeId = props.baseline.targetEnemyPreset?.enemyId;
-  return enemyPresets.map(enemy => {
+  return enemyPresets.value.map(enemy => {
     const disabled = !enemy.configurations.length;
     const isSel = Number(activeId) === Number(enemy.id);
     return {

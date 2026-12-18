@@ -1,35 +1,47 @@
-import catalog from './cn3217420EnemyCatalog.json';
-import abyss from './cn3217420AbyssRooms.json';
+import publicBetaCatalog from './cn3217420EnemyCatalog.json';
+import publicBetaAbyss from './cn3217420AbyssRooms.json';
+import liveCatalog from './cn35102511EnemyCatalog.json';
+import liveAbyss from './cn35102511AbyssRooms.json';
 import { scaleCnEnemyTemplateAttribute } from '../simulation/mechanics/cnNativeActorBaseAttributes';
 
-const enemiesById = new Map(catalog.enemies.map(enemy => [enemy.id, enemy]));
-const levelsByTemplate = Object.fromEntries(Object.entries(catalog.growthTemplates)
-  .map(([id, growth]) => [id, Object.keys(growth).map(Number)]));
-const abyssRooms = abyss.floors.flatMap(({ floorId, name, environment, rooms }) =>
-  rooms.map(room => ({ ...room, floorId, name, environment })));
+function bindSource(catalog,abyss){
+  if(catalog.sourceSnapshotId!==abyss.sourceSnapshotId)throw new Error('深渊与敌人目录的版本不一致');
+  return [catalog.sourceSnapshotId,{
+    catalog,
+    enemiesById:new Map(catalog.enemies.map(enemy=>[enemy.id,enemy])),
+    levelsByTemplate:Object.fromEntries(Object.entries(catalog.growthTemplates)
+      .map(([id,growth])=>[id,Object.keys(growth).map(Number)])),
+    abyssRooms:abyss.floors.flatMap(({floorId,name,environment,rooms})=>rooms.map(room=>({...room,floorId,name,environment}))),
+  }];
+}
+const sources=new Map([bindSource(publicBetaCatalog,publicBetaAbyss),bindSource(liveCatalog,liveAbyss)]);
 
 export function getCnEnemyPresets(sourceSnapshotId) {
-  return sourceSnapshotId === catalog.sourceSnapshotId ? catalog.enemies : [];
+  return sources.get(sourceSnapshotId)?.catalog.enemies??[];
 }
 
 export function getCnAbyssRooms(sourceSnapshotId) {
-  return sourceSnapshotId === abyss.sourceSnapshotId ? abyssRooms : [];
+  return sources.get(sourceSnapshotId)?.abyssRooms??[];
 }
 
 export function getCnEnemyPresetLevels(sourceSnapshotId, enemyId, packId) {
-  if (sourceSnapshotId !== catalog.sourceSnapshotId) return [];
+  const source=sources.get(sourceSnapshotId);
+  if(!source)return [];
+  const {enemiesById,levelsByTemplate}=source;
   const pack = enemiesById.get(enemyId)?.configurations.find(row => row.packId === packId);
   return levelsByTemplate[pack?.templateType] ?? [];
 }
 
 export function resolveCnEnemyPreset(sourceSnapshotId, selection) {
   if (selection == null) return null;
-  if (sourceSnapshotId !== catalog.sourceSnapshotId) throw new Error('该敌人配置只接受公测 3217420 来源');
+  const source=sources.get(sourceSnapshotId);
+  if(!source)throw new Error('该敌人配置缺少对应版本来源');
+  const {catalog,enemiesById}=source;
 
   const { enemyId, packId, level, abyssRoomId, spawnObjectId } = selection;
   const enemy = enemiesById.get(enemyId);
   const pack = enemy?.configurations.find(row => row.packId === packId);
-  const growth = pack && catalog.growthTemplates[pack.templateType][level];
+  const growth = pack && catalog.growthTemplates[pack.templateType]?.[level];
   if (!pack || !Number.isSafeInteger(level) || !growth) throw new Error('所选敌人缺少对应配置包或等级行，请重选敌人配置');
 
   const room = abyssRoomId == null ? null : getCnAbyssRooms(sourceSnapshotId).find(row => row.id === abyssRoomId);
@@ -48,7 +60,7 @@ export function resolveCnEnemyPreset(sourceSnapshotId, selection) {
   const weakBreakProperties = catalog.breakIds.map((id, index) => {
     const column = catalog.panelIds.length + index;
     // 17001314 forces attribute 221 itself. Native HP settlement uses 1 + 221.
-    const breakUp = room?.environment.breakDamageUpBasisPoints;
+    const breakUp = room?.environment?.breakDamageUpBasisPoints;
     const rawValue = breakUp != null && id === 221 ? breakUp
       : scaleCnEnemyTemplateAttribute(base[column], growth[column], 1);
     return { id, rawValue,

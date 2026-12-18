@@ -13,7 +13,9 @@ import {createCnWorldTimeScaleSession} from '../mechanics/cnWorldTimeScale';
 import {bindCnPetOrdinaryBulletSources,createCnPetCommandRuntime,prepareCnPetCommands} from '../mechanics/cnPetCommandRuntime';
 import {resolveCnNativeAreaSource} from '../mechanics/cnNativeAreaElement';
 import {getCnPetCommandAction} from '../../domain/cnPetPlanning';
-import petContactCatalogue from '../../data/generated/cn3217420PetContactCapsules.json';
+import betaPetContactCatalogue from '../../data/generated/cn3217420PetContactCapsules.json';
+import livePetContactCatalogue from '../../data/generated/cn35102511PetContactCapsules.json';
+import {isCnLive35102511Build} from './cnSourceSnapshot';
 
 // Explicit fixed-panel world reference. Main entity updates precede independent
 // entities in birth order. This does not infer the client's global entity order.
@@ -41,6 +43,8 @@ export function compileCnSharedIndependentPrograms({runs,scenario,contract,petEn
   if(!config||runs.some(r=>r.clock?.freezeFeedback?.enemyId!==config.enemyId||r.executionEntityId&&r.executionEntityId!==r.actorId))
     throw new Error('CN shared independent world requires common native freeze feedback');
   const preparedPets=prepareCnPetCommands({scenario,binding:contract.nativePetCommands,stepMs:step});
+  const live=isCnLive35102511Build(scenario.build);
+  const petContactCatalogue=live?livePetContactCatalogue:betaPetContactCatalogue;
   const bulletBinding=bindCnPetOrdinaryBulletSources(preparedPets,contract.automaticBulletBirths);
   const entityFlags={...config.entityFlags,...(bulletBinding?{bullet:CN_BULLET_WORLD_TIME_FLAGS}:{})};
   const timeScaleClock=createCnWorldTimeScaleSession({scenario,clock:{stepMs:step}});
@@ -65,9 +69,13 @@ export function compileCnSharedIndependentPrograms({runs,scenario,contract,petEn
     (exitRuntime?exitRuntime.isActorOnField(actor.id,timeMs,sourceSequencePath):actor.id===scenario.actors[0].id);
   const petContactCapsule=pet=>{
     const source=pet?.source.unitSource,capsule=petContactCatalogue.unitCapsules[source?.id];
-    return pet?.placement&&capsule&&source.modelScale===(capsule.modelScale??'1|1|1')&&
-      capsule.assetPath===`Assets/ResourcesAssets/${source.model.split(',')[0]}`?
-      capsule:null;
+    if(!pet?.placement||!capsule||capsule.assetPath!==`Assets/ResourcesAssets/${source.model.split(',')[0]}`)return null;
+    const modelScale=capsule.modelScale??(live?source.modelScale:'1|1|1');
+    if(modelScale!==source.modelScale)return null;
+    if(!live||capsule.modelScale)return capsule;
+    const scales=modelScale.split('|').map(Number);
+    return scales.length===3&&scales.every(value=>Number.isFinite(value)&&value>0&&value===scales[0])?
+      {...capsule,modelScale}:null;
   };
   const petModelScale=capsule=>Number(capsule.modelScale?.split('|')[0]??1);
   const projectPetCapsule=(capsule,placement)=>{

@@ -14,7 +14,7 @@ INJECTION_FIELDS = {
 
 
 def compile_action_programs(bundle, objects):
-    if bundle.get('build') not in ('2160028', '3217420') or bundle.get('kind') not in ('cn-hero-intake-bundle', 'cn-pet-intake-bundle'):
+    if bundle.get('build') not in ('2160028', '3217420', '35102511') or bundle.get('kind') not in ('cn-hero-intake-bundle', 'cn-pet-intake-bundle'):
         raise ValueError('current actor intake required')
     nodes = {}
     for node in objects:

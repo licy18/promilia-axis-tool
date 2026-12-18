@@ -3,8 +3,8 @@ import { normalizeCombatScenario } from '../../domain/combatScenario';
 import { attachActionSourceSequence, compareActionSourceSequence } from '../../domain/actionSourceSequence';
 import { THREE_VALUE_STATE_EFFECT_BY_TRACK_KEY } from '../mechanics/threeValueMechanicsProfile';
 import { compileVerifiedStaticActorProperties } from '../mechanics/verifiedCombatStaticProperties';
-import {CN_PUBLIC_BETA_BUILD,isCnRuntimeIdentity,resolveCnSourceSnapshot} from './cnSourceSnapshot';
-import {createCnPublicBetaDamageProfile} from '../mechanics/cnCombatCalculations';
+import {CN_PUBLIC_BETA_BUILD,isCnLive35102511Build,isCnRuntimeIdentity,resolveCnSourceSnapshot} from './cnSourceSnapshot';
+import {createCnLive35102511DamageProfile,createCnPublicBetaDamageProfile} from '../mechanics/cnCombatCalculations';
 import {compileCnProtocolAttributes} from '../mechanics/cnProtocolAttributes';
 import {compileCnCultivationAttributes} from '../mechanics/cnCultivationAttributes';
 import {compileCnGradeAttributes,resolveCnGradeSkillId} from '../mechanics/cnGradeAttributes';
@@ -89,7 +89,8 @@ function compileStaticProject(project, gameData) {
   const sourceSnapshot=resolveCnSourceSnapshot(gameData);
   if (gameData?.kind !== 'cn-headless-source' || !isCnRuntimeIdentity(gameData) ||
       !Array.isArray(gameData.heroBundles)) fail('gameData', 'Current CN hero bundles required');
-  const cnDamageProfile=gameData.build===CN_PUBLIC_BETA_BUILD?createCnPublicBetaDamageProfile(gameData.nativeDamageGameTable):null;
+  const cnDamageProfile=gameData.build===CN_PUBLIC_BETA_BUILD?createCnPublicBetaDamageProfile(gameData.nativeDamageGameTable):
+    isCnLive35102511Build(gameData.build)?createCnLive35102511DamageProfile(gameData.nativeDamageGameTable):null;
   assertProject(project);
   const bundles = new Map();
   for (const bundle of gameData.heroBundles) {

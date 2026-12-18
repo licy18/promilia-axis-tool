@@ -251,7 +251,8 @@ export function expandCnLinearInputs({sourceProject,scenario,gameData,contract,i
       }
       prefixPreviews.set(state,{contract:working,preview});return preview;
     };
-    const hasSourceSkillCasts=working.automaticSkillCasts&&working.actionLayerBindings?.objects?.some(supportsCnTriggeredSkillCast);
+    const hasSourceSkillCasts=working.automaticSkillCasts&&working.actionLayerBindings?.objects?.some(element=>
+      supportsCnTriggeredSkillCast(element,scenario.build));
     const projectAt=state=>({...copySourceProject(sourceProject,compile),actions:state.actions.map(a=>({id:a.id,type:'skill',actorId:a.actorId,
       targetId:a.targetId,skillId:a.skillId,skillLevel:a.skillLevel,startMs:a.startMs,durationMs:a.endMs-a.startMs}))});
     const recordPressOnly=(expanded,reference,input,predecessor,preview)=>{

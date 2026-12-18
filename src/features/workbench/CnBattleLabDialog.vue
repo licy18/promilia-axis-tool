@@ -357,6 +357,8 @@ import { parseCnOfficialBattleLog, summarizeCnOfficialBattleLog } from '../../do
 import { summarizeCnRecoveredBattleReport } from '../../domain/cnRecoveredBattleReport';
 import { cnRecoveredEventNames, summarizeRecoveredEvent } from '../../domain/cnRecoveredBattleEvents';
 import { parseCnWorkbenchBattleReport } from '../../domain/cnRecoveredAbyssRounds';
+import {CN_PLANNING_CATALOGS} from '../../data/cnCurrentPlanningCatalog';
+import {CN_PUBLIC_BETA_SOURCE_ID} from '../../simulation/compiler/cnSourceSnapshot';
 import { createCnPlanningWorkerClient } from './cnHeadlessWorkerClient';
 import { formatInt, formatSeconds, formatSkillLabel, formatStat } from './cnDisplayFormat';
 import CnCritModeControl from './CnCritModeControl.vue';
@@ -376,6 +378,7 @@ const props = defineProps({
   planningCatalog: Object,
 });
 const emit = defineEmits(['close', 'load-catalog']);
+const recordedAbyssCatalog=CN_PLANNING_CATALOGS.find(row=>row.sourceSnapshotId===CN_PUBLIC_BETA_SOURCE_ID);
 const closeButton = ref(null);
 const view = ref('builds');
 const frozen = shallowRef(null);
@@ -667,7 +670,7 @@ async function loadLogFile(file) {
   try {
     const log = parseCnOfficialBattleLog(await file.text(), {
       jsonLines: file.name.toLowerCase().endsWith('.jsonl'),
-      parseRecoveredReport: report => parseCnWorkbenchBattleReport(report, props.planningCatalog),
+      parseRecoveredReport: report => parseCnWorkbenchBattleReport(report, recordedAbyssCatalog),
     });
     if (id !== logId) return;
     setBattleLog(log);
@@ -726,7 +729,7 @@ async function recalculateAbyss() {
     await nextTick();
     if (recoveredLog.value !== log || logTarget.value !== target.unitId) return;
   }
-  const catalog = props.planningCatalog, id = ++replayId;
+  const catalog = recordedAbyssCatalog, id = ++replayId;
   replayRunning.value = true;
   logError.value = '';
   replayResult.value = null;

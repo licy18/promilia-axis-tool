@@ -1,3 +1,6 @@
+import {CN_LIVE_35102511_SOURCE_ID,CN_PUBLIC_BETA_SOURCE_ID} from '../simulation/compiler/cnSourceSnapshot';
+import {getCnStaticChargeEvidence} from './cnStaticHandoffCatalog';
+
 const empty = Object.freeze([]);
 const standalone = Object.freeze({ build: '3217420', source: 'full-planning-report', grade: 0,
   precedingSkillId: null, inputStartMs: 0 });
@@ -37,7 +40,19 @@ const bySkill = new Map([
   ])],
 ]);
 
-export function listCnChargeTierPresets(characterId, skillId) {
+export function listCnChargeTierPresets(characterId, skillId,sourceSnapshotId=CN_PUBLIC_BETA_SOURCE_ID) {
   const id = Number(skillId);
-  return Math.floor(id / 100) === Number(characterId) ? bySkill.get(id) ?? empty : empty;
+  if(Math.floor(id / 100)!==Number(characterId))return empty;
+  if(sourceSnapshotId===CN_PUBLIC_BETA_SOURCE_ID)return bySkill.get(id)??empty;
+  if(sourceSnapshotId!==CN_LIVE_35102511_SOURCE_ID)return empty;
+  const measured=getCnStaticChargeEvidence(Number(characterId),id,sourceSnapshotId);
+  const unique=new Map();
+  for(const row of measured){
+    const key=row.chargeDurationMs==null?'auto':`${row.targetControlId}:${row.targetFormIndex}`;
+    if(row.chargeDurationMs!=null&&row.targetStartMs!==row.chargeDurationMs)continue;
+    if(!unique.has(key))unique.set(key,row);
+  }
+  return tiers(Object.freeze({...standalone,build:'35102511',source:'native-handoff-replay'}),
+    [...unique.values()].map((row,index)=>[row.chargeDurationMs,
+      row.chargeDurationMs==null?'沿用自动蓄力':`第 ${index} 段蓄力后松手`,row.targetControlId,row.targetFormIndex]));
 }

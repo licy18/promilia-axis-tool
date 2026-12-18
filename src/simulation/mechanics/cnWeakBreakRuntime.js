@@ -1,6 +1,6 @@
 import {qFromFloat,qFromInt,qDiv,qMul,qAdd,qToNumber} from './verifiedCombatFormulaRuntime';
 import {compareSourceSequencePaths} from '../../domain/actionSourceSequence';
-import {CN_PUBLIC_BETA_BUILD} from '../compiler/cnSourceSnapshot';
+import {CN_PUBLIC_BETA_BUILD,isCnLive35102511Build} from '../compiler/cnSourceSnapshot';
 
 // Current WeakBreakSystem/AliveProperty on the declared local, grounded target.
 // The resource value is synchronized with the original three-value accumulator;
@@ -158,7 +158,7 @@ export function createCnWeakBreakRuntime({scenario,binding,onEnter,clock}){
         childElementIds:[...pointElement.childElementIds]});
       return elementTransitions.at(-1);
     },
-    inBreak:()=>scenario.build===CN_PUBLIC_BETA_BUILD?
+    inBreak:()=>scenario.build===CN_PUBLIC_BETA_BUILD||isCnLive35102511Build(scenario.build)?
       state==='breaking'||state==='ending':state!=='none',
     canLosePoint:()=>maximum>0&&state==='none',
     damageBonus:()=>qToNumber(ratio(221)),

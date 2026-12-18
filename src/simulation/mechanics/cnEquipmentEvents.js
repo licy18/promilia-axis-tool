@@ -5,8 +5,18 @@ import { evaluateCnNativeFormula } from './cnNativeFormula';
 import { createEffectRuntimeTimeline,resolveActiveEffectsAt } from '../runtime/effectRuntimeTimeline';
 import {isCnAutonomousItemOutput} from './cnTargetInjectionPackets';
 import {resolveCnDamageSkillReference} from './cnTriggeredSkillCasts';
-import {isCnRuntimeBuild} from '../compiler/cnSourceSnapshot';
+import {isCnLive35102511Build,isCnRuntimeBuild} from '../compiler/cnSourceSnapshot';
 export const CN_EQUIPMENT_EVENT_EFFECTS=equipmentEffects;
+
+export function resolveCnLiveTriggerElapsedMs({operationMs,worldPauseMs,lastOperationMs,lastWorldPauseMs}){
+  if(![operationMs,worldPauseMs,lastOperationMs,lastWorldPauseMs].every(Number.isSafeInteger)||
+      operationMs<0||worldPauseMs<0||lastWorldPauseMs<0)
+    throw new Error('正式版触发间隔需要有效的原生毫秒和世界暂停累计');
+  const elapsed=operationMs-lastOperationMs;
+  if(elapsed<0)return elapsed;
+  const pause=worldPauseMs>=lastWorldPauseMs?worldPauseMs-lastWorldPauseMs:worldPauseMs;
+  return Math.max(0,elapsed-pause);
+}
 
 export function supportedCnEquipmentSkills(catalog) {
   if(catalog?.kind!=='cn-equipment-event-effects'||!isCnRuntimeBuild(catalog.build)) throw new Error('current CN equipment effect catalog required');
@@ -22,6 +32,8 @@ export function supportedCnEquipmentGradeSkills(catalog) {
 // Events are not inferred from a skill label, damage mode or preview value.
 export function createCnEquipmentEventRuntime({scenario,catalog,activationsByActor,packets,receivedHits=[],skippedActions=new Set(),journal:sharedJournal,nativeSwitchEvents=[],nativeFieldExitEvents=[],nativeSkillEvents=new Map(),nativeElementEvents=new Map(),skillBindings,readTargetElementCountAt,readOwnerElementCountAt}) {
   supportedCnEquipmentSkills(catalog);
+  const live=isCnLive35102511Build(scenario.build);
+  if(live!==isCnLive35102511Build(catalog.build))throw new Error('装配事件目录与战斗版本不一致');
   const commands=[],generatedPackets=[],journal=sharedJournal??[],active=new Map(),seen=new Set(),dead=new Set(),triggerState=new Map(),events=[];
   const listeners=new Map(),listenerIds=new Set(),breakReceipts=new Set();
   let exitedBattle=false;
@@ -264,7 +276,21 @@ export function createCnEquipmentEventRuntime({scenario,catalog,activationsByAct
         if(state.observed!=null&&now<state.observed) throw new Error('CN equipment battle clock regressed');
         state.observed=now;triggerState.set(key,state);
         const cooldown=qDiv(qFromInt(rule.cooldownMs),qFromInt(1000));
-        if(now-state.last<cooldown) {
+        let elapsedMs,operationMs,worldPauseMs;
+        if(live){
+          // Fixed-scene timestamps are relative to a nonzero native start.
+          // An explicitly supplied native zero retains the clock fallback.
+          operationMs=event.operationTimeMs??event.timeMs+1;
+          // Absent in a fixed scene with no WorldPause. The supplied counter
+          // is distinct from the campaign clock, camera scales and hit freeze.
+          worldPauseMs=event.worldPauseAccumulatedMs??0;
+          if(!Number.isSafeInteger(operationMs)||operationMs<0||!Number.isSafeInteger(worldPauseMs)||worldPauseMs<0)
+            throw new Error('正式版触发缺少有效的原生时钟');
+          if(operationMs>0&&state.lastOperationMs>0&&operationMs>=state.lastOperationMs)
+            elapsedMs=resolveCnLiveTriggerElapsedMs({operationMs,worldPauseMs,lastOperationMs:state.lastOperationMs,
+              lastWorldPauseMs:state.lastWorldPauseMs});
+        }
+        if(elapsedMs==null?now-state.last<cooldown:elapsedMs<rule.cooldownMs) {
           journal.push({eventId:event.id,skillId:activation.skillId,trigger:rule.source.assetPath,passed:false,reason:'cooldown',lastTimeQ16:state.last.toString()});
           continue;
         }
@@ -353,12 +379,22 @@ export function createCnEquipmentEventRuntime({scenario,catalog,activationsByAct
           ...(receivedHit?{receivedHitKey:receivedHit.hitKey}: {})});
         if(!passed) continue;
         state.last=now;
+        if(live){state.lastOperationMs=operationMs;state.lastWorldPauseMs=worldPauseMs;}
         state.count++;
         if(rule.counterLimit>0&&state.count>=rule.counterLimit) {
           state.completed=true;state.completedTimeMs=event.timeMs;
           state.completedPath=[...event.sourceSequencePath,ruleIndex,rule.effects.length-1];
         }
-        for(const [effectIndex,effect] of rule.effects.entries()) {
+        const effects=rule.effects.flatMap((effect,effectIndex)=>{
+          if(!live||effect.kind!=='native-layer-control')return [{effect,effectPath:[effectIndex]}];
+          if(effect.targetType!==0||!Number.isSafeInteger(effect.stackDelta)||effect.stackDelta<=0||
+              !Array.isArray(effect.effects)||!effect.effects.length||effect.effects.some(child=>
+                child.targetType!==0||child.stackMode!=='stack'||child.stackDelta!==effect.stackDelta||
+                !Number.isSafeInteger(child.maxStacks)||child.maxStacks<=0))
+            throw new Error('正式版灵子层数控制缺少原生属性实例和叠层值');
+          return effect.effects.map((child,childIndex)=>({effect:child,effectPath:[effectIndex,childIndex],layerSource:effect.source}));
+        });
+        for(const {effect,effectPath,layerSource} of effects) {
           if(effect.kind==='enemy-break-listener') {
             if(exitedBattle) throw new Error('CN listener recreation after battle exit requires re-entry lifecycle');
             const instanceId=event.listenerInstanceId,ids=event.registeredEnemyIds;
@@ -367,7 +403,7 @@ export function createCnEquipmentEventRuntime({scenario,catalog,activationsByAct
               throw new Error('CN listener grant requires a fresh native instance and registration snapshot');
             const listenerKey=`${event.ownerActorId}|${effect.source.assetPath}|${effect.source.localId}`;
             const previous=listeners.get(listenerKey);
-            const path=[...event.sourceSequencePath,ruleIndex,effectIndex];
+            const path=[...event.sourceSequencePath,ruleIndex,...effectPath];
             listeners.set(listenerKey,{instanceId,ownerActorId:event.ownerActorId,registeredEnemyIds:[...ids],
               timeMs:event.timeMs,endTimeMs:event.timeMs+effect.durationMs,path});
             triggerState.delete(listenerKey);
@@ -380,7 +416,7 @@ export function createCnEquipmentEventRuntime({scenario,catalog,activationsByAct
           if(effect.kind==='direct-sp') {
             generatedPackets.push({hitKey:`cn-equipment:${event.id}:${effect.elementId}:sp`,actorId:event.ownerActorId,
               actionId:event.sourceActionId,targetId:scenario.enemy.id,timeMs:event.timeMs,
-              sourceSequencePath:[...event.sourceSequencePath,ruleIndex,effectIndex],
+              sourceSequencePath:[...event.sourceSequencePath,ruleIndex,...effectPath],
               sourceIdentity:{asset:effect.source.assetPath,localId:effect.source.localId,skillId:activation.skillId,
                 elementConfigId:effect.elementId,effectName:effect.name,
                 skillEntryId:activation.skillEntryId,skillLevel:activation.level,overrideRowIds:(profile.overrides??[]).map(r=>r.id)},
@@ -397,7 +433,7 @@ export function createCnEquipmentEventRuntime({scenario,catalog,activationsByAct
             targets=[{kind:event.targetKind,id:event.targetId}];
           }
           for(const target of targets) {
-            const path=[...event.sourceSequencePath,ruleIndex,effectIndex];
+            const path=[...event.sourceSequencePath,ruleIndex,...effectPath];
             const ownedAfterDamage=effect.kind==='native-owned-buff'&&profile.nativeOwnedBuff?.policy==='source-self-owned-buff-after-damage-reference';
             const command={id:`cn-equipment:${event.id}:${effect.elementId}:${target.id}${profile.nativeAfterDamageProperty||profile.nativeBeforeDamageProperty||ownedAfterDamage?`:rule:${ruleIndex}`:''}`,
               effectId:`cn-equipment:${effect.source.assetPath}|${effect.source.localId}`,
@@ -405,7 +441,7 @@ export function createCnEquipmentEventRuntime({scenario,catalog,activationsByAct
                 activation.skillEntryId==null?`四件套 ${activation.setId}`:`品阶词条 ${activation.skillEntryId} Lv.${activation.level}`),sourceActionId:event.sourceActionId,sourceActorId:event.ownerActorId,
               operation:'apply',targetKind:target.kind,targetId:target.id,timeMs:event.timeMs,
               durationMs:effect.durationMs??(scenario.time.durationMs-event.timeMs+1),
-              stackMode:effect.stackMode,stackDelta:1,maxStacks:effect.maxStacks,clearType:effect.clearType,clearOnOwnerDeath:effect.clearOnOwnerDeath,
+              stackMode:effect.stackMode,stackDelta:layerSource?effect.stackDelta:1,maxStacks:effect.maxStacks,clearType:effect.clearType,clearOnOwnerDeath:effect.clearOnOwnerDeath,
               sourceStatus:'verified-loadout-effect-generated',generatedVerified:true,appliedToCalculators:true,
               confidence:'verified',trackingStatus:'applied',tags:['cn-equipment'],modifiers:ownedAfterDamage?[]:effect.modifiers.map(m=>{
                 if(!m.nativeFormula) return m;
@@ -416,6 +452,7 @@ export function createCnEquipmentEventRuntime({scenario,catalog,activationsByAct
                 elementConfigId:effect.elementId,
                 sourceIdentity:`${effect.source.assetPath}|${effect.source.localId}`,sourceSequencePath:path,
                 sameFrameVisibility:'strict-source-sequence',triggerSource:rule.source,
+                ...(layerSource?{layerControlSource:layerSource}:{}),
                 skillId:activation.skillId,skillEntryId:activation.skillEntryId??null,skillLevel:activation.level,
                 nativeDurationMs:effect.durationMs,overrideRowIds:(profile.overrides??[]).map(r=>r.id),
                 ...(effect.sourceClearPolicy?{sourceClearPolicy:effect.sourceClearPolicy,nativeSourceClearFlags:effect.clearType}:{}),

@@ -1,7 +1,7 @@
 import {compareSourceSequencePaths} from '../../domain/actionSourceSequence';
 import {evaluateCnNativeFormula} from './cnNativeFormula';
 import {qFromFloat,qAdd} from './verifiedCombatFormulaRuntime';
-import {CN_PUBLIC_BETA_BUILD} from '../compiler/cnSourceSnapshot';
+import {CN_PUBLIC_BETA_BUILD,isCnLive35102511Build} from '../compiler/cnSourceSnapshot';
 import {getCnActionLayerSourceNodes,isCnIndexedSourceObjects} from './cnLayerInjections';
 
 export function countCnBoundElementLayersAt(windows, {actorId,elementId,timeMs,sourceSequencePath}) {
@@ -141,7 +141,7 @@ export function compileCnBuffSkillIndices({scenario,applications=[],clears=[],ob
             effect.targetElementUID?.assetPath!=='Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_101010217.asset'||effect.targetElementUID?.localId!=='0'||
             cf.formulaParams?.fields.function_1!==120001||cf.formulaParams.fields.formulaParamValues[11]!==4||cf.formulaParams.fields.formulaParamValues[6]!==10000||
             leaf?.source.type!=='ConfigTSpElementParams'||lf.elementConfigId!==101010217||lf.recoverType?.rawValue!==0||
-            lf.enhanceable!==(scenario.build===CN_PUBLIC_BETA_BUILD)||lf.stopSharing!==true||lf.executeTargetType?.rawValue!==0||lf.shareType?.rawValue!==0||
+            lf.enhanceable!==(scenario.build===CN_PUBLIC_BETA_BUILD||isCnLive35102511Build(scenario.build))||lf.stopSharing!==true||lf.executeTargetType?.rawValue!==0||lf.shareType?.rawValue!==0||
             lf.petShareType?.rawValue!==0||lf.mainPetShareType?.rawValue!==0||lf.formulaParams?.fields.function_1!==1||lf.formulaParams.fields.function_2!==5||
             lf.formulaParams.fields.formulaParamValues[0]!==3||lf.formulaParams.fields.formulaParamValues[6]!==10000)
           throw new Error('CN bond timer source not bound');

@@ -1,9 +1,11 @@
-import {validateCnPlanningActions,resolveCnPlanningSource,createCnPlanningActionDraft} from './cnPlanningDraft';
+import {validateCnPlanningActions,resolveCnPlanningSource,createCnPlanningActionDraft,isCnBossPlanningSnapshot} from './cnPlanningDraft';
 import {resolveCnPlanningSkillLevels} from './cnPlanningSkillLevels';
 import {createCnCharacterSourceInput} from './cnCharacterSourceInput';
 import {resolveCnEnemyPreset} from '../data/cnEnemyPresets';
 import legacyCultivationCatalog from '../data/cnCharacterCultivationCatalog.json';
 import publicCultivationCatalog from '../data/cn3217420CultivationCatalog.json';
+import liveCultivationCatalog from '../data/cn35102511CultivationCatalog.json';
+import {CN_LIVE_35102511_SOURCE_ID} from '../simulation/compiler/cnSourceSnapshot';
 import {inspectCnPlanningCultivation,applyCnPlanningCultivation} from './cnPlanningCultivation';
 import {createControlledActorTimeline} from '../simulation/runtime/controlledActorTimeline';
 import {CN_CONTROLLED_HERO_ACTION_POLICY} from '../simulation/mechanics/cnPlayerSwitchState';
@@ -13,8 +15,13 @@ import {normalizeCnInitialSpecialResources} from './cnHeroSpecialResources';
 
 export const CN_NEW_SCENARIO_DEFAULT_ORDINARY_CRITICAL = 2;
 
-const cultivationForSource=sourceSnapshotId=>sourceSnapshotId===publicCultivationCatalog.sourceSnapshotId
-  ?publicCultivationCatalog:legacyCultivationCatalog;
+const cultivationForSource=sourceSnapshotId=>sourceSnapshotId===CN_LIVE_35102511_SOURCE_ID?liveCultivationCatalog:
+  sourceSnapshotId===publicCultivationCatalog.sourceSnapshotId?publicCultivationCatalog:legacyCultivationCatalog;
+
+export function supportsCnPlanningRuntimeSource(source){
+  return source.status==='ready'&&
+    (!source.historical||isCnBossPlanningSnapshot(source.catalog?.sourceSnapshotId));
+}
 
 export function sanitizeCnCapturedOpeningPanel(panel){
   if(panel==null)return null;
@@ -62,7 +69,7 @@ export function inspectCnTeamPlanning(options){
     actionIssues.push({ actionId: action.id, reason, message });
   }
   if(selected.length<2||selected.length>3)issues.push('队伍计算需选择二至三位角色');
-  if(current.historical)issues.push('队伍计算只接受当前客户端来源');
+  if(!supportsCnPlanningRuntimeSource(current))issues.push('队伍计算只接受当前客户端来源');
   const skills=options.actions.filter(action=>action.type==='skill');
   issues.push(...validateCnPlanningActions(options.planning,skills,options.teamSlots));
   for(const action of options.actions){
@@ -119,7 +126,7 @@ export function inspectCnCharacterPlanning({planning,actions=[],teamSlots=[],bas
   } catch(error) { issues.push(error.message); }
   issues.push(...inspectCnPetPlanning({actions,teamSlots,petDeployments,petCatalogue,sourceSnapshotId:source.catalog?.sourceSnapshotId}));
   if(selected.length!==1||!hero)issues.push('当前参考计算需选择一个观察角色，队伍联动仍在接入');
-  if(source.historical)issues.push('该角色通用接口只接受当前客户端来源');
+  if(!supportsCnPlanningRuntimeSource(source))issues.push('该角色通用接口只接受当前客户端来源');
   if(!allowIdle&&!actions.length&&!petCommands.length)issues.push('请先添加来源动作');
   if(actions.some(action=>action.actorCharacterId!==hero?.characterId))issues.push('动作与当前观察角色不一致');
   let capturedOpeningPanel=null;

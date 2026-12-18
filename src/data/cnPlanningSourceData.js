@@ -1,13 +1,23 @@
 import registry from './cnPlanningSourceProfiles.json';
 import playableRoster from './cnPlayablePlanningRoster.json';
 import jointStrikeTargets from './cn3217420JointStrikeTargets.json';
-import {cloneRuntimeData} from '../domain/immutableRuntimeData';
+import liveJointStrikeTargets from './cn35102511JointStrikeTargets.json';
+import {cloneRuntimeData,createImmutableRuntimeSource} from '../domain/immutableRuntimeData';
 import {IS_CN_PUBLIC_BETA} from '../domain/buildProfile';
-import {CN_PUBLIC_BETA_SOURCE_ID} from '../simulation/compiler/cnSourceSnapshot';
+import {CN_LIVE_35102511_SOURCE_ID,CN_PUBLIC_BETA_SOURCE_ID} from '../simulation/compiler/cnSourceSnapshot';
+
+let petSources=null;
+function getPetSources() {
+  if(!petSources)petSources=import.meta.glob('./generated/cn-pet-sources/*/pet-source-*.json');
+  return petSources;
+}
 
 export const CN_CURRENT_SOURCE_SNAPSHOT_ID=IS_CN_PUBLIC_BETA?CN_PUBLIC_BETA_SOURCE_ID:registry.currentSnapshotId;
+export const CN_NEW_PLANNING_SOURCE_SNAPSHOT_ID=IS_CN_PUBLIC_BETA?
+  registry.publicPlanningSnapshotId??CN_CURRENT_SOURCE_SNAPSHOT_ID:CN_CURRENT_SOURCE_SNAPSHOT_ID;
 export const getCnPlanningSourceProfile=id=>registry.profiles.find(p=>p.id===id)??null;
-export const getCnJointStrikeTargetSource=id=>id===jointStrikeTargets.sourceSnapshotId?jointStrikeTargets:null;
+export const getCnJointStrikeTargetSource=id=>id===liveJointStrikeTargets.sourceSnapshotId
+  ?liveJointStrikeTargets:id===jointStrikeTargets.sourceSnapshotId?jointStrikeTargets:null;
 export function matchesCnPlanningSourceMetadata(value) {
   const profile=getCnPlanningSourceProfile(value?.sourceSnapshotId);
   return !!profile&&value.dataBuild===profile.dataBuild&&value.build===profile.mechanicsBuild&&
@@ -92,10 +102,32 @@ export function cloneCnPlanningSourceData(value,targetId) {
 }
 
 export async function loadCnPlanningSourceLoadout(sourceSnapshotId) {
+  if(sourceSnapshotId===CN_LIVE_35102511_SOURCE_ID){
+    const [attributes,effects]=await Promise.all([import('./cn35102511LoadoutCatalog.json'),import('./cn35102511LoadoutEffects.json')]);
+    if([attributes.default,effects.default].some(value=>value.sourceSnapshotId!==sourceSnapshotId||value.build!=='35102511'))
+      throw new Error('配装数据与正式版方案来源不一致');
+    return {...attributes.default,effects:effects.default};
+  }
   if(sourceSnapshotId===CN_PUBLIC_BETA_SOURCE_ID){
     const [attributes,effects]=await Promise.all([import('./cn3217420LoadoutCatalog.json'),import('./cn3217420LoadoutEffects.json')]);
     return {...attributes.default,effects:effects.default};
   }
   const [attributes,effects]=await Promise.all([import('./cnPlanningLoadoutCatalog.json'),import('./cnPlanningLoadoutEffects.json')]);
   return {...attributes.default,effects:effects.default};
+}
+
+export async function loadCnPlanningSourcePet(sourceSnapshotId,petId) {
+  const profile=getCnPlanningSourceProfile(sourceSnapshotId);
+  if(!Number.isSafeInteger(petId)||![CN_PUBLIC_BETA_SOURCE_ID,CN_LIVE_35102511_SOURCE_ID].includes(sourceSnapshotId))
+    throw new Error('奇波方案来源或身份无效');
+  const load=getPetSources()[`./generated/cn-pet-sources/${sourceSnapshotId}/pet-source-${petId}.json`];
+  if(!load)throw new Error('当前版本缺少已编译的奇波来源缓存');
+  const {default:source}=await load();
+  if(source.pet?.id!==petId||source.sourceSnapshotId!==sourceSnapshotId||source.dataBuild!==profile.dataBuild||
+      source.rulesetId!==profile.rulesetId||source.fieldSource?.defaultPackageBuild!==profile.packageBuilds.default_package)
+    throw new Error('奇波缓存与方案版本不一致');
+  return createImmutableRuntimeSource(source,value=>[
+    value.pet,value.fieldSource,value.slots,value.controls,value.objects,value.sourceTables,value.attributeSource,
+    value.alternateForms,value.linkedSkills,value.bulletGraph,value.summonSource,
+  ]);
 }

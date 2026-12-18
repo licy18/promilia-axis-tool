@@ -8,6 +8,7 @@ import {isCnBulletShootSourceSupported,getCnBulletShootBorn} from './cnBulletSho
 import {snapshotRuntimeDefinition,isImmutableRuntimeDefinition} from '../../domain/immutableRuntimeData';
 import {resolveCnPlayerControlAt} from './cnPlayerSwitchState';
 import {compareSourceSequencePaths} from '../../domain/actionSourceSequence';
+import {isCnLive35102511Build} from '../compiler/cnSourceSnapshot';
 
 function compileFeedbackRun(run,sharedState) {
   const session=createCnFeedbackProgramSession(run,sharedState);
@@ -240,8 +241,13 @@ export function createCnFeedbackProgramSession(run,sharedState={freeze:createCnF
 // interrupted. Empty validity stops the manual player on controlling switches.
 export function createCnTriggeredPassiveProgramSession({scenario,template,cast,freezeWorld,freezeFeedback}){
   const logic=template?.logic,program=template?.program,counts=template?.configuredFrameCounts?.filter(row=>row.key===0);
-  if(logic?.skillLogicType!==6||logic.skillValidityCondition!==''||String(logic.skillTag).split('|').map(Number).includes(200)||
-      program?.formIndex!==0||template.skillId!==cast.skillId||counts?.length!==1||!Number.isSafeInteger(counts[0].frameCount)||counts[0].frameCount<=0)
+  const live=isCnLive35102511Build(scenario.build);
+  const override=live&&cast.elementId===104001638&&cast.skillId===10400161&&cast.playIndexOverride===1&&cast.switchSkillIndex===false;
+  const loop=live&&cast.loopOnCompletion===true&&String(logic?.skillValidityCondition).split('|').includes('6');
+  const validPlayback=override?program?.formIndex===cast.playIndexOverride:loop?program?.formIndex===cast.formIndex:
+    logic?.skillValidityCondition===''&&program?.formIndex===0;
+  if(logic?.skillLogicType!==6||!validPlayback||String(logic.skillTag).split('|').map(Number).includes(200)||
+      template.skillId!==cast.skillId||counts?.length!==1||!Number.isSafeInteger(counts[0].frameCount)||counts[0].frameCount<=0)
     throw new Error('手动逻辑被动需要当前程序、空自动条件和真实停止帧');
   const frameCount=counts[0].frameCount;
   const run={...template,actorId:cast.actorId,actionId:cast.actionId,skillId:cast.skillId,nativeSkillId:cast.skillId,

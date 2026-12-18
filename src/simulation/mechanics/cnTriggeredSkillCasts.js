@@ -4,6 +4,13 @@ import {isCnHeroLeavingOnField} from './cnPlayerSwitchExit';
 import {resolveCnElementReferenceLifetime} from './cnElementReferenceLifetime';
 import {resolveCnGradeSkillId} from './cnGradeAttributes';
 import {resolveCnNativeSkillInfo} from './cnSkillLevels';
+import {isCnLive35102511Build} from '../compiler/cnSourceSnapshot';
+
+const liveChiyoFollowups={
+  104001502:[10400102,0],104001538:[10400103,0],104001617:[10400103,1],104001543:[10400103,2],
+  104001545:[10400103,3],104001546:[10400103,4],104001549:[10400103,5],104001552:[10400104,0],
+  104001553:[10400105,0],104001619:[10400105,1],
+};
 
 // Current DamageEventTriggerUtility.OnAfterAttack carries the executed element
 // tags even when HP does not decrease. This finite owner listener only injects
@@ -141,33 +148,44 @@ export function resolveCnZeroElementInjectionProfile({element,objects,targetRefe
 }
 // A finite owner event listener casts on the actual element event, not after
 // triggerParam2 milliseconds. EventTriggerHandler does not use that operand.
-export function resolveCnOwnerEventSkillCastProfile(element){
+export function resolveCnOwnerEventSkillCastProfile(element,sourceBuild){
   const f=element?.data.fields,e=f?.triggerEffectList?.[0]?.fields;
+  const chiyoForm=liveChiyoFollowups[f?.elementConfigId];
+  const chiyoCast=isCnLive35102511Build(sourceBuild)&&chiyoForm&&element.source.assetPath.endsWith(`/ast_${f.elementConfigId}.asset`)&&
+    element.source.localId==='0'&&f.triggerParam1===10&&f.triggerParam2===20000&&f.triggerFrequency===1&&f.deleteChildElement===true&&
+    f.triggerConditionType?.rawValue===0&&f.triggerConditionList?.length===1&&
+    f.triggerConditionList[0].fields.conditionParam2===104001491&&e?.param1===chiyoForm[0]&&e.param3===chiyoForm[1];
+  const chiyoBeforeAcquire=isCnLive35102511Build(sourceBuild)&&f?.elementConfigId===104001620&&
+    element.source.assetPath.endsWith('/ast_104001620.asset')&&element.source.localId==='0'&&
+    f.triggerParam1===9&&f.triggerParam2===20000&&f.duration===-1&&f.triggerCounter===999&&
+    f.triggerConditionType?.rawValue===0&&f.triggerConditionList?.length===1&&
+    f.triggerConditionList[0].fields.conditionParam2===400093999&&e?.param1===10400147&&e.param3===3;
   const rubyConsume=f?.elementConfigId===103002459&&element.source.assetPath.endsWith('/ast_103002459.asset')&&
     String(element.source.localId)==='0'&&f.triggerParam1===10&&f.triggerFrequency===0&&f.deleteChildElement===true&&
     f.triggerConditionType?.rawValue===0&&f.triggerConditionList?.length===1&&
     f.triggerConditionList[0].fields.conditionParam2===103002460&&e?.param1===10300203;
-  if(element?.source.type!=='ConfigTTriggerElementParams'||f.triggerType?.rawValue!==1||![10,12].includes(f.triggerParam1)||
-    !Number.isSafeInteger(f.triggerParam2)||f.triggerParam2<0||f.triggerTargetType?.rawValue!==0||
+  if(element?.source.type!=='ConfigTTriggerElementParams'||f.triggerType?.rawValue!==1||!chiyoBeforeAcquire&&![10,12].includes(f.triggerParam1)||
+      !Number.isSafeInteger(f.triggerParam2)||f.triggerParam2<0||f.triggerTargetType?.rawValue!==(chiyoCast||chiyoBeforeAcquire?2:0)||
     f.triggerTargetParam1!==0||f.triggerTargetParam2!==0||![1,3].includes(f.combineType?.rawValue)||
     f.clearType?.rawValue!==0||f.inheritType?.rawValue!==0||f.executeTargetType?.rawValue!==0||f.snapshot!==false||
-    f.sustainElement!==0||!rubyConsume&&(f.deleteChildElement!==false||f.triggerFrequency!==1)||
-    !Number.isSafeInteger(f.duration)||f.duration<=0||f.triggerCounter!==1||f.triggerIntervalTimes!==1||f.triggerInv!==0||
+      f.sustainElement!==0||!rubyConsume&&!chiyoCast&&(f.deleteChildElement!==false||f.triggerFrequency!==1)||
+    !chiyoBeforeAcquire&&(!Number.isSafeInteger(f.duration)||f.duration<=0||f.triggerCounter!==1)||f.triggerIntervalTimes!==1||f.triggerInv!==0||
     ![0,2].includes(f.triggerConditionType?.rawValue)||!Array.isArray(f.triggerConditionList)||f.triggerConditionList.some(condition=>{
-      const c=condition.fields;return c.conditionParam1!==(rubyConsume?13:7)||!Number.isSafeInteger(c.conditionParam2)||c.conditionParam2<=0||
+      const c=condition.fields;return c.conditionParam1!==(rubyConsume||chiyoCast||chiyoBeforeAcquire?13:7)||!Number.isSafeInteger(c.conditionParam2)||c.conditionParam2<=0||
         c.conditionParam3!==0||c.conditionParam4!==0||c.conditionParamList?.length;})||
     ['zeroEffectList','finishEffectList'].some(key=>!Array.isArray(f[key])||f[key].length)||
-    f.triggerEffectList?.length!==1||e.effectType?.rawValue!==1||e.targetType?.rawValue!==0||e.targetElementUID?.null!==true||
+    f.triggerEffectList?.length!==1||e.effectType?.rawValue!==1||e.targetType?.rawValue!==(chiyoCast?2:0)||e.targetElementUID?.null!==true||
     e.considerInterrupt!==false||e.bParam1!==false||e.bParam2!==false||e.bParam3!==false||
     !Number.isSafeInteger(e.param1)||e.param1<=0||!Number.isSafeInteger(e.param3)||e.param3<0||
     ['param2','param4','param5','fParam1'].some(key=>e[key]!==0))return null;
   return {eventType:f.triggerParam1,conditionMode:f.triggerConditionType.rawValue,
     conditionElementIds:f.triggerConditionList.map(condition=>condition.fields.conditionParam2),
-    ...(rubyConsume?{matchEventElement:true}:{}),
+    ...(rubyConsume||chiyoCast||chiyoBeforeAcquire?{matchEventElement:true}:{}),
     skillId:e.param1,formIndex:e.param3,durationMs:f.duration,considerInterrupt:false,costHint:e.bParam1,
     triggerPhase:'event',policy:'source-owner-element-event-main-skill-cast-reference'};
 }
-export const supportsCnTriggeredSkillCast=element=>resolveCnAfterDamageSkillCastProfile(element)!=null||resolveCnImmediateSkillCastProfile(element)!=null||resolveCnTimedSkillCastProfile(element)!=null||resolveCnOwnerEventSkillCastProfile(element)!=null;
+export const supportsCnTriggeredSkillCast=(element,sourceBuild)=>resolveCnAfterDamageSkillCastProfile(element)!=null||
+  resolveCnImmediateSkillCastProfile(element)!=null||resolveCnTimedSkillCastProfile(element)!=null||resolveCnOwnerEventSkillCastProfile(element,sourceBuild)!=null;
 
 export function resolveCnNativeActionSlot(action){
   const hero=action.actor.source?.character;

@@ -1,20 +1,16 @@
-import data from '../data/cn3217420HandoffCatalog.json';
+import betaData from '../data/cn3217420HandoffCatalog.json';
+import liveData from '../data/cn35102511HandoffCatalog.json';
+import {CN_LIVE_35102511_SOURCE_ID,CN_PUBLIC_BETA_SOURCE_ID} from '../simulation/compiler/cnSourceSnapshot';
+
+if(liveData&&(liveData.schemaVersion!==1||liveData.sourceSnapshotId!=='cn-pc-35102511'||
+  liveData.reference?.planningSourceSnapshotId!==CN_LIVE_35102511_SOURCE_ID)){
+  throw new Error('衔接目录与正式服来源版本不一致');
+}
 
 const inputKinds = { 1: 'normal-attack', 2: 'charged-attack', 3: 'star-skill', 4: 'ultimate', switch: 'switch' };
 const inputTypes = { 'normal-attack': 1, 'charged-attack': 2, 'star-skill': 3, ultimate: 4, switch: 'switch' };
 const keyOf = (...parts) => parts.join(':');
 const noKeys = Object.freeze([]);
-const byControl = new Map();
-const bySkill = new Map();
-const byKind = new Map();
-const byContext = new Map();
-const byContextConsensus = new Map();
-const byCompoundInput = new Map();
-const byInputWitness = new Map();
-const compoundSkillInputs = new Set();
-const witnessedSkillInputs = new Set();
-const inputKindBySkill = new Map();
-const switchActorIds = new Set(data.characterIds.map(id => `actor-${id}`));
 
 function freeze(value) {
   if (value && typeof value === 'object') {
@@ -24,7 +20,7 @@ function freeze(value) {
   return value;
 }
 
-export const CN_STATIC_HANDOFF_CATALOG = freeze(data);
+export const CN_STATIC_HANDOFF_CATALOG = freeze(betaData);
 
 // Ordered 3217420 normal-input witnesses. Each editable press carries its
 // offset, control and form, followed by any source-scheduled child phases.
@@ -140,8 +136,18 @@ for(const [characterId,kind,grades,entryDeltaMs,steps,minInitialEnergy,chargedEn
   }));
 }
 
-export function lookupCnStaticNormalRoute(characterId,kind='open',grade=0) {
-  return normalRouteIndex.get(keyOf(characterId,kind,grade))??null;
+const liveNormalRouteIndex=new Map((liveData?.normalRoutes??[]).map(row=>
+  [keyOf(row.characterId,row.kind,row.grade),freeze(row)]));
+
+export function lookupCnStaticNormalRoute(characterId,kind='open',grade=0,sourceSnapshotId=CN_PUBLIC_BETA_SOURCE_ID) {
+  const index=sourceSnapshotId===CN_LIVE_35102511_SOURCE_ID?liveNormalRouteIndex:
+    sourceSnapshotId===CN_PUBLIC_BETA_SOURCE_ID?normalRouteIndex:null;
+  return index?.get(keyOf(characterId,kind,grade))??null;
+}
+
+export function getCnStaticChargeEvidence(characterId,skillId,sourceSnapshotId){
+  if(sourceSnapshotId!==CN_LIVE_35102511_SOURCE_ID)return noKeys;
+  return liveData?.chargeTiers?.filter(row=>row.characterId===characterId&&row.skillId===skillId)??noKeys;
 }
 
 const compoundInputKey = (characterId,{inputControlId,inputFormIndex,predecessorControlId=null,predecessorFormIndex=null,
@@ -149,250 +155,388 @@ const compoundInputKey = (characterId,{inputControlId,inputFormIndex,predecessor
   keyOf(characterId,inputControlId,inputFormIndex,predecessorControlId,predecessorFormIndex,predecessorDeltaMs,grade,chargeDurationMs,
     inputWitness==null?null:JSON.stringify(inputWitness));
 
-for (const entry of data.entries) {
-  const { characterId, skillId, controlId, formIndex, actionKind } = entry;
-  const inputWitness=entry.inputWitness??entry.compound?.inputWitness;
-  if(inputWitness){
-    const grade=entry.compound?.grade??entry.sourceContext?.grade;
-    const key=keyOf(characterId,grade,JSON.stringify(inputWitness));
-    byInputWitness.set(key,byInputWitness.has(key)?null:entry);
-    witnessedSkillInputs.add(keyOf(characterId,entry.inputSkillId));
-  }
-  if(entry.compound){
-    const key=compoundInputKey(characterId,entry.compound);
-    if(!byCompoundInput.has(key))byCompoundInput.set(key,[]);
-    byCompoundInput.get(key).push(entry);
-    compoundSkillInputs.add(keyOf(characterId,entry.inputSkillId));
-    continue;
-  }
-  if(entry.sourceContext){
-    for(const key of [keyOf(characterId,controlId,formIndex),keyOf(characterId,controlId,formIndex,actionKind)]){
-      if(!byContext.has(key))byContext.set(key,[]);
-      byContext.get(key).push(entry);
+const compoundExecutedKey = (characterId,{inputControlId,inputFormIndex,tailControlId,tailFormIndex,tailStartDeltaMs,grade,chargeDurationMs=null}) =>
+  keyOf(characterId,inputControlId,inputFormIndex,tailControlId,tailFormIndex,tailStartDeltaMs,grade,chargeDurationMs);
+
+function bindHandoffCatalog(data){
+  const byControl = new Map();
+  const bySkill = new Map();
+  const byKind = new Map();
+  const byContext = new Map();
+  const byContextConsensus = new Map();
+  const byCompoundInput = new Map();
+  const byCompoundExecuted = new Map();
+  const byCompoundConsensus = new Map();
+  const byInputWitness = new Map();
+  const compoundSkillInputs = new Set();
+  const witnessedSkillInputs = new Set();
+  const inputKindBySkill = new Map();
+  const switchActorIds = new Set(data.characterIds.map(id => `actor-${id}`));
+
+  for (const entry of data.entries) {
+    const { characterId, skillId, controlId, formIndex, actionKind } = entry;
+    const inputWitness=entry.inputWitness??entry.compound?.inputWitness;
+    if(inputWitness){
+      const grade=entry.compound?.grade??entry.sourceContext?.grade;
+      const key=keyOf(characterId,grade,JSON.stringify(inputWitness));
+      byInputWitness.set(key,byInputWitness.has(key)?null:entry);
+      witnessedSkillInputs.add(keyOf(characterId,entry.inputSkillId));
     }
-    continue;
-  }
-  for (const [index, id] of [[byControl, controlId], [bySkill, skillId]]) {
-    const defaultKey = keyOf(characterId, id, formIndex);
-    if (!index.has(defaultKey)) index.set(defaultKey, entry);
-    const kindKey = keyOf(defaultKey, actionKind);
-    if (!index.has(kindKey)) index.set(kindKey, entry);
-  }
-  const kindKey = keyOf(characterId, actionKind, formIndex);
-  if (!byKind.has(kindKey)) byKind.set(kindKey, entry);
-  inputKindBySkill.set(keyOf(characterId, entry.inputSkillId), actionKind);
-}
-
-/** A compound record is keyed by the authored root and uses its time origin. */
-export function lookupCnStaticCompoundHandoffEntry(characterId,compound) {
-  const rows=byCompoundInput.get(compoundInputKey(characterId,compound));
-  const matches=rows?.filter(entry=>(compound.tailControlId==null||entry.controlId===compound.tailControlId)&&
-    (compound.tailFormIndex==null||entry.formIndex===compound.tailFormIndex)&&
-    (compound.tailStartDeltaMs==null||entry.compound.tailStartDeltaMs===compound.tailStartDeltaMs)&&
-    (compound.inputSkillId==null||entry.inputSkillId===compound.inputSkillId));
-  return matches?.length===1?matches[0]:null;
-}
-
-export function lookupCnStaticWitnessedHandoffEntry(characterId,grade,inputWitness){
-  return byInputWitness.get(keyOf(characterId,grade,JSON.stringify(inputWitness)))??null;
-}
-
-export function hasCnStaticCompoundSkillInput(characterId,inputSkillId){
-  return compoundSkillInputs.has(keyOf(characterId,inputSkillId));
-}
-
-export function hasCnStaticWitnessedSkillInput(characterId,inputSkillId){
-  return witnessedSkillInputs.has(keyOf(characterId,inputSkillId));
-}
-
-// An executed control/form may have more than one witnessed entry path.
-// Share only timing and routes supported by every matching witness.
-for (const [key, witnesses] of byContext) {
-  const [first] = witnesses;
-  const allForms=byContext.get(keyOf(first.characterId,first.controlId,first.formIndex));
-  if (witnesses.length < 2 || allForms.some(row => row.bestCutoffDeltaMs !== first.bestCutoffDeltaMs ||
-    row.naturalStopDeltaMs !== first.naturalStopDeltaMs) || witnesses.some(row => row.skillId !== first.skillId ||
-    row.inputSkillId !== first.inputSkillId || row.actionKind !== first.actionKind ||
-    row.sourceContext.inputGesture !== first.sourceContext.inputGesture)) continue;
-
-  const same = (left, right) => JSON.stringify(left) === JSON.stringify(right);
-  // Conflicting verified routes require the exact preceding action.
-  // Nonmatching ultimate witnesses only suppress that shared transition.
-  if(Object.entries(first.transitions).some(([kind, row])=>kind!=='ultimate'&&
-    witnesses.some(other=>(row.status==='verified'||other.transitions[kind]?.status==='verified')&&
-      !same(row,other.transitions[kind]))))continue;
-  const transitions = Object.fromEntries(Object.entries(first.transitions).map(([kind, transition]) => [
-    kind, transition.status === 'verified' && witnesses.every(row => same(row.transitions[kind], transition))
-      ? transition : {status:'unknown',earliestDeltaMs:null,sustainedDeltaMs:null,safeDeltaMs:null,
-        reasons:['static-handoff-context-unverified']},
-  ]));
-  const derivationWindows = Object.fromEntries(Object.entries(first.derivationWindows??{}).map(([kind, windows]) => [
-    kind, windows.filter(window => witnesses.every(row => row.derivationWindows?.[kind]?.some(other => same(window, other)))),
-  ]));
-  const { sourceContext, witness, ...identity } = first;
-  byContextConsensus.set(key,freeze({...identity,transitions,derivationWindows,
-    lastDamageDeltaMs:Math.max(...witnesses.map(row=>row.lastDamageDeltaMs??0))}));
-}
-
-/**
- * Read the selected source form. Skill or action-kind queries can resolve the
- * default form before the action has a compiled control ID.
- * @returns {Readonly<object> | null}
- */
-export function lookupCnStaticHandoffEntry({ characterId, skillId, controlId, formIndex = 0, actionKind, sourceContext } = {}) {
-  const lookupKey = id => actionKind == null ? keyOf(characterId, id, formIndex) : keyOf(characterId, id, formIndex, actionKind);
-  if (controlId != null) {
-    const contextual = byContext.get(lookupKey(controlId));
-    if (contextual) {
-      const matchesSkill = entry => skillId==null||entry.skillId===skillId||entry.inputSkillId===skillId;
-      const matches = contextual.filter(entry=>matchesSkill(entry)&&
-        Object.entries(entry.sourceContext).every(([key,value])=>sourceContext?.[key]===value));
-      if(matches.length===1)return matches[0];
-      if(matches.length>1)return null;
-      const consensus = byContextConsensus.get(lookupKey(controlId));
-      const sameGesture = sourceContext?.inputGesture==null||sourceContext.inputGesture===contextual[0].sourceContext.inputGesture;
-      return consensus&&sameGesture&&matchesSkill(consensus)?consensus:null;
+    if(entry.compound){
+      const key=compoundInputKey(characterId,entry.compound);
+      if(!byCompoundInput.has(key))byCompoundInput.set(key,[]);
+      byCompoundInput.get(key).push(entry);
+      const execKey=compoundExecutedKey(characterId,{
+        inputControlId:entry.compound.inputControlId,
+        inputFormIndex:entry.compound.inputFormIndex,
+        tailControlId:entry.controlId,
+        tailFormIndex:entry.formIndex,
+        tailStartDeltaMs:entry.compound.tailStartDeltaMs,
+        grade:entry.compound.grade,
+        chargeDurationMs:entry.compound.chargeDurationMs??null,
+      });
+      if(!byCompoundExecuted.has(execKey))byCompoundExecuted.set(execKey,[]);
+      byCompoundExecuted.get(execKey).push(entry);
+      compoundSkillInputs.add(keyOf(characterId,entry.inputSkillId));
+      continue;
     }
-    const entry = byControl.get(lookupKey(controlId));
-    const matchesSkill = skillId == null || entry?.skillId === skillId || entry?.inputSkillId === skillId;
-    return entry && matchesSkill ? entry : null;
-  }
-  if (skillId != null) return bySkill.get(lookupKey(skillId)) ?? null;
-  return byKind.get(keyOf(characterId, actionKind, formIndex)) ?? null;
-}
-
-/**
- * Read the verified baseline occupancy cutoff and the uncut source duration.
- * A known action without an immediate, verified stop has a null cutoff.
- * An unmatched action or form returns null.
- */
-export function lookupCnStaticActionBestCutoffMs(selector) {
-  const entry = lookupCnStaticHandoffEntry(selector);
-  if (!entry) return null;
-  return Object.freeze({
-    bestCutoffDeltaMs: entry.bestCutoffDeltaMs,
-    naturalStopDeltaMs: entry.naturalStopDeltaMs,
-    verified: entry.bestCutoffDeltaMs != null,
-    entryKey: keyOf(entry.characterId, entry.skillId, entry.controlId, entry.formIndex, entry.actionKind),
-  });
-}
-
-export function lookupCnStaticDerivationWindow(selector,kind,deltaMs,{stanceActive=false,gesture='tap'}={}){
-  const exact=lookupCnStaticHandoffEntry(selector);
-  const key=keyOf(selector.characterId,selector.controlId,selector.formIndex);
-  const contextual=byContext.get(selector.actionKind==null?key:keyOf(key,selector.actionKind))??noKeys;
-  const entries=exact?[exact]:contextual.filter(entry=>
-    (selector.skillId==null||entry.skillId===selector.skillId||entry.inputSkillId===selector.skillId)&&
-    (selector.sourceContext==null||Object.entries(selector.sourceContext).every(([key,value])=>
-      key==='grade'||entry.sourceContext[key]===value)));
-  const windows=entries.map(entry=>(entry.derivationWindows?.[kind]??noKeys).filter(window=>
-    window.gesture===gesture&&deltaMs>=window.minDeltaMs&&deltaMs<=window.maxDeltaMs&&
-    (!window.requiresStanceElementId||stanceActive)&&(!window.absentStanceElementId||!stanceActive)));
-  if(!windows.length||windows.some(rows=>!rows.length))return null;
-  const candidates=windows.flat(),first=candidates[0];
-  if(candidates.some(row=>row.target.skillId!==first.target.skillId||row.target.controlId!==first.target.controlId||
-    row.target.formIndex!==first.target.formIndex))return null;
-  const common=key=>candidates.every(row=>row[key]===first[key])?first[key]??null:null;
-  return Object.freeze({...first,minDeltaMs:Math.max(...candidates.map(row=>row.minDeltaMs)),
-    maxDeltaMs:Math.min(...candidates.map(row=>row.maxDeltaMs)),bestCutoffDeltaMs:common('bestCutoffDeltaMs'),
-    naturalStopDeltaMs:common('naturalStopDeltaMs')});
-}
-
-/** Project a witnessed two-action relation onto the authored elapsed axis. */
-export function buildCnStaticHandoffGuide({
-  characterId, actorId, actionId, startedAtMs, skillId, controlId, formIndex, actionKind,
-  next, prefixKey, sourceContext, compound, executingActionId=actionId,
-  observationMs = Infinity, grade=data.reference.grade,
-} = {}) {
-  if (!next || !Number.isSafeInteger(startedAtMs) || startedAtMs < 0 ||
-    next.actorId != null && next.actorId !== actorId || next.petInstanceId != null) return null;
-  const entry = compound ? lookupCnStaticCompoundHandoffEntry(characterId,compound) :
-    lookupCnStaticHandoffEntry({ characterId, skillId, controlId, formIndex, actionKind, sourceContext });
-  const kind = next.inputType == null
-    ? next.actionKind ?? inputKindBySkill.get(keyOf(characterId, next.skillId)) : inputKinds[next.inputType];
-  if (!Object.hasOwn(inputTypes, kind) || next.actionKind != null && next.actionKind !== kind) return null;
-  const row = entry?.transitions[kind];
-  if (!row) return null;
-
-  const switching = kind === 'switch';
-  const target = next.targetActorId;
-  const inputSkillId = switching ? null : byKind.get(keyOf(characterId, kind, 0))?.inputSkillId;
-  if (switching) {
-    if (next.skillId != null || !switchActorIds.has(target) || target === actorId || target === `actor-${characterId}`) return null;
-  } else if (inputSkillId == null || target != null || next.skillId != null && next.skillId !== inputSkillId) return null;
-  const baseGesture = switching ? 'command' : 'tap';
-  const nextInput = Object.freeze({ ...next, actorId, inputType: inputTypes[kind],
-    gesture: next.gesture ?? baseGesture, ...(!switching ? { skillId: inputSkillId } : {}) });
-
-  // Same fixed pair as the catalog generator: 199001, or 101003 for 199001.
-  const partner = Number(characterId) === 199001 ? 'actor-101003' : 'actor-199001';
-  const differentPartner = switching && target !== partner;
-  const differentGesture = nextInput.gesture !== baseGesture;
-  const unmeasured = differentPartner || differentGesture;
-  const reasons = new Set(row.reasons);
-  if (differentPartner) reasons.add('static-handoff-switch-target-unmeasured');
-  if (differentGesture) reasons.add('static-handoff-gesture-unmeasured');
-  let clipped = false;
-  const point = (key, route, gesture) => {
-    const delta = row[`${key}DeltaMs`];
-    if (delta == null) return null;
-    const inputAtMs = startedAtMs + delta;
-    const effectiveAtMs = startedAtMs + (row[`${key}EffectiveDeltaMs`] ?? delta);
-    if (inputAtMs >= observationMs || effectiveAtMs > observationMs) {
-      clipped = true;
-      return null;
+    if(entry.sourceContext){
+      for(const key of [keyOf(characterId,controlId,formIndex),keyOf(characterId,controlId,formIndex,actionKind)]){
+        if(!byContext.has(key))byContext.set(key,[]);
+        byContext.get(key).push(entry);
+      }
+      continue;
     }
-    return Object.freeze({ inputAtMs, effectiveAtMs, frame: null, evidence: 'static', sourceKey: null, ordinal: null,
-      route, ...(gesture ? { gesture } : {}) });
+    for (const [index, id] of [[byControl, controlId], [bySkill, skillId]]) {
+      const defaultKey = keyOf(characterId, id, formIndex);
+      if (!index.has(defaultKey)) index.set(defaultKey, entry);
+      const kindKey = keyOf(defaultKey, actionKind);
+      if (!index.has(kindKey)) index.set(kindKey, entry);
+    }
+    const kindKey = keyOf(characterId, actionKind, formIndex);
+    if (!byKind.has(kindKey)) byKind.set(kindKey, entry);
+    inputKindBySkill.set(keyOf(characterId, entry.inputSkillId), actionKind);
+  }
+
+  // Once the core has proved the exact executed compound form (root + tail +
+  // hold offset + grade), its own handoff to the next action is a pure
+  // two-action relation whenever every witness of that executed form agrees.
+  const sameJson = (left, right) => JSON.stringify(left) === JSON.stringify(right);
+  const stripTransitionMetadata = row => row == null ? null : {
+    status: row.status,
+    earliestDeltaMs: row.earliestDeltaMs ?? null,
+    earliestRoute: row.earliestRoute ?? null,
+    sustainedDeltaMs: row.sustainedDeltaMs ?? null,
+    sustainedEffectiveDeltaMs: row.sustainedEffectiveDeltaMs ?? null,
+    sustainedGesture: row.sustainedGesture ?? null,
+    safeDeltaMs: row.safeDeltaMs ?? null,
+    safeEffectiveDeltaMs: row.safeEffectiveDeltaMs ?? null,
+    safeRoute: row.safeRoute ?? null,
+    effectSafeDeltaMs: row.effectSafeDeltaMs ?? null,
+    effectSafeEffectiveDeltaMs: row.effectSafeEffectiveDeltaMs ?? null,
+    effectSafeRoute: row.effectSafeRoute ?? null,
+    stopsPredecessor: row.stopsPredecessor ?? null,
+    predecessorStopDeltaMs: row.predecessorStopDeltaMs ?? null,
+    presentation: row.presentation ?? null,
+    preservedEffects: row.preservedEffects ?? null,
   };
-  const route = row.earliestRoute ?? (kind === 'switch' ? 'switch' : 'idle');
-  const earliest = point('earliest', route);
-  const sustained = point('sustained', row.sustainedGesture === 'hold' ? 'hold' : route, row.sustainedGesture);
-  const rawSafe = unmeasured ? null : point('safe', row.safeRoute ?? route);
-  const effectGrade=entry.sourceContext?.grade??entry.compound?.grade??data.reference.grade;
-  const rawEffectSafe=unmeasured||grade!==effectGrade||!row.preservedEffects?.length
-    ?null:point('effectSafe',row.effectSafeRoute??route);
-  if(row.preservedEffects?.length&&grade!==effectGrade)reasons.add('static-handoff-effect-grade-unmeasured');
-  const naturalEnd = entry.naturalStopDeltaMs == null ? null : startedAtMs + entry.naturalStopDeltaMs;
-  const naturalStopMs = naturalEnd != null && naturalEnd <= observationMs ? naturalEnd : null;
-  const observationIncomplete = rawSafe != null && (naturalStopMs == null ||
-    startedAtMs + (entry.lastDamageDeltaMs ?? 0) > observationMs);
-  const effectObservationIncomplete=rawEffectSafe!=null&&(naturalStopMs==null||row.preservedEffects.some(effect=>
-    effect.expiresDeltaMs!=null&&startedAtMs+effect.expiresDeltaMs>observationMs));
-  if (clipped || observationIncomplete || effectObservationIncomplete) reasons.add('static-handoff-observation-incomplete');
-  const safe = observationIncomplete ? null : rawSafe;
-  const effectSafe=effectObservationIncomplete?null:rawEffectSafe;
-  const status = observationIncomplete || clipped && !safe ? 'unknown' :
-    unmeasured && row.status === 'verified' ? 'candidate' : row.status;
-  const holdAttackConditions = row.holdAttackConditions?.filter(condition =>
-    startedAtMs + condition.conditionalDeltaMs < observationMs).map(condition => Object.freeze({
-      executingActionId: actionId, ordinal: condition.ordinal, frame: condition.frame, updateCount: condition.updateCount,
-      firstUpdateMs: startedAtMs + condition.firstUpdateDeltaMs, conditionalAtMs: startedAtMs + condition.conditionalDeltaMs,
-      dispatchKind: condition.dispatchKind, targetSkillId: condition.targetSkillId, targetFormIndex: condition.targetFormIndex,
-      sourceKey: null, evidence: 'static', gesture: 'hold',
+  for (const [execKey, witnesses] of byCompoundExecuted) {
+    const [first] = witnesses;
+    if (witnesses.some(row =>
+      row.skillId !== first.skillId ||
+      row.inputSkillId !== first.inputSkillId ||
+      row.actionKind !== first.actionKind ||
+      row.bestCutoffDeltaMs !== first.bestCutoffDeltaMs ||
+      row.naturalStopDeltaMs !== first.naturalStopDeltaMs ||
+      !sameJson(row.compound.phases ?? null, first.compound.phases ?? null) ||
+      (row.compound.effectiveHoldDurationMs ?? null) !== (first.compound.effectiveHoldDurationMs ?? null)
+    )) continue;
+    const transitions = Object.fromEntries(Object.entries(first.transitions).map(([kind, transition]) => [
+      kind,
+      transition.status === 'verified' && witnesses.every(row =>
+        row.transitions[kind]?.status === 'verified' &&
+        sameJson(stripTransitionMetadata(row.transitions[kind]), stripTransitionMetadata(transition))
+      ) ? transition : {
+        status: 'unknown', earliestDeltaMs: null, sustainedDeltaMs: null, safeDeltaMs: null,
+        reasons: ['static-handoff-context-unverified'],
+      },
+    ]));
+    const sharedNormalWindow = first.compound.normalWindow &&
+      witnesses.every(row => sameJson(row.compound.normalWindow ?? null, first.compound.normalWindow))
+      ? first.compound.normalWindow : undefined;
+    const {
+      predecessorControlId: _pc, predecessorFormIndex: _pf, predecessorDeltaMs: _pd,
+      inputWitness: _iw, normalWindow: _nw, ...baseCompound
+    } = first.compound;
+    const { witness: _w, ...identity } = first;
+    byCompoundConsensus.set(execKey, freeze({
+      ...identity,
+      compound: {
+        ...baseCompound,
+        consensus: true,
+        ...(sharedNormalWindow ? { normalWindow: sharedNormalWindow } : {}),
+      },
+      transitions,
+      lastDamageDeltaMs: Math.max(...witnesses.map(row => row.lastDamageDeltaMs ?? 0)),
     }));
-  return Object.freeze({
-    source: 'static-catalog', sourceSnapshotId: data.reference.planningSourceSnapshotId, prefixKey,
-    actorId, actionId, anchorMs: null, executingActionId, controlId: entry.controlId, formIndex: entry.formIndex,
-    ...(entry.compound?{compound:entry.compound}:{}),
-    ...(Number.isFinite(row.uncertainDeltaMs)&&startedAtMs+row.uncertainDeltaMs<observationMs?
-      {uncertainInputAtMs:startedAtMs+row.uncertainDeltaMs}:{}),
-    next: nextInput, nextActionKey: JSON.stringify([nextInput.actorId, nextInput.inputType, nextInput.skillId,
-      nextInput.targetActorId, nextInput.petInstanceId, nextInput.gesture, nextInput.heldSinceMs]),
-    naturalStopMs, earliest, sustained, safe, status,
-    ...(row.preservedEffects?{effectSafe,preservedEffects:effectSafe?Object.freeze({
-      status:'preserved',evidence:'static-effect-witness',
-      effects:Object.freeze(row.preservedEffects.map(({timeDeltaMs,expiresDeltaMs,...effect})=>Object.freeze({
-        ...effect,timeMs:startedAtMs+timeDeltaMs,expiresAtMs:expiresDeltaMs==null?null:startedAtMs+expiresDeltaMs,
-      }))),
-    }):null}:{}),
-    stopsPredecessor: (safe||effectSafe) ? row.stopsPredecessor : null,
-    reasons: Object.freeze([...reasons]), missingHitKeys: noKeys, tailContinues: row.tailContinues ?? null,
-    ...(row.presentation?.length&&!unmeasured&&!clipped?{
-      presentation: Object.freeze(row.presentation.map(({inputDeltaMs,...form})=>Object.freeze({
-        inputAtMs:startedAtMs+inputDeltaMs,...form,
-      })).filter(form=>form.inputAtMs<observationMs)),
-    }:{}),
-    ...(holdAttackConditions?.length ? { holdAttackConditions: Object.freeze(holdAttackConditions) } : {}),
-  });
+  }
+
+  /** A compound record is keyed by the authored root and uses its time origin. */
+  function lookupCnStaticCompoundHandoffEntry(characterId,compound) {
+    if (!compound) return null;
+    if (!compound.consensus) {
+      const rows=byCompoundInput.get(compoundInputKey(characterId,compound));
+      const matches=rows?.filter(entry=>(compound.tailControlId==null||entry.controlId===compound.tailControlId)&&
+        (compound.tailFormIndex==null||entry.formIndex===compound.tailFormIndex)&&
+        (compound.tailStartDeltaMs==null||entry.compound.tailStartDeltaMs===compound.tailStartDeltaMs)&&
+        (compound.inputSkillId==null||entry.inputSkillId===compound.inputSkillId));
+      if (matches?.length===1) return matches[0];
+      if (matches?.length>1) return null;
+    }
+    if (compound.tailControlId != null && compound.tailFormIndex != null && compound.tailStartDeltaMs != null) {
+      const consensus = byCompoundConsensus.get(compoundExecutedKey(characterId, {
+        ...compound,
+        chargeDurationMs: compound.chargeDurationMs ?? null,
+      }));
+      if (consensus && (compound.inputSkillId == null || consensus.inputSkillId === compound.inputSkillId)) {
+        return consensus;
+      }
+    }
+    return null;
+  }
+
+  function lookupCnStaticWitnessedHandoffEntry(characterId,grade,inputWitness){
+    return byInputWitness.get(keyOf(characterId,grade,JSON.stringify(inputWitness)))??null;
+  }
+
+  function hasCnStaticCompoundSkillInput(characterId,inputSkillId){
+    return compoundSkillInputs.has(keyOf(characterId,inputSkillId));
+  }
+
+  function hasCnStaticWitnessedSkillInput(characterId,inputSkillId){
+    return witnessedSkillInputs.has(keyOf(characterId,inputSkillId));
+  }
+
+  // An executed control/form may have more than one witnessed entry path.
+  // Share only timing and routes supported by every matching witness.
+  for (const [key, witnesses] of byContext) {
+    const [first] = witnesses;
+    const allForms=byContext.get(keyOf(first.characterId,first.controlId,first.formIndex));
+    if (witnesses.length < 2 || allForms.some(row => row.bestCutoffDeltaMs !== first.bestCutoffDeltaMs ||
+      row.naturalStopDeltaMs !== first.naturalStopDeltaMs) || witnesses.some(row => row.skillId !== first.skillId ||
+      row.inputSkillId !== first.inputSkillId || row.actionKind !== first.actionKind ||
+      row.sourceContext.inputGesture !== first.sourceContext.inputGesture)) continue;
+
+    const same = (left, right) => JSON.stringify(left) === JSON.stringify(right);
+    // Conflicting verified routes require the exact preceding action.
+    // Nonmatching ultimate witnesses only suppress that shared transition.
+    if(Object.entries(first.transitions).some(([kind, row])=>kind!=='ultimate'&&
+      witnesses.some(other=>(row.status==='verified'||other.transitions[kind]?.status==='verified')&&
+        !same(row,other.transitions[kind]))))continue;
+    const transitions = Object.fromEntries(Object.entries(first.transitions).map(([kind, transition]) => [
+      kind, transition.status === 'verified' && witnesses.every(row => same(row.transitions[kind], transition))
+        ? transition : {status:'unknown',earliestDeltaMs:null,sustainedDeltaMs:null,safeDeltaMs:null,
+          reasons:['static-handoff-context-unverified']},
+    ]));
+    const derivationWindows = Object.fromEntries(Object.entries(first.derivationWindows??{}).map(([kind, windows]) => [
+      kind, windows.filter(window => witnesses.every(row => row.derivationWindows?.[kind]?.some(other => same(window, other)))),
+    ]));
+    const { sourceContext, witness, ...identity } = first;
+    byContextConsensus.set(key,freeze({...identity,transitions,derivationWindows,
+      lastDamageDeltaMs:Math.max(...witnesses.map(row=>row.lastDamageDeltaMs??0))}));
+  }
+
+  /**
+   * Read the selected source form. Skill or action-kind queries can resolve the
+   * default form before the action has a compiled control ID.
+   * @returns {Readonly<object> | null}
+   */
+  function lookupCnStaticHandoffEntry({ characterId, skillId, controlId, formIndex = 0, actionKind, sourceContext } = {}) {
+    const lookupKey = id => actionKind == null ? keyOf(characterId, id, formIndex) : keyOf(characterId, id, formIndex, actionKind);
+    if (controlId != null) {
+      const contextual = byContext.get(lookupKey(controlId));
+      if (contextual) {
+        const matchesSkill = entry => skillId==null||entry.skillId===skillId||entry.inputSkillId===skillId;
+        const matches = contextual.filter(entry=>matchesSkill(entry)&&
+          Object.entries(entry.sourceContext).every(([key,value])=>sourceContext?.[key]===value));
+        if(matches.length===1)return matches[0];
+        if(matches.length>1)return null;
+        const consensus = byContextConsensus.get(lookupKey(controlId));
+        const sameGesture = sourceContext?.inputGesture==null||sourceContext.inputGesture===contextual[0].sourceContext.inputGesture;
+        return consensus&&sameGesture&&matchesSkill(consensus)?consensus:null;
+      }
+      const entry = byControl.get(lookupKey(controlId));
+      const matchesSkill = skillId == null || entry?.skillId === skillId || entry?.inputSkillId === skillId;
+      return entry && matchesSkill ? entry : null;
+    }
+    if (skillId != null) return bySkill.get(lookupKey(skillId)) ?? null;
+    return byKind.get(keyOf(characterId, actionKind, formIndex)) ?? null;
+  }
+
+  /**
+   * Read the verified baseline occupancy cutoff and the uncut source duration.
+   * A known action without an immediate, verified stop has a null cutoff.
+   * An unmatched action or form returns null.
+   */
+  function lookupCnStaticActionBestCutoffMs(selector) {
+    const entry = lookupCnStaticHandoffEntry(selector);
+    if (!entry) return null;
+    return Object.freeze({
+      bestCutoffDeltaMs: entry.bestCutoffDeltaMs,
+      naturalStopDeltaMs: entry.naturalStopDeltaMs,
+      verified: entry.bestCutoffDeltaMs != null,
+      entryKey: keyOf(entry.characterId, entry.skillId, entry.controlId, entry.formIndex, entry.actionKind),
+    });
+  }
+
+  function lookupCnStaticDerivationWindow(selector,kind,deltaMs,{stanceActive=false,gesture='tap'}={}){
+    const exact=lookupCnStaticHandoffEntry(selector);
+    const key=keyOf(selector.characterId,selector.controlId,selector.formIndex);
+    const contextual=byContext.get(selector.actionKind==null?key:keyOf(key,selector.actionKind))??noKeys;
+    const entries=exact?[exact]:contextual.filter(entry=>
+      (selector.skillId==null||entry.skillId===selector.skillId||entry.inputSkillId===selector.skillId)&&
+      (selector.sourceContext==null||Object.entries(selector.sourceContext).every(([key,value])=>
+        key==='grade'||entry.sourceContext[key]===value)));
+    const windows=entries.map(entry=>(entry.derivationWindows?.[kind]??noKeys).filter(window=>
+      window.gesture===gesture&&deltaMs>=window.minDeltaMs&&deltaMs<=window.maxDeltaMs&&
+      (!window.requiresStanceElementId||stanceActive)&&(!window.absentStanceElementId||!stanceActive)));
+    if(!windows.length||windows.some(rows=>!rows.length))return null;
+    const candidates=windows.flat(),first=candidates[0];
+    if(candidates.some(row=>row.target.skillId!==first.target.skillId||row.target.controlId!==first.target.controlId||
+      row.target.formIndex!==first.target.formIndex))return null;
+    const common=key=>candidates.every(row=>row[key]===first[key])?first[key]??null:null;
+    return Object.freeze({...first,minDeltaMs:Math.max(...candidates.map(row=>row.minDeltaMs)),
+      maxDeltaMs:Math.min(...candidates.map(row=>row.maxDeltaMs)),bestCutoffDeltaMs:common('bestCutoffDeltaMs'),
+      naturalStopDeltaMs:common('naturalStopDeltaMs')});
+  }
+
+  /** Project a witnessed two-action relation onto the authored elapsed axis. */
+  function buildCnStaticHandoffGuide({
+    characterId, actorId, actionId, startedAtMs, skillId, controlId, formIndex, actionKind,
+    next, prefixKey, sourceContext, compound, executingActionId=actionId,
+    observationMs = Infinity, grade=data.reference.grade,
+  } = {}) {
+    if (!next || !Number.isSafeInteger(startedAtMs) || startedAtMs < 0 ||
+      next.actorId != null && next.actorId !== actorId || next.petInstanceId != null) return null;
+    const entry = compound ? lookupCnStaticCompoundHandoffEntry(characterId,compound) :
+      lookupCnStaticHandoffEntry({ characterId, skillId, controlId, formIndex, actionKind, sourceContext });
+    const kind = next.inputType == null
+      ? next.actionKind ?? inputKindBySkill.get(keyOf(characterId, next.skillId)) : inputKinds[next.inputType];
+    if (!Object.hasOwn(inputTypes, kind) || next.actionKind != null && next.actionKind !== kind) return null;
+    const row = entry?.transitions[kind];
+    if (!row) return null;
+
+    const switching = kind === 'switch';
+    const target = next.targetActorId;
+    const inputSkillId = switching ? null : byKind.get(keyOf(characterId, kind, 0))?.inputSkillId;
+    if (switching) {
+      if (next.skillId != null || !switchActorIds.has(target) || target === actorId || target === `actor-${characterId}`) return null;
+    } else if (inputSkillId == null || target != null || next.skillId != null && next.skillId !== inputSkillId) return null;
+    const baseGesture = switching ? 'command' : 'tap';
+    const nextInput = Object.freeze({ ...next, actorId, inputType: inputTypes[kind],
+      gesture: next.gesture ?? baseGesture, ...(!switching ? { skillId: inputSkillId } : {}) });
+
+    // Same fixed pair as the catalog generator: 199001, or 101003 for 199001.
+    const partner = Number(characterId) === 199001 ? 'actor-101003' : 'actor-199001';
+    const differentPartner = switching && target !== partner;
+    const differentGesture = nextInput.gesture !== baseGesture;
+    const unmeasured = differentPartner || differentGesture;
+    const reasons = new Set(row.reasons);
+    if (differentPartner) reasons.add('static-handoff-switch-target-unmeasured');
+    if (differentGesture) reasons.add('static-handoff-gesture-unmeasured');
+    let clipped = false;
+    const point = (key, route, gesture) => {
+      const delta = row[`${key}DeltaMs`];
+      if (delta == null) return null;
+      const inputAtMs = startedAtMs + delta;
+      const effectiveAtMs = startedAtMs + (row[`${key}EffectiveDeltaMs`] ?? delta);
+      if (inputAtMs >= observationMs || effectiveAtMs > observationMs) {
+        clipped = true;
+        return null;
+      }
+      return Object.freeze({ inputAtMs, effectiveAtMs, frame: null, evidence: 'static', sourceKey: null, ordinal: null,
+        route, ...(gesture ? { gesture } : {}) });
+    };
+    const route = row.earliestRoute ?? (kind === 'switch' ? 'switch' : 'idle');
+    const earliest = point('earliest', route);
+    const sustained = point('sustained', row.sustainedGesture === 'hold' ? 'hold' : route, row.sustainedGesture);
+    const rawSafe = unmeasured ? null : point('safe', row.safeRoute ?? route);
+    const effectGrade=entry.sourceContext?.grade??entry.compound?.grade??data.reference.grade;
+    const rawEffectSafe=unmeasured||grade!==effectGrade||!row.preservedEffects?.length
+      ?null:point('effectSafe',row.effectSafeRoute??route);
+    if(row.preservedEffects?.length&&grade!==effectGrade)reasons.add('static-handoff-effect-grade-unmeasured');
+    const naturalEnd = entry.naturalStopDeltaMs == null ? null : startedAtMs + entry.naturalStopDeltaMs;
+    const naturalStopMs = naturalEnd != null && naturalEnd <= observationMs ? naturalEnd : null;
+    const observationIncomplete = rawSafe != null && (naturalStopMs == null ||
+      startedAtMs + (entry.lastDamageDeltaMs ?? 0) > observationMs);
+    const effectObservationIncomplete=rawEffectSafe!=null&&(naturalStopMs==null||row.preservedEffects.some(effect=>
+      effect.expiresDeltaMs!=null&&startedAtMs+effect.expiresDeltaMs>observationMs));
+    if (clipped || observationIncomplete || effectObservationIncomplete) reasons.add('static-handoff-observation-incomplete');
+    const safe = observationIncomplete ? null : rawSafe;
+    const effectSafe=effectObservationIncomplete?null:rawEffectSafe;
+    const status = observationIncomplete || clipped && !safe ? 'unknown' :
+      unmeasured && row.status === 'verified' ? 'candidate' : row.status;
+    const holdAttackConditions = row.holdAttackConditions?.filter(condition =>
+      startedAtMs + condition.conditionalDeltaMs < observationMs).map(condition => Object.freeze({
+        executingActionId: actionId, ordinal: condition.ordinal, frame: condition.frame, updateCount: condition.updateCount,
+        firstUpdateMs: startedAtMs + condition.firstUpdateDeltaMs, conditionalAtMs: startedAtMs + condition.conditionalDeltaMs,
+        dispatchKind: condition.dispatchKind, targetSkillId: condition.targetSkillId, targetFormIndex: condition.targetFormIndex,
+        sourceKey: null, evidence: 'static', gesture: 'hold',
+      }));
+    return Object.freeze({
+      source: 'static-catalog', sourceSnapshotId: data.reference.planningSourceSnapshotId, prefixKey,
+      actorId, actionId, anchorMs: null, executingActionId, controlId: entry.controlId, formIndex: entry.formIndex,
+      ...(entry.compound?{compound:entry.compound}:{}),
+      ...(Number.isFinite(row.uncertainDeltaMs)&&startedAtMs+row.uncertainDeltaMs<observationMs?
+        {uncertainInputAtMs:startedAtMs+row.uncertainDeltaMs}:{}),
+      next: nextInput, nextActionKey: JSON.stringify([nextInput.actorId, nextInput.inputType, nextInput.skillId,
+        nextInput.targetActorId, nextInput.petInstanceId, nextInput.gesture, nextInput.heldSinceMs]),
+      naturalStopMs, earliest, sustained, safe, status,
+      ...(row.preservedEffects?{effectSafe,preservedEffects:effectSafe?Object.freeze({
+        status:'preserved',evidence:'static-effect-witness',
+        effects:Object.freeze(row.preservedEffects.map(({timeDeltaMs,expiresDeltaMs,...effect})=>Object.freeze({
+          ...effect,timeMs:startedAtMs+timeDeltaMs,expiresAtMs:expiresDeltaMs==null?null:startedAtMs+expiresDeltaMs,
+        }))),
+      }):null}:{}),
+      stopsPredecessor: (safe||effectSafe) ? row.stopsPredecessor : null,
+      reasons: Object.freeze([...reasons]), missingHitKeys: noKeys, tailContinues: row.tailContinues ?? null,
+      ...(row.presentation?.length&&!unmeasured&&!clipped?{
+        presentation: Object.freeze(row.presentation.map(({inputDeltaMs,...form})=>Object.freeze({
+          inputAtMs:startedAtMs+inputDeltaMs,...form,
+        })).filter(form=>form.inputAtMs<observationMs)),
+      }:{}),
+      ...(holdAttackConditions?.length ? { holdAttackConditions: Object.freeze(holdAttackConditions) } : {}),
+    });
+  }
+
+  return {lookupCnStaticCompoundHandoffEntry,lookupCnStaticWitnessedHandoffEntry,hasCnStaticCompoundSkillInput,hasCnStaticWitnessedSkillInput,lookupCnStaticHandoffEntry,lookupCnStaticActionBestCutoffMs,lookupCnStaticDerivationWindow,buildCnStaticHandoffGuide};
+}
+
+const sources=new Map([betaData,liveData].filter(Boolean).map(data=>
+  [data.reference.planningSourceSnapshotId,bindHandoffCatalog(freeze(data))]));
+const sourceFor=id=>sources.get(id??CN_PUBLIC_BETA_SOURCE_ID);
+
+export function lookupCnStaticCompoundHandoffEntry(characterId,compound,sourceSnapshotId){
+  return sourceFor(sourceSnapshotId)?.lookupCnStaticCompoundHandoffEntry(characterId,compound)??null;
+}
+export function lookupCnStaticWitnessedHandoffEntry(characterId,grade,inputWitness,sourceSnapshotId){
+  return sourceFor(sourceSnapshotId)?.lookupCnStaticWitnessedHandoffEntry(characterId,grade,inputWitness)??null;
+}
+export function hasCnStaticCompoundSkillInput(characterId,inputSkillId,sourceSnapshotId){
+  return sourceFor(sourceSnapshotId)?.hasCnStaticCompoundSkillInput(characterId,inputSkillId)??false;
+}
+export function hasCnStaticWitnessedSkillInput(characterId,inputSkillId,sourceSnapshotId){
+  return sourceFor(sourceSnapshotId)?.hasCnStaticWitnessedSkillInput(characterId,inputSkillId)??false;
+}
+export function lookupCnStaticHandoffEntry(selector={}){
+  return sourceFor(selector.sourceSnapshotId)?.lookupCnStaticHandoffEntry(selector)??null;
+}
+export function lookupCnStaticActionBestCutoffMs(selector={}){
+  return sourceFor(selector.sourceSnapshotId)?.lookupCnStaticActionBestCutoffMs(selector)??null;
+}
+export function lookupCnStaticDerivationWindow(selector,kind,deltaMs,context){
+  return sourceFor(selector.sourceSnapshotId)?.lookupCnStaticDerivationWindow(selector,kind,deltaMs,context)??null;
+}
+export function buildCnStaticHandoffGuide(selector={}){
+  return sourceFor(selector.sourceSnapshotId)?.buildCnStaticHandoffGuide(selector)??null;
 }

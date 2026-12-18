@@ -70,7 +70,7 @@ it('rejects a mismatched enemy pack, a missing level, and a stale source', () =>
   const good = { enemyId: 311004, packId: 311004, level: 50 };
   expect(() => resolveCnEnemyPreset(source, { ...good, packId: 400069 })).toThrow('配置包或等级行');
   expect(() => resolveCnEnemyPreset(source, { ...good, level: 111 })).toThrow('配置包或等级行');
-  expect(() => resolveCnEnemyPreset('cn-pc-2451868-planning', good)).toThrow('公测 3217420');
+  expect(() => resolveCnEnemyPreset('cn-pc-2451868-planning', good)).toThrow('该敌人配置缺少对应版本来源');
   expect(resolveCnEnemyPreset('cn-pc-2451868-planning', null)).toBeNull();
 });
 

@@ -40,6 +40,18 @@ import {
 
 enableAutoUnmount(afterEach);
 
+async function restoreEmptyPublicBetaDraft() {
+  const [{ CN_PLANNING_CATALOGS }, { createCnBossReleaseDraft }, storage] = await Promise.all([
+    import('../../data/cnCurrentPlanningCatalog'),
+    import('../../domain/cnBossRelease'),
+    import('../../domain/workbenchDraftStorage'),
+  ]);
+  const catalog = CN_PLANNING_CATALOGS.find(row => row.sourceSnapshotId === 'cn-pc-3217420-planning');
+  const draft = createCnBossReleaseDraft(storage.createWorkbenchScenarioDraftSnapshot(), 'blank-team', catalog);
+  Object.assign(draft.projectTransport.cnPlanningReferenceBaseline, { nativePanel: 1, ordinaryCritical: 2 });
+  window.localStorage.setItem(`cn-boss:${storage.WORKBENCH_DRAFT_STORAGE_KEY}`, JSON.stringify(storage.createWorkbenchDraftSnapshot(draft)));
+}
+
 describe('W2-A Timeline Overlay & Sync Curve Components', () => {
   it('CnTimelineBuffBand renders rows, stack badges, refresh ticks, overflow chip, and emits select-buff', async () => {
     const bars = [
@@ -3902,6 +3914,7 @@ describe('W2-A 4-Tab Character Drawer, Panels, Shell Bars & Dialogs', () => {
     document.body.appendChild(host);
     let wrapper = null;
     try {
+      await restoreEmptyPublicBetaDraft();
       const [{ default: PublicWorkbench }, { default: PublicTimeline }] = await Promise.all([
         import('../../views/Workbench.vue'),
         import('../../features/workbench/TimelineGridPreview.vue'),
@@ -5486,6 +5499,7 @@ describe('W2-A 4-Tab Character Drawer, Panels, Shell Bars & Dialogs', () => {
     document.body.appendChild(host);
     let wrapper = null;
     try {
+      await restoreEmptyPublicBetaDraft();
       const [{ default: Workbench }, { default: PublicTimeline }, { default: PublicCharSelect }, { default: PublicCharCard }] = await Promise.all([
         import('../../views/Workbench.vue'),
         import('../../features/workbench/TimelineGridPreview.vue'),
@@ -5705,6 +5719,7 @@ describe('W2-A 4-Tab Character Drawer, Panels, Shell Bars & Dialogs', () => {
       vi.resetModules();
       vi.stubGlobal('Worker', StubCnWorker);
       window.localStorage.clear();
+      await restoreEmptyPublicBetaDraft();
 
       const [
         { default: PublicWorkbench },
@@ -5837,6 +5852,7 @@ describe('W2-A 4-Tab Character Drawer, Panels, Shell Bars & Dialogs', () => {
     let wrapper;
     try {
       window.localStorage.clear();
+      await restoreEmptyPublicBetaDraft();
       const [
         { default: Workbench },
         { default: PublicTimeline },

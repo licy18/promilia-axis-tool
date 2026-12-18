@@ -1,4 +1,6 @@
-import {CN_PUBLIC_BETA_SOURCE_ID} from '../compiler/cnSourceSnapshot';
+import {CN_LIVE_35102511_SOURCE_ID,CN_PUBLIC_BETA_SOURCE_ID} from '../compiler/cnSourceSnapshot';
+
+const isHandoffSource=id=>id===CN_PUBLIC_BETA_SOURCE_ID||id===CN_LIVE_35102511_SOURCE_ID;
 import {getCnPendingContactFreezeBlocks,getCnSourceInputBlocks} from '../mechanics/cnInputControls';
 import {cnProgramBridgeId,resolveCnSourceInterruptTarget} from '../mechanics/cnActionBridges';
 import {resolveCnPlayerControlAt} from '../mechanics/cnPlayerSwitchState';
@@ -42,7 +44,7 @@ export function indexCnHandoffGuides(guides=empty){
 
 export function indexCnStaticHandoffHints(source){
   const index=new Map();
-  for(const program of source?.sourceSnapshotId===CN_PUBLIC_BETA_SOURCE_ID?source.programs?.programs??[]:[]){
+  for(const program of isHandoffSource(source?.sourceSnapshotId)?source.programs?.programs??[]:[]){
     const hints=program.instructions.flatMap(({behaviorType,startFrame,endFrame,sourceKey,ordinal,fields,trackMuted})=>{
       if(trackMuted===true)return [];
       const identity={startFrame,endFrame,sourceKey,ordinal};
@@ -258,10 +260,11 @@ function sustainedPoint(scope,query,earliest,candidates,reasons){
 function collectScope({compilation,simulation},collectContinuations=true,observationMs){
   const scenario=compilation.scenario,contract=compilation.input.cnCombatContract,runs=simulation.cnActionProgramRuns;
   const step=contract?.automaticActionPrograms?.stepMs??contract?.independentPrograms?.stepMs;
-  if(scenario.sourceSnapshot?.id!==CN_PUBLIC_BETA_SOURCE_ID||!runs||!Number.isSafeInteger(step)||step<=0)return null;
+  const sourceSnapshotId=scenario.sourceSnapshot?.id;
+  if(!isHandoffSource(sourceSnapshotId)||!runs||!Number.isSafeInteger(step)||step<=0)return null;
   const end=Math.min(observationMs??scenario.time.durationMs,scenario.time.durationMs);
   const lives=runs.mainSkillLifecycles??[],groups=projectCnSemanticMainSkillGroups({scenario,lifecycles:lives});
-  return {compilation,simulation,scenario,contract,runs,lives,groups,step,end,
+  return {compilation,simulation,scenario,contract,runs,lives,groups,step,end,sourceSnapshotId,
     continuations:collectContinuations?projectCnNormalContinuations({scenario,contract,simulation}):empty};
 }
 
@@ -288,7 +291,7 @@ function observe(scope,query,prefixKey){
   if(candidates.some(candidate=>getCnPendingContactFreezeBlocks({controls:scope.runs.inputControls,
     actorId:next.actorId,timeMs:candidate.inputAtMs}).length))reasons.add('input-contact-freeze-pending');
   const sustained=sustainedPoint(scope,{...query,next},earliest,candidates,reasons);
-  const guide=Object.freeze({sourceSnapshotId:CN_PUBLIC_BETA_SOURCE_ID,prefixKey,actorId,actionId,anchorMs:query.anchorMs??null,
+  const guide=Object.freeze({sourceSnapshotId:scope.sourceSnapshotId,prefixKey,actorId,actionId,anchorMs:query.anchorMs??null,
     executingActionId:life?.actionId??null,controlId:life?.controlId??null,formIndex:life?.formIndex??null,
     next,nextActionKey:cnHandoffNextActionKey(next),naturalStopMs,earliest,sustained,safe:null,
     status:candidates.length?'candidate':reasons.has('switch-target-unavailable')||reasons.has('pet-instance-unavailable')?'blocked':'unknown',

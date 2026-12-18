@@ -323,7 +323,7 @@ function assignGreedySubRows(bars) {
   return sorted;
 }
 
-function resolveCoreBuffEvent(event, actionById) {
+function resolveCoreBuffEvent(event, actionById, sourceSnapshotId) {
   const sourceAction = actionById.get(event.actionId);
   return getCnCoreBuff({
     characterId: normalizeCnHeroId(event.targetId),
@@ -332,16 +332,17 @@ function resolveCoreBuffEvent(event, actionById) {
     sourceAsset: event.sourceIdentity?.asset,
     elementId: event.elementId ?? event.sourceIdentity?.elementConfigId ?? null,
     effectId: event.effectId,
+    sourceSnapshotId,
   });
 }
 
-function projectSharedBuffSourceBars(bar, coreBuff, events, actionById) {
+function projectSharedBuffSourceBars(bar, coreBuff, events, actionById, sourceSnapshotId) {
   const segments = [];
   let active = bar;
   for (const event of events) {
     if (event.operation !== 'refresh' || !Number.isFinite(event.timeMs) ||
         event.timeMs < active.startMs || event.timeMs >= bar.endMs ||
-        event.targetId !== bar.targetId || !event.sourceActorId || resolveCoreBuffEvent(event, actionById) !== coreBuff) continue;
+        event.targetId !== bar.targetId || !event.sourceActorId || resolveCoreBuffEvent(event, actionById, sourceSnapshotId) !== coreBuff) continue;
     const action = actionById.get(event.actionId);
     if (action.actorId === active.sourceActorId && action.skillId === active.sourceSkillId) continue;
     if (event.timeMs > active.startMs) {
@@ -598,7 +599,8 @@ function projectBuffAndDebuffBars(report, observationEndMs, extra = {}) {
     }
     const hasDirectAttributeModifiers = hasNonZeroModifiers(modifiers);
     const elementId = first.elementId ?? first.sourceIdentity?.elementConfigId ?? null;
-    const coreBuff = targetKind === 'hero' ? resolveCoreBuffEvent(first, actionById) : null;
+    const sourceSnapshotId=report?.identity?.sourceSnapshotId;
+    const coreBuff = targetKind === 'hero' ? resolveCoreBuffEvent(first, actionById, sourceSnapshotId) : null;
     const effectSummary = coreBuff?.effectSummary ?? (hasDirectAttributeModifiers
       ? formatModifiersSummary(modifiers, label)
       : (label ? `${label} · 无直接属性修正的功能／控制状态` : '无直接属性修正的功能／控制状态'));
@@ -631,7 +633,8 @@ function projectBuffAndDebuffBars(report, observationEndMs, extra = {}) {
       sourceItemName,
       isDebuff,
       isInternalControl,
-      ...(coreBuff ? { isCoreBuff: true, coreBuffRole: coreBuff.role, isStance: coreBuff.role === 'core-stance' } : {}),
+      ...(coreBuff ? { isCoreBuff: true, coreBuffRole: coreBuff.role, isStance: coreBuff.role === 'core-stance',
+        ...(coreBuff.sourceSnapshotId?{sourceSnapshotId}:{}) } : {}),
       ...(coreBuff?.stackCap != null ? {
         stackCap: coreBuff.stackCap,
         stackChanges: events.filter(ev => Number.isSafeInteger(ev.stackAfter) && ev.stackAfter !== ev.stackBefore)
@@ -657,7 +660,7 @@ function projectBuffAndDebuffBars(report, observationEndMs, extra = {}) {
     } else {
       const groupKey = `${targetKind}|${bar.targetId ?? ''}`;
       if (!heroKiboByTarget.has(groupKey)) heroKiboByTarget.set(groupKey, []);
-      const bars = coreBuff?.sharedWithCharacterId != null ? projectSharedBuffSourceBars(bar, coreBuff, events, actionById) : [bar];
+      const bars = coreBuff?.sharedWithCharacterId != null ? projectSharedBuffSourceBars(bar, coreBuff, events, actionById, sourceSnapshotId) : [bar];
       heroKiboByTarget.get(groupKey).push(...bars);
     }
   }

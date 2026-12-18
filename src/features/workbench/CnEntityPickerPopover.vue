@@ -1,4 +1,6 @@
 <script>
+import {getWorkbenchLiveAssetUrl} from '../../data/cnCharacterPortraits';
+
 export const CN_ELEMENT_CATALOG = Object.freeze([
   { id: 0, key: 'wu', label: '无', cssVar: '--el-wu' },
   { id: 1, key: 'fire', label: '火', cssVar: '--el-fire' },
@@ -53,7 +55,10 @@ const kiboPortraitPaths = new Set(
 export function resolveCnKiboPortraitUrl(petId) {
   const id = Number(petId);
   if (!Number.isSafeInteger(id) || id <= 0) return '';
-  const path = `/assets/loadout/tex_icon_pet_${id}.png`;
+  const filename=`tex_icon_pet_${id}.png`;
+  const live=getWorkbenchLiveAssetUrl(filename);
+  if(live)return live;
+  const path = `/assets/loadout/${filename}`;
   return kiboPortraitPaths.has(`/public${path}`) ? path : '';
 }
 

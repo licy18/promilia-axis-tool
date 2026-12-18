@@ -1,4 +1,4 @@
-import { CN_PUBLIC_BETA_SOURCE_ID } from '../compiler/cnSourceSnapshot';
+import { CN_LIVE_35102511_SOURCE_ID, CN_PUBLIC_BETA_SOURCE_ID } from '../compiler/cnSourceSnapshot';
 import { projectCnClockBasisMetrics, projectCnPredictedClockTrace } from './cnClockBasisProjection';
 
 const DEFAULT_WINDOW_MS = 30_000;
@@ -32,7 +32,7 @@ export function projectCnFixedBossMetrics(scenario, states, { programs, clockTra
   const metadata = scenario.sourceProject?.metadata;
   const boss = metadata?.cnBossScenario;
   const observationEndMs = scenario.time?.durationMs;
-  if (scenario.sourceSnapshot?.id !== CN_PUBLIC_BETA_SOURCE_ID ||
+  if (![CN_PUBLIC_BETA_SOURCE_ID,CN_LIVE_35102511_SOURCE_ID].includes(scenario.sourceSnapshot?.id) ||
       boss?.enemyAttacks !== false || boss.enemyMoves !== false || boss.defaultHit !== true ||
       !Number.isFinite(observationEndMs) || observationEndMs <= 0) return null;
 

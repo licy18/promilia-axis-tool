@@ -1,5 +1,6 @@
 import legacySource from '../../data/cnPlayerSwitchSource.json';
 import publicBeta from '../../data/cn3217420RuntimeSources.json';
+import liveSources from '../../data/cn35102511RuntimeSources.json';
 import {qFromFloat,qToFloat32} from './verifiedCombatFormulaRuntime';
 import {isCnHandoffProbeInput} from './cnHandoffProbe';
 
@@ -9,6 +10,7 @@ export const CN_CONTROLLED_HERO_ACTION_POLICY='source-controlled-hero-actions-re
 export function getCnPlayerSwitchSource(sourceSnapshotId){
   if(sourceSnapshotId===legacySource.sourceSnapshotId)return legacySource;
   if(sourceSnapshotId===publicBeta.playerSwitch.sourceSnapshotId)return publicBeta.playerSwitch;
+  if(sourceSnapshotId===liveSources.playerSwitch.sourceSnapshotId)return liveSources.playerSwitch;
   return null;
 }
 

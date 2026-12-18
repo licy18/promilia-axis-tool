@@ -12,6 +12,9 @@ import historicalFieldSource from '../../data/cnPetFieldSource.json';
 import publicPetPlacement from '../../data/cn3217420PetPlacementReference.json';
 import fixedAreaAnchors from '../../data/generated/cn3217420PetFixedAreaAnchors.json';
 import geneSkillGraphs from '../../data/generated/cn3217420PetGeneSkills.json';
+import livePetPlacement from '../../data/cn35102511PetPlacementReference.json';
+import liveFixedAreaAnchors from '../../data/generated/cn35102511PetFixedAreaAnchors.json';
+import liveGeneSkillGraphs from '../../data/generated/cn35102511PetGeneSkills.json';
 import {CN_PET_JOINT_STRIKE_SLOT,inspectCnPetPanel} from '../../domain/cnPetPlanning';
 import {getCnPanelCultivationCatalog,resolveCnPetFavorabilityEffects,resolveCnPetPotentialAttributes,resolveCnPetGeneEffects,resolveCnPetCodexBonus} from '../../domain/cnPanelCultivation';
 import {compileCnClientAttributeModules} from './cnProtocolAttributes';
@@ -20,7 +23,7 @@ import {createDeterministicCriticalRandomSource} from '../runtime/criticalRandom
 import {bindCnOwnedElementLevelParameters,resolveCnPetElementLevelParameters,supportsCnOwnSpSource} from './cnSpRecovery';
 import {evaluateCnNativeFormula} from './cnNativeFormula';
 import {createCnPetSkillForms} from './cnSkillIndexState';
-import {CN_PUBLIC_BETA_SOURCE_ID} from '../compiler/cnSourceSnapshot';
+import {CN_LIVE_35102511_SOURCE_ID,CN_PUBLIC_BETA_SOURCE_ID,isCnLive35102511Build} from '../compiler/cnSourceSnapshot';
 import {isCnHandoffProbeInput} from './cnHandoffProbe';
 import {cnActionRejection} from '../../domain/cnActionRejection';
 
@@ -377,8 +380,8 @@ const one=(rows,predicate,name)=>{
 
 // Module 5 uses the same native control program and element dispatcher as
 // other passive pet sources. Captured and manual declarations share identity.
-function compileCnCapturedModuleSkill({skillId,skillLv,subModuleId,origin},hasStatic533814){
-  const graph=geneSkillGraphs.controls[skillId];
+function compileCnCapturedModuleSkill({skillId,skillLv,subModuleId,origin},hasStatic533814,graphCatalog){
+  const graph=graphCatalog.controls[skillId];
   if(!graph||graph.level!==skillLv||graph.executionStatus!=='executable'&&!graph.registerWhenInactive)return null;
   const program=skillId===533814&&hasStatic533814?withoutDuplicateGeneProperty(graph.program,533814002):graph.program;
   const control={controlId:skillId,playerSkillId:skillId,playerCount:1,frameCount:graph.frameCount,fps:graph.fps,
@@ -388,8 +391,8 @@ function compileCnCapturedModuleSkill({skillId,skillLv,subModuleId,origin},hasSt
   const logic={...graph.logic,skillId,skillValidityCondition:graph.skillValidityCondition};
   return {slot:profile.slot,profile,row,control,logic,ownedLevel:skillLv,initialPassive:true,moduleSkill:true,
     rootElementId:program.instructions[0]?.ownElements[0]?.elementId,
-    objects:graph.objectKeys.map(key=>geneSkillGraphs.elementsByKey[key]),levelOverrides:graph.levelOverrides,
-    provenance:{origin,geneId:skillId,level:skillLv,subModuleId,sourceSnapshotId:geneSkillGraphs.sourceSnapshotId,control:graph.nativeControlSource}};
+    objects:graph.objectKeys.map(key=>graphCatalog.elementsByKey[key]),levelOverrides:graph.levelOverrides,
+    provenance:{origin,geneId:skillId,level:skillLv,subModuleId,sourceSnapshotId:graphCatalog.sourceSnapshotId,control:graph.nativeControlSource}};
 }
 
 function withoutDuplicateGeneProperty(program,elementId){
@@ -439,10 +442,15 @@ export function compileCnPetTemplatePanel(source){
   return values;
 }
 
-function compileCnPetCultivatedPanel({owner,deployment,source,cnPetCodex,linkedSkills}){
-  if(source.sourceSnapshotId!==CN_PUBLIC_BETA_SOURCE_ID||deployment.capturedOpeningPanel||
+function compileCnPetCultivatedPanel({owner,deployment,source,cnPetCodex,linkedSkills,sourceSnapshotId=source.sourceSnapshotId}){
+  const live=sourceSnapshotId===CN_LIVE_35102511_SOURCE_ID;
+  if(sourceSnapshotId!==source.sourceSnapshotId||(!live&&sourceSnapshotId!==CN_PUBLIC_BETA_SOURCE_ID)||deployment.capturedOpeningPanel||
       owner.cnReferenceAttributes?.kind==='captured-opening-panel')return null;
   const {petId,petLevel,potentialLevelsByAttrId,geneSlots,petFavorabilityLevel}=deployment;
+  const genes=resolveCnPetGeneEffects({geneSlots,sourceSkillIds:[...linkedSkills.keys()],sourceSnapshotId});
+  if(live)return genes.slots.length?{
+    potential:{active:false},genes,favorability:{petInheritAttributes:{},petInheritRatioBps:0},codex:{attributes:{},claimedRewardIds:[]},
+  }:null;
   const codex=resolveCnPetCodexBonus({petId,cnPetCodex});
   if(!Object.keys(potentialLevelsByAttrId??{}).length&&!geneSlots?.length&&petFavorabilityLevel==null&&!codex.claimedRewardIds.length)return null;
   const explicit=owner.cnReferenceAttributes?.kind==='explicit-actor-reference-attributes'
@@ -450,7 +458,6 @@ function compileCnPetCultivatedPanel({owner,deployment,source,cnPetCodex,linkedS
   const favorability=resolveCnPetFavorabilityEffects({petId,level:petFavorabilityLevel,
     heroUpstreamAttributes:owner.cnCultivationAttributes?.heroUpstreamAttributes??explicit});
   const potential=resolveCnPetPotentialAttributes({petId,petLevel,potentialLevelsByAttrId});
-  const genes=resolveCnPetGeneEffects({geneSlots,sourceSkillIds:[...linkedSkills.keys()]});
   return {potential,genes,favorability,codex};
 }
 
@@ -506,6 +513,9 @@ export function inspectCnPetPanelAttributes({owner={},deployment,source,cnPetCod
 
 export function prepareCnPetCommands({scenario,binding,stepMs}){
   if(!binding)return null;
+  const live=isCnLive35102511Build(scenario.build);
+  const graphCatalog=live?liveGeneSkillGraphs:geneSkillGraphs;
+  const placementCatalog=live?livePetPlacement:publicPetPlacement;
   const scene=scenario.sourceProject?.metadata?.cnBossScenario;
   const fieldSource=binding.sources?.[0]?.fieldSource??historicalFieldSource;
   const legacyCastOnly=binding.ordinaryCastReference===CN_PET_ORDINARY_CAST_REFERENCE;
@@ -549,7 +559,9 @@ export function prepareCnPetCommands({scenario,binding,stepMs}){
     if(panelIssue)throw new Error(panelIssue);
     const level=signatureLevel??Math.max(1,...source.sourceTables.pet_skill.filter(r=>r.petLevel<=petLevel).map(r=>r.skillLevel));
     const slots=new Map();
-    const sourceSlots=[205,206,...(hasOrdinary?authoredOrdinary.slots:[]),...(source.slots[CN_PET_JOINT_STRIKE_SLOT]?[CN_PET_JOINT_STRIKE_SLOT]:[])];
+    if(live&&!source.slots[206])throw new Error('正式版奇波特技缺少槽 206');
+    const signatureSlots=live&&!source.slots[205]?[206]:[205,206];
+    const sourceSlots=[...signatureSlots,...(hasOrdinary?authoredOrdinary.slots:[]),...(source.slots[CN_PET_JOINT_STRIKE_SLOT]?[CN_PET_JOINT_STRIKE_SLOT]:[])];
     for(const slot of sourceSlots){
       // Slot fallback in InitBaseSkillDataBySlot is one when the
       // server has not supplied this slot's owned skill. Do not copy slot 206's level.
@@ -595,9 +607,13 @@ export function prepareCnPetCommands({scenario,binding,stepMs}){
     const hasStatic533814=Object.keys(deployment.combatAttributes??{}).some(key=>Number(key)===222)||
       cultivation?.genes.slots.some(({geneId})=>geneId===533814)&&Object.hasOwn(cultivation.genes.staticAttributes,222);
     const capturedSkillIds=new Set(capturedModuleSkills.filter(entry=>entry.moduleType===5).map(entry=>entry.skillId));
-    const configuredModuleSkills=cultivation?.genes.slots.flatMap(({slot,geneId})=>
-      (cultivation.genes.supportedSkillIds.includes(geneId)||geneSkillGraphs.controls[geneId]?.registerWhenInactive)&&!capturedSkillIds.has(geneId)
-        ?[{moduleType:5,subModuleId:slot,skillId:geneId,skillLv:1,origin:'geneSlots'}]:[])??[];
+    const configuredGeneSlots=cultivation?.genes.slots??[];
+    const configuredModuleSkills=configuredGeneSlots.flatMap(({slot,geneId})=>{
+      const graph=graphCatalog.controls[geneId];
+      const supported=live?graph?.executionStatus==='executable':cultivation?.genes.supportedSkillIds.includes(geneId);
+      return (supported||graph?.registerWhenInactive)&&!capturedSkillIds.has(geneId)
+        ?[{moduleType:5,subModuleId:slot,skillId:geneId,skillLv:1,origin:'geneSlots'}]:[];
+    });
     const capturedModuleSkillRecords=[],pendingCapturedModuleSkills=[],moduleObjects=[],geneLevelRows=[];
     const moduleAdmissions=new Map();
     for(const rawEntry of [...capturedModuleSkills,...configuredModuleSkills]){
@@ -610,7 +626,7 @@ export function prepareCnPetCommands({scenario,binding,stepMs}){
         continue;
       }
       moduleAdmissions.set(moduleKey,entry.skillLv);
-      const nativeGraph=entry.moduleType===5?geneSkillGraphs.controls[entry.skillId]:null;
+      const nativeGraph=entry.moduleType===5?graphCatalog.controls[entry.skillId]:null;
       if(linkedSkills.has(entry.skillId)){
         const previous=linkedSkills.get(entry.skillId);
         const matched=previous.ownedLevel===entry.skillLv&&(!nativeGraph||
@@ -620,8 +636,8 @@ export function prepareCnPetCommands({scenario,binding,stepMs}){
         if(!matched)pendingCapturedModuleSkills.push({...entry,status:'pending',reason:'pet-gene-declaration-conflict'});
         continue;
       }
-      const compiled=source.sourceSnapshotId===CN_PUBLIC_BETA_SOURCE_ID&&entry.moduleType===5?
-        compileCnCapturedModuleSkill(entry,hasStatic533814):null;
+      const compiled=source.sourceSnapshotId===graphCatalog.sourceSnapshotId&&entry.moduleType===5?
+        compileCnCapturedModuleSkill(entry,hasStatic533814,graphCatalog):null;
       if(compiled){
         linkedSkills.set(entry.skillId,compiled);
         moduleObjects.push(...compiled.objects);
@@ -656,8 +672,8 @@ export function prepareCnPetCommands({scenario,binding,stepMs}){
         .map(row=>[row.slot,row.logic.coolDownDefault])),selfCooldownUntil:new Map(),gcdUntil:0,active:null,
       ...(source.aiSource?.policy==='source-ready-facing-fixed-target'?{aiRandom:createDeterministicCriticalRandomSource({
         seed:`pet-ai:${source.aiSource.seed}:${ownerActorId}:${petId}`})}:{})};
-    if(batch&&source.sourceSnapshotId===publicPetPlacement.sourceSnapshotId&&fixedOwnerFrame?.targetPoint){
-      const point=fixedOwnerFrame.targetPoint.position,position=Object.fromEntries(Object.entries(publicPetPlacement.enterOffsetQ16)
+    if(batch&&source.sourceSnapshotId===placementCatalog.sourceSnapshotId&&fixedOwnerFrame?.targetPoint){
+      const point=fixedOwnerFrame.targetPoint.position,position=Object.fromEntries(Object.entries(placementCatalog.enterOffsetQ16)
         .map(([axis,value])=>[axis,Math.fround(value/65536)]));
       const yaw=Math.atan2(point.x-position.x,point.z-position.z)*180/Math.PI;
       instance.placement={sourceSnapshotId:source.sourceSnapshotId,instanceId:id,actorId:ownerActorId,
@@ -798,6 +814,22 @@ export function finalizeCnPetHitRecovery(runtime,recoveries){
 
 // Runs after the main Hero phase in the same world used by other entities.
 // Input is a native command received, not a fabricated Hero slot-5 skill.
+export function projectCnLivePetUltimateCooldown({slots,cooldownUntil,cooldownDurationBySlot,timeMs,inUltimate=false}){
+  const special=slots.get(206);
+  if(!special)return {totalMs:0,remainingMs:0};
+  const duration=slot=>cooldownDurationBySlot?.get(slot)??slots.get(slot)?.logic.coolDown??0;
+  const totalMs=Math.max(duration(206),slots.has(205)?duration(205):0);
+  const remainingMs=Math.max(0,(cooldownUntil.get(206)??0)-timeMs);
+  return {totalMs,remainingMs:remainingMs===0&&inUltimate?totalMs:remainingMs};
+}
+
+export function selectCnPetGeneCooldownSlots(cooldownUntil,change,build){
+  if(!isCnLive35102511Build(build))return [...cooldownUntil];
+  if(![1,2].includes(change.targetSlot))throw new Error('正式版奇波因子冷却需要明确普通槽位');
+  const endMs=cooldownUntil.get(change.targetSlot);
+  return endMs==null?[]:[[change.targetSlot,endMs]];
+}
+
 export function createCnPetCommandRuntime({prepared,scenario,contract,world,freezeConfig,stepMs,output,energyContext,emitProjectile,observeTimeScale,resolveFriendlyTargets,elementDeltaAt,captureCnTimelineReview=false}){
   if(!prepared)return null;
   const settledRecoveries=[...(energyContext?.settledHits??[]),...(energyContext?.settledDirectSp??[])]
@@ -909,7 +941,7 @@ export function createCnPetCommandRuntime({prepared,scenario,contract,world,free
         compareCnPetEnergyPositions(cooldownChanges[cooldownCursor],{timeMs,sourceSequencePath})<0){
       const change=cooldownChanges[cooldownCursor++],pet=byId.get(change.nativePetInstanceId);
       if(!pet)throw new Error('奇波因子冷却缺少实际接收者');
-      for(const [slot,endMs] of pet.cooldownUntil){
+      for(const [slot,endMs] of selectCnPetGeneCooldownSlots(pet.cooldownUntil,change,scenario.build)){
         if(endMs<=change.timeMs)continue;
         const remainingMs=endMs-change.timeMs;
         const nextEndMs=change.timeMs+Math.fround(remainingMs+Math.fround(remainingMs*change.ratio));
@@ -992,7 +1024,8 @@ export function createCnPetCommandRuntime({prepared,scenario,contract,world,free
     controlledAt(command.timeMs,path)!==instance.ownerActorId?'owner-not-controlled':
     castingUltimate(instance)||instance.jointStrike?'pet-in-skill':
     isCnHandoffProbeInput(command.id)?null:instance.sp<instance.maxSp?'pet-energy-not-full':
-    [205,206].some(slot=>!groupReady(instance,slot,command.timeMs,path))?'pet-skill-cooldown':null;
+    (isCnLive35102511Build(scenario.build)&&!instance.slots.has(205)?[206]:[205,206])
+      .some(slot=>!groupReady(instance,slot,command.timeMs,path))?'pet-skill-cooldown':null;
   const decorate=(instance,cast,row)=>({...row,actorId:instance.ownerActorId,skillId:row.skillId??cast.skillId,nativePetInstanceId:instance.id,nativePetCastId:cast.id,
     ...(isOrdinarySlot(cast.slot)&&!cast.passive&&!cast.skillTrigger?{nativePetResponseId:cast.command.id,heroSourceActionId:cast.command.heroActionId??null,
       ...(cast.command.ai?{nativePetAi:true}:{})}:{nativePetCommandId:cast.command.id}),
@@ -1169,7 +1202,12 @@ export function createCnPetCommandRuntime({prepared,scenario,contract,world,free
     if(!passive){
       if(before<spCost)throw new Error('奇波实际起手前能量不足');
       instance.sp=settleCnHitSp({currentValue:before,maxValue:instance.maxSp,generated:-spCost}).after;
-      setLocalCooldown(instance,slot,profile.skillId,timeMs,timeMs+(energyContext?.cooldownPeriods?.get(cooldownKey)??logic.coolDown),
+      const durationMs=energyContext?.cooldownPeriods?.get(cooldownKey)??logic.coolDown;
+      if(isCnLive35102511Build(scenario.build)&&(slot===205||slot===206)){
+        instance.cooldownDurationBySlot??=new Map();
+        instance.cooldownDurationBySlot.set(slot,durationMs);
+      }
+      setLocalCooldown(instance,slot,profile.skillId,timeMs,timeMs+durationMs,
         {kind:'cast',actionId:command.heroSourceActionId??command.heroActionId??command.id});
     }
     if(!passive&&instance.batch){
@@ -1381,7 +1419,8 @@ export function createCnPetCommandRuntime({prepared,scenario,contract,world,free
       if(reason==null){
         const interrupt=isOrdinarySlot(instance.active?.cast.slot);
         if(interrupt)stopOrdinaryForCommand(instance,timeMs,[...path,0,0]);
-        start(instance,command,205,timeMs,interrupt?[...path,0,1]:[...path,0]);
+        const firstSlot=isCnLive35102511Build(scenario.build)&&!instance.slots.has(205)?206:205;
+        start(instance,command,firstSlot,timeMs,interrupt?[...path,0,1]:[...path,0]);
       }
     }
     if(!pendingEnergyGate)for(const [rank,instance] of [...byId.values()].entries())advanceAi(instance,timeMs,[index,5,3,rank]);
@@ -1507,8 +1546,9 @@ export function createCnPetCommandRuntime({prepared,scenario,contract,world,free
       states.length>0&&states.every(state=>state&&pose.animationStates.includes(state))&&
       pose.shooterSources.some(shooter=>shooter.controlId===control.controlId&&shooter.formIndex===control.program.formIndex&&
         shooter.sourceKey===request.sourceKey&&shooter.frame===request.frameIndex&&shooter.bulletId===shot.bulletId));
-    const localPoses=fixedAreaAnchors.build===instance.source.dataBuild?
-      fixedAreaAnchors.anchorsByPet[instance.petId]?.filter(pose=>pose.fixedBoneInAnimatorFrame):null;
+    const anchors=isCnLive35102511Build(scenario.build)?liveFixedAreaAnchors:fixedAreaAnchors;
+    const localPoses=anchors.build===instance.source.dataBuild?
+      anchors.anchorsByPet[instance.petId]?.filter(pose=>pose.fixedBoneInAnimatorFrame):null;
     const bone=request.shooter.bindBone?matching(localPoses):null;
     if(localAnchor)return bone??null;
     const bake=instance.source.launchRootCurves?.find(row=>row.build===instance.source.dataBuild&&row.unitId===instance.source.pet.unitId&&
@@ -1584,6 +1624,10 @@ export function createCnPetCommandRuntime({prepared,scenario,contract,world,free
        petLevel:pet.petLevel,attack:pet.panel.get(1),maxSp:pet.maxSp,initialSp:pet.initialSp,remainingSp:pet.sp,
         panelSource:pet.panelSource,heroPanelInherited:Object.keys(pet.panelCultivation?.favorability.petInheritAttributes??{}).length>0,
         visible:pet.field.visible,isStay:pet.field.stay,
+        ...(isCnLive35102511Build(scenario.build)?{ultimateCooldown:projectCnLivePetUltimateCooldown({
+          slots:pet.slots,cooldownUntil:pet.cooldownUntil,cooldownDurationBySlot:pet.cooldownDurationBySlot,
+          timeMs:scenario.time.durationMs,inUltimate:castingUltimate(pet),
+        })}:{}),
         ...(pet.panelCultivation?{panelCultivation:{potential:pet.panelCultivation.potential.active,
           petFavorabilityLevel:pet.panelCultivation.favorability.level,
           petInheritAttributes:pet.panelCultivation.favorability.petInheritAttributes,

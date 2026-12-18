@@ -144,8 +144,11 @@ export const CN_OWNER_DAMAGE_BATTLE_CLEAR_POLICY='source-owner-damage-battle-lif
 export const CN_OWNER_CONSUME_BATTLE_CLEAR_POLICY='source-owner-consume-battle-lifetime-reference';
 export const CN_TARGET_BATTLE_CLEAR_POLICY='source-target-living-source-battle-reference';
 export const CN_PET_BATTLE_CLEAR_POLICY='source-pet-battle-lifetime-reference';
+export const CN_LIVE_ACTOR_BATTLE_CLEAR_POLICY='source-live-actor-battle-lifetime-reference';
 function ownedPropertyClearPolicy(element,parent,sourceExitReference=false){
   const f=element?.data?.fields,p=parent?.data?.fields;
+  if(sourceExitReference===CN_LIVE_ACTOR_BATTLE_CLEAR_POLICY)
+    return !parent&&f?.clearType?.rawValue===64&&f.inheritType?.rawValue===0?sourceExitReference:null;
   if(sourceExitReference===CN_COMPANION_EXECUTOR_CLEAR_POLICY)
     return !parent&&f?.clearType?.rawValue===(16|64)&&f.inheritType?.rawValue===0?CN_COMPANION_EXECUTOR_CLEAR_POLICY:null;
   if(sourceExitReference===CN_TARGET_BATTLE_CLEAR_POLICY)
@@ -208,6 +211,10 @@ export function compileCnNativeActorPropertyInjection({scenario,event,element,la
     throw new Error('消耗属性需要实际消耗回执、本人接收者与清除来源');
   const livingPetSource=event.nativePetCastId&&clearSourceActorId===event.nativePetInstanceId&&
     event.fixedBattleReference?.battleActive===true&&scenario.sourceProject?.metadata?.cnBossScenario?.enemyAttacks===false;
+  if(clearPolicy===CN_LIVE_ACTOR_BATTLE_CLEAR_POLICY&&(event.fixedBattleReference?.battleActive!==true||
+      (event.targetEntityId??event.actorId)!==event.actorId||clearSourceActorId!==event.actorId||
+      !scenario.actors.some(actor=>actor.id===event.actorId&&actor.initialHp!==0)))
+    throw new Error('正式版自身属性清除需要实际战斗中的存活来源');
   if(clearPolicy===CN_TARGET_BATTLE_CLEAR_POLICY&&(event.targetEntityId!==scenario.enemy.id||
       (f.clearType.rawValue===64?event.fixedBattleReference?.battleActive!==true:
         !livingPetSource&&!scenario.actors.some(actor=>actor.id===clearSourceActorId&&actor.initialHp!==0))))

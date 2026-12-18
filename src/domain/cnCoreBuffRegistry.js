@@ -1,11 +1,25 @@
+import {CN_LIVE_35102511_SOURCE_ID} from '../simulation/compiler/cnSourceSnapshot';
+
 const summerText = 'work/cn-open-beta-3217420/native-tables/skill-texts.json:490333';
 const skillText = (...ids) => `work/cn-open-beta-3217420/native-tables/skill-texts.json rows ${ids.map(id => `${id}_1`).join(', ')}`;
 const travelerSourceSlots = Object.freeze([10,12]);
 const ultimateSourceSlot = Object.freeze([13]);
+const liveGradeText='src/data/cn35102511CultivationCatalog.json';
+const liveBuff=(characterId,elementId,label,effectSummary,extra={})=>({
+  characterId,elementId,label,effectSummary,sourceSnapshotId:CN_LIVE_35102511_SOURCE_ID,
+  role:'core-buff',evidencePath:liveGradeText,sourceKind:'native-counter',...extra,
+});
 
 // Player-facing states backed by a named skill description and an observed
 // native lifetime. Match the receiver, or the source character for inheritance.
 export const CN_CORE_BUFFS = Object.freeze([
+  liveBuff(104001,104001605,'定弦 · 暴击率','每层提高 5% 暴击率，最多 6 层，持续 15 秒',{stackCap:6}),
+  liveBuff(104001,104001597,'定弦 · 暗伤提高','每层提高 8% 暗属性伤害，最多 6 层，持续 15 秒',{stackCap:6}),
+  liveBuff(104001,104001569,'鬼手增伤','第一被动在目标至少有 2 枚暗印记时提高鬼手伤害'),
+  ...[8,16,24,32,40,48].flatMap((amount,index)=>[
+    liveBuff(111001,111001597+index,'追击 · 暴伤提高',`暴击伤害提高 ${amount}%`),
+    liveBuff(111001,111001603+index,'追击 · 继承暴伤',`当前主控角色继承 ${amount}% 暴击伤害提高，持续 24 秒`,{inheritsOnSwitch:true}),
+  ]),
   {characterId:101008,elementId:101008038,role:'core-buff',label:'阴阳聚气',
     effectSummary:'星鸣技或星决技后获得，期间可施放强化重击',evidencePath:skillText(10100801,10100812,10100813),sourceKind:'native-counter'},
   {characterId:101014,elementId:101014086,role:'core-buff',label:'木棺强化',stackCap:3,
@@ -51,9 +65,10 @@ export const CN_CORE_BUFFS = Object.freeze([
 
 const coreBuffs = new Map(CN_CORE_BUFFS.map(row=>[row.elementId,row]));
 
-export function getCnCoreBuff({characterId,sourceCharacterId,sourceSkillId,sourceAsset,elementId,effectId}) {
+export function getCnCoreBuff({characterId,sourceCharacterId,sourceSkillId,sourceAsset,elementId,effectId,sourceSnapshotId}) {
   const row=coreBuffs.get(elementId);
-  if(!row||!String(effectId??'').startsWith(`cn-${row.sourceKind}:`))return null;
+  if(!row||row.sourceSnapshotId&&row.sourceSnapshotId!==sourceSnapshotId||
+    !String(effectId??'').startsWith(`cn-${row.sourceKind}:`))return null;
   if(row.sourceSlots){
     const shared=row.sharedWithCharacterId!=null;
     const sourceMatches=row.characterId===sourceCharacterId||(shared&&row.sharedWithCharacterId===sourceCharacterId);

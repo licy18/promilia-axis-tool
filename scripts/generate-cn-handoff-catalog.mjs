@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {writeFileSync} from 'node:fs';
 import { mkdir, mkdtemp, readFile, rename, rmdir, unlink, writeFile } from 'node:fs/promises';
 import { availableParallelism, tmpdir } from 'node:os';
 import { dirname, resolve } from 'node:path';
@@ -7,7 +8,10 @@ import { parseArgs } from 'node:util';
 import { isMainThread, parentPort, Worker, workerData } from 'node:worker_threads';
 
 const repository = fileURLToPath(new URL('../', import.meta.url));
-const sourceSnapshotId = 'cn-pc-3217420-planning';
+const publicBetaSnapshot = 'cn-pc-3217420-planning';
+const liveSnapshot = 'cn-pc-35102511-planning';
+const snapshotBuilds = new Map([[publicBetaSnapshot, '3217420'], [liveSnapshot, '35102511']]);
+const sourceSnapshotId = workerData?.snapshot ?? publicBetaSnapshot;
 const successorKinds = ['normal-attack', 'charged-attack', 'star-skill', 'ultimate', 'switch'];
 const observationMs = 30000;
 const stepMs = 20;
@@ -38,6 +42,11 @@ const evidenceWitnesses = {
     ...[1,2,3,4].map(stage=>({grade:0,inputs:pepeNormalPrefix.slice(0,stage+1),control:stage,form:0,compound:true})),
   ],
   103002: [{ grade:0, inputs:[[2,0],[1,800]], control:1, form:1 }],
+  104001: [
+    { grade:0, inputs:[[3,0],[2,5000]], control:10, form:3 },
+    { grade:0, inputs:[[4,0],[2,5120]], control:10, form:3 },
+    { grade:0, inputs:[[1,0],[1,260],[1,960],[1,1500],[1,2020],[1,2400],[1,3380],[1,4300],[2,5680]], control:10, form:3 },
+  ],
   107001: [
     { grade:0, inputs:[[3,0]], control:42, form:0, compound:true },
     { grade:0, inputs:[[3,0],[2,2560]], control:10, form:4 },
@@ -95,7 +104,7 @@ const evidenceWitnesses = {
   199008: [{ grade:0, inputs:[[2,0],[3,720],[3,4800]], control:12, form:1 }],
 };
 const newCompoundCharacters = new Set([101007,101008,107001,108003,108005,109002,112001,199003]);
-const exactFormWitnessCharacters = new Set([...newCompoundCharacters,107002,107003,109001,111001,112002,199001,199002]);
+const exactFormWitnessCharacters = new Set([...newCompoundCharacters,104001,107002,107003,109001,111001,112002,199001,199002]);
 const xiaoyuA5WitnessOffset = xiaoyuDerivedWitnesses.findIndex(witness =>
   witness.control === 42 && witness.form === 0 && witness.source === 5);
 const rejectedTiming = [
@@ -108,9 +117,9 @@ const unboundReplay = error => error.name === 'Error' &&
   (/^CN /.test(error.message) || error.message === '队伍退场派生未在真实切人数量内收敛');
 
 async function sources() {
-  const [{ createCnNodeSources }, { CN_CURRENT_PLANNING_CATALOG: catalog }, draft, calculation, character, team, boss, engine, handoff, definitions, compiler, completion, resources] =
+  const [{ CN_PLANNING_CATALOGS }, draft, calculation, character, team, boss, engine, handoff, definitions, compiler, completion, resources] =
     await Promise.all([
-      import('../src/cn-search/cnSearchNodeEntry.js'), import('../src/data/cnCurrentPlanningCatalog.js'),
+      import('../src/data/cnCurrentPlanningCatalog.js'),
       import('../src/domain/cnPlanningDraft.js'), import('../src/domain/cnPlanningCalculation.js'),
       import('../src/domain/cnCharacterPlanning.js'), import('../src/domain/cnTeamPlanning.js'),
       import('../src/domain/cnBossRelease.js'), import('../src/simulation/headless/canonicalHeadlessCombatCore.js'),
@@ -119,10 +128,22 @@ async function sources() {
       import('../src/simulation/projection/cnActionCompletions.js'),
       import('../src/simulation/projection/projectCnHeroSpecialResources.js'),
     ]);
-  assert.equal(catalog.sourceSnapshotId, sourceSnapshotId);
+  const catalog = CN_PLANNING_CATALOGS.find(row=>row.sourceSnapshotId===sourceSnapshotId);
+  assert(catalog, `未注册来源快照 ${sourceSnapshotId}`);
+  const cache=new Map();
+  const loadCharacter=id=>{
+    if(!cache.has(id))cache.set(id,readFile(resolve(workerData.root,'src/data/generated/cn-character-sources',
+      sourceSnapshotId,`cnCharacterSource_${id}.json`),'utf8').then(JSON.parse).then(source=>{
+      assert.equal(source.sourceSnapshotId,sourceSnapshotId);
+      return definitions.createImmutableRuntimeSource(source,value=>[value.bundle,value.programs,value.objects,
+        value.formulas,value.bulletGraph,value.sourceTables,value.roster,value.summonSource,value.actionPresentations,
+        value.gradeSource,value.runtimeElementDependencies]);
+    }));
+    return cache.get(id);
+  };
   return { catalog, draft, base: calculation.CN_PLANNING_REFERENCE_BASELINE,
     ...character, ...team, ...boss, ...engine, ...handoff, ...definitions, ...compiler, ...completion, ...resources,
-    load: createCnNodeSources(workerData.root) };
+    load: async ({characterIds})=>({characters:await Promise.all(characterIds.map(loadCharacter))}) };
 }
 
 function relativePoint(entry, key, point, startMs) {
@@ -172,7 +193,7 @@ function createRunner(api, bind, runOptions = {}) {
 
 const lifeFor = (result, id) => result.simulation.cnActionProgramRuns.mainSkillLifecycles.find(row => row.actionId === id);
 
-async function generateHero(api, { characterId, witnessGrade, witnessOffset, witnessCount = witnessBatchSize, summerGrade }) {
+async function generateHero(api, { characterId, witnessGrade, witnessOffset, witnessCount = witnessBatchSize, summerGrade, routesOnly, entriesOnly }) {
   const hero = api.catalog.characters.find(row => row.characterId === characterId);
   assert(hero, `未找到公测角色 ${characterId}`);
   const actorId = `actor-${characterId}`;
@@ -181,10 +202,11 @@ async function generateHero(api, { characterId, witnessGrade, witnessOffset, wit
   const standard = successorKinds.slice(0, 4).map(kind => hero.actions.find(row => row.actionKind === kind));
   assert(standard.every(Boolean), `角色 ${characterId} 缺少四个标准输入入口`);
   const [normal] = standard;
+  const nativeWitness=sourceSnapshotId===liveSnapshot?{nativePanel:1,characterLevel:50}:{nativePanel:1,characterLevel:100};
   const options = {
-    planning: api.draft.createCurrentCnPlanning(), observationMs,
+    planning: api.draft.normalizeCnPlanning({mode:api.draft.CN_PLANNING_MODE,source:api.catalog}), observationMs,
     baseline: { ...api.base, initialEnergy: 100, grade: witnessGrade ?? 0,
-      ...(witnessGrade>0||characterId===108001?{nativePanel:1,characterLevel:100}:{}) },
+      ...(witnessGrade>0||characterId===108001?nativeWitness:{}) },
     teamSlots: [{ characterId }],
   };
   const draft = (skillId, id, startMs, tap = false) => api.draft.createCnPlanningActionDraft({
@@ -193,7 +215,8 @@ async function generateHero(api, { characterId, witnessGrade, witnessOffset, wit
   const members = [source, partnerSource];
   const runners = (reference) => {
     const solo = createRunner(api, (actions, extra) => api.applyCnBossReleaseScope(
-      api.createCnCharacterPlanningInput({ ...reference, ...extra, actions }, source)));
+      api.createCnCharacterPlanningInput({ ...reference, ...extra, actions }, source)),
+    sourceSnapshotId===liveSnapshot?{trustedContract:true}:{});
     const teamOptions = { ...reference, teamSlots: [{ characterId }, { characterId: partner }] };
     const teamBase = api.snapshotRuntimeDefinition(api.prepareCnTeamPlanningBase({ ...teamOptions, actions: [] }, members));
     const compileProject = api.createCnStaticProjectCompiler(teamBase.project, teamBase.gameData);
@@ -204,6 +227,8 @@ async function generateHero(api, { characterId, witnessGrade, witnessOffset, wit
   };
   const {solo,team}=runners(options);
   const entries = [];
+  const normalRoutes = [];
+  const chargeTiers = [];
   const seen = new Set();
   const replayErrors = new Set();
   let witnessReplays=0;
@@ -281,15 +306,17 @@ async function generateHero(api, { characterId, witnessGrade, witnessOffset, wit
 
   async function emit(prefix, kind, result = solo.run(prefix), sourceContext, witnessRun) {
     const predecessor = prefix.at(-1);
-    const rootLife = lifeFor(result, predecessor.id);
+    const predecessorId = witnessRun?.actionId ?? predecessor.id;
+    const predecessorSkillId = witnessRun?.skillId ?? predecessor.skillId;
+    const rootLife = lifeFor(result, predecessorId);
     const readGroup = replay => api.projectCnSemanticMainSkillGroups({scenario:replay.compilation.scenario,
-      lifecycles:replay.simulation.cnActionProgramRuns.mainSkillLifecycles}).find(row=>row.actionId===predecessor.id);
+      lifecycles:replay.simulation.cnActionProgramRuns.mainSkillLifecycles}).find(row=>row.actionId===predecessorId);
     const compoundGrade=witnessRun?.compoundGrade;
     const group=compoundGrade!=null?readGroup(result):null;
     const life = compoundGrade!=null ? lifeFor(result,group?.finalActionId) : rootLife;
-    assert(life && Number.isSafeInteger(life.formIndex), `${hero.name}/${predecessor.id} 未获得执行形态`);
+    assert(life && Number.isSafeInteger(life.formIndex), `${hero.name}/${predecessorId} 未获得执行形态`);
     const previous = prefix.length>1 ? lifeFor(result,prefix.at(-2).id) : null;
-    const hasNewCompound=compoundGrade!=null&&newCompoundCharacters.has(characterId);
+    const hasNewCompound=compoundGrade!=null&&(newCompoundCharacters.has(characterId)||characterId===104001);
     const inputWitness=prefix.map(action=>[action.skillId,action.startMs-rootLife.startedAtMs,
       action.normalInputMode??null,action.chargeDurationMs??null]);
     const charge=result.simulation.cnActionBridges?.chargingPlans?.find(row=>row.actionId===predecessor.id);
@@ -322,7 +349,7 @@ async function generateHero(api, { characterId, witnessGrade, witnessOffset, wit
       const guide = await api.verifyCnHandoffGuide({
         result: base, prefixKey: identity,
         maxReplays,
-        query: { actorId, actionId: predecessor.id, next, ...(anchorMs != null ? { anchorMs } : {}) },
+        query: { actorId, actionId: predecessorId, next, ...(anchorMs != null ? { anchorMs } : {}) },
         replay(point) {
           const actionId = 'next';
           const input = next.inputType === 'switch'
@@ -360,8 +387,8 @@ async function generateHero(api, { characterId, witnessGrade, witnessOffset, wit
           }
           const lives = result.simulation.cnActionProgramRuns.mainSkillLifecycles;
           const group = api.projectCnSemanticMainSkillGroups({ scenario: result.compilation.scenario, lifecycles: lives })
-            .find(row => row.actionId === predecessor.id);
-          stops.set(point.inputAtMs, group ? group.stoppedAtMs : lifeFor(result, predecessor.id)?.stoppedAtMs);
+            .find(row => row.actionId === predecessorId);
+          stops.set(point.inputAtMs, group ? group.stoppedAtMs : lifeFor(result, predecessorId)?.stoppedAtMs);
           const successor = lifeFor(result, actionId);
           if (successor) successorForms.set(point.inputAtMs, {
             skillId: successor.skillId, controlId: successor.controlId, formIndex: successor.formIndex,
@@ -464,10 +491,10 @@ async function generateHero(api, { characterId, witnessGrade, witnessOffset, wit
     const damageTimes = deltas.filter(row => row.actorId === actorId && row.trackKey === 'enemyHpDamage' && row.timeMs >= startMs&&
       (!compound||group.sourceActionIds.includes(row.actionId)));
     const lastDamageDeltaMs = damageTimes.length ? Math.max(...damageTimes.map(row => row.timeMs)) - startMs : null;
-    const derivationWindows=characterId===101010
+    const derivationWindows=characterId===101010&&kind!=='entry'
       ?Object.fromEntries(successorKinds.slice(0,4).map(kind=>[kind,measureDerivationWindows(prefix,result,kind)])):undefined;
     const stanceWindows=characterId===101010?api.projectCnStanceWindows(result.compilation.scenario,
-      result.simulation.cnBuffSkillIndices?.elementWindows).filter(window=>window.actionId===predecessor.id)
+      result.simulation.cnBuffSkillIndices?.elementWindows).filter(window=>window.actionId===predecessorId)
       .map(window=>({elementId:window.elementId,startDeltaMs:window.startMs-startMs,endDeltaMs:window.endMs-startMs})):undefined;
     if(compound&&characterId===109002){
       assert.equal(compound.inputControlId,10900210);
@@ -487,7 +514,7 @@ async function generateHero(api, { characterId, witnessGrade, witnessOffset, wit
         }
       }
     }
-    entries.push({ characterId, skillId: life.skillId, inputSkillId: predecessor.skillId, actionKind: kind,
+    entries.push({ characterId, skillId: life.skillId, inputSkillId: predecessorSkillId, actionKind: kind,
       controlId: life.controlId, formIndex: life.formIndex, naturalStopDeltaMs, bestCutoffDeltaMs, lastDamageDeltaMs,
       ...(compound?{compound}:characterId===109002&&kind==='normal-attack'?{normalStage:prefix.length}:{}),
       ...(exactFormWitnessCharacters.has(characterId)&&characterId!==109002&&(compound||sourceContext)?{
@@ -498,15 +525,76 @@ async function generateHero(api, { characterId, witnessGrade, witnessOffset, wit
       transitions });
   }
 
+  async function emitEntrySkill() {
+    const entryMove = hero.actions.find(row => row.actionKind === 'entry');
+    if (!entryMove) return 0;
+    const entryMembers = [partnerSource, source];
+    const entryTeamOptions = { ...options, teamSlots: [{ characterId: partner }, { characterId }], initialActorId: `actor-${partner}` };
+    const entryTeamBase = api.snapshotRuntimeDefinition(api.prepareCnTeamPlanningBase({ ...entryTeamOptions, actions: [] }, entryMembers));
+    const entryCompileProject = api.createCnStaticProjectCompiler(entryTeamBase.project, entryTeamBase.gameData);
+    const entryTeam = createRunner(api, actions => api.applyCnBossReleaseScope(
+      api.bindCnTeamPlanningActions({ ...entryTeamOptions, actions }, entryTeamBase, entryMembers, entryCompileProject)),
+    { batchTeamNormals: true, compileProject: entryCompileProject, trustedContract: true });
+    const sw = api.draft.createCnPlanningSwitchDraft({
+      catalog: api.catalog, id: 'entry-sw', actorCharacterId: partner, targetCharacterId: characterId, startMs: 0,
+    });
+    const entryResult = entryTeam.run([sw]);
+    const entryActionId = 'entry-sw:enter';
+    if (!lifeFor(entryResult, entryActionId)) return entryTeam.count;
+    await emit([sw], 'entry', entryResult, undefined, {
+      solo: entryTeam, team: entryTeam, actionId: entryActionId, skillId: entryMove.skillId,
+    });
+    return entryTeam.count;
+  }
+
+  if (entriesOnly) {
+    const entryReplays = await emitEntrySkill();
+    return { characterId, entries, normalRoutes, chargeTiers, replays: entryReplays, replayErrors: [...replayErrors] };
+  }
+
   if (witnessGrade == null) {
     const chain = hero.normalChain;
     const chainIds = Array.from({ length: chain.maxInputs }, (_, index) => `normal-${index + 1}`);
     const seed = draft(normal.skillId, chainIds[0], 0, true);
-    const planned = solo.run([seed], { normalChainAuto: { seedActionId: seed.id, ids: chainIds,
-      ...(chain.repeatCounters?.length ? {} : { policy: 'source-window-bounded-normal-inputs' }) } });
+    const replayNormalChain=(startingInputs,first)=>solo.run([...startingInputs,first],{
+      normalChainAuto:{seedActionId:first.id,ids:chainIds,
+        ...(chain.repeatCounters?.length?{}:{policy:'source-window-bounded-normal-inputs'})},
+    });
+    const planned = replayNormalChain([],seed);
     const actualNormals = planned.compilation.scenario.actions.filter(row => chainIds.includes(row.id));
     assert(actualNormals.length, `${hero.name} 未跑出普攻`);
     const prefix = actualNormals.map(action=>draft(normal.skillId,action.id,action.startMs,true));
+    const recordNormalRoute=(kind,result,entryDeltaMs)=>{
+      const lives=result.simulation.cnActionProgramRuns.mainSkillLifecycles;
+      const groups=api.projectCnSemanticMainSkillGroups({scenario:result.compilation.scenario,lifecycles:lives});
+      const steps=result.compilation.scenario.actions.filter(row=>chainIds.includes(row.id)).map(action=>{
+        const life=lifeFor(result,action.id);
+        const phases=groups.find(group=>group.actionId===action.id)?.sourceActionIds??[];
+        return [life.startedAtMs-entryDeltaMs,life.controlId%100,life.formIndex,...phases.filter(id=>id!==action.id)
+          .map(id=>lifeFor(result,id)).filter(Boolean).map(row=>[row.startedAtMs-life.startedAtMs,row.controlId%100,row.formIndex])];
+      });
+      if(steps.length&&steps[0][0]===0)normalRoutes.push({characterId,kind,grade:0,entryDeltaMs,steps,
+        ...(kind==='ultimate'?{minInitialEnergy:100}:{})});
+    };
+    if(sourceSnapshotId===liveSnapshot&&summerGrade==null){
+      recordNormalRoute('open',planned,0);
+      if(characterId===104001){
+        for(const hold of [null,120,600,1200,2000]){
+          const actions=[{...draft(standard[1].skillId,'hold',0),chargeDurationMs:hold}];
+          const result=solo.run(actions);
+          const group=api.projectCnSemanticMainSkillGroups({scenario:result.compilation.scenario,
+            lifecycles:result.simulation.cnActionProgramRuns.mainSkillLifecycles}).find(row=>row.actionId==='hold');
+          const life=lifeFor(result,group?.finalActionId??'hold');
+          if(life)chargeTiers.push({characterId,skillId:standard[1].skillId,chargeDurationMs:hold,
+            targetControlId:life.controlId,targetFormIndex:life.formIndex,targetStartMs:life.startedAtMs});
+          if(!routesOnly&&(hold===120||hold===1200)){
+            assert.equal(life?.formIndex,hold===120?1:2,'源千代松手未执行预期蓄力形态');
+            await emit(actions,'charged-attack',result,undefined,{solo,team,compoundGrade:0});
+          }
+        }
+      }
+      if(routesOnly)return {characterId,entries,normalRoutes,chargeTiers,replays:solo.count,replayErrors:[]};
+    }
     if(summerGrade!=null){
       await emit(prefix,normal.actionKind);
       const a6HeavyDelta=entries.pop().transitions['charged-attack'].safeDeltaMs;
@@ -543,11 +631,26 @@ async function generateHero(api, { characterId, witnessGrade, witnessOffset, wit
         replayErrors:[...replayErrors]};
     }
     for(let length=1;length<=prefix.length;length++)await emit(prefix.slice(0,length),normal.actionKind);
-    for (const move of standard.slice(1)) await emit([draft(move.skillId, 'first', 0)], move.actionKind);
+    for (const move of standard.slice(1)) {
+      const first=draft(move.skillId,'first',0);
+      await emit([first],move.actionKind);
+      if(characterId===104001){
+        const transition=entries.at(-1).transitions['normal-attack'];
+        const entryDeltaMs=transition.safeDeltaMs;
+        if(transition.status==='verified'&&Number.isSafeInteger(entryDeltaMs)){
+          const tap=draft(normal.skillId,chainIds[0],entryDeltaMs,true);
+          const result=replayNormalChain([first],tap);
+          recordNormalRoute(move.actionKind,result,entryDeltaMs);
+        }
+      }
+    }
+    if (sourceSnapshotId === liveSnapshot) {
+      witnessReplays += await emitEntrySkill();
+    }
     const extraRunners=new Map([[0,{solo,team}]]);
     for(const witness of evidenceWitnesses[characterId]??[]){
       if(!extraRunners.has(witness.grade))extraRunners.set(witness.grade,runners({...options,baseline:{
-        ...options.baseline,grade:witness.grade,nativePanel:1,characterLevel:100,
+        ...options.baseline,grade:witness.grade,...nativeWitness,
       }}));
       const run=extraRunners.get(witness.grade);
       const actions=witness.inputs.map(([inputType,startMs,chargeDurationMs],index)=>({
@@ -589,7 +692,8 @@ async function generateHero(api, { characterId, witnessGrade, witnessOffset, wit
         inputGesture:'tap',grade:witnessGrade});
     }
   }
-  return { characterId, witnessGrade, witnessOffset, entries, replays:solo.count+team.count+witnessReplays, replayErrors:[...replayErrors] };
+  return { characterId, witnessGrade, witnessOffset, entries, normalRoutes, chargeTiers,
+    replays:solo.count+team.count+witnessReplays, replayErrors:[...replayErrors] };
 }
 
 function attachXiaoyuDerivationLengths(entries) {
@@ -609,9 +713,9 @@ function attachXiaoyuDerivationLengths(entries) {
   }
 }
 
-function runInThread(bundle, root, batches, onResult) {
+function runInThread(bundle, root, snapshot, batches, onResult) {
   return new Promise((resolve, reject) => {
-    const worker = new Worker(bundle, { workerData: { root, batches } });
+    const worker = new Worker(bundle, { workerData: { root, snapshot, batches } });
     worker.on('message', onResult);
     worker.once('error', reject);
     worker.once('exit', code => code === 0 ? resolve() : reject(new Error(`生成线程退出 ${code}`)));
@@ -621,21 +725,35 @@ function runInThread(bundle, root, batches, onResult) {
 async function main() {
   const { values } = parseArgs({ options: {
     jobs: { type: 'string' }, character: { type: 'string', multiple: true },
-    output: { type: 'string' }, check: { type: 'boolean' },
+    output: { type: 'string' }, check: { type: 'boolean' }, snapshot: { type: 'string' }, 'routes-only':{type:'boolean'},
+    'entries-only':{type:'boolean'},
+    'save-results':{type:'string'},'resume-results':{type:'string'},
   } });
-  const jobs = Number(values.jobs ?? Math.min(8, availableParallelism()));
+  const snapshot=values.snapshot??publicBetaSnapshot;
+  const dataBuild=snapshotBuilds.get(snapshot);
+  assert(dataBuild,`未知来源快照 ${snapshot}`);
+  const jobs = Number(values.jobs ?? Math.min(snapshot===liveSnapshot?4:8, availableParallelism()));
   assert(Number.isSafeInteger(jobs) && jobs >= 1, '--jobs 必须为正整数');
   assert(!values.character || values.output || values.check, '--character 抽样需要提供独立的 --output');
-  const catalogPath = resolve(repository, 'src/data/cn3217420HandoffCatalog.json');
+  const catalogPath = resolve(repository, `src/data/cn${dataBuild}HandoffCatalog.json`);
   const output = values.output ? resolve(values.output) : catalogPath;
+  const routesOnly=values['routes-only']===true;
+  const entriesOnly=values['entries-only']===true;
+  assert(!values['resume-results']||!values.check&&!routesOnly&&!entriesOnly&&snapshot===liveSnapshot&&values.output,
+    '继续阶段仅用于独立的正式版生成，--check 总是重新执行');
+  assert(!(routesOnly||entriesOnly)||snapshot===liveSnapshot&&values.output&&output!==catalogPath&&!values.check,
+    '单独测量连段或入场技须使用正式版并指定独立 --output');
+  assert(snapshot===publicBetaSnapshot||output!==resolve(repository,'src/data/cn3217420HandoffCatalog.json'),
+    '正式版生成不得覆盖公测目录');
   const checkFrozenSubset = values.check && values.character && !values.output;
   assert(!values.character || output !== catalogPath || checkFrozenSubset, '抽样不能覆盖完整目录');
-  const frozen = JSON.parse(await readFile(resolve(repository, 'src/data/cn3217420PlanningCatalog.json'), 'utf8'));
-  assert.equal(frozen.sourceSnapshotId, sourceSnapshotId);
+  const frozen = JSON.parse(await readFile(resolve(repository, `src/data/cn${dataBuild}PlanningCatalog.json`), 'utf8'));
+  assert.equal(frozen.sourceSnapshotId, snapshot);
   const roster = frozen.characters.map(row => row.characterId).sort((a, b) => a - b);
-  assert.equal(roster.length, 23);
+  assert.equal(roster.length, snapshot===liveSnapshot?24:23);
   const ids = values.character ? [...new Set(values.character.map(Number))].sort((a, b) => a - b) : roster;
   assert(ids.every(id => roster.includes(id)), '包含未知公测角色');
+  if(values['save-results'])await mkdir(resolve(values['save-results']),{recursive:true});
   const started = performance.now();
   const temporary = await mkdtemp(resolve(tmpdir(), 'azpr-handoff-catalog-'));
   const bundle = resolve(temporary, 'generate.mjs');
@@ -643,59 +761,95 @@ async function main() {
     const { build } = await import('esbuild');
     await build({ entryPoints: [fileURLToPath(import.meta.url)], outfile: bundle,
       bundle: true, platform: 'node', format: 'esm', logLevel: 'error',
-      define: { 'import.meta.env': JSON.stringify({ MODE: 'cn-boss-public-beta' }) },
+      // Node replays use loadCharacter above, never the Vite import glob.
+      define: { 'import.meta.env': JSON.stringify({ MODE: 'cn-boss-public-beta' }), 'import.meta.glob': 'Object' },
       alias: { '@': resolve(repository, 'src') },
+      plugins: [{name:'node-json-source',setup(esbuild){
+        esbuild.onLoad({filter:/\.json$/},args=>({loader:'js',contents:
+          `import {readFileSync} from 'node:fs';export default JSON.parse(readFileSync(${JSON.stringify(args.path)},'utf8'));`}));
+      }}],
       external: ['esbuild', '../../data/generated/cn-pet-sources/*', '*cnPlanningSupportedFreeInput.json'],
     });
     // Schedule Xiaoyu's independent witness batches first. Assemble rows in
     // roster, witness-grade and source order regardless of completion order.
-    const batches = [
-      ...(ids.includes(109002)?summerGrades.map(summerGrade=>({characterId:109002,summerGrade})):[]),
-      ...(ids.includes(101010)?[...[6,0].flatMap(witnessGrade=>witnessOffsets.map(witnessOffset=>({characterId:101010,witnessGrade,witnessOffset}))),
-        ...intermediateGrades.map(witnessGrade => ({
+    const summerWitnessGrades=snapshot===liveSnapshot?[0]:summerGrades;
+    const xiaoyuWindowGrades=snapshot===liveSnapshot?[0]:[6,0];
+    const xiaoyuExtraGrades=snapshot===liveSnapshot?[]:intermediateGrades;
+    const waveBases=ids.map(characterId=>({characterId}));
+    const batches = routesOnly?ids.map(characterId=>({characterId,routesOnly})):
+      entriesOnly?ids.map(characterId=>({characterId,entriesOnly})):[
+      ...(snapshot===liveSnapshot?waveBases:[]),
+      ...(ids.includes(109002)?summerWitnessGrades.map(summerGrade=>({characterId:109002,summerGrade})):[]),
+      ...(ids.includes(101010)?[...xiaoyuWindowGrades.flatMap(witnessGrade=>witnessOffsets.map(witnessOffset=>({characterId:101010,witnessGrade,witnessOffset}))),
+        ...xiaoyuExtraGrades.map(witnessGrade => ({
           characterId:101010,witnessGrade,witnessOffset:xiaoyuA5WitnessOffset,witnessCount:1,
         }))]:[]),
-      ...ids.map(characterId=>({characterId})),
+      ...(snapshot===publicBetaSnapshot?waveBases:[]),
     ];
-    const lanes = Array.from({ length: Math.min(batches.length, jobs) }, () => []);
-    batches.forEach((batch, index) => lanes[index % lanes.length].push(batch));
     const completed = new Map();
     const errors = [];
     const batchKey = (characterId,witnessGrade,witnessOffset=0) => `${characterId}:${witnessGrade??'base'}:${witnessOffset}`;
     const summerKey=grade=>`109002:compound:${grade}`;
-    const runs = await Promise.allSettled(lanes.map(lane => runInThread(bundle, repository, lane, result => {
+    const keyFor=batch=>batch.summerGrade==null?batchKey(batch.characterId,batch.witnessGrade,batch.witnessOffset):summerKey(batch.summerGrade);
+    const resultPath=(directory,key)=>resolve(directory,key.replaceAll(':','-')+'.json');
+    if(values['resume-results'])for(const batch of batches){
+      const key=keyFor(batch);
+      const prior=await readFile(resultPath(values['resume-results'],key),'utf8').then(JSON.parse).catch(error=>{
+        if(error.code!=='ENOENT')throw error;
+        return null;
+      });
+      if(!prior)continue;
+      assert(prior.snapshot===snapshot&&keyFor(prior)===key&&prior.entries.every(row=>row.characterId===batch.characterId),
+        `续跑来源不符：${key}`);
+      completed.set(key,prior);
+    }
+    const remaining=batches.filter(batch=>!completed.has(keyFor(batch)));
+    const lanes=Array.from({length:Math.min(remaining.length,jobs)},()=>[]);
+    remaining.forEach((batch,index)=>lanes[index%lanes.length].push(batch));
+    const runs = await Promise.allSettled(lanes.map(lane => runInThread(bundle, repository, snapshot, lane, result => {
       if (result.error) {
         errors.push(result.error);
         console.error(result.error);
         return;
       }
-      completed.set(result.summerGrade==null?batchKey(result.characterId,result.witnessGrade,result.witnessOffset):summerKey(result.summerGrade),result);
+      const key=keyFor(result);
+      completed.set(key,result);
+      if(values['save-results'])writeFileSync(resultPath(values['save-results'],key),
+        JSON.stringify({snapshot,...result})+'\n',{encoding:'utf8',flag:'wx'});
       if (result.replayErrors.length) console.error(result.replayErrors.join('\n'));
       const grade=result.summerGrade!=null?` ${result.summerGrade} 弦复合`:
         result.witnessGrade==null?'':` ${result.witnessGrade} 弦 #${result.witnessOffset+1}`;
       console.error(`${completed.size}/${batches.length} ${result.characterId}${grade} · ${result.entries.length} 形态 · ${result.replays} 次回放`);
     })));
-    for (const run of runs) if (run.status === 'rejected') errors.push(run.reason);
+    for (const run of runs) if (run.status === 'rejected') {
+      errors.push(run.reason);
+      console.error(run.reason);
+    }
     assert(!errors.length, `已完成 ${completed.size}/${batches.length}，剩余批次生成失败`);
     assert.equal(completed.size, batches.length);
-    const entries = ids.flatMap(id => {
+    const entries = routesOnly?[]:ids.flatMap(id => {
       const base=completed.get(batchKey(id)).entries;
+      if (entriesOnly) return base;
       if (id === 109002) {
-        const witnesses = summerGrades.flatMap(grade => completed.get(summerKey(grade)).entries);
+        const witnesses = summerWitnessGrades.flatMap(grade => completed.get(summerKey(grade)).entries);
         return [...base, ...witnesses.filter(row => !row.compound.inputWitness),
           ...witnesses.filter(row => row.compound.inputWitness)];
       }
       if(id!==101010)return base;
-      const derived=[0,6].flatMap(grade=>witnessOffsets.flatMap(offset=>completed.get(batchKey(id,grade,offset)).entries));
-      const intermediate = intermediateGrades.flatMap(grade =>
+      const derived=[...xiaoyuWindowGrades].sort((a,b)=>a-b).flatMap(grade=>witnessOffsets.flatMap(offset=>completed.get(batchKey(id,grade,offset)).entries));
+      const intermediate = xiaoyuExtraGrades.flatMap(grade =>
         completed.get(batchKey(id,grade,xiaoyuA5WitnessOffset)).entries);
       const combined=[...base,...derived,...intermediate];
       attachXiaoyuDerivationLengths(combined);
       return combined;
     });
-    const header = { schemaVersion: 1, sourceSnapshotId: 'cn-pc-3217420',
-      reference: { planningSourceSnapshotId: sourceSnapshotId, observationMs, stepMs, attackSpeed: 1, initialEnergy: 100, grade: 0 },
-      characterIds: ids };
+    const header = { schemaVersion: 1, sourceSnapshotId: `cn-pc-${dataBuild}`,
+      reference: { planningSourceSnapshotId: snapshot, observationMs, stepMs, attackSpeed: 1, initialEnergy: 100, grade: 0 },
+      characterIds: ids,
+      ...(snapshot===liveSnapshot?{
+        normalRoutes:ids.flatMap(id=>completed.get(batchKey(id)).normalRoutes),
+        chargeTiers:ids.flatMap(id=>completed.get(batchKey(id)).chargeTiers),
+      }:{}) };
     const serializedRows = entries.map(row => JSON.stringify(row));
     const serialized = `${JSON.stringify(header).slice(0, -1)},\n"entries":[\n${serializedRows.join(',\n')}\n]}\n`;
     if (values.check) {

@@ -1,0 +1,126 @@
+{
+  "sourceSnapshotId": "cn-pc-35102511-planning",
+  "dataBuild": "35102511",
+  "assets": [
+    {
+      "path": "assets/35102511/characters/tex_icon_hero_get_104001.png",
+      "authoredName": "tex_icon_hero_get_104001.png",
+      "bytes": 860304,
+      "sha256": "a1e6807447e8f4812eb87e07d7bbd57fca694c4e3e13be74387e4a1903d5a01f",
+      "sourceAssetPath": "Assets/ResourcesAssets/UI/Texture/HeroGet/tex_icon_hero_get_104001.png",
+      "sourceBundleCrc32": "c136e1da"
+    },
+    {
+      "path": "assets/35102511/characters/tex_hero_head_big_104001.png",
+      "authoredName": "tex_hero_head_big_104001.png",
+      "bytes": 96090,
+      "sha256": "e6668c5ef06d3bbd922d7990bbac8dd7ef6f5f738345c24a71a5406641118244",
+      "sourceAssetPath": "Assets/Arts/UI/Icon/HeroHeadBig/tex_hero_head_big_104001.png",
+      "sourceBundleCrc32": "8b5403b5"
+    },
+    {
+      "path": "assets/35102511/characters/crop_tex_icon_hero_bgfull_104001__z81.png",
+      "authoredName": "crop_tex_icon_hero_bgfull_104001__z81.png",
+      "bytes": 3188238,
+      "sha256": "9a8f8842e1f3ee20938bae2a1f9dd3877609289856204e456331b5bc94b042fc",
+      "sourceAssetPath": "Assets/ResourcesAssets/UI/Texture/GachaHero/GachaHeroSR/tex_icon_hero_bgfull_104001__z81.png",
+      "sourceBundleCrc32": "63358987"
+    },
+    {
+      "path": "assets/35102511/pets/tex_pet_kibo_card_kibo_500639.png",
+      "authoredName": "tex_pet_kibo_card_kibo_500639.png",
+      "bytes": 223019,
+      "sha256": "0d933df1273b6d6ed8909a37447039d1e46a7eacb32a31f8684d5558c3c3910b",
+      "sourceAssetPath": "Assets/ResourcesAssets/UI/Texture/PetBoxIcon/tex_pet_kibo_card_kibo_500639.png",
+      "sourceBundleCrc32": "d50e223b"
+    },
+    {
+      "path": "assets/35102511/pets/tex_icon_pet_500639.png",
+      "authoredName": "tex_icon_pet_500639.png",
+      "bytes": 124739,
+      "sha256": "05f5cc3050c6d896bcfa40c8d5036dedc4e95d761dd8068e0a614a24e75f3c0f",
+      "sourceAssetPath": "Assets/Arts/UI/Icon/Pet/tex_icon_pet_500639.png",
+      "sourceBundleCrc32": "5f657c14"
+    },
+    {
+      "path": "assets/35102511/pets/tex_icon_petskill_500639_01.png",
+      "authoredName": "tex_icon_petskill_500639_01.png",
+      "bytes": 4324,
+      "sha256": "c292efe3493f22b31f443c253c48834a150b7d8791ea1b6d673ca9049af7381d",
+      "sourceAssetPath": "Assets/Arts/UI/Icon/SkillIcon/tex_icon_petskill_500639_01.png",
+      "sourceBundleCrc32": "de02e063"
+    },
+    {
+      "path": "assets/35102511/loadout/tex_icon_soulessences_104001_086.png",
+      "authoredName": "tex_icon_soulessences_104001_086.png",
+      "bytes": 216745,
+      "sha256": "7a0f1bf04b57f0f04c092a02cddec873334ade582b13767e0a47e0799ddc99ae",
+      "sourceAssetPath": "Assets/Arts/UI/Icon/SoulEssenceS/tex_icon_soulessences_104001_086.png",
+      "sourceBundleCrc32": "7e42add7"
+    },
+    {
+      "path": "assets/35102511/loadout/tex_icon_soulessenceb_104001_086.png",
+      "authoredName": "tex_icon_soulessenceb_104001_086.png",
+      "bytes": 73649,
+      "sha256": "a05e69fc456904dbced7180c5bf497465f306d169df2dbe68820af29f3f984af",
+      "sourceAssetPath": "Assets/Arts/UI/Icon/SoulEssenceB/tex_icon_soulessenceb_104001_086.png",
+      "sourceBundleCrc32": "ef3ebc9c"
+    },
+    {
+      "path": "assets/35102511/loadout/tex_icon_soulessence_face_104001_086.png",
+      "authoredName": "tex_icon_soulessence_face_104001_086.png",
+      "bytes": 355175,
+      "sha256": "e2f60d9eaf0f10e7911379b500993f44000813300b1655cd495036274d6fd870",
+      "sourceAssetPath": "Assets/ResourcesAssets/UI/Texture/SoulessenceFace/tex_icon_soulessence_face_104001_086.png",
+      "sourceBundleCrc32": "edbb4416"
+    },
+    {
+      "path": "assets/35102511/loadout/tex_icon_soulessences_104001_148.png",
+      "authoredName": "tex_icon_soulessences_104001_148.png",
+      "bytes": 223393,
+      "sha256": "a7f720b4fa4a6e8b888a53c16b0c4036ed5892c73e5b0a1d6c14c967f18fb39a",
+      "sourceAssetPath": "Assets/Arts/UI/Icon/SoulEssenceS/tex_icon_soulessences_104001_148.png",
+      "sourceBundleCrc32": "90892b33"
+    },
+    {
+      "path": "assets/35102511/loadout/tex_icon_soulessenceb_104001_148.png",
+      "authoredName": "tex_icon_soulessenceb_104001_148.png",
+      "bytes": 78532,
+      "sha256": "664ecfd7af9679fc1fb22bac2c49383af6c5e26feb7aad5be51c1e36861c38ec",
+      "sourceAssetPath": "Assets/Arts/UI/Icon/SoulEssenceB/tex_icon_soulessenceb_104001_148.png",
+      "sourceBundleCrc32": "2e66f3ad"
+    },
+    {
+      "path": "assets/35102511/loadout/tex_icon_soulessence_face_104001_148.png",
+      "authoredName": "tex_icon_soulessence_face_104001_148.png",
+      "bytes": 506037,
+      "sha256": "d2e47fd336846a82bbb73ec252e34466fbe5f5a7e3f6756c5fec05103a4fb175",
+      "sourceAssetPath": "Assets/ResourcesAssets/UI/Texture/SoulessenceFace/tex_icon_soulessence_face_104001_148.png",
+      "sourceBundleCrc32": "efbbe6bb"
+    },
+    {
+      "path": "assets/35102511/loadout/tex_icon_soulessences_104001_164.png",
+      "authoredName": "tex_icon_soulessences_104001_164.png",
+      "bytes": 227483,
+      "sha256": "b3acd7d62d1d57acb7f93998dacedae09222bd57d575893653970fd1ac211baa",
+      "sourceAssetPath": "Assets/Arts/UI/Icon/SoulEssenceS/tex_icon_soulessences_104001_164.png",
+      "sourceBundleCrc32": "78e9f28d"
+    },
+    {
+      "path": "assets/35102511/loadout/tex_icon_soulessenceb_104001_164.png",
+      "authoredName": "tex_icon_soulessenceb_104001_164.png",
+      "bytes": 81671,
+      "sha256": "39a1cce7050a0ec84a7b17d147d7e28deefc28dbb72e922dc8dad801ebb09f38",
+      "sourceAssetPath": "Assets/Arts/UI/Icon/SoulEssenceB/tex_icon_soulessenceb_104001_164.png",
+      "sourceBundleCrc32": "aef90fd6"
+    },
+    {
+      "path": "assets/35102511/loadout/tex_icon_soulessence_face_104001_164.png",
+      "authoredName": "tex_icon_soulessence_face_104001_164.png",
+      "bytes": 654993,
+      "sha256": "cf58083a3177f017aa8ac54c736f8ca4c1346e420171cc657315dfead9813941",
+      "sourceAssetPath": "Assets/ResourcesAssets/UI/Texture/SoulessenceFace/tex_icon_soulessence_face_104001_164.png",
+      "sourceBundleCrc32": "27e3632e"
+    }
+  ]
+}

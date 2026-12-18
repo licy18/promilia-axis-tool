@@ -1695,7 +1695,7 @@ const actionChargeConfig = computed(() => {
   const characterId = normalizeHeroNumericId(propAction.actorCharacterId ?? propAction.actorId);
   const inputSkillId = Number(propAction.inputSkillId ?? propAction.skillId);
   const presets = Number.isSafeInteger(characterId) && Number.isSafeInteger(inputSkillId)
-    ? listCnChargeTierPresets(characterId, inputSkillId)
+    ? listCnChargeTierPresets(characterId, inputSkillId,propAction.sourceSnapshotId)
     : [];
   const chargeDurationMs = Number.isSafeInteger(propAction.chargeDurationMs) ? propAction.chargeDurationMs : null;
   return {
@@ -1823,6 +1823,7 @@ function resolveActionEffectSafeInfo(propAction) {
   const skillId = Number(propAction.inputSkillId ?? propAction.skillId);
   if (!Number.isSafeInteger(charId) || !Number.isSafeInteger(skillId)) return null;
   const entry = lookupCnStaticHandoffEntry({
+    sourceSnapshotId: propAction.sourceSnapshotId ?? props.report?.identity?.sourceSnapshotId,
     characterId: charId,
     skillId,
     controlId: propAction.mainLifecycle?.controlId != null ? Number(propAction.mainLifecycle.controlId) : undefined,
@@ -1897,6 +1898,7 @@ function resolveActionEffectSafeInfo(propAction) {
   const prefixActions = semantic.filter(a => Number(a.startMs ?? 0) <= propStartMs);
   const reportCoversPrefix = reportMatchesActionPrefix(props.report, prefixActions, propStartMs, props.stale);
   const guide = resolveCnStaticHandoffGuide({
+    sourceSnapshotId: propAction.sourceSnapshotId ?? props.report?.identity?.sourceSnapshotId,
     actions: prefixActions,
     projectedActions: prefixActions,
     report: reportCoversPrefix ? props.report : null,

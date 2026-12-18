@@ -1,6 +1,6 @@
 import {evaluateCnNativeFormula} from './cnNativeFormula';
 import {compileCnEntryBuffEffects} from './cnEntryBuffEffects';
-import {CN_PET_BATTLE_CLEAR_POLICY,compileCnNativeActorPropertyInjection,supportsCnNativeActorPropertySource} from './cnActorPropertyEffects';
+import {CN_LIVE_ACTOR_BATTLE_CLEAR_POLICY,CN_PET_BATTLE_CLEAR_POLICY,compileCnNativeActorPropertyInjection,supportsCnNativeActorPropertySource} from './cnActorPropertyEffects';
 import {resolveActiveEffectsAt} from '../runtime/effectRuntimeTimeline';
 import {qFromFloat,qFromInt,qDiv} from './verifiedCombatFormulaRuntime';
 import {compareSourceSequencePaths} from '../../domain/actionSourceSequence';
@@ -267,7 +267,7 @@ export function supportsCnSingleCoverDispel(element,targets) {
 
 // SpecificElement + DispelExist + AllLayer (5a3cf40 / 5a3d6ff).
 // These are admitted execution events; this handler does not grant new immunity.
-import {CN_PUBLIC_BETA_BUILD,isCnRuntimeBuild} from '../compiler/cnSourceSnapshot';
+import {CN_PUBLIC_BETA_BUILD,CN_LIVE_35102511_SOURCE_ID,isCnLive35102511Build,isCnRuntimeBuild} from '../compiler/cnSourceSnapshot';
 
 export function compileCnCounterDispels({scenario,events=[],actionExecutionPlan,allowCoverBuffs=false,allowCoverProperties=false,allowCoverTriggers=false,allowPassiveSources=false}) {
   const commands=[],journal=[],unhandled=[],skillIndexResets=[],triggerRemovals=[],seen=new Set();
@@ -687,7 +687,7 @@ export function bindCnActionLayerInjections({scenario,binding}) {
               (fields[name]??[]).map((_,childIndex)=>[`${name}:${childIndex}`,sample?.()])));
             nativeBuffApplications.push({...event,propertyChildSamples:children});
           }else if(supportsCnNativeActorPropertySource(element,1,null,binding.fixedBattleReference?.battleActive===true&&CN_PET_BATTLE_CLEAR_POLICY,
-            formulas,scenario.sourceSnapshot?.id===CN_PUBLIC_BETA_SOURCE_ID,!!cast.geneProvenance))
+            formulas,[CN_PUBLIC_BETA_SOURCE_ID,CN_LIVE_35102511_SOURCE_ID].includes(scenario.sourceSnapshot?.id),!!cast.geneProvenance))
             nativePropertyApplications.push(event);
           else if(ref.type==='ConfigTTriggerElementParams'&&(!window||fields.triggerParam1===1000&&fields.zeroEffectList?.length))
             nativeTriggerApplications.push(event);
@@ -1111,7 +1111,8 @@ export function bindCnActionLayerInjections({scenario,binding}) {
       }
       const singleLayerTargets=binding.nativeLayerState&&element.source.type==='ConfigTImmuneElementParams'?
         (fields.elementDataList??[]).filter(ref=>!ref.null).map(ref=>nodes.get(`${ref.assetPath}|${ref.localId}`)):[];
-      if(binding.nativeLayerState&&scenario.build===CN_PUBLIC_BETA_BUILD&&element.source.type==='ConfigTImmuneElementParams'&&
+      if(binding.nativeLayerState&&(scenario.build===CN_PUBLIC_BETA_BUILD||
+          isCnLive35102511Build(scenario.build)&&fields.elementConfigId===101014088)&&element.source.type==='ConfigTImmuneElementParams'&&
           instruction.opcode==='inject-own'&&!heroOwn&&!playerOwn&&!receipt.independentInstanceId&&
           fields.immuneType?.rawValue===1&&fields.elementImmuneType?.rawValue===1&&fields.immuneLayerType?.rawValue===1&&
           fields.immuneCampType?.rawValue===1&&fields.formulaParams?.fields?.function_1===1&&fields.formulaParams.fields.formulaParamValues[6]===10000&&
@@ -1313,7 +1314,7 @@ export function bindCnActionLayerInjections({scenario,binding}) {
 // layer count (5a3fdb0 / 5a401e0). Admission compares random > probability*10000,
 // so even the zero-probability boundary must preserve the sampled value.
 // positive Layers injection into a permanent Overlying counter Buff.
-export function compileCnLayerInjections({scenario,events=[],actionExecutionPlan,immunityWindows=[],resolveProperty,commonMarkAcquisition=false,elementClock,effectTimeline,executeTeamProperty}) {
+export function compileCnLayerInjections({scenario,events=[],actionExecutionPlan,immunityWindows=[],resolveProperty,commonMarkAcquisition=false,elementClock,effectTimeline,executeTeamProperty,fixedBattleReference}) {
   const commands=[],journal=[],commonMarkGains=[],buffApplications=[],seen=new Set();
   for(const event of events) {
     const {source,data}=event.element??{},fields=data?.fields;
@@ -1388,7 +1389,11 @@ export function compileCnLayerInjections({scenario,events=[],actionExecutionPlan
           teamPropertyApplied||=shared;
           continue;
         }
-        const property=compileCnNativeActorPropertyInjection({scenario,event,element:target,layerCount:amount.value,index,evaluate,clock:elementClock,effectTimeline});
+        const liveBattleProperty=isCnLive35102511Build(scenario.build)&&fixedBattleReference?.battleActive&&
+          [104001597,104001605].includes(b.elementConfigId);
+        const property=compileCnNativeActorPropertyInjection({scenario,event:liveBattleProperty?{...event,fixedBattleReference}:event,
+          element:target,layerCount:amount.value,index,evaluate,clock:elementClock,effectTimeline,
+          ...(liveBattleProperty?{sourceExitReference:CN_LIVE_ACTOR_BATTLE_CLEAR_POLICY}:{})});
         if(property.command)commands.push(property.command);
         journal.push({...provenance,...property.journal});continue;
       }

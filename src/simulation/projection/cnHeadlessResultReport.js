@@ -71,7 +71,7 @@ function deriveFallbackNonCriticalReference(report){
 const pick=(value,keys)=>Object.fromEntries(keys.filter(k=>value?.[k]!==undefined).map(k=>[k,value[k]]));
 const eventKeys=['id','eventId','hitKey','actionId','actorId','sourceActionId','parentId','receiptId','elementId','element','targetId','timeMs','endMs','sourceSequencePath','kind','operation','reason','status','sourceKey','type','ordinal','index','before','after','consumed','count','amount','admitted','valueRaw','grade','elapsedSeconds','triggered','listenerId','skillId','formIndex','executionStatus','layerCount','layerControlSource','layerEvaluation','elementIds','policy','serverReceiptObserved','calculationPhase','affectsTriggeringOutput','damageElementId','eventType','passed','trigger','sourcePolicy','slot','baseSkillId','expiresAtMs','durationMs','phase','stepMs','totalSeconds'];
 const event=value=>({...pick(value,eventKeys),...pick(value,['entityId','characterId','playerControl','switchRequestId','applied','declared','randomSample','effectName','sourceEffectName','attributeId','parentElementId','acquisitionKind','combineType','presentationKind','presentationRendered','numericalSideEffects','controllingActorId','allLayers','ownDeadRemove','recentElementId','comparisonPassed','comparisonCount','candidates','selectedElementId','recordPolicy','recordPlayerResonance','sourceSpecialElementId','causedByHitKey']),...(value?.storageScope?{storageScope:value.storageScope}:{}),...(value?.lifecycleApplied!=null?{lifecycleApplied:value.lifecycleApplied}:{}),...(value?.evaluation?{conditionValue:value.evaluation.value}:{}),
-  ...pick(value,['damageType','damageElementalType','damageSkillId','skillTags','selfEntityId','sourceEntityId','sourceListenerId','admissionCondition',
+  ...pick(value,['damageType','damageElementalType','damageSkillId','skillTags','selfEntityId','sourceEntityId','sourceListenerId','admissionCondition','targetSlot',
     'slotPolicy','timeTrigger','listenerOpenedAtMs','listenerEndMs','nativeAcquisition','nativeMarkerEvent','nativeDamageChainEvent','nativeDefeat','teamProperty','teamBuff','teamSpCopy','stackAfter','delivery','holderActorId','holderControlled','holderInField','shieldInstanceId']),
   ...pick(value,['attackerEntityId','executorEntityId','creatorEntityId','ownerActorId','independentInstanceId','sourceActorId','receiverActorId',
     'healerEntityId','healerEntityKind','healingReceiverKind','receiverEntityId','nativeSkillId','healingSkillId','elementSource']),
@@ -89,6 +89,8 @@ const event=value=>({...pick(value,eventKeys),...pick(value,['entityId','charact
     ...(value.reference?{reference:structuredClone(value.reference)}:{})}:{}),
   ...(['native-mutually-exclusive-buff-replaced','native-mutually-exclusive-buff-rejected'].includes(value?.kind)?
     pick(value,['previousNativeEndTimeSeconds','nativeEndTimeSeconds']):{}),
+  ...(value?.kind==='native-team-buff-application'&&value.receiverPolicy==='source-coffin-own-player-reference'?
+    pick(value,['instructionSourceKey','summonedItemInstanceId']):{}),
   ...(value?.listenerPolicy==='source-owner-element-event-main-skill-cast-reference'?pick(value,['conditionMode','conditionElementIds']):{}),
   ...pick(value,['configuredDurationMs','deferredSkillIds','deferredSustainElementId','executionDeferred']),
   ...pick(value,['nativePassiveCastId','triggerSourceActorId','triggerTargetActorId','listenerPolicy','mainSkillInterrupted','loadPolicy',
@@ -480,8 +482,20 @@ export function createCnResultReport(result,inputPath,options={}) {
       cooldownReadiness:cn.cnCooldownReadiness,effects:timelineEffects,
       snapshots:states.snapshots,deltas:states.runtimeDeltas};
     attachTimelineProjections(timelineInput,result,options);
-    return {schemaVersion:1,kind:'cn-edit-fast-report',inputPath,observationEndMs,actions,mainSkillLifecycles,
+    const rawPlanningAdapter=scenario.sourceProject?.metadata?.planningAdapter;
+    const executedSkillIds=rawPlanningAdapter?.actionPresentations?new Set([
+      ...actions.map(a=>a.skillId),...mainSkillLifecycles.map(l=>l.skillId),
+    ]):null;
+    const editPlanningAdapter=rawPlanningAdapter?{
+      ...(Array.isArray(rawPlanningAdapter.actions)?{actions:rawPlanningAdapter.actions}:{}),
+      ...(executedSkillIds?{actionPresentations:Object.fromEntries([...executedSkillIds]
+        .filter(id=>rawPlanningAdapter.actionPresentations[id]!=null)
+        .map(id=>[id,rawPlanningAdapter.actionPresentations[id]]))}:{}),
+    }:null;
+    const sourceHandoffContexts=projectCnHandoffSourceContexts(scenario,cn.cnActionProgramRuns?.mainSkillLifecycles);
+    return {schemaVersion:1,kind:'cn-edit-fast-report',inputPath,identity:cn.identity,observationEndMs,actions,mainSkillLifecycles,
       triggeredSkillGroups,triggeredSkillFragments,chargingInputs,normalInputGestures,teamSwitches,playerSwitchExits,
+      sourceHandoffContexts,...(editPlanningAdapter?{planningAdapter:editPlanningAdapter}:{}),
       stanceWindows,specialResources,totals,appliedTotals,
       ...(fixedBossMetrics?{clockTrace:fixedBossMetrics.clockTrace,metricsByBasis:fixedBossMetrics.metricsByBasis}:{}),
       timelineOverlays:timelineInput.timelineOverlays,resourceCurves:timelineInput.resourceCurves,

@@ -1,4 +1,4 @@
-import {createCnCharacterPlanningInput,inspectCnCharacterPlanning} from './cnCharacterPlanning';
+import {createCnCharacterPlanningInput,inspectCnCharacterPlanning,supportsCnPlanningRuntimeSource} from './cnCharacterPlanning';
 import {cnActionRejection} from './cnActionRejection';
 import {resolveCnPlanningSource,createCnPlanningActionDraft,validateCnPlanningActions} from './cnPlanningDraft';
 import {createCnTeamSwitchBinding,compileCnTeamSwitches,assertCnTeamForegroundInputs} from '../simulation/compiler/compileCnTeamSwitches';
@@ -29,7 +29,7 @@ export function createCnTeamPlanningInput(options,sources,loadoutCatalog=options
 // bound from the actual candidate, with the same compiler as Workbench.
 export function prepareCnTeamPlanningBase(options,sources,loadoutCatalog=options.loadoutCatalog,sceneReference=null,skills=[]){
   const selected=options.teamSlots.filter(slot=>slot.characterId!=null),current=resolveCnPlanningSource(options.planning);
-  if(selected.length<2||selected.length>3||current.historical||new Set(selected.map(slot=>slot.characterId)).size!==selected.length)
+  if(selected.length<2||selected.length>3||!supportsCnPlanningRuntimeSource(current)||new Set(selected.map(slot=>slot.characterId)).size!==selected.length)
     throw new Error('队伍参考计算需要当前客户端的二至三位不同角色');
   const issues=validateCnPlanningActions(options.planning,skills,options.teamSlots);
   if(issues.length)throw new Error(issues.join('；'));

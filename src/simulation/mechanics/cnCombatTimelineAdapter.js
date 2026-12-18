@@ -1,6 +1,6 @@
 import { createThreeValueMechanicsAdapterRegistry } from './threeValueMechanicsAdapter';
 import {cnActionRejection} from '../../domain/cnActionRejection';
-import {CN_PUBLIC_BETA_BUILD,CN_PUBLIC_BETA_SOURCE_ID,isCnRuntimeIdentity} from '../compiler/cnSourceSnapshot';
+import {CN_PUBLIC_BETA_BUILD,CN_PUBLIC_BETA_SOURCE_ID,isCnLive35102511Build,isCnRuntimeIdentity} from '../compiler/cnSourceSnapshot';
 import {projectCnNormalPressContinuations} from '../projection/cnNormalContinuations';
 import { compileCnActionProgramInputs,getCnScenarioObservedProgramPrefix } from '../compiler/compileCnActionProgramInputs';
 import {compileCnActorGradeBindings} from '../compiler/compileCnActorGradeBindings';
@@ -81,7 +81,8 @@ export function createCnMarkCommands({scenario,transitions,elementPropertyIds={}
       throw new Error('CN light periodic mark requires its damage event compiler');
     for (const actor of scenario.actors) {
       commands.push({id:`cn-mark:${id}:${actor.id}`,sourceActionId,effectId:`cn-mark:${element}:holding`,
-        effectName:scenario.build===CN_PUBLIC_BETA_BUILD?`${CN_MARK_LABELS[element]}印记`:`三测${element}印记`,sourceActorId:transition.sourceActorId,
+        effectName:scenario.build===CN_PUBLIC_BETA_BUILD||isCnLive35102511Build(scenario.build)?
+          `${CN_MARK_LABELS[element]}印记`:`三测${element}印记`,sourceActorId:transition.sourceActorId,
         operation:count>0?'apply':'remove',targetKind:'actor',targetId:actor.id,timeMs,
         durationMs:null,stackMode:'replace',stackDelta:1,maxStacks:1,
         sourceStatus:'verified-tuning-mark-generated',generatedVerified:true,appliedToCalculators:true,
@@ -283,12 +284,14 @@ function createCnCombatTimelineBinding({scenario,contract,actionExecutionPlan=nu
   contract=compileCnActorGradeBindings({scenario,contract});
   contract = { ...contract, nativeSkillBindings: compileCnScenarioSkillBindings({ scenario, binding: contract?.nativeSkillBindings }) };
   const publicBeta=contract.build===CN_PUBLIC_BETA_BUILD||scenario.build===CN_PUBLIC_BETA_BUILD;
+  const live=isCnLive35102511Build(scenario.build)||isCnLive35102511Build(contract.build);
   if (!isCnRuntimeIdentity(contract)||!Array.isArray(contract.packets)||
-      publicBeta&&(contract.rulesetId!==scenario.rulesetId||contract.build!==scenario.build))
+      (publicBeta||live)&&(contract.rulesetId!==scenario.rulesetId||contract.build!==scenario.build))
     throw new TypeError('explicit current CN timeline contract required');
   const damageProfile=scenario.cnDamageProfile??null;
-  if((contract.build===CN_PUBLIC_BETA_BUILD||damageProfile)&&
-      (contract.build!==CN_PUBLIC_BETA_BUILD||!isCnRuntimeIdentity(damageProfile)||damageProfile.build!==contract.build))
+  const usesNativeDamageProfile=contract.build===CN_PUBLIC_BETA_BUILD||live;
+  if((usesNativeDamageProfile||damageProfile)&&
+      (!usesNativeDamageProfile||!isCnRuntimeIdentity(damageProfile)||damageProfile.build!==contract.build))
     throw new TypeError('公测时间轴缺少同版本伤害规则');
   if (!['none','native-ordered'].includes(contract.shieldPolicy)) throw new Error('explicit CN shield policy required');
   const actorHpBaselines={...(contract.actorHpBaselines??{})},healingJournal=[],healingByHitKey=new Map();
@@ -469,7 +472,7 @@ function createCnCombatTimelineBinding({scenario,contract,actionExecutionPlan=nu
   const bulletOwnBinding=resolveCnActionLayerBulletOwnBinding({contract,events:bulletRuns.ownEvents,catalog:birthInput?.catalog});
   const petBulletOwnReceipts=bulletRuns.ownEvents.filter(event=>event.nativePetInstanceId).map(event=>
     ({...event,kind:'native-pet-own-bullet-receipt',ownInjectionAdmitted:true}));
-  const petNeedsSharedConsume=publicBeta&&petBulletOwnReceipts.some(event=>
+  const petNeedsSharedConsume=(publicBeta||live)&&petBulletOwnReceipts.some(event=>
     event.ownElements.some(ref=>ref.type==='ConfigTConsumePackElementParams'));
   const programElements=contract.actionLayerBindings?.nativeLayerState
     ?bindCnProgramElementWindows({scenario,operations:programRuns.unhandled}):{receipts:[],unhandled:programRuns.unhandled};
@@ -879,7 +882,7 @@ function createCnCombatTimelineBinding({scenario,contract,actionExecutionPlan=nu
   const targetSourceEvents=[];
   const weakBreak=createCnWeakBreakRuntime({scenario,binding:contract.weakBreakReference,clock:worldClock.worldTimeScale,onEnter:event=>{
     dispatchTargetSourceEvent(event);
-    if(publicBeta)dispatchActualBreak(event);
+    if(publicBeta||live)dispatchActualBreak(event);
   }});
   const jointStrikes=(scenario.cnPostCounterInputDerivations??[]).flatMap(row=>{
     if(!row.jointStrike)return [];
@@ -1374,6 +1377,8 @@ function createCnCombatTimelineBinding({scenario,contract,actionExecutionPlan=nu
   const automaticCharging=compileCnAutomaticChargingInputs({scenario,operations:programRuns.unhandled,
     lifecycles:programRuns.mainSkillLifecycles,programs:contract.automaticActionPrograms?.templates.map(t=>t.program),
     journal:programRuns.journal,binding:contract.automaticChargingInputs,
+    skillLogicRows:contract.automaticActionBridges?.cooldownSources?.logicRows,
+    authoredChargingRequests:generatedBridges.chargingRequests,
     isControllingAt:(actorId,timeMs,path,action)=>{
       const state=programRuns.playerSwitchState??contract.teamSwitchState?.state;
       // A public same-time cast is already routed after the semantic switch.
@@ -1384,7 +1389,7 @@ function createCnCombatTimelineBinding({scenario,contract,actionExecutionPlan=nu
       return state?resolveCnPlayerControlAt(state,timeMs,path)?.actorId===actorId:scenario.actors.length===1&&scenario.actors[0].id===actorId;
     }});
   if(contract.automaticChargingInputs){
-    if(contract.automaticActionBridges.inputs.some(input=>input.skillEventType===4&&contract.automaticChargingInputs.inputs.some(entry=>entry.actionId===input.actionId)))
+    if(!live&&contract.automaticActionBridges.inputs.some(input=>input.skillEventType===4&&contract.automaticChargingInputs.inputs.some(entry=>entry.actionId===input.actionId)))
       throw new Error('同一动作不能混合原生与自动Charging输入');
     actionBridges.requests.push(...automaticCharging.requests);actionBridges.journal.push(...automaticCharging.journal);
     actionBridges.chargingPlans=automaticCharging.plans;
@@ -2943,7 +2948,7 @@ function createCnCombatTimelineBinding({scenario,contract,actionExecutionPlan=nu
             }
             if (item.prefix!==1||item.isFilter||item.customInt!==0)
               throw new Error('unbound CN native property selector');
-            if (scenario.build===CN_PUBLIC_BETA_BUILD&&item.targetType===2&&[5,-2].includes(item.typeInt)) {
+            if ((scenario.build===CN_PUBLIC_BETA_BUILD||live)&&item.targetType===2&&[5,-2].includes(item.typeInt)) {
               const hp=input.stateBefore?.enemyHp;
               // A fresh scenario starts at full HP. Continued cycles carry a
               // separate maximum because their initial HP can be lower.
@@ -3261,7 +3266,7 @@ function createCnCombatTimelineBinding({scenario,contract,actionExecutionPlan=nu
     } else if (input.trackKey==='enemyToughnessDamage') {
       if (!packet.weakness) throw new TypeError('CN weakness inputs missing');
       const elementType=packet.damage?.elementType;
-      const elementWeaknessId=scenario.build===CN_PUBLIC_BETA_BUILD&&Number.isInteger(elementType)&&elementType>=0&&elementType<=9?205+elementType:null;
+      const elementWeaknessId=(scenario.build===CN_PUBLIC_BETA_BUILD||live)&&Number.isInteger(elementType)&&elementType>=0&&elementType<=9?205+elementType:null;
       const calculated=calculateCnWeakness({...packet.weakness,breakValue:packet.weakness.breakValue+(extras.get(230)??0),
         inBreak:weakBreak?.inBreak()??packet.weakness.inBreak,
         skillMultiplier:packet.weakness.nativeSkillInfoBinding?.hasSkillInfo===false?1:extras.get(222)||percent.get(222)?qToNumber(qDiv(qAdd(

@@ -1,5 +1,6 @@
 import previousSource from '../data/generated/cnHeroPetCommandActions.json';
 import publicBetaSource from '../data/generated/cn3217420HeroPetCommandActions.json';
+import liveSource from '../data/generated/cn35102511HeroPetCommandActions.json';
 import {normalizeCnPetPotentialLevels,normalizeCnPetGeneSlots,normalizeCnPetFavorabilityLevel} from './cnPanelCultivation';
 
 export const CN_PET_COMMAND_INPUT=8;
@@ -11,7 +12,7 @@ export const CN_PET_COMBAT_PANEL_FIELDS=[
   {id:1,label:'攻击'},{id:3,label:'防御'},{id:5,label:'生命上限'},
   {id:229,label:'超限强度'},{id:230,label:'破韧强度'},
 ];
-const sources=new Map([previousSource,publicBetaSource].map(source=>[source.sourceSnapshotId,source]));
+const sources=new Map([previousSource,publicBetaSource,liveSource].map(source=>[source.sourceSnapshotId,source]));
 
 export function getCnPlanningPets(sourceSnapshotId){
   return sources.get(sourceSnapshotId)?.pets??[];

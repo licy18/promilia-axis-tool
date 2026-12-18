@@ -207,9 +207,44 @@ def is_native_overlying_team_shield(fields, *, build='2160028'):
             params[0]>=0 and params[1] in (-1,114514) and params[2]>0)
 
 
+def compile_live_layer_control(child, objects):
+    """Bind an authored self LayerControl to its ordered property children."""
+    fields=child['data']['fields']
+    formula=fields['formulaParams']['fields']
+    count=formula['formulaParamValues'][0]
+    if (fields['injectType']!=0 or fields['executeTargetType']['rawValue']!=0 or
+            fields['injectElementList'] or fields['intParams'] or fields['types'] or
+            formula['function_1']!=1 or formula['function_2']!=5 or formula['formulaParamValues'][6]!=10000 or
+            not isinstance(count,int) or count<=0):
+        return None
+    effects=[]
+    for ref in fields['injectElementDataList']:
+        node=objects.get(ref['assetPath']+'|'+ref['localId'])
+        if node is None or node['source']['type']!='ConfigTChangePropertyElementParams':
+            return None
+        leaf=node['data']['fields']
+        params=leaf['formulaParams']['fields']
+        if (leaf['combineType']['rawValue']!=4 or leaf['combineNumber']<1 or leaf['time']<=0 or
+                leaf['clearType']['rawValue']!=0 or leaf['inheritType']['rawValue']!=0 or
+                leaf['changeType']['rawValue']!=0 or leaf['calculateType']['rawValue']!=1 or
+                leaf['defaultConditions'] or leaf['changePeopertyConditionArrayDatas'] or
+                params['function_1']!=1 or params['function_2']!=5 or params['formulaParamValues'][6]!=10000):
+            return None
+        effects.append({'source':node['source'],'elementId':leaf['elementConfigId'],'targetType':0,
+            'durationMs':leaf['time'],'clearType':0,'stackMode':'stack','maxStacks':leaf['combineNumber'],
+            'stackDelta':count,'clearOnOwnerDeath':False,
+            'modifiers':[{'kind':'battle-property','attributeId':leaf['attributeID']['rawValue'],
+                'bucket':'dynamicExtra','valueRaw':params['formulaParamValues'][0],
+                'propertyTags':leaf['defaultPropertyTags'],'scaleWithStacks':True}]})
+    if not effects or len({effect['elementId'] for effect in effects})!=len(effects):
+        return None
+    return {'kind':'native-layer-control','source':child['source'],'elementId':fields['elementConfigId'],
+        'targetType':0,'stackDelta':count,'effects':effects}
+
+
 def compile_effects(source,*,source_exit_reference=False):
     build=source['build']
-    if build not in ('2160028','3217420'): raise ValueError('current source build required')
+    if build not in ('2160028','3217420','35102511'): raise ValueError('current source build required')
     # Serialized intake maps have JSON string keys; in-process table readers
     # use numeric IDs. Both must bind the same authored formula program.
     source={**source,'formulaPrograms':{int(k):v for k,v in source.get('formulaPrograms',{}).items()}}
@@ -279,11 +314,16 @@ def compile_effects(source,*,source_exit_reference=False):
                         if operand['targetType']!=1 or operand['typeInt']!=-1 or operand['prefix']!=1 or operand['isFilter'] or not (direct or 0<index<len(parameters)):break
                         element_id=operand['customInt'] if direct else parameters[index]
                         candidates=[o for o in group['objects'] if o['data']['fields']['elementConfigId']==element_id]
+                        external=[o for o in source.get('nativeOwnerElementDefinitions',[]) if
+                            o['source']['type']=='ConfigTStackElementParams' and o['data']['fields']['elementConfigId']==element_id]
+                        if build=='35102511' and rule['eventType']==1 and len(external)==1 and all(
+                                item['source']==external[0]['source'] for item in candidates):
+                            native_queries[str(index)]={'policy':'source-native-self-common-layer-reference',
+                                'elementId':element_id,'source':external[0]['source']}
+                            continue
                         if len(candidates)==1:
                             queries[str(index)]=candidates[0]['source']
                             continue
-                        external=[o for o in source.get('nativeOwnerElementDefinitions',[]) if
-                            o['source']['type']=='ConfigTStackElementParams' and o['data']['fields']['elementConfigId']==element_id]
                         if len(candidates)!=0 or len(external)!=1:break
                         native_queries[str(index)]={'policy':'source-native-self-common-layer-reference',
                             'elementId':element_id,'source':external[0]['source']}
@@ -296,6 +336,13 @@ def compile_effects(source,*,source_exit_reference=False):
             for effect in f['triggerEffectList']:
                 e=effect['fields'];ref=e['targetElementUID'];key=ref['assetPath']+'|'+ref['localId'];child=objects.get(key)
                 target_type=e['targetType']['rawValue']
+                if (build=='35102511' and rule['eventType']==1 and target_type==0 and
+                        e['effectType']['rawValue']==0 and child is not None and
+                        child['source']['type']=='ConfigTLayerControlElementParams'):
+                    layer=compile_live_layer_control(child,objects)
+                    if layer:
+                        rule['effects'].append(layer)
+                        continue
                 team_shield=child is not None and child['source']['type']=='ConfigTShieldElementParams'
                 player_shield=build=='3217420' and team_shield and target_type==100
                 if e['effectType']['rawValue']!=0 or (target_type not in (0,1,15) and not player_shield) or child is None or child['source']['type'] not in ('ConfigTChangePropertyElementParams','ConfigTSpElementParams','ConfigTDamageElementParams','ConfigTShieldElementParams'):
@@ -593,7 +640,99 @@ def collect_grade_profiles(root):
     return profiles
 
 
+def bind_live_loadout(repo, output):
+    """Rebind the admitted slot recipes only after comparing their live source closure."""
+    load=lambda path:json.loads(path.read_text(encoding='utf-8-sig'))
+    data=repo/'src/data'
+    beta=load(data/'cn3217420LoadoutEffects.json')
+    live=load(output)
+    old_graph=load(repo/'work/cn-open-beta-3217420/loadout-source-r1/loadout-native-sources-3217420.json')
+    new_graph=load(data/'cn35102511LoadoutNativeSources.json')
+    assert beta['build']==old_graph['build']=='3217420' and live['build']==new_graph['build']=='35102511'
+    assert live['sourceSnapshotId']==new_graph['sourceSnapshotId']=='cn-pc-35102511-planning'
+    location_fields={'sourcePointer','pointer','assetPathId','typeId','declaredTypeId','vStringId','subTypeId','build'}
+    def semantic(value):
+        if isinstance(value,list):return [semantic(item) for item in value]
+        if isinstance(value,dict):return {key:semantic(item) for key,item in value.items() if key not in location_fields}
+        return value
+
+    def native_key(ref):return f"{ref['assetPath']}|{ref['localId']}"
+    def sources(graph):
+        return {native_key(node['source']):node for section in ('records','ownerDefinitions','targetDefinitions')
+            for node in graph[section]}
+    old_sources,new_sources=sources(old_graph),sources(new_graph)
+    old_controls,new_controls=({row['controlId']:row for row in graph['controls']} for graph in (old_graph,new_graph))
+    old_formulas,new_formulas=({row['id']:row for row in graph['formulaPrograms']} for graph in (old_graph,new_graph))
+    def level_overrides(build):
+        rows={}
+        for row in load(data/f'cn{build}LoadoutCatalog.json')['tables']['skillsub_ele_value']:
+            rows.setdefault((row['skillId'],row['level']),[]).append(row)
+        return rows
+    old_overrides,new_overrides=map(level_overrides,('3217420','35102511'))
+    def prove_node(key):
+        if key not in old_sources or key not in new_sources or semantic(old_sources[key]['data'])!=semantic(new_sources[key]['data']):
+            raise ValueError(f'原生配装对象在新版改变或缺失：{key}')
+        return new_sources[key]['source']
+
+    def bind(value):
+        if isinstance(value,list):return [bind(item) for item in value]
+        if not isinstance(value,dict):return value
+        if isinstance(value.get('formula'),list) and 'id' in value and 'usedEntityProperty' in value:
+            formula_id=value['id']
+            if semantic(old_formulas.get(formula_id))!=semantic(new_formulas.get(formula_id)) or formula_id not in new_formulas:
+                raise ValueError(f'原生配装公式在新版改变或缺失：{formula_id}')
+            return new_formulas[formula_id]
+        result={key:bind(item) for key,item in value.items()}
+        if 'assetPath' in value and 'localId' in value:
+            source=prove_node(native_key(value))
+            result.update({key:source[key] for key in value.keys()&source.keys()&location_fields})
+        return result
+
+    rebound_definitions={native_key(row['source']):row for row in live['nativeElementDefinitions']}
+    for row in beta['nativeElementDefinitions']:
+        key=native_key(row['source'])
+        prove_node(key)
+        rebound_definitions[key]=new_sources[key]
+    live['nativeElementDefinitions']=list(rebound_definitions.values())
+
+    def identity(row):
+        return (row['skillId'],row['level'],row.get('entryRowId'),row['subSkillId'],row.get('setId'))
+    rebound=0
+    for section in ('sets','gradeSkills'):
+        recipes={identity(row):row for row in beta[section] if row['supported']}
+        if set(recipes)-{identity(row) for row in live[section]}:
+            raise ValueError('新版配装来源缺少公测已接入的档位')
+        for index,current in enumerate(live[section]):
+            previous=recipes.get(identity(current))
+            if not previous:continue
+            old_control=old_controls[previous['subSkillId']]
+            new_control=new_controls[current['subSkillId']]
+            if old_control['objectKeys']!=new_control['objectKeys'] or old_control['missing'] or new_control['missing']:
+                raise ValueError(f'新版原生配装控制引用改变：{identity(current)}')
+            for key in new_control['objectKeys']:prove_node(key)
+            grade=current['skillId'],current['level']
+            former={row['id']:row for row in old_overrides.get(grade,[])}
+            recent={row['id']:row for row in new_overrides.get(grade,[])}
+            recipe_rows=previous.get('overrides',[])
+            if former!=recent or any(recent.get(row['id'])!=row for row in recipe_rows):
+                raise ValueError(f'新版配装档位参数改变：{identity(current)}')
+            profile=bind(previous)
+            live[section][index]={**profile,'controlSource':current['controlSource'],'overrides':recipe_rows,
+                'bindingEvidence':{'sourceSnapshotId':live['sourceSnapshotId'],'policy':'same-native-control-closure-and-level-parameters',
+                    'controlId':current['subSkillId'],'objects':len(new_control['objectKeys'])}}
+            rebound+=1
+    path=output.with_name(output.name+'.tmp')
+    path.write_text(json.dumps(live,ensure_ascii=False,separators=(',',':'))+'\n',encoding='utf-8')
+    path.replace(output)
+    print({'rebound':rebound,'supportedGrades':sum(row['supported'] for row in live['gradeSkills']),
+           'supportedSets':sum(row['supported'] for row in live['sets'])})
+
+
 if __name__=='__main__':
+    import sys
+    if len(sys.argv)==3 and sys.argv[1]=='--bind-live-loadout':
+        bind_live_loadout(Path(__file__).resolve().parents[1],Path(sys.argv[2]))
+        sys.exit(0)
     p=argparse.ArgumentParser();p.add_argument('--source',type=Path);p.add_argument('--root',type=Path,default=Path('work/cb3-cn-0306'));p.add_argument('--out',type=Path,required=True);p.add_argument('--source-exit-reference',action='store_true');a=p.parse_args()
     source=json.loads(a.source.read_text(encoding='utf-8')) if a.source else collect_graphs(a.root)
     result=compile_effects(source,source_exit_reference=a.source_exit_reference)

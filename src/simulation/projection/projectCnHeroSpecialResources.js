@@ -1,6 +1,6 @@
 import { compareSourceSequencePaths } from '../../domain/actionSourceSequence';
 import { getCnHeroSpecialResources } from '../../domain/cnHeroSpecialResources';
-import { CN_PUBLIC_BETA_SOURCE_ID } from '../compiler/cnSourceSnapshot';
+import { CN_LIVE_35102511_SOURCE_ID, CN_PUBLIC_BETA_SOURCE_ID } from '../compiler/cnSourceSnapshot';
 
 export function projectCnHeroSpecialResources(scenario, counters = []) {
   const series = [];
@@ -28,7 +28,7 @@ export function projectCnHeroSpecialResources(scenario, counters = []) {
 }
 
 export function projectCnStanceWindows(scenario, windows = []) {
-  if (scenario.sourceSnapshot?.id !== CN_PUBLIC_BETA_SOURCE_ID) return Object.freeze([]);
+  if (![CN_PUBLIC_BETA_SOURCE_ID,CN_LIVE_35102511_SOURCE_ID].includes(scenario.sourceSnapshot?.id)) return Object.freeze([]);
   const observationMs = scenario.time.durationMs;
   return Object.freeze(windows.filter(row => row.elementId === 101010129 && row.startMs <= observationMs)
     .map(row => {

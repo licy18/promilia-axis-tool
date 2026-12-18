@@ -1,13 +1,25 @@
-import { CN_CURRENT_PLANNING_CATALOG, CN_PLANNING_CATALOGS } from '../data/cnCurrentPlanningCatalog';
+import { CN_CURRENT_PLANNING_CATALOG, CN_NEW_PLANNING_CATALOG, CN_PLANNING_CATALOGS } from '../data/cnCurrentPlanningCatalog';
 import { createWorkbenchActionDraft } from './workbenchProjectFactory';
 import { frameToMs } from './timebase';
+import {CN_PUBLIC_BETA_SOURCE_ID,CN_LIVE_35102511_SOURCE_ID} from '../simulation/compiler/cnSourceSnapshot';
 
 export const CN_PLANNING_MODE = 'cn-current-source-planning';
 export const LEGACY_PREVIEW_MODE = 'legacy-preview';
+export const isCnBossPlanningSnapshot=id=>id===CN_PUBLIC_BETA_SOURCE_ID||id===CN_LIVE_35102511_SOURCE_ID;
 
 export function normalizeCnPlanning(value) {
   if (value?.mode !== CN_PLANNING_MODE) return { mode: LEGACY_PREVIEW_MODE };
-  const source = value?.source;
+  const requested = value?.source;
+  if(requested!=null&&(typeof requested!=='object'||Array.isArray(requested))){
+    return {mode:CN_PLANNING_MODE,source:null};
+  }
+  // Before the formal snapshot was selectable, public planning drafts could
+  // omit the source ID. The old build hint pins those drafts to their authoring tables.
+  const betaCatalog=CN_PLANNING_CATALOGS.find(row=>row.sourceSnapshotId===CN_PUBLIC_BETA_SOURCE_ID);
+  const betaHint=requested&&!requested.sourceSnapshotId&&[
+    requested.dataBuild,requested.mechanicsBuild,requested.packageBuilds?.raw_base_package,
+  ].includes(betaCatalog?.dataBuild);
+  const source=betaHint?{...betaCatalog,...requested,sourceSnapshotId:CN_PUBLIC_BETA_SOURCE_ID}:requested;
   if (!source || typeof source !== 'object' || Array.isArray(source)) {
     return { mode: CN_PLANNING_MODE, source: null };
   }
@@ -19,7 +31,8 @@ export function normalizeCnPlanning(value) {
       dataBuild: String(source.dataBuild ?? ''),
       mechanicsBuild: String(source.mechanicsBuild ?? ''),
       packageBuilds: Object.fromEntries(
-        ['raw_base_package', 'raw_streaming_package', 'raw_nostreaming_package', 'default_package']
+        ['raw_base_package', 'raw_streaming_package', 'raw_nostreaming_package', 'default_package',
+          ...(source.sourceSnapshotId===CN_LIVE_35102511_SOURCE_ID?['static_package']:[])]
           .map(key => [key, String(source.packageBuilds?.[key] ?? '')])
       ),
       fixturePath: String(source.fixturePath ?? ''),
@@ -72,12 +85,13 @@ export function resolveCnPlanningSource(planning, requestedCatalog = null) {
   for (const key of ['sourceSnapshotId', 'rulesetId', 'dataBuild', 'mechanicsBuild']) {
     if (source?.[key] !== catalog?.[key]) issues.push(`${key} 来源不匹配`);
   }
-  for (const key of ['raw_base_package', 'raw_streaming_package', 'raw_nostreaming_package', 'default_package']) {
+  for (const key of ['raw_base_package', 'raw_streaming_package', 'raw_nostreaming_package', 'default_package',
+    ...(catalog?.sourceSnapshotId===CN_LIVE_35102511_SOURCE_ID?['static_package']:[])]) {
     if (source?.packageBuilds?.[key] !== catalog?.packageBuilds?.[key]) issues.push(`${key} 来源不匹配`);
   }
   return { status: issues.length ? 'source-unavailable' : 'ready', hero, action,
     catalog, heroes: catalog.characters ?? [],
-    historical: catalog !== CN_CURRENT_PLANNING_CATALOG, issues };
+    historical: catalog !== CN_NEW_PLANNING_CATALOG, issues };
 }
 
 export function createCnPlanningActionDraft({ id, startMs = 0, catalog = CN_CURRENT_PLANNING_CATALOG,

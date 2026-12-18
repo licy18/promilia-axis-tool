@@ -5,7 +5,7 @@ import {supportsCnOwnCooldownSource,supportsCnOwnSpSource} from './cnSpRecovery'
 import {supportsCnSingleCoverDispel,supportsCnOwnHealingSource} from './cnLayerInjections';
 import {resolveCnOwnerEventSkillCastProfile} from './cnTriggeredSkillCasts';
 import {supportsCnNativeOverlyingTeamShield} from './cnActorHpReactions';
-import {CN_PUBLIC_BETA_BUILD} from '../compiler/cnSourceSnapshot';
+import {CN_PUBLIC_BETA_BUILD,isCnLive35102511Build} from '../compiler/cnSourceSnapshot';
 
 // Actor and equipment callbacks share the executed main-player stop receipt.
 // An observation cutoff, a last hit, or a UI duration is not StopSkill.
@@ -394,8 +394,17 @@ export function createCnActorSourceTrigger({element,objects,skillLogicRows=[],fo
     return createCnFixedBattleReceiveReset({element,objects,program:ownerFixedBattleProgram});
   if(ownerDamagePropertyReference)return createCnOwnerDamagePropertyTrigger({element,objects,formulas,sourceExitPropertyReference});
   const f=element?.data.fields,eventType=f?.triggerParam1;
-  const ownerCast=ownerStateReference&&resolveCnOwnerEventSkillCastProfile(element);
-  if(ownerCast&&(!ownerCast.matchEventElement||sourceBuild===CN_PUBLIC_BETA_BUILD)){
+  if(ownerStateReference&&isCnLive35102511Build(sourceBuild)&&[104001541,104001601].includes(f?.elementConfigId)){
+    const chiyoLoss=bindCnLiveChiyoLayerLoss({element,objects});
+    if(chiyoLoss)return chiyoLoss;
+  }
+  if(isCnLive35102511Build(sourceBuild)&&eventType===5&&
+      (f.elementConfigId>=111001591&&f.elementConfigId<=111001596||f.elementConfigId===111001611)){
+    const flanta=bindCnLiveFlantaFollowupBuff({element,objects,formulas});
+    if(flanta)return flanta;
+  }
+  const ownerCast=ownerStateReference&&resolveCnOwnerEventSkillCastProfile(element,sourceBuild);
+  if(ownerCast&&(!ownerCast.matchEventElement||sourceBuild===CN_PUBLIC_BETA_BUILD||isCnLive35102511Build(sourceBuild))){
     const matches=event=>{
       if(event.eventType!==ownerCast.eventType)return false;
       if(ownerCast.matchEventElement)return ownerCast.conditionElementIds.every(id=>id===event.elementId);
@@ -408,10 +417,15 @@ export function createCnActorSourceTrigger({element,objects,skillLogicRows=[],fo
   }
   if(deferredReceiveDamageReference&&eventType===3&&f.triggerTargetType?.rawValue===2)
     return createCnDeferredReceiveDamageTrigger({element,objects,sourceBuild});
+  if(deferredReceiveDamageReference&&isCnLive35102511Build(sourceBuild)&&f?.elementConfigId===104001638){
+    const passive=bindCnLiveReceivePassiveOverride({element,objects,skillLogicRows});
+    if(passive)return {...passive,deferredReceiveDamage:true,deferredSkillIds:[passive.skillId],deferredSustainElementId:0,
+      policy:'source-live-receive-passive-override-reference'};
+  }
   if(deferredReceiveDamageReference&&eventType===4&&f.triggerTargetType?.rawValue===0)
     return createCnDeferredOwnerReceiveDamageTrigger({element,objects});
   if(controllingHeroReference&&f?.triggerTargetType?.rawValue===3)
-    return createCnControllingHeroSourceTrigger({element,objects,skillLogicRows,formulas});
+    return createCnControllingHeroSourceTrigger({element,objects,skillLogicRows,formulas,sourceBuild});
   const partyHeal=partyHealReference&&eventType===17&&f.triggerTargetType?.rawValue===11;
   const partyDamage=partyDamageReference&&eventType===2&&f.triggerTargetType?.rawValue===11;
   const ownerHeal=ownerHealReference&&eventType===44&&f.triggerTargetType?.rawValue===0;
@@ -436,7 +450,11 @@ export function createCnActorSourceTrigger({element,objects,skillLogicRows=[],fo
   const resolveChild=e=>{const ref=e.targetElementUID;return objects.find(object=>!ref?.null&&
     object.source.assetPath===ref?.assetPath&&object.source.localId===ref?.localId);};
   const supportsDirectSp=child=>supportsCnOwnSpSource({element:child,formulas,
-    enhancedExecutorReference:sourceBuild===CN_PUBLIC_BETA_BUILD&&child?.data.fields.shareType?.rawValue===0});
+    enhancedExecutorReference:(sourceBuild===CN_PUBLIC_BETA_BUILD||isCnLive35102511Build(sourceBuild)&&(
+      f?.elementConfigId===19010220&&child?.data.fields.elementConfigId===19010221||
+      f?.elementConfigId===101003210&&child?.data.fields.elementConfigId===101003208||
+      f?.elementConfigId===108001287&&child?.data.fields.elementConfigId===108001286))&&
+      child?.data.fields.shareType?.rawValue===0});
   // Property and SP leaves listen to the same actually received Hero element.
   // Immediate SP stays unthrottled: replay may append a real receipt but may
   // not revoke a grant already settled in the resource queue.
@@ -772,6 +790,83 @@ function createCnDeferredReceiveDamageTrigger({element,objects,sourceBuild}){
     }};
 }
 
+function bindCnLiveChiyoLayerLoss({element,objects}){
+  const f=element.data.fields,condition=f.triggerConditionList?.[0]?.fields;
+  const expected=f.elementConfigId===104001541?[[104001597,'property']]:[[104001602,'layers'],[104001603,'timed-specific-filter']];
+  if(element.source.type!=='ConfigTTriggerElementParams'||f.triggerType?.rawValue!==1||f.triggerParam1!==12||
+      f.triggerTargetType?.rawValue!==2||f.triggerConditionType?.rawValue!==0||f.triggerCounter!==1||
+      f.triggerConditionList.length!==1||condition?.conditionParam1!==13||condition.conditionParam2!==104001132||
+      f.triggerEffectList?.length!==expected.length)return null;
+  const effects=f.triggerEffectList.map(({fields:effect},index)=>{
+    const ref=effect.targetElementUID;
+    const child=objects.find(node=>node.source.assetPath===ref?.assetPath&&node.source.localId===ref?.localId);
+    const [id,kind]=expected[index];
+    return effect.effectType?.rawValue===0&&effect.targetType?.rawValue===0&&child?.data.fields.elementConfigId===id?
+      {element:child,liveLayerLossKind:kind}:null;
+  });
+  if(effects.some(effect=>!effect))return null;
+  return {...createCnEventTriggerController({f,eventType:12,matches:event=>event.elementId===104001132,effects}),
+    eventType:12,liveChiyoLayerLoss:true,policy:'source-live-chiyo-layer-loss-reference'};
+}
+
+function bindCnLiveFlantaFollowupBuff({element,objects,formulas}){
+  const f=element.data.fields,conditions=f.triggerConditionList?.map(row=>row.fields);
+  const level=f.elementConfigId===111001611?7:f.elementConfigId-111001590;
+  if(element.source.type!=='ConfigTTriggerElementParams'||f.triggerType?.rawValue!==1||f.triggerTargetType?.rawValue!==0||
+      f.triggerConditionType?.rawValue!==0||f.duration!==-1||f.triggerCounter!==-1||conditions?.length!==3||
+      conditions[0].conditionParam1!==5||conditions[0].conditionParam2!==11100105||
+      (level===1?conditions[1].conditionParam1!==10000||conditions[1].conditionParam2!==102200:
+        conditions[1].conditionParam1!==7||conditions[1].conditionParam2!==111001601+level)||
+      conditions[2].conditionParam1!==10000||conditions[2].conditionParam2!==102211||
+      conditions.some(c=>c.conditionParam3!==0||c.conditionParam4!==0||c.conditionParamList.length))return null;
+  const params=f.formulaParams?.fields?.formulaParamValues;
+  if(!params||!conditions.filter(c=>c.conditionParam1===10000).every(c=>
+    formulas.filter(program=>program.id===c.conditionParam2).length===1))return null;
+  const expected=[...(level===1?[]:[111001609]),111001602+Math.min(level,6),111001054,111001610];
+  if(f.triggerEffectList?.length!==expected.length)return null;
+  const effects=f.triggerEffectList.map(({fields:e},index)=>{
+    const ref=e.targetElementUID;
+    const child=objects.find(row=>row.source.assetPath===ref?.assetPath&&row.source.localId===ref?.localId);
+    return e.effectType?.rawValue===0&&e.targetType?.rawValue===0&&child?.data.fields.elementConfigId===expected[index]?
+      {element:child,effectTargetType:0}:null;
+  });
+  if(effects.some(effect=>!effect))return null;
+  const matches=event=>event.skillId===11100105&&conditions.slice(1).every(c=>
+    c.conditionParam1===7?event.hasSelfElement(c.conditionParam2):event.evaluateTriggerCondition(c.conditionParam2,params)>0);
+  return {...createCnEventTriggerController({f,eventType:5,matches,effects}),eventType:5,liveFlantaFollowup:true,
+    policy:'source-live-flanta-followup-crit-reference'};
+}
+
+export function resolveCnLivePassivePlayback({element,skill,playIndex,subSkillCount}){
+  if(skill?.skillLogicType!==6||!Number.isSafeInteger(playIndex)||!Number.isSafeInteger(subSkillCount)||subSkillCount<1)
+    throw new Error('正式版被动播放缺少原生技能、索引或形态数');
+  const useOverride=element.data.fields.elementConfigId===104001638;
+  const keepRunningAfterStart=String(skill.skillValidityCondition).split('|').includes('6');
+  return {formIndex:Math.min(subSkillCount-1,Math.max(0,playIndex)),switchSkillIndex:!useOverride,
+    ...(useOverride?{playIndexOverride:playIndex}:{}),keepRunningAfterStart,loopOnCompletion:keepRunningAfterStart};
+}
+
+export function bindCnLiveReceivePassiveOverride({element,objects,skillLogicRows}){
+  const f=element?.data.fields;
+  if(element?.source.type!=='ConfigTTriggerElementParams'||f.elementConfigId!==104001638||f.triggerType?.rawValue!==1||
+      f.triggerParam1!==4||f.triggerTargetType?.rawValue!==0||f.triggerConditionType?.rawValue!==3||
+      f.triggerConditionList?.length!==1||f.triggerEffectList?.length!==2)return null;
+  const [condition]=f.triggerConditionList.map(row=>row.fields);
+  const [cast,displace]=f.triggerEffectList.map(row=>row.fields);
+  const ref=displace.targetElementUID;
+  const child=objects.find(row=>row.source.assetPath===ref?.assetPath&&row.source.localId===ref?.localId);
+  const skill=skillLogicRows.find(row=>row.skillId===cast.param1);
+  if(condition.conditionParam1!==4||condition.conditionParam2!==7||condition.conditionParam3!==10||
+      cast.effectType?.rawValue!==1||cast.targetType?.rawValue!==0||cast.param1!==10400161||cast.param3!==1||cast.param4!==1||
+      skill?.skillLogicType!==6||displace.effectType?.rawValue!==0||displace.targetType?.rawValue!==0||
+      child?.source.type!=='ConfigTDisplacementElementParams'||child.data.fields.elementConfigId!==104001639)return null;
+  const playback=resolveCnLivePassivePlayback({element,skill,playIndex:cast.param3,subSkillCount:2});
+  const controller=createCnEventTriggerController({f,eventType:4,
+    matches:event=>event.damageType===condition.conditionParam2&&Number.isSafeInteger(event.damageElementalType),
+    effects:[{passiveSkillId:cast.param1,effectTargetType:0,...playback},{element:child,effectTargetType:0}]});
+  return {...controller,eventType:4,skillId:cast.param1,sourceEffects:f.triggerEffectList};
+}
+
 export function createCnEventTriggerController({f,eventType,matches,effects}){
   const interval=qDiv(qFromInt(f.triggerInv),qFromInt(1000));let last=qFromInt(-1111),count=0,intervalCount=0;
   const maximum=f.triggerCounter===0?1:f.triggerCounter;
@@ -823,7 +918,7 @@ export function createCnPetAfterDamageTrigger({element,objects,formulas}){
 
 // ControllingHero follows the Player's current Hero. One native event handler
 // owns the ordered Inject/CastSkill effects and their common counter/interval.
-function createCnControllingHeroSourceTrigger({element,objects,skillLogicRows,formulas}){
+function createCnControllingHeroSourceTrigger({element,objects,skillLogicRows,formulas,sourceBuild}){
   const f=element?.data.fields,eventType=f?.triggerParam1;
   if(element?.source.type!=='ConfigTTriggerElementParams'||f.triggerType?.rawValue!==1||eventType!==2||f.triggerParam2!==0||
       f.triggerTargetType?.rawValue!==3||f.triggerTargetParam1!==0||f.triggerTargetParam2!==0||f.combineType?.rawValue!==3||
@@ -843,9 +938,13 @@ function createCnControllingHeroSourceTrigger({element,objects,skillLogicRows,fo
     const e=effect.fields,ref=e.targetElementUID;
     if(e.bParam1!==false||e.bParam2!==false||e.bParam3!==false||['param2','param3','param4','param5','fParam1'].some(key=>e[key]!==0))return null;
     if(e.effectType?.rawValue===1){
+      const logic=skillLogicRows.find(row=>row.skillId===e.param1&&row.skillLogicType===6);
       if(e.targetType?.rawValue!==0||!ref?.null||!Number.isSafeInteger(e.param1)||e.param1<=0||typeof e.considerInterrupt!=='boolean'||
-          !skillLogicRows.some(row=>row.skillId===e.param1&&row.skillLogicType===6))return null;
-      effects.push({passiveSkillId:e.param1,effectTargetType:0});continue;
+          !logic)return null;
+      const playback=isCnLive35102511Build(sourceBuild)?resolveCnLivePassivePlayback({
+        element,skill:logic,playIndex:e.param3,subSkillCount:1,
+      }):null;
+      effects.push({passiveSkillId:e.param1,effectTargetType:0,...playback});continue;
     }
     const child=objects.find(object=>!ref?.null&&object.source.assetPath===ref?.assetPath&&object.source.localId===ref?.localId),c=child?.data.fields;
     if(e.effectType?.rawValue!==0||e.targetType?.rawValue!==15||e.param1!==0||e.considerInterrupt!==false||child?.source.type!=='ConfigTBuffElementParams'||

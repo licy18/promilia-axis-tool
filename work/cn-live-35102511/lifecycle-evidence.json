@@ -1,0 +1,85 @@
+{
+  "dataBuild": "35102511",
+  "comparison": "opcode, branch destinations, constants and symbolic member names; metadata token slots are build-local",
+  "olderInspectionSha256": "7a603757c39c41c0c9c9ca5c8c8c418f5787a0df7ce84f761b1ccd2d360f5434",
+  "inspectionSha256": "014fc916b756620ebf75da3bcb8a922810935af635eec5088021fea94a394a93",
+  "methods": {
+    "InputIgnoreBehavior.Start": {
+      "equivalent": true,
+      "instructionCounts": [
+        6
+      ],
+      "normalizedSha256": "a87abc761fb1ae818eb1b2f5af4eff8d7775c15fdbdfaa2632a183a45c0a5fe4"
+    },
+    "InputIgnoreBehavior.Update": {
+      "equivalent": true,
+      "instructionCounts": [
+        21
+      ],
+      "normalizedSha256": "e2a93662d2a899b652fbfca903572b1f839b0ce1c229708065e71221139fe8b9"
+    },
+    "InputIgnoreBehavior.SetIgnore": {
+      "equivalent": true,
+      "instructionCounts": [
+        289
+      ],
+      "normalizedSha256": "25906c9f03d4a8f494710d79a838d2ffcba8581644021d074885b50758b85046"
+    },
+    "InputIgnoreBehavior.End": {
+      "equivalent": true,
+      "instructionCounts": [
+        6
+      ],
+      "normalizedSha256": "98a32a48f2df839fe607b1019c2627adb8fffe874ff5f0a4351fbb62b0fe371c"
+    },
+    "SubSkillPlayer.Stop": {
+      "equivalent": true,
+      "instructionCounts": [
+        56
+      ],
+      "normalizedSha256": "45f50c854036dda62515751cb7630e1f6c079ee91806845bb292f3c571aff10e"
+    },
+    "SubSkillPlayer.SetupFrameCount": {
+      "equivalent": true,
+      "instructionCounts": [
+        82
+      ],
+      "normalizedSha256": "fe54c829fdf320f2d9cbd9a5ab185c0f98dfdf0ce80b102b59b9d00157559c8d"
+    },
+    "SubSkillPlayer.ProcessFixedUpdateFrame": {
+      "equivalent": true,
+      "instructionCounts": [
+        89
+      ],
+      "normalizedSha256": "94b4882443b01383c9108de7dc9969d0fb65a148ba5f819e89ad4d5c48c2aa37"
+    },
+    "SubSkillPlayer.HandleFrameUpdateFailure": {
+      "equivalent": true,
+      "instructionCounts": [
+        27
+      ],
+      "normalizedSha256": "fcc783e2fb1baa1665901188c0056672a8b7e4c7564e902b182af11f83e5898a"
+    },
+    "IndependentEntity.OnUpdate": {
+      "equivalent": true,
+      "instructionCounts": [
+        27
+      ],
+      "normalizedSha256": "100f822293de313690e5625f72f12849201d98fb44487d1a86b49afb1444a8c1"
+    },
+    "WaitActiveSkillEnd.OnExecute": {
+      "equivalent": true,
+      "instructionCounts": [
+        10
+      ],
+      "normalizedSha256": "ee75ab0c39ef5b02b5754268f92d3178120ce0d841132a6624b87f49688e5ac1"
+    },
+    "WaitActiveSkillEnd.OnUpdate": {
+      "equivalent": true,
+      "instructionCounts": [
+        18
+      ],
+      "normalizedSha256": "95add23d365ad9ce6d37e93a58fb2eea665d828d2f1658ce343b82d885b8095c"
+    }
+  }
+}

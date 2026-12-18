@@ -1072,6 +1072,27 @@
                       <polygon points="5,0.4 6.5,3.5 9.6,5 6.5,6.5 5,9.6 3.5,6.5 0.4,5 3.5,3.5" fill="currentColor" />
                     </svg>
                     <svg
+                      v-else-if="glyphKind === 'cooldownReady'"
+                      class="cn-handoff-glyph-icon is-glyph-cooldownReady"
+                      data-handoff-glyph-kind="cooldownReady"
+                      viewBox="0 0 10 10"
+                      width="9"
+                      height="9"
+                    >
+                      <circle cx="5" cy="5" r="3.8" fill="none" stroke="currentColor" stroke-width="1.5" />
+                      <path d="M5 2.7V5.2L6.8 6.4" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" />
+                    </svg>
+                    <svg
+                      v-else-if="glyphKind === 'switchHandoff'"
+                      class="cn-handoff-glyph-icon is-glyph-switchHandoff"
+                      data-handoff-glyph-kind="switchHandoff"
+                      viewBox="0 0 10 10"
+                      width="9"
+                      height="9"
+                    >
+                      <path d="M1.4 3.4H8.4M6.3 1.5L8.4 3.4L6.3 5.3M8.6 6.6H1.6M3.7 4.7L1.6 6.6L3.7 8.5" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" />
+                    </svg>
+                    <svg
                       v-else-if="glyphKind === 'earliest'"
                       class="cn-handoff-glyph-icon is-glyph-earliest"
                       data-handoff-glyph-kind="earliest"
@@ -2069,7 +2090,7 @@
 </template>
 
 <script setup>
-import {getWorkbenchCharacterPortraitUrl} from '../../data/cnCharacterPortraits';
+import {getWorkbenchCharacterPortraitUrl,getWorkbenchLiveAssetUrl,getWorkbenchLiveSoulessenceIconUrl} from '../../data/cnCharacterPortraits';
 import {
   computed,
   defineAsyncComponent,
@@ -2106,6 +2127,8 @@ import {
   getCnPlanningActionPresentation,
   lookupCnStaticActionBestCutoffMs,
   projectCnHandoffRuler,
+  resolveCnActionSwitchSnapPoints,
+  resolveCnCooldownReadySnapPoints,
   resolveCnNextPresentationHint,
   resolveCnStaticHandoffGuide,
   snapCnHandoffRuler,
@@ -3499,10 +3522,19 @@ function matchCnHandoffGuideForDrag({ guides, prefixKey, prefixKeys = [], nextSp
       (semantic[lastSwitch].targetCharacterId != null ? `actor-${semantic[lastSwitch].targetCharacterId}` : null);
     if (activeForegroundActorId && activeForegroundActorId !== nextSpec.actorId) return null;
   }
-  const predecessor = semantic.slice(lastSwitch + 1).findLast(action =>
+  let predecessor = semantic.slice(lastSwitch + 1).findLast(action =>
     (action.type === 'skill' || action.type == null) &&
     (action.actorId ?? (action.actorCharacterId != null ? `actor-${action.actorCharacterId}` : null)) === nextSpec.actorId
   );
+  if (!predecessor && lastSwitch >= 0 && nextSpec.inputType !== 'pet') {
+    const sw = semantic[lastSwitch];
+    predecessor = props.actions.find(action =>
+      action &&
+      action.sourceSwitchTriggerPhase === 'on-enter' &&
+      action.sourceInputActionId === sw.id &&
+      (action.actorId ?? (action.actorCharacterId != null ? `actor-${action.actorCharacterId}` : null)) === nextSpec.actorId
+    ) ?? null;
+  }
   const predecessorId = predecessor?.id ?? null;
   let liveMatch = null;
   const livePrefixValid = !predecessor || minDraggedInitialStartMs == null || minDraggedInitialStartMs > predecessor.startMs;
@@ -3539,6 +3571,7 @@ function matchCnHandoffGuideForDrag({ guides, prefixKey, prefixKeys = [], nextSp
   const staticMatch = props.cnStaticHandoffCatalog && predecessor && nextSpec.inputType !== 'pet' && cnDragHandoffGuideQuality(liveMatch) < 4
     ? resolveCnStaticHandoffGuide({
         actions: semantic,
+        projectedActions: props.actions,
         report: props.cnPlanningReportCurrent ? props.cnPlanningReport : null,
         baseline: props.cnPlanningBaseline,
         baselinesByCharacter: props.cnPlanningBaselinesByCharacter,
@@ -3566,27 +3599,69 @@ function matchCnHandoffGuideForDrag({ guides, prefixKey, prefixKeys = [], nextSp
     : (liveMatch ?? staticMatch);
 }
 function computeDragHandoffRuler(state, rectWidth, referenceMs) {
-  if (!props.planningMode || !state || state.outOfBounds || !props.durationMs || !rectWidth || (!props.cnHandoffGuides?.length && !props.cnStaticHandoffCatalog)) {
+  if (!props.planningMode || !state || state.outOfBounds || !props.durationMs || !rectWidth) {
     return { guide: null, ruler: null };
   }
+  const hasHandoffSource = Boolean(
+    props.cnHandoffGuides?.length ||
+    props.cnStaticHandoffCatalog ||
+    props.cnTimelineOverlays?.cooldownBars?.length ||
+    props.actions.some(action => action?.type === 'switch')
+  );
+  if (!hasHandoffSource) return { guide: null, ruler: null };
   const primary = actionsById.value.get(state.actionId);
   const nextSpec = resolveCnActionHandoffSpec(primary);
   if (!nextSpec) return { guide: null, ruler: null };
   const excludedIds = new Set(state.actionIds ?? [state.actionId]);
   const minDraggedInitialStartMs = Number.isFinite(state.minOffsetMs) ? -state.minOffsetMs : null;
-  const guide = matchCnHandoffGuideForDrag({
-    guides: props.cnHandoffGuides,
-    prefixKey: props.cnHandoffPrefixKey,
-    prefixKeys: props.cnHandoffPrefixKeys,
-    nextSpec,
-    excludedIds,
-    referenceMs,
-    minDraggedInitialStartMs,
+  const guide = (props.cnHandoffGuides?.length || props.cnStaticHandoffCatalog)
+    ? matchCnHandoffGuideForDrag({
+        guides: props.cnHandoffGuides,
+        prefixKey: props.cnHandoffPrefixKey,
+        prefixKeys: props.cnHandoffPrefixKeys,
+        nextSpec,
+        excludedIds,
+        referenceMs,
+        minDraggedInitialStartMs,
+      })
+    : null;
+  const dragType = primary?.type === 'switch'
+    ? 'switch'
+    : (nextSpec.inputType === 'pet' || primary?.type === 'kiboEvent' ? 'kiboEvent' : 'skill');
+  const petLane = dragType === 'kiboEvent'
+    ? timelineLanes.value.find(lane => lane.kind === 'actor-kibo' && lane.actorId === nextSpec.actorId)
+    : null;
+  const cooldownPoints = resolveCnCooldownReadySnapPoints({
+    cooldownBars: props.cnTimelineOverlays?.cooldownBars ?? [],
+    actions: props.actions,
+    actorId: nextSpec.actorId,
+    skillId: primary?.inputSkillId ?? primary?.skillId ?? nextSpec.skillId ?? null,
+    actionKind: primary?.inputActionKind ?? primary?.actionKind ?? null,
+    type: dragType,
+    petId: petLane?.identity?.kiboId ?? null,
+    excludedActionIds: excludedIds,
+    durationMs: props.durationMs,
+    sourceSnapshotId: props.cnPlanningSourceSnapshotId || undefined,
   });
-  if (!guide) return { guide: null, ruler: null };
+  const switchPoints = resolveCnActionSwitchSnapPoints({
+    actions: props.actions,
+    projectedActions: props.actions,
+    report: props.cnPlanningReportCurrent ? props.cnPlanningReport : null,
+    type: dragType,
+    actorId: nextSpec.actorId,
+    targetActorId: nextSpec.targetActorId ?? null,
+    excludedActionIds: excludedIds,
+    referenceMs,
+    durationMs: props.durationMs,
+    sourceSnapshotId: props.cnPlanningSourceSnapshotId || undefined,
+    guide,
+  });
+  const extraPoints = [...cooldownPoints, ...switchPoints];
+  if (!guide && !extraPoints.length) return { guide: null, ruler: null };
   const ruler = projectCnHandoffRuler({
     guide,
     staticHints: props.cnStaticHandoffHints,
+    extraPoints,
     timeToPx: ms => (ms / props.durationMs) * rectWidth,
     minimumGapPx: 12,
   });
@@ -3597,6 +3672,10 @@ function cnHandoffMarkerPrimaryKind(marker) {
   if (safe) return 'safe';
   const effectSafe = marker?.points?.find(point => point.kind === 'effectSafe');
   if (effectSafe) return 'effectSafe';
+  const cooldownReady = marker?.points?.find(point => point.kind === 'cooldownReady');
+  if (cooldownReady) return 'cooldownReady';
+  const switchHandoff = marker?.points?.find(point => point.kind === 'switchHandoff');
+  if (switchHandoff) return 'switchHandoff';
   return marker?.points?.[0]?.kind ?? 'earliest';
 }
 function cnHandoffMarkerKinds(marker) {
@@ -3834,12 +3913,13 @@ const activeCnHandoffOverlay = computed(() => {
     };
   }
   const libDrag = cnLibraryDrag.value;
-  if (libDrag?.targetLaneId && libDrag.handoffGuide) {
+  if (libDrag?.targetLaneId && (libDrag.handoffGuide || libDrag.handoffExtraPoints?.length)) {
     const trackWidth = timelineTrackWidthPx.value || viewportClientWidth.value;
     if (!trackWidth) return null;
     const ruler = projectCnHandoffRuler({
-      guide: libDrag.handoffGuide,
+      guide: libDrag.handoffGuide ?? null,
       staticHints: props.cnStaticHandoffHints,
+      extraPoints: libDrag.handoffExtraPoints ?? [],
       timeToPx: ms => (ms / props.durationMs) * trackWidth,
       minimumGapPx: 12,
     });
@@ -4673,6 +4753,8 @@ function createTimelineActorGroups() {
 
 const kiboPortraitPaths = new Set(Object.keys(import.meta.glob('/public/assets/loadout/tex_icon_pet_*.png')));
 function availableKiboPortrait(id) {
+  const live=getWorkbenchLiveAssetUrl(`tex_icon_pet_${id}.png`);
+  if(live)return live;
   const path = `/assets/loadout/tex_icon_pet_${id}.png`;
   return kiboPortraitPaths.has(`/public${path}`) ? path : '';
 }
@@ -4734,18 +4816,22 @@ function findLoadoutDetail(kind, selectedId) {
 }
 
 function resolveLoadoutItemIcon(kind, selectedId) {
+  if(kind==='soulessence'){
+    const liveIcon=getWorkbenchLiveSoulessenceIconUrl(selectedId);
+    if(liveIcon)return liveIcon;
+  }
   return resolveLoadoutDetailIcon(kind, findLoadoutDetail(kind, selectedId));
 }
 
 function resolveLoadoutDetailIcon(kind, detail) {
   const icon = kind === 'soulessence' ? detail?.icons?.small : detail?.icon;
-  return icon ? `/assets/loadout/${icon}` : '';
+  return icon ? getWorkbenchLiveAssetUrl(icon)||`/assets/loadout/${icon}` : '';
 }
 
 function resolveCharacterAvatarUrl(characterId) {
   const normalizedId = Number(characterId);
   return Number.isFinite(normalizedId)
-    ? getWorkbenchCharacterPortraitUrl(normalizedId)
+    ? getWorkbenchCharacterPortraitUrl(normalizedId,props.cnPlanningSourceSnapshotId)
     : '';
 }
 
@@ -6837,6 +6923,7 @@ function resolveCnActionEffectSafeCatalogMeta(action) {
   const skillId = Number(action.inputSkillId ?? action.skillId);
   if (!Number.isSafeInteger(charId) || !Number.isSafeInteger(skillId)) return null;
   const entry = lookupCnStaticHandoffEntry({
+    sourceSnapshotId: props.cnPlanningSourceSnapshotId || undefined,
     characterId: charId,
     skillId,
     controlId: action.mainLifecycle?.controlId != null ? Number(action.mainLifecycle.controlId) : undefined,
@@ -9547,6 +9634,8 @@ h2 {
   --timestop-line: #c5bdb278;
   --handoff-safe: #2dd4bf;
   --handoff-effect-safe: #60a5fa;
+  --handoff-cooldown: #38bdf8;
+  --handoff-switch: #c084fc;
   --handoff-earliest: #fb923c;
   --handoff-sustained: #facc15;
   --handoff-on-badge: #121519;
@@ -11814,6 +11903,20 @@ h2 {
   background: #1d4ed8;
   color: #ffffff;
 }
+.compact-planning .cn-library-align-line.is-snap-cooldownReady {
+  border-left-color: #0369a1;
+}
+.compact-planning .cn-library-align-line.is-snap-cooldownReady .cn-library-align-pill {
+  background: #0369a1;
+  color: #ffffff;
+}
+.compact-planning .cn-library-align-line.is-snap-switchHandoff {
+  border-left-color: #6d28d9;
+}
+.compact-planning .cn-library-align-line.is-snap-switchHandoff .cn-library-align-pill {
+  background: #6d28d9;
+  color: #ffffff;
+}
 .compact-planning .cn-library-align-line.is-snap-earliest {
   border-left-color: #c2410c;
 }
@@ -11845,6 +11948,20 @@ h2 {
   background: #60a5fa;
   color: #0f172a;
 }
+:global([data-theme='dark'] .timeline-panel.compact-planning .cn-library-align-line.is-snap-cooldownReady) {
+  border-left-color: #38bdf8;
+}
+:global([data-theme='dark'] .timeline-panel.compact-planning .cn-library-align-line.is-snap-cooldownReady .cn-library-align-pill) {
+  background: #38bdf8;
+  color: #0b1929;
+}
+:global([data-theme='dark'] .timeline-panel.compact-planning .cn-library-align-line.is-snap-switchHandoff) {
+  border-left-color: #c084fc;
+}
+:global([data-theme='dark'] .timeline-panel.compact-planning .cn-library-align-line.is-snap-switchHandoff .cn-library-align-pill) {
+  background: #c084fc;
+  color: #1a0d2e;
+}
 :global([data-theme='dark'] .timeline-panel.compact-planning .cn-library-align-line.is-snap-earliest) {
   border-left-color: #fb923c;
 }
@@ -11862,6 +11979,8 @@ h2 {
 .cn-handoff-ruler {
   --handoff-safe: #0f766e;
   --handoff-effect-safe: #1d4ed8;
+  --handoff-cooldown: #0369a1;
+  --handoff-switch: #6d28d9;
   --handoff-earliest: #c2410c;
   --handoff-sustained: #854d0e;
   --handoff-on-badge: #ffffff;
@@ -11875,6 +11994,8 @@ h2 {
 :global([data-theme='dark'] .cn-handoff-ruler) {
   --handoff-safe: #2dd4bf;
   --handoff-effect-safe: #60a5fa;
+  --handoff-cooldown: #38bdf8;
+  --handoff-switch: #c084fc;
   --handoff-earliest: #fb923c;
   --handoff-sustained: #facc15;
   --handoff-on-badge: #121519;
@@ -11894,6 +12015,14 @@ h2 {
 .cn-handoff-marker.is-kind-effectSafe {
   --handoff-color: var(--handoff-effect-safe);
   color: var(--handoff-effect-safe);
+}
+.cn-handoff-marker.is-kind-cooldownReady {
+  --handoff-color: var(--handoff-cooldown);
+  color: var(--handoff-cooldown);
+}
+.cn-handoff-marker.is-kind-switchHandoff {
+  --handoff-color: var(--handoff-switch);
+  color: var(--handoff-switch);
 }
 .cn-handoff-marker.is-kind-earliest {
   --handoff-color: var(--handoff-earliest);
@@ -11917,6 +12046,14 @@ h2 {
   border-left: 1.5px solid currentColor;
 }
 .cn-handoff-marker.is-kind-effectSafe .cn-handoff-stem {
+  z-index: 2;
+  border-left: 1.5px solid currentColor;
+}
+.cn-handoff-marker.is-kind-cooldownReady .cn-handoff-stem {
+  z-index: 2;
+  border-left: 1.5px dashed currentColor;
+}
+.cn-handoff-marker.is-kind-switchHandoff .cn-handoff-stem {
   z-index: 2;
   border-left: 1.5px solid currentColor;
 }
@@ -11958,6 +12095,12 @@ h2 {
 }
 .cn-handoff-glyph-icon.is-glyph-effectSafe {
   color: var(--handoff-effect-safe);
+}
+.cn-handoff-glyph-icon.is-glyph-cooldownReady {
+  color: var(--handoff-cooldown);
+}
+.cn-handoff-glyph-icon.is-glyph-switchHandoff {
+  color: var(--handoff-switch);
 }
 .cn-handoff-glyph-icon.is-glyph-earliest {
   color: var(--handoff-earliest);

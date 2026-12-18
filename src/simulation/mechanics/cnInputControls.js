@@ -1,6 +1,7 @@
 import source from '../../data/cnInputControlSource.json';
 import publicBeta from '../../data/cn3217420RuntimeSources.json';
-import {CN_PUBLIC_BETA_BUILD,isCnRuntimeIdentity} from '../compiler/cnSourceSnapshot';
+import liveSources from '../../data/cn35102511RuntimeSources.json';
+import {CN_PUBLIC_BETA_BUILD,isCnLive35102511Build,isCnRuntimeIdentity} from '../compiler/cnSourceSnapshot';
 import {cnActionRejection} from '../../domain/cnActionRejection';
 
 // Input handles use the same executed source operations and frame clock as
@@ -9,8 +10,9 @@ import {cnActionRejection} from '../../domain/cnActionRejection';
 export function projectCnInputControls({scenario,contract,operations}) {
   const binding=contract?.inputControls;
   if(binding==null)return null;
-  const publicBetaControl=scenario.build===CN_PUBLIC_BETA_BUILD;
-  const sourceEvidence=publicBetaControl?publicBeta.inputControl:source;
+  const live=isCnLive35102511Build(scenario.build);
+  const publicBetaControl=scenario.build===CN_PUBLIC_BETA_BUILD||live;
+  const sourceEvidence=live?liveSources.inputControl:publicBetaControl?publicBeta.inputControl:source;
   const team=binding.controllingActorPolicy==='team-switch-windows-reference'&&contract.teamSwitches;
   if(binding.policy!=='source-skill-timeline-input-reference'||
       !['source-timeline-immediate-reference','disabled-skill-timeline-reference'].includes(binding.cameraPolicy)||

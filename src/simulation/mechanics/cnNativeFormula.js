@@ -1,4 +1,6 @@
 // InnerCalculate / CalcByOperator are shared by the audited CN builds.
+import {isCnRuntimeBuild} from '../compiler/cnSourceSnapshot';
+
 const f=Math.fround;
 function finite(value) {
   if (typeof value!=='number'||!Number.isFinite(value)||!Number.isFinite(f(value)))
@@ -11,7 +13,7 @@ function int32(value) {
   return n;
 }
 export function evaluateCnNativeFormula({program,parameters,resolveProperty}) {
-  if (!['2160028','3217420'].includes(program?.build)||!Number.isSafeInteger(program.id)||
+  if (!isCnRuntimeBuild(program?.build)||!Number.isSafeInteger(program.id)||
       !Array.isArray(program.formula)||!program.formula.length||!Array.isArray(parameters))
     throw new TypeError('current CN native formula and resolved parameter list required');
   const stack=[],trace=[],diagnostics=[];

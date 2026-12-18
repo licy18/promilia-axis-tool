@@ -7710,6 +7710,219 @@ describe('TimelineGridPreview', () => {
       wrapper.unmount();
     }
   });
+
+  it('snaps dragged E to non-adjacent cooldown-ready point, snaps action<->switch bidirectionally, and treats on-enter entry skill as standard predecessor', async () => {
+    const e1 = {
+      id: 'e1',
+      type: 'skill',
+      actorId: 'actor-109002',
+      actorCharacterId: 109002,
+      skillId: 10900212,
+      inputSkillId: 10900212,
+      actionKind: 'star-skill',
+      inputActionKind: 'star-skill',
+      name: '星鸣技',
+      startMs: 0,
+      durationMs: 1800,
+      displayDurationMs: 1800,
+    };
+    const h1 = {
+      id: 'h1',
+      type: 'skill',
+      actorId: 'actor-109002',
+      actorCharacterId: 109002,
+      skillId: 10900210,
+      inputSkillId: 10900210,
+      actionKind: 'charged-attack',
+      inputActionKind: 'charged-attack',
+      name: '重击',
+      startMs: 1800,
+      durationMs: 2820,
+      displayDurationMs: 2820,
+    };
+    const e2 = {
+      id: 'e2',
+      type: 'skill',
+      actorId: 'actor-109002',
+      actorCharacterId: 109002,
+      skillId: 10900212,
+      inputSkillId: 10900212,
+      actionKind: 'star-skill',
+      inputActionKind: 'star-skill',
+      name: '星鸣技',
+      startMs: 18000,
+      durationMs: 1800,
+      displayDurationMs: 1800,
+    };
+    const sw1 = {
+      id: 'sw1',
+      type: 'switch',
+      actorId: 'actor-109002',
+      actorCharacterId: 109002,
+      targetActorId: 'actor-104001',
+      targetCharacterId: 104001,
+      name: '切人',
+      startMs: 20000,
+      durationMs: 0,
+    };
+    const chiyoE = {
+      id: 'ce1',
+      type: 'skill',
+      actorId: 'actor-104001',
+      actorCharacterId: 104001,
+      skillId: 10400112,
+      inputSkillId: 10400112,
+      actionKind: 'star-skill',
+      inputActionKind: 'star-skill',
+      name: '星鸣技',
+      startMs: 21500,
+      durationMs: 1520,
+      displayDurationMs: 1520,
+    };
+    const sw2 = {
+      id: 'sw2',
+      type: 'switch',
+      actorId: 'actor-104001',
+      actorCharacterId: 104001,
+      targetActorId: 'actor-109002',
+      targetCharacterId: 109002,
+      name: '切人',
+      startMs: 23000,
+      durationMs: 0,
+    };
+    const summerEntry = {
+      id: 'sw2-entry',
+      type: 'skill',
+      actorId: 'actor-109002',
+      actorCharacterId: 109002,
+      skillId: 10900221,
+      inputSkillId: 10900221,
+      actionKind: 'star-carry',
+      name: '入场星携 · 踏波',
+      startMs: 23000,
+      durationMs: 6280,
+      displayDurationMs: 2280,
+      sourceTriggeredFragment: true,
+      sourceInputActionId: 'sw2',
+      sourceSwitchTriggerPhase: 'on-enter',
+      derivedReadonly: true,
+      mainLifecycle: { controlId: 10900221, formIndex: 0 },
+    };
+    const e3 = {
+      id: 'e3',
+      type: 'skill',
+      actorId: 'actor-109002',
+      actorCharacterId: 109002,
+      skillId: 10900212,
+      inputSkillId: 10900212,
+      actionKind: 'star-skill',
+      inputActionKind: 'star-skill',
+      name: '星鸣技',
+      startMs: 26500,
+      durationMs: 1800,
+      displayDurationMs: 1800,
+    };
+
+    const wrapper = mount(TimelineGridPreview, {
+      attachTo: document.body,
+      props: createTimelineProps({
+        planningMode: true,
+        compactPlanning: true,
+        cnStaticHandoffCatalog: true,
+        cnPlanningSourceSnapshotId: 'cn-pc-35102511-planning',
+        snapMs: 20,
+        durationMs: 30000,
+        actors: [
+          { id: 'actor-109002', characterId: 109002, name: '夏儿', role: '主输出' },
+          { id: 'actor-104001', characterId: 104001, name: '源千代', role: '副输出' },
+        ],
+        actions: [e1, h1, e2, sw1, chiyoE, sw2, summerEntry, e3],
+        selectedActionId: 'e2',
+        cnTimelineOverlays: {
+          buffBars: [],
+          enemyDebuffs: [],
+          markTracks: [],
+          cooldownBars: [
+            { id: 'cd-e1', actionId: 'e1', ownerActionId: 'e1', actorId: 'actor-109002', skillId: 10900212, startMs: 0, readyMs: 16008.5144, baseEndMs: 16000 },
+            { id: 'cd-e2', actionId: 'e2', ownerActionId: 'e2', actorId: 'actor-109002', skillId: 10900212, startMs: 18000, readyMs: 34000, baseEndMs: 34000 },
+          ],
+        },
+      }),
+    });
+
+    try {
+      await vi.dynamicImportSettled();
+      await flushPromises();
+      await nextTick();
+      const rows = wrapper.findAll('[data-testid="workbench-timeline-row"]');
+      const lanes = wrapper.findAll('[data-testid="workbench-timeline-lane"]');
+      const vpEl = wrapper.get('[data-testid="workbench-timeline-viewport"]').element;
+      const summerRect = createRect(0, 100, 3000, 94);
+      const chiyoRect = createRect(0, 200, 3000, 94);
+      for (const lane of lanes) lane.element.getBoundingClientRect = () => createRect(0, 100, 3000, 200);
+      rows[0].element.getBoundingClientRect = () => summerRect;
+      rows[1].element.getBoundingClientRect = () => chiyoRect;
+      vpEl.getBoundingClientRect = () => createRect(0, 80, 3000, 300);
+
+      // 1) Non-adjacent cooldown-ready snap: drag e2 near 16020ms (from e1 CD 16008.5144ms)
+      const e2Block = wrapper.get('[data-testid="workbench-timeline-action"][data-action-id="e2"]');
+      e2Block.element.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, button: 0, clientX: 1800, clientY: 140 }));
+      window.dispatchEvent(new MouseEvent('pointermove', { clientX: 1605, clientY: 140 }));
+      await nextTick();
+      const cdMarker = wrapper.find('[data-testid="cn-handoff-marker"][data-handoff-kind="cooldownReady"]');
+      expect(cdMarker.exists()).toBe(true);
+      expect(cdMarker.attributes('data-input-ms')).toBe('16020');
+      expect(cdMarker.attributes('data-snapped')).toBe('true');
+      window.dispatchEvent(new MouseEvent('pointerup', { clientX: 1605, clientY: 140 }));
+      await nextTick();
+      const moveEvents = wrapper.emitted('move-selected-actions') ?? [];
+      expect(moveEvents.at(-1)?.[0]).toMatchObject({ actionIds: ['e2'], offsetMs: 16020 - 18000 });
+
+      // 2) Switch without entry skill -> incoming hero action snaps to sw1@20000ms earliest frame
+      const ce1Block = wrapper.get('[data-testid="workbench-timeline-action"][data-action-id="ce1"]');
+      ce1Block.element.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, button: 0, clientX: 2150, clientY: 240 }));
+      window.dispatchEvent(new MouseEvent('pointermove', { clientX: 2003, clientY: 240 }));
+      await nextTick();
+      const swMarker = wrapper.find('[data-testid="cn-handoff-marker"][data-handoff-kind="switchHandoff"]');
+      expect(swMarker.exists()).toBe(true);
+      expect(swMarker.attributes('data-input-ms')).toBe('20000');
+      expect(swMarker.attributes('data-snapped')).toBe('true');
+      window.dispatchEvent(new MouseEvent('pointerup', { clientX: 2003, clientY: 240 }));
+      await nextTick();
+      const moveEvents2 = wrapper.emitted('move-selected-actions') ?? [];
+      expect(moveEvents2.at(-1)?.[0]).toMatchObject({ actionIds: ['ce1'], offsetMs: 20000 - 21500 });
+
+      // 3) Switch WITH on-enter entry skill (夏儿 入场星携@23000) -> standard safe handoff (+2320ms = 25320ms), NO 23000ms switchHandoff
+      const e3Block = wrapper.get('[data-testid="workbench-timeline-action"][data-action-id="e3"]');
+      e3Block.element.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, button: 0, clientX: 2650, clientY: 140 }));
+      window.dispatchEvent(new MouseEvent('pointermove', { clientX: 2535, clientY: 140 }));
+      await nextTick();
+      const entrySafeMarker = wrapper.find('[data-testid="cn-handoff-marker"][data-handoff-kind="safe"]');
+      expect(entrySafeMarker.exists()).toBe(true);
+      expect(entrySafeMarker.attributes('data-input-ms')).toBe('25320');
+      expect(entrySafeMarker.attributes('data-snapped')).toBe('true');
+      expect(wrapper.find('[data-testid="cn-handoff-marker"][data-handoff-kind="switchHandoff"][data-input-ms="23000"]').exists()).toBe(false);
+      window.dispatchEvent(new MouseEvent('pointerup', { clientX: 2535, clientY: 140 }));
+      await nextTick();
+      const moveEvents3 = wrapper.emitted('move-selected-actions') ?? [];
+      expect(moveEvents3.at(-1)?.[0]).toMatchObject({ actionIds: ['e3'], offsetMs: 25320 - 26500 });
+
+      // 4) Action -> Switch snap (non-199001 partner 源千代): drag sw1 near e2's 收招切人 (18000 + 1500 = 19500ms)
+      const sw1El = wrapper.get('[data-testid="workbench-timeline-action"][data-action-id="sw1"]');
+      sw1El.element.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, button: 0, clientX: 2000, clientY: 140 }));
+      window.dispatchEvent(new MouseEvent('pointermove', { clientX: 1952, clientY: 140 }));
+      await nextTick();
+      const actionToSwMarker = wrapper.find('[data-testid="cn-handoff-marker"][data-handoff-kind="switchHandoff"][data-input-ms="19500"]');
+      expect(actionToSwMarker.exists()).toBe(true);
+      expect(actionToSwMarker.attributes('data-snapped')).toBe('true');
+      window.dispatchEvent(new MouseEvent('pointerup', { clientX: 1952, clientY: 140 }));
+      await nextTick();
+      const moveEvents4 = wrapper.emitted('move-selected-actions') ?? [];
+      expect(moveEvents4.at(-1)?.[0]).toMatchObject({ offsetMs: 19500 - 20000 });
+    } finally {
+      wrapper.unmount();
+    }
+  });
 });
 
 function createTimelineProps(overrides = {}) {

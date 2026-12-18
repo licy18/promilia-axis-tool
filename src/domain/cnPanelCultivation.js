@@ -1,11 +1,16 @@
 import sourceCatalog from '../data/generated/cn3217420PanelCultivation.json';
 import geneSkillStatus from '../data/generated/cn3217420PetGeneSkillStatus.json';
+import liveSourceCatalog from '../data/generated/cn35102511PanelCultivation.json';
+import liveGeneSkillStatus from '../data/generated/cn35102511PetGeneSkillStatus.json';
+import {CN_LIVE_35102511_SOURCE_ID} from '../simulation/compiler/cnSourceSnapshot';
 import {snapshotRuntimeDefinition} from './immutableRuntimeData';
 import {roundToEven} from '../simulation/mechanics/verifiedCombatFormulaRuntime';
 
 const catalog=snapshotRuntimeDefinition(sourceCatalog);
 const {heroFavorability,petPotential,petGenes,petFavorability,petCodex,homeTotems,attributeLabels,diagnostics}=catalog;
 const genesById=new Map(petGenes.entries.map(gene=>[gene.id,gene]));
+const livePetGenes=snapshotRuntimeDefinition(liveSourceCatalog.petGenes);
+const liveGenesById=new Map(livePetGenes.entries.map(gene=>[gene.id,gene]));
 const petFavorabilityByLevel=new Map(petFavorability.levels.map(row=>[row.level,row]));
 
 const scaledTemplateIds=new Set([1,3,5,229,230]);
@@ -62,11 +67,11 @@ export function normalizeCnPetPotentialLevels(raw){
   return levels;
 }
 
-function inspectGeneSlots(raw){
+function inspectGeneSlots(raw,{genes=genesById,maxSlots=petGenes.maxSlots}={}){
   const slots=[],issues=[],occupied=new Set(),selectedGenes=new Set();
   for(const input of Array.isArray(raw)?raw:[]){
     const slot=integer(input?.slot),geneId=integer(input?.geneId),geneLevel=integer(input?.geneLevel??0);
-    if(!inRange(slot,1,petGenes.maxSlots)||!genesById.has(geneId)||geneLevel!==0){
+    if(!inRange(slot,1,maxSlots)||!genes.has(geneId)||geneLevel!==0){
       issues.push({code:'invalid-gene-slot',slot,geneId,message:'奇波因子槽位、因子或个体等级无效'});
       continue;
     }
@@ -203,10 +208,13 @@ export function resolveCnPetPotentialAttributes({petId,petLevel,potentialLevelsB
     scopeNotice:available?'客户端普通奇波潜能参考。启用后六维使用所选奇波等级，未设置的档位使用客户端缺省因子。':'缺少当前物种或等级的潜能源表。'};
 }
 
-export function resolveCnPetGeneEffects({geneSlots,sourceSkillIds=[]}){
-  const {slots,issues}=inspectGeneSlots(geneSlots);
+export function resolveCnPetGeneEffects({geneSlots,sourceSkillIds=[],sourceSnapshotId}){
+  const live=sourceSnapshotId===CN_LIVE_35102511_SOURCE_ID;
+  const sourceGenes=live?liveGenesById:genesById;
+  const statusCatalog=live?liveGeneSkillStatus:geneSkillStatus;
+  const {slots,issues}=inspectGeneSlots(geneSlots,{genes:sourceGenes,maxSlots:live?livePetGenes.maxSlots:petGenes.maxSlots});
   const selections=slots.map(slot=>{
-    const gene=genesById.get(slot.geneId);
+    const gene=sourceGenes.get(slot.geneId);
     return [{...slot,description:gene.description},gene];
   });
   const staticAttributes=sumAttributes(selections.map(([,gene])=>gene.attributes));
@@ -215,7 +223,7 @@ export function resolveCnPetGeneEffects({geneSlots,sourceSkillIds=[]}){
   for(const [slot,gene] of selections){
     if(!gene.hasSkillEffect)continue;
     activeSkillIds.push(gene.skillId);
-    const compiled=geneSkillStatus.entries[gene.skillId];
+    const compiled=statusCatalog.entries[gene.skillId];
     const status=compiled?.status==='fixed-boss-inactive'?'fixed-boss-inactive':
       compiled?.status==='executable'||sourceSkillIds.includes(gene.skillId)?'supported':'pending';
     const reason=status==='supported'?null:compiled?.reason??'触发效果待接入';

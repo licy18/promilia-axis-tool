@@ -1,5 +1,5 @@
 import {compileCnPlayerSwitchState,getCnPlayerSwitchSource,resolveCnPlayerControlAt,CN_CONTROLLED_HERO_ACTION_POLICY} from './cnPlayerSwitchState';
-import {CN_PUBLIC_BETA_BUILD} from '../compiler/cnSourceSnapshot';
+import {CN_PUBLIC_BETA_BUILD,isCnLive35102511Build} from '../compiler/cnSourceSnapshot';
 
 export function isCnHeroLeavingOnField({exits=[],actorId,timeMs}){
   return exits.some(exit=>exit.actorId===actorId&&exit.timeMs<=timeMs&&timeMs<(exit.leftAtMs??Infinity));
@@ -63,7 +63,7 @@ export function createCnPlayerSwitchExitRuntime({scenario,contract,readMainSkill
   const dodgeSkills=actorId=>new Set(String(heroFor(actorId).skillList).split('|').map(s=>s.split('#').map(Number)).filter(r=>[101,102].includes(r[0])).map(r=>r[1]));
   const state=team?contract.teamSwitchState.state:compileCnPlayerSwitchState({scenario,contract}),flags=new Map(),exits=[],journal=[],switchEvents=[];
   const controlled=team||binding.actionPolicy===CN_CONTROLLED_HERO_ACTION_POLICY;
-  const publicBeta=scenario.build===CN_PUBLIC_BETA_BUILD;
+  const publicBeta=scenario.build===CN_PUBLIC_BETA_BUILD||isCnLive35102511Build(scenario.build);
   const flag=actorId=>{
     if(!flags.has(actorId))flags.set(actorId,{swap:false,cameras:new Map(),ignores:new Map()});
     return flags.get(actorId);

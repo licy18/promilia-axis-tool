@@ -19,3 +19,40 @@ it('defaults to arrived-and-facing and lets the user retain strict point geometr
   await select.setValue('1');expect(wrapper.emitted('update-baseline').at(-1)).toEqual([{key:'npcCombatFrame',value:1}]);
   wrapper.unmount();
 });
+
+it.each(['cn-pc-35102511-planning','cn-pc-3217420-planning'])(
+  'renders and selects abyss wave targets from %s',async(sourceSnapshotId)=>{
+    const baseline={...CN_PLANNING_REFERENCE_BASELINE};
+    const wrapper=mount(CnPlanningCalculationPanel,{props:{sourceSnapshotId,baseline,publicSource:true,section:'target',
+      support:{genericCharacter:true,supported:true,issues:[],skillLevels:[1]}}});
+    try{
+      const room=wrapper.get('[data-testid="cn-target-abyss-room"]');
+      const bossAvailable=room.find('option[value="35400"]').exists();
+      expect(bossAvailable).toBe(sourceSnapshotId==='cn-pc-35102511-planning');
+      if(bossAvailable){
+        await room.setValue('35400');
+        const [{value}]=wrapper.emitted('update-baseline').at(-1);
+        expect(value).toEqual({enemyId:400121,packId:20002019,spawnObjectId:5,level:100,abyssRoomId:35400});
+        await wrapper.setProps({baseline:{...baseline,targetEnemyPreset:value}});
+        expect(wrapper.get('[data-testid="cn-target-abyss-enemy"] option').text()).toBe('森彩灵蝶 · 第 1 波');
+      }
+      await room.setValue('34790');
+      const [{value}]=wrapper.emitted('update-baseline').at(-1);
+      await wrapper.setProps({baseline:{...baseline,targetEnemyPreset:value}});
+      expect(wrapper.findAll('[data-testid="cn-target-abyss-enemy"] option').map(option=>option.text())).toEqual([
+        '呼姆猴 · 第 1 波','环尾猴 · 第 1 波','火灵偶 · 第 1 波','环尾猴 · 第 2 波','焰灵偶 · 第 2 波',
+      ]);
+      const trigger=wrapper.get('button[aria-label="深渊目标选择"]');
+      expect(trigger.text()).toContain('呼姆猴');
+      await trigger.trigger('click');
+      const secondWave=wrapper.findAll('[role="option"]').find(option=>option.text().includes('焰灵偶'));
+      expect(secondWave?.text()).toContain('第 2 波');
+      await secondWave.trigger('click');
+      expect(wrapper.emitted('update-baseline').at(-1)).toEqual([{key:'targetEnemyPreset',value:{
+        enemyId:300123,packId:20000092,spawnObjectId:1500010,level:55,abyssRoomId:34790,
+      }}]);
+    }finally{
+      wrapper.unmount();
+    }
+  },
+);

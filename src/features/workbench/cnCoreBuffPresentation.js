@@ -76,7 +76,8 @@ const HANDOFF_UNVERIFIED_REASONS = new Set([
 
 export function getCnCoreBuffMeta(bar) {
   const id = Number(bar?.elementId);
-  return Number.isSafeInteger(id) ? CORE_BUFF_BY_ELEMENT_ID.get(id) ?? null : null;
+  const row=Number.isSafeInteger(id)?CORE_BUFF_BY_ELEMENT_ID.get(id):null;
+  return row&&(!row.sourceSnapshotId||row.sourceSnapshotId===bar.sourceSnapshotId)?row:null;
 }
 
 export function formatCnCoreBuffStackSummary(bar) {
@@ -104,6 +105,8 @@ export function formatCnHandoffPointLabel(point) {
   if (point.kind === 'effectSafe') return '保效果最佳衔接';
   if (point.kind === 'safe') return '不丢伤最佳衔接';
   if (point.kind === 'earliest') return '最早可断';
+  if (point.kind === 'cooldownReady') return String(point.label || '冷却就绪');
+  if (point.kind === 'switchHandoff') return String(point.label || '切人衔接');
   return String(point.label || '');
 }
 
@@ -176,6 +179,24 @@ export function classifyCnHandoffState(guide, snapped = null) {
         label: '保效果最佳衔接',
         badgeText: '保效果最佳衔接',
         bannerText: `✦ 保效果最佳衔接 · ${sec}`,
+      };
+    }
+    if (snapped.kind === 'cooldownReady') {
+      const label = formatCnHandoffPointLabel(snapped) || '冷却就绪';
+      return {
+        state: 'cooldownReady',
+        label,
+        badgeText: label,
+        bannerText: `⏱ ${label} · ${sec}`,
+      };
+    }
+    if (snapped.kind === 'switchHandoff') {
+      const label = formatCnHandoffPointLabel(snapped) || '切人衔接';
+      return {
+        state: 'switchHandoff',
+        label,
+        badgeText: label,
+        bannerText: `⇄ ${label} · ${sec}`,
       };
     }
     if (snapped.kind === 'earliest') {

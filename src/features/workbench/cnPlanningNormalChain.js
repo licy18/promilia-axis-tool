@@ -1,7 +1,6 @@
-import {createCnPlanningActionDraft,resolveCnPlanningSource} from '../../domain/cnPlanningDraft';
+import {createCnPlanningActionDraft,isCnBossPlanningSnapshot,resolveCnPlanningSource} from '../../domain/cnPlanningDraft';
 import {createWorkbenchActionDraft} from '../../domain/workbenchProjectFactory';
 import {projectCnPlanningTimeline,resolveCnPlanningAppendSuggestion} from '../../domain/cnPlanningTimeline';
-import {CN_PUBLIC_BETA_SOURCE_ID} from '../../simulation/compiler/cnSourceSnapshot';
 import {classifyCnNormalRouteStage} from '../../domain/cnStaticHandoffCatalog';
 
 // One editor command -> a complete source-selected normal chain. Each added
@@ -13,7 +12,7 @@ export function getCnPlanningNormalChain(catalog,characterId){
 }
 export async function planCnNormalChain({options,request,preview,report:prefixReport,prefixKey,sourceWindowChain=false}){
   const source=resolveCnPlanningSource(options.planning),definition=getCnPlanningNormalChain(source.catalog,request.characterId),limit=definition?.maxInputs;
-  const nativeRoute=source.catalog?.sourceSnapshotId===CN_PUBLIC_BETA_SOURCE_ID;
+  const nativeRoute=isCnBossPlanningSnapshot(source.catalog?.sourceSnapshotId);
   const windowChain=sourceWindowChain||nativeRoute;
   if(!Number.isSafeInteger(limit)||!Array.isArray(request?.ids)||request.ids.length<limit)throw new Error('缺少当前来源的普攻连段定义或动作身份');
   if(new Set(request.ids).size!==request.ids.length||options.actions.some(a=>request.ids.includes(a.id)))throw new Error('普攻连段动作身份重复');
@@ -40,7 +39,7 @@ export async function planCnNormalChain({options,request,preview,report:prefixRe
     const activePrefixKey=reportKey&&guides.every(guide=>guide.prefixKey===reportKey)?reportKey:undefined;
     const projectedActions=report?projectCnPlanningTimeline({planning:options.planning,actions:options.actions,report,current:true}):[];
     startMs=resolveCnPlanningAppendSuggestion({actions:options.actions,projectedActions,actorId,skillId,inputType:1,
-      report,handoffQuery,prefixKey:activePrefixKey}).startMs;
+      report,handoffQuery,prefixKey:activePrefixKey,sourceSnapshotId:source.catalog.sourceSnapshotId}).startMs;
     if(startMs==null)throw new Error('当前前缀无法接入普攻连段');
   }
   const normalDraft=(id,startMs)=>createWorkbenchActionDraft({...createCnPlanningActionDraft({catalog:source.catalog,id,

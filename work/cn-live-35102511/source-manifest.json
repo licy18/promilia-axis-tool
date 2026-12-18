@@ -1,0 +1,101 @@
+{
+  "sourceSnapshotId": "cn-pc-35102511-planning",
+  "dataBuild": "35102511",
+  "mechanicsBuild": "35102511",
+  "packageBuilds": {
+    "raw_base_package": "35102511",
+    "raw_streaming_package": "35102511",
+    "raw_nostreaming_package": "35102511",
+    "default_package": "35089360",
+    "static_package": "2868078"
+  },
+  "packages": [
+    {
+      "name": "raw_base_package",
+      "build": "35102511",
+      "manifest": "C:\\AP\\AzurPromilia\\AzurPromilia_Game\\AzurPromilia_Data\\.res\\raw_base_package\\ManifestFiles\\00_raw_base_package_35102511.bytes",
+      "assets": 27,
+      "bundles": 27,
+      "status": "indexed"
+    },
+    {
+      "name": "raw_streaming_package",
+      "build": "35102511",
+      "manifest": "C:\\AP\\AzurPromilia\\AzurPromilia_Game\\AzurPromilia_Data\\.res\\raw_streaming_package\\ManifestFiles\\00_raw_streaming_package_35102511.bytes",
+      "assets": 27095,
+      "bundles": 27095,
+      "status": "indexed"
+    },
+    {
+      "name": "raw_nostreaming_package",
+      "build": "35102511",
+      "manifest": "C:\\AP\\AzurPromilia\\AzurPromilia_Game\\AzurPromilia_Data\\.res\\raw_nostreaming_package\\ManifestFiles\\00_raw_nostreaming_package_35102511.bytes",
+      "assets": 3949,
+      "bundles": 3949,
+      "status": "indexed"
+    },
+    {
+      "name": "default_package",
+      "build": "35089360",
+      "manifest": "C:\\AP\\AzurPromilia\\AzurPromilia_Game\\AzurPromilia_Data\\.res\\default_package\\ManifestFiles\\00_default_package_35089360.bytes",
+      "assets": 433275,
+      "bundles": 402909,
+      "status": "indexed"
+    },
+    {
+      "name": "static_package",
+      "build": "2868078",
+      "manifest": "C:\\AP\\AzurPromilia\\AzurPromilia_Game\\AzurPromilia_Data\\StreamingAssets\\.res\\static_package\\00_static_package_2868078.bytes",
+      "assets": 197,
+      "bundles": 2,
+      "status": "indexed"
+    }
+  ],
+  "tableData": "db9892070bd67a4031e1ff9dcba24cac210805cf5040a25afba9c1800a34217e",
+  "vstring": "0fe5a65524e7fe6785e705672de10d0df37a5d8564d15ea7d4721e490f270714",
+  "azurConfig": "fcfb0f9bd45ade3213f4b73d6c23c7e6297323bffd407606dba284185bb36102",
+  "defaultAssets": [
+    {
+      "name": "Assets/ResourcesAssets/Config/Battle/BehaviorTree/ast_behavior_kibo.asset",
+      "crc": 1613417895,
+      "length": 5486,
+      "sha": "50232405e5c488d9f40ba4d2fed109fd34460ce27fd5ff0185bf1b6caca70bcd",
+      "path": "C:\\AP\\AzurPromilia\\AzurPromilia_Game\\AzurPromilia_Data\\.res\\default_package\\BundleFiles\\3unhymafplqtcwlur4xjzq.r",
+      "offset": 82397
+    },
+    {
+      "name": "Assets/ResourcesAssets/Config/Battle/BehaviorTree/ast_behavior_kibo_arena.asset",
+      "crc": 3233820416,
+      "length": 10033,
+      "sha": "b69171b949f9a956e4d1c8f699d0e960c38000809f453432b65aba958c0a8983",
+      "path": "C:\\AP\\AzurPromilia\\AzurPromilia_Game\\AzurPromilia_Data\\.res\\default_package\\BundleFiles\\3unhymafplqtcwlur4xjzq.r",
+      "offset": 87883
+    },
+    {
+      "name": "Assets/ResourcesAssets/Config/Battle/BehaviorTree/ast_behavior_pet.asset",
+      "crc": 3662035793,
+      "length": 3791,
+      "sha": "9a381dc61c7b55fa1047c7fc9279fc9e393fc4d519fa2881fe10377266b12f7e",
+      "path": "C:\\AP\\AzurPromilia\\AzurPromilia_Game\\AzurPromilia_Data\\.res\\default_package\\BundleFiles\\3unhymafplqtcwlur4xjzq.r",
+      "offset": 185634
+    },
+    {
+      "name": "Assets/ResourcesAssets/Config/Battle/ast_elementFormulaConfig.asset",
+      "crc": 3011671129,
+      "length": 5677,
+      "sha": "f4a118b1dd30b48bcae2861fd4e6f8dc34fd44c93418d6021af866ff81ade34b",
+      "path": "C:\\AP\\AzurPromilia\\AzurPromilia_Game\\AzurPromilia_Data\\.res\\default_package\\BundleFiles\\cf3xp5alafdoznwhdxzfq.r",
+      "offset": 3565362
+    },
+    {
+      "name": "Assets/ResourcesAssets/Config/Battle/ast_globalBattleConfig.asset",
+      "crc": 1356502248,
+      "length": 420307,
+      "sha": "7291a007a741fb5aff1867de6d67979cd4d25df7fcb374c63a750e1eacfd9b0c",
+      "path": "C:\\AP\\AzurPromilia\\AzurPromilia_Game\\AzurPromilia_Data\\.res\\default_package\\BundleFiles\\cf3xp5alafdoznwhdxzfq.r",
+      "offset": 3575224
+    }
+  ],
+  "managedLayoutSha256": "c72ef7092a975d65fc3d6836376995ada056c323cf8a44ccf7260b42a7da2d89",
+  "characters": 24
+}

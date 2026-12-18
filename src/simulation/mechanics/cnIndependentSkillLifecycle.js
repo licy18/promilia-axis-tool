@@ -1,11 +1,13 @@
 import legacySource from '../../data/cnIndependentLifecycleSource.json';
 import publicBeta from '../../data/cn3217420RuntimeSources.json';
-import {CN_PUBLIC_BETA_BUILD} from '../compiler/cnSourceSnapshot';
+import liveSources from '../../data/cn35102511RuntimeSources.json';
+import {CN_PUBLIC_BETA_BUILD,isCnLive35102511Build} from '../compiler/cnSourceSnapshot';
 
 // Apply the source stop path to the existing preloaded reference clock. The
 // entity update and conditional removal path stay pending until modelled.
 export function compileCnIndependentStopLifecycle({ rulesetId, build, stopAtMs }) {
-  const source=build===CN_PUBLIC_BETA_BUILD?publicBeta.independentSkillLifecycle:legacySource;
+  const source=isCnLive35102511Build(build)?liveSources.independentSkillLifecycle:
+    build===CN_PUBLIC_BETA_BUILD?publicBeta.independentSkillLifecycle:legacySource;
   if (rulesetId !== source.rulesetId || build !== source.mechanicsBuild) {
     throw new Error('CN independent lifecycle source profile mismatch');
   }

@@ -67,7 +67,7 @@
           class="cn-nav-version-badge"
           data-testid="cn-nav-version-badge"
         >
-          公测 {{ cnPlanning.source?.dataBuild || '3217420' }}
+          {{ cnPlanning.source?.dataBuild === '35102511' ? '正式服' : '公测' }} {{ cnPlanning.source?.dataBuild || '3217420' }}
         </span>
       </div>
       <div class="nav-side">
@@ -715,6 +715,7 @@
           >
             <template v-if="cnCompactWorkbench" #character-picker="{ lane }">
               <CnPlanningCharacterSelect :index="lane.identity.slotIndex" :slots="teamSlots" :heroes="cnAvailableHeroes"
+                :source-snapshot-id="cnPlanning.source?.sourceSnapshotId"
                 @change-slot="setCnPlanningTeamSlot" />
             </template>
             <template v-if="cnCompactWorkbench && IS_CN_BOSS_RELEASE" #kibo-picker="{ lane }">
@@ -1074,6 +1075,7 @@
             :team-actors="cnPlanningActors" :switch-actions="actionDrafts.filter(action=>action.type==='switch')" @update-plan="updateCnPlanningSwitchPlan"
             @add-team-switch="requestCnPlanningSwitch" @update-team-switch="updateCnTeamSwitchAction" @remove-team-switch="deleteAction" />
             <CnPlanningCalculationPanel v-if="!cnCompactWorkbench || cnInspectorMode === 'target' || cnInspectorMode === 'build'"
+              :source-snapshot-id="cnPlanning.source?.sourceSnapshotId"
               :section="cnCompactWorkbench ? cnInspectorMode : 'all'" :baseline="cnPlanningReferenceBaseline"
               :support="cnPlanningCalculationSupport" :public-source="isPublicCnPlanning" :running="cnCalculationRunning"
               :cultivation-locked="Boolean(cnRecoveredReplay || cnPlanningReferenceBaseline.capturedOpeningPanel)"
@@ -2438,7 +2440,6 @@ import {
 } from '../domain/timebase';
 import {
   CN_PLANNING_MODE,
-  createCurrentCnPlanning,
   createCnPlanningActionDraft,
   createCnPlanningSwitchDraft,
   normalizeCnPlanning,
@@ -2446,10 +2447,10 @@ import {
   normalizeCnPlanningSelection,
   normalizeCnPlanningActionDrafts,
   resolveCnPlanningSource,
+  isCnBossPlanningSnapshot,
   validateCnPlanningActions,
 } from '../domain/cnPlanningDraft';
 import CnPlanningCalculationPanel from '../features/workbench/CnPlanningCalculationPanel.vue';
-import { CN_PUBLIC_BETA_SOURCE_ID } from '../simulation/compiler/cnSourceSnapshot';
 import CnPlanningSwitchPanel from '../features/workbench/CnPlanningSwitchPanel.vue';
 import CnBossReleasePanel from '../features/workbench/CnBossReleasePanel.vue';
 import CnPlanningTeamSlots from '../features/workbench/CnPlanningTeamSlots.vue';
@@ -2462,6 +2463,7 @@ import { buildCnActorPanelDetail } from '../domain/cnPanelDetailProjection';
 import CnTeamBonusModal from '../features/workbench/CnTeamBonusModal.vue';
 import { IS_CN_PUBLIC_BETA } from '../domain/buildProfile';
 import { IS_CN_BOSS_RELEASE, CN_BOSS_RELEASE_SCOPE, CN_BOSS_RELEASE_EXAMPLES, CN_PUBLIC_BETA_QUICK_START_EXAMPLE_ID, createCnBossReleaseDraft, inspectCnBossReleaseActions, applyCnBossReleaseScope,isCnBossReleaseActionAllowed,withCnBossLoadoutReference } from '../domain/cnBossRelease';
+import {CN_NEW_PLANNING_CATALOG} from '../data/cnCurrentPlanningCatalog';
 import {
   buildCnActionDiagnosticsMap,
   resolveCnFullReportViewState,
@@ -2494,7 +2496,7 @@ import {
   formatCnHandoffPointLabel,
   hasCnVerifiedEffectSafe,
 } from '../features/workbench/cnCoreBuffPresentation';
-import {projectCnPlanningTimeline,getCnPlanningActionPresentation,CN_PLANNING_INPUT_STEP_MS,snapCnPlanningInputMs,resolveCnPlanningMovedStarts,suggestCnPlanningAppendStart,suggestCnPlanningSwitchStart,resolveCnPlanningAppendSuggestion,resolveCnPlanningSwitchSuggestion,projectCnHandoffRuler,snapCnHandoffRuler,lookupCnStaticActionBestCutoffMs,resolveCnStaticHandoffGuide,resolveCnNextPresentationHint} from '../domain/cnPlanningTimeline';
+import {projectCnPlanningTimeline,getCnPlanningActionPresentation,CN_PLANNING_INPUT_STEP_MS,snapCnPlanningInputMs,resolveCnPlanningMovedStarts,suggestCnPlanningAppendStart,suggestCnPlanningSwitchStart,resolveCnPlanningAppendSuggestion,resolveCnPlanningSwitchSuggestion,projectCnHandoffRuler,snapCnHandoffRuler,resolveCnCooldownReadySnapPoints,resolveCnActionSwitchSnapPoints,lookupCnStaticActionBestCutoffMs,resolveCnStaticHandoffGuide,resolveCnNextPresentationHint} from '../domain/cnPlanningTimeline';
 import { createCnRecoveredBattleAxis, loadCnRecoveredChargingPrograms, projectCnRecoveredActionBlocks, projectCnRecoveredBattleReview, selectCnRecoveredReplay } from '../domain/cnRecoveredBattleAxis';
 import {createCnTimelineGesturePreview} from '../features/workbench/cnTimelineGesturePreview';
 import {getCnPlanningNormalChain} from '../features/workbench/cnPlanningNormalChain';
@@ -2665,7 +2667,7 @@ function withPublicBetaDefaultCrit(draft) {
 function createInitialWorkbenchState() {
   if (IS_CN_PUBLIC_BETA) {
     return withPublicBetaDefaultCrit(
-      createCnBossReleaseDraft(createWorkbenchScenarioDraftSnapshot(), 'blank-team')
+      createCnBossReleaseDraft(createWorkbenchScenarioDraftSnapshot(), 'blank-team', CN_NEW_PLANNING_CATALOG)
     );
   }
   const demo = createDefaultWorkbenchDemoDraftState();
@@ -2700,7 +2702,7 @@ const actionDrafts = ref([...initialDraft.actionDrafts]);
 const cnPlanning = ref(normalizeCnPlanning(initialDraft.cnPlanning));
 const isCnPlanning = computed(() => cnPlanning.value.mode === CN_PLANNING_MODE);
 const cnPlanningSource = computed(() => resolveCnPlanningSource(cnPlanning.value));
-const isPublicCnPlanning = computed(() => cnPlanning.value?.source?.sourceSnapshotId === CN_PUBLIC_BETA_SOURCE_ID);
+const isPublicCnPlanning = computed(() => isCnBossPlanningSnapshot(cnPlanning.value?.source?.sourceSnapshotId));
 const cnCompactWorkbench = computed(() => isCnPlanning.value && isPublicCnPlanning.value);
 const CN_WORKBENCH_THEME_KEY = 'cn-workbench-theme';
 const CN_WORKBENCH_DENSITY_KEY = 'cn-workbench-track-density';
@@ -2819,7 +2821,8 @@ const cnInspectorPanels = [
   { id: 'switch', label: '切人', requiresActor: true },
 ];
 let cnInspectorAnchor = null;
-const cnPlanningVersionLabel = computed(() => isPublicCnPlanning.value ? '公测' : '三测');
+const cnPlanningVersionLabel = computed(() => cnPlanning.value?.source?.dataBuild==='35102511' ? '正式服' :
+  isPublicCnPlanning.value ? '公测' : '三测');
 const cnTimelineReport=shallowRef(null),cnTimelineReportKey=ref(''),cnTimelineStatus=ref('idle'),cnTimelineError=ref('');
 const cnReviewEnabled = ref(false);
 const cnTimelineReviewIds = shallowRef([]);
@@ -2891,7 +2894,7 @@ const cnMovePreviewDisplay=computed(()=>{
 });
 const cnPlanningActorSelected = computed(() => cnPlanningActors.value.length > 0);
 const cnAvailableHeroes = computed(() => (cnPlanningSource.value.heroes ?? []).filter(hero =>
-  !IS_CN_BOSS_RELEASE || CN_BOSS_RELEASE_SCOPE.characterIds.includes(hero.characterId)));
+  !IS_CN_BOSS_RELEASE || isPublicCnPlanning.value || CN_BOSS_RELEASE_SCOPE.characterIds.includes(hero.characterId)));
 const cnPlanningActionSelected = ref(false);
 const cnPlanningActors = computed(() => teamSlots.value.flatMap(slot => {
   const hero = cnPlanningSource.value.heroes?.find(item => item.characterId === Number(slot.characterId));
@@ -2962,6 +2965,7 @@ const cnPlanningActionCatalog=computed(()=>cnPlanningActiveHero.value?{...cnPlan
       const frames = Number(action.planningDurationFrames);
       const staticCutoff = isPublicCnPlanning.value
         ? lookupCnStaticActionBestCutoffMs({
+            sourceSnapshotId: cnPlanning.value.source?.sourceSnapshotId,
             characterId: cnPlanningActiveHero.value.characterId,
             skillId: action.skillId,
             formIndex: 0,
@@ -3220,7 +3224,8 @@ watch([
   if (petId == null) return;
   cnPanelDetailSource.value = { petBaseline: { notice: '正在加载奇波面板…' } };
   try {
-    const { default: source } = await import(`../data/generated/cn-pet-sources/cn-pc-3217420-planning/pet-source-${petId}.json`);
+    const {loadCnPlanningSourcePet}=await import('../data/cnPlanningSourceData');
+    const source=await loadCnPlanningSourcePet(snapshotId,petId);
     if (current) cnPanelDetailSource.value = source.pet.id === petId && source.sourceSnapshotId === snapshotId
       ? { petBaseline: { source } }
       : { petBaseline: { notice: '当前奇波面板来源不足' } };
@@ -3393,10 +3398,19 @@ function findCnHandoffPredecessor(actions, { actorId = null, beforeMs = null } =
   const resolvedActorId = actorId ?? (lastSwitch < 0
     ? (lastHero ? (lastHero.actorId ?? (lastHero.actorCharacterId != null ? `actor-${lastHero.actorCharacterId}` : null)) : null)
     : (semantic[lastSwitch].targetActorId ?? `actor-${semantic[lastSwitch].targetCharacterId}`));
-  const predecessor = semantic.slice(lastSwitch + 1).findLast(action =>
+  let predecessor = semantic.slice(lastSwitch + 1).findLast(action =>
     (action.type === 'skill' || action.type == null) &&
     (action.actorId ?? (action.actorCharacterId != null ? `actor-${action.actorCharacterId}` : null)) === resolvedActorId
   );
+  if (!predecessor && lastSwitch >= 0 && resolvedActorId) {
+    const sw = semantic[lastSwitch];
+    predecessor = cnPlanningActions.value.find(action =>
+      action &&
+      action.sourceSwitchTriggerPhase === 'on-enter' &&
+      action.sourceInputActionId === sw.id &&
+      (action.actorId ?? (action.actorCharacterId != null ? `actor-${action.actorCharacterId}` : null)) === resolvedActorId
+    ) ?? null;
+  }
   return { actorId: resolvedActorId, actionId: predecessor?.id ?? null };
 }
 function buildCnHandoffQuery({
@@ -3592,34 +3606,78 @@ function matchCnHandoffGuideForLibraryEntry(entry, targetLaneId, referenceMs) {
 function resolveActionLibraryEntryDropPosition(state, laneId, clientX, { altKey = false } = {}) {
   const rawStartMs = resolveActionLibraryEntryDropTime(laneId, clientX);
   if (!isCnPlanning.value || state?.kind !== 'entry' || !laneId) {
-    return { startMs: rawStartMs, handoffGuide: null, handoffSnap: null };
+    return { startMs: rawStartMs, handoffGuide: null, handoffExtraPoints: [], handoffSnap: null };
   }
   const guide = matchCnHandoffGuideForLibraryEntry(state.entry, laneId, rawStartMs);
-  if (!guide) {
-    return { startMs: rawStartMs, handoffGuide: null, handoffSnap: null };
+  const durationMs = Number(project.value.time.durationMs) || 0;
+  const lane = resolveWorkbenchTimelineLaneTarget(laneId);
+  const entry = state.entry;
+  const sourceSnapshotId = cnPlanning.value.source?.sourceSnapshotId;
+  const currentReport = cnTimelineReportKey.value === cnTimelineInputKey.value ? cnTimelineReport.value : null;
+  let extraPoints = [];
+  if (lane && durationMs > 0) {
+    const dragType = entry?.type === 'switch'
+      ? 'switch'
+      : (entry?.type === 'kiboEvent' ? 'kiboEvent' : 'skill');
+    const heroId = dragType === 'switch'
+      ? cnSwitchSourceAt(rawStartMs)
+      : (cnPlanningActiveHero.value?.characterId ?? lane.characterId);
+    const actorId = heroId != null ? `actor-${heroId}` : (lane.actorId ?? null);
+    const targetActorId = dragType === 'switch' && lane.characterId != null ? `actor-${lane.characterId}` : null;
+    const heroAction = dragType === 'skill'
+      ? cnPlanningActiveHero.value?.actions?.find(action => Number(action.skillId) === Number(entry?.skillId))
+      : null;
+    const cooldownPoints = resolveCnCooldownReadySnapPoints({
+      cooldownBars: cnDisplayTimelineOverlays.value?.cooldownBars ?? [],
+      actions: actionDrafts.value,
+      actorId,
+      skillId: entry?.skillId ?? null,
+      actionKind: heroAction?.actionKind ?? (dragType === 'kiboEvent' ? 'pet-command' : null),
+      type: dragType,
+      petId: lane?.identity?.kiboId ?? null,
+      durationMs,
+      sourceSnapshotId,
+    });
+    const switchPoints = resolveCnActionSwitchSnapPoints({
+      actions: actionDrafts.value,
+      projectedActions: cnPlanningActions.value,
+      report: currentReport,
+      type: dragType,
+      actorId,
+      targetActorId,
+      referenceMs: rawStartMs,
+      durationMs,
+      sourceSnapshotId,
+      guide,
+    });
+    extraPoints = [...cooldownPoints, ...switchPoints];
+  }
+  if (!guide && !extraPoints.length) {
+    return { startMs: rawStartMs, handoffGuide: null, handoffExtraPoints: [], handoffSnap: null };
   }
   const laneElement = workbenchRoot.value?.querySelector?.(
     `[data-testid="workbench-timeline-row"][data-lane-id="${laneId}"]`
   );
   const rect = laneElement?.getBoundingClientRect?.();
-  const durationMs = Number(project.value.time.durationMs) || 0;
   if (!rect?.width || durationMs <= 0) {
-    return { startMs: rawStartMs, handoffGuide: guide, handoffSnap: null };
+    return { startMs: rawStartMs, handoffGuide: guide, handoffExtraPoints: extraPoints, handoffSnap: null };
   }
   const startPx = clampNumber(Number(clientX) - rect.left, 0, rect.width);
   const ruler = projectCnHandoffRuler({
     guide,
     staticHints: cnStaticHandoffHints.value,
+    extraPoints,
     timeToPx: ms => (ms / durationMs) * rect.width,
     minimumGapPx: 12,
   });
   const snapped = snapCnHandoffRuler(ruler, startPx, { windowPx: 6, disabled: Boolean(altKey) });
   if (!snapped) {
-    return { startMs: rawStartMs, handoffGuide: guide, handoffSnap: null };
+    return { startMs: rawStartMs, handoffGuide: guide, handoffExtraPoints: extraPoints, handoffSnap: null };
   }
   return {
     startMs: clampNumber(snapped.inputAtMs, 0, Math.max(0, durationMs - CN_PLANNING_INPUT_STEP_MS)),
     handoffGuide: guide,
+    handoffExtraPoints: extraPoints,
     handoffSnap: {
       kind: snapped.kind,
       label: formatCnHandoffPointLabel(snapped),
@@ -3673,7 +3731,8 @@ const CN_LANE_EQUIP_SLOT_DEFS = [
   { slotId: 4, shortLabel: '耳', slotName: '耳饰' },
   { slotId: 5, shortLabel: '戒', slotName: '戒指' },
 ];
-const cnAbyssRoomsById = new Map(getCnAbyssRooms().map(room => [Number(room.id), room]));
+const cnAbyssRoomsById = computed(()=>new Map(getCnAbyssRooms(cnPlanning.value.source?.sourceSnapshotId)
+  .map(room => [Number(room.id), room])));
 const cnTargetName = computed(() => {
   const enemy = cnPlanningCalculationSupport.value.targetEnemyPreset;
   return enemy ? `${enemy.name} · ${enemy.level} 级` : '配置敌人';
@@ -3682,7 +3741,7 @@ const cnEnemySummary = computed(() => {
   const enemy = cnPlanningCalculationSupport.value.targetEnemyPreset;
   const global = cnPlanningGlobalBaseline.value;
   const roomId = global.targetEnemyPreset?.abyssRoomId ?? enemy?.abyssRoomId ?? null;
-  const room = roomId != null ? cnAbyssRoomsById.get(Number(roomId)) : null;
+  const room = roomId != null ? cnAbyssRoomsById.value.get(Number(roomId)) : null;
   const maxHp = enemy?.hpBars
     ? Math.trunc(enemy.totalHp)
     : (enemy?.stats?.maxHp ?? global.maxHp ?? null);
@@ -5585,6 +5644,7 @@ function estimateCnLibraryEntryDurationMs(entry, characterId) {
   const skillId = Number(entry.skillId);
   if (isPublicCnPlanning.value && entry.type === 'skill' && entry.normalAttackMode !== 'chain') {
     const cutoff = lookupCnStaticActionBestCutoffMs({
+      sourceSnapshotId: cnPlanning.value.source?.sourceSnapshotId,
       characterId: charId,
       skillId,
       formIndex: 0,
@@ -5663,7 +5723,7 @@ const cnLibraryDragGhost = computed(() => {
     '';
   const handoffStateInfo = classifyCnHandoffState(drag.handoffGuide ?? null, drag.handoffSnap ?? null);
   const snapBadge = handoffStateInfo.badgeText
-    || (drag.altKey && drag.handoffGuide ? 'Alt 已解除磁吸' : '');
+    || (drag.altKey && (drag.handoffGuide || drag.handoffExtraPoints?.length) ? 'Alt 已解除磁吸' : '');
   const targetLaneLabel = [baseLaneLabel, snapBadge].filter(Boolean).join(' · ');
   let ghostClientY = Number(drag.clientY) || 0;
   if (drag.targetLaneId) {
@@ -6081,7 +6141,7 @@ function updateActionLibraryDrop(state) {
     : resolveLibraryDropLaneId(state, hoveredLaneId);
   const dropPosition = state.targetLaneId
     ? resolveActionLibraryEntryDropPosition(state, state.targetLaneId, state.clientX, { altKey: Boolean(state.altKey) })
-    : { startMs: 0, handoffGuide: null, handoffSnap: null };
+    : { startMs: 0, handoffGuide: null, handoffExtraPoints: [], handoffSnap: null };
   const startMs = dropPosition.startMs;
   const isStaticChainEntryDrag = Boolean(
     cnStaticFirstPlanning.value &&
@@ -6211,6 +6271,7 @@ function updateActionLibraryDrop(state) {
     startMs,
     altKey: Boolean(state.altKey),
     handoffGuide: dropPosition.handoffGuide,
+    handoffExtraPoints: dropPosition.handoffExtraPoints ?? [],
     handoffSnap: dropPosition.handoffSnap,
     placementStatus: isInstantCnEntryDrag ? instantPlacementStatus : (actionPlacementPreview.value?.proposal?.status ?? ''),
     placementError: isInstantCnEntryDrag ? instantPlacementError : '',
@@ -9703,7 +9764,7 @@ function shiftActionBatch({ batchId, offsetMs }) {
 function loadCnBossExample(exampleId) {
   const current = createWorkbenchScenarioDraftSnapshot(getCurrentWorkbenchScenarioState());
   const next = createWorkbenchScenarioDraftSnapshot(
-    withPublicBetaDefaultCrit(createCnBossReleaseDraft(current, exampleId))
+    withPublicBetaDefaultCrit(createCnBossReleaseDraft(current, exampleId, CN_NEW_PLANNING_CATALOG))
   );
   const label=CN_BOSS_RELEASE_EXAMPLES.find(item=>item.id===exampleId)?.label ?? '空白小玉方案';
   const result=addWorkbenchScenarioFromDraft(scenarioWorkspace.value,current,next,label);
@@ -9720,7 +9781,7 @@ function enterCnPlanning() {
     draftStatus.value = '请先新建空方案，当前动作不会被覆盖';
     return false;
   }
-  cnPlanning.value = createCurrentCnPlanning();
+  cnPlanning.value = normalizeCnPlanning({mode:CN_PLANNING_MODE,source:CN_NEW_PLANNING_CATALOG});
   if (cnPlanningSource.value.status !== 'ready') {
     draftStatus.value = `来源不可用：${cnPlanningSource.value.issues.join('；')}`;
     return;
@@ -10555,7 +10616,7 @@ const cnSelectedChargingAction=computed(()=>{
 const cnSelectedChargeTierPresets=computed(()=>{
   const action=cnSelectedChargingAction.value;
   if(!action||!isPublicCnPlanning.value||cnRecoveredReplay.value)return [];
-  return listCnChargeTierPresets(action.actorCharacterId,action.skillId);
+  return listCnChargeTierPresets(action.actorCharacterId,action.skillId,cnPlanning.value.source?.sourceSnapshotId);
 });
 const cnPlanningChargeText=ref('');
 watch(()=>[cnSelectedChargingAction.value?.id,cnSelectedChargingAction.value?.chargeDurationMs],([id,duration])=>{
@@ -10828,7 +10889,7 @@ function addWorkspaceScenario() {
   if(IS_CN_BOSS_RELEASE) {
     emptyDraft = createWorkbenchScenarioDraftSnapshot(
       withPublicBetaDefaultCrit(
-        createCnBossReleaseDraft(emptyDraft, IS_CN_PUBLIC_BETA ? 'blank-team' : 'empty')
+        createCnBossReleaseDraft(emptyDraft, IS_CN_PUBLIC_BETA ? 'blank-team' : 'empty', CN_NEW_PLANNING_CATALOG)
       )
     );
   }
@@ -12786,7 +12847,8 @@ async function importCnRecoveredAxis(log, isCurrent = () => true) {
     throw new Error(`方案数量已达上限（${MAX_WORKBENCH_SCENARIOS}）`);
   }
   const activeId = scenarioWorkspace.value.activeScenarioId;
-  const catalog = cnPlanningSource.value.catalog;
+  const {CN_PLANNING_CATALOGS}=await import('../data/cnCurrentPlanningCatalog');
+  const catalog=CN_PLANNING_CATALOGS.find(row=>row.sourceSnapshotId==='cn-pc-3217420-planning');
   const plans = await Promise.all(logs.map(async log => {
     const id = globalThis.crypto.randomUUID();
     const programs = await loadCnRecoveredChargingPrograms(log, catalog);
@@ -12804,7 +12866,7 @@ async function importCnRecoveredAxis(log, isCurrent = () => true) {
   let current = createWorkbenchScenarioDraftSnapshot(getCurrentWorkbenchScenarioState());
   let added;
   for (const { restored } of plans) {
-    const draft = createCnBossReleaseDraft(createWorkbenchScenarioDraftSnapshot(), 'blank-team');
+    const draft = createCnBossReleaseDraft(createWorkbenchScenarioDraftSnapshot(), 'blank-team', catalog);
     draft.teamSlots = draft.teamSlots.map((slot, index) => ({ ...slot, characterId: restored.heroIds[index] ?? null }));
     draft.actionDrafts = restored.actions;
     draft.durationMs = restored.durationMs;
