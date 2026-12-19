@@ -70,3 +70,18 @@ it.each(['cn-pc-35102511-planning','cn-pc-3217420-planning'])(
     }
   },
 );
+
+it('hides optional first-passive toggle on live 35102511 while retaining it on legacy 3217420',()=>{
+  const baseline={...CN_PLANNING_REFERENCE_BASELINE};
+  const liveW=mount(CnPlanningCalculationPanel,{props:{sourceSnapshotId:'cn-pc-35102511-planning',baseline,publicSource:true,
+    support:{genericCharacter:true,supported:true,issues:[],skillLevels:[1]}}});
+  expect(liveW.find('[data-testid="cn-first-passive-startup"]').exists()).toBe(false);
+  expect(liveW.find('[data-testid="cn-first-passive-always-on"]').text()).toContain('第一被动常驻生效');
+  liveW.unmount();
+
+  const betaW=mount(CnPlanningCalculationPanel,{props:{sourceSnapshotId:'cn-pc-3217420-planning',baseline,publicSource:true,
+    support:{genericCharacter:true,supported:true,issues:[],skillLevels:[1]}}});
+  expect(betaW.find('[data-testid="cn-first-passive-startup"]').exists()).toBe(true);
+  expect(betaW.find('[data-testid="cn-first-passive-always-on"]').exists()).toBe(false);
+  betaW.unmount();
+});

@@ -1,7 +1,7 @@
 import { validateCnPlanningActions, resolveCnPlanningSource } from './cnPlanningDraft';
 import {createCnWeakBreakReference,createCnReferenceTargetShields} from './cnCharacterSourceInput';
 import { CN_2451868_PLANNING_CATALOG as CN_CURRENT_PLANNING_CATALOG } from '../data/cnCurrentPlanningCatalog';
-import {CN_PUBLIC_BETA_BUILD} from '../simulation/compiler/cnSourceSnapshot';
+import {CN_PUBLIC_BETA_BUILD,isCnLive35102511Build} from '../simulation/compiler/cnSourceSnapshot';
 import {inspectCnPlanningCultivation,applyCnPlanningCultivation} from './cnPlanningCultivation';
 import {CN_SUPPORTED_XIAOYU_GRADES} from '../simulation/mechanics/cnGradeAttributes';
 import {resolveCnPlanningSkillLevels} from './cnPlanningSkillLevels';
@@ -25,6 +25,7 @@ export function inspectCnPlanningCalculation({ planning, actions = [], teamSlots
   const panelOptions={petDeployments,petCommands,petCatalogue,projectTransport,cnHomeTotems};
   if(teamSlots.filter(slot=>slot.characterId!=null).length>1)return inspectCnTeamPlanning({planning,actions,teamSlots,baseline,loadoutCatalog,baselinesByCharacter,initialActorId,activeCharacterId,observationMs,...panelOptions});
   if(planning?.source?.mechanicsBuild===CN_PUBLIC_BETA_BUILD||
+      isCnLive35102511Build(planning?.source?.mechanicsBuild)||
       teamSlots.some(slot=>slot.characterId!=null&&Number(slot.characterId)!==101010))
     return inspectCnCharacterPlanning({planning,actions,teamSlots,baseline,baselinesByCharacter,playerSwitches,loadoutCatalog,...panelOptions});
   const issues = validateCnPlanningActions(planning, actions, teamSlots);

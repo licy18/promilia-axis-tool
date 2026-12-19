@@ -1,19 +1,24 @@
 import {CN_OWNER_CONSUME_BATTLE_CLEAR_POLICY,supportsCnNativeActorPropertySource} from './cnActorPropertyEffects';
 import {resolveCnCommonStackSource} from '../../domain/cnCommonMarks';
-import {CN_PUBLIC_BETA_SOURCE_ID} from '../compiler/cnSourceSnapshot';
+import {CN_LIVE_35102511_SOURCE_ID,CN_PUBLIC_BETA_SOURCE_ID} from '../compiler/cnSourceSnapshot';
 
-const rubyGradeBuffChildren=[103002218,103002219,103002243,103002270,103002283,103002419,103002459];
+const rubyConsumeBuffSpecs=[
+  {elementId:103002422,buffId:103002442,children:[103002218,103002219,103002243,103002270,103002283,103002419,103002459]},
+  {elementId:103002451,buffId:103002452,children:[103002243,103002270,103002283,103002246,103002181,103002461]},
+];
 
 function isRubyGradeConsumeBuff({sourceSnapshotId,element,buff,objects}){
-  const parent=buff?.data.fields,refs=parent?.notDelElementDataList;
-  return sourceSnapshotId===CN_PUBLIC_BETA_SOURCE_ID&&element.data.fields.elementConfigId===103002422&&
-    element.data.fields.effectList.length===1&&
-    element.source.assetPath.endsWith('/ast_103002422.asset')&&String(element.source.localId)==='0'&&
-    buff?.source.type==='ConfigTBuffElementParams'&&parent.elementConfigId===103002442&&
-    buff.source.assetPath.endsWith('/ast_103002442.asset')&&String(buff.source.localId)==='0'&&
-    refs?.length===rubyGradeBuffChildren.length&&refs.every((ref,index)=>!ref.null&&
+  if(sourceSnapshotId!==CN_PUBLIC_BETA_SOURCE_ID&&sourceSnapshotId!==CN_LIVE_35102511_SOURCE_ID)return false;
+  if(element.data.fields.effectList.length!==1||String(element.source.localId)!=='0')return false;
+  if(buff?.source.type!=='ConfigTBuffElementParams'||String(buff.source.localId)!=='0')return false;
+  const parent=buff.data.fields,refs=parent?.notDelElementDataList;
+  const spec=rubyConsumeBuffSpecs.find(row=>row.elementId===element.data.fields.elementConfigId&&row.buffId===parent.elementConfigId);
+  return Boolean(spec&&
+    element.source.assetPath.endsWith(`/ast_${spec.elementId}.asset`)&&
+    buff.source.assetPath.endsWith(`/ast_${spec.buffId}.asset`)&&
+    refs?.length===spec.children.length&&refs.every((ref,index)=>!ref.null&&
       objects.some(object=>object.source.assetPath===ref.assetPath&&object.source.localId===ref.localId&&
-        object.data.fields.elementConfigId===rubyGradeBuffChildren[index]));
+        object.data.fields.elementConfigId===spec.children[index])));
 }
 
 // AccumulatedConsumeElement listens to Player.StackElement.OnStackPointBurst.

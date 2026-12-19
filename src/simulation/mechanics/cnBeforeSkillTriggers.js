@@ -453,7 +453,8 @@ export function createCnActorSourceTrigger({element,objects,skillLogicRows=[],fo
     enhancedExecutorReference:(sourceBuild===CN_PUBLIC_BETA_BUILD||isCnLive35102511Build(sourceBuild)&&(
       f?.elementConfigId===19010220&&child?.data.fields.elementConfigId===19010221||
       f?.elementConfigId===101003210&&child?.data.fields.elementConfigId===101003208||
-      f?.elementConfigId===108001287&&child?.data.fields.elementConfigId===108001286))&&
+      f?.elementConfigId===108001287&&child?.data.fields.elementConfigId===108001286||
+      f?.elementConfigId===108002117&&child?.data.fields.elementConfigId===480066000))&&
       child?.data.fields.shareType?.rawValue===0});
   // Property and SP leaves listen to the same actually received Hero element.
   // Immediate SP stays unthrottled: replay may append a real receipt but may
@@ -763,7 +764,7 @@ function createCnDeferredOwnerReceiveDamageTrigger({element,objects}){
 function createCnDeferredReceiveDamageTrigger({element,objects,sourceBuild}){
   const f=element?.data.fields,c=f?.triggerConditionList?.[0]?.fields;
   const classicGuard=f?.combineType?.rawValue===4&&f.triggerConditionType?.rawValue===2&&c?.conditionParam1===10;
-  const publicGuard=sourceBuild===CN_PUBLIC_BETA_BUILD&&f?.triggerFrequency===1&&
+  const publicGuard=(sourceBuild===CN_PUBLIC_BETA_BUILD||isCnLive35102511Build(sourceBuild))&&f?.triggerFrequency===1&&
     (f.combineType?.rawValue===4&&f.triggerConditionType?.rawValue===0&&c?.conditionParam1===10||
       f.combineType?.rawValue===3&&f.triggerConditionType?.rawValue===2&&c?.conditionParam1===7);
   if(element?.source.type!=='ConfigTTriggerElementParams'||f.triggerType?.rawValue!==1||f.triggerParam2!==0||
@@ -973,15 +974,26 @@ export function supportsCnSimpleFireStackSource(child) {
 // Fixed-owner event-5 profiles with source skill-tag predicates and self
 // injection. Numeric event values follow the native event/condition tables;
 // effect payloads are resolved from actual UObject IDs, never skill labels.
-export function createCnBeforeSkillMarkTrigger({element,objects}) {
-  const f=element?.data?.fields;
+export function createCnBeforeSkillMarkTrigger({element,objects,formulas=[]}) {
+  const f=element?.data?.fields,parameters=f?.formulaParams?.fields?.formulaParamValues;
+  const supportsFormulaCondition=formulaId=>{
+    const programs=formulas.filter(program=>program.id===formulaId);
+    if(programs.length!==1||!Array.isArray(parameters))return false;
+    return programs[0].formula.every(item=>item.elementType!==1||
+      item.typeInt===-19&&[1,2,3].includes(item.targetType)&&item.prefix===1&&item.isFilter===0&&item.customInt===0||
+      item.targetType===4&&item.typeInt===-1&&item.prefix===1&&item.isFilter===0&&Number.isSafeInteger(item.customInt)&&item.customInt<0&&
+        Number.isSafeInteger(parameters[-item.customInt])&&parameters[-item.customInt]>0&&
+        objects.some(object=>object.data.fields.elementConfigId===parameters[-item.customInt])&&
+        objects.filter(object=>object.data.fields.elementConfigId===parameters[-item.customInt])
+          .every(object=>object.source.type==='ConfigTShieldElementParams'&&object.data.fields.teamShield===true));
+  };
   if(element?.source.type!=='ConfigTTriggerElementParams'||f.triggerType?.rawValue!==1||f.triggerParam1!==5||
       f.triggerTargetType?.rawValue!==0||f.combineType?.rawValue!==3||f.duration!==-1||f.sustainElement!==0||
       f.triggerFrequency!==0||f.triggerIntervalTimes!==1||f.zeroEffectList?.length||f.finishEffectList?.length||
       ![0,1].includes(f.triggerConditionType?.rawValue)||!Array.isArray(f.triggerConditionList)||!Number.isSafeInteger(f.triggerInv)||f.triggerInv<0||
       !Number.isSafeInteger(f.triggerCounter)||!(f.triggerCounter===-1||f.triggerCounter>0)||
-      f.triggerConditionList?.some(condition=>![5,11].includes(condition.fields.conditionParam1)||condition.fields.conditionParam3!==0||
-        condition.fields.conditionParam4!==0||condition.fields.conditionParamList?.length))return null;
+      f.triggerConditionList?.some(condition=>!(condition.fields.conditionParam1===10000?supportsFormulaCondition(condition.fields.conditionParam2):[5,11].includes(condition.fields.conditionParam1))||
+        condition.fields.conditionParam3!==0||condition.fields.conditionParam4!==0||condition.fields.conditionParamList?.length))return null;
   const children=[];
   for(const effect of f.triggerEffectList??[]){
     const e=effect.fields,ref=e.targetElementUID;
@@ -1003,10 +1015,17 @@ export function createCnBeforeSkillMarkTrigger({element,objects}) {
     if(f.triggerCounter>0&&count>=f.triggerCounter)return {passed:false,reason:'counter-complete',gains:[]};
     const now=qFromFloat(event.elementTimeSeconds??event.battleTimeSeconds);
     if(now-last<interval)return {passed:false,reason:'cooldown',gains:[]};
-    const checks=f.triggerConditionList.map(condition=>condition.fields.conditionParam1===5?
-      event.skillId===condition.fields.conditionParam2:event.skillTags.includes(condition.fields.conditionParam2));
-    if(checks.length&&!(f.triggerConditionType.rawValue===0?checks.every(Boolean):checks.some(Boolean)))
-      return {passed:false,reason:'condition',gains:[]};
+    const check=condition=>{
+      const c=condition.fields;
+      if(c.conditionParam1===10000){
+        if(typeof event.evaluateTriggerCondition!=='function')throw new Error('施法前公式条件缺少实际条件公式求值');
+        return event.evaluateTriggerCondition(c.conditionParam2,parameters)>0;
+      }
+      return c.conditionParam1===5?event.skillId===c.conditionParam2:event.skillTags.includes(c.conditionParam2);
+    };
+    const matched=!f.triggerConditionList.length||(f.triggerConditionType.rawValue===0?
+      f.triggerConditionList.every(check):f.triggerConditionList.some(check));
+    if(!matched)return {passed:false,reason:'condition',gains:[]};
     last=now;count++;
     return {passed:true,triggerCount:count,gains:children.filter(supportsCnSimpleFireStackSource).map((child,index)=>({
       id:`${event.id}:${element.data.fields.elementConfigId}:${count}:${index}`,element:'fire',amount:1,

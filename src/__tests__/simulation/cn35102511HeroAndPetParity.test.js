@@ -363,9 +363,14 @@ describe('live package parity, 35102511',()=>{
     const summer=await switchReport(109002,101010,[[12,0,'E']],1400);
     expect(summer.deltas.filter(row=>row.actorId==='actor-109002'&&row.trackKey==='enemyHpDamage'&&row.timeMs>1400)
       .map(row=>row.timeMs)).toEqual([1460,1540,1620]);
-    const ruby=(await settle(103002,[[13,0,'R']],{baseline:{nativePanel:1}})).report;
-    expect(ruby.timelineOverlays.buffBars).toContainEqual(expect.objectContaining({elementId:103002283,startMs:5280}));
-    expect(ruby.mainSkillLifecycles).toContainEqual(expect.objectContaining({actionId:'R',controlId:10300213,formIndex:0}));
+    const rubyG0=(await settle(103002,[[13,0,'R']],{baseline:{nativePanel:1,grade:0}})).report;
+    // With P1 (10300261/0 -> 103002281 grade-0 track-group whitelist=1025) always active on 35102511,
+    // grade-0 R does not leak grade-1+ group-11 103002283, while grade-1 R (whitelist=2049) applies it at 5280ms.
+    expect(rubyG0.timelineOverlays.buffBars.some(row=>row.elementId===103002283)).toBe(false);
+    expect(rubyG0.timelineOverlays.buffBars).toContainEqual(expect.objectContaining({elementId:103002276,stacks:6}));
+    expect(rubyG0.mainSkillLifecycles).toContainEqual(expect.objectContaining({actionId:'R',controlId:10300213,formIndex:0}));
+    const rubyG1=(await settle(103002,[[13,0,'R']],{baseline:{nativePanel:1,grade:1}})).report;
+    expect(rubyG1.timelineOverlays.buffBars).toContainEqual(expect.objectContaining({elementId:103002283,startMs:5280}));
   });
 
   it('binds 薄金鬼 through its live Q, ordinary shared cooldown, independent F and fixed passive',async()=>{

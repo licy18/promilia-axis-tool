@@ -196,7 +196,7 @@ function summerCompoundEntry(actions,root,report,baseline,baselinesByCharacter,t
   const previous=inputs.at(-1);
   const observedRoot=matchingPlanningOutput(root,report);
   if(observedRoot&&!tail)return null;
-  if(!tail&&(setup.firstPassiveStartup||actions.some(row=>row.type==='switch'&&row.startMs<=root.startMs)))return null;
+  if(!tail&&(sourceSnapshotId!==CN_LIVE_35102511_SOURCE_ID&&setup.firstPassiveStartup||actions.some(row=>row.type==='switch'&&row.startMs<=root.startMs)))return null;
   let previousForm=previous&&matchingPlanningOutput(previous,report)?planningHandoffForm(previous,report):null;
   if(previous&&!previousForm?.proved){
     const inputId=previous.inputSkillId??previous.skillId;
@@ -239,7 +239,7 @@ function summerCompoundEntry(actions,root,report,baseline,baselinesByCharacter,t
 
 function authoredHandoffWitness(actions,root,setup,sourceSnapshotId){
   const actorId=cnHandoffActorId(root),characterId=cnHandoffCharacterId(root,actorId);
-  if(!hasCnStaticWitnessedSkillInput(characterId,root.inputSkillId??root.skillId,sourceSnapshotId)||setup?.firstPassiveStartup)return null;
+  if(!hasCnStaticWitnessedSkillInput(characterId,root.inputSkillId??root.skillId,sourceSnapshotId)||sourceSnapshotId!==CN_LIVE_35102511_SOURCE_ID&&setup?.firstPassiveStartup)return null;
   const prefix=actions.filter(row=>row.startMs<=root.startMs&&!row.sourceTriggeredFragment&&!row.derivedReadonly&&!row.nativePetAi)
     .sort((a,b)=>a.startMs-b.startMs);
   // Exact authored history is part of each offline witness. A switch or a
@@ -1021,9 +1021,9 @@ export function resolveCnStaticNormalChainPlan({planning,actions=[],report=null,
   if(skillId!==definition.entrySkillId)return null;
   const actorId=`actor-${characterId}`;
   const setup={...baseline,...baselinesByCharacter?.[characterId]};
-  // Every static route in this planner assumes the opening passive is off.
-  // The source Worker resolves both authored presses and automatic phases when it is on.
-  if(setup.firstPassiveStartup)return null;
+  // Every static route in this planner assumes the opening passive is off on legacy snapshots.
+  // On live 35102511, P1 is always on and baked into the static handoff catalog.
+  if(sourceSnapshotId!==CN_LIVE_35102511_SOURCE_ID&&setup.firstPassiveStartup)return null;
   const semantic=actions.filter(row=>!row.sourceTriggeredFragment&&!row.derivedReadonly&&!row.nativePetAi);
   const reportWindows=stanceWindows===report?.stanceWindows;
   const prefixEndMs=startMs==null?Math.max(0,...semantic.map(row=>row.startMs+CN_PLANNING_INPUT_STEP_MS)):

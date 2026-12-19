@@ -224,7 +224,8 @@
           <small v-if="!cultivationLocked && heroFavorability.supported && !baseline.nativePanel">好感加成在公测原表面板中生效</small>
         </section>
     <label class="check"><input type="checkbox" data-testid="cn-use-cultivation" :checked="Boolean(baseline.nativePanel)" @change="update('nativePanel', $event.target.checked ? 1 : 0)" />使用等级与星赐面板</label>
-    <label class="check"><input type="checkbox" data-testid="cn-first-passive-startup" :checked="baseline.firstPassiveStartup === 1" @change="update('firstPassiveStartup', $event.target.checked ? 1 : 0)" />开场第一被动</label>
+    <div v-if="firstPassiveAlwaysOn" class="check is-static" data-testid="cn-first-passive-always-on">第一被动常驻生效（第二被动统一未接）</div>
+    <label v-else class="check"><input type="checkbox" data-testid="cn-first-passive-startup" :checked="baseline.firstPassiveStartup === 1" @change="update('firstPassiveStartup', $event.target.checked ? 1 : 0)" />开场第一被动</label>
     <div v-if="baseline.nativePanel" class="fields">
       <div class="picker-field span-full">
         <div class="field-head">
@@ -357,7 +358,7 @@ import {CN_PLANNING_TALENT_RANKS} from '../../domain/cnPlanningCultivation';
 import {CN_PLANNING_SKILL_LEVEL_SLOTS} from '../../domain/cnPlanningSkillLevels';
 import {getCnJointStrikeTargetSource} from '../../data/cnPlanningSourceData';
 import {getCnAbyssRooms,getCnEnemyPresets,getCnEnemyPresetLevels} from '../../data/cnEnemyPresets';
-import {CN_PUBLIC_BETA_SOURCE_ID} from '../../simulation/compiler/cnSourceSnapshot';
+import {CN_LIVE_35102511_SOURCE_ID,CN_PUBLIC_BETA_SOURCE_ID} from '../../simulation/compiler/cnSourceSnapshot';
 import { resolveCnHeroFavorabilityBonus } from '../../domain/cnPanelCultivation';
 import { formatInputNumber, formatStat } from './cnDisplayFormat';
 import CnCritModeControl from './CnCritModeControl.vue';
@@ -367,6 +368,7 @@ import CnPlanningLoadoutPanel from './CnPlanningLoadoutPanel.vue';
 const props=defineProps({ baseline: { type: Object, required: true }, support: { type: Object, required: true }, running: Boolean, publicSource: Boolean, cultivationLocked: Boolean,
   section: { type: String, default: 'all' }, sourceSnapshotId: { type: String, default: CN_PUBLIC_BETA_SOURCE_ID },
   loadoutCatalog:{type:Object,default:null},loadoutError:{type:String,default:''} });
+const firstPassiveAlwaysOn=computed(()=>props.sourceSnapshotId===CN_LIVE_35102511_SOURCE_ID);
 const emit = defineEmits(['update-baseline', 'calculate','load-catalog']);
 const heroFavorability = computed(() => resolveCnHeroFavorabilityBonus({
   characterId: props.support.characterId,

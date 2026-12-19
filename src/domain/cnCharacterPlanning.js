@@ -185,7 +185,7 @@ export function inspectCnCharacterPlanning({planning,actions=[],teamSlots=[],bas
     talentRanks:cultivationCatalog.tables.talent_rank.filter(row=>row.heroId===hero?.characterId)
       .map(row=>({rank:row.rank,levelLimit:source.catalog?.sourceSnapshotId===publicCultivationCatalog.sourceSnapshotId?null:row.rankLevelLimit})),
     genericCharacter:true,characterId:hero?.characterId,partialReference:true,
-    scope:baseline.firstPassiveStartup===1?
+    scope:(source.catalog?.sourceSnapshotId===CN_LIVE_35102511_SOURCE_ID||baseline.firstPassiveStartup===1)?
       '按本次主控存活状态及原生有效性条件执行第一被动开场参考；第二被动未接线，复杂效果仍需核对，尚未完成整角验收':
       '角色接入中的参考执行；当前未启用开场第一被动，按无预置效果参考；伤害、Buff及资源尚未完整验收'};
 }

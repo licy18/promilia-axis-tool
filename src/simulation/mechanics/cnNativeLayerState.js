@@ -655,7 +655,7 @@ export function compileCnNativeLayerState({scenario,binding,bound,baseCommands=[
           !Number.isSafeInteger(timeMs)||!Array.isArray(sourceSequencePath)||!sources.length||
           sources.some(object=>object.source.type!=='ConfigTShieldElementParams'||object.data.fields.teamShield!==true))
         throw new Error('SourcePlayer查询的共享盾来源尚未接入');
-      if(unknown.some(entry=>entry.actorId===player.actorId&&before(entry,timeMs,sourceSequencePath)&&entry.elementIds.has(elementId)))
+      if(unknown.some(entry=>playerHeroIds(player).includes(entry.actorId)&&before(entry,timeMs,sourceSequencePath)&&entry.elementIds.has(elementId)))
         throw new Error(`SourcePlayer native layer ${elementId} depends on unimplemented Buff effects`);
       return playerShieldHistory.filter(row=>row.playerId===player.id&&row.elementId===elementId&&before(row,timeMs,sourceSequencePath)).at(-1)?.count??0;
     }
@@ -3645,7 +3645,7 @@ export function compileCnNativeLayerState({scenario,binding,bound,baseCommands=[
       const soleActorSharingReference=scenario.actors.length===1&&recovery?.sharingPolicy==='single-observed-hero-no-external-allies-reference';
       const sharingActors=resolveCnOwnSpSharingActors({scenario,sourcePlayer,actorId:receiver.id,recovery}),teamSharingReference=sharingActors!=null;
       const enhancedExecutorReference=(scenario.build===CN_PUBLIC_BETA_BUILD||isCnLive35102511Build(scenario.build)&&
-        [19010221,101003208,108001286].includes(spSource.elementConfigId))&&spSource.enhanceable===true&&spSource.shareType?.rawValue===0;
+        [19010221,101003208,108001286,480066000,480066001].includes(spSource.elementConfigId))&&spSource.enhanceable===true&&spSource.shareType?.rawValue===0;
       if(!supportsCnOwnSpSource({element:normalizedSpElement,formulas:binding.formulas,soleActorSharingReference,teamSharingReference,enhancedExecutorReference}))
         throw new Error('友方回能缺少可执行的SP来源与实际接收者');
       const shareAllHeroes=teamSharingReference&&spSource.shareType?.rawValue===2;
@@ -4729,7 +4729,10 @@ export function compileCnNativeLayerState({scenario,binding,bound,baseCommands=[
       for(const listener of listeners){
           const result=executeSourceTrigger(listener.runtime,{...event,kind:'before-skill',originEventId:listener.origin.id,
           sourceSequencePath:event.sourceSequencePath,
-          skillTags:String(rows[0].skillTag).split('|').map(Number),skillId:event.action.skillId,battleTimeSeconds:event.timeMs/1000});
+          skillTags:String(rows[0].skillTag).split('|').map(Number),skillId:event.action.skillId,battleTimeSeconds:event.timeMs/1000,
+          evaluateTriggerCondition:(id,parameters)=>evaluate({...event,selfEntityId:event.actorId,
+            sourceEntityId:listener.origin.sourceEntityId??event.actorId,selfHeroGrade:listener.origin.selfHeroGrade,
+            sourceHeroGrade:listener.origin.sourceHeroGrade},id,parameters).value});
         commonMarkGains.push(...result.gains);
         result.gains.forEach(enqueueExistingMarkReceipts);
         for(const injection of result.injections??[]){
@@ -4765,7 +4768,7 @@ export function compileCnNativeLayerState({scenario,binding,bound,baseCommands=[
           life.targetId!==scenario.enemy.id||!life.sourceActorIds?.includes(event.actorId)||fixedScene?.enemyAttacks!==false))
         throw new Error('累计消耗装配需要当前不攻击的固定目标战斗');
       const profile=createCnAccumulatedConsumeProfile({element:event.element,objects,
-        sourceSnapshotId:event.id.startsWith('grade-initial:')?scenario.sourceSnapshot?.id:undefined,
+        sourceSnapshotId:(event.id.startsWith('grade-initial:')||event.id.startsWith('passive:'))?scenario.sourceSnapshot?.id:undefined,
         allHeroReference:event.loadoutActivation?.profile.nativeAccumulatedConsume?.policy==='source-controlled-hero-shared-consume-reference',
         battleLifetime}),
         f=event.element.data.fields,p=f.formulaParams.fields,s=event.element.source;
@@ -4859,7 +4862,7 @@ export function compileCnNativeLayerState({scenario,binding,bound,baseCommands=[
           handler:markerProfile.policy});continue;
       }
       const runtime=admission?.admitted&&event.actionId==null&&binding.simpleCommonAcquisition?
-        createCnBeforeSkillMarkTrigger({element:event.element,objects}):null;
+        createCnBeforeSkillMarkTrigger({element:event.element,objects,formulas:binding.formulas}):null;
       if(runtime){
         beforeSkillListeners.set(`${event.actorId}|${event.sourceKey}`,{actorId:event.actorId,elementId:event.element.data.fields.elementConfigId,runtime,origin:event,order:listenerOrdinal++});
         journal.push({id:event.id,actorId:event.actorId,actionId:null,timeMs:event.timeMs,sourceSequencePath:event.sourceSequencePath,

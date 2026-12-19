@@ -196,9 +196,11 @@ describe('35102511 planning evidence',()=>{
     }
 
     const late={...options,characterId,skillId,ids,startMs:10000};
+    // Live 35102511 always activates P1 natively, so firstPassiveStartup:1 keeps the 0ms static plan.
+    expect(resolveCnStaticNormalChainPlan({...late,baseline:{...baseline,firstPassiveStartup:1}})?.status).toBe('ready');
     for(const override of [
       {startMs:1500},{startMs:3420},{observationMs:14300},
-      {baseline:{...baseline,grade:1}},{baseline:{...baseline,firstPassiveStartup:1}},
+      {baseline:{...baseline,grade:1}},
       {baseline:{...baseline,nativeLoadout:1}},
       {teamSlots:[...teamSlots,{characterId:101010}]},
       {petDeployments:[{ownerActorId:`actor-${characterId}`,petId:500639}]},

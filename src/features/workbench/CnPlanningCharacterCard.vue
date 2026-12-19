@@ -108,7 +108,14 @@
           </div>
         </div>
 
-        <label class="cn-check-row">
+        <div
+          v-if="firstPassiveAlwaysOn"
+          class="cn-check-row is-static"
+          data-testid="cn-first-passive-always-on"
+        >
+          <span>第一被动常驻生效（第二被动统一未接）</span>
+        </div>
+        <label v-else class="cn-check-row">
           <input
             type="checkbox"
             data-testid="cn-first-passive-startup"
@@ -592,6 +599,7 @@ import { azprGeneratedData } from '../../data/azprGenerated';
 import { CN_MARK_ELEMENT_NAMES, CN_MARK_LABELS } from '../../domain/cnCommonMarks';
 import { CN_PLANNING_TALENT_RANKS } from '../../domain/cnPlanningCultivation';
 import { CN_PLANNING_SKILL_LEVEL_SLOTS } from '../../domain/cnPlanningSkillLevels';
+import { CN_LIVE_35102511_SOURCE_ID, CN_PUBLIC_BETA_SOURCE_ID } from '../../simulation/compiler/cnSourceSnapshot';
 import { formatPercent, formatStat } from './cnDisplayFormat';
 import { resolveCnHeroFavorabilityBonus } from '../../domain/cnPanelCultivation';
 import CnDirectLoadoutModal from './CnDirectLoadoutModal.vue';
@@ -640,6 +648,7 @@ const props = defineProps({
   baseline: { type: Object, required: true },
   support: { type: Object, required: true },
   publicSource: { type: Boolean, default: true },
+  sourceSnapshotId: { type: String, default: CN_PUBLIC_BETA_SOURCE_ID },
   theme: { type: String, default: 'light' },
   cultivationLocked: Boolean,
   loadoutCatalog: { type: Object, default: null },
@@ -653,6 +662,7 @@ const props = defineProps({
 });
 
 const emit = defineEmits(['close', 'select-actor', 'update-baseline', 'load-catalog', 'update-pet']);
+const firstPassiveAlwaysOn = computed(() => props.sourceSnapshotId === CN_LIVE_35102511_SOURCE_ID);
 
 const heroFavorability = computed(() => resolveCnHeroFavorabilityBonus({
   characterId: props.hero?.characterId ?? props.support.characterId,

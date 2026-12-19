@@ -160,10 +160,12 @@ export function resolveCnOwnerEventSkillCastProfile(element,sourceBuild){
     f.triggerParam1===9&&f.triggerParam2===20000&&f.duration===-1&&f.triggerCounter===999&&
     f.triggerConditionType?.rawValue===0&&f.triggerConditionList?.length===1&&
     f.triggerConditionList[0].fields.conditionParam2===400093999&&e?.param1===10400147&&e.param3===3;
-  const rubyConsume=f?.elementConfigId===103002459&&element.source.assetPath.endsWith('/ast_103002459.asset')&&
+  const rubyConsumeTargets={103002459:10300203,103002461:10300201};
+  const rubyConsumeTarget=rubyConsumeTargets[f?.elementConfigId];
+  const rubyConsume=rubyConsumeTarget!=null&&element.source.assetPath.endsWith(`/ast_${f.elementConfigId}.asset`)&&
     String(element.source.localId)==='0'&&f.triggerParam1===10&&f.triggerFrequency===0&&f.deleteChildElement===true&&
     f.triggerConditionType?.rawValue===0&&f.triggerConditionList?.length===1&&
-    f.triggerConditionList[0].fields.conditionParam2===103002460&&e?.param1===10300203;
+    f.triggerConditionList[0].fields.conditionParam2===103002460&&e?.param1===rubyConsumeTarget;
   if(element?.source.type!=='ConfigTTriggerElementParams'||f.triggerType?.rawValue!==1||!chiyoBeforeAcquire&&![10,12].includes(f.triggerParam1)||
       !Number.isSafeInteger(f.triggerParam2)||f.triggerParam2<0||f.triggerTargetType?.rawValue!==(chiyoCast||chiyoBeforeAcquire?2:0)||
     f.triggerTargetParam1!==0||f.triggerTargetParam2!==0||![1,3].includes(f.combineType?.rawValue)||

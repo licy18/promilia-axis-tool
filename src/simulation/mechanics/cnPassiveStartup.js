@@ -11,9 +11,27 @@ export function compileCnPassiveStartup({scenario,binding,catalog,gradePreloaded
     if(binding.sourceSnapshotId!==scenario.sourceSnapshot?.id||!Array.isArray(binding.foregroundWindows))
       throw new Error('队伍第一被动需要当前来源的实际前台窗口');
     const result={receipts:[],journal:[],unhandled:[]},executed=new Set();
+    const runTeamEntry=(entry,timeMs,foregroundStartMs)=>{
+      const actor=scenario.actors.find(actor=>actor.id===entry.actorId);
+      const local=compileCnPassiveStartup({scenario:{...scenario,actors:[actor]},gradePreloaded,sourcePlayer,
+        binding:{...binding,policy:'source-controlled-first-passive-preload-reference',entries:[entry],controllingActorId:actor.id,
+          catalog:binding.catalogsByActorId[actor.id]}});
+      const order=scenario.actors.indexOf(actor);
+      for(const key of ['receipts','journal','unhandled'])for(const event of local[key])result[key].push({...event,
+        ...(event.id?{id:`${event.id}:foreground:${foregroundStartMs}`}:{}) ,timeMs,
+        ...(event.sourceSequencePath?{sourceSequencePath:[timeMs/20,0,1,order,...event.sourceSequencePath]}:{}),
+        controlPolicy:binding.policy,foregroundStartMs,hostPhaseObserved:false});
+      executed.add(entry.actorId);
+    };
+    // Always-valid passives (Awary=3 without Goonstage=4, e.g. Lanxiangzi 10101461)
+    // initialize once at battle start regardless of initial foreground slot and never reset on switch.
+    for(const entry of binding.entries){
+      if(!Array.isArray(entry.validityConditions)||entry.validityConditions.includes(4))continue;
+      runTeamEntry(entry,0,0);
+    }
     for(const window of binding.foregroundWindows){
       const entry=binding.entries.find(entry=>entry.actorId===window.actorId);
-      if(!entry)continue;
+      if(!entry||!entry.validityConditions?.includes(4))continue;
       // CheckCastPassiveSkill resets exected on validity loss unless tag 200
       // persists it. Goonstage(4) therefore starts tag-zero P1 again on entry.
       if(executed.has(entry.actorId)&&binding.skillTagsByActorId[entry.actorId].includes(200))continue;
@@ -21,16 +39,7 @@ export function compileCnPassiveStartup({scenario,binding,catalog,gradePreloaded
       // initial foreground preload. Use the same next-update rule as later entries.
       const timeMs=window.startMs===0&&!window.sourceTransitionId?0:window.startMs+20;
       if(timeMs>scenario.time.durationMs||timeMs>=window.endMs)continue;
-      const actor=scenario.actors.find(actor=>actor.id===entry.actorId);
-      const local=compileCnPassiveStartup({scenario:{...scenario,actors:[actor]},gradePreloaded,sourcePlayer,
-        binding:{...binding,policy:'source-controlled-first-passive-preload-reference',entries:[entry],controllingActorId:actor.id,
-          catalog:binding.catalogsByActorId[actor.id]}});
-      const order=scenario.actors.indexOf(actor);
-      for(const key of ['receipts','journal','unhandled'])for(const event of local[key])result[key].push({...event,
-        ...(event.id?{id:`${event.id}:foreground:${window.startMs}`}:{}) ,timeMs,
-        ...(event.sourceSequencePath?{sourceSequencePath:[timeMs/20,0,1,order,...event.sourceSequencePath]}:{}),
-        controlPolicy:binding.policy,foregroundStartMs:window.startMs,hostPhaseObserved:false});
-      executed.add(entry.actorId);
+      runTeamEntry(entry,timeMs,window.startMs);
     }
     return result;
   }
@@ -47,9 +56,16 @@ export function compileCnPassiveStartup({scenario,binding,catalog,gradePreloaded
     if(!actor||actor.initialHp===0||hero.id!==actor.characterId||entry.skillId!==system[4]||entry.skillId===system[5]||
         !passive.includes(entry.skillId)||entry.skillLevel!==1||entry.formIndex!==0||entry.logicType!==6||
         !Array.isArray(entry.validityConditions)||!entry.validityConditions.length||entry.validityConditions.some(value=>![3,4].includes(value))||
-        !entry.validityConditions.includes(4)||catalog?.ownerKey!==`hero:${actor.characterId}`)
+        catalog?.ownerKey!==`hero:${actor.characterId}`)
       throw new Error('CN first-passive ownership, validity or uniform second-passive exclusion is not bound');
     const programs=catalog.programs.filter(program=>program.controlId===entry.controlId&&program.formIndex===0);
+    if(!programs.length&&entry.emptyFormZeroControl===true){
+      journal.push({actorId:entry.actorId,characterId:actor.characterId,characterName:entry.characterName??String(actor.characterId),
+        skillId:entry.skillId,controlId:entry.controlId,timeMs:0,skillLevel:entry.skillLevel,
+        validityConditions:entry.validityConditions.map(type=>({type,passed:true})),admitted:true,receiptCount:0,pendingCount:0,
+        emptyNativeProgram:true,policy:binding.policy,serverReceiptObserved:false,secondPassive:'uniformly-unwired'});
+      continue;
+    }
     if(programs.length!==1)throw new Error('CN first-passive native program missing or ambiguous');
     const program=programs[0];
     if(!program.instructions.length||program.instructions.some(instruction=>instruction.opcode!=='inject-own'||instruction.startFrame!==0||

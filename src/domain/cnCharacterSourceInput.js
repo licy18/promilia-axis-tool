@@ -81,9 +81,9 @@ export function createCnCharacterSourceInput({bundle,programs,objects,formulas,r
       bulletGraph.sourceSnapshotId!==roster.sourceSnapshotId||!Array.isArray(bulletGraph.bullets)||bulletGraph.issues?.length))
     throw new Error('弹体来源与角色不匹配或仍有闭包缺口');
   const actorId=`actor-${hero.characterId}`,level=baseline.skillLevel??1;
-  // Chiyo (104001) P1 (10400161/0) injects the native track-group gate (104001569->104001570)
-  // that blocks ghost-hand trackGroup=1 hits when Karma Fire (104001132) is 0.
-  const firstPassiveEnabled=baseline.firstPassiveStartup===1||(live&&hero.characterId===104001);
+  // Live 35102511 always activates every hero's first passive (P1); P2 remains uniformly-unwired.
+  // Historical 3217420 / 2451868 snapshots keep explicit baseline.firstPassiveStartup gating.
+  const firstPassiveEnabled=baseline.firstPassiveStartup===1||live;
   if((baseline.grade??0)>0&&gradeSource){
     if(gradeSource.ownerKey!==bundle.ownerKey||gradeSource.sourceSnapshotId!==roster.sourceSnapshotId||gradeSource.build!==bundle.build||gradeSource.issues?.length)
       throw new Error('定弦初始化来源与当前角色不一致或仍有缺项');
@@ -335,7 +335,12 @@ export function createCnFirstPassiveBinding({bundle,roster,sourceTables,actorId}
   if(!declared.includes(skillId)||skillId===hero.secondPassive.skillId||!source||rows.length!==1)
     throw new Error('第一被动的原生根、等级或有效性来源缺失');
   const logic=rows[0],conditions=String(logic.skillValidityCondition).split('|').map(Number);
+  const control=bundle.controls?.find(row=>row.skillId===source.controlId);
+  const emptyFormZeroControl=Boolean(control&&Array.isArray(control.players)&&control.players.length>=1&&
+    (!control.missingReferences||control.missingReferences.length===0)&&
+    !(control.rootOccurrences??[]).some(occ=>occ.formIndices?.includes(0)));
   return {policy:'source-controlled-first-passive-preload-reference',sourceSnapshotId:roster.sourceSnapshotId,
     initializedAtMs:0,controllingActorId:actorId,aliveReference:true,
-    entries:[{actorId,characterName:hero.name,skillId,skillLevel:1,controlId:source.controlId,formIndex:0,logicType:logic.skillLogicType,validityConditions:conditions}]};
+    entries:[{actorId,characterName:hero.name,skillId,skillLevel:1,controlId:source.controlId,formIndex:0,logicType:logic.skillLogicType,validityConditions:conditions,
+      ...(emptyFormZeroControl?{emptyFormZeroControl:true}:{})}]};
 }
