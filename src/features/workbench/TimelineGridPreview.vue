@@ -1322,6 +1322,7 @@
                 'cn-review-recorded-event': hit.recordedEvent,
                 'cn-hit-diamond': compactPlanning,
                 'is-kibo': lane.kind === 'actor-kibo',
+                'is-coop': Boolean(hit.hitLabel),
               }"
               :style="{ left: clampPercent(hit.timeMs / durationMs * 100) + '%', top: (compactPlanning ? cnHitTopPx(lane) : getTimelineActionAreaBottom(lane) + 3) + 'px' }"
               :data-cn-tooltip="reviewHitTitle(hit) || undefined"
@@ -1329,6 +1330,7 @@
               :data-time-ms="hit.timeMs"
               :data-hit-count="hit.hitCount ?? hit.ids.length"
               :data-hit-key="hit.primaryHitKey ?? hit.ids[0] ?? ''"
+              :data-hit-label="hit.hitLabel || undefined"
               :data-damage="hit.totalDamage ?? ''"
               :data-hit-index="hitIndex"
               data-testid="cn-timeline-review-hit"
@@ -4471,6 +4473,7 @@ const timelineLanes = computed(() => {
           actionHitOrdinal: meta?.actionHitOrdinal ?? null,
           ownerName: meta?.ownerName ?? '',
           skillName: meta?.skillName ?? '',
+          hitLabel: meta?.hitLabel ?? null,
           recordedEvent: Boolean(hit.kind && hit.kind !== 'hit'),
         },
       });
@@ -4531,6 +4534,7 @@ const timelineLanes = computed(() => {
         actionHitOrdinal: resolveCnActionHitOrdinal(hit, actionHitOrdinalMap),
         ownerName: hit.ownerName ?? '',
         skillName: hit.skillName ?? '',
+        hitLabel: hit.hitLabel ?? null,
         editFastMarker: Boolean(hit.editFastMarker),
         markerOrdinal: hit.markerOrdinal ?? null,
         sameTimeOrdinal: hit.sameTimeOrdinal ?? null,
@@ -6863,6 +6867,12 @@ function actionLabel(action) {
     const rawShort = derivedLabel?.shortName ?? action.shortName ?? name;
     const short = isCnDeveloperPlaceholderName(rawShort) ? (derivedLabel?.standardName ?? '技') : rawShort;
     const netContentWidth = Math.max(0, width - (hasDiagBadge ? 18 : hasDamageWarning ? 12 : 4));
+    const normalSubMatch = /^A(\d+)-(\d+)$/.exec(String(short));
+    if (normalSubMatch) {
+      if (netContentWidth < 14) return normalSubMatch[1];
+      if (netContentWidth < 24) return `${normalSubMatch[1]}-${normalSubMatch[2]}`;
+      return short;
+    }
     const normalSeqMatch = /^A(\d+)$/.exec(String(short));
     if (normalSeqMatch && netContentWidth < 16) {
       return normalSeqMatch[1].length === 1 ? normalSeqMatch[1] : 'A';
@@ -7355,6 +7365,7 @@ function clusterTimelineHitMarkers(rawHits, { clusterGapMs = 10, preserveReviewI
       actionHitOrdinal: Number.isSafeInteger(item.actionHitOrdinal) && item.actionHitOrdinal > 0 ? item.actionHitOrdinal : null,
       ownerName: item.ownerName ?? '',
       skillName: item.skillName ?? '',
+      hitLabel: item.hitLabel ?? null,
       editFastMarker: Boolean(item.editFastMarker),
       markerOrdinal: item.markerOrdinal ?? null,
       sameTimeOrdinal: item.sameTimeOrdinal ?? null,
@@ -7376,6 +7387,10 @@ function clusterTimelineHitMarkers(rawHits, { clusterGapMs = 10, preserveReviewI
         if (item.ownerName) group.ownerName = item.ownerName;
         if (item.skillName) group.skillName = item.skillName;
       }
+      if (item.hitLabel && !group.hitLabel) {
+        group.hitLabel = item.hitLabel;
+        if (group.primaryDamage <= 0 && item.skillName) group.skillName = item.skillName;
+      }
       group.critical ||= Boolean(item.critical);
       group.isHighDamage ||= Boolean(item.isHighDamage);
       group.recordedEvent ||= Boolean(item.recordedEvent);
@@ -7395,6 +7410,7 @@ function clusterTimelineHitMarkers(rawHits, { clusterGapMs = 10, preserveReviewI
         actionId: item.actionId ?? null,
         ownerName: item.ownerName ?? '',
         skillName: item.skillName ?? '',
+        hitLabel: item.hitLabel ?? null,
         critical: Boolean(item.critical),
         isHighDamage: Boolean(item.isHighDamage),
         recordedEvent: Boolean(item.recordedEvent),
@@ -7405,17 +7421,23 @@ function clusterTimelineHitMarkers(rawHits, { clusterGapMs = 10, preserveReviewI
 }
 
 function reviewHitTitle(hit) {
+  const startSec = `${(hit.timeMs / 1000).toFixed(2)}s`;
+  const timeText = hit.endTimeMs > hit.timeMs
+    ? `${(hit.timeMs / 1000).toFixed(2)}–${(hit.endTimeMs / 1000).toFixed(2)}s`
+    : startSec;
+  const ownerText = hit.ownerName || '角色';
+  const rawSkillText = hit.skillName || '攻击命中';
+  const skillText = hit.hitLabel && !rawSkillText.includes(hit.hitLabel)
+    ? `${rawSkillText} · 含${hit.hitLabel}`
+    : rawSkillText;
+  const count = hit.hitCount ?? hit.ids?.length ?? 1;
+  const countText = count > 1 ? `（${count} 段合并）` : '';
   if (Number.isFinite(hit.totalDamage) && hit.totalDamage > 0) {
-    const startSec = `${(hit.timeMs / 1000).toFixed(2)}s`;
-    const timeText = hit.endTimeMs > hit.timeMs
-      ? `${(hit.timeMs / 1000).toFixed(2)}–${(hit.endTimeMs / 1000).toFixed(2)}s`
-      : startSec;
-    const ownerText = hit.ownerName || '角色';
-    const skillText = hit.skillName || '攻击命中';
     const damageText = Math.round(hit.totalDamage).toLocaleString('zh-CN');
-    const count = hit.hitCount ?? hit.ids?.length ?? 1;
-    const countText = count > 1 ? `（${count} 段合并）` : '';
     return `${timeText} · ${ownerText} · ${skillText} · ${damageText}${countText}`;
+  }
+  if (!hit.captured && (hit.skillName || hit.hitLabel)) {
+    return `${timeText} · ${ownerText} · ${skillText}${countText}`;
   }
   const time = hit.endTimeMs > hit.timeMs ? `${hit.timeMs / 1000}–${hit.endTimeMs / 1000}` : hit.timeMs / 1000;
   return `${time} 秒 · ${hit.ids.length} ${hit.captured ? '条实战回执' : '次命中'}`;
@@ -12314,6 +12336,12 @@ h2 {
   min-width: 6px;
   min-height: 6px;
   background: var(--lane-accent, var(--kibo-1));
+}
+.compact-planning .cn-review-hit.cn-hit-diamond.is-coop {
+  background: #9b2c68;
+}
+:global([data-theme='dark'] .timeline-panel.compact-planning .cn-review-hit.cn-hit-diamond.is-coop) {
+  background: #d966a5;
 }
 .compact-planning .cn-review-hit.cn-hit-diamond::before {
   display: none;

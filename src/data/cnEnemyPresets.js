@@ -11,7 +11,14 @@ function bindSource(catalog,abyss){
     enemiesById:new Map(catalog.enemies.map(enemy=>[enemy.id,enemy])),
     levelsByTemplate:Object.fromEntries(Object.entries(catalog.growthTemplates)
       .map(([id,growth])=>[id,Object.keys(growth).map(Number)])),
-    abyssRooms:abyss.floors.flatMap(({floorId,name,environment,rooms})=>rooms.map(room=>({...room,floorId,name,environment}))),
+    abyssRooms:abyss.floors.flatMap(({floorId,name,environment,rooms,seasonId,seasonLabel,seasonWindow})=>rooms.map((room,index)=>({
+      ...room,
+      floorId,
+      name,
+      environment,
+      ...(rooms.length===2?{halfLabel:index===0?'上半':'下半'}:{}),
+      ...(seasonId!=null?{seasonId,seasonLabel,seasonWindow}:{}),
+    }))),
   }];
 }
 const sources=new Map([bindSource(publicBetaCatalog,publicBetaAbyss),bindSource(liveCatalog,liveAbyss)]);

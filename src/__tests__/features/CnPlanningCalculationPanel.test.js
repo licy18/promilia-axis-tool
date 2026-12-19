@@ -35,6 +35,20 @@ it.each(['cn-pc-35102511-planning','cn-pc-3217420-planning'])(
         expect(value).toEqual({enemyId:400121,packId:20002019,spawnObjectId:5,level:100,abyssRoomId:35400});
         await wrapper.setProps({baseline:{...baseline,targetEnemyPreset:value}});
         expect(wrapper.get('[data-testid="cn-target-abyss-enemy"] option').text()).toBe('森彩灵蝶 · 第 1 波');
+
+        // Rotating abyss seasons 1 & 2 expose dedicated category tabs and enemy-name search
+        expect(room.find('option[value="35250"]').exists()).toBe(true);
+        await room.setValue('35250');
+        const [{value:s1Val}]=wrapper.emitted('update-baseline').at(-1);
+        expect(s1Val).toMatchObject({level:85,abyssRoomId:35250});
+        await wrapper.setProps({baseline:{...baseline,targetEnemyPreset:s1Val}});
+        expect(wrapper.get('[data-testid="cn-target-abyss-enemy"] option').text()).toBe('柯瑞夏 · 第 1 波');
+
+        await wrapper.get('[data-testid="cn-target-abyss-room-trigger"]').trigger('click');
+        const tabTexts=wrapper.findAll('[role="tab"], .picker-tab, .drawer-tab, button').map(b=>b.text().trim());
+        expect(tabTexts.some(t=>t.includes('汐变圜影 · 第 1 期'))).toBe(true);
+        expect(tabTexts.some(t=>t.includes('汐变圜影 · 第 2 期'))).toBe(true);
+        await wrapper.get('[data-testid="cn-target-abyss-room-trigger"]').trigger('click');
       }
       await room.setValue('34790');
       const [{value}]=wrapper.emitted('update-baseline').at(-1);

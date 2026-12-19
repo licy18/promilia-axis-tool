@@ -7923,6 +7923,64 @@ describe('TimelineGridPreview', () => {
       wrapper.unmount();
     }
   });
+
+  it('displays 鬼手协同 tooltip and coop marker class on edit-fast and full hit diamonds', async () => {
+    const wrapper = mount(TimelineGridPreview, {
+      attachTo: document.body,
+      props: createTimelineProps({
+        compactPlanning: true,
+        planningMode: true,
+        durationMs: 12000,
+        actors: [{ id: 'actor-104001', characterId: 104001, name: '源千代', role: '主输出' }],
+        actions: [
+          createAction({ id: 'a3-1', name: '普攻 3段·第1击', actorId: 'actor-104001', startMs: 2540 }),
+        ],
+        cnOverlayLayers: { buffs: false, internalBuffs: false, cooldowns: false, hits: true, marks: false },
+        cnDefaultHits: [
+          {
+            hitKey: 'edit-fast-hit:0:a3-1:2660',
+            reviewId: 'hit:2660:edit-fast-hit:0',
+            timeMs: 2660,
+            damage: null,
+            actionId: 'a3-1',
+            actorId: 'actor-104001',
+            ownerKind: 'actor',
+            ownerName: '源千代',
+            skillName: '普攻 3段·第1击',
+            editFastMarker: true,
+          },
+          {
+            hitKey: 'edit-fast-hit:1:a3-1:3140',
+            reviewId: 'hit:3140:edit-fast-hit:1',
+            timeMs: 3140,
+            damage: null,
+            actionId: 'a3-1',
+            actorId: 'actor-104001',
+            ownerKind: 'actor',
+            ownerName: '源千代',
+            skillName: '普攻 3段·第1击 · 鬼手协同',
+            hitLabel: '鬼手协同',
+            editFastMarker: true,
+          },
+        ],
+      }),
+    });
+
+    try {
+      await nextTick();
+      const hits = wrapper.findAll('[data-testid="cn-timeline-review-hit"]');
+      expect(hits).toHaveLength(2);
+      const swordHit = hits[0];
+      const ghostHit = hits[1];
+      expect(swordHit.classes()).not.toContain('is-coop');
+      expect(swordHit.attributes('data-cn-tooltip')).toBe('2.66s · 源千代 · 普攻 3段·第1击');
+      expect(ghostHit.classes()).toContain('is-coop');
+      expect(ghostHit.attributes('data-hit-label')).toBe('鬼手协同');
+      expect(ghostHit.attributes('data-cn-tooltip')).toBe('3.14s · 源千代 · 普攻 3段·第1击 · 鬼手协同');
+    } finally {
+      wrapper.unmount();
+    }
+  });
 });
 
 function createTimelineProps(overrides = {}) {

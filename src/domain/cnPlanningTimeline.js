@@ -1612,6 +1612,40 @@ function getCnXiaoyuDisplay(skillId, controlId, formIndex, rawName) {
       namingSkillId:10101001,namingTextId:'43383468951864576'})});
 }
 
+function getCnChiyoDisplay(skillId, controlId, formIndex, rawName, sourceSnapshotId) {
+  if (skillId !== controlId || Math.floor(controlId / 100) !== 104001) return null;
+  const stage = controlId - 10400100;
+  if (stage < 1 || stage > 5) return null;
+  if (stage === 3) {
+    if (!Number.isSafeInteger(formIndex) || formIndex < 0 || formIndex > 3) return null;
+    const subStage = formIndex + 1;
+    return Object.freeze({
+      familyName: '普攻',
+      variantName: `普攻 3段·第${subStage}击`,
+      variantKey: 'normal',
+      shortName: `A3-${subStage}`,
+      stage: 3,
+      subStage,
+      stageCount: 5,
+      badge: null,
+      rawName,
+      evidence: Object.freeze({ sourceSnapshotId, skillId, controlId, formIndex }),
+    });
+  }
+  if (formIndex !== 0) return null;
+  return Object.freeze({
+    familyName: '普攻',
+    variantName: `普攻 ${stage}段`,
+    variantKey: 'normal',
+    shortName: `A${stage}`,
+    stage,
+    stageCount: 5,
+    badge: null,
+    rawName,
+    evidence: Object.freeze({ sourceSnapshotId, skillId, controlId, formIndex }),
+  });
+}
+
 export function getCnPlanningActionPresentation(skillId,formIndex=0,sourceAction=null,sourceSnapshotId,controlId=skillId){
   const item=isCnBossPlanningSnapshot(sourceSnapshotId)?undefined:presentation.actions[skillId];
   const merged={...sourceAction,...item};
@@ -1625,6 +1659,10 @@ export function getCnPlanningActionPresentation(skillId,formIndex=0,sourceAction
   if(sourceSnapshotId===CN_PUBLIC_BETA_SOURCE_ID&&Math.floor(skillId/100)===101010){
     const display=getCnXiaoyuDisplay(skillId,controlId,formIndex,name);
     return display?{...merged,name:'画扇春',display}:{...merged,name};
+  }
+  if(isCnBossPlanningSnapshot(sourceSnapshotId)&&Math.floor(controlId/100)===104001){
+    const display=getCnChiyoDisplay(skillId,controlId,formIndex,name,sourceSnapshotId);
+    if(display)return {...merged,name,standardName:'普攻',actionKind:'normal-attack',display};
   }
   if(sourceSnapshotId===CN_PUBLIC_BETA_SOURCE_ID&&controlId===10900143&&formIndex===0){
     const display=Object.freeze({familyName:'普攻',variantName:'普攻 · 追击',variantKey:'normal-follow-up',badge:null,
@@ -2001,7 +2039,7 @@ export function projectCnPlanningTimeline({planning,actions=[],report:providedRe
       ...(sourceAction?.actionKind==='charged-attack'?hold:{}),
       timelineName:action.sourceSwitchTriggerPhase?item.standardName:action.sourceTriggeredFragment&&!burstFragment?`${item.display?.variantName??item.standardName??item.name}追击`:
         display?.variantName??(sequence!=null?`${enhanced?'强化':''}普攻${sequence}`:item.standardName??item.name),
-      shortName:action.sourceSwitchTriggerPhase?(action.sourceSwitchTriggerPhase==='on-enter'?'入':'退'):action.sourceTriggeredFragment&&!burstFragment?'追':`${ACTION_SHORT_NAMES[item.actionKind]??item.standardName??item.name}${sequence??''}`,
+      shortName:action.sourceSwitchTriggerPhase?(action.sourceSwitchTriggerPhase==='on-enter'?'入':'退'):action.sourceTriggeredFragment&&!burstFragment?'追':display?.shortName??`${ACTION_SHORT_NAMES[item.actionKind]??item.standardName??item.name}${sequence??''}`,
       sourceTriggeredFragment:action.sourceTriggeredFragment===true,sourceInputActionId:action.sourceInputActionId??null,
       ...(burstFragment?{derivedFromActionId:action.sourceInputActionId}:{}),
       sourceSwitchTriggerPhase:action.sourceSwitchTriggerPhase??null,

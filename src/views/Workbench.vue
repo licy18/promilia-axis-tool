@@ -2010,11 +2010,13 @@ export function projectCnDefaultTimelineHits({ report, actors = [], actions = []
       : (actorById.get(actorId)?.name ?? reviewDetail?.sourceName ?? '角色');
     const pres = skillId != null ? report.planningAdapter?.actionPresentations?.[skillId] : null;
     const inputName = skillId != null ? report.planningAdapter?.inputSkillNames?.[skillId] : null;
-    const skillName = action?.name ??
+    const hitLabel = resolveCnSpecialHitLabel(snap?.sourceIdentity ?? delta?.sourceIdentity);
+    const baseSkillName = action?.name ??
       pres?.standardName ??
       pres?.name ??
       inputName ??
       (skillId != null ? `技能 #${skillId}` : '攻击命中');
+    const skillName = formatCnSkillNameWithHitLabel(baseSkillName, hitLabel);
 
     const resolvedSnapshotIndex = snapIndexByHitKey.has(key) ? snapIndexByHitKey.get(key) : null;
     const resolvedTargetId = snap?.targetId ?? delta?.targetId ?? null;
@@ -2048,6 +2050,7 @@ export function projectCnDefaultTimelineHits({ report, actors = [], actions = []
       actorId,
       ownerName,
       skillName,
+      ...(hitLabel ? { hitLabel } : {}),
     });
   };
 
@@ -2114,7 +2117,8 @@ export function projectCnDefaultTimelineHits({ report, actors = [], actions = []
       const ownerName = isKibo
         ? ((petId != null ? petById.get(Number(petId))?.name : null) ?? '奇波')
         : (actorById.get(actorId)?.name ?? '角色');
-      const skillName = action?.name ?? '攻击命中';
+      const hitLabel = typeof marker.hitLabel === 'string' && marker.hitLabel.trim() ? marker.hitLabel.trim() : null;
+      const skillName = formatCnSkillNameWithHitLabel(action?.name ?? '攻击命中', hitLabel);
       const key = `edit-fast-hit:${i}:${resolvedActionId ?? 'auto'}:${resolvedTimeMs}`;
       const actionHitOrdinal = resolvedActionId != null
         ? (() => {
@@ -2157,6 +2161,7 @@ export function projectCnDefaultTimelineHits({ report, actors = [], actions = []
         actorId,
         ownerName,
         skillName,
+        ...(hitLabel ? { hitLabel } : {}),
         editFastMarker: true,
         markerOrdinal: i,
         sameTimeOrdinal,
@@ -2490,6 +2495,7 @@ import {
   resolveCnPetCodexBonus,
 } from '../domain/cnPanelCultivation';
 import * as cnPlanningTimelineApi from '../domain/cnPlanningTimeline';
+import { formatCnSkillNameWithHitLabel, resolveCnSpecialHitLabel } from '../domain/cnSpecialHitLabels';
 import { listCnChargeTierPresets } from '../domain/cnChargeTierPresets';
 import {
   classifyCnHandoffState,

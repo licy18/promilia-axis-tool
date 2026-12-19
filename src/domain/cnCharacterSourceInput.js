@@ -81,7 +81,9 @@ export function createCnCharacterSourceInput({bundle,programs,objects,formulas,r
       bulletGraph.sourceSnapshotId!==roster.sourceSnapshotId||!Array.isArray(bulletGraph.bullets)||bulletGraph.issues?.length))
     throw new Error('弹体来源与角色不匹配或仍有闭包缺口');
   const actorId=`actor-${hero.characterId}`,level=baseline.skillLevel??1;
-  const firstPassiveEnabled=baseline.firstPassiveStartup===1;
+  // Chiyo (104001) P1 (10400161/0) injects the native track-group gate (104001569->104001570)
+  // that blocks ghost-hand trackGroup=1 hits when Karma Fire (104001132) is 0.
+  const firstPassiveEnabled=baseline.firstPassiveStartup===1||(live&&hero.characterId===104001);
   if((baseline.grade??0)>0&&gradeSource){
     if(gradeSource.ownerKey!==bundle.ownerKey||gradeSource.sourceSnapshotId!==roster.sourceSnapshotId||gradeSource.build!==bundle.build||gradeSource.issues?.length)
       throw new Error('定弦初始化来源与当前角色不一致或仍有缺项');

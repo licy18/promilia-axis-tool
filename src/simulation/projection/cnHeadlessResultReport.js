@@ -10,6 +10,7 @@ import {computeCnDamageAttribution} from './cnDamageAttribution';
 import {projectCnTimelineOverlays,projectCnResourceCurves} from './cnTimelineOverlayProjection';
 import {integerizeCnCombatValue} from '../mechanics/cnCombatCalculations';
 import {projectCnHeroSpecialResources,projectCnStanceWindows} from './projectCnHeroSpecialResources';
+import {resolveCnSpecialHitLabel} from '../../domain/cnSpecialHitLabels';
 
 export function projectCnDamageCurve(source){
   const windowMs=source?.observationEndMs??source?.compilation?.scenario?.time?.durationMs??0;
@@ -502,10 +503,18 @@ export function createCnResultReport(result,inputPath,options={}) {
       damageCurve:timelineInput.damageCurve,
       // The state accumulator emits one snapshot and one applied delta for
       // each packet, in the same order. The applied delta carries its actor.
-      hitMarkers:states.snapshots.flatMap((row,index)=>row.trackKey==='enemyHpDamage'?[{
-        timeMs:row.timeMs,actionId:row.actionId??null,actorId:states.runtimeDeltas[index]?.actorId??null,
-        targetId:row.targetEnemyId??null,
-      }]:[]),
+      hitMarkers:states.snapshots.flatMap((row,index)=>{
+        if(row.trackKey!=='enemyHpDamage')return [];
+        const deltaRow=states.runtimeDeltas[index];
+        const trace=row.runtimeCalculatorInvocation?.output?.calculationTrace;
+        const tagIdentity=Array.isArray(trace)?trace.find(t=>t.name==='source-property-tags')?.sourceIdentity:null;
+        const hitLabel=resolveCnSpecialHitLabel(tagIdentity??row.sourceIdentity??deltaRow?.sourceIdentity);
+        return [{
+          timeMs:row.timeMs,actionId:row.actionId??null,actorId:deltaRow?.actorId??null,
+          targetId:row.targetEnemyId??null,
+          ...(hitLabel?{hitLabel}:{}),
+        }];
+      }),
       ...(options.includeNonCriticalReference?{nonCriticalReference:options.nonCriticalReference??timelineInput.damageCurve}:{}),
     };
   }

@@ -285,10 +285,26 @@ describe('35102511 planning evidence',()=>{
       planning,actions:chiyoActions,report:chiyoRes.report,current:true,baseline,
       baselinesByCharacter:{104001:baseline},teamSlots:[{characterId:104001}],initialActorId:'actor-104001',
     });
+    const chiyoNormals=chiyoProj.filter(a=>a.id.startsWith('a'));
+    expect(chiyoNormals.map(a=>a.shortName)).toEqual(['A1','A2','A3-1','A3-2','A3-3','A3-4','A4','A5']);
+    expect(chiyoNormals.map(a=>a.timelineName)).toEqual([
+      '普攻 1段','普攻 2段','普攻 3段·第1击','普攻 3段·第2击','普攻 3段·第3击','普攻 3段·第4击','普攻 4段','普攻 5段',
+    ]);
+    const staticChain=resolveCnStaticNormalChainPlan({
+      planning,actions:[chiyoActions[0]],report:null,current:false,characterId:104001,skillId:10400101,
+      ids:['sa1','sa2','sa3','sa4','sa5','sa6','sa7','sa8'],baseline,
+      baselinesByCharacter:{104001:baseline},teamSlots:[{characterId:104001}],initialActorId:'actor-104001',
+    });
+    expect(staticChain?.status).toBe('ready');
+    const staticProj=projectCnPlanningTimeline({
+      planning,actions:[chiyoActions[0],...staticChain.actions],report:null,current:false,baseline,
+      baselinesByCharacter:{104001:baseline},teamSlots:[{characterId:104001}],initialActorId:'actor-104001',
+    }).filter(a=>a.id.startsWith('sa'));
+    expect(staticProj.map(a=>a.shortName)).toEqual(['A1','A2','A3-1','A3-2','A3-3','A3-4','A4','A5']);
     const h1=chiyoProj.find(a=>a.id==='h1');
     const h2=chiyoProj.find(a=>a.id==='h2');
-    expect(h1.optimalDisplayCutoffMs).toBe(1760);
-    expect(h1.displayDurationMs).toBe(1760);
+    expect(h1.optimalDisplayCutoffMs).toBe(1540);
+    expect(h1.displayDurationMs).toBe(1540);
     expect(h2.optimalDisplayCutoffMs).toBe(1540);
     expect(h2.displayDurationMs).toBe(1540);
     const chiyoRSug=resolveCnPlanningAppendSuggestion({

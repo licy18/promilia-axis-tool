@@ -23,7 +23,7 @@
             <span>战斗场景</span>
             <select class="cn-sr-only" data-testid="cn-target-abyss-room" :value="selectedRoom?.id ?? ''" @change="selectRoom($event.target.value)">
               <option value="">常规目标</option>
-              <option v-for="room in abyssRooms" :key="room.id" :value="room.id">{{ room.name }} · {{ room.id }} · {{ room.environment?.name ?? "可选环境" }}</option>
+              <option v-for="room in abyssRooms" :key="room.id" :value="room.id">{{ room.seasonLabel ? `${room.seasonLabel} ` : '' }}{{ room.name }}{{ room.halfLabel ? ` ${room.halfLabel}` : '' }} · {{ room.id }} · {{ room.environment?.name ?? "可选环境" }}</option>
             </select>
           </div>
           <CnDrawerPicker
@@ -31,7 +31,7 @@
             :options="abyssRoomPickerOptions"
             :categories="abyssRoomCategories"
             placeholder="常规目标"
-            search-placeholder="搜索深渊名称、房间号或环境"
+            search-placeholder="搜索深渊名称、敌人、房间号或环境"
             empty-option-label="常规目标"
             aria-label="战斗场景选择"
             trigger-test-id="cn-target-abyss-room-trigger"
@@ -461,7 +461,9 @@ const setRuneCount=(id,raw,maximum)=>{
   if (props.baseline.nativePanel) normalizeNativeBaseSkillLevels();
 };
 function abyssModeLabel(room) {
+  if (room?.seasonLabel) return `汐变圜影 · ${room.seasonLabel}`;
   const name = String(room?.name ?? '');
+  if (name.includes('汐变')) return '汐变圜影';
   if (name.includes('恒溯')) return '恒溯圜影';
   if (name.includes('塑流')) return '塑流圜影';
   return Number(room?.floorId) >= 20000 ? '恒溯圜影' : '塑流圜影';
@@ -474,21 +476,39 @@ const abyssRoomCategories = computed(() => {
   }
   return seen;
 });
+function abyssRoomEnemySummary(room) {
+  const names = [];
+  for (const wave of room?.waves ?? []) {
+    for (const enemy of wave?.enemies ?? []) {
+      const label = enemyNames.value.get(enemy.enemyId) ?? String(enemy.enemyId);
+      if (!names.includes(label)) names.push(label);
+    }
+  }
+  return names;
+}
 const abyssRoomPickerOptions = computed(() =>
   abyssRooms.value.map(room => {
     const isSel = Number(selectedRoom.value?.id) === Number(room.id);
     const mode = abyssModeLabel(room);
+    const enemyList = abyssRoomEnemySummary(room);
+    const enemyText = enemyList.slice(-2).join(' / ');
+    const metaParts = [
+      enemyText,
+      `#${room.id}`,
+      room.environment?.name || room.seasonWindow || '',
+      `Lv.${room.level}`,
+    ].filter(Boolean);
     return {
       value: room.id,
-      label: room.name,
-      sublabel: `#${room.id} · ${room.environment?.name ?? ''} · Lv.${room.level}`,
+      label: `${room.name}${room.halfLabel ? ` · ${room.halfLabel}` : ''}`,
+      sublabel: metaParts.join(' · '),
       category: mode,
       badge: `Lv.${room.level}`,
       recommended: isSel,
       recommendedTag: isSel ? '当前' : '',
       recommendedTone: 'focus',
       sortRank: isSel ? 0 : 1,
-      keywords: [String(room.id), room.environment?.name ?? '', mode],
+      keywords: [String(room.id), room.environment?.name ?? '', room.halfLabel ?? '', room.seasonWindow ?? '', mode, ...enemyList],
     };
   })
 );

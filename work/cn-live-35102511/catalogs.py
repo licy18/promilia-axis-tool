@@ -168,9 +168,15 @@ def runner(root):
     buffs=one('abbys_buff')
     floor_name=text('abbys_level')
     buff_name=text('abbys_buff')
+    season_by_floor={}
+    for season in table('abbys_time'):
+        start_raw,end_raw=str(season['startTime']),str(season['endTime'])
+        window=f"{start_raw[4:6]}/{start_raw[6:8]}–{end_raw[4:6]}/{end_raw[6:8]}" if len(start_raw)>=8 and len(end_raw)>=8 else ''
+        for lid in map(int,filter(None,str(season['level']).split('|'))):
+            season_by_floor[lid]={'seasonId':season['id'],'seasonLabel':f"第 {season['id']} 期",'seasonWindow':window}
     floors=[]
     for row in table('abbys_level'):
-        if row['mode'] not in (1,2) and row['id']!=101107:
+        if row['mode'] not in (1,2) and row['id'] not in season_by_floor:
             continue
         environment=None
         if row['buffId']:
@@ -199,6 +205,7 @@ def runner(root):
                 waves.append({'spawnObjectId':oid,'spawnGroupId':group,'attributeMultipliers':multiplier,'enemies':members})
             rooms.append({'id':room_id,'level':level,'sceneId':scene,'waves':waves})
         floors.append({'floorId':row['id'],'name':floor_name[str(row['name'])],'environment':environment,'rooms':rooms,
+            **(season_by_floor[row['id']] if row['id'] in season_by_floor else {}),
             **({'environmentPolicy':'selectable-not-assumed','buffGroupIds':list(dict.fromkeys(map(int,row['buffGroupid'].split('|'))))}
                if row['mode']==3 else {})})
     emit('AbyssRooms',{**META,'floors':floors})

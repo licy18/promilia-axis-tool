@@ -74,7 +74,7 @@ def prepare(research, archive, out, extractor):
     language = {'hero', 'skill', 'skill_level', 'accessory', 'accessory_set', 'accessory_quality',
         'soulessence', 'skill_entry', 'battle_info', 'pet', 'enemy', 'dungeon', 'abbys_buff', 'abbys_buff_group'}
     config = {'enemy','dungeon','dungeon_statuschange','abbys_level','abbys_buff','abbys_buff_group',
-        'abbys_mode','pet_dna','pet_dna_type','pet_dnalink','pet_level','pet_skill','template_difficulty',
+        'abbys_mode','abbys_time','pet_dna','pet_dna_type','pet_dnalink','pet_level','pet_skill','template_difficulty',
         'battlefield_item','battle_behaviortree','hero_favorability_info','pet_learningenum','pet_talent_upgrade',
         'skillsub_attrup','pet_favorability','home_totem','home_building','pet_hobby','pet_attributeinheritance',
         'iconography_level','iconography_type','enemy_pack','world_enemy_group','element_type','game'}
@@ -91,8 +91,9 @@ def prepare(research, archive, out, extractor):
         src = config_index[name]
         offset = src['offset'] + 4
         return parse_fixed_lrgb(data[offset:offset + src['length']],strings)['rows']
+    rotating_floor_ids = {int(lid) for season in raw_rows('abbys_time') for lid in str(season['level']).split('|') if lid}
     abyss_rooms = {int(room_id) for floor in raw_rows('abbys_level')
-        if floor['mode'] in (1,2) or floor['id']==101107 for room_id in floor['dungeonId'].split('|')}
+        if floor['mode'] in (1,2) or floor['id'] in rotating_floor_ids for room_id in floor['dungeonId'].split('|')}
     config.update(f"worldmap_{row['groupId']+6121}" for row in raw_rows('dungeon') if row['id'] in abyss_rooms)
     for entries, names, base, locale in [
         (directories['config'], config, CONFIG, None),

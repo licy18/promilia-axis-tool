@@ -12,6 +12,8 @@ import {createCnPlanningWorkerRuntime} from '../../features/workbench/cnPlanning
 import {CN_LIVE_35102511_SOURCE_ID as live,CN_PUBLIC_BETA_SOURCE_ID as beta} from '../../simulation/compiler/cnSourceSnapshot';
 import {createCanonicalHeadlessCombatCore} from '../../simulation/headless/canonicalHeadlessCombatCore';
 import {createCnResultReport} from '../../simulation/projection/cnHeadlessResultReport';
+import {packCnEditFastResponse,unpackCnEditFastResponse} from '../../simulation/projection/cnEditOverlayProjection';
+import {getCnHitIndex,projectHitDetail} from '../../simulation/projection/cnHitProvenanceProjection';
 import {projectCnTimelineReview} from '../../simulation/projection/projectCnTimelineReview';
 
 const chiyo=104001;
@@ -164,7 +166,39 @@ describe('live package parity, 35102511',()=>{
     const times=[3600,3860,4560,5100,5620,6000,6980,7900];
     const report=await switchReport(chiyo,101010,[[12,0,'E'],...times.map((time,index)=>[1,time,`A-${index+1}`])],8140);
     expect(report.mainSkillLifecycles).toContainEqual(expect.objectContaining({actionId:'A-8',controlId:10400105,stoppedAtMs:10280}));
-    expect(report.deltas.filter(row=>row.actionId==='A-8'&&row.trackKey==='enemyHpDamage'&&row.timeMs>8140)).toHaveLength(8);
+    // E grants 3 Karma Fire spent on A-3..A-5, so A-8 has 0 Karma Fire and retains its 5 sword hits without leaking ghost hands.
+    expect(report.deltas.filter(row=>row.actionId==='A-8'&&row.trackKey==='enemyHpDamage'&&row.timeMs>8140)).toHaveLength(5);
+  });
+
+  it('gates Chiyo ghost-hand hits behind Karma Fire by default and labels them as 鬼手协同 in full and edit-fast reports',async()=>{
+    const open=await settle(chiyo,[[1,0,'A1']],{baseline:{nativePanel:1},normalChain:true,observationMs:14000});
+    const openHp=open.report.deltas.filter(row=>row.trackKey==='enemyHpDamage');
+    expect(openHp).toHaveLength(31);
+    const openFast=createCnResultReport(open.result,null,{editFast:true});
+    expect(openFast.hitMarkers).toHaveLength(31);
+    expect(openFast.hitMarkers.some(row=>row.hitLabel!=null)).toBe(false);
+
+    const withE=await settle(chiyo,[[12,0,'E'],[1,3600,'A1']],{baseline:{nativePanel:1},normalChain:true,observationMs:16000});
+    const fullHp=withE.report.deltas.filter(row=>row.trackKey==='enemyHpDamage');
+    expect(fullHp).toHaveLength(41);
+    const fast=createCnResultReport(withE.result,null,{editFast:true});
+    const roundTrip=unpackCnEditFastResponse(packCnEditFastResponse({ok:true,partial:false,report:fast})).report;
+    const ghostMarkers=roundTrip.hitMarkers.filter(row=>row.hitLabel==='鬼手协同');
+    expect(ghostMarkers).toHaveLength(3);
+    expect(ghostMarkers.map(row=>row.actionId)).toEqual(['A3-1','A3-2','A3-3']);
+    expect(roundTrip.hitMarkers.filter(row=>row.hitLabel===undefined)).toHaveLength(38);
+
+    const provIndex=getCnHitIndex(withE.report,1);
+    const hpSnapshots=withE.report.snapshots
+      .map((snapshot,snapshotIndex)=>({snapshot,snapshotIndex}))
+      .filter(({snapshot})=>snapshot.trackKey==='enemyHpDamage');
+    const details=hpSnapshots.map(({snapshot,snapshotIndex})=>projectHitDetail(provIndex,{
+      reportRevision:1,trackKey:'enemyHpDamage',hitKey:snapshot.hitKey,snapshotIndex,
+    }));
+    const ghostDetails=details.filter(detail=>detail.context.skill.variantName==='鬼手协同');
+    expect(ghostDetails).toHaveLength(3);
+    expect(ghostDetails.every(detail=>detail.context.skill.name.includes('鬼手协同'))).toBe(true);
+    expect(details.filter(detail=>detail.context.skill.variantName!=='鬼手协同').every(detail=>!detail.context.skill.name.includes('鬼手协同'))).toBe(true);
   });
 
   it('uses the two-string grade bonus on the full H leaf and grants the additional layer and dark mark',async()=>{

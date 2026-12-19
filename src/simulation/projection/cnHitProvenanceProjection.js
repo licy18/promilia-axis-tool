@@ -5,6 +5,7 @@ import { describeCnNativeProperty, formatCnNativePropertyDelta } from '../../dat
 import propertyDisplay from '../../data/cnBattlePropertyDisplay.json';
 import { CN_PLANNING_CATALOGS } from '../../data/cnCurrentPlanningCatalog';
 import { CN_LIVE_35102511_SOURCE_ID, CN_PUBLIC_BETA_BUILD, CN_PUBLIC_BETA_SOURCE_ID } from '../compiler/cnSourceSnapshot';
+import { formatCnSkillNameWithHitLabel, resolveCnSpecialHitLabel } from '../../domain/cnSpecialHitLabels';
 
 const HP = 'enemyHpDamage';
 const empty = Object.freeze([]);
@@ -91,7 +92,7 @@ function displayName(value) {
   return name && !developerSkillName.test(name) ? name : null;
 }
 
-function skillPresentation(report, skillId, action, controlId, formIndex) {
+function skillPresentation(report, skillId, action, controlId, formIndex, identity = null) {
   const presentations=report.planningAdapter?.actionPresentations;
   const source=presentations?.[skillId];
   if(report.identity?.sourceSnapshotId===CN_LIVE_35102511_SOURCE_ID&&Math.floor(skillId/100)===104001){
@@ -100,6 +101,11 @@ function skillPresentation(report, skillId, action, controlId, formIndex) {
       16:'奇波特技',21:'入场星携',26:'合击',27:'鬼手',61:'第一被动'};
     const standardName=displayName(source?.standardName)??labels[skillId%100]??'源千代技能';
     const familyName=displayName(source?.name);
+    const hitLabel=resolveCnSpecialHitLabel(identity);
+    if(hitLabel){
+      const baseName=familyName??standardName;
+      return {name:formatCnSkillNameWithHitLabel(baseName,hitLabel),variantName:hitLabel,familyName,kind:inputKind??null,standardName,hitLabel};
+    }
     return {name:familyName??standardName,variantName:standardName,familyName,kind:inputKind??null,standardName};
   }
   const isPublicBeta=report.identity?.build===CN_PUBLIC_BETA_BUILD;
@@ -327,7 +333,7 @@ function readHit(index, entry) {
   const controlId=identity.controlId??petCast?.controlId??(direct?life?.controlId??binding?.controlId:null)??null;
   const formIndex=identity.formIndex??(direct?life?.formIndex:null)??null;
   const namedAction=action?.skillId===skillId&&action.actorId===actorId?action:null;
-  const skill = freeze({id:skillId,...skillPresentation(index.report,skillId,namedAction,controlId,formIndex),
+  const skill = freeze({id:skillId,...skillPresentation(index.report,skillId,namedAction,controlId,formIndex,identity),
     level:identity.skillLevel??petCast?.skillLevel??(direct?action.skillLevel:null),controlId,formIndex,
     levelSourceSkillId:identity.levelSourceSkillId??null,overrideRowIds:identity.overrideRowIds??empty});
   const target = freeze({id:targetId,name:detail?.targetName??(index.report.timelineReview?.enemy?.id===targetId?

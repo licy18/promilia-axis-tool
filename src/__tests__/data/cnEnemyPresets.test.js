@@ -120,3 +120,55 @@ it('resolves all Mode 1 & Mode 2 Abyss rooms and disambiguates multi-wave duplic
   expect(triggerFloors).toEqual([10005, 10006, 10007, 20005, 20006, 20007]);
   for (const id of triggerFloors) expect(floorsById.get(id).triggerElementIds?.length).toBeGreaterThan(0);
 });
+
+it('resolves all Mode 1, Mode 2, and both Mode 3 rotating Abyss seasons (28 floors / 49 rooms) on 35102511', () => {
+  const liveSource = 'cn-pc-35102511-planning';
+  const rooms = getCnAbyssRooms(liveSource);
+  expect(rooms).toHaveLength(49);
+  expect(new Set(rooms.map(room => room.floorId)).size).toBe(28);
+  const season1Rooms = rooms.filter(room => room.seasonId === 1);
+  const season2Rooms = rooms.filter(room => room.seasonId === 2);
+  expect(season1Rooms).toHaveLength(14);
+  expect(season2Rooms).toHaveLength(14);
+  for (const room of rooms) {
+    for (const wave of room.waves) {
+      for (const enemy of wave.enemies) {
+        const resolved = resolveCnEnemyPreset(liveSource, {
+          enemyId: enemy.enemyId,
+          packId: enemy.packId,
+          level: room.level,
+          abyssRoomId: room.id,
+          spawnObjectId: wave.spawnObjectId,
+        });
+        expect(resolved.abyss.roomId).toBe(room.id);
+        expect(resolved.abyss.spawnObjectId).toBe(wave.spawnObjectId);
+        expect(resolved.stats.maxHp).toBeGreaterThan(0);
+        expect(resolved.stats.targetToughness).toBeGreaterThan(0);
+        expect(resolved.enemyAttack).toBeGreaterThan(0);
+      }
+    }
+  }
+  const s1Floor7Lower = season1Rooms.find(room => room.id === 35250);
+  expect(s1Floor7Lower).toMatchObject({ floorId: 101007, name: '汐变圜影Ⅶ', halfLabel: '下半', level: 85, seasonId: 1, seasonLabel: '第 1 期' });
+  const s1Boss = resolveCnEnemyPreset(liveSource, {
+    enemyId: s1Floor7Lower.waves[0].enemies[0].enemyId,
+    packId: s1Floor7Lower.waves[0].enemies[0].packId,
+    level: 85,
+    abyssRoomId: 35250,
+    spawnObjectId: s1Floor7Lower.waves[0].spawnObjectId,
+  });
+  expect(s1Boss.name).toBe('柯瑞夏');
+  expect(s1Boss.abyss.attributeMultipliers).toMatchObject({ 5: 40000 });
+
+  const s2Floor7Lower = season2Rooms.find(room => room.id === 35400);
+  expect(s2Floor7Lower).toMatchObject({ floorId: 101107, name: '汐变圜影Ⅶ', halfLabel: '下半', level: 100, seasonId: 2, seasonLabel: '第 2 期' });
+  const s2Boss = resolveCnEnemyPreset(liveSource, {
+    enemyId: 400121,
+    packId: 20002019,
+    level: 100,
+    abyssRoomId: 35400,
+    spawnObjectId: 5,
+  });
+  expect(s2Boss.name).toBe('森彩灵蝶');
+  expect(s2Boss.abyss.attributeMultipliers).toMatchObject({ 5: 56000 });
+});
