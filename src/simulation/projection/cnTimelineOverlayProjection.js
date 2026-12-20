@@ -710,10 +710,11 @@ function projectCooldownBars(report, extra) {
   const readinessRows = report?.cooldownReadiness ?? [];
   const actions = report?.actions ?? [];
   const petByInstanceId = new Map((report?.nativePets?.instances ?? []).map(inst => [inst.instanceId, inst]));
-  const reviewWindows = extra?.timelineCooldownReview?.windows ?? [];
+  const hasReviewWindows = Array.isArray(extra?.timelineCooldownReview?.windows);
+  const reviewWindows = hasReviewWindows ? extra.timelineCooldownReview.windows : [];
   const bars = [];
 
-  if (reviewWindows.length > 0) {
+  if (hasReviewWindows) {
     for (let idx = 0; idx < reviewWindows.length; idx++) {
       const win = reviewWindows[idx];
       const transitions = Array.isArray(win.transitions) ? win.transitions : [];
@@ -814,6 +815,7 @@ function projectCooldownBars(report, extra) {
     const conflictRemaining = Number.isFinite(row.conflictMs) && row.conflictMs > 0
       ? row.conflictMs
       : (row.conflict?.detected ? row.conflict.remainingMs : (row.ready === false && Number.isFinite(row.remainingMs) && row.remainingMs > 0 ? row.remainingMs : 0));
+    if (readyMs <= startMs && conflictRemaining <= 0) continue;
 
     bars.push({
       id: `cd:${row.actorId ?? 'unknown'}:${row.petId ?? 'hero'}:${row.skillId ?? idx}:${startMs}:${idx}`,

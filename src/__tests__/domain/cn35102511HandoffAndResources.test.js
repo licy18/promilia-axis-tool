@@ -12,7 +12,7 @@ import {createCnPlanningActionDraft,createCnPlanningSwitchDraft} from '../../dom
 import {createCnCharacterPlanningInput} from '../../domain/cnCharacterPlanning';
 import {CN_PLANNING_REFERENCE_BASELINE} from '../../domain/cnPlanningCalculation';
 import {loadCnCharacterRuntimeSource} from '../../data/cnCharacterRuntimeSource';
-import {lookupCnStaticHandoffEntry,lookupCnStaticNormalRoute} from '../../domain/cnStaticHandoffCatalog';
+import {CN_STATIC_HANDOFF_CATALOG,lookupCnStaticHandoffEntry,lookupCnStaticNormalRoute} from '../../domain/cnStaticHandoffCatalog';
 import {listCnChargeTierPresets} from '../../domain/cnChargeTierPresets';
 import {projectCnHandoffRuler,projectCnPlanningTimeline,resolveCnActionSwitchSnapPoints,resolveCnCooldownReadySnapPoints,resolveCnPlanningAppendSuggestion,resolveCnStaticHandoffGuide,resolveCnStaticNormalChainPlan,snapCnHandoffRuler} from '../../domain/cnPlanningTimeline';
 import {createCnPlanningWorkerRuntime} from '../../features/workbench/cnPlanningWorkerRuntime';
@@ -434,4 +434,62 @@ describe('35102511 planning evidence',()=>{
       kind:'switchHandoff',label:'切入最早输入',inputAtMs:8000,snapEligible:true,
     }));
   },120000);
+
+  it('keeps live normal-chain display blocks contiguous across route intervals after full and edit-fast reports',async()=>{
+    const catalog=CN_PLANNING_CATALOGS.find(row=>row.sourceSnapshotId===live);
+    const planning=normalizeCnPlanning({mode:CN_PLANNING_MODE,source:catalog});
+    const runtime=createCnPlanningWorkerRuntime();
+    const baseline={...CN_PLANNING_REFERENCE_BASELINE,initialEnergy:100,grade:0,nativePanel:1,characterLevel:50};
+    const chainFor=(characterId,prefix=[])=>{
+      const hero=catalog.characters.find(row=>row.characterId===characterId);
+      const route=lookupCnStaticNormalRoute(characterId,'open',0,live);
+      const ids=route.steps.map((_,index)=>`normal-${characterId}-${index}`);
+      const plan=resolveCnStaticNormalChainPlan({planning,actions:prefix,characterId,
+        skillId:hero.normalChain.entrySkillId,startMs:prefix.length?undefined:0,
+        ids,autoStart:true,baseline,teamSlots:[{characterId}],initialActorId:`actor-${characterId}`,
+        observationMs:30000});
+      expect(plan?.status, String(characterId)).toBe('ready');
+      return {route,actions:[...prefix,...plan.actions]};
+    };
+    const contiguous=(actions,report,current)=>{
+      const projected=projectCnPlanningTimeline({planning,actions,report,current,baseline,
+        teamSlots:[{characterId:actions[0].actorCharacterId}],initialActorId:`actor-${actions[0].actorCharacterId}`,
+        observationMs:30000});
+      const normal=projected.filter(row=>row.type==='skill'&&row.actionKind==='normal-attack')
+        .sort((a,b)=>a.startMs-b.startMs);
+      expect(normal.length).toBeGreaterThan(1);
+      for(let i=0;i<normal.length-1;i+=1)
+        expect(normal[i].startMs+normal[i].displayDurationMs).toBe(normal[i+1].startMs);
+      return projected;
+    };
+    const cases=[
+      [104001,[]],
+      [104001,[createCnPlanningActionDraft({catalog,characterId:104001,skillId:10400112,startMs:0,id:'e'})]],
+      [111001,[]],
+    ];
+    for(const characterId of CN_STATIC_HANDOFF_CATALOG.characterIds){
+      const {actions}=chainFor(characterId);
+      contiguous(actions,null,false);
+    }
+    for(const [characterId,prefix] of cases){
+      const {route,actions}=chainFor(characterId,prefix);
+      const entries=route.steps.map(([,control,form])=>lookupCnStaticHandoffEntry({
+        sourceSnapshotId:live,characterId,controlId:characterId*100+control,formIndex:form,
+        actionKind:'normal-attack',
+      }));
+      expect(entries.every(Boolean)).toBe(true);
+      for(let i=0;i<route.steps.length-1;i+=1){
+        const routeGap=route.steps[i+1][0]-route.steps[i][0];
+        expect(routeGap).toBeGreaterThanOrEqual(entries[i].transitions['normal-attack'].safeDeltaMs);
+      }
+      contiguous(actions,null,false);
+      const options={planning,teamSlots:[{characterId}],initialActorId:`actor-${characterId}`,
+        actions,observationMs:30000,baseline};
+      for(const resultMode of ['full','edit-fast']){
+        const response=await runtime({kind:'cn-planning',bossScope:true,resultMode,options});
+        expect(response.ok,response.error).toBe(true);
+        contiguous(actions,response.report,true);
+      }
+    }
+  },180000);
 });

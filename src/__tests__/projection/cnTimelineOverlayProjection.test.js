@@ -228,6 +228,19 @@ describe('cnTimelineOverlayProjection overlays and resourceCurves', () => {
       modifications: [{ timeMs: 3000, deltaMs: -2000, reason: '定弦减CD' }],
       conflict: { detected: true, remainingMs: 2500 },
     });
+
+    // Empty authoritative review windows (e.g. Chiyo solo R with coolDown=0) must NOT fall through
+    // to idle post-action cooldownReadiness snapshots, and standalone fallback must ignore idle rows.
+    const idleReadinessReport = {
+      observationEndMs: 20000,
+      cooldownReadiness: [
+        { actorId: 'actor-104001', skillId: 10400112, slot: 3, fromMs: 6240, cooldownMs: 10000, nextReadyAtMs: 6240, count: 0, maximum: 0, ready: true, remainingMs: 0 },
+        { actorId: 'actor-104001', skillId: 10400113, slot: 4, fromMs: 6240, cooldownMs: 0, nextReadyAtMs: 6240, count: 0, maximum: 0, ready: true, remainingMs: 0 },
+      ],
+      effects: { cooldownModifications: [] },
+    };
+    expect(projectCnTimelineOverlays(idleReadinessReport, { timelineCooldownReview: { windows: [] } }).cooldownBars).toEqual([]);
+    expect(projectCnTimelineOverlays(idleReadinessReport).cooldownBars).toEqual([]);
   });
 
   it('keeps real shared mark inventory when commonMarkContainers coexist, never cross-derives appliers, and distinguishes consume/expiry/remove/change', () => {

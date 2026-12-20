@@ -1708,6 +1708,38 @@ function compoundDisplayCutoff(entry,action,following){
   return cutoff;
 }
 
+function continuousCnNormalRouteGap({action,following,entry,sourceSnapshotId,batchMembers}){
+  if(!following||following.type!=='skill'||action.type!=='skill'||
+    cnHandoffActorId(action)!==cnHandoffActorId(following)||
+    (action.inputActionKind??action.actionKind)!=='normal-attack'||
+    (following.inputActionKind??following.actionKind)!=='normal-attack'||!entry)return null;
+  const characterId=cnHandoffCharacterId(action);
+  const route=lookupCnStaticNormalRoute(characterId,'open',0,sourceSnapshotId);
+  if(!route?.steps?.length)return null;
+  if(Array.isArray(batchMembers)&&batchMembers.length){
+    const currentBatchIndex=batchMembers.findIndex(row=>row.id===action.id);
+    const nextBatchIndex=batchMembers.findIndex(row=>row.id===following.id);
+    if(currentBatchIndex>=0&&nextBatchIndex===currentBatchIndex+1){
+      const routeGap=route.steps[nextBatchIndex]?.[0]-route.steps[currentBatchIndex]?.[0];
+      return Number.isSafeInteger(routeGap)&&routeGap>0&&following.startMs-action.startMs===routeGap?routeGap:null;
+    }
+  }
+  const controlOf=row=>Number(row?.mainLifecycle?.controlId??row?.presentationHint?.controlId??
+    row?.controlId??row?.skillId);
+  const formOf=row=>Number(row?.mainLifecycle?.formIndex??row?.presentationHint?.formIndex??row?.formIndex??0);
+  const currentIndex=route.steps.findIndex(([,control,form])=>
+    characterId*100+control===Number(entry.controlId)&&form===Number(entry.formIndex));
+  const nextEntry=following.presentationHint?lookupCnStaticHandoffEntry({sourceSnapshotId,characterId,
+    skillId:following.inputSkillId??following.skillId,controlId:controlOf(following),formIndex:formOf(following),
+    actionKind:'normal-attack'}):null;
+  const nextControl=nextEntry?.controlId??controlOf(following),nextForm=nextEntry?.formIndex??formOf(following);
+  const nextIndex=route.steps.findIndex(([,control,form])=>
+    characterId*100+control===Number(nextControl)&&form===Number(nextForm));
+  if(currentIndex<0||nextIndex!==currentIndex+1)return null;
+  const routeGap=route.steps[nextIndex][0]-route.steps[currentIndex][0];
+  return Number.isSafeInteger(routeGap)&&routeGap>0&&following.startMs-action.startMs===routeGap?routeGap:null;
+}
+
 function applyCnOptimalDisplayCutoffs(projected,compoundTails,pendingDurations,burstParents,compoundEntries,sourceSnapshotId){
   const semantic=projected
     .filter(action=>action&&(!action.sourceTriggeredFragment||action.derivedFromActionId||action.sourceSwitchTriggerPhase==='on-enter')&&action.type!=='kiboEvent')
@@ -1726,14 +1758,18 @@ function applyCnOptimalDisplayCutoffs(projected,compoundTails,pendingDurations,b
     const pendingNext=action.sourceDurationMs==null?semantic.slice(i+1).find(row=>
       row.type==='skill'&&row.actorId===action.actorId&&row.startMs>action.startMs):null;
     const pendingGap=pendingNext?pendingNext.startMs-action.startMs:Infinity;
+    const batchMembers=action.generationBatch?.batchId?semantic.filter(row=>
+      row.generationBatch?.batchId===action.generationBatch.batchId&&row.actorId===action.actorId)
+      .sort((a,b)=>a.startMs-b.startMs):null;
     if(compoundEntries.has(action.id)||charId===summerHeroId&&isSummerHeavy(action)){
       const entry=compoundEntries.get(action.id);
       const natural=entry?.naturalStopDeltaMs??(action.sourceDurationMs==null?null:action.durationMs);
       const following=entry&&semantic.slice(i+1).find(row=>row.actorId===action.actorId);
       const cutoff=compoundDisplayCutoff(entry,action,following);
+      const routeGap=continuousCnNormalRouteGap({action,following,entry,sourceSnapshotId,batchMembers});
       action.optimalDisplayNaturalDurationMs=natural;
       action.optimalDisplayCutoffMs=cutoff;
-      const occupancy=cutoff??natural??pendingDurations.get(action.id);
+      const occupancy=routeGap??cutoff??natural??pendingDurations.get(action.id);
       action.displayNaturalDurationMs=Math.min(occupancy,action.sourceDurationMs??Infinity);
       action.displayDurationMs=Math.min(action.displayNaturalDurationMs,pendingGap);
       continue;
@@ -1749,7 +1785,8 @@ function applyCnOptimalDisplayCutoffs(projected,compoundTails,pendingDurations,b
       const naturalDurationMs=hint.naturalDurationMs??entry?.naturalStopDeltaMs;
       action.optimalDisplayCutoffMs=bestCutoffDeltaMs;
       action.optimalDisplayNaturalDurationMs=naturalDurationMs;
-      const estimate=bestCutoffDeltaMs??naturalDurationMs??pendingDurations.get(action.id);
+      const routeGap=continuousCnNormalRouteGap({action,following:pendingNext,entry,sourceSnapshotId,batchMembers});
+      const estimate=routeGap??bestCutoffDeltaMs??naturalDurationMs??pendingDurations.get(action.id);
       action.displayDurationMs=Math.min(estimate,pendingGap);
       action.displayNaturalDurationMs=action.displayDurationMs;
       continue;
@@ -1759,9 +1796,10 @@ function applyCnOptimalDisplayCutoffs(projected,compoundTails,pendingDurations,b
     const phaseOffset=phase?phase.startMs-action.startMs:0;
     const entry=phase&&lookupCnStaticHandoffEntry({sourceSnapshotId,
       characterId:charId,
-      skillId:Number(phase.skillId),
-      controlId:phase.mainLifecycle?.controlId!=null?Number(phase.mainLifecycle.controlId):undefined,
-      formIndex:phase.mainLifecycle?.formIndex??0,
+      skillId:Number(phase.mainLifecycle?.skillId??phase.presentationHint?.skillId??phase.skillId),
+      controlId:phase.mainLifecycle?.controlId!=null?Number(phase.mainLifecycle.controlId):
+        phase.presentationHint?.controlId!=null?Number(phase.presentationHint.controlId):undefined,
+      formIndex:phase.mainLifecycle?.formIndex??phase.presentationHint?.formIndex??0,
       actionKind:compound?undefined:kind,
       sourceContext:phase.sourceHandoffContext,
     });
@@ -1799,21 +1837,23 @@ function applyCnOptimalDisplayCutoffs(projected,compoundTails,pendingDurations,b
       ?nextStopping.transition.safeDeltaMs
       :(entry.bestCutoffDeltaMs??null);
     const cutoffDeltaMs=phaseCutoff==null?null:phaseOffset+phaseCutoff;
+    const routeGap=continuousCnNormalRouteGap({action,following:nextStopping?.action,entry,sourceSnapshotId,batchMembers});
+    const displayCutoffDeltaMs=routeGap??cutoffDeltaMs;
     const naturalDuration=entry.naturalStopDeltaMs==null?null:phaseOffset+entry.naturalStopDeltaMs;
     const fullNaturalDurationMs=action.displayNaturalDurationMs??naturalDuration??
       (action.sourceDurationMs!=null?action.sourceDurationMs:null);
     action.optimalDisplayCutoffMs=cutoffDeltaMs;
     action.optimalDisplayNaturalDurationMs=fullNaturalDurationMs;
     if(action.sourceDurationMs!=null){
-      action.displayDurationMs=cutoffDeltaMs!=null?Math.min(action.durationMs,cutoffDeltaMs):action.durationMs;
-      if(cutoffDeltaMs!=null){
-        action.displayNaturalDurationMs=fullNaturalDurationMs!=null?Math.min(fullNaturalDurationMs,cutoffDeltaMs):cutoffDeltaMs;
+      action.displayDurationMs=displayCutoffDeltaMs!=null?Math.min(action.durationMs,displayCutoffDeltaMs):action.durationMs;
+      if(displayCutoffDeltaMs!=null){
+        action.displayNaturalDurationMs=fullNaturalDurationMs!=null?Math.min(fullNaturalDurationMs,displayCutoffDeltaMs):displayCutoffDeltaMs;
       }
     }else{
       // A1's short cutoff assumes that the input resolved to the opening
       // form. Until a pending Xiaoyu tap is bound to a form by a combo or
       // receipt, use its natural occupancy as the conservative estimate.
-      const pendingCutoff=charId===101010&&kind==='normal-attack'&&hasPriorSkill?null:cutoffDeltaMs;
+      const pendingCutoff=charId===101010&&kind==='normal-attack'&&hasPriorSkill?null:displayCutoffDeltaMs;
       const pendingBase=pendingCutoff??entry.naturalStopDeltaMs??pendingDurations.get(action.id);
       if(pendingBase!=null){
         const stoppingGap=nextStopping?.action.startMs>action.startMs?nextStopping.action.startMs-action.startMs:Infinity;
