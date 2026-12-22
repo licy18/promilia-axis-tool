@@ -9,7 +9,7 @@ import {qFromFloat,qFromInt,qDiv,qToNumber} from './verifiedCombatFormulaRuntime
 import {supportsCnOwnSpSource} from './cnSpRecovery';
 import {cnElementUpdateDelta,createCnNativeTimeTriggerClock,createCnTimeLoopClock} from './cnElementReferenceLifetime';
 import {resolveCnCommonStackSource,resolveCnSelfStackOperandId} from '../../domain/cnCommonMarks';
-import {CN_PUBLIC_BETA_BUILD} from '../compiler/cnSourceSnapshot';
+import {CN_PUBLIC_BETA_BUILD,isCnLive35102511Build} from '../compiler/cnSourceSnapshot';
 import {createCnEventTriggerController} from './cnBeforeSkillTriggers';
 
 export {createCnTimeLoopClock} from './cnElementReferenceLifetime';
@@ -486,7 +486,7 @@ function createCnActorStateTriggerProfile({element,objects,formulas,hpEvent,reso
       c.immuneType?.rawValue===1&&c.immuneCampType?.rawValue===0&&c.executeTargetType?.rawValue===0&&[-1,1].includes(c.destroySelf);
     const markerDispel=dispel&&usesCommon&&e.targetType.rawValue===0&&targets.every(target=>
       markerDispelSources.some(ref=>ref.assetPath===target.source.assetPath&&ref.localId===target.source.localId));
-    const enhancedExecutorReference=sourceBuild===CN_PUBLIC_BETA_BUILD&&c.shareType?.rawValue===0;
+    const enhancedExecutorReference=(sourceBuild===CN_PUBLIC_BETA_BUILD||isCnLive35102511Build(sourceBuild))&&c.shareType?.rawValue===0;
     const sp=!hpEvent&&supportsCnOwnSpSource({element:child,formulas,enhancedExecutorReference});
     const healChildren=(c.injectElementDataList??[]).map(ref=>objects.find(o=>o.source.assetPath===ref.assetPath&&o.source.localId===ref.localId));
     const healingBuff=!hpEvent&&child.source.type==='ConfigTBuffElementParams'&&e.targetType.rawValue===0&&

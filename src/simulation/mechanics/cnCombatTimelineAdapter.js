@@ -3379,9 +3379,11 @@ function createCnCombatTimelineBinding({scenario,contract,actionExecutionPlan=nu
       const enhancedOwn=packet.energy.nativeOwnElement?.enhancedExecutorReference===true;
       const enhancedDirect=damageProfile&&packet.energy.enhanceable===true&&(enhancedOwn||packet.sourceIdentity.timerElementId===101010216);
       const receiverRecoveryBonus=enhancedDirect?hitBonuses.generalBonus+(packet.energy.generalBonus??0)*(percent.get(105)??0)/10000:undefined;
+      const floorDirectSp=live&&packet.energy.mode==='direct';
       const calculated=calculateCnSp({...packet.energy,...(ownSp?{amount:admission.allowed?ownSp.amount:0}:{}),
         ...(admission?{intervalAllowed:admission.allowed}:{}),...hitBonuses,
-        ...(enhancedDirect?{receiverRecoveryBonus}:{})});
+        ...(enhancedDirect?{receiverRecoveryBonus}:{}),
+        ...(floorDirectSp?{floorDirectSp:true}:{})});
       if(enhancedOwn&&ownSpRecord)Object.assign(ownSpRecord,{enhanceable:true,executorActorId:enhancedExecutorActorId,
         receiverRecoveryBonus,generatedSp:calculated.value});
       const petRaw=packet.energy.petRecoverSp;
@@ -3411,7 +3413,7 @@ function createCnCombatTimelineBinding({scenario,contract,actionExecutionPlan=nu
       if(ownSpRecord&&!admission.allowed)ownSpRecord.reason=admission.reason;
       if(packet.energy.mode==='cost') trace.push({name:'source-base-action-cost',policy:packet.costPolicy,amount:packet.energy.amount});
       if(enhancedDirect||(packet.energy.mode==='hit'||ownSp) && (admission?.allowed??packet.energy.intervalAllowed)||
-          (packet.generatedEquipmentEvent||packet.sourceIdentity.nativePetResourceReceiptId)&&packet.energy.mode==='direct') {
+          (packet.generatedEquipmentEvent||packet.sourceIdentity.nativePetResourceReceiptId||floorDirectSp&&(!ownSp||admission?.allowed))&&packet.energy.mode==='direct') {
         const state=input.stateBefore?.selfEnergy;
         const settled=settleCnHitSp({currentValue:state?.currentValue,maxValue:state?.maxValue,generated:value});
         value=settled.delta;trace.push({name:'receiver-add-cap-q16',...settled});

@@ -795,7 +795,10 @@ export function bindCnActionLayerInjections({scenario,binding}) {
       const fields=element.data.fields;
       const behaviorOwnedBuff=element.source.type==='ConfigTBuffElementParams'&&fields.combineType?.rawValue===3&&
         fields.clearType?.rawValue===0&&fields.inheritType?.rawValue===0&&fields.time===-1;
-      if(specialState&&!behaviorOwnedBuff&&!supportsCnNativeActorPropertySource(element)){
+      const liveSpecialStateTrigger=isCnLive35102511Build(scenario.build)&&
+        element.source.type==='ConfigTTriggerElementParams'&&fields.combineType?.rawValue===3&&
+        fields.clearType?.rawValue===0&&fields.inheritType?.rawValue===0&&fields.duration===-1;
+      if(specialState&&!behaviorOwnedBuff&&!liveSpecialStateTrigger&&!supportsCnNativeActorPropertySource(element)){
         unhandled.push({receiptId:receipt.id,index,sourceKey:ref.sourceKey,type:ref.type,reason:'source-special-state-element-payload-unimplemented'});continue;
       }
       if(friendly&&!['ConfigTBuffElementParams','ConfigTChangePropertyElementParams'].includes(element.source.type)){
@@ -1221,6 +1224,7 @@ export function bindCnActionLayerInjections({scenario,binding}) {
             id:`${receipt.id}:native-trigger:${index}${partyTime?`:hero:${receiver}`:''}`,receiptId:receipt.id,index,sourceKey:ref.sourceKey,
             nativeSkillId:receipt.nativeSkillId??(passive?receipt.passiveSkillId:sourceAction?.skillId),
             actorId:receipt.actorId,actionId:receipt.actionId,timeMs:receipt.timeMs,
+            ...(specialState?{nativeBehaviorWindow:receipt.nativeBehaviorWindow}:{}),
             sourceSequencePath:[...receipt.sourceSequencePath,index,...(partyTime?[recipientIndex]:[])],element,
             ...(partyTime||controllingOwn?{receiverPolicy:heroReceiverPolicy,targetEntityId:receiver,executorEntityId:receiver,selfEntityId:receipt.actorId,sourceEntityId:receipt.actorId}:{}),
             randomSample:randomSource?sample():randomSamples?.[receipt.id]?.[index],

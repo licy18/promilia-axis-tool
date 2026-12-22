@@ -80,13 +80,46 @@ describe('CN numerical core stages',()=>{
   it.each([{inBreak:true},{damageType:8},{worldMultiplier:0.5}])('observes weakness early exits %j',flags=>{
     expect(calculateCnWeakness({...flags,breakValue:375,weakBreakDamageRate:1050}).value).toBe(0);
   });
-  it('auto SP ignores general bonus while hit SP adds general and attack bonus',()=>{
+  it('auto SP merges optional generalBonus additively while hit SP adds general and attack bonus',()=>{
     const auto={mode:'auto',ratePerSecond:2,tickSeconds:0.1,autoBonus:0.5};
     expect(calculateCnSp(auto).value).toBeCloseTo(0.3,4);
-    expect(calculateCnSp({...auto,generalBonus:9}).value).toBe(calculateCnSp(auto).value);
+    expect(calculateCnSp({...auto,generalBonus:0.36,autoBonus:0.3}).value).toBeCloseTo(2*0.1*(1+0.36+0.3),4);
     expect(calculateCnSp({mode:'hit',recoverSp:10700,generalBonus:0.2,attackBonus:0.3,intervalAllowed:true}).value).toBeCloseTo(1.605,4);
     expect(calculateCnSp({mode:'hit',intervalAllowed:false}).value).toBe(0);
     expect(()=>calculateCnSp({mode:'hit',recoverSp:10700})).toThrow();
+  });
+  it('floors positive direct SP on 35102511 without touching 3217420 float or hit-SP fractional accumulation',()=>{
+    // Wind vortex ast_793 (0.3/mark, enhanceable: false): 1-3 marks -> 0, 4-5 marks -> 1 on 35102511; 3217420 stays float
+    for(const [marks,expectedLive] of [[1,0],[2,0],[3,0],[4,1],[5,1]]){
+      const amount=marks*0.3;
+      expect(calculateCnSp({mode:'direct',amount,enhanceable:false,floorDirectSp:true}).value).toBe(expectedLive);
+      expect(calculateCnSp({mode:'direct',amount,enhanceable:false}).value).toBeCloseTo(amount,3);
+    }
+    // Enhanceable direct SP thresholds & exact float32 integer boundaries (no 3.9999998 under-floor)
+    for(const [amount,bonus,expected] of [
+      [2,0.36,2],[2,0.5,3],
+      [5,0.2,6],[5,0.4,7],
+      [3.2,0.25,4],[3.2,0.36,4],[3.2,0.5625,5],[3.2,0.875,6],
+      [3,0.008,3],[3,0.3333,3],[3,0.3334,4],[3,0.6666,4],[3,0.6667,5],[3,1,6],
+    ]){
+      expect(calculateCnSp({mode:'direct',amount,enhanceable:true,receiverRecoveryBonus:bonus,floorDirectSp:true}).value)
+        .toBe(expected);
+    }
+    // 3217420 (floorDirectSp omitted) keeps unfloored float
+    expect(calculateCnSp({mode:'direct',amount:3,enhanceable:true,receiverRecoveryBonus:0.008}).value).toBeCloseTo(3.024,3);
+    // Discarded remainder does not enter a hidden fractional pool and preserves existing fractional SP from hit SP
+    const floored=calculateCnSp({mode:'direct',amount:2,enhanceable:true,receiverRecoveryBonus:0.36,floorDirectSp:true}).value;
+    expect(floored).toBe(2);
+    expect(settleCnHitSp({currentValue:10.25,maxValue:100,generated:floored}).after).toBeCloseTo(12.25,5);
+    expect(settleCnHitSp({currentValue:99,maxValue:100,generated:3}).after).toBe(100);
+    // mode: 'hit' never floors fractional gains even if floorDirectSp is passed
+    const a4Hit=calculateCnSp({mode:'hit',recoverSp:2500,generalBonus:0,attackBonus:0,intervalAllowed:true,floorDirectSp:true});
+    const a5Hit=calculateCnSp({mode:'hit',recoverSp:1500,generalBonus:0,attackBonus:0,intervalAllowed:true,floorDirectSp:true});
+    expect(a4Hit.value).toBeCloseTo(0.25,5);
+    expect(a5Hit.value).toBeCloseTo(0.15,5);
+    const afterA4=settleCnHitSp({currentValue:0,maxValue:100,generated:a4Hit.value});
+    const afterA5=settleCnHitSp({currentValue:afterA4.after,maxValue:100,generated:a5Hit.value});
+    expect(afterA5.after).toBeCloseTo(0.4,4);
   });
   it('does not amplify ordinary direct energy or divide sharing by recipients',()=>{
     expect(calculateCnSp({mode:'direct',amount:10,enhanceable:false,generalBonus:8}).value).toBe(10);

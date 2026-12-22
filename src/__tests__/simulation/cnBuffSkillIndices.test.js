@@ -9,6 +9,7 @@ import current from '../../data/generated/cn-character-sources/cnCharacterSource
 import {compileCnCounterDispels} from '../../simulation/mechanics/cnLayerInjections';
 import {compileCnWindMarkGains} from '../../simulation/mechanics/cnMarkEventCompiler';
 import {createEffectRuntimeTimeline,resolveActiveEffectsAt} from '../../simulation/runtime/effectRuntimeTimeline';
+import {CN_LIVE_35102511_BUILD,CN_PUBLIC_BETA_BUILD} from '../../simulation/compiler/cnSourceSnapshot';
 const parent=source.objects.find(o=>o.data.fields.elementConfigId===101010129);
 const scenario={time:{durationMs:20000},enemy:{id:'e'},actors:[{id:'a',characterId:101010}],actions:[{id:'q',type:'skill',actorId:'a',startMs:0,durationMs:19000}]};
 const availability={a:{10101010:true,10101001:true,10101042:true}};
@@ -98,6 +99,33 @@ describe('CN bound buff skill-index children',()=>{
     const cleared=compileCnBuffSkillIndices({...input,clears:[{id:'clear',actorId:'a',actionId:'q',timeMs:1120,
       sourceSequencePath:[0,99],admitted:true,targets:[parent]}]});
     expect(cleared.packets.map(p=>p.timeMs)).toEqual([120]);
+  });
+  it('fires 11 ticks including expiry frame on 35102511 float32 clock while preserving 3217420 10-tick parity and dispel cutoff',()=>{
+    const liveScenario={...scenario,build:CN_LIVE_35102511_BUILD};
+    const betaScenario={...scenario,build:CN_PUBLIC_BETA_BUILD};
+    // 3217420 & 35102511 both set 101010217 enhanceable=true (unlike the legacy 2160028 fixture).
+    const objects=structuredClone(source.objects);
+    objects.find(o=>o.data.fields.elementConfigId===101010217).data.fields.enhanceable=true;
+    const baseInput={objects,availability,applications:[apply('bond',4660)],gradeByActor:{a:4},
+      formulas:source.formulas,timers:{policy:'stationary-unscaled-reference',stepMs:20}};
+    const liveRes=compileCnBuffSkillIndices({...baseInput,scenario:liveScenario});
+    expect(liveRes.packets.map(p=>p.timeMs)).toEqual([
+      4680,5680,6680,7680,8680,9680,10680,11680,12680,13660,14660,
+    ]);
+    // Explicit dispel before expiry stops cleanly with zero ticks at or after dispel
+    const dispelled=compileCnBuffSkillIndices({...baseInput,scenario:liveScenario,
+      clears:[{id:'clear-early',actorId:'a',actionId:'q',timeMs:10680,sourceSequencePath:[0,99],admitted:true,targets:[parent]}]});
+    expect(dispelled.packets.map(p=>p.timeMs)).toEqual([4680,5680,6680,7680,8680,9680]);
+    const dispelledBeforeExpiry=compileCnBuffSkillIndices({...baseInput,scenario:liveScenario,
+      clears:[{id:'clear-before-expiry',actorId:'a',actionId:'q',timeMs:14640,sourceSequencePath:[0,99],admitted:true,targets:[parent]}]});
+    expect(dispelledBeforeExpiry.packets.map(p=>p.timeMs)).toEqual([
+      4680,5680,6680,7680,8680,9680,10680,11680,12680,13660,
+    ]);
+    // 3217420 stays frozen at legacy 10 ticks
+    const betaRes=compileCnBuffSkillIndices({...baseInput,scenario:betaScenario});
+    expect(betaRes.packets.map(p=>p.timeMs)).toEqual([
+      4680,5680,6680,7680,8680,9680,10680,11680,12680,13680,
+    ]);
   });
   it('executes grade-four SP on strict timer thresholds, one attempt per update, and stops at expiry',()=>{
     const updates=[[100,'0'],[101,'1'],[1100,'65536'],[1101,'65537'],[4100,'262144'],[4101,'262145'],[10100,'655360']]

@@ -40,15 +40,22 @@ export function compileCnBuffSkillIndices({scenario,applications=[],clears=[],ob
     if(state.immunity) immunityWindows.push({...state.immunity,endMs:timeMs,
       endSourceSequencePath:reason==='expiry'?null:path.slice(0,-1),reason});
     if(state.timer) {
+      const live35102511AutoTimer=automaticTimers&&isCnLive35102511Build(scenario.build);
       let updates;
       if(automaticTimers) {
         updates=[];
-        let elapsed=0n,previous=state.timeMs;
+        let elapsed=0n,elapsedSeconds=0,previous=state.timeMs;
         const end=Math.min(timeMs,scenario.time.durationMs),instance=applications.findIndex(a=>a.id===state.id);
         // Explicit reference scenario: global millisecond grid, unscaled time,
         // parent created at the receipt, timer updates after action events.
         for(let t=(Math.floor(state.timeMs/timers.stepMs)+1)*timers.stepMs;t<=end;t+=timers.stepMs) {
-          elapsed=qAdd(elapsed,qFromFloat(Math.fround((t-previous)/1000)));
+          const dt=Math.fround((t-previous)/1000);
+          if(live35102511AutoTimer){
+            elapsedSeconds=Math.fround(elapsedSeconds+dt);
+            elapsed=qFromFloat(elapsedSeconds);
+          }else{
+            elapsed=qAdd(elapsed,qFromFloat(dt));
+          }
           previous=t;
           updates.push({timeMs:t,elapsedRawQ16:elapsed.toString(),sourceSequencePath:[scenario.actions.length,instance,updates.length]});
         }
@@ -68,7 +75,8 @@ export function compileCnBuffSkillIndices({scenario,applications=[],clears=[],ob
         if(elapsed<lastElapsed) throw new Error('CN bond timer elapsed clock cannot reset within one instance');
         lastTime=u.timeMs;lastElapsed=elapsed;
         // Expiry uses the existing parent boundary; an explicit dispel observes source order.
-        if(u.timeMs>timeMs||u.timeMs===timeMs&&(reason==='expiry'||compareSourceSequencePaths(u.sourceSequencePath,path.slice(0,-1))>=0)) continue;
+        // Live 35102511 aligns with AliveElementSystem (update before removal on natural expiry).
+        if(u.timeMs>timeMs||u.timeMs===timeMs&&(reason==='expiry'?!live35102511AutoTimer:compareSourceSequencePaths(u.sourceSequencePath,path.slice(0,-1))>=0)) continue;
         if(elapsed<=BigInt(count)*65536n) continue;
         count++;
         const leaf=state.timer;

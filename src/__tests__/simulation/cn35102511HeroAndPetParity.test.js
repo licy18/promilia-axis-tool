@@ -4,7 +4,7 @@ import {CN_PLANNING_CATALOGS} from '../../data/cnCurrentPlanningCatalog';
 import {loadCnCharacterRuntimeSource} from '../../data/cnCharacterRuntimeSource';
 import {loadCnPlanningSourceLoadout} from '../../data/cnPlanningSourceData';
 import {applyCnBossReleaseScope,withCnBossLoadoutReference} from '../../domain/cnBossRelease';
-import {createCnCharacterPlanningInput} from '../../domain/cnCharacterPlanning';
+import {createCnCharacterPlanningInput,inspectCnCharacterPlanning} from '../../domain/cnCharacterPlanning';
 import {CN_PLANNING_REFERENCE_BASELINE} from '../../domain/cnPlanningCalculation';
 import {CN_PLANNING_MODE,createCnPlanningActionDraft,createCnPlanningSwitchDraft,normalizeCnPlanning} from '../../domain/cnPlanningDraft';
 import {createCnTeamPlanningInput} from '../../domain/cnTeamPlanning';
@@ -442,4 +442,77 @@ describe('live package parity, 35102511',()=>{
     expect(recovery.map(row=>[row.before,row.after,row.generated])).toEqual([[0,1,1],[1,2,1],[2,3,1],[3,4,1],[4,5,1]]);
     expect(recovery.every(row=>row.levelBinding.effectiveLevel===2&&row.levelBinding.overrideRowIds.includes(105425))).toBe(true);
   });
+
+  it('recovers exact 14 ticks / 42 SP (56 SP at 34% SPGETUP) for live 35102511 C4 Xiaoyu ultimate with full/edit-fast parity and stopSharing',async()=>{
+    const runtime=createCnPlanningWorkerRuntime();
+    const rAction=createCnPlanningActionDraft({catalog,characterId:101010,id:'r1',skillId:10101013,startMs:0});
+    const c4Base={...CN_PLANNING_REFERENCE_BASELINE,nativePanel:1,characterLevel:100,talentRank:12,grade:4,initialEnergy:100};
+    const posTicks=(report,actorId='actor-101010')=>{
+      const pts=report.resourceCurves?.sp?.series?.find(s=>s.actorId===actorId)?.points??[];
+      const out=[];
+      for(let i=1;i<pts.length;i++){
+        const d=pts[i].value-pts[i-1].value;
+        if(d>0)out.push({timeMs:pts[i].timeMs,delta:d});
+      }
+      return out;
+    };
+    const expectedTimes=[2240,3240,4240,4680,5680,6680,7680,8680,9680,10680,11680,12680,13660,14660];
+    // 1. Default Lv.100 12-stage C4 solo R (0% panel + 0.8% wind marks on bond -> <33.34% -> floor(3.024)=3): exact 14 ticks = 42 SP in full & edit-fast
+    for(const resultMode of ['full','edit-fast']){
+      const res=await runtime({
+        kind:'cn-planning',bossScope:true,resultMode,
+        options:{planning,teamSlots:[{characterId:101010}],initialActorId:'actor-101010',actions:[rAction],observationMs:20000,baseline:c4Base},
+      });
+      expect(res.ok,`${resultMode}: ${res.error}`).toBe(true);
+      const ticks=posTicks(res.report);
+      expect(ticks.map(t=>t.timeMs)).toEqual(expectedTimes);
+      expect(ticks.map(t=>t.delta)).toEqual(Array(14).fill(3));
+      expect(ticks.reduce((sum,t)=>sum+t.delta,0)).toBe(42);
+      expect((res.report.unhandled?.actionEffects??[]).filter(e=>e?.elementId===101010216)).toEqual([]);
+    }
+    // 2. Real-time SPGETUP threshold: 33% -> 3 on temp track (33%<33.34%), 4 on bond (33.8%>=33.34%) = 53 SP; 34% -> all 14 ticks = 4 (56 SP)
+    const loadoutData=await loadCnPlanningSourceLoadout(live);
+    const inspected=inspectCnCharacterPlanning({planning,actions:[rAction],teamSlots:[{characterId:101010}],baseline:c4Base,loadoutCatalog:loadoutData});
+    const makePanel=spBp=>({
+      kind:'captured-opening-panel',
+      source:{kind:'r59-sp-threshold-test',sourceSnapshotId:live},
+      elementPropertyIds:inspected.cultivation.panel.elementPropertyIds,
+      attributes:[...inspected.cultivation.panel.attributes.filter(a=>a.id!==105),
+        {id:105,effectiveValue:spBp,baseValue:spBp,percent:0,extraValue:0}],
+    });
+    const at33=await runtime({
+      kind:'cn-planning',bossScope:true,resultMode:'full',
+      options:{planning,teamSlots:[{characterId:101010}],initialActorId:'actor-101010',actions:[rAction],observationMs:20000,
+        baseline:{...c4Base,capturedOpeningPanel:makePanel(3300)}},
+    });
+    expect(at33.ok,at33.error).toBe(true);
+    expect(posTicks(at33.report).map(t=>t.delta)).toEqual([3,3,3,4,4,4,4,4,4,4,4,4,4,4]);
+    const at34=await runtime({
+      kind:'cn-planning',bossScope:true,resultMode:'full',
+      options:{planning,teamSlots:[{characterId:101010}],initialActorId:'actor-101010',actions:[rAction],observationMs:20000,
+        baseline:{...c4Base,capturedOpeningPanel:makePanel(3400)}},
+    });
+    expect(at34.ok,at34.error).toBe(true);
+    expect(posTicks(at34.report).map(t=>t.delta)).toEqual(Array(14).fill(4));
+    expect(posTicks(at34.report).reduce((sum,t)=>sum+t.delta,0)).toBe(56);
+    // 3. Team stopSharing: Xiaoyu gets 14 ticks / 42 SP, teammate Chiyo gets 0
+    const teamRes=await runtime({
+      kind:'cn-planning',bossScope:true,resultMode:'full',
+      options:{planning,teamSlots:[{characterId:101010,baseline:c4Base},{characterId:chiyo,baseline:{...c4Base,grade:0,initialEnergy:0}}],
+        initialActorId:'actor-101010',actions:[rAction],observationMs:20000,baseline:c4Base},
+    });
+    expect(teamRes.ok,teamRes.error).toBe(true);
+    expect(posTicks(teamRes.report,'actor-101010').reduce((sum,t)=>sum+t.delta,0)).toBe(42);
+    expect(posTicks(teamRes.report,'actor-104001')).toEqual([]);
+    // 4. C0 & C3 solo R: 0 ticks from 101010216
+    for(const grade of [0,3]){
+      const res=await runtime({
+        kind:'cn-planning',bossScope:true,resultMode:'full',
+        options:{planning,teamSlots:[{characterId:101010}],initialActorId:'actor-101010',actions:[rAction],observationMs:20000,
+          baseline:{...c4Base,grade}},
+      });
+      expect(res.ok,`C${grade}: ${res.error}`).toBe(true);
+      expect(posTicks(res.report)).toEqual([]);
+    }
+  },60000);
 });

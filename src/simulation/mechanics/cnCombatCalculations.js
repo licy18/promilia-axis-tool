@@ -174,7 +174,7 @@ export function calculateCnSp(input) {
   let raw;
   if (input.mode==='auto') {
     // Tick rate is explicit so the caller supplies actual elapsed time.
-    raw=qMul(qMul(q('ratePerSecond'),q('tickSeconds')),qAdd(qFromInt(1),q('autoBonus',0)));
+    raw=qMul(qMul(q('ratePerSecond'),q('tickSeconds')),qAdd(qAdd(qFromInt(1),q('generalBonus',0)),q('autoBonus',0)));
   } else if (input.mode==='hit') {
     if (typeof input.intervalAllowed !== 'boolean') throw new TypeError('explicit hit-SP throttle result required');
     if (!input.intervalAllowed) return result('hit-sp',0,[{name:'interval-blocked',value:0}],{rawQ16:'0'});
@@ -188,10 +188,19 @@ export function calculateCnSp(input) {
       raw=-qFromInt(amount);
     } else if (input.mode==='direct') {
     if (typeof input.enhanceable !== 'boolean') throw new TypeError('explicit direct-SP enhancement flag required');
+    const floorDirect=input.floorDirectSp===true;
     if (input.enhanceable) {
       if(!Number.isFinite(input.receiverRecoveryBonus))throw new Error('CN enhanced direct-SP branch requires native receiver contract');
-      const generated=mul(number(input.amount,'amount'),add(1,input.receiverRecoveryBonus));
-      return result('direct-sp',generated,[{name:'generated-enhanced-direct-sp',value:generated}],{stage:'before-recipient-add-cap-q16'});
+      const unfloored=mul(number(input.amount,'amount'),add(1,input.receiverRecoveryBonus));
+      const generated=floorDirect&&unfloored>0?Math.floor(unfloored):unfloored;
+      return result('direct-sp',generated,[{name:floorDirect?'generated-enhanced-direct-sp-floored':'generated-enhanced-direct-sp',
+        value:generated,...(floorDirect?{unfloored}:{})}],{stage:'before-recipient-add-cap-q16'});
+    }
+    if (floorDirect) {
+      const unfloored=f(number(input.amount,'amount'));
+      const generated=unfloored>0?Math.floor(unfloored):unfloored;
+      return result('direct-sp',generated,[{name:'generated-direct-sp-floored',value:generated,unfloored}],
+        {stage:'before-recipient-add-cap-q16'});
     }
     raw=q('amount');
   } else throw new TypeError('unknown CN SP mode');

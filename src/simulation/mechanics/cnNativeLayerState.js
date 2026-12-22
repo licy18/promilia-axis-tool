@@ -1839,7 +1839,7 @@ export function compileCnNativeLayerState({scenario,binding,bound,baseCommands=[
         runtime.nativePetElementalTrigger||runtime.nativePetBattleEntry||runtime.nativePetSkill||runtime.nativeFixedPetGet||runtime.nativePetHpChange||runtime.nativePetInstant||runtime.petBeforeGet||runtime.petElementMarker||runtime.petHpOnAcquire||runtime.petAfterGet||runtime.petDamage||contactZero?
         event.targetEntityId??event.actorId:runtime.partyHeal?event.selfEntityId:event.actorId,
       tags:['cn-native-trigger'],identity:{...(event.nativeEnemyInstanceId?{nativeEnemyInstanceId:event.nativeEnemyInstanceId}:{}),...(parent?{ownedParentEffectId:parent.effectId}:{}),
-        ...(runtime.petHpOnAcquire&&event.nativeBehaviorWindow?{nativeBehaviorWindow:event.nativeBehaviorWindow}:{})}});
+        ...(event.nativeBehaviorWindow?{nativeBehaviorWindow:event.nativeBehaviorWindow}:{})}});
     commands.push(command);buffCommands.push(command);timeline=null;
     if(runtime.nativePetHpChange&&runtime.zeroChildren.length){
       const check=petHpConditions(event,event);
@@ -1911,7 +1911,7 @@ export function compileCnNativeLayerState({scenario,binding,bound,baseCommands=[
     if((runtime.entityDamage||runtime.actorDamage||runtime.actualSettlementOnly||runtime.timeEvent||runtime.hpEvent||runtime.partyDamage||runtime.petAfterGet||
         runtime.damageChainPhase==='before-skill-window'||
         runtime.playerReceive||runtime.registeredEnemyBreak)&&actorSourceListeners.has(key))endActorSourceListener(actorSourceListeners.get(key),event);
-    const listener={key,origin:event,runtime,command,endMs:boundedEntity?event.scopeEndMs:event.timeMs+lifetime.durationMs,order:listenerOrdinal++,
+    const listener={key,origin:event,runtime,command,endMs:event.nativeBehaviorWindow?Math.min(event.nativeBehaviorWindow.endMs,event.timeMs+lifetime.durationMs):boundedEntity?event.scopeEndMs:event.timeMs+lifetime.durationMs,order:listenerOrdinal++,
       ...(runtime.partyEnemyBreak?{partyBreakTargetId:battle.targetId}:{}),
       ...(registeredBreakEntityId?{registeredBreakEntityId}:{})};
     if(runtime.registeredEnemyBreak){
@@ -1919,6 +1919,7 @@ export function compileCnNativeLayerState({scenario,binding,bound,baseCommands=[
       targetBreakSubscriptions.push(listener.targetBreakSubscription);
     }
     actorSourceListeners.set(key,listener);if(runtime.itemDamage)coffinDamageListeners.push(listener);
+    if(event.nativeBehaviorWindow)releaseAtBehaviorEnd(event,command,lifetime.reference);
     if(runtime.ownerElementGet){elementGetOwners.add(event.actorId);if(runtime.ownerElementStay)stayCheckedOwners.add(event.actorId);}
     if(runtime.nativeFixedPetGet)elementGetOwners.add(event.targetEntityId);
     if(runtime.ownerAcquisition)acquisitionEventTypes.add(runtime.eventType);
@@ -3712,7 +3713,7 @@ export function compileCnNativeLayerState({scenario,binding,bound,baseCommands=[
       const soleActorSharingReference=scenario.actors.length===1&&recovery?.sharingPolicy==='single-observed-hero-no-external-allies-reference';
       const sharingActors=resolveCnOwnSpSharingActors({scenario,sourcePlayer,actorId:receiver.id,recovery}),teamSharingReference=sharingActors!=null;
       const enhancedExecutorReference=(scenario.build===CN_PUBLIC_BETA_BUILD||isCnLive35102511Build(scenario.build)&&
-        [19010221,101003208,108001286,480066000,480066001].includes(spSource.elementConfigId))&&spSource.enhanceable===true&&spSource.shareType?.rawValue===0;
+        [19010221,101003208,101010217,108001286,480066000,480066001].includes(spSource.elementConfigId))&&spSource.enhanceable===true&&spSource.shareType?.rawValue===0;
       if(!supportsCnOwnSpSource({element:normalizedSpElement,formulas:binding.formulas,soleActorSharingReference,teamSharingReference,enhancedExecutorReference}))
         throw new Error('友方回能缺少可执行的SP来源与实际接收者');
       const shareAllHeroes=teamSharingReference&&spSource.shareType?.rawValue===2;
@@ -4977,7 +4978,7 @@ export function compileCnNativeLayerState({scenario,binding,bound,baseCommands=[
         sourceSequencePath:event.sourceSequencePath,modifiers:[],stackMode:'replace',stackDelta:0,
         sourceIdentity:{...event.command.sourceIdentity,sourceSequencePath:event.sourceSequencePath,elementLifetime:event.lifetime,
           ...(event.clearTrigger?{clearTrigger:event.clearTrigger,clearSourceActorId:event.clearSourceActorId}:{} )}};
-      const output=event.behaviorElementKind==='buff'?buffCommands:layerCommands;
+      const output=event.behaviorElementKind==='buff'||event.behaviorElementKind==='pending-trigger'?buffCommands:layerCommands;
       commands.push(command);output.push(command);timeline=null;expiryApplications.delete(event.key);
       const shieldId=command.sourceIdentity.nativeShieldInstanceId;
       if(shieldId)shieldEvents.push({id:event.id,operation:'remove',targetKind:'actor',targetId:command.targetId,timeMs:event.timeMs,

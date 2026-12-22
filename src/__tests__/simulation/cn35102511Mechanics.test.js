@@ -2,12 +2,14 @@ import {describe,expect,it} from 'vitest';
 import liveLoadout from '../../data/cn35102511LoadoutEffects.json';
 import {loadCnCharacterRuntimeSource} from '../../data/cnCharacterRuntimeSource';
 import {createCnCharacterSourceInput} from '../../domain/cnCharacterSourceInput';
-import {CN_LIVE_35102511_BUILD as live,CN_LIVE_35102511_SOURCE_ID as liveSource} from '../../simulation/compiler/cnSourceSnapshot';
+import {CN_LIVE_35102511_BUILD as live,CN_LIVE_35102511_SOURCE_ID as liveSource,CN_PUBLIC_BETA_BUILD as betaBuild,CN_PUBLIC_BETA_RULESET as publicBetaRuleset} from '../../simulation/compiler/cnSourceSnapshot';
 import {canCnLiveDispatchCharging} from '../../simulation/mechanics/cnActionBridges';
 import {createCnTriggeredPassiveProgramSession} from '../../simulation/mechanics/cnActionProgramLifecycle';
 import {bindCnLiveReceivePassiveOverride,resolveCnLivePassivePlayback} from '../../simulation/mechanics/cnBeforeSkillTriggers';
 import {compileCnEquipmentEvents,resolveCnLiveTriggerElapsedMs} from '../../simulation/mechanics/cnEquipmentEvents';
 import {projectCnLivePetUltimateCooldown,selectCnPetGeneCooldownSlots} from '../../simulation/mechanics/cnPetCommandRuntime';
+import {compileCnNativeLayerState} from '../../simulation/mechanics/cnNativeLayerState';
+import {createCnCombatTimelineAdapter} from '../../simulation/mechanics/cnCombatTimelineAdapter';
 import {createEffectRuntimeTimeline,resolveActiveEffectsAt} from '../../simulation/runtime/effectRuntimeTimeline';
 
 const soulEntry=1900680;
@@ -141,5 +143,59 @@ describe('35102511 source-bound native mechanics',()=>{
     for(const targetSlot of [1,2])
       expect(selectCnPetGeneCooldownSlots(cooldownUntil,{targetSlot},live)).toEqual([[targetSlot,cooldownUntil.get(targetSlot)]]);
     expect(selectCnPetGeneCooldownSlots(cooldownUntil,{},'3217420')).toEqual([...cooldownUntil]);
+  });
+
+  it('bounds 35102511 Xiaoyu C4 specialState trigger 101010216 to its behavior window with zero ticks past early end',async()=>{
+    const source=await loadCnCharacterRuntimeSource(101010,liveSource);
+    const objects=[...new Map([...source.objects,...(source.gradeSource?.objects??[])].map(o=>[o.key,o])).values()];
+    const formulas=[...new Map([...source.formulas,...(source.gradeSource?.formulas??[])].map(f=>[f.id,{...(f.nativeProgram??f),build:live}])).values()];
+    const triggerEl=objects.find(o=>o.data.fields.elementConfigId===101010216);
+    expect(triggerEl).toBeDefined();
+    const xiaoyuActor='actor-101010';
+    const localScenario={rulesetId:publicBetaRuleset,build:live,sourceSnapshot:{id:liveSource},
+      time:{durationMs:6000,fps:60},
+      actors:[{id:xiaoyuActor,characterId:101010,nativeOwnedSkills:{complete:true,levels:{10101013:1}}}],
+      enemy:{id:'target'},
+      actions:[{id:'r1',actorId:xiaoyuActor,skillId:10101013,type:'skill',startMs:0,durationMs:6000}]};
+    const binding={objects,formulas,gradeByActor:{[xiaoyuActor]:4},randomSource:{policy:'seeded-reference',seed:12345},
+      ownSpRecovery:{parameterRows:source.sourceTables.skillsub_ele_value??[],skillDefinitions:source.sourceTables.skill??[]},
+      nativeLayerState:{policy:'declared-empty-source-effect-reference',sourceSnapshotId:liveSource,actorIds:[xiaoyuActor],
+        actorSourceEvents:{policy:'source-owner-element-and-damage-reference'},
+        updateClock:{policy:'source-unscaled-grid-reference',sourceSnapshotId:liveSource,stepMs:20}}};
+    const state=compileCnNativeLayerState({
+      scenario:localScenario,
+      binding,
+      bound:{nativeTriggerApplications:[{
+        id:'r59-temp-trigger',element:triggerEl,actorId:xiaoyuActor,actionId:'r1',timeMs:0,
+        sourceSequencePath:[0,0],selfHeroGrade:4,sourceHeroGrade:4,randomSample:5000,
+        nativeBehaviorWindow:{startMs:0,endMs:2500,endSourceSequencePath:[125,0],endReason:'behavior-end'},
+      }],events:[]},
+    });
+    // Release command paired cleanly at behavior end in buffCommands and ticks stop cleanly at endMs=2500
+    expect(state.buffCommands.some(c=>c.operation==='remove'&&c.timeMs===2500&&c.sourceIdentity?.localId===triggerEl.source.localId)).toBe(true);
+    const spApps=state.nativeSpApplications.filter(a=>a.element.data.fields.elementConfigId===101010217);
+    expect(spApps.map(a=>a.timeMs)).toEqual([20,1020,2020]);
+    expect(spApps.every(a=>a.enhancedExecutorReference===true)).toBe(true);
+  });
+
+  it('floors direct SP packets (including wind vortex ast_793) on 35102511 while preserving 3217420 float parity',()=>{
+    const runAdapter=(build,amount)=>{
+      const localScenario={rulesetId:publicBetaRuleset,build,sourceSnapshot:{id:liveSource},
+        cnDamageProfile:{rulesetId:publicBetaRuleset,build,overlimitMasteryDivisor:100,directMasteryDivisor:4000},
+        time:{durationMs:2000,fps:60},actors:[{id:actorId,characterId:104001}],enemy:{id:'target'},
+        actions:[{id:'skill',actorId,type:'skill',startMs:0,durationMs:1000}]};
+      const packet={hitKey:`vortex-${amount}`,actorId,actionId:'skill',targetId:'target',timeMs:100,
+        sourceSequencePath:[5,1],sourceIdentity:{asset:'Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_793.asset',localId:'0'},
+        energy:{mode:'direct',amount,enhanceable:false},generatedMarkEvent:true};
+      const adapter=createCnCombatTimelineAdapter({scenario:localScenario,contract:{
+        rulesetId:publicBetaRuleset,build,sourceSnapshotId:liveSource,shieldPolicy:'none',scheduling:'native-packets',packets:[packet],
+      }});
+      return adapter.registry.adaptersByTrack.selfEnergyChange.calculate({
+        trackKey:'selfEnergyChange',hit:{hitKey:packet.hitKey,timeMs:100},action:{actionId:'skill',actorId},targetId:'target',
+        stateBefore:{selfEnergy:{currentValue:10.25,maxValue:100}},
+      });
+    };
+    expect([0.3,0.6,0.9,1.2,1.5].map(v=>runAdapter(live,v).delta)).toEqual([0,0,0,1,1]);
+    expect([0.3,0.6,0.9,1.2,1.5].map(v=>Number(runAdapter(betaBuild,v).delta.toFixed(2)))).toEqual([0.3,0.6,0.9,1.2,1.5]);
   });
 });
