@@ -573,4 +573,108 @@ describe('35102511 workbench selection',()=>{
       });
     }
   }, 180000);
+
+  it('r58 Wave 1B: Workbench unifies lane build/level/slot entries into 4-tab CnDirectLoadoutModal and applies Chiyo max-level defaults & Star Archive recommendations', async () => {
+    window.localStorage.clear();
+    const { default: Workbench } = await import('../../views/Workbench.vue');
+    const wrapper = mount(Workbench, {
+      attachTo: document.body,
+      global: { stubs: { RouterLink: true } },
+    });
+    await flushPromises();
+
+    // Select 源千代 (104001) in slot 0 of fresh blank public-live scenario
+    const slot0Select = wrapper.get('[data-testid="workbench-cn-character"]');
+    await slot0Select.setValue('hero:104001');
+    await flushPromises();
+
+    // Lane header reflects Lv.100 default immediately
+    const levelChip = wrapper.get('[data-testid="cn-lane-level-chip"]');
+    expect(levelChip.text()).toContain('Lv.100');
+
+    // Clicking ⚙ opens unified CnDirectLoadoutModal on role tab with ZERO duplicate testids
+    await wrapper.get('[data-testid="cn-lane-build"]').trigger('click');
+    await flushPromises();
+    const modal = document.body.querySelector('[data-testid="cn-direct-loadout-modal"]');
+    expect(modal).toBeTruthy();
+    expect(modal.querySelector('[data-testid="cn-modal-mode-role"]').getAttribute('aria-selected')).toBe('true');
+    expect(modal.querySelector('[data-testid="cn-modal-panel-role"]')).toBeTruthy();
+    expect(document.body.querySelectorAll('[data-testid="cn-character-level"]')).toHaveLength(1);
+    expect(modal.querySelector('[data-testid="cn-character-level"]').value).toBe('100');
+    expect(modal.querySelector('[data-testid="cn-talent-rank"]').value).toBe('12');
+    expect(modal.querySelector('[data-testid="cn-grade"]').value).toBe('0');
+    expect(modal.querySelector('[data-testid="cn-hero-favorability-level"]').value).toBe('0');
+    expect(modal.querySelector('[data-testid="cn-talent-rune-67"]').checked).toBe(true);
+    expect(modal.querySelector('[data-testid="cn-talent-rune-75"]').checked).toBe(true);
+    expect(modal.querySelector('[data-testid="cn-talent-rune-count-76"]').value).toBe('3');
+
+    const statStrip = modal.querySelector('[data-testid="cn-modal-stat-strip"]');
+    expect(statStrip.textContent).toContain('Lv.100 · 12阶 · 0弦');
+
+    // Editing grade inside modal immediately refreshes live stat strip
+    modal.querySelector('[data-testid="cn-modal-grade-1"]').click();
+    await flushPromises();
+    expect(statStrip.textContent).toContain('Lv.100 · 12阶 · 1弦');
+
+    // Wait for loadout catalog to finish loading, then switch to 灵子 & equip top official recommendation
+    modal.querySelector('[data-testid="cn-modal-mode-soulessence"]').click();
+    await vi.waitFor(() => {
+      const m = document.body.querySelector('[data-testid="cn-direct-loadout-modal"]');
+      expect(m?.querySelectorAll('[data-testid="cn-modal-item-card"]').length).toBeGreaterThan(0);
+    }, { timeout: 10000 });
+    const soulPinned = modal.querySelector('[data-testid="cn-modal-pinned-section"]');
+    expect(soulPinned?.textContent).toContain('官方核心推荐');
+    soulPinned.querySelector('[data-testid="cn-modal-item-card"]').click();
+    await flushPromises();
+    expect(modal.querySelector('[data-testid="cn-modal-soul-level"]').value).toBe('100');
+    expect(modal.querySelector('[data-testid="cn-modal-soul-grade-0"]').classList.contains('active')).toBe(true);
+
+    // Switch to 装备（5 槽） & equip top official slot-1 weapon -> max level + quality 5 (传奇) + 0星
+    modal.querySelector('[data-testid="cn-modal-mode-equipment"]').click();
+    await flushPromises();
+    const equipPinned = modal.querySelector('[data-testid="cn-modal-pinned-section"]');
+    expect(equipPinned?.textContent).toContain('高级装备');
+    const topWeaponCard = equipPinned.querySelector('[data-testid="cn-modal-item-card"]');
+    const topWeaponId = Number(topWeaponCard.dataset.itemId);
+    const expectedMaxEqLv = Math.max(
+      ...liveLoadout.tables.accessory_level.filter(r => r.accessoryId === topWeaponId).map(r => r.level),
+    );
+    topWeaponCard.click();
+    await flushPromises();
+    expect(modal.querySelector('[data-testid="cn-modal-equip-level"]').value).toBe(String(expectedMaxEqLv));
+    expect(modal.querySelector('[data-testid="cn-modal-equip-quality-5"]').classList.contains('active')).toBe(true);
+    expect(modal.querySelector('[data-testid="cn-modal-equip-grade-0"]').classList.contains('active')).toBe(true);
+
+    // Switch to 奇波 -> 「源千代的国服推荐」 includes #500558 黑白无安 -> deploy defaults to Lv.100 & empty signatureLevel
+    modal.querySelector('[data-testid="cn-modal-mode-pet"]').click();
+    await flushPromises();
+    const petPinned = modal.querySelector('[data-testid="cn-modal-pinned-section"]');
+    expect(petPinned?.textContent).toContain('源千代的国服推荐');
+    const wuanCard = petPinned.querySelector('[data-testid="cn-modal-item-card"][data-item-id="500558"]');
+    expect(wuanCard).toBeTruthy();
+    expect(wuanCard.textContent).toContain('暗印记辅助');
+    wuanCard.click();
+    await flushPromises();
+    expect(modal.querySelector('[data-testid="cn-modal-pet-level"]').value).toBe('100');
+    expect(modal.querySelector('[data-testid="cn-modal-pet-signature"]').value).toBe('');
+
+    // Close modal & verify clicking [灵], [武], and level chip open the same unified modal on their tabs
+    modal.querySelector('[data-testid="cn-modal-close"]').click();
+    await flushPromises();
+    expect(document.body.querySelector('[data-testid="cn-direct-loadout-modal"]')).toBeNull();
+
+    await wrapper.get('[data-testid="cn-lane-slot-soulessence"]').trigger('click');
+    await flushPromises();
+    expect(document.body.querySelector('[data-testid="cn-modal-mode-soulessence"]').getAttribute('aria-selected')).toBe('true');
+
+    await wrapper.get('[data-testid="cn-lane-slot-equip-1"]').trigger('click');
+    await flushPromises();
+    expect(document.body.querySelector('[data-testid="cn-modal-mode-equipment"]').getAttribute('aria-selected')).toBe('true');
+
+    await wrapper.get('[data-testid="cn-lane-level-chip"]').trigger('click');
+    await flushPromises();
+    expect(document.body.querySelector('[data-testid="cn-modal-mode-role"]').getAttribute('aria-selected')).toBe('true');
+
+    wrapper.unmount();
+  }, 60000);
 });

@@ -5594,16 +5594,19 @@ describe('W2-A 4-Tab Character Drawer, Panels, Shell Bars & Dialogs', () => {
       ]);
       expect(sentRequests.length).toBe(workerCountBefore);
 
-      // 3) Raise Summer grade to 6 via build drawer -> E -> H gets 4420ms cutoff -> click 整段普攻 & single-tap x2 -> A5@6220, A6@7380, 0 Worker
+      // 3) Raise Summer grade to 6 via unified 4-tab loadout modal -> E -> H gets 4420ms cutoff -> click 整段普攻 & single-tap x2 -> A5@6220, A6@7380, 0 Worker
       for (const action of [...afterSingleA6Grade0]) {
         timelineComp.vm.$emit('delete-action', action.id);
       }
       await nextTick();
       timelineComp.vm.$emit('open-cn-drawer', { characterId: 109002, tab: 'build' });
       await nextTick();
-      const charCard = wrapper.findComponent(PublicCharCard);
-      expect(charCard.exists()).toBe(true);
-      charCard.vm.$emit('update-baseline', { key: 'grade', value: 6 });
+      const loadoutModal = document.body.querySelector('[data-testid="cn-direct-loadout-modal"]');
+      expect(loadoutModal).toBeTruthy();
+      expect(loadoutModal.querySelector('[data-testid="cn-modal-mode-role"]')?.getAttribute('aria-selected')).toBe('true');
+      loadoutModal.querySelector('[data-testid="cn-modal-grade-6"]').click();
+      await nextTick();
+      loadoutModal.querySelector('[data-testid="cn-modal-close"]').click();
       await nextTick();
 
       await btnE.trigger('click');

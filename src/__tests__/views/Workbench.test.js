@@ -402,12 +402,27 @@ describe('Workbench view', () => {
     const history = () => Number(get('workbench-undo-edit').dataset.historyCount);
     const wrapper = mountWorkbench();
     await settleWorkbenchAsyncPanels();
+    const setDomInput = async (id, value) => {
+      const el = get(id);
+      expect(el, id).toBeTruthy();
+      el.value = value;
+      el.dispatchEvent(new Event('input', { bubbles: true }));
+      el.dispatchEvent(new Event('change', { bubbles: true }));
+      await flushPromises();
+    };
     await wrapper.findAll('[data-testid="cn-lane-build"]')[0].trigger('click');
-    await wrapper.get('[data-testid="cn-hero-favorability-level"]').setValue('5');
-    await click('cn-char-tab-pet');
-    await wrapper.get('[data-testid="cn-pet-favorability-level"]').setValue('8');
+    await flushPromises();
+    await setDomInput('cn-hero-favorability-level', '5');
+    await click('cn-modal-mode-pet');
+    await click('cn-modal-pet-tab-cultivation');
+    await setDomInput('cn-pet-favorability-level', '8');
     const beforePotential = history();
-    await wrapper.findAll('button').find(button => button.text() === '一键全满 9 档').trigger('click');
+    const maxPotentialBtn = [...document.body.querySelectorAll('button')].find(
+      button => button.textContent.trim() === '一键全满 9 档'
+    );
+    expect(maxPotentialBtn).toBeTruthy();
+    maxPotentialBtn.click();
+    await flushPromises();
     expect(history()).toBe(beforePotential + 1);
     dispatchWorkbenchKeyboardShortcut('z', { ctrlKey: true });
     await flushPromises();
@@ -417,7 +432,7 @@ describe('Workbench view', () => {
     expect(get('cn-pet-potential-attr-1').value).toBe('9');
     await click('cn-pet-gene-slot-8');
     await click('cn-gene-card-533001');
-    await click('cn-workbench-close-inspector');
+    await click('cn-modal-close');
 
     await click('cn-open-team-bonus');
     expect(get('cn-totem-scope').textContent).toContain('2 / 2');
@@ -454,12 +469,14 @@ describe('Workbench view', () => {
     const reloaded = mountWorkbench();
     await settleWorkbenchAsyncPanels();
     await reloaded.findAll('[data-testid="cn-lane-build"]')[0].trigger('click');
+    await flushPromises();
     expect(get('cn-hero-favorability-level').value).toBe('5');
-    await click('cn-char-tab-pet');
+    await click('cn-modal-mode-pet');
+    await click('cn-modal-pet-tab-cultivation');
     expect(get('cn-pet-favorability-level').value).toBe('8');
     expect(get('cn-pet-potential-attr-229').value).toBe('9');
     expect(get('cn-pet-gene-slot-8').textContent).toContain('机敏·普通');
-    await click('cn-workbench-close-inspector');
+    await click('cn-modal-close');
     await click('cn-open-team-bonus');
     expect(get('cn-totem-level-140010').value).toBe('15');
     await click('cn-team-bonus-tab-codex');
@@ -926,11 +943,15 @@ describe('Workbench view', () => {
     soulModal.querySelector('[data-testid="cn-modal-close"]').click();
     await nextTick();
 
-    // Clicking ⚙ (cn-lane-build) still opens the right-side 4-tab character drawer
+    // Clicking ⚙ (cn-lane-build) opens the unified 4-tab CnDirectLoadoutModal on the role tab
     await heroLabels[1].get('[data-testid="cn-lane-build"]').trigger('click');
     await nextTick();
-    expect(wrapper.find('[data-testid="cn-workbench-inspector"]').exists()).toBe(true);
-    expect(wrapper.find('[data-testid="cn-char-panel-role"]').exists()).toBe(true);
+    const roleModal = document.body.querySelector('[data-testid="cn-direct-loadout-modal"]');
+    expect(roleModal).not.toBeNull();
+    expect(roleModal.querySelector('[data-testid="cn-modal-mode-role"]').getAttribute('aria-selected')).toBe('true');
+    expect(roleModal.querySelector('[data-testid="cn-character-level"]')).not.toBeNull();
+    roleModal.querySelector('[data-testid="cn-modal-close"]').click();
+    await nextTick();
 
     // Keyboard ArrowUp on slot 1 reorder handle moves 109002 to slot 0 & updates initial front hero
     await heroLabels[1].get('[data-testid="cn-lane-reorder-handle"]').trigger('keydown.up');

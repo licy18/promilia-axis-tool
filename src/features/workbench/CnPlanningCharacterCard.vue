@@ -180,7 +180,7 @@
                 type="button"
                 class="cn-seg-btn"
                 :class="{ active: Number(baseline.talentRank) === Number(rank.rank) }"
-                :title="rank.levelLimit == null ? `阶段${rank.rank}` : `阶段${rank.rank} · 上限 Lv.${rank.levelLimit}`"
+                :data-cn-tooltip="rank.levelLimit == null ? `阶段${rank.rank}` : `阶段${rank.rank} · 上限 Lv.${rank.levelLimit}`"
                 @click="update('talentRank', rank.rank)"
               >
                 {{ rank.rank }}阶
@@ -597,6 +597,7 @@
 import { computed, ref, watch } from 'vue';
 import { azprGeneratedData } from '../../data/azprGenerated';
 import { CN_MARK_ELEMENT_NAMES, CN_MARK_LABELS } from '../../domain/cnCommonMarks';
+import { getCnPetDisplayMeta, getHeroPetRecommendations } from '../../domain/cnLoadoutRecommendations';
 import { CN_PLANNING_TALENT_RANKS } from '../../domain/cnPlanningCultivation';
 import { CN_PLANNING_SKILL_LEVEL_SLOTS } from '../../domain/cnPlanningSkillLevels';
 import { CN_LIVE_35102511_SOURCE_ID, CN_PUBLIC_BETA_SOURCE_ID } from '../../simulation/compiler/cnSourceSnapshot';
@@ -719,6 +720,14 @@ const heroElementLabels = computed(() => {
 const petElementCategories = computed(() => {
   const present = new Set();
   for (const pet of props.pets ?? []) {
+    const meta = getCnPetDisplayMeta(pet.id, props.sourceSnapshotId);
+    const metaEls = Array.isArray(meta?.elementNames) ? meta.elementNames : [];
+    if (metaEls.length) {
+      for (const label of metaEls) {
+        if (ELEMENT_COLOR_MAP[label]) present.add(label);
+      }
+      continue;
+    }
     const raw = String(pet.element ?? kiboElementMap.get(Number(pet.id)) ?? '').trim();
     if (!raw) continue;
     for (const part of raw.split(/[、/|,\s]+/).map(s => s.trim()).filter(Boolean)) {
@@ -733,13 +742,32 @@ const petElementCategories = computed(() => {
 const petPickerOptions = computed(() => {
   const heroEls = new Set(heroElementLabels.value);
   const activePetId = props.petSelection?.petId;
+  const petRecs = getHeroPetRecommendations(props.loadoutCatalog, props.hero?.characterId);
+  const useOfficial = Boolean(props.loadoutCatalog) && !petRecs.fallbackToSameElement && petRecs.items.length > 0;
   return (props.pets ?? []).map(pet => {
+    const meta = getCnPetDisplayMeta(pet.id, props.sourceSnapshotId);
     const raw = String(pet.element ?? kiboElementMap.get(Number(pet.id)) ?? '').trim();
-    const els = raw
-      ? raw.split(/[、/|,\s]+/).map(s => s.trim()).filter(Boolean).map(p => (ELEMENT_COLOR_MAP[p] ? p : (CN_MARK_LABELS[CN_MARK_ELEMENT_NAMES[Number(p)]] ?? p)))
-      : [];
+    const els = Array.isArray(meta?.elementNames) && meta.elementNames.length
+      ? meta.elementNames.filter(e => Boolean(ELEMENT_COLOR_MAP[e]))
+      : raw
+        ? raw.split(/[、/|,\s]+/).map(s => s.trim()).filter(Boolean).map(p => (ELEMENT_COLOR_MAP[p] ? p : (CN_MARK_LABELS[CN_MARK_ELEMENT_NAMES[Number(p)]] ?? p)))
+        : [];
     const matched = els.some(e => heroEls.has(e));
     const isCurrent = Number(activePetId) === Number(pet.id);
+    const official = useOfficial ? petRecs.byPetId[Number(pet.id)] ?? null : null;
+    const recommended = useOfficial ? Boolean(official) : (matched || isCurrent);
+    const recommendedTag = official
+      ? (official.roleLabel || '国服推荐')
+      : matched
+        ? '同元素'
+        : isCurrent
+          ? '当前'
+          : '';
+    const recommendedTone = official
+      ? (official.order === 0 ? 'mark' : 'focus')
+      : matched
+        ? 'focus'
+        : 'ok';
     return {
       value: pet.id,
       label: pet.name,
@@ -747,12 +775,12 @@ const petPickerOptions = computed(() => {
       badge: els.length ? els.join('/') : '',
       categories: els,
       elementTokens: els.filter(e => ELEMENT_COLOR_MAP[e]).map(e => ({ label: e, cssVar: ELEMENT_COLOR_MAP[e] })),
-      recommended: matched || isCurrent,
-      recommendedTag: matched ? '同元素' : (isCurrent ? '当前' : ''),
-      recommendedTone: matched ? 'focus' : 'ok',
+      recommended,
+      recommendedTag,
+      recommendedTone,
       matchQuickToggle: matched,
-      sortRank: (matched ? 0 : isCurrent ? 1 : 2),
-      keywords: [String(pet.id), ...els],
+      sortRank: official ? official.order : (matched ? 100 : isCurrent ? 101 : 200),
+      keywords: [String(pet.id), recommendedTag, ...els].filter(Boolean),
     };
   });
 });

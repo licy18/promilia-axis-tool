@@ -158,6 +158,8 @@
 import { computed, nextTick, onBeforeUnmount, shallowRef, ref, watch } from 'vue';
 import { resolveNativeEquipment } from '../../domain/nativeEquipment';
 import { CN_MARK_ELEMENT_NAMES, CN_MARK_LABELS } from '../../domain/cnCommonMarks';
+import { buildCnDefaultEquipmentSelection } from '../../domain/cnLoadoutDefaults';
+import { getHeroEquipmentRecommendations } from '../../domain/cnLoadoutRecommendations';
 import eventEffects from '../../data/generated/cn-equipment-event-effects.json';
 import CnDrawerPicker from './CnDrawerPicker.vue';
 import CnLevelSliderInput from './CnLevelSliderInput.vue';
@@ -319,35 +321,41 @@ function slotRarityChips(slot) {
 }
 
 function slotPickerOptions(slot) {
-  const otherSetCounts = new Map();
-  for (const sel of props.selections) {
-    const acc = item(sel.id);
-    if (!acc || acc.type === slot || !acc.setId) continue;
-    otherSetCounts.set(acc.setId, (otherSetCounts.get(acc.setId) ?? 0) + 1);
-  }
+  const equipRec = getHeroEquipmentRecommendations(
+    catalog.value,
+    props.characterId,
+    slot,
+    props.selections,
+  );
+  const recById = equipRec.byId;
+  const otherSetCounts = equipRec.otherSetCountsBySetId;
   const curId = selected(slot)?.id ?? null;
-  const heroEl = heroRow.value?.element ?? 0;
-  const heroSub = heroRow.value?.subElement ?? 0;
 
   return items(slot).map(acc => {
     const setName = acc.setId ? setMap.value.get(acc.setId)?.displayName ?? '' : '';
-    const otherCount = acc.setId ? otherSetCounts.get(acc.setId) ?? 0 : 0;
+    const otherCount = acc.setId ? (otherSetCounts[acc.setId] ?? 0) : 0;
     const elInfo = resolveItemElement(acc);
-    const elementMatch = Boolean(elInfo && (elInfo.elementId === heroEl || elInfo.elementId === heroSub));
     const isCurrent = curId === acc.id;
-    const recommended = otherCount > 0 || elementMatch || isCurrent;
+    const recEntry = recById[acc.id] ?? null;
+    const recommended = Boolean(recEntry) || otherCount > 0 || isCurrent;
     let recommendedTag = '';
     let recommendedTone = 'focus';
-    if (otherCount > 0) {
+    if (recEntry && otherCount > 0) {
+      recommendedTag = `${recEntry.label} · 凑${otherCount + 1}件`;
+      recommendedTone = 'mark';
+    } else if (recEntry) {
+      recommendedTag = recEntry.label || '官方推荐';
+      recommendedTone = recEntry.maxCaseId >= 3 ? 'mark' : 'focus';
+    } else if (otherCount > 0) {
       recommendedTag = `已穿套装 (凑${otherCount + 1}件)`;
       recommendedTone = 'mark';
-    } else if (elementMatch) {
-      recommendedTag = '同元素';
-      recommendedTone = 'focus';
     } else if (isCurrent) {
       recommendedTag = '当前';
       recommendedTone = 'ok';
     }
+    const recRank = recEntry
+      ? 20000 + (acc.rarity ?? 0) * 1000 + recEntry.maxCaseId * 100 - recEntry.order
+      : 0;
     return {
       value: acc.id,
       label: acc.displayName,
@@ -359,17 +367,28 @@ function slotPickerOptions(slot) {
       recommended,
       recommendedTag,
       recommendedTone,
-      sortRank: (otherCount > 0 ? 1000 + otherCount * 100 : 0) + (elementMatch ? 200 : 0) + (acc.rarity ?? 0) * 10,
-      keywords: `${acc.id} ${acc.displayName} ${setName} ${elInfo?.label ?? ''}`,
+      sortRank: recEntry
+        ? recRank
+        : (otherCount > 0 ? 5000 + otherCount * 200 : 0) + (isCurrent ? 1000 : 0) + (acc.rarity ?? 0) * 10,
+      keywords: `${acc.id} ${acc.displayName} ${setName} ${recommendedTag} ${elInfo?.label ?? ''}`,
     };
   });
 }
 
 function choose(slot, value) {
+  const prev = selected(slot);
   const next = props.selections.filter(s => item(s.id)?.type !== slot);
   if (value !== '' && value !== null && value !== undefined) {
     const id = Number(value);
-    next.push({ id, level: levels(id)[0], quality: 0, grade: 0 });
+    if (!prev && catalog.value) {
+      next.push(buildCnDefaultEquipmentSelection(catalog.value, id));
+    } else {
+      const availLevels = levels(id);
+      const level = prev && availLevels.includes(prev.level) ? prev.level : (availLevels.at(-1) ?? 0);
+      const availGrades = grades(id);
+      const grade = prev && availGrades.includes(prev.grade) ? prev.grade : 0;
+      next.push({ id, level, quality: prev?.quality ?? 5, grade });
+    }
   }
   emit('change', next);
 }

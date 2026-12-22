@@ -383,4 +383,68 @@ describe('CN drag live projection', () => {
     const index = buildCnDragLiveIndex({ catalog, baseReport: report({ specialResources: [observed] }) });
     expect(projectCnDragLiveFrame(index).specialResources[0]).toMatchObject(observed);
   });
+
+  it('never synthesizes per-action live-cd bars or false conflicts for 3-charge ground dodge while preserving settled 1000->2020ms bar', () => {
+    const chiyo = 104001;
+    const dodgeSkillId = 10400114;
+    const makeDodge = (id, startMs) => ({
+      ...heroAction(id, chiyo, dodgeSkillId, startMs),
+      actionKind: 'dodge',
+      inputActionKind: 'dodge',
+    });
+    const actions = [
+      makeDodge('d1', 0),
+      makeDodge('d2', 500),
+      makeDodge('d3', 1000),
+      makeDodge('d4', 2020),
+    ];
+    const settledDodgeBar = {
+      id: 'cd:actor-104001:hero:dodge:10400114:1000:0',
+      actorId: actor(chiyo),
+      petId: null,
+      actionId: 'd3',
+      skillId: dodgeSkillId,
+      skillSlot: 101,
+      actionKind: 'dodge',
+      startMs: 1000,
+      baseEndMs: 2000,
+      readyMs: 2020,
+      chargesBefore: 1,
+      chargesAfter: 0,
+      maxCharges: 3,
+      modifications: [],
+      conflict: null,
+    };
+    const baseReport = report({
+      actions: actions.map(a => ({ id: a.id, actorId: a.actorId, skillId: a.skillId, startMs: a.startMs })),
+      timelineOverlays: { buffBars: [], enemyDebuffs: [], markTracks: [], cooldownBars: [settledDodgeBar] },
+    });
+    const index = buildCnDragLiveIndex({
+      baseReport,
+      actions,
+      catalog: {
+        sourceSnapshotId: 'cn-pc-35102511-planning',
+        heroes: [{ actions: [{ skillId: dodgeSkillId, actionKind: 'dodge', skillSlot: 101, cooldownMs: 1000, coolDownCount: 3 }] }],
+      },
+      teamSlots: [{ characterId: chiyo }],
+    });
+
+    // Dragging 4th dodge both forward (+80ms -> 2100ms) and backward (-520ms -> 1500ms)
+    for (const deltaMs of [80, -520]) {
+      const frame = move(index, ['d4'], deltaMs);
+      const bars = cooldowns(frame);
+      expect(bars.some(b => String(b.id ?? '').startsWith('live-cd:'))).toBe(false);
+      expect(bars).toHaveLength(1);
+      expect(bars[0]).toMatchObject({
+        id: settledDodgeBar.id,
+        actionId: 'd3',
+        startMs: 1000,
+        readyMs: 2020,
+        skillSlot: 101,
+        actionKind: 'dodge',
+        conflict: null,
+      });
+      expect(frame.diagnostics.filter(d => d.code === 'cooldown-not-ready')).toEqual([]);
+    }
+  });
 });

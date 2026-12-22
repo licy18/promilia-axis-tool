@@ -150,15 +150,19 @@ describe('CnLaneHeaderControls', () => {
         slotCount: 3,
         characterId: 101010,
         characterName: '涂山小玉',
+        level: 100,
+        grade: 0,
         equipmentSlots: sampleEquipSlots,
       },
     });
 
     await wrapper.get('[data-testid="cn-lane-build"]').trigger('click');
+    await wrapper.get('[data-testid="cn-lane-level-chip"]').trigger('click');
     await wrapper.get('[data-testid="cn-lane-slot-soulessence"]').trigger('click');
     await wrapper.get('[data-testid="cn-lane-slot-equip-4"]').trigger('click');
 
     expect(wrapper.emitted('open-drawer')).toEqual([
+      [{ tab: 'role' }],
       [{ tab: 'role' }],
       [{ tab: 'soulessence' }],
       [{ tab: 'equipment', equipSlotId: 4 }],
@@ -277,5 +281,59 @@ describe('CnPlanningCharacterCard -> NativeEquipmentPanel focusEquipSlotId deep-
     expect(slot2Card.classes()).toContain('is-slot-focused');
     expect(slot4Card.classes()).not.toContain('is-slot-focused');
     expect(scrollSpy).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('CnLaneHeaderControls r58-R3 slot corner stacking & dark CSS guard', () => {
+  it('stacks slot label and +15/+20 corner badge in normal flex flow (position: static) without dark root leaks', async () => {
+    const fs = await import('node:fs');
+    const path = await import('node:path');
+    const { parse, compileStyle } = await import('@vue/compiler-sfc');
+
+    const wrapper = mount(CnLaneHeaderControls, {
+      props: {
+        slotIndex: 0,
+        slotCount: 1,
+        characterId: 104001,
+        characterName: '源千代',
+        level: 100,
+        grade: 0,
+        soulessence: { id: 10164, name: '斩尽妖影', rarity: 5, level: 100, grade: 0 },
+        equipmentSlots: [
+          { slotId: 1, shortLabel: '武', slotName: '武器', equipped: true, itemName: '碎影短刀', rarity: 4, level: 15, grade: 0 },
+          { slotId: 2, shortLabel: '上', slotName: '上装', equipped: true, itemName: '藏锋甲', rarity: 4, level: 15, grade: 0 },
+          { slotId: 3, shortLabel: '下', slotName: '下装', equipped: false },
+          { slotId: 4, shortLabel: '耳', slotName: '耳饰', equipped: false },
+          { slotId: 5, shortLabel: '戒', slotName: '戒指', equipped: false },
+        ],
+      },
+    });
+
+    const eq1 = wrapper.get('[data-testid="cn-lane-slot-equip-1"]');
+    const eq3 = wrapper.get('[data-testid="cn-lane-slot-equip-3"]');
+    expect(eq1.classes()).toContain('has-corner');
+    expect(eq1.get('.slot-char').text()).toBe('武');
+    expect(eq1.get('.slot-corner').text()).toBe('+15');
+    expect(eq3.classes()).not.toContain('has-corner');
+
+    // Compile SFC style and verify flex-column stack, static .slot-corner, and zero dark root leaks
+    const filePath = path.resolve(process.cwd(), 'src/features/workbench/CnLaneHeaderControls.vue');
+    const src = fs.readFileSync(filePath, 'utf8');
+    const { descriptor, errors } = parse(src, { filename: filePath });
+    expect(errors).toEqual([]);
+    const compiledCss = descriptor.styles
+      .map(st => compileStyle({ source: st.content, filename: filePath, id: 'data-v-test', scoped: st.scoped }))
+      .map(res => {
+        expect(res.errors).toEqual([]);
+        return res.code;
+      })
+      .join('\n');
+
+    expect(compiledCss).toMatch(/\.lane-slot-btn\[data-v-test\]\s*\{[^}]*flex-direction:\s*column/);
+    expect(compiledCss).toMatch(/\.slot-corner\[data-v-test\]\s*\{[^}]*position:\s*static/);
+    expect(compiledCss).not.toMatch(/\.slot-corner\[data-v-test\]\s*\{[^}]*position:\s*absolute/);
+    for (const line of compiledCss.split(/\r?\n/)) {
+      expect(line.trim()).not.toMatch(/^\[data-theme=['"]dark['"]\](\[data-v-[^\]]+\])?\s*[{,]/);
+    }
   });
 });

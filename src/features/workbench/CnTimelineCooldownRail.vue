@@ -103,6 +103,7 @@ function slotPrefix(bar) {
   if (bar.skillSlot === 3) return AZPR_PC_DEFAULT_INPUT_PROFILE.commands['star-skill'].keyLabel;
   if (bar.skillSlot === 4) return AZPR_PC_DEFAULT_INPUT_PROFILE.commands.ultimate.keyLabel;
   if (bar.skillSlot === 203 || bar.skillSlot === 201) return '携';
+  if (bar.skillSlot === 101 || bar.skillSlot === 102 || bar.actionKind === 'dodge') return '闪';
   return 'CD';
 }
 

@@ -8492,6 +8492,166 @@ describe('TimelineGridPreview', () => {
       candidateWrapper.unmount();
     }
   });
+
+  it('35102511 consecutive dodge keeps 500ms snap in stale state and surfaces decoupled 2000ms 3-dodge cooldown-ready snap', async () => {
+    const live = 'cn-pc-35102511-planning';
+    const trackWidth = 3000;
+    const durationMs = 30000;
+    const xForMs = ms => (ms / durationMs) * trackWidth;
+
+    const makeDodge = (id, startMs, timingStatus = 'stale') => ({
+      id,
+      type: 'skill',
+      actorId: 'actor-104001',
+      actorCharacterId: 104001,
+      skillId: 10400114,
+      inputSkillId: 10400114,
+      actionKind: 'dodge',
+      inputActionKind: 'dodge',
+      name: '闪避',
+      timelineName: '闪避',
+      shortName: '闪',
+      startMs,
+      durationMs: 500,
+      displayDurationMs: 500,
+      sourceSnapshotId: live,
+      timing: { status: timingStatus },
+    });
+
+    // 1) Stale state: d1@0 (stale) + d2@1200 -> dragging d2 near 500ms snaps to 500ms (safe)
+    const staleWrapper = mount(TimelineGridPreview, {
+      attachTo: document.body,
+      props: createTimelineProps({
+        planningMode: true,
+        compactPlanning: true,
+        cnStaticHandoffCatalog: true,
+        cnPlanningSourceSnapshotId: live,
+        cnPlanningReportCurrent: false,
+        cnPlanningReport: null,
+        snapMs: 20,
+        durationMs,
+        actors: [{ id: 'actor-104001', characterId: 104001, name: '源千代', role: '主输出' }],
+        actions: [makeDodge('d1', 0, 'stale'), makeDodge('d2', 1200, 'stale')],
+        selectedActionId: 'd2',
+      }),
+    });
+    try {
+      staleWrapper.get('[data-testid="workbench-timeline-lane"]').element.getBoundingClientRect = () => ({
+        left: 0, top: 0, right: trackWidth, bottom: 200, width: trackWidth, height: 200, x: 0, y: 0, toJSON: () => ({}),
+      });
+      await nextTick();
+      const d2Block = staleWrapper.get('[data-testid="workbench-timeline-action"][data-action-id="d2"]');
+      d2Block.element.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, button: 0, clientX: xForMs(1200), clientY: 60 }));
+      window.dispatchEvent(new MouseEvent('pointermove', { clientX: xForMs(520), clientY: 60 }));
+      await nextTick();
+      const alignLine = staleWrapper.get('[data-testid="cn-action-drag-align-line"]');
+      expect(alignLine.attributes('data-start-ms')).toBe('500');
+      expect(alignLine.attributes('data-handoff-snap')).toBe('safe');
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+      await nextTick();
+    } finally {
+      staleWrapper.unmount();
+    }
+
+    // 2) 3-dodge 0-Worker static cooldown-ready snap: d1@0, d2@500, d3@1000, dragging d4@3000 -> snaps to 2020ms (cooldownReady) & 1500ms (pure two-action)
+    const fourthWrapper = mount(TimelineGridPreview, {
+      attachTo: document.body,
+      props: createTimelineProps({
+        planningMode: true,
+        compactPlanning: true,
+        cnStaticHandoffCatalog: true,
+        cnPlanningSourceSnapshotId: live,
+        cnPlanningReportCurrent: false,
+        cnPlanningReport: null,
+        cnTimelineOverlays: { buffBars: [], enemyDebuffs: [], markTracks: [], cooldownBars: [] },
+        snapMs: 20,
+        durationMs,
+        actors: [{ id: 'actor-104001', characterId: 104001, name: '源千代', role: '主输出' }],
+        actions: [
+          makeDodge('d1', 0, 'pending'),
+          makeDodge('d2', 500, 'pending'),
+          makeDodge('d3', 1000, 'pending'),
+          makeDodge('d4', 3000, 'pending'),
+        ],
+        selectedActionId: 'd4',
+      }),
+    });
+    try {
+      fourthWrapper.get('[data-testid="workbench-timeline-lane"]').element.getBoundingClientRect = () => ({
+        left: 0, top: 0, right: trackWidth, bottom: 200, width: trackWidth, height: 200, x: 0, y: 0, toJSON: () => ({}),
+      });
+      await nextTick();
+      const d4Block = fourthWrapper.get('[data-testid="workbench-timeline-action"][data-action-id="d4"]');
+      d4Block.element.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, button: 0, clientX: xForMs(3000), clientY: 60 }));
+      // Drag near 2020ms -> snaps to 闪避冷却就绪
+      window.dispatchEvent(new MouseEvent('pointermove', { clientX: xForMs(2040), clientY: 60 }));
+      await nextTick();
+      const alignLine = fourthWrapper.get('[data-testid="cn-action-drag-align-line"]');
+      expect(alignLine.attributes('data-start-ms')).toBe('2020');
+      expect(alignLine.attributes('data-handoff-snap')).toBe('cooldownReady');
+      // Drag near 1500ms -> pure two-action handoff still snaps to 1500ms
+      window.dispatchEvent(new MouseEvent('pointermove', { clientX: xForMs(1520), clientY: 60 }));
+      await nextTick();
+      expect(fourthWrapper.get('[data-testid="cn-action-drag-align-line"]').attributes('data-start-ms')).toBe('1500');
+      expect(fourthWrapper.get('[data-testid="cn-action-drag-align-line"]').attributes('data-handoff-snap')).toBe('safe');
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+      await nextTick();
+    } finally {
+      fourthWrapper.unmount();
+    }
+
+    // 3) Settled 4-dodge ready state (0/500/1000/2020) dragging d4: no 1000ms bogus point, 1500ms is pure [earliest,safe] without cooldownReady, 2020ms is standalone cooldownReady
+    const settledFourWrapper = mount(TimelineGridPreview, {
+      attachTo: document.body,
+      props: createTimelineProps({
+        planningMode: true,
+        compactPlanning: true,
+        cnStaticHandoffCatalog: true,
+        cnPlanningSourceSnapshotId: live,
+        cnPlanningReportCurrent: true,
+        cnPlanningReport: null,
+        cnTimelineOverlays: {
+          buffBars: [],
+          enemyDebuffs: [],
+          markTracks: [],
+          cooldownBars: [
+            { id: 'cd:actor-104001:hero:dodge:10400114:1000:0', actorId: 'actor-104001', petId: null, actionId: 'd3', ownerActionId: 'd3', skillId: 10400114, skillSlot: 101, actionKind: 'dodge', startMs: 1000, baseEndMs: 2000, readyMs: 2020 },
+            { id: 'live-cd:d1', actorId: 'actor-104001', petId: null, actionId: 'd1', ownerActionId: 'd1', skillId: 10400114, skillSlot: 101, actionKind: 'dodge', startMs: 0, baseEndMs: 1000, readyMs: 1000, livePreviewState: 'estimated' },
+            { id: 'live-cd:d2', actorId: 'actor-104001', petId: null, actionId: 'd2', ownerActionId: 'd2', skillId: 10400114, skillSlot: 101, actionKind: 'dodge', startMs: 500, baseEndMs: 1500, readyMs: 1500, livePreviewState: 'estimated' },
+          ],
+        },
+        snapMs: 20,
+        durationMs,
+        actors: [{ id: 'actor-104001', characterId: 104001, name: '源千代', role: '主输出' }],
+        actions: [
+          makeDodge('d1', 0, 'computed'),
+          makeDodge('d2', 500, 'computed'),
+          makeDodge('d3', 1000, 'computed'),
+          makeDodge('d4', 2020, 'computed'),
+        ],
+        selectedActionId: 'd4',
+      }),
+    });
+    try {
+      settledFourWrapper.get('[data-testid="workbench-timeline-lane"]').element.getBoundingClientRect = () => ({
+        left: 0, top: 0, right: trackWidth, bottom: 200, width: trackWidth, height: 200, x: 0, y: 0, toJSON: () => ({}),
+      });
+      await nextTick();
+      const d4Block = settledFourWrapper.get('[data-testid="workbench-timeline-action"][data-action-id="d4"]');
+      d4Block.element.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, button: 0, clientX: xForMs(2020), clientY: 60 }));
+      window.dispatchEvent(new MouseEvent('pointermove', { clientX: xForMs(1800), clientY: 60 }));
+      await nextTick();
+      const markers = settledFourWrapper.findAll('[data-testid="cn-handoff-marker"]');
+      const byTime = new Map(markers.map(m => [m.attributes('data-input-ms'), m.attributes('data-handoff-kinds')]));
+      expect(byTime.has('1000')).toBe(false);
+      expect(byTime.get('1500')).not.toContain('cooldownReady');
+      expect(byTime.get('2020')).toBe('cooldownReady');
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+      await nextTick();
+    } finally {
+      settledFourWrapper.unmount();
+    }
+  });
 });
 
 function createTimelineProps(overrides = {}) {

@@ -3617,7 +3617,7 @@ function computeDragHandoffRuler(state, rectWidth, referenceMs) {
     props.cnHandoffGuides?.length ||
     props.cnStaticHandoffCatalog ||
     props.cnTimelineOverlays?.cooldownBars?.length ||
-    props.actions.some(action => action?.type === 'switch')
+    props.actions.some(action => action?.type === 'switch' || (action?.inputActionKind ?? action?.actionKind) === 'dodge')
   );
   if (!hasHandoffSource) return { guide: null, ruler: null };
   const primary = actionsById.value.get(state.actionId);

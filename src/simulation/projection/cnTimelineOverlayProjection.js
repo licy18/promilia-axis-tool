@@ -705,6 +705,92 @@ function projectBuffAndDebuffBars(report, observationEndMs, extra = {}) {
   return { buffBars, enemyDebuffs };
 }
 
+function projectGroundDodgeCooldownBars(groundDodge) {
+  if (!groundDodge || !Array.isArray(groundDodge.journal) || !groundDodge.journal.length) return [];
+  const pools = Array.isArray(groundDodge.pools) ? groundDodge.pools : [];
+  const primarySlotByActor = new Map();
+  const poolMetaByActorSlot = new Map();
+  for (const pool of pools) {
+    if (!pool) continue;
+    const actorId = pool.actorId ?? null;
+    const slot = Number(pool.sourceSlot);
+    if (!Number.isSafeInteger(slot)) continue;
+    const actorKey = actorId ?? '__default__';
+    if (!primarySlotByActor.has(actorKey) || slot === 101) {
+      primarySlotByActor.set(actorKey, slot);
+    }
+    poolMetaByActorSlot.set(`${actorKey}|${slot}`, pool);
+  }
+  const openByActor = new Map();
+  const bars = [];
+  let idx = 0;
+  for (const ev of groundDodge.journal) {
+    if (!ev || !Number.isFinite(ev.timeMs)) continue;
+    const actorId = ev.actorId ?? pools.find(p => p.sourceSlot === ev.sourceSlot)?.actorId ?? null;
+    const actorKey = actorId ?? '__default__';
+    const slot = Number(ev.sourceSlot);
+    const primarySlot = primarySlotByActor.get(actorKey) ?? 101;
+    if (Number.isSafeInteger(slot) && slot !== primarySlot) continue;
+    const meta = poolMetaByActorSlot.get(`${actorKey}|${primarySlot}`) ?? null;
+    if (ev.operation === 'cast' && ev.count === 0 && ev.ready === false) {
+      const cooldownMs = Number.isFinite(meta?.cooldownMs) && meta.cooldownMs > 0
+        ? meta.cooldownMs
+        : (Number.isFinite(ev.remainingMs) && ev.remainingMs > 0 ? Math.round(ev.remainingMs) : 1000);
+      openByActor.set(actorKey, {
+        actorId,
+        actionId: ev.actionId ?? null,
+        skillId: ev.skillId ?? meta?.skillId ?? null,
+        skillSlot: Number.isSafeInteger(slot) ? slot : primarySlot,
+        startMs: ev.timeMs,
+        baseEndMs: ev.timeMs + cooldownMs,
+        chargesBefore: Number.isFinite(ev.beforeCount) ? ev.beforeCount : 1,
+        maxCharges: Number.isFinite(meta?.maxCount) ? meta.maxCount : 3,
+      });
+    } else if (ev.operation === 'cooldown-recovered') {
+      const open = openByActor.get(actorKey);
+      if (!open) continue;
+      openByActor.delete(actorKey);
+      bars.push({
+        id: `cd:${open.actorId ?? 'unknown'}:hero:dodge:${open.skillId ?? idx}:${open.startMs}:${idx++}`,
+        actorId: open.actorId,
+        petId: null,
+        actionId: open.actionId,
+        skillId: open.skillId,
+        skillSlot: open.skillSlot,
+        actionKind: 'dodge',
+        startMs: open.startMs,
+        baseEndMs: open.baseEndMs,
+        readyMs: ev.timeMs,
+        chargesBefore: open.chargesBefore,
+        chargesAfter: 0,
+        maxCharges: open.maxCharges,
+        modifications: [],
+        conflict: null,
+      });
+    }
+  }
+  for (const open of openByActor.values()) {
+    bars.push({
+      id: `cd:${open.actorId ?? 'unknown'}:hero:dodge:${open.skillId ?? idx}:${open.startMs}:${idx++}`,
+      actorId: open.actorId,
+      petId: null,
+      actionId: open.actionId,
+      skillId: open.skillId,
+      skillSlot: open.skillSlot,
+      actionKind: 'dodge',
+      startMs: open.startMs,
+      baseEndMs: open.baseEndMs,
+      readyMs: open.baseEndMs,
+      chargesBefore: open.chargesBefore,
+      chargesAfter: 0,
+      maxCharges: open.maxCharges,
+      modifications: [],
+      conflict: null,
+    });
+  }
+  return bars;
+}
+
 function projectCooldownBars(report, extra) {
   const mods = report?.effects?.cooldownModifications ?? [];
   const readinessRows = report?.cooldownReadiness ?? [];
@@ -788,6 +874,8 @@ function projectCooldownBars(report, extra) {
         conflict,
       });
     }
+    const dodgeBars = projectGroundDodgeCooldownBars(report?.groundDodge ?? extra?.groundDodge);
+    if (dodgeBars.length) bars.push(...dodgeBars);
     return bars;
   }
 
@@ -835,6 +923,8 @@ function projectCooldownBars(report, extra) {
     });
   }
 
+  const dodgeBars = projectGroundDodgeCooldownBars(report?.groundDodge ?? extra?.groundDodge);
+  if (dodgeBars.length) bars.push(...dodgeBars);
   return bars;
 }
 

@@ -137,9 +137,17 @@
         </span>
 
         <div v-if="!specialResource" class="lane-micro-actions">
-          <span v-if="level != null" class="lane-lv-chip" :data-cn-tooltip="grade != null ? `Lv.${level} · ${grade}弦` : `Lv.${level}`">
+          <button
+            v-if="level != null"
+            type="button"
+            class="lane-lv-chip"
+            data-testid="cn-lane-level-chip"
+            :data-cn-tooltip="grade != null ? `Lv.${level} · ${grade}弦（点击编辑角色养成）` : `Lv.${level}（点击编辑角色养成）`"
+            :aria-label="`编辑${characterName || '角色'}等级与星赐`"
+            @click.stop="emit('open-drawer', { tab: 'role' })"
+          >
             Lv.{{ level }}
-          </span>
+          </button>
           <button
             v-if="characterId != null"
             type="button"
@@ -160,8 +168,8 @@
             type="button"
             class="lane-micro-btn"
             data-testid="cn-lane-build"
-            :data-cn-tooltip="`${characterName || '角色'} 配装抽屉`"
-            :aria-label="`打开${characterName || '角色'}配装抽屉`"
+            :data-cn-tooltip="`${characterName || '角色'} 角色与配装`"
+            :aria-label="`打开${characterName || '角色'}角色与配装`"
             @click.stop="emit('open-drawer', { tab: 'role' })"
           >
             <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"
@@ -189,14 +197,17 @@
               首发
             </span>
           </div>
-          <span
+          <button
             v-if="specialResource && level != null"
+            type="button"
             class="lane-lv-subline"
             data-testid="cn-lane-level-subline"
-            :data-cn-tooltip="grade != null ? `Lv.${level} · ${grade}弦` : `Lv.${level}`"
+            :data-cn-tooltip="grade != null ? `Lv.${level} · ${grade}弦（点击编辑角色养成）` : `Lv.${level}（点击编辑角色养成）`"
+            :aria-label="`编辑${characterName || '角色'}等级与星赐`"
+            @click.stop="emit('open-drawer', { tab: 'role' })"
           >
             {{ grade != null ? `Lv.${level} · ${grade}弦` : `Lv.${level}` }}
-          </span>
+          </button>
         </div>
         <div v-if="specialResource" class="lane-identity-meta">
           <button
@@ -219,8 +230,8 @@
             type="button"
             class="lane-micro-btn is-hit-24"
             data-testid="cn-lane-build"
-            :data-cn-tooltip="`${characterName || '角色'} 配装抽屉`"
-            :aria-label="`打开${characterName || '角色'}配装抽屉`"
+            :data-cn-tooltip="`${characterName || '角色'} 角色与配装`"
+            :aria-label="`打开${characterName || '角色'}角色与配装`"
             @click.stop="emit('open-drawer', { tab: 'role' })"
           >
             <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"
@@ -240,6 +251,7 @@
           :class="[
             soulessence?.name ? 'is-equipped' : 'is-empty',
             soulessence?.rarity ? `is-r-${soulessence.rarity}` : '',
+            soulCornerText ? 'has-corner' : '',
           ]"
           data-testid="cn-lane-slot-soulessence"
           :data-cn-tooltip="soulessenceTitle || undefined"
@@ -267,6 +279,7 @@
             :class="[
               slot.equipped ? 'is-equipped' : 'is-empty',
               slot.rarity ? `is-r-${slot.rarity}` : '',
+              equipCornerText(slot) ? 'has-corner' : '',
             ]"
             :data-testid="`cn-lane-slot-equip-${slot.slotId}`"
             :data-cn-tooltip="equipSlotTitle(slot) || undefined"
@@ -820,7 +833,12 @@ onBeforeUnmount(() => {
 }
 
 .lane-lv-subline {
-  padding-left: 26px;
+  align-self: flex-start;
+  max-width: 100%;
+  padding: 0 2px 0 26px;
+  border: 0;
+  background: transparent;
+  text-align: left;
   font-family: var(--f-mono);
   font-size: 9px;
   line-height: 1.15;
@@ -828,6 +846,14 @@ onBeforeUnmount(() => {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  cursor: pointer;
+}
+
+.lane-lv-subline:hover,
+.lane-lv-subline:focus-visible {
+  color: var(--mark-deep);
+  text-decoration: underline;
+  outline: none;
 }
 
 .is-compact .lane-lv-subline {
@@ -865,7 +891,7 @@ onBeforeUnmount(() => {
 }
 
 .lane-lv-chip {
-  padding: 1px 2px;
+  padding: 1px 3px;
   border: 1px solid var(--line);
   border-radius: 2px;
   background: var(--panel);
@@ -873,6 +899,15 @@ onBeforeUnmount(() => {
   font-family: var(--f-mono);
   font-size: 9px;
   line-height: 1.2;
+  cursor: pointer;
+}
+
+.lane-lv-chip:hover,
+.lane-lv-chip:focus-visible {
+  border-color: var(--focus);
+  background: var(--focus-soft);
+  color: var(--ink);
+  outline: none;
 }
 
 .lane-micro-btn {
@@ -921,8 +956,8 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 3px;
-  min-height: 22px;
+  gap: 2px;
+  min-height: 24px;
 }
 
 .lane-slot-sep {
@@ -935,24 +970,44 @@ onBeforeUnmount(() => {
 .lane-equip-strip {
   display: flex;
   align-items: center;
-  gap: 3px;
+  gap: 2px;
 }
 
 .lane-slot-btn {
+  box-sizing: border-box;
   position: relative;
   overflow: hidden;
-  width: 22px;
-  height: 20px;
-  padding: 0 0 1px;
+  width: 24px;
+  height: 24px;
+  padding: 1px 0 3px;
   border-radius: var(--r-btn);
   font-size: 10px;
   font-weight: 600;
   line-height: 1;
   display: inline-flex;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
+  gap: 1px;
   cursor: pointer;
   flex-shrink: 0;
+}
+
+.lane-slot-btn.has-corner {
+  justify-content: space-between;
+  padding: 1px 0 3px;
+  gap: 1px;
+}
+
+.slot-char {
+  display: block;
+  line-height: 1;
+  flex: 0 0 auto;
+}
+
+.lane-slot-btn.has-corner .slot-char {
+  font-size: 9px;
+  line-height: 1;
 }
 
 .cn-lane-header-controls.is-compact {
@@ -971,7 +1026,7 @@ onBeforeUnmount(() => {
 
 .is-compact .lane-quick-slots {
   gap: 2px;
-  min-height: 18px;
+  min-height: 21px;
 }
 
 .is-compact .lane-equip-strip {
@@ -980,8 +1035,26 @@ onBeforeUnmount(() => {
 
 .is-compact .lane-slot-btn {
   box-sizing: border-box;
-  height: 18px;
+  width: 22px;
+  height: 21px;
+  padding: 1px 0 2px;
   font-size: 9px;
+  gap: 0;
+}
+
+.is-compact .lane-slot-btn.has-corner {
+  padding: 1px 0 2px;
+  gap: 0;
+}
+
+.is-compact .lane-slot-btn.has-corner .slot-char {
+  font-size: 8.5px;
+  line-height: 1;
+}
+
+.is-compact .lane-slot-btn.has-corner .slot-corner {
+  font-size: 7px;
+  line-height: 1;
 }
 
 .lane-opening-badge {
@@ -1051,14 +1124,15 @@ onBeforeUnmount(() => {
 }
 
 .slot-corner {
-  position: absolute;
-  right: 1px;
-  bottom: 2px;
+  position: static;
+  display: block;
   font-family: var(--f-mono);
   font-size: 7.5px;
   font-weight: 700;
   line-height: 1;
+  letter-spacing: -0.02em;
   color: var(--mark-deep);
+  flex: 0 0 auto;
 }
 
 .slot-plus {

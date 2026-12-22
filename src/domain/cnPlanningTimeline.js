@@ -511,7 +511,10 @@ export function resolveCnStaticHandoffGuide(options={}, {proveOrdinaryAppend=fal
   const unmatchedCharge=predecessor.chargeDurationMs!=null&&!form.proved&&
     hasCnStaticCompoundSkillInput(characterId,predecessor.inputSkillId??predecessor.skillId,sourceSnapshotId);
   const unmatchedCompound=compound&&(!compoundTail||hasCnStaticCompoundSkillInput(characterId,predecessor.inputSkillId??predecessor.skillId,sourceSnapshotId));
-  const unresolvedForm=unmatchedCompound||unmatchedCharge||staleHanForm||!form.proved&&(phase.timing?.status==='stale'||hasPrior&&
+  const fixedSingleFormTactical=sourceSnapshotId===CN_LIVE_35102511_SOURCE_ID&&!compound&&
+    predecessor.chargeDurationMs==null&&
+    (form.actionKind==='dodge'||form.actionKind==='perfect-parry'||form.actionKind==='plunging-attack');
+  const unresolvedForm=unmatchedCompound||unmatchedCharge||staleHanForm||!form.proved&&!fixedSingleFormTactical&&(phase.timing?.status==='stale'||hasPrior&&
     (characterId===101010||form.actionKind==='normal-attack'||form.actionKind==='charged-attack'));
   const derived=Boolean(form.sourceContext||form.formIndex>0||
     form.proved&&form.controlId!==Number(predecessor.inputSkillId??predecessor.skillId));
@@ -1444,8 +1447,78 @@ export function resolveCnCooldownReadySnapPoints({
     return points.sort((a,b)=>a.inputAtMs-b.inputAtMs);
   }
 
-  if(skillId==null||!actorId)return points;
-  const targetSkillId=Number(skillId);
+  if(skillId==null&&actionKind!=='dodge')return points;
+  if(!actorId)return points;
+  const targetSkillId=skillId!=null?Number(skillId):null;
+  const actorCharId=Number(/^actor-(\d+)$/.exec(actorId)?.[1]);
+  const isDodge=actionKind==='dodge'||(
+    sourceSnapshotId===CN_LIVE_35102511_SOURCE_ID&&targetSkillId!=null&&Number.isSafeInteger(actorCharId)&&
+    lookupCnStaticHandoffEntry({sourceSnapshotId,characterId:actorCharId,skillId:targetSkillId})?.actionKind==='dodge'
+  );
+  if(isDodge){
+    const actionsById=new Map((actions??[]).filter(action=>action?.id).map(action=>[action.id,action]));
+    for(const bar of cooldownBars??[]){
+      if(!bar||bar.conflict?.detected||isExcluded(bar))continue;
+      if(bar.actorId!==actorId||bar.petId!=null)continue;
+      if(bar.livePreviewState==='estimated'||bar.livePreviewState==='uncertain'||String(bar.id??'').startsWith('live-cd:'))continue;
+      const barIsDodge=bar.actionKind==='dodge'||bar.skillSlot===101||bar.skillSlot===102||
+        (targetSkillId!=null&&(Number(bar.skillId)===targetSkillId||Number(bar.inputSkillId)===targetSkillId));
+      if(!barIsDodge)continue;
+      const ownerId=bar.ownerActionId??bar.actionId??null;
+      const ownerAction=ownerId!=null?actionsById.get(ownerId):null;
+      if(ownerAction&&Number.isFinite(ownerAction.startMs)&&ownerAction.startMs!==bar.startMs)continue;
+      pushPoint(bar.readyMs??bar.baseEndMs,'闪避冷却就绪',ownerId);
+    }
+    // 0-Worker static fallback matching 35102511 native Hint contract:
+    // coolDown=1000ms, coolDownCount=3, coolDownHint=1200ms.
+    const dodgeActions=(actions??[])
+      .filter(action=>{
+        if(!action||action.sourceTriggeredFragment||action.derivedReadonly||action.nativePetAi)return false;
+        if(excludedActionIds?.has(action.id))return false;
+        if(action.type&&action.type!=='skill')return false;
+        if(cnHandoffActorId(action)!==actorId)return false;
+        const kind=action.inputActionKind??action.actionKind;
+        if(kind==='dodge')return true;
+        const actionSkill=Number(action.inputSkillId??action.skillId);
+        if(targetSkillId!=null&&actionSkill===targetSkillId)return true;
+        if(sourceSnapshotId===CN_LIVE_35102511_SOURCE_ID&&Number.isSafeInteger(actorCharId)&&Number.isSafeInteger(actionSkill)){
+          return lookupCnStaticHandoffEntry({sourceSnapshotId,characterId:actorCharId,skillId:actionSkill})?.actionKind==='dodge';
+        }
+        return false;
+      })
+      .sort((a,b)=>a.startMs-b.startMs);
+    if(dodgeActions.length>=3){
+      const maxCount=3;
+      // Native Q16 Hint timer decrements 1.0s (65536) by qFromFloat(0.02)=1310 per 20ms tick -> 51 ticks = 1020ms.
+      const cooldownRecoverMs=1020;
+      const hintSec=Math.fround(1200/1000);
+      let count=maxCount;
+      let readyAtMs=0;
+      let lastCastSec=null;
+      for(const action of dodgeActions){
+        const startMs=Number(action.startMs);
+        if(!Number.isFinite(startMs)||startMs<0)continue;
+        if(readyAtMs>0&&startMs<readyAtMs)continue;
+        if(readyAtMs>0&&startMs>=readyAtMs){
+          count=maxCount;
+          lastCastSec=Math.fround(Math.fround(readyAtMs/1000)-hintSec);
+          readyAtMs=0;
+        }
+        const nowSec=Math.fround(startMs/1000);
+        const elapsedSec=lastCastSec==null?Infinity:Math.fround(nowSec-lastCastSec);
+        if(elapsedSec>hintSec){
+          count=maxCount;
+          lastCastSec=nowSec;
+        }
+        count=Math.max(0,count-1);
+        if(count===0){
+          readyAtMs=startMs+cooldownRecoverMs;
+          pushPoint(readyAtMs,'闪避冷却就绪',action.id);
+        }
+      }
+    }
+    return points.sort((a,b)=>a.inputAtMs-b.inputAtMs);
+  }
   for(const bar of cooldownBars??[]){
     if(!bar||bar.conflict?.detected||isExcluded(bar))continue;
     if(bar.actorId!==actorId||bar.petId!=null)continue;
@@ -1823,6 +1896,15 @@ function continuousCnNormalRouteGap({action,following,entry,sourceSnapshotId,bat
   return Number.isSafeInteger(routeGap)&&routeGap>0&&following.startMs-action.startMs===routeGap?routeGap:null;
 }
 
+function resolveCnDodgeDisplayDurationMs(entry){
+  if(!entry||entry.actionKind!=='dodge')return null;
+  const dodgeToDodge=entry.transitions?.dodge;
+  if(dodgeToDodge?.status==='verified'&&Number.isFinite(dodgeToDodge.safeDeltaMs)&&dodgeToDodge.safeDeltaMs>0){
+    return dodgeToDodge.safeDeltaMs;
+  }
+  return Number.isFinite(entry.naturalStopDeltaMs)&&entry.naturalStopDeltaMs>0?entry.naturalStopDeltaMs:null;
+}
+
 function applyCnOptimalDisplayCutoffs(projected,compoundTails,pendingDurations,burstParents,compoundEntries,sourceSnapshotId){
   const semantic=projected
     .filter(action=>action&&(!action.sourceTriggeredFragment||action.derivedFromActionId||action.sourceSwitchTriggerPhase==='on-enter')&&action.type!=='kiboEvent')
@@ -1919,11 +2001,22 @@ function applyCnOptimalDisplayCutoffs(projected,compoundTails,pendingDurations,b
         break;
       }
     }
-    const phaseCutoff=action.mainLifecycle&&nextStopping?.transition?.status==='verified'&&
-      Number.isFinite(nextStopping.transition.safeDeltaMs)&&
-      nextStopping.transition.stopsPredecessor!==false
-      ?nextStopping.transition.safeDeltaMs
-      :(entry.bestCutoffDeltaMs??null);
+    const isLiveDodge=sourceSnapshotId===CN_LIVE_35102511_SOURCE_ID&&kind==='dodge';
+    const dodgeNominalMs=isLiveDodge?resolveCnDodgeDisplayDurationMs(entry):null;
+    const nextActionGapMs=nextStopping?.action?.startMs>action.startMs
+      ?nextStopping.action.startMs-action.startMs:Infinity;
+    const dodgeEarlyInterrupted=isLiveDodge&&dodgeNominalMs!=null&&nextStopping?.action&&
+      (nextStopping.action.inputActionKind??nextStopping.action.actionKind)!=='dodge'&&
+      nextActionGapMs<dodgeNominalMs;
+    const phaseCutoff=isLiveDodge&&dodgeNominalMs!=null
+      ?(dodgeEarlyInterrupted
+        ?(action.sourceDurationMs!=null?Math.min(action.durationMs,dodgeNominalMs):Math.min(nextActionGapMs,dodgeNominalMs))
+        :dodgeNominalMs)
+      :(action.mainLifecycle&&nextStopping?.transition?.status==='verified'&&
+        Number.isFinite(nextStopping.transition.safeDeltaMs)&&
+        nextStopping.transition.stopsPredecessor!==false
+        ?nextStopping.transition.safeDeltaMs
+        :(entry.bestCutoffDeltaMs??null));
     const cutoffDeltaMs=phaseCutoff==null?null:phaseOffset+phaseCutoff;
     const routeGap=continuousCnNormalRouteGap({action,following:nextStopping?.action,entry,sourceSnapshotId,batchMembers});
     const displayCutoffDeltaMs=routeGap??cutoffDeltaMs;

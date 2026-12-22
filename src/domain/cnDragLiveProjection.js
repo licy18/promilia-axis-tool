@@ -476,6 +476,9 @@ function estimateCooldown(bar, startMs, readyMs, positions, editStartMs) {
   return { readyMs: endMs, effectiveCooldownMs: endMs - startMs, modifications: applied };
 }
 
+const isDodgeCooldownPool = (row, actionKind = null) =>
+  row?.actionKind === 'dodge' || actionKind === 'dodge' || row?.skillSlot === 101 || row?.skillSlot === 102;
+
 function projectCooldowns(index, frame, diagnostics) {
   const { actions, positions, changed, affectedPools, dirtyStartMs, editStartMs } = frame;
   const observed = new Set();
@@ -496,6 +499,10 @@ function projectCooldowns(index, frame, diagnostics) {
   for (const action of actions) {
     const template = templateFor(index, action);
     if (!template || observed.has(`${action.id}|${template.poolKey}`)) continue;
+    const actionKind = action.inputActionKind ?? action.actionKind ?? read(index.actionKinds, action.skillId);
+    // Ground dodge uses a 3-charge Hint window pool (only entering cooldown after exhausting 3 charges);
+    // never synthesize per-cast `live-cd:` bars at start+1000 for non-exhausting dodges.
+    if (isDodgeCooldownPool(template, actionKind)) continue;
     if (!changed.has(action.id) && index.rejectedActionIds.includes(action.id)) continue;
     if (!isSwitch(action) && index.hasBaseReport && !changed.has(action.id) && !affectedPools.has(template.poolKey)) continue;
     const readyMs = action.startMs + template.baseCooldownMs;
@@ -506,6 +513,7 @@ function projectCooldowns(index, frame, diagnostics) {
   }
   const pools = new Map();
   for (const bar of bars) {
+    if (isDodgeCooldownPool(bar)) continue;
     if (index.hasBaseReport && !affectedPools.has(bar.poolKey)) continue;
     if (!bar.ownerActionId && !bar.actionId) continue;
     const pool = pools.get(bar.poolKey) ?? [];

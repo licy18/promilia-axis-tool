@@ -397,6 +397,7 @@ function attachTimelineProjections(report,result,options) {
   report.timelineOverlays=projectCnTimelineOverlays(report,{
     timelineCooldownReview:result.simulation?.timelineCooldownReview,
     effectTimeline:result.simulation?.effectTimeline,
+    groundDodge:result.simulation?.cnActionProgramRuns?.groundDodge,
   });
   report.resourceCurves=projectCnResourceCurves(report,{
     runtimeStateSnapshots:result.simulation?.threeValueRuntimeProjection?.runtimeStateSnapshots,

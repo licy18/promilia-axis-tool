@@ -99,6 +99,27 @@ export function resolveCnDodgeInputSkill({scenario,contract,input}) {
     directionPolicy:pool.slot===101?'nonzero-resolved-skill-direction-reference':'zero-resolved-skill-direction-reference'};
 }
 
+// Live 35102511 EvadeState.EnterDefaultPose freezes slot 101 until
+// DodgeBehavior.Start's dodgeHitRecoverTime expires in EvadeState.OnUpdate.
+// Keep 3217420 untouched; only gate consecutive dodge while EvadeState holds.
+export function resolveCnLiveDodgeRecoverBlock({scenario,contract,programRuns,parent,timeMs}) {
+  if(!isLiveDodgeScenario(scenario)||!parent||!Number.isFinite(timeMs))return null;
+  const context=liveDodgeContext({scenario,contract,actorId:parent.actorId});
+  if(!context.pools.some(pool=>pool.skillId===parent.skillId))return null;
+  const ops=(programRuns?.unhandled??[]).filter(op=>
+    op.actionId===parent.id&&op.phase==='start'&&op.executionAllowed&&
+    op.instruction?.behaviorType==='ConfigDodgeBehaviorData'&&
+    Number.isFinite(op.instruction.fields?.dodgeHitRecoverTime)&&
+    op.instruction.fields.dodgeHitRecoverTime>0);
+  if(!ops.length)return null;
+  const latest=ops.reduce((best,cur)=>cur.timeMs>=best.timeMs?cur:best,ops[0]);
+  const recoverMs=Math.round(latest.instruction.fields.dodgeHitRecoverTime);
+  const readyAtMs=latest.timeMs+recoverMs;
+  if(timeMs>=readyAtMs)return null;
+  return {actionId:parent.id,actorId:parent.actorId,startedAtMs:latest.timeMs,recoverMs,readyAtMs,
+    remainingMs:readyAtMs-timeMs,sourceKey:latest.sourceKey??latest.instruction.sourceKey??'source-dodge-recover-freeze'};
+}
+
 export function compileCnGroundDodge({scenario,contract,actionExecutionPlan}) {
   const live=isLiveDodgeScenario(scenario);
   const liveContexts=live?new Map(scenario.actors.map(actor=>[actor.id,liveDodgeContext({scenario,contract,actorId:actor.id})])):null;

@@ -518,4 +518,157 @@ describe('35102511 planning evidence',()=>{
       }
     }
   },180000);
+
+  it('keeps stale tactical static handoffs, full 500ms dodge occupancy, and decoupled 3-dodge cooldown bars/snaps',async()=>{
+    const catalog=CN_PLANNING_CATALOGS.find(row=>row.sourceSnapshotId===live);
+    const planning=normalizeCnPlanning({mode:CN_PLANNING_MODE,source:catalog});
+    const runtime=createCnPlanningWorkerRuntime();
+    const baseline={...CN_PLANNING_REFERENCE_BASELINE,initialEnergy:100,grade:0,nativePanel:1,characterLevel:50};
+    const chiyoId=104001,actorId='actor-104001';
+    const makeDodge=(id,startMs,characterId=chiyoId)=>createCnPlanningActionDraft({
+      catalog,characterId,skillId:characterId*100+14,id,startMs,
+    });
+    const makeNormal=(id,startMs,characterId=chiyoId)=>createCnPlanningActionDraft({
+      catalog,characterId,skillId:characterId*100+1,id,startMs,normalInputMode:'tap',
+    });
+
+    // 1. Stale tactical actions (dodge / perfect-parry / plunging-attack) retain verified static handoffs
+    const staleDodge={...makeDodge('d1',0),actorId,actionKind:'dodge',inputActionKind:'dodge',timing:{status:'stale'}};
+    expect(resolveCnStaticHandoffGuide({
+      actions:[staleDodge],projectedActions:[staleDodge],report:null,current:false,
+      sourceSnapshotId:live,actorId,skillId:10400114,actionKind:'dodge',observationMs:30000,
+    })).toMatchObject({status:'verified',earliest:{inputAtMs:500},safe:{inputAtMs:500}});
+
+    const staleParry={
+      ...createCnPlanningActionDraft({catalog,characterId:chiyoId,skillId:10400127,id:'p1',startMs:0}),
+      actorId,actionKind:'perfect-parry',inputActionKind:'perfect-parry',timing:{status:'stale'},
+    };
+    expect(resolveCnStaticHandoffGuide({
+      actions:[staleParry],projectedActions:[staleParry],report:null,current:false,
+      sourceSnapshotId:live,actorId,skillId:10400114,actionKind:'dodge',observationMs:30000,
+    })).toMatchObject({status:'verified',safe:{inputAtMs:expect.any(Number)}});
+
+    const stalePlunge={
+      ...createCnPlanningActionDraft({catalog,characterId:chiyoId,skillId:10400111,id:'j1',startMs:0}),
+      actorId,actionKind:'plunging-attack',inputActionKind:'plunging-attack',timing:{status:'stale'},
+    };
+    expect(resolveCnStaticHandoffGuide({
+      actions:[stalePlunge],projectedActions:[stalePlunge],report:null,current:false,
+      sourceSnapshotId:live,actorId,skillId:10400101,actionKind:'normal-attack',observationMs:30000,
+    })).toMatchObject({status:'verified',safe:{inputAtMs:1020}});
+
+    // 2. Dodge visual occupancy: 500ms standalone & consecutive (unsettled + settled + stale), 20ms when early-cut by A
+    const soloDodgeUnsettled=projectCnPlanningTimeline({
+      planning,actions:[makeDodge('d1',0)],baseline,teamSlots:[{characterId:chiyoId}],initialActorId:actorId,
+    });
+    expect(soloDodgeUnsettled.find(a=>a.id==='d1').displayDurationMs).toBe(500);
+
+    const doubleDodgeActions=[makeDodge('d1',0),makeDodge('d2',500)];
+    const doubleUnsettled=projectCnPlanningTimeline({
+      planning,actions:doubleDodgeActions,baseline,teamSlots:[{characterId:chiyoId}],initialActorId:actorId,
+    });
+    expect(doubleUnsettled.find(a=>a.id==='d1').displayDurationMs).toBe(500);
+    expect(doubleUnsettled.find(a=>a.id==='d2').displayDurationMs).toBe(500);
+
+    const interruptedUnsettled=projectCnPlanningTimeline({
+      planning,actions:[makeDodge('d1',0),makeNormal('a1',20)],baseline,teamSlots:[{characterId:chiyoId}],initialActorId:actorId,
+    });
+    expect(interruptedUnsettled.find(a=>a.id==='d1').displayDurationMs).toBe(20);
+
+    // Xiaoyu (nat=1320, dodge->dodge=500) also displays 500ms standalone/consecutive and 100ms when cut by A@100
+    const xiaoyuDouble=projectCnPlanningTimeline({
+      planning,actions:[makeDodge('xd1',0,101010),makeDodge('xd2',500,101010)],baseline,
+      teamSlots:[{characterId:101010}],initialActorId:'actor-101010',
+    });
+    expect(xiaoyuDouble.find(a=>a.id==='xd1').displayDurationMs).toBe(500);
+    expect(xiaoyuDouble.find(a=>a.id==='xd2').displayDurationMs).toBe(500);
+    const xiaoyuCut=projectCnPlanningTimeline({
+      planning,actions:[makeDodge('xd1',0,101010),makeNormal('xa1',100,101010)],baseline,
+      teamSlots:[{characterId:101010}],initialActorId:'actor-101010',
+    });
+    expect(xiaoyuCut.find(a=>a.id==='xd1').displayDurationMs).toBe(100);
+
+    // 3. 3-dodge 1.0s cooldown bar projection (both edit-fast & full) + static/settled cooldown-ready snaps (native Q16 51 ticks = 1020ms -> 2020ms)
+    const tripleDodgeActions=[makeDodge('d1',0),makeDodge('d2',500),makeDodge('d3',1000)];
+    // 0-Worker static fallback
+    expect(resolveCnCooldownReadySnapPoints({
+      cooldownBars:[],actions:tripleDodgeActions,actorId,skillId:10400114,actionKind:'dodge',
+      durationMs:30000,sourceSnapshotId:live,
+    })).toEqual([expect.objectContaining({
+      kind:'cooldownReady',label:'闪避冷却就绪',inputAtMs:2020,snapEligible:true,sourceActionId:'d3',
+    })]);
+    // Dragging d3 itself excludes d3 -> only 2 dodges remain -> no cooldown point
+    expect(resolveCnCooldownReadySnapPoints({
+      cooldownBars:[],actions:tripleDodgeActions,actorId,skillId:10400114,actionKind:'dodge',
+      excludedActionIds:new Set(['d3']),durationMs:30000,sourceSnapshotId:live,
+    })).toEqual([]);
+    // 1.2s window reset (>1200ms gap between d1 and d3) -> no cooldown triggered
+    expect(resolveCnCooldownReadySnapPoints({
+      cooldownBars:[],actions:[makeDodge('d1',0),makeDodge('d2',500),makeDodge('d3',1220)],
+      actorId,skillId:10400114,actionKind:'dodge',durationMs:30000,sourceSnapshotId:live,
+    })).toEqual([]);
+
+    for(const resultMode of ['edit-fast','full']){
+      const res=await runtime({
+        kind:'cn-planning',bossScope:true,resultMode,
+        options:{planning,teamSlots:[{characterId:chiyoId}],initialActorId:actorId,actions:tripleDodgeActions,observationMs:10000,baseline},
+      });
+      expect(res.ok,`triple dodge ${resultMode}: ${res.error}`).toBe(true);
+      const dodgeCdBars=(res.report.timelineOverlays?.cooldownBars??[]).filter(
+        bar=>bar.actorId===actorId&&(bar.actionKind==='dodge'||bar.skillSlot===101),
+      );
+      expect(dodgeCdBars,`dodge CD bar in ${resultMode}`).toHaveLength(1);
+      expect(dodgeCdBars[0]).toMatchObject({
+        actorId,skillId:10400114,skillSlot:101,actionKind:'dodge',startMs:1000,baseEndMs:2000,readyMs:2020,chargesAfter:0,maxCharges:3,
+      });
+      const settledProj=projectCnPlanningTimeline({
+        planning,actions:tripleDodgeActions,report:res.report,current:true,baseline,
+        teamSlots:[{characterId:chiyoId}],initialActorId:actorId,
+      });
+      expect(settledProj.map(a=>a.displayDurationMs)).toEqual([500,500,500]);
+      // Pure two-action handoff stays decoupled at 1500ms; independent cooldown snap sits at 2020ms
+      const pureGuide=resolveCnStaticHandoffGuide({
+        actions:tripleDodgeActions,projectedActions:settledProj,report:res.report,current:true,
+        sourceSnapshotId:live,actorId,skillId:10400114,actionKind:'dodge',observationMs:10000,
+      });
+      expect(pureGuide).toMatchObject({status:'verified',earliest:{inputAtMs:1500},safe:{inputAtMs:1500}});
+      const cdSnaps=resolveCnCooldownReadySnapPoints({
+        cooldownBars:res.report.timelineOverlays.cooldownBars,actions:tripleDodgeActions,
+        actorId,skillId:10400114,actionKind:'dodge',durationMs:10000,sourceSnapshotId:live,
+      });
+      expect(cdSnaps).toEqual([expect.objectContaining({
+        kind:'cooldownReady',label:'闪避冷却就绪',inputAtMs:2020,snapEligible:true,
+      })]);
+      const ruler=projectCnHandoffRuler({guide:pureGuide,extraPoints:cdSnaps,timeToPx:ms=>ms/10});
+      expect(snapCnHandoffRuler(ruler,200)?.inputAtMs).toBe(2020);
+      expect(snapCnHandoffRuler(ruler,151)?.inputAtMs).toBe(1500);
+    }
+
+    // 4th dodge at exact snapped cooldown-ready 2020ms succeeds in real Worker (while 2000ms is rejected)
+    const fourthTooEarly=await runtime({
+      kind:'cn-planning',bossScope:true,resultMode:'edit-fast',
+      options:{planning,teamSlots:[{characterId:chiyoId}],initialActorId:actorId,
+        actions:[...tripleDodgeActions,makeDodge('d4',2000)],observationMs:10000,baseline},
+    });
+    expect(fourthTooEarly.ok).toBe(false);
+    const fourthReady=await runtime({
+      kind:'cn-planning',bossScope:true,resultMode:'edit-fast',
+      options:{planning,teamSlots:[{characterId:chiyoId}],initialActorId:actorId,
+        actions:[...tripleDodgeActions,makeDodge('d4',2020)],observationMs:10000,baseline},
+    });
+    expect(fourthReady.ok,fourthReady.error).toBe(true);
+
+    // Settled interrupted dodge@0 -> A@20 retains 20ms displayDurationMs
+    const cutRes=await runtime({
+      kind:'cn-planning',bossScope:true,resultMode:'edit-fast',
+      options:{planning,teamSlots:[{characterId:chiyoId}],initialActorId:actorId,
+        actions:[makeDodge('d1',0),makeNormal('a1',20)],observationMs:10000,baseline},
+    });
+    expect(cutRes.ok,cutRes.error).toBe(true);
+    const cutProj=projectCnPlanningTimeline({
+      planning,actions:[makeDodge('d1',0),makeNormal('a1',20)],report:cutRes.report,current:true,baseline,
+      teamSlots:[{characterId:chiyoId}],initialActorId:actorId,
+    });
+    expect(cutProj.find(a=>a.id==='d1').displayDurationMs).toBe(20);
+  },180000);
 });

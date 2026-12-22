@@ -2,6 +2,7 @@ import {CN_LIVE_35102511_SOURCE_ID,CN_PUBLIC_BETA_SOURCE_ID} from '../compiler/c
 
 const isHandoffSource=id=>id===CN_PUBLIC_BETA_SOURCE_ID||id===CN_LIVE_35102511_SOURCE_ID;
 import {getCnPendingContactFreezeBlocks,getCnSourceInputBlocks} from '../mechanics/cnInputControls';
+import {resolveCnLiveDodgeRecoverBlock} from '../mechanics/cnGroundDodge';
 import {cnProgramBridgeId,resolveCnSourceInterruptTarget} from '../mechanics/cnActionBridges';
 import {resolveCnPlayerControlAt} from '../mechanics/cnPlayerSwitchState';
 export {withCnHandoffProbe} from '../mechanics/cnHandoffProbe';
@@ -169,9 +170,14 @@ function buildCandidates(scope,query,lives,naturalStopMs,reasons,holdAttackCondi
   const anchor=query.anchorMs??(hero?(root?.startedAtMs??0)+Number(!!root):latestInput);
   const candidates=[];
   const switchState=runs.playerSwitchState;
+  const dodgeRecoverBlock=hero&&normalizeHeroInputType(next.inputType)===7&&life
+    ?resolveCnLiveDodgeRecoverBlock({scenario,contract,programRuns:runs,
+      parent:scenario.actions?.find(action=>action.id===life.actionId),timeMs:life.startedAtMs})
+    :null;
   const controlledAt=time=>switchState?resolveCnPlayerControlAt(switchState,time,[time/step,1])?.actorId:scenario.actors[0]?.id;
   const allowed=time=>Number.isSafeInteger(time)&&time>=anchor&&time>=0&&time<end&&time%step===0&&
     (!hero||controlledAt(time)===next.actorId&&
+      (!dodgeRecoverBlock||time>=dodgeRecoverBlock.readyAtMs)&&
       !getCnSourceInputBlocks({controls:runs.inputControls,actorId:next.actorId,timeMs:time,
         inputType:normalizeHeroInputType(next.inputType)}).length);
   const add=candidate=>candidates.push(candidate);

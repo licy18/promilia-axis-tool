@@ -322,4 +322,53 @@ describe('35102511 tactical action contract', () => {
       expect(response.error??'').not.toContain('动作需位于观察窗内并按 20ms 对齐');
     }
   },180000);
+
+  it('enforces 35102511 EvadeState 500ms dodgeRecoverTime freeze on consecutive dodge for 101010/102001/199008 and all 24 catalog heroes', async () => {
+    const liveCatalog = CN_PLANNING_CATALOGS.find(row => row.sourceSnapshotId === 'cn-pc-35102511-planning');
+    const planning = { mode: 'cn-current-source-planning', source: liveCatalog };
+    const catalog = resolveCnPlanningSource(planning).catalog;
+    const runtime = createCnPlanningWorkerRuntime();
+    const baseline = { ...CN_PLANNING_REFERENCE_BASELINE, nativePanel: 1, firstPassiveStartup: 0, initialEnergy: 100 };
+
+    // All 24 heroes in the 35102511 handoff catalog must have dodge->dodge >= 500ms (101008 = 560ms, other 23 = 500ms)
+    const dodgeEntries = handoffCatalog.entries.filter(row => row.actionKind === 'dodge');
+    expect(dodgeEntries).toHaveLength(24);
+    for (const entry of dodgeEntries) {
+      const expected = entry.characterId === 101008 ? 560 : 500;
+      expect(entry.transitions.dodge.status, `${entry.characterId}`).toBe('verified');
+      expect(entry.transitions.dodge.earliestDeltaMs, `${entry.characterId}`).toBe(expected);
+      expect(entry.transitions.dodge.safeDeltaMs, `${entry.characterId}`).toBe(expected);
+      if (entry.characterId === 101010 || entry.characterId === 199008) {
+        expect(entry.transitions.dodge.earliestRoute, `${entry.characterId}`).toBe('stop');
+        expect(entry.transitions.dodge.stopsPredecessor, `${entry.characterId}`).toBe(true);
+      } else if (entry.characterId === 102001) {
+        expect(entry.transitions.dodge.earliestRoute, `${entry.characterId}`).toBe('idle');
+        expect(entry.transitions.dodge.stopsPredecessor, `${entry.characterId}`).toBe(false);
+      }
+    }
+
+    // Core rejects <500ms consecutive dodge and admits 500ms for 101010, 102001, 199008
+    for (const [characterId, tooEarlyMs] of [[101010, 240], [102001, 140], [199008, 220]]) {
+      const dodgeSkillId = characterId * 100 + 14;
+      const make = (id, startMs) => createCnPlanningActionDraft({ catalog, characterId, id, skillId: dodgeSkillId, startMs });
+      const earlyRes = await runtime({
+        kind: 'cn-planning', bossScope: true, resultMode: 'full',
+        options: { planning, teamSlots: [{ characterId }], baseline, actions: [make('d1', 0), make('d2', tooEarlyMs)], observationMs: 5000 },
+      });
+      expect(earlyRes.ok, `${characterId} @${tooEarlyMs}ms should be rejected`).toBe(false);
+      expect(earlyRes.error).toMatch(/闪避硬直冻结|来源许可窗口/);
+
+      const almostRes = await runtime({
+        kind: 'cn-planning', bossScope: true, resultMode: 'full',
+        options: { planning, teamSlots: [{ characterId }], baseline, actions: [make('d1', 0), make('d2', 480)], observationMs: 5000 },
+      });
+      expect(almostRes.ok, `${characterId} @480ms should be rejected`).toBe(false);
+
+      const okRes = await runtime({
+        kind: 'cn-planning', bossScope: true, resultMode: 'full',
+        options: { planning, teamSlots: [{ characterId }], baseline, actions: [make('d1', 0), make('d2', 500)], observationMs: 5000 },
+      });
+      expect(okRes.ok, `${characterId} @500ms: ${okRes.error}`).toBe(true);
+    }
+  }, 180000);
 });

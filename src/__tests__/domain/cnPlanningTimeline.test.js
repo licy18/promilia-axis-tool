@@ -1017,3 +1017,100 @@ it('resolves Summer (109002) single-tap A5->A6 static form and 6360/7380ms hando
     vi.unstubAllEnvs();
   }
 });
+
+it('r57-R2: filters synthetic/estimated dodge live-cd bars and keeps 1500ms pure handoff decoupled from 2020ms cooldownReady on 4-dodge drag', async () => {
+  const { buildCnDragLiveIndex, projectCnDragLiveFrame } = await import('../../domain/cnDragLiveProjection');
+  const {
+    resolveCnStaticHandoffGuide,
+    resolveCnCooldownReadySnapPoints,
+    projectCnHandoffRuler,
+  } = await import('../../domain/cnPlanningTimeline');
+  const live = 'cn-pc-35102511-planning';
+  const actorId = 'actor-104001';
+  const skillId = 10400114;
+  const makeDodge = (id, startMs) => ({
+    id,
+    type: 'skill',
+    actorId,
+    actorCharacterId: 104001,
+    skillId,
+    inputSkillId: skillId,
+    actionKind: 'dodge',
+    inputActionKind: 'dodge',
+    startMs,
+    durationMs: 500,
+    displayDurationMs: 500,
+    sourceSnapshotId: live,
+  });
+  const actions = [makeDodge('d1', 0), makeDodge('d2', 500), makeDodge('d3', 1000), makeDodge('d4', 2020)];
+  const settledDodgeBar = {
+    id: 'cd:actor-104001:hero:dodge:10400114:1000:0',
+    actorId,
+    petId: null,
+    actionId: 'd3',
+    skillId,
+    skillSlot: 101,
+    actionKind: 'dodge',
+    startMs: 1000,
+    baseEndMs: 2000,
+    readyMs: 2020,
+    chargesBefore: 1,
+    chargesAfter: 0,
+    maxCharges: 3,
+    modifications: [],
+    conflict: null,
+  };
+  const liveIndex = buildCnDragLiveIndex({
+    baseReport: {
+      kind: 'cn-edit-fast-report',
+      observationEndMs: 30000,
+      actions: actions.map(a => ({ id: a.id, actorId, skillId, startMs: a.startMs })),
+      timelineOverlays: { buffBars: [], enemyDebuffs: [], markTracks: [], cooldownBars: [settledDodgeBar] },
+    },
+    actions,
+    catalog: {
+      sourceSnapshotId: live,
+      heroes: [{ actions: [{ skillId, actionKind: 'dodge', skillSlot: 101, cooldownMs: 1000, coolDownCount: 3 }] }],
+    },
+    teamSlots: [{ characterId: 104001 }],
+  });
+
+  // Live projection when dragging d4 produces zero synthetic live-cd bars
+  const dragFrame = projectCnDragLiveFrame(liveIndex, { kind: 'move', movedActionIds: ['d4'], deltaMs: -420 });
+  expect(dragFrame.timelineOverlays.cooldownBars.some(b => String(b.id ?? '').startsWith('live-cd:'))).toBe(false);
+
+  // Defense-in-depth: even if synthetic/estimated/uncertain dodge bars are injected, resolveCnCooldownReadySnapPoints ignores them
+  const contaminatedBars = [
+    ...dragFrame.timelineOverlays.cooldownBars,
+    { id: 'live-cd:d1', actorId, petId: null, actionId: 'd1', ownerActionId: 'd1', skillId, skillSlot: 101, actionKind: 'dodge', startMs: 0, baseEndMs: 1000, readyMs: 1000, livePreviewState: 'estimated' },
+    { id: 'live-cd:d2', actorId, petId: null, actionId: 'd2', ownerActionId: 'd2', skillId, skillSlot: 101, actionKind: 'dodge', startMs: 500, baseEndMs: 1500, readyMs: 1500, livePreviewState: 'estimated' },
+    { id: 'cd:uncertain-d3', actorId, petId: null, actionId: 'd3', ownerActionId: 'd3', skillId, skillSlot: 101, actionKind: 'dodge', startMs: 1000, baseEndMs: 1800, readyMs: 1800, livePreviewState: 'uncertain' },
+  ];
+  const cdPoints = resolveCnCooldownReadySnapPoints({
+    cooldownBars: contaminatedBars,
+    actions,
+    actorId,
+    skillId,
+    actionKind: 'dodge',
+    excludedActionIds: new Set(['d4']),
+    durationMs: 30000,
+    sourceSnapshotId: live,
+  });
+  expect(cdPoints.map(p => p.inputAtMs)).toEqual([2020]);
+  expect(cdPoints[0]).toMatchObject({ kind: 'cooldownReady', label: '闪避冷却就绪', inputAtMs: 2020 });
+
+  const guide = resolveCnStaticHandoffGuide({
+    actions: actions.slice(0, 3),
+    projectedActions: actions.slice(0, 3),
+    report: null,
+    sourceSnapshotId: live,
+    actorId,
+    skillId,
+    actionKind: 'dodge',
+    observationMs: 30000,
+  });
+  const ruler = projectCnHandoffRuler({ guide, extraPoints: cdPoints, timeToPx: ms => ms / 10, minimumGapPx: 12 });
+  expect(ruler.points.some(p => p.kind === 'cooldownReady' && p.inputAtMs === 1000)).toBe(false);
+  expect(ruler.points.filter(p => p.inputAtMs === 1500).map(p => p.kind)).toEqual(['earliest', 'safe']);
+  expect(ruler.points.filter(p => p.inputAtMs === 2020).map(p => p.kind)).toEqual(['cooldownReady']);
+});

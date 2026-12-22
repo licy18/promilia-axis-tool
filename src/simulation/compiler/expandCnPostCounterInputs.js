@@ -7,7 +7,7 @@ import {expandCnCounterSuccessors} from './expandCnCounterSuccessors';
 import {cnProgramBridgeId,resolveCnNormalPressOnlyInput} from '../mechanics/cnActionBridges';
 import {compareSourceSequencePaths} from '../../domain/actionSourceSequence';
 import {assertCnSourceInputAllowed,getCnPendingContactFreezeBlocks} from '../mechanics/cnInputControls';
-import {resolveCnDodgeNormalSkill,resolveCnDodgeInputSkill} from '../mechanics/cnGroundDodge';
+import {resolveCnDodgeNormalSkill,resolveCnDodgeInputSkill,resolveCnLiveDodgeRecoverBlock} from '../mechanics/cnGroundDodge';
 import {bindCnQualifiedInitialEntry,CN_CONTROLLED_HERO_ACTION_POLICY} from '../mechanics/cnPlayerSwitchState';
 import {projectCnNormalContinuations} from '../projection/cnNormalContinuations';
 import {projectCnSemanticMainSkillGroups,collectCnActionDamageFacts} from '../projection/cnActionCompletions';
@@ -581,6 +581,18 @@ export function expandCnPermissionInput({sourceProject,scenario,gameData,contrac
       });
   const windows=state.programRuns.interruptWindows.filter(w=>w.actionId===parent?.id&&w.dispatchKind==='stop-current-skill'&&
     w.inputPermissions[permission]===true&&w.observedUpdateTimes.includes(input.timeMs));
+  if(input.inputType===7&&parent){
+    const dodgeRecoverBlock=resolveCnLiveDodgeRecoverBlock({
+      scenario,contract,programRuns:state.programRuns,parent,timeMs:input.timeMs,
+    });
+    if(dodgeRecoverBlock){
+      throw reject(
+        `${input.timeMs}ms的闪避输入未经过来源许可窗口（闪避硬直冻结${dodgeRecoverBlock.recoverMs}ms）；下个已观测许可时点为${dodgeRecoverBlock.readyAtMs}ms`,
+        'permission-window',
+        {nextPermissionMs:dodgeRecoverBlock.readyAtMs,relatedActionIds:[parent.id],sourceEvidence:dodgeRecoverBlock.sourceKey},
+      );
+    }
+  }
   if(!jointStrike&&!windows.length&&!idle) {
     const interrupts=state.programRuns.interruptWindows.filter(w=>w.actionId===parent.id&&
       w.dispatchKind==='stop-current-skill'&&w.inputPermissions[permission]===true).flatMap(w=>w.observedUpdateTimes);

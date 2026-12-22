@@ -466,7 +466,11 @@
       :initial-equip-slot-id="cnDirectLoadoutModal.initialEquipSlotId"
       :character-id="cnDirectLoadoutModalCharacterId"
       :character-name="cnDirectLoadoutModalCharacterName"
+      :team-actors="cnPlanningActors"
       :baseline="cnDirectLoadoutModalBaseline"
+      :support="cnDirectLoadoutModalSupport"
+      :source-snapshot-id="cnPlanning.source?.sourceSnapshotId"
+      :public-source="isPublicCnPlanning"
       :catalog="cnPlanningLoadoutCatalog"
       :load-error="cnPlanningLoadoutError"
       :resolved-effects="cnDirectLoadoutModalResolvedEffects"
@@ -477,6 +481,8 @@
       :panel-cultivation="isPublicCnPlanning"
       :cultivation-locked="Boolean(cnRecoveredReplay || cnDirectLoadoutModalBaseline.capturedOpeningPanel)"
       @close="closeCnDirectLoadoutModal"
+      @select-actor="handleCnDirectLoadoutSelectActor"
+      @load-catalog="loadCnPlanningLoadoutCatalog"
       @update-baseline="handleCnDirectLoadoutUpdateBaseline"
       @update-pet="handleCnDirectLoadoutUpdatePet"
     />
@@ -932,7 +938,7 @@
             </div>
           </div>
           <CnPlanningCharacterCard
-            v-if="cnPlanningActiveHero && !cnInspectorMode"
+            v-if="cnPlanningActiveHero && !cnInspectorMode && !cnDirectLoadoutModal.open"
             :hero="cnPlanningActiveHero"
             :theme="cnWorkbenchTheme"
             :cultivation-locked="Boolean(cnRecoveredReplay || cnPlanningReferenceBaseline.capturedOpeningPanel)"
@@ -1006,7 +1012,7 @@
           aria-label="轴旁检查器"
           data-testid="cn-workbench-inspector" @keydown.esc.stop.prevent="closeCnInspector">
           <CnPlanningCharacterCard
-            v-if="cnCompactWorkbench && (cnInspectorMode === 'build' || cnInspectorMode === 'pet') && cnPlanningActiveHero"
+            v-if="cnCompactWorkbench && (cnInspectorMode === 'build' || cnInspectorMode === 'pet') && cnPlanningActiveHero && !cnDirectLoadoutModal.open"
             :hero="cnPlanningActiveHero"
             :theme="cnWorkbenchTheme"
             :cultivation-locked="Boolean(cnRecoveredReplay || cnPlanningReferenceBaseline.capturedOpeningPanel)"
@@ -2472,6 +2478,13 @@ import CnTeamBonusModal from '../features/workbench/CnTeamBonusModal.vue';
 import { IS_CN_PUBLIC_BETA } from '../domain/buildProfile';
 import { IS_CN_BOSS_RELEASE, CN_BOSS_RELEASE_SCOPE, CN_BOSS_RELEASE_EXAMPLES, CN_PUBLIC_BETA_QUICK_START_EXAMPLE_ID, createCnBossReleaseDraft, inspectCnBossReleaseActions, applyCnBossReleaseScope,isCnBossReleaseActionAllowed,withCnBossLoadoutReference } from '../domain/cnBossRelease';
 import {CN_NEW_PLANNING_CATALOG} from '../data/cnCurrentPlanningCatalog';
+import publicCultivationCatalog from '../data/cn3217420CultivationCatalog.json';
+import liveCultivationCatalog from '../data/cn35102511CultivationCatalog.json';
+import { CN_LIVE_35102511_SOURCE_ID } from '../simulation/compiler/cnSourceSnapshot';
+import {
+  buildCnDefaultPetSelection,
+  buildCnNewHeroDefaultBaseline,
+} from '../domain/cnLoadoutDefaults';
 import {
   buildCnActionDiagnosticsMap,
   resolveCnFullReportViewState,
@@ -2509,7 +2522,7 @@ import {
   resolveCnDodgeAttackPresentation,
   sanitizeCnHandoffRuler,
 } from '../features/workbench/cnCoreBuffPresentation';
-import {projectCnPlanningTimeline,getCnPlanningActionPresentation,CN_PLANNING_INPUT_STEP_MS,snapCnPlanningInputMs,resolveCnPlanningMovedStarts,suggestCnPlanningAppendStart,suggestCnPlanningSwitchStart,resolveCnPlanningAppendSuggestion,resolveCnPlanningSwitchSuggestion,projectCnHandoffRuler,snapCnHandoffRuler,resolveCnCooldownReadySnapPoints,resolveCnActionSwitchSnapPoints,lookupCnStaticActionBestCutoffMs,resolveCnStaticHandoffGuide,resolveCnNextPresentationHint} from '../domain/cnPlanningTimeline';
+import {projectCnPlanningTimeline,getCnPlanningActionPresentation,CN_PLANNING_INPUT_STEP_MS,snapCnPlanningInputMs,resolveCnPlanningMovedStarts,suggestCnPlanningAppendStart,suggestCnPlanningSwitchStart,resolveCnPlanningAppendSuggestion,resolveCnPlanningSwitchSuggestion,projectCnHandoffRuler,snapCnHandoffRuler,resolveCnCooldownReadySnapPoints,resolveCnActionSwitchSnapPoints,lookupCnStaticActionBestCutoffMs,lookupCnStaticHandoffEntry,resolveCnStaticHandoffGuide,resolveCnNextPresentationHint} from '../domain/cnPlanningTimeline';
 import { createCnRecoveredBattleAxis, loadCnRecoveredChargingPrograms, projectCnRecoveredActionBlocks, projectCnRecoveredBattleReview, selectCnRecoveredReplay } from '../domain/cnRecoveredBattleAxis';
 import {createCnTimelineGesturePreview} from '../features/workbench/cnTimelineGesturePreview';
 import {getCnPlanningNormalChain} from '../features/workbench/cnPlanningNormalChain';
@@ -2997,7 +3010,20 @@ const cnPlanningActionCatalog=computed(()=>cnPlanningActiveHero.value?{...cnPlan
             actionKind: action.actionKind,
           })
         : null;
-      const bestCutoffDeltaMs = staticCutoff?.bestCutoffDeltaMs ?? null;
+      const staticEntry = isPublicCnPlanning.value && action.actionKind === 'dodge'
+        ? lookupCnStaticHandoffEntry({
+            sourceSnapshotId: cnPlanning.value.source?.sourceSnapshotId,
+            characterId: cnPlanningActiveHero.value.characterId,
+            skillId: action.skillId,
+            formIndex: 0,
+            actionKind: 'dodge',
+          })
+        : null;
+      const dodgeNominalDeltaMs = staticEntry?.transitions?.dodge?.status === 'verified' &&
+        Number.isFinite(staticEntry.transitions.dodge.safeDeltaMs) && staticEntry.transitions.dodge.safeDeltaMs > 0
+        ? staticEntry.transitions.dodge.safeDeltaMs
+        : (Number.isFinite(staticEntry?.naturalStopDeltaMs) && staticEntry.naturalStopDeltaMs > 0 ? staticEntry.naturalStopDeltaMs : null);
+      const bestCutoffDeltaMs = dodgeNominalDeltaMs ?? staticCutoff?.bestCutoffDeltaMs ?? null;
       const naturalStopDeltaMs = staticCutoff?.naturalStopDeltaMs ?? null;
       const hasJointStrikeTarget = Boolean(
         cnPlanningCalculationSupport.value.targetEnemyPreset?.jointStrikeTarget != null ||
@@ -4601,26 +4627,55 @@ const cnDirectLoadoutModalBaseline = computed(() => {
     CN_PLANNING_REFERENCE_BASELINE
   );
 });
-const cnDirectLoadoutModalResolvedEffects = computed(() => {
+const cnDirectLoadoutModalSupport = computed(() => {
   const support = cnPlanningCalculationSupport.value;
   const targetId = cnDirectLoadoutModalCharacterId.value;
-  const memberCultivation = support?.members?.find(m => Number(m.characterId) === targetId)?.cultivation;
-  return (
-    memberCultivation?.panel?.loadout?.resolvedEffects ??
-    support?.cultivation?.panel?.loadout?.resolvedEffects ??
-    []
-  );
+  if (!support) return {};
+  if (Number(support.characterId) === targetId && support.cultivation) return support;
+  const member = support.members?.find(row => Number(row.characterId) === targetId);
+  if (member) {
+    return {
+      ...support,
+      characterId: targetId,
+      cultivation: member.cultivation ?? support.cultivation,
+      skillPlan: member.skillPlan ?? member.cultivation?.skillPlan ?? support.skillPlan,
+      talentRanks: member.talentRanks ?? member.cultivation?.talentRanks ?? support.talentRanks,
+      skillLevels: member.skillLevels ?? support.skillLevels,
+    };
+  }
+  if (!cnDirectLoadoutModal.value.open) return support;
+  return inspectCnWorkbenchPlanning({
+    ...cnPlanningInspectionOptions.value,
+    activeCharacterId: targetId,
+  });
+});
+const cnDirectLoadoutModalResolvedEffects = computed(() => {
+  const support = cnDirectLoadoutModalSupport.value;
+  return support?.cultivation?.panel?.loadout?.resolvedEffects ?? [];
 });
 function openCnKiboDirectModal(characterId) {
   const resolvedCharId =
     characterId != null ? Number(characterId) : (cnPlanningActiveHero.value?.characterId ?? null);
   if (!resolvedCharId) return;
   selectCnPlanningActor(resolvedCharId);
+  if (['build', 'pet'].includes(cnInspectorMode.value)) {
+    closeCnInspector({ restoreFocus: false });
+  }
+  void loadCnPlanningLoadoutCatalog();
   cnDirectLoadoutModal.value = {
     open: true,
     mode: 'pet',
     initialEquipSlotId: 1,
     characterId: resolvedCharId,
+  };
+}
+function handleCnDirectLoadoutSelectActor(characterId) {
+  const resolved = Number(characterId);
+  if (!Number.isSafeInteger(resolved) || resolved <= 0) return;
+  selectCnPlanningActor(resolved);
+  cnDirectLoadoutModal.value = {
+    ...cnDirectLoadoutModal.value,
+    characterId: resolved,
   };
 }
 function closeCnDirectLoadoutModal() {
@@ -5687,6 +5742,22 @@ function estimateCnLibraryEntryDurationMs(entry, characterId) {
   const charId = Number(characterId);
   const skillId = Number(entry.skillId);
   if (isPublicCnPlanning.value && entry.type === 'skill' && entry.normalAttackMode !== 'chain') {
+    const staticEntry = lookupCnStaticHandoffEntry({
+      sourceSnapshotId: cnPlanning.value.source?.sourceSnapshotId,
+      characterId: charId,
+      skillId,
+      formIndex: 0,
+      actionKind: entry.normalAttackMode === 'single' ? 'normal-attack' : undefined,
+    });
+    if (staticEntry?.actionKind === 'dodge') {
+      const dodgeNominalMs = staticEntry.transitions?.dodge?.status === 'verified' &&
+        Number.isFinite(staticEntry.transitions.dodge.safeDeltaMs) && staticEntry.transitions.dodge.safeDeltaMs > 0
+        ? staticEntry.transitions.dodge.safeDeltaMs
+        : staticEntry.naturalStopDeltaMs;
+      if (Number.isFinite(dodgeNominalMs) && dodgeNominalMs > 0) {
+        return dodgeNominalMs;
+      }
+    }
     const cutoff = lookupCnStaticActionBestCutoffMs({
       sourceSnapshotId: cnPlanning.value.source?.sourceSnapshotId,
       characterId: charId,
@@ -10772,6 +10843,23 @@ function moveCnPlanningActions({ actionIds = [], offsetMs = 0, targetLaneId = nu
   return true;
 }
 
+function getCnCultivationCatalogForSource(sourceSnapshotId) {
+  if (sourceSnapshotId === CN_LIVE_35102511_SOURCE_ID) return liveCultivationCatalog;
+  if (sourceSnapshotId === publicCultivationCatalog.sourceSnapshotId) return publicCultivationCatalog;
+  return null;
+}
+
+function resolveCnTalentRunesForRank(cultivationCatalog, characterId, rank) {
+  const row = (cultivationCatalog?.tables?.talent_rank ?? []).find(
+    item => Number(item.heroId) === Number(characterId) && Number(item.rank) === Number(rank),
+  );
+  if (!row?.rankBreakthroughItem) return [];
+  return String(row.rankBreakthroughItem)
+    .split('|')
+    .map(token => Number(token.trim()))
+    .filter(id => Number.isSafeInteger(id) && id > 0);
+}
+
 function setCnPlanningTeamSlot(index, ownerKey) {
   cnTeamSlotNotice.value = '';
   const hero = cnPlanningSource.value.heroes?.find(item => item.ownerKey === ownerKey);
@@ -10785,9 +10873,50 @@ function setCnPlanningTeamSlot(index, ownerKey) {
     draftStatus.value = cnTeamSlotNotice.value;
     return false;
   }
+  const hadAnyHeroBefore = teamSlots.value.some(slot => slot.characterId != null);
   recordWorkbenchHistorySnapshot();
   teamSlots.value = teamSlots.value.map((slot, slotIndex) => slotIndex === index ? { ...slot, characterId: hero?.characterId ?? null } : slot);
-  if (hero) selectCnPlanningActor(hero.characterId);
+  if (hero) {
+    const existingPerChar = projectTransport.value.cnPlanningBaselinesByCharacter?.[hero.characterId];
+    const cultivationCatalog = getCnCultivationCatalogForSource(cnPlanning.value.source?.sourceSnapshotId);
+    if (
+      !existingPerChar &&
+      isPublicCnPlanning.value &&
+      !cnRecoveredReplay.value &&
+      !cnPlanningGlobalBaseline.value.capturedOpeningPanel &&
+      cultivationCatalog
+    ) {
+      try {
+        const global = cnPlanningGlobalBaseline.value;
+        const seededBaseline = buildCnNewHeroDefaultBaseline(cultivationCatalog, hero.characterId, {
+          initialEnergy: global.initialEnergy,
+          ordinaryCritical: global.ordinaryCritical,
+          ordinaryCriticalSeed: global.ordinaryCriticalSeed,
+          targetDefense: global.targetDefense,
+          targetToughness: global.targetToughness,
+          targetShieldValue: global.targetShieldValue,
+          targetJointStrikeEnemyId: global.targetJointStrikeEnemyId,
+          targetEnemyPreset: global.targetEnemyPreset,
+          maxHp: global.maxHp,
+          skillTimelineEnabled: global.skillTimelineEnabled,
+          npcCombatFrame: global.npcCombatFrame,
+        });
+        const nextByCharacter = {
+          ...(projectTransport.value.cnPlanningBaselinesByCharacter ?? {}),
+          [hero.characterId]: seededBaseline,
+        };
+        const shouldSeedGlobal = !hadAnyHeroBefore || index === 0;
+        projectTransport.value = {
+          ...projectTransport.value,
+          ...(shouldSeedGlobal ? { cnPlanningReferenceBaseline: { ...seededBaseline } } : {}),
+          cnPlanningBaselinesByCharacter: nextByCharacter,
+        };
+      } catch {
+        // Hero without cultivation rank data keeps baseline fallback cleanly.
+      }
+    }
+    selectCnPlanningActor(hero.characterId);
+  }
   if (!cnPlanningActorSelected.value && ['build', 'pet', 'switch'].includes(cnInspectorMode.value)) closeCnInspector();
   markDraftDirty();
   return true;
@@ -12373,8 +12502,11 @@ function updateCnPlanningCharacterPet(characterId, key, value) {
   } else if (key === 'petId') {
     const pet = cnPlanningPets.value.find(row => row.id === Number(value));
     if (pet?.id === current?.petId) return;
-    if (pet) byCharacter[targetCharId] = { petId: pet.id, petLevel: pet.initialLevel, initialSp: pet.maxSp };
-    else delete byCharacter[targetCharId];
+    if (pet) {
+      byCharacter[targetCharId] = isPublicCnPlanning.value
+        ? buildCnDefaultPetSelection(pet)
+        : { petId: pet.id, petLevel: pet.initialLevel, initialSp: pet.maxSp };
+    } else delete byCharacter[targetCharId];
   } else if (key === 'combatAttributes' && byCharacter[targetCharId]) {
     const combatAttributes = { ...byCharacter[targetCharId].combatAttributes };
     if (value.value === '') delete combatAttributes[value.id];
@@ -12427,10 +12559,11 @@ function handleCnLaneOpenDrawer({ characterId, tab = 'role', equipSlotId = null 
     selectCnPlanningActor(characterId);
   }
   const normalizedTab = ['role', 'soulessence', 'equipment', 'pet'].includes(tab) ? tab : 'role';
-  if (normalizedTab === 'soulessence' || normalizedTab === 'equipment' || normalizedTab === 'pet') {
-    if (normalizedTab !== 'pet') {
-      void loadCnPlanningLoadoutCatalog();
+  if (cnCompactWorkbench.value) {
+    if (['build', 'pet'].includes(cnInspectorMode.value)) {
+      closeCnInspector({ restoreFocus: false });
     }
+    void loadCnPlanningLoadoutCatalog();
     const slotNum = Number(equipSlotId);
     const resolvedSlot = Number.isSafeInteger(slotNum) && slotNum >= 1 && slotNum <= 5 ? slotNum : 1;
     const resolvedCharId =
@@ -12654,7 +12787,7 @@ function updateCnCritSeed(seed) {
   updateCnPlanningReferenceBaseline({ key: 'ordinaryCriticalSeed', value: Math.trunc(parsed) });
 }
 
-function updateCnPlanningCharacterBaseline(characterId, { key, value }) {
+function updateCnPlanningCharacterBaseline(characterId, { key, value, fillRunes = false }) {
   const isSpecialResourceKey = key === 'initialSpecialResources';
   if (!isSpecialResourceKey && !Object.hasOwn(CN_PLANNING_REFERENCE_BASELINE, key)) return false;
   const targetCharId = Number(characterId);
@@ -12697,8 +12830,15 @@ function updateCnPlanningCharacterBaseline(characterId, { key, value }) {
     next[key] = normalizedValue;
   }
   if (key === 'talentRank') {
-    next.talentRunes = [];
-    const cap = cnPlanningCalculationSupport.value.talentRanks?.find(rank => rank.rank === normalizedValue)?.levelLimit;
+    const cultivationCatalog = getCnCultivationCatalogForSource(cnPlanning.value.source?.sourceSnapshotId);
+    next.talentRunes = fillRunes && cultivationCatalog
+      ? resolveCnTalentRunesForRank(cultivationCatalog, targetCharId, normalizedValue)
+      : [];
+    const cap =
+      cnPlanningCalculationSupport.value.talentRanks?.find(rank => rank.rank === normalizedValue)?.levelLimit ??
+      (cultivationCatalog?.tables?.talent_rank ?? []).find(
+        row => Number(row.heroId) === targetCharId && Number(row.rank) === Number(normalizedValue),
+      )?.rankLevelLimit;
     if (Number.isSafeInteger(cap) && next.characterLevel > cap) next.characterLevel = cap;
   }
   if (key === 'nativePanel' && !normalizedValue) {

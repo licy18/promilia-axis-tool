@@ -14,7 +14,7 @@
         <span class="cultivation-tag">{{ petReturnScope }}</span>
       </small>
       <small>继承主人 · {{ petFavorability.level === null ? '未设' : formatAttributeValue(petFavorability.petInheritRatioBps, true) }}
-        <span class="cultivation-tag" :title="petFavorability.scopeNotice">客户端公式参考</span>
+        <span class="cultivation-tag" :data-cn-tooltip="petFavorability.scopeNotice">客户端公式参考</span>
       </small>
     </section>
 
@@ -47,7 +47,7 @@
       <div class="gene-slot-grid">
         <button v-for="slot in geneCapacity" :key="slot" type="button" class="gene-slot"
           :class="{ 'is-equipped': genesBySlot[slot] }" :disabled="cultivationLocked"
-          :data-testid="`cn-pet-gene-slot-${slot}`" :title="genesBySlot[slot]?.name"
+          :data-testid="`cn-pet-gene-slot-${slot}`" :data-cn-tooltip="genesBySlot[slot]?.name || undefined"
           :aria-label="`因子槽 ${slot}，${genesBySlot[slot]?.name ?? '未装配'}`"
           @click="openGenePicker(slot, $event.currentTarget)"
         >
@@ -69,28 +69,60 @@
       <section
         ref="loadoutDialog"
         class="cn-direct-modal"
-        :class="{ 'is-pet-cultivation': showPetCultivation }"
+        :class="{
+          'is-pet-cultivation': showPetCultivation,
+          'is-role-mode': activeMode === 'role',
+        }"
         role="dialog"
         tabindex="-1"
         aria-modal="true"
-        :aria-label="`${heroDisplayName} 直接配装浮窗`"
+        :aria-label="`${heroDisplayName} 统一配装浮窗`"
       >
         <!-- Header -->
         <header class="modal-header">
           <div class="modal-title-group">
-            <span class="modal-eyebrow">{{ heroDisplayName }}</span>
+            <div v-if="teamActors.length" class="modal-actor-switcher" role="tablist" aria-label="切换队伍角色">
+              <button
+                v-for="actor in teamActors"
+                :key="actor.characterId"
+                type="button"
+                role="tab"
+                class="modal-actor-pill"
+                :class="{ active: Number(actor.characterId) === Number(characterId) }"
+                :aria-selected="Number(actor.characterId) === Number(characterId)"
+                :data-testid="`cn-modal-actor-${actor.characterId}`"
+                @click="selectActor(actor.characterId)"
+              >
+                <span class="modal-actor-avatar" aria-hidden="true">{{ String(actor.name ?? '角').slice(0, 1) }}</span>
+                <span>{{ actor.name }}</span>
+              </button>
+            </div>
+            <span v-else class="modal-eyebrow">{{ heroDisplayName }}</span>
             <h3>
               {{
-                activeMode === 'pet'
-                  ? '选择出战奇波'
-                  : activeMode === 'soulessence'
-                    ? '选择装配灵子'
-                    : '选择装配散件 / 套装'
+                activeMode === 'role'
+                  ? '角色养成与属性'
+                  : activeMode === 'pet'
+                    ? '选择出战奇波'
+                    : activeMode === 'soulessence'
+                      ? '选择装配灵子'
+                      : '选择装配散件 / 套装'
               }}
             </h3>
           </div>
 
           <div class="modal-mode-switch" role="tablist" aria-label="切换装配模式">
+            <button
+              type="button"
+              role="tab"
+              class="modal-mode-btn"
+              :class="{ active: activeMode === 'role' }"
+              :aria-selected="activeMode === 'role'"
+              data-testid="cn-modal-mode-role"
+              @click="switchMode('role')"
+            >
+              角色
+            </button>
             <button
               type="button"
               role="tab"
@@ -139,6 +171,39 @@
           </button>
         </header>
 
+        <!-- Persistent Live Stat Summary Strip -->
+        <div class="modal-stat-strip" data-testid="cn-modal-stat-strip">
+          <div class="stat-strip-identity">
+            <span class="stat-strip-badge is-primary">
+              Lv.{{ effectiveHeroLevel }} · {{ baseline.talentRank ?? 1 }}阶 · {{ baseline.grade ?? 0 }}弦
+            </span>
+            <span class="stat-strip-badge">
+              {{ baseline.nativePanel ? '公测原表' : '自定义面板' }}
+            </span>
+            <span v-if="activePetInfo" class="stat-strip-badge is-pet">
+              奇波 · {{ activePetInfo.name }}
+            </span>
+          </div>
+          <div class="stat-strip-metrics">
+            <div class="stat-strip-cell">
+              <small>攻击</small>
+              <strong class="mono">{{ formatStat(displayStats.attack, 1) }}</strong>
+            </div>
+            <div class="stat-strip-cell">
+              <small>防御</small>
+              <strong class="mono">{{ formatStat(displayStats.defense, 1) }}</strong>
+            </div>
+            <div class="stat-strip-cell">
+              <small>超限强度</small>
+              <strong class="mono">{{ formatStat(displayStats.mastery, 1) }}</strong>
+            </div>
+            <div class="stat-strip-cell">
+              <small>暴击·暴伤</small>
+              <strong class="mono">{{ formatPercent(displayStats.critRate, 1) }} / {{ formatPercent(displayStats.critDamage, 0) }}</strong>
+            </div>
+          </div>
+        </div>
+
         <!-- Equipment 5-Slot Tabs -->
         <nav
           v-if="activeMode === 'equipment'"
@@ -173,7 +238,405 @@
           </button>
         </nav>
 
-        <div v-if="showPetCultivation" class="pet-modal-cultivation">
+        <!-- Role Cultivation Tab -->
+        <div v-if="activeMode === 'role'" class="role-modal-body" data-testid="cn-modal-panel-role">
+          <div class="role-modal-col">
+            <section class="role-card">
+              <div class="role-mode-row">
+                <label class="role-check-row">
+                  <input
+                    type="checkbox"
+                    data-testid="cn-use-cultivation"
+                    :checked="Boolean(baseline.nativePanel)"
+                    @change="updateRoleField('nativePanel', $event.target.checked ? 1 : 0)"
+                  />
+                  <span>公测原表直选（等级与星赐面板）</span>
+                </label>
+                <div class="role-mode-pills" role="group" aria-label="面板来源模式">
+                  <button
+                    type="button"
+                    :class="{ active: Boolean(baseline.nativePanel) }"
+                    data-testid="cn-modal-panel-mode-native"
+                    @click="updateRoleField('nativePanel', 1)"
+                  >
+                    公测原表
+                  </button>
+                  <button
+                    type="button"
+                    :class="{ active: !baseline.nativePanel }"
+                    data-testid="cn-modal-panel-mode-custom"
+                    @click="updateRoleField('nativePanel', 0)"
+                  >
+                    自定义面板
+                  </button>
+                </div>
+              </div>
+
+              <div
+                v-if="firstPassiveAlwaysOn"
+                class="role-passive-notice"
+                data-testid="cn-first-passive-always-on"
+              >
+                第一被动常驻生效（第二被动统一未接）
+              </div>
+              <label v-else class="role-check-row">
+                <input
+                  type="checkbox"
+                  data-testid="cn-first-passive-startup"
+                  :checked="baseline.firstPassiveStartup === 1"
+                  @change="updateRoleField('firstPassiveStartup', $event.target.checked ? 1 : 0)"
+                />
+                <span>开场第一被动（第二被动统一未接）</span>
+              </label>
+            </section>
+
+            <section v-if="baseline.nativePanel" class="role-card">
+              <div class="role-block-head">
+                <strong>角色等级</strong>
+                <small>上限 Lv.{{ roleLevelLimit }}</small>
+              </div>
+              <CnLevelSliderInput
+                :model-value="baseline.characterLevel ?? roleLevelLimit"
+                :min="1"
+                :max="roleLevelLimit"
+                unit="级"
+                input-test-id="cn-character-level"
+                slider-test-id="cn-character-level-slider"
+                input-aria-label="角色等级"
+                slider-aria-label="角色等级滑条"
+                :presets="[{ label: `上限 Lv.${roleLevelLimit}`, value: roleLevelLimit }]"
+                @update:model-value="updateRoleField('characterLevel', $event)"
+              />
+
+              <div class="role-block-head is-spaced">
+                <strong>星赐阶段（临阶）</strong>
+                <div class="role-head-actions">
+                  <label class="role-inline-toggle">
+                    <input
+                      v-model="autoFillRankRunes"
+                      type="checkbox"
+                      data-testid="cn-talent-rank-autofill"
+                    />
+                    <span>切阶全满星赐</span>
+                  </label>
+                  <small v-if="currentTalentRank?.levelLimit != null">上限 Lv.{{ currentTalentRank.levelLimit }}</small>
+                </div>
+                <select
+                  class="cn-sr-only"
+                  data-testid="cn-talent-rank"
+                  :value="baseline.talentRank"
+                  @change="selectTalentRank($event.target.value, false)"
+                >
+                  <option v-for="rank in roleTalentRanks" :key="rank.rank" :value="rank.rank">
+                    阶段{{ rank.rank }}{{ rank.levelLimit == null ? '' : ` · 上限${rank.levelLimit}` }}
+                  </option>
+                </select>
+              </div>
+              <div class="role-rank-grid" role="group" aria-label="星赐阶段分段选择">
+                <button
+                  v-for="rank in roleTalentRanks"
+                  :key="`rank-${rank.rank}`"
+                  type="button"
+                  class="role-seg-btn"
+                  :class="{ active: Number(baseline.talentRank) === Number(rank.rank) }"
+                  :data-testid="`cn-modal-talent-rank-${rank.rank}`"
+                  :data-cn-tooltip="rank.levelLimit == null ? `阶段${rank.rank}` : `阶段${rank.rank} · 上限 Lv.${rank.levelLimit}`"
+                  @click="selectTalentRank(rank.rank, autoFillRankRunes)"
+                >
+                  {{ rank.rank }}阶
+                </button>
+              </div>
+            </section>
+
+            <section v-if="baseline.nativePanel && support?.cultivation" class="role-card" data-testid="cn-talent-runes-box">
+              <div class="role-block-head">
+                <strong>当前阶段星赐节点</strong>
+                <div class="role-head-actions">
+                  <button
+                    type="button"
+                    class="filter-chip"
+                    data-testid="cn-talent-runes-fill-all"
+                    :disabled="!currentRankRuneOptions.length"
+                    @click="fillAllCurrentRankRunes"
+                  >
+                    全满本阶
+                  </button>
+                  <button
+                    type="button"
+                    class="filter-chip"
+                    data-testid="cn-talent-runes-clear"
+                    :disabled="!(baseline.talentRunes?.length)"
+                    @click="clearCurrentRankRunes"
+                  >
+                    清空
+                  </button>
+                </div>
+              </div>
+              <div v-if="currentRankRuneOptions.length" class="role-runes-list">
+                <label v-for="rune in currentRankRuneOptions" :key="rune.id" class="role-check-row">
+                  <template v-if="rune.count > 1">
+                    <span>{{ rune.label }}</span>
+                    <input
+                      type="number"
+                      class="role-rune-num"
+                      min="0"
+                      :max="rune.count"
+                      :data-testid="`cn-talent-rune-count-${rune.id}`"
+                      :value="baseline.talentRunes?.filter(id => id === rune.id).length ?? 0"
+                      @change="setRoleRuneCount(rune.id, $event.target.value, rune.count)"
+                    />
+                    <small>/ {{ rune.count }}</small>
+                  </template>
+                  <template v-else>
+                    <input
+                      type="checkbox"
+                      :data-testid="`cn-talent-rune-${rune.id}`"
+                      :checked="baseline.talentRunes?.includes(rune.id)"
+                      @change="toggleRoleRune(rune.id, $event.target.checked)"
+                    />
+                    <span>{{ rune.label }}</span>
+                  </template>
+                </label>
+              </div>
+              <p v-else class="detail-empty">当前阶段无可选星赐节点。</p>
+            </section>
+
+            <section class="role-card">
+              <div class="role-block-head">
+                <strong>定弦</strong>
+                <small>{{ roleGradeLabels[baseline.grade ?? 0] ?? `${baseline.grade ?? 0}弦` }}</small>
+                <select
+                  class="cn-sr-only"
+                  data-testid="cn-grade"
+                  :value="baseline.grade ?? 0"
+                  @change="updateRoleField('grade', $event.target.value)"
+                >
+                  <option v-for="g in 7" :key="g - 1" :value="g - 1">{{ roleGradeLabels[g - 1] }}</option>
+                </select>
+              </div>
+              <div class="role-grade-grid" role="group" aria-label="定弦分段选择">
+                <button
+                  v-for="g in 7"
+                  :key="`seg-${g - 1}`"
+                  type="button"
+                  class="role-seg-btn"
+                  :class="{ active: Number(baseline.grade ?? 0) === g - 1 }"
+                  :data-testid="`cn-modal-grade-${g - 1}`"
+                  @click="updateRoleField('grade', g - 1)"
+                >
+                  {{ g - 1 }}弦
+                </button>
+              </div>
+            </section>
+          </div>
+
+          <div class="role-modal-col">
+            <section v-if="publicSource" class="role-card" aria-label="角色好感度">
+              <div class="role-block-head">
+                <strong>角色好感度</strong>
+                <small v-if="cultivationLocked">沿用实录面板，不重复叠加</small>
+                <small v-else-if="!heroFavorability.supported">该角色无原表好感加成</small>
+                <small v-else data-testid="cn-hero-favorability-bonus">{{ heroFavorabilitySummary || '当前无加成' }}</small>
+              </div>
+              <CnLevelSliderInput
+                :model-value="heroFavorability.level"
+                :min="0"
+                :max="10"
+                unit="级"
+                input-test-id="cn-hero-favorability-level"
+                input-aria-label="角色好感度"
+                slider-aria-label="角色好感度滑条"
+                :presets="[{ label: '满级 10', value: 10 }, { label: '归零 0', value: 0 }]"
+                :disabled="cultivationLocked || !heroFavorability.supported"
+                @update:model-value="updateRoleField('heroFavorabilityLevel', $event)"
+              />
+              <small v-if="!cultivationLocked && heroFavorability.supported && !baseline.nativePanel" class="role-hint">
+                好感加成在公测原表面板中生效
+              </small>
+            </section>
+
+            <section v-if="baseline.nativePanel" class="role-card" data-testid="cn-auto-skill-levels">
+              <div class="role-block-head">
+                <strong>当前技能等级</strong>
+                <small>由临阶与星赐自动计算</small>
+              </div>
+              <div class="role-auto-skills-grid">
+                <div v-for="slot in roleSkillSlots" :key="slot.skillId" class="role-auto-skill-card">
+                  <div class="role-auto-skill-top">
+                    <strong>{{ slot.label }}</strong>
+                    <span class="role-auto-skill-lv mono">Lv.{{ support?.skillPlan?.levels?.[slot.skillId] ?? 1 }}</span>
+                  </div>
+                  <small>
+                    基础 {{ support?.skillPlan?.baseLevels?.[slot.skillId] ?? 1 }} + 星赐 +{{ support?.skillPlan?.bonusesBySkill?.[slot.skillId] ?? 0 }}
+                  </small>
+                </div>
+              </div>
+            </section>
+
+            <section v-else class="role-card">
+              <label class="role-check-row">
+                <input
+                  type="checkbox"
+                  data-testid="cn-use-individual-skill-levels"
+                  :checked="Boolean(support?.skillPlan?.independent)"
+                  @change="toggleRoleIndependentSkills($event.target.checked)"
+                />
+                <span>分别设置各技能基础等级</span>
+              </label>
+
+              <div v-if="support?.skillPlan?.independent" class="role-auto-skills-grid" data-testid="cn-individual-skill-levels">
+                <div v-for="slot in roleSkillSlots" :key="slot.skillId" class="role-auto-skill-card">
+                  <div class="role-auto-skill-top">
+                    <strong>{{ slot.label }}</strong>
+                    <small>实际 {{ support.skillPlan.levels[slot.skillId] }}级</small>
+                    <select
+                      class="cn-sr-only"
+                      :data-testid="`cn-skill-base-level-${slot.skillId}`"
+                      :value="baseline.skillBaseLevels?.[slot.skillId] ?? baseline.skillLevel"
+                      @change="updateRoleSkillLevel(slot.skillId, $event.target.value)"
+                    >
+                      <option v-for="level in support.skillPlan.optionsBySkill[slot.skillId]" :key="level" :value="level">{{ level }}级</option>
+                    </select>
+                  </div>
+                  <div class="role-stepper-bar">
+                    <button
+                      type="button"
+                      class="role-step-btn"
+                      aria-label="降低技能基础等级"
+                      :disabled="(baseline.skillBaseLevels?.[slot.skillId] ?? baseline.skillLevel) <= (support.skillPlan.optionsBySkill[slot.skillId]?.[0] ?? 1)"
+                      @click="stepRoleSkill(slot.skillId, -1)"
+                    >−</button>
+                    <span class="mono">Lv.{{ baseline.skillBaseLevels?.[slot.skillId] ?? baseline.skillLevel }}</span>
+                    <button
+                      type="button"
+                      class="role-step-btn"
+                      aria-label="提高技能基础等级"
+                      :disabled="(baseline.skillBaseLevels?.[slot.skillId] ?? baseline.skillLevel) >= (support.skillPlan.optionsBySkill[slot.skillId]?.at(-1) ?? 10)"
+                      @click="stepRoleSkill(slot.skillId, 1)"
+                    >+</button>
+                  </div>
+                </div>
+              </div>
+
+              <div v-else class="role-unified-skill">
+                <div class="role-block-head">
+                  <strong>统一技能等级</strong>
+                  <select
+                    class="cn-sr-only"
+                    data-testid="cn-reference-skill-level"
+                    :value="baseline.skillLevel"
+                    @change="updateRoleField('skillLevel', $event.target.value)"
+                  >
+                    <option v-for="level in roleSkillLevels" :key="level" :value="level">{{ level }}级</option>
+                  </select>
+                </div>
+                <div class="role-stepper-bar">
+                  <button
+                    type="button"
+                    class="role-step-btn"
+                    aria-label="降低统一技能等级"
+                    :disabled="Number(baseline.skillLevel) <= (roleSkillLevels[0] ?? 1)"
+                    @click="stepRoleUnifiedSkill(-1)"
+                  >−</button>
+                  <span class="mono">Lv.{{ baseline.skillLevel }}</span>
+                  <button
+                    type="button"
+                    class="role-step-btn"
+                    aria-label="提高统一技能等级"
+                    :disabled="Number(baseline.skillLevel) >= (roleSkillLevels.at(-1) ?? 10)"
+                    @click="stepRoleUnifiedSkill(1)"
+                  >+</button>
+                  <div class="role-step-presets">
+                    <button
+                      v-for="preset in quickPresetsForRoleOptions(roleSkillLevels)"
+                      :key="preset"
+                      type="button"
+                      class="filter-chip"
+                      :class="{ active: Number(baseline.skillLevel) === preset }"
+                      @click="updateRoleField('skillLevel', preset)"
+                    >
+                      {{ preset }}
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </section>
+
+            <section class="role-card">
+              <div class="role-block-head">
+                <strong>战斗初态与参考面板</strong>
+                <small v-if="baseline.nativePanel">原表自动计算基础属性</small>
+              </div>
+              <div class="role-field-grid">
+                <label class="role-input-field">
+                  <span>初始能量 (SP)</span>
+                  <input
+                    type="number"
+                    min="0"
+                    max="100"
+                    data-testid="cn-reference-energy"
+                    :value="baseline.initialEnergy ?? 0"
+                    @input="updateRoleField('initialEnergy', $event.target.value)"
+                  />
+                </label>
+                <label class="role-input-field">
+                  <span>初始自身生命 (%)</span>
+                  <input
+                    type="number"
+                    min="1"
+                    max="100"
+                    step="1"
+                    data-testid="cn-initial-hp-percent"
+                    :value="baseline.actorInitialHpPercent ?? 100"
+                    @input="updateRoleField('actorInitialHpPercent', $event.target.value)"
+                  />
+                </label>
+                <label class="role-input-field">
+                  <span>参考攻击力</span>
+                  <input
+                    type="number"
+                    min="1"
+                    data-testid="cn-reference-attack"
+                    :disabled="Boolean(baseline.nativePanel)"
+                    :value="baseline.attack"
+                    @input="updateRoleField('attack', $event.target.value)"
+                  />
+                </label>
+                <label class="role-input-field">
+                  <span>参考防御力</span>
+                  <input
+                    type="number"
+                    min="0"
+                    data-testid="cn-reference-actor-defense"
+                    :disabled="Boolean(baseline.nativePanel)"
+                    :value="baseline.actorDefense"
+                    @input="updateRoleField('actorDefense', $event.target.value)"
+                  />
+                </label>
+                <label class="role-input-field">
+                  <span>参考自身生命上限</span>
+                  <input
+                    type="number"
+                    min="1"
+                    data-testid="cn-reference-actor-hp"
+                    :disabled="Boolean(baseline.nativePanel)"
+                    :value="baseline.actorMaxHp ?? 10000"
+                    @input="updateRoleField('actorMaxHp', $event.target.value)"
+                  />
+                </label>
+              </div>
+            </section>
+
+            <section v-if="support?.issues?.length" class="role-card is-warning" data-testid="cn-planning-calculation-gaps">
+              <strong>当前配置提示</strong>
+              <ul class="role-issue-list">
+                <li v-for="issue in support.issues" :key="issue">{{ issue }}</li>
+              </ul>
+            </section>
+          </div>
+        </div>
+
+        <div v-else-if="showPetCultivation" class="pet-modal-cultivation">
           <CnDirectLoadoutModal
             embedded :theme="theme" :baseline="baseline" :active-pet="activePetInfo"
             :pet-selection="petSelection" :cultivation-locked="cultivationLocked"
@@ -267,14 +730,76 @@
             <div class="modal-grid-scroll" data-testid="cn-modal-grid">
               <p v-if="!filteredCards.length" class="grid-empty">没有符合当前搜索或筛选条件的条目。</p>
               <template v-else>
-                <div v-if="pinnedCards.length" class="grid-section">
-                  <div class="grid-section-title">推荐 / 置顶（{{ pinnedCards.length }}）</div>
+                <div v-if="pinnedCards.length" class="grid-section" data-testid="cn-modal-pinned-section">
+                  <div class="grid-section-title">{{ pinnedSectionTitle }}</div>
                   <div class="cards-grid">
                     <button
                       v-for="card in pinnedCards"
                       :key="`pin-${card.id}`"
                       type="button"
                       class="item-card is-pinned"
+                      :class="[
+                        `is-r-${card.rarity ?? 0}`,
+                        { 'is-selected': card.isSelected, 'is-hovered': hoveredId === card.id },
+                      ]"
+                      :data-item-id="card.id"
+                      data-testid="cn-modal-item-card"
+                      @mouseenter="hoveredId = card.id"
+                      @mouseleave="hoveredId = null"
+                      @focus="hoveredId = card.id"
+                      @click="selectCard(card.id)"
+                    >
+                      <span class="card-rarity-strip" :style="card.accentCssVar ? { background: `var(${card.accentCssVar})` } : undefined" aria-hidden="true" />
+                      <span class="card-top">
+                        <span class="card-title-row">
+                          <img v-if="getNewIcon(card)" :src="getNewIcon(card)" width="28" height="28" alt="" loading="lazy" />
+                          <span
+                            v-else-if="card.avatarInitial"
+                            class="card-pet-avatar"
+                            :style="card.accentCssVar ? { borderColor: `var(${card.accentCssVar})`, color: `var(${card.accentCssVar})` } : undefined"
+                            aria-hidden="true"
+                          >{{ card.avatarInitial }}</span>
+                          <strong class="card-title">{{ card.name }}</strong>
+                        </span>
+                        <span v-if="card.rarityLabel" class="card-rarity-tag">{{ card.rarityLabel }}</span>
+                      </span>
+                      <span v-if="card.badgeText || card.secondaryBadgeText || card.elementToken || (card.elementTokens && card.elementTokens.length)" class="card-tags">
+                        <span
+                          v-if="card.badgeText"
+                          class="card-badge"
+                          :class="`is-${card.badgeTone}`"
+                        >
+                          {{ card.badgeText }}
+                        </span>
+                        <span
+                          v-if="card.secondaryBadgeText"
+                          class="card-badge"
+                          :class="`is-${card.secondaryBadgeTone || 'mark'}`"
+                        >
+                          {{ card.secondaryBadgeText }}
+                        </span>
+                        <span
+                          v-for="elTok in (card.elementTokens && card.elementTokens.length ? card.elementTokens : (card.elementToken ? [card.elementToken] : []))"
+                          :key="elTok.label"
+                          class="card-el-tag"
+                          :style="{ color: `var(${elTok.cssVar})`, borderColor: `var(${elTok.cssVar})` }"
+                        >
+                          {{ elTok.label }}
+                        </span>
+                      </span>
+                      <span class="card-sub">{{ card.sublabel }}</span>
+                    </button>
+                  </div>
+                </div>
+
+                <div v-if="regularCards.length" class="grid-section" data-testid="cn-modal-regular-section">
+                  <div v-if="pinnedCards.length" class="grid-section-title">{{ regularSectionTitle }}</div>
+                  <div class="cards-grid">
+                    <button
+                      v-for="card in regularCards"
+                      :key="`reg-${card.id}`"
+                      type="button"
+                      class="item-card"
                       :class="[
                         `is-r-${card.rarity ?? 0}`,
                         { 'is-selected': card.isSelected, 'is-hovered': hoveredId === card.id },
@@ -310,54 +835,6 @@
                         </span>
                         <span
                           v-for="elTok in (card.elementTokens && card.elementTokens.length ? card.elementTokens : (card.elementToken ? [card.elementToken] : []))"
-                          :key="elTok.label"
-                          class="card-el-tag"
-                          :style="{ color: `var(${elTok.cssVar})`, borderColor: `var(${elTok.cssVar})` }"
-                        >
-                          {{ elTok.label }}
-                        </span>
-                      </span>
-                      <span class="card-sub">{{ card.sublabel }}</span>
-                    </button>
-                  </div>
-                </div>
-
-                <div v-if="regularCards.length" class="grid-section">
-                  <div v-if="pinnedCards.length" class="grid-section-title">全部可选（{{ regularCards.length }}）</div>
-                  <div class="cards-grid">
-                    <button
-                      v-for="card in regularCards"
-                      :key="`reg-${card.id}`"
-                      type="button"
-                      class="item-card"
-                      :class="[
-                        `is-r-${card.rarity ?? 0}`,
-                        { 'is-selected': card.isSelected, 'is-hovered': hoveredId === card.id },
-                      ]"
-                      :data-item-id="card.id"
-                      data-testid="cn-modal-item-card"
-                      @mouseenter="hoveredId = card.id"
-                      @mouseleave="hoveredId = null"
-                      @focus="hoveredId = card.id"
-                      @click="selectCard(card.id)"
-                    >
-                      <span class="card-rarity-strip" :style="card.accentCssVar ? { background: `var(${card.accentCssVar})` } : undefined" aria-hidden="true" />
-                      <span class="card-top">
-                        <span class="card-title-row">
-                          <img v-if="getNewIcon(card)" :src="getNewIcon(card)" width="28" height="28" alt="" loading="lazy" />
-                          <span
-                            v-else-if="card.avatarInitial"
-                            class="card-pet-avatar"
-                            :style="card.accentCssVar ? { borderColor: `var(${card.accentCssVar})`, color: `var(${card.accentCssVar})` } : undefined"
-                            aria-hidden="true"
-                          >{{ card.avatarInitial }}</span>
-                          <strong class="card-title">{{ card.name }}</strong>
-                        </span>
-                        <span v-if="card.rarityLabel" class="card-rarity-tag">{{ card.rarityLabel }}</span>
-                      </span>
-                      <span v-if="card.elementToken || (card.elementTokens && card.elementTokens.length)" class="card-tags">
-                        <span
-                          v-for="elTok in (card.elementTokens && card.elementTokens.length ? card.elementTokens : [card.elementToken])"
                           :key="elTok.label"
                           class="card-el-tag"
                           :style="{ color: `var(${elTok.cssVar})`, borderColor: `var(${elTok.cssVar})` }"
@@ -457,7 +934,7 @@
                   :min="1"
                   :max="5"
                   allow-empty
-                  placeholder="按奇波等级"
+                  placeholder="随等级"
                   unit="级"
                   input-test-id="cn-modal-pet-signature"
                   slider-test-id="cn-modal-pet-signature-slider"
@@ -624,7 +1101,7 @@
                 <small>{{ card.typeName }} · R{{ card.rarity }}</small>
                 <small v-if="card.attributeText">{{ card.attributeText }}</small>
                 <small v-if="geneUsedElsewhere(card.id)">已装在其他槽</small>
-                <small v-if="card.effectStatus" class="cultivation-tag" :title="card.effectStatus.reason || undefined">{{ card.effectStatus.label }}</small>
+                <small v-if="card.effectStatus" class="cultivation-tag" :data-cn-tooltip="card.effectStatus.reason || undefined">{{ card.effectStatus.label }}</small>
               </button>
             </div>
           </div>
@@ -710,22 +1187,41 @@ export function useCnLoadoutModalFocus(dialogRef, { initialFocus, opener, close 
 
 <script setup>
 import { computed, ref } from 'vue';
-import {getWorkbenchLiveAssetUrl,getWorkbenchLiveSoulessenceIconUrl} from '../../data/cnCharacterPortraits';
+import { getWorkbenchLiveSoulessenceIconUrl } from '../../data/cnCharacterPortraits';
 import { azprGeneratedData } from '../../data/azprGenerated';
 import { CN_MARK_ELEMENT_NAMES, CN_MARK_LABELS } from '../../domain/cnCommonMarks';
 import {
+  buildCnDefaultEquipmentSelection,
+  buildCnDefaultSoulessenceSelection,
+} from '../../domain/cnLoadoutDefaults';
+import {
+  getCnPetDisplayMeta,
+  getHeroEquipmentRecommendations,
+  getHeroPetRecommendations,
+  getHeroSoulessenceRecommendations,
+} from '../../domain/cnLoadoutRecommendations';
+import {
   getCnPanelCultivationCatalog,
   normalizeCnPetGeneSlots,
+  resolveCnHeroFavorabilityBonus,
   resolveCnPetFavorabilityEffects,
   resolveCnPetGeneEffects,
   resolveCnPetPotentialAttributes,
 } from '../../domain/cnPanelCultivation';
-import { formatStat } from './cnDisplayFormat';
+import { CN_PLANNING_TALENT_RANKS } from '../../domain/cnPlanningCultivation';
+import { CN_PLANNING_SKILL_LEVEL_SLOTS } from '../../domain/cnPlanningSkillLevels';
+import { CN_LIVE_35102511_SOURCE_ID } from '../../simulation/compiler/cnSourceSnapshot';
+import { formatPercent, formatStat } from './cnDisplayFormat';
 import CnLevelSliderInput from './CnLevelSliderInput.vue';
-function getNewIcon(card){
-  if(activeMode.value==='pet')return getWorkbenchLiveAssetUrl(`tex_icon_pet_${card.id}.png`);
-  if(activeMode.value==='soulessence'&&props.catalog?.sourceSnapshotId==='cn-pc-35102511-planning')
+import { resolveCnKiboPortraitUrl } from './CnEntityPickerPopover.vue';
+
+function getNewIcon(card) {
+  if (activeMode.value === 'pet') {
+    return resolveCnKiboPortraitUrl(card.id, props.sourceSnapshotId);
+  }
+  if (activeMode.value === 'soulessence' && props.catalog?.sourceSnapshotId === CN_LIVE_35102511_SOURCE_ID) {
     return getWorkbenchLiveSoulessenceIconUrl(card.id);
+  }
   return '';
 }
 
@@ -748,7 +1244,9 @@ const SKILL_KIND_LABELS = {
   active: '主动技',
   'normal-attack': '普攻',
   break: '合击技',
+  blink: '闪现技',
 };
+const roleGradeLabels = ['零弦', '一弦', '二弦', '三弦', '四弦', '五弦', '六弦'];
 const kiboGeneratedById = new Map(
   (azprGeneratedData?.tables?.kibos?.items ?? []).map(item => [Number(item.id), item]),
 );
@@ -786,7 +1284,11 @@ const props = defineProps({
   initialEquipSlotId: { type: Number, default: 1 },
   characterId: { type: Number, default: 101010 },
   characterName: { type: String, default: '' },
+  teamActors: { type: Array, default: () => [] },
   baseline: { type: Object, required: true },
+  support: { type: Object, default: () => ({}) },
+  sourceSnapshotId: { type: String, default: '' },
+  publicSource: { type: Boolean, default: true },
   catalog: { type: Object, default: null },
   loadError: { type: String, default: '' },
   resolvedEffects: { type: Array, default: () => [] },
@@ -796,11 +1298,181 @@ const props = defineProps({
   heroElement: { type: String, default: '' },
 });
 
-const emit = defineEmits(['close', 'update-baseline', 'update-pet']);
+const emit = defineEmits(['close', 'select-actor', 'load-catalog', 'update-baseline', 'update-pet']);
 
 function normalizeMode(raw) {
-  if (raw === 'soulessence' || raw === 'pet') return raw;
+  if (raw === 'role' || raw === 'soulessence' || raw === 'pet') return raw;
   return 'equipment';
+}
+
+const resolvedSourceSnapshotId = computed(
+  () => props.sourceSnapshotId || props.catalog?.sourceSnapshotId || CN_LIVE_35102511_SOURCE_ID,
+);
+const firstPassiveAlwaysOn = computed(
+  () => resolvedSourceSnapshotId.value === CN_LIVE_35102511_SOURCE_ID,
+);
+const autoFillRankRunes = ref(true);
+
+const roleTalentRanks = computed(() => props.support?.talentRanks ?? CN_PLANNING_TALENT_RANKS);
+const currentTalentRank = computed(() =>
+  roleTalentRanks.value.find(rank => Number(rank.rank) === Number(props.baseline?.talentRank)) ?? null,
+);
+const roleLevelLimit = computed(() => {
+  if (Number.isSafeInteger(currentTalentRank.value?.levelLimit)) {
+    return currentTalentRank.value.levelLimit;
+  }
+  return 100;
+});
+const currentRankRuneOptions = computed(() => props.support?.cultivation?.runeOptions ?? []);
+const roleSkillSlots = computed(() => props.support?.skillPlan?.slots ?? CN_PLANNING_SKILL_LEVEL_SLOTS);
+const roleSkillLevels = computed(() => props.support?.skillLevels ?? [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+
+const heroFavorability = computed(() =>
+  resolveCnHeroFavorabilityBonus({
+    characterId: props.characterId ?? props.support?.characterId,
+    level: props.baseline?.heroFavorabilityLevel,
+  }),
+);
+const heroFavorabilitySummary = computed(() =>
+  heroFavorability.value.displayRows
+    .map(row => `${row.name} +${formatStat(row.value)}`)
+    .join(' · '),
+);
+
+const effectiveHeroLevel = computed(() =>
+  props.baseline?.nativePanel
+    ? (props.baseline.characterLevel ?? roleLevelLimit.value)
+    : (props.baseline?.referenceCharacterLevel ?? props.baseline?.characterLevel ?? 50),
+);
+const displayStats = computed(() => {
+  const cult = props.support?.cultivation;
+  const attrs = cult?.panel?.attributes ?? [];
+  const rawCr = attrs.find(a => a.id === 7)?.effectiveValue ?? 500;
+  const rawCd = attrs.find(a => a.id === 8)?.effectiveValue ?? 15000;
+  return {
+    attack: cult?.attack ?? props.baseline?.attack ?? 0,
+    defense: cult?.defense ?? props.baseline?.actorDefense ?? 0,
+    mastery: cult?.mastery ?? 0,
+    critRate: rawCr / 100,
+    critDamage: rawCd / 100,
+  };
+});
+
+function normalizeRoleNativeBaseSkills() {
+  if (Number(props.baseline?.skillLevel) !== 1) {
+    emit('update-baseline', { key: 'skillLevel', value: 1 });
+  }
+  if (props.baseline?.skillBaseLevels && Object.keys(props.baseline.skillBaseLevels).length > 0) {
+    emit('update-baseline', { key: 'skillBaseLevels', value: {} });
+  }
+}
+
+function updateRoleField(key, value) {
+  const numVal = value === '' || value == null ? null : Number(value);
+  emit('update-baseline', { key, value: numVal });
+  if (key === 'nativePanel' && Number(numVal) === 1) {
+    normalizeRoleNativeBaseSkills();
+  }
+}
+
+function selectTalentRank(rawRank, fillRunes = false) {
+  const rank = Number(rawRank);
+  if (!Number.isSafeInteger(rank) || rank <= 0) return;
+  emit('update-baseline', { key: 'talentRank', value: rank, ...(fillRunes ? { fillRunes: true } : {}) });
+  if (props.baseline?.nativePanel) {
+    normalizeRoleNativeBaseSkills();
+  }
+}
+
+function toggleRoleRune(id, enabled) {
+  emit('update-baseline', {
+    key: 'talentRunes',
+    value: enabled
+      ? [...(props.baseline?.talentRunes ?? []), id]
+      : (props.baseline?.talentRunes ?? []).filter(n => n !== id),
+  });
+  if (props.baseline?.nativePanel) normalizeRoleNativeBaseSkills();
+}
+
+function setRoleRuneCount(id, raw, maximum) {
+  const count = Number(raw);
+  if (!Number.isSafeInteger(count) || count < 0 || count > maximum) return;
+  emit('update-baseline', {
+    key: 'talentRunes',
+    value: [...(props.baseline?.talentRunes ?? []).filter(value => value !== id), ...Array(count).fill(id)],
+  });
+  if (props.baseline?.nativePanel) normalizeRoleNativeBaseSkills();
+}
+
+function fillAllCurrentRankRunes() {
+  const expanded = [];
+  for (const rune of currentRankRuneOptions.value) {
+    const count = Number.isSafeInteger(rune.count) && rune.count > 0 ? rune.count : 1;
+    for (let i = 0; i < count; i += 1) expanded.push(rune.id);
+  }
+  emit('update-baseline', { key: 'talentRunes', value: expanded });
+  if (props.baseline?.nativePanel) normalizeRoleNativeBaseSkills();
+}
+
+function clearCurrentRankRunes() {
+  emit('update-baseline', { key: 'talentRunes', value: [] });
+  if (props.baseline?.nativePanel) normalizeRoleNativeBaseSkills();
+}
+
+function toggleRoleIndependentSkills(enabled) {
+  emit('update-baseline', {
+    key: 'skillBaseLevels',
+    value: enabled
+      ? Object.fromEntries(
+          roleSkillSlots.value.map(s => [
+            s.skillId,
+            props.baseline?.skillBaseLevels?.[s.skillId] ?? props.baseline?.skillLevel ?? 1,
+          ]),
+        )
+      : {},
+  });
+}
+
+function updateRoleSkillLevel(skillId, value) {
+  emit('update-baseline', {
+    key: 'skillBaseLevels',
+    value: { ...(props.baseline?.skillBaseLevels ?? {}), [skillId]: Number(value) },
+  });
+}
+
+function stepRoleSkill(skillId, delta) {
+  const list = (props.support?.skillPlan?.optionsBySkill?.[skillId] ?? []).map(Number).filter(Number.isFinite);
+  if (!list.length) return;
+  const cur = Number(props.baseline?.skillBaseLevels?.[skillId] ?? props.baseline?.skillLevel ?? 1);
+  const idx = list.indexOf(cur);
+  const next = idx >= 0 ? list[Math.max(0, Math.min(list.length - 1, idx + delta))] : list[0];
+  updateRoleSkillLevel(skillId, next);
+}
+
+function stepRoleUnifiedSkill(delta) {
+  const list = roleSkillLevels.value.map(Number).filter(Number.isFinite);
+  if (!list.length) return;
+  const cur = Number(props.baseline?.skillLevel ?? 1);
+  const idx = list.indexOf(cur);
+  const next = idx >= 0 ? list[Math.max(0, Math.min(list.length - 1, idx + delta))] : list[0];
+  updateRoleField('skillLevel', next);
+}
+
+function quickPresetsForRoleOptions(options) {
+  const list = (options ?? []).map(Number).filter(Number.isFinite);
+  if (!list.length) return [1, 7, 10];
+  const first = list[0];
+  const last = list.at(-1);
+  const out = [first];
+  if (list.includes(7) && 7 !== first && 7 !== last) out.push(7);
+  if (last !== first) out.push(last);
+  return out;
+}
+
+function selectActor(actorCharacterId) {
+  if (Number(actorCharacterId) === Number(props.characterId)) return;
+  hoveredId.value = null;
+  emit('select-actor', Number(actorCharacterId));
 }
 
 const showPetCultivation = computed(() => activeMode.value === 'pet' && props.panelCultivation && activePetInfo.value && petTab.value === 'cultivation');
@@ -981,6 +1653,9 @@ function switchMode(next) {
   activeRarity.value = null;
   activePetElement.value = null;
   hoveredId.value = null;
+  if ((activeMode.value === 'soulessence' || activeMode.value === 'equipment' || activeMode.value === 'pet') && !props.catalog) {
+    emit('load-catalog');
+  }
 }
 
 function selectSlotTab(slotId) {
@@ -1015,17 +1690,23 @@ const mainAttrByGroup = computed(() => {
   return map;
 });
 
-function parseIdPipe(raw) {
-  return new Set(
-    String(raw ?? '')
-      .split('|')
-      .map(s => Number(s.trim()))
-      .filter(n => Number.isSafeInteger(n) && n > 0),
-  );
-}
-
-const recSoulTier1 = computed(() => parseIdPipe(heroRow.value?.recommend_soulessence1));
-const recSoulTier2 = computed(() => parseIdPipe(heroRow.value?.recommend_soulessence2));
+const soulRecs = computed(() =>
+  getHeroSoulessenceRecommendations(props.catalog, props.characterId),
+);
+const equipRecs = computed(() =>
+  getHeroEquipmentRecommendations(
+    props.catalog,
+    props.characterId,
+    activeSlotId.value,
+    equipmentSelections.value,
+  ),
+);
+const petRecs = computed(() =>
+  getHeroPetRecommendations(props.catalog, props.characterId),
+);
+const hasOfficialPetRecs = computed(
+  () => Boolean(props.catalog) && !petRecs.value.fallbackToSameElement && petRecs.value.items.length > 0,
+);
 
 function resolveEquipElement(acc) {
   if (!acc?.elementAttr) return null;
@@ -1055,6 +1736,7 @@ const equipSlotSummaries = computed(() =>
 );
 
 const equippedRecord = computed(() => {
+  if (activeMode.value === 'role') return null;
   if (activeMode.value === 'pet') {
     const pid = props.petSelection?.petId;
     return pid != null && pid !== '' ? { id: Number(pid) } : null;
@@ -1080,28 +1762,81 @@ const allPetCards = computed(() => {
   const curId = props.petSelection?.petId != null && props.petSelection.petId !== ''
     ? Number(props.petSelection.petId)
     : null;
-  return (props.pets ?? []).map(pet => {
+  const snapshotId = resolvedSourceSnapshotId.value;
+  const useOfficialRecs = hasOfficialPetRecs.value;
+  const recByPetId = petRecs.value.byPetId;
+  return (props.pets ?? []).map((pet, idx) => {
     const id = Number(pet.id);
+    const meta = getCnPetDisplayMeta(id, snapshotId);
     const gen = kiboGeneratedById.get(id) ?? null;
-    const elLabels = parseElementLabels(pet.element ?? gen?.element ?? '');
+    const explicitEl = parseElementLabels(pet.element);
+    const metaEl = meta?.elementNames?.length
+      ? meta.elementNames.filter(label => Boolean(ELEMENT_COLOR_MAP[label]))
+      : parseElementLabels(meta?.element);
+    const elLabels = explicitEl.length
+      ? explicitEl
+      : metaEl.length
+        ? metaEl
+        : parseElementLabels(gen?.element ?? '');
     const elementTokens = elLabels.map(label => ({ label, cssVar: ELEMENT_COLOR_MAP[label] }));
     const elementMatch = elLabels.some(label => heroElementLabelSet.value.has(label));
     const isSelected = curId === id;
+    const officialRec = useOfficialRecs ? recByPetId[id] ?? null : null;
+
     let badgeText = '';
     let badgeTone = 'focus';
-    if (elementMatch && isSelected) {
-      badgeText = '同元素 · 当前';
-      badgeTone = 'mark';
-    } else if (elementMatch) {
-      badgeText = '同元素';
-      badgeTone = 'focus';
-    } else if (isSelected) {
-      badgeText = '当前出战';
-      badgeTone = 'ok';
+    let secondaryBadgeText = '';
+    let secondaryBadgeTone = 'ok';
+    let pinned = false;
+    let sortRank = 0;
+
+    if (useOfficialRecs) {
+      if (officialRec) {
+        pinned = true;
+        badgeText = officialRec.roleLabel || '国服推荐';
+        badgeTone = officialRec.order === 0 ? 'mark' : 'focus';
+        if (isSelected) {
+          secondaryBadgeText = '当前出战';
+          secondaryBadgeTone = 'ok';
+        }
+        sortRank = 10000 - officialRec.order * 10;
+      } else {
+        if (isSelected) {
+          badgeText = '当前出战';
+          badgeTone = 'ok';
+        } else if (elementMatch) {
+          badgeText = '同元素';
+          badgeTone = 'focus';
+        }
+        sortRank = (isSelected ? 500 : 0) + (elementMatch ? 200 : 0) + (pet.jointStrike ? 50 : 0);
+      }
+    } else {
+      pinned = elementMatch || isSelected;
+      if (elementMatch && isSelected) {
+        badgeText = '同元素 · 当前';
+        badgeTone = 'mark';
+      } else if (elementMatch) {
+        badgeText = '同元素';
+        badgeTone = 'focus';
+      } else if (isSelected) {
+        badgeText = '当前出战';
+        badgeTone = 'ok';
+      }
+      sortRank = (elementMatch ? 1000 : 0) + (isSelected ? 500 : 0) + (pet.jointStrike ? 50 : 0);
     }
-    const traits = Array.isArray(pet.traits) ? pet.traits : (Array.isArray(gen?.traits) ? gen.traits : []);
-    const skills = Array.isArray(pet.skills) ? pet.skills : (Array.isArray(gen?.skills) ? gen.skills : []);
+
+    const traits = Array.isArray(pet.traits) && pet.traits.length
+      ? pet.traits
+      : Array.isArray(meta?.traits) && meta.traits.length
+        ? meta.traits
+        : (Array.isArray(gen?.traits) ? gen.traits : []);
+    const skills = Array.isArray(pet.skills) && pet.skills.length
+      ? pet.skills
+      : Array.isArray(meta?.skills) && meta.skills.length
+        ? meta.skills
+        : (Array.isArray(gen?.skills) ? gen.skills : []);
     const extraKeywords = [
+      badgeText,
       ...traits.map(t => `${t?.name ?? ''} ${t?.description ?? ''}`),
       ...skills.map(s => s?.name ?? ''),
       pet.commandSkill ?? '',
@@ -1109,12 +1844,12 @@ const allPetCards = computed(() => {
     ].join(' ');
     return {
       id,
-      name: pet.name,
-      avatarInitial: String(pet.name ?? '奇').slice(0, 1),
+      name: pet.name || meta?.name || `奇波 #${id}`,
+      avatarInitial: String(pet.name || meta?.name || '奇').slice(0, 1),
       rarity: 0,
       rarityLabel: elLabels.length ? elLabels.join('/') : '',
       sublabel: `#${id} · 上限 Lv.${pet.maxLevel ?? 100}${pet.jointStrike ? ' · 合击' : ''}`,
-      description: pet.description ?? gen?.description ?? '',
+      description: pet.description || meta?.description || gen?.description || '',
       setName: '',
       setId: 0,
       elementToken: elementTokens[0] ?? null,
@@ -1122,13 +1857,18 @@ const allPetCards = computed(() => {
       accentCssVar: elementTokens[0]?.cssVar ?? '',
       elementLabels: elLabels,
       elementMatch,
+      isRec: Boolean(officialRec),
       isSelected,
-      pinned: elementMatch || isSelected,
+      pinned,
       badgeText,
       badgeTone,
-      sortRank: (elementMatch ? 1000 : 0) + (isSelected ? 500 : 0) + (pet.jointStrike ? 50 : 0),
-      searchText: `${id} ${pet.name ?? ''} ${elLabels.join(' ')} ${extraKeywords}`.toLowerCase(),
+      secondaryBadgeText,
+      secondaryBadgeTone,
+      sortRank,
+      tableOrder: officialRec ? officialRec.order : idx,
+      searchText: `${id} ${pet.name ?? ''} ${meta?.name ?? ''} ${elLabels.join(' ')} ${extraKeywords}`.toLowerCase(),
       raw: pet,
+      meta,
       gen,
     };
   });
@@ -1151,21 +1891,30 @@ const allSoulCards = computed(() => {
   const rows = (props.catalog?.tables?.soulessence ?? []).filter(
     r => r.validProfession === 0 || (pos != null && r.validProfession === pos),
   );
-  return rows.map(item => {
-    const isRec1 = recSoulTier1.value.has(item.id);
-    const isRec2 = recSoulTier2.value.has(item.id);
-    const isRec = isRec1 || isRec2;
+  const recById = soulRecs.value.byId;
+  return rows.map((item, idx) => {
+    const recEntry = recById[item.id] ?? null;
+    const isRec = Boolean(recEntry);
     const isClassMatch = pos != null && item.validProfession === pos;
     const isSelected = curId === item.id;
     let badgeText = '';
     let badgeTone = 'focus';
-    if (isRec) {
-      badgeText = '推荐';
-      badgeTone = isRec1 ? 'mark' : 'focus';
+    let secondaryBadgeText = '';
+    let secondaryBadgeTone = 'ok';
+    if (recEntry) {
+      badgeText = recEntry.label;
+      badgeTone = recEntry.tier === 1 ? 'mark' : 'focus';
+      if (isSelected) {
+        secondaryBadgeText = '当前';
+        secondaryBadgeTone = 'ok';
+      }
     } else if (isSelected) {
       badgeText = '当前';
       badgeTone = 'ok';
     }
+    const recPriority = recEntry
+      ? (recEntry.tier === 1 ? 20000 : 10000) + (item.rarity ?? 0) * 100 - recEntry.order
+      : 0;
     return {
       id: item.id,
       name: item.displayName,
@@ -1183,8 +1932,13 @@ const allSoulCards = computed(() => {
       pinned: isRec || isSelected,
       badgeText,
       badgeTone,
-      sortRank: (isRec1 ? 3000 : isRec2 ? 2000 : 0) + (isClassMatch ? 500 : 0) + (item.rarity ?? 0) * 10,
-      searchText: `${item.id} ${item.displayName} ${item.displayDescription ?? ''}`.toLowerCase(),
+      secondaryBadgeText,
+      secondaryBadgeTone,
+      sortRank: recEntry
+        ? recPriority
+        : (isSelected ? 5000 : 0) + (isClassMatch ? 500 : 0) + (item.rarity ?? 0) * 10,
+      tableOrder: recEntry ? recEntry.order : idx,
+      searchText: `${item.id} ${item.displayName} ${badgeText} ${item.displayDescription ?? ''}`.toLowerCase(),
       raw: item,
     };
   });
@@ -1192,36 +1946,50 @@ const allSoulCards = computed(() => {
 
 const allEquipCards = computed(() => {
   const slotId = activeSlotId.value;
-  const otherSetCounts = new Map();
-  for (const sel of equipmentSelections.value) {
-    const acc = equipById.value.get(sel.id);
-    if (!acc || acc.type === slotId || !acc.setId) continue;
-    otherSetCounts.set(acc.setId, (otherSetCounts.get(acc.setId) ?? 0) + 1);
-  }
   const curId = equippedRecord.value?.id ?? null;
   const heroEl = heroRow.value?.element ?? 0;
   const heroSub = heroRow.value?.subElement ?? 0;
+  const recById = equipRecs.value.byId;
+  const otherSetCounts = equipRecs.value.otherSetCountsBySetId;
 
   return (props.catalog?.tables?.accessory ?? [])
     .filter(a => a.type === slotId)
-    .map(acc => {
+    .map((acc, idx) => {
       const setName = acc.setId ? setMap.value.get(acc.setId)?.displayName ?? '' : '';
-      const otherCount = acc.setId ? (otherSetCounts.get(acc.setId) ?? 0) : 0;
+      const otherCount = acc.setId ? (otherSetCounts[acc.setId] ?? 0) : 0;
       const elInfo = resolveEquipElement(acc);
       const elementMatch = Boolean(elInfo && (elInfo.elementId === heroEl || elInfo.elementId === heroSub));
       const isSelected = curId === acc.id;
+      const recEntry = recById[acc.id] ?? null;
+
       let badgeText = '';
       let badgeTone = 'focus';
-      if (otherCount > 0) {
+      let secondaryBadgeText = '';
+      let secondaryBadgeTone = 'mark';
+
+      if (recEntry) {
+        badgeText = recEntry.label || '官方推荐';
+        badgeTone = recEntry.maxCaseId >= 3 ? 'mark' : 'focus';
+        if (otherCount > 0) {
+          secondaryBadgeText = `已穿套装 (凑${otherCount + 1}件)`;
+          secondaryBadgeTone = 'mark';
+        } else if (isSelected) {
+          secondaryBadgeText = '当前';
+          secondaryBadgeTone = 'ok';
+        }
+      } else if (otherCount > 0) {
         badgeText = `已穿套装 (凑${otherCount + 1}件)`;
         badgeTone = 'mark';
-      } else if (elementMatch) {
-        badgeText = '同元素';
-        badgeTone = 'focus';
       } else if (isSelected) {
         badgeText = '当前';
         badgeTone = 'ok';
       }
+
+      const recRank = recEntry
+        ? 20000 + (acc.rarity ?? 0) * 1000 + recEntry.maxCaseId * 100 - recEntry.order
+        : 0;
+      const setRank = otherCount > 0 ? 5000 + otherCount * 200 + (acc.rarity ?? 0) * 10 : 0;
+
       return {
         id: acc.id,
         name: acc.displayName,
@@ -1233,13 +2001,21 @@ const allEquipCards = computed(() => {
         setId: acc.setId ?? 0,
         elementToken: elInfo,
         elementMatch,
+        isRec: Boolean(recEntry),
         otherSetMatch: otherCount > 0,
         isSelected,
-        pinned: otherCount > 0 || elementMatch || isSelected,
+        pinned: Boolean(recEntry) || otherCount > 0 || isSelected,
         badgeText,
         badgeTone,
-        sortRank: (otherCount > 0 ? 1000 + otherCount * 100 : 0) + (elementMatch ? 200 : 0) + (acc.rarity ?? 0) * 10,
-        searchText: `${acc.id} ${acc.displayName} ${setName} ${elInfo?.label ?? ''} ${acc.displayDescription ?? ''}`.toLowerCase(),
+        secondaryBadgeText,
+        secondaryBadgeTone,
+        sortRank: recEntry
+          ? recRank
+          : otherCount > 0
+            ? setRank
+            : (isSelected ? 2000 : 0) + (acc.rarity ?? 0) * 10,
+        tableOrder: recEntry ? recEntry.order : idx,
+        searchText: `${acc.id} ${acc.displayName} ${setName} ${badgeText} ${elInfo?.label ?? ''} ${acc.displayDescription ?? ''}`.toLowerCase(),
         raw: acc,
       };
     });
@@ -1254,13 +2030,14 @@ const primaryFilterChips = computed(() => {
   if (activeMode.value === 'pet') {
     return [
       { key: 'all', label: '全部' },
+      ...(hasOfficialPetRecs.value ? [{ key: 'rec', label: '国服推荐' }] : []),
       { key: 'element', label: '同元素' },
     ];
   }
   if (activeMode.value === 'soulessence') {
     return [
       { key: 'all', label: '全部' },
-      { key: 'rec', label: '推荐' },
+      { key: 'rec', label: '官方推荐' },
       { key: 'class', label: '本职业可用' },
       { key: 'general', label: '全职业通用' },
     ];
@@ -1275,6 +2052,7 @@ const primaryFilterChips = computed(() => {
   }
   return [
     { key: 'all', label: '全部' },
+    ...(equipRecs.value.items.length ? [{ key: 'rec', label: '官方推荐' }] : []),
     { key: 'worn-set', label: '已穿套装' },
     { key: 'element', label: '同元素' },
     ...sets,
@@ -1299,6 +2077,7 @@ const filteredCards = computed(() => {
     .filter(card => {
       if (q && !card.searchText.includes(q)) return false;
       if (activeMode.value === 'pet') {
+        if (cat === 'rec' && !card.isRec) return false;
         if (cat === 'element' && !card.elementMatch) return false;
         if (petEl && !card.elementLabels.includes(petEl)) return false;
         return true;
@@ -1309,17 +2088,39 @@ const filteredCards = computed(() => {
         if (cat === 'class' && !card.isClassMatch) return false;
         if (cat === 'general' && card.isClassMatch) return false;
       } else {
+        if (cat === 'rec' && !card.isRec) return false;
         if (cat === 'worn-set' && !card.otherSetMatch) return false;
         if (cat === 'element' && !card.elementMatch) return false;
         if (cat.startsWith('set:') && card.setId !== Number(cat.slice(4))) return false;
       }
       return true;
     })
-    .sort((a, b) => Number(b.isSelected) - Number(a.isSelected) || b.sortRank - a.sortRank || b.rarity - a.rarity || a.id - b.id);
+    .sort((a, b) => b.sortRank - a.sortRank || b.rarity - a.rarity || (a.tableOrder ?? 0) - (b.tableOrder ?? 0) || a.id - b.id);
 });
 
 const pinnedCards = computed(() => filteredCards.value.filter(c => c.pinned));
 const regularCards = computed(() => filteredCards.value.filter(c => !c.pinned));
+
+const pinnedSectionTitle = computed(() => {
+  if (activeMode.value === 'pet') {
+    return hasOfficialPetRecs.value
+      ? `${heroDisplayName.value}的国服推荐（${pinnedCards.value.length}）`
+      : `推荐 / 置顶（${pinnedCards.value.length}）`;
+  }
+  if (activeMode.value === 'soulessence' && soulRecs.value.items.length) {
+    return `${heroDisplayName.value}的官方推荐（${pinnedCards.value.length}）`;
+  }
+  if (activeMode.value === 'equipment' && equipRecs.value.items.length) {
+    return `${heroDisplayName.value}的官方推荐 / 已穿套装（${pinnedCards.value.length}）`;
+  }
+  return `推荐 / 置顶（${pinnedCards.value.length}）`;
+});
+
+const regularSectionTitle = computed(() =>
+  activeMode.value === 'pet'
+    ? `其他奇波（${regularCards.value.length}）`
+    : `全部可选（${regularCards.value.length}）`,
+);
 
 const previewCard = computed(() => {
   if (hoveredId.value != null) {
@@ -1346,6 +2147,7 @@ const previewDetails = computed(() => {
 
   if (activeMode.value === 'pet') {
     const pet = card.raw;
+    const meta = card.meta;
     const gen = card.gen;
     const maxLv = pet.maxLevel ?? 100;
     const maxSp = pet.maxSp ?? 100;
@@ -1358,7 +2160,11 @@ const previewDetails = computed(() => {
       attributes.push({ name: '种族 / 阶段', valueText: [gen.race, gen.stage].filter(Boolean).join(' · ') });
     }
     const effects = [];
-    const skills = Array.isArray(pet.skills) ? pet.skills : (Array.isArray(gen?.skills) ? gen.skills : []);
+    const skills = Array.isArray(pet.skills) && pet.skills.length
+      ? pet.skills
+      : Array.isArray(meta?.skills) && meta.skills.length
+        ? meta.skills
+        : (Array.isArray(gen?.skills) ? gen.skills : []);
     const sigLv = Number(props.petSelection?.signatureLevel);
     const preferredLv = Number.isSafeInteger(sigLv) && sigLv >= 1 && sigLv <= 5 ? sigLv : 5;
     for (const sk of skills) {
@@ -1377,7 +2183,11 @@ const previewDetails = computed(() => {
     if (!effects.length && pet.commandSkill) {
       effects.push({ title: '主动指令技', status: '', body: String(pet.commandSkill), active: true, locked: false });
     }
-    const traits = Array.isArray(pet.traits) ? pet.traits : (Array.isArray(gen?.traits) ? gen.traits : []);
+    const traits = Array.isArray(pet.traits) && pet.traits.length
+      ? pet.traits
+      : Array.isArray(meta?.traits) && meta.traits.length
+        ? meta.traits
+        : (Array.isArray(gen?.traits) ? gen.traits : []);
     for (const tr of traits) {
       if (!tr?.name) continue;
       effects.push({
@@ -1465,10 +2275,11 @@ const previewDetails = computed(() => {
       const skillId = Number(skillIdStr);
       const sk = (skillLevelsById.value.get(skillId) ?? [])[0];
       const active = props.resolvedEffects.some(e => e.origin === 'equipment-set' && e.setId === card.setId && e.skillId === skillId);
+      const setDesc = String(sk?.displayDescription || sk?.displaySummary || '').trim();
       effects.push({
         title: `${setObj?.displayName ?? '套装'} · ${pieces}件套`,
         status: active ? '已激活' : '',
-        body: sk?.displaySummary || sk?.displayDescription || sk?.skillName || `技能 #${skillId}`,
+        body: setDesc || '套装效果说明待补充',
         active,
         locked: false,
       });
@@ -1587,6 +2398,15 @@ function selectCard(itemId) {
     emit('update-baseline', { key: 'nativeLoadout', value: 1 });
   }
   if (activeMode.value === 'soulessence') {
+    const isFirstEquip = props.baseline?.soulessenceId == null || props.baseline?.soulessenceId === '';
+    if (isFirstEquip && props.catalog) {
+      const defaults = buildCnDefaultSoulessenceSelection(props.catalog, itemId);
+      emit('update-baseline', { key: 'soulessenceId', value: defaults.soulessenceId });
+      emit('update-baseline', { key: 'soulessenceRank', value: defaults.soulessenceRank });
+      emit('update-baseline', { key: 'soulessenceLevel', value: defaults.soulessenceLevel });
+      emit('update-baseline', { key: 'soulessenceGrade', value: defaults.soulessenceGrade });
+      return;
+    }
     const nextRanks = ranksForSoul(itemId);
     const maxLv = nextRanks.length ? Math.max(...nextRanks.map(r => r.rankLevelLimit ?? 100)) : 100;
     const curLv = Number(props.baseline?.soulessenceLevel ?? 1);
@@ -1606,11 +2426,16 @@ function selectCard(itemId) {
   const slotId = activeSlotId.value;
   const prev = equipmentSelections.value.find(s => equipById.value.get(s.id)?.type === slotId);
   const next = equipmentSelections.value.filter(s => equipById.value.get(s.id)?.type !== slotId);
+  if (!prev && props.catalog) {
+    next.push(buildCnDefaultEquipmentSelection(props.catalog, itemId));
+    emit('update-baseline', { key: 'nativeEquipment', value: next });
+    return;
+  }
   const availLevels = equipLevelsForItem(itemId);
-  const level = prev && availLevels.includes(prev.level) ? prev.level : (availLevels[0] ?? 0);
+  const level = prev && availLevels.includes(prev.level) ? prev.level : (availLevels.at(-1) ?? 0);
   const availGrades = equipGradesForItem(itemId);
   const grade = prev && availGrades.includes(prev.grade) ? prev.grade : 0;
-  next.push({ id: itemId, level, quality: prev?.quality ?? 0, grade });
+  next.push({ id: itemId, level, quality: prev?.quality ?? 5, grade });
   emit('update-baseline', { key: 'nativeEquipment', value: next });
 }
 
@@ -1653,8 +2478,8 @@ function changeEquipField(slotId, key, rawValue) {
 }
 
 .cn-direct-modal {
-  width: min(880px, 100%);
-  height: min(80vh, 680px);
+  width: min(920px, 100%);
+  height: min(84vh, 720px);
   display: flex;
   flex-direction: column;
   background: var(--surface);
@@ -1665,25 +2490,430 @@ function changeEquipField(slotId, key, rawValue) {
   overflow: hidden;
 }
 
-.cn-direct-modal.is-pet-cultivation { height: min(80vh, 712px); }
+.cn-direct-modal.is-pet-cultivation { height: min(84vh, 736px); }
 .cn-direct-modal-backdrop[data-theme='dark'] > .cn-direct-modal {
   box-shadow: 0 18px 42px -12px rgb(0 0 0 / .65), 0 2px 8px rgb(0 0 0 / .35);
+}
+
+.cn-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+  opacity: 0;
+  pointer-events: none;
 }
 
 .modal-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  padding: 10px 14px;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  padding: 9px 14px;
   background: var(--panel);
   border-bottom: 1px solid var(--line);
 }
 
 .modal-title-group {
   display: flex;
-  align-items: baseline;
+  align-items: center;
+  flex-wrap: wrap;
   gap: 8px;
+  min-width: 0;
+}
+
+.modal-actor-switcher {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.modal-actor-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 8px 2px 4px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-btn);
+  background: var(--surface);
+  color: var(--body);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.modal-actor-pill.active {
+  border-color: var(--mark);
+  background: var(--mark-soft);
+  color: var(--mark-deep);
+  font-weight: 700;
+}
+
+.modal-actor-avatar {
+  width: 18px;
+  height: 18px;
+  border-radius: 2px;
+  background: var(--panel);
+  border: 1px solid var(--line-strong);
+  font-size: 11px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.modal-actor-pill.active .modal-actor-avatar {
+  background: var(--mark);
+  border-color: var(--mark);
+  color: var(--on-sel);
+}
+
+.modal-stat-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  padding: 6px 14px;
+  background: var(--wash);
+  border-bottom: 1px solid var(--line);
+}
+
+.stat-strip-identity {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.stat-strip-badge {
+  padding: 1px 6px;
+  border-radius: 2px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--body);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.stat-strip-badge.is-primary {
+  border-color: var(--mark);
+  background: var(--mark-soft);
+  color: var(--mark-deep);
+  font-weight: 700;
+}
+
+.stat-strip-badge.is-pet {
+  border-color: var(--focus);
+  background: var(--focus-soft);
+  color: var(--ink);
+}
+
+.stat-strip-metrics {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.stat-strip-cell {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 5px;
+  font-size: 12px;
+}
+
+.stat-strip-cell small {
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.stat-strip-cell strong {
+  color: var(--ink);
+  font-size: 12px;
+}
+
+.role-modal-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 12px 14px;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  align-items: start;
+}
+
+.role-modal-col {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+
+.role-card {
+  display: grid;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-card);
+  background: var(--panel);
+}
+
+.role-card.is-warning {
+  border-color: var(--mark);
+  background: var(--mark-soft);
+}
+
+.role-mode-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.role-mode-pills {
+  display: inline-flex;
+  padding: 2px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-btn);
+  background: var(--surface);
+  gap: 2px;
+}
+
+.role-mode-pills button {
+  padding: 3px 8px;
+  border: 0;
+  border-radius: 2px;
+  background: transparent;
+  color: var(--body);
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.role-mode-pills button.active {
+  background: var(--sel);
+  color: var(--on-sel);
+  font-weight: 700;
+}
+
+.role-check-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.role-passive-notice {
+  padding: 5px 8px;
+  border-radius: var(--r-btn);
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--body);
+  font-size: 11px;
+}
+
+.role-block-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.role-block-head.is-spaced {
+  margin-top: 4px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+}
+
+.role-block-head strong {
+  font-size: 12px;
+  color: var(--ink);
+}
+
+.role-block-head small {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.role-head-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.role-inline-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  color: var(--body);
+  cursor: pointer;
+}
+
+.role-rank-grid {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 4px;
+}
+
+.role-grade-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 4px;
+}
+
+.role-seg-btn {
+  padding: 4px 2px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-btn);
+  background: var(--surface);
+  color: var(--body);
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.role-seg-btn:hover {
+  border-color: var(--focus);
+  color: var(--ink);
+}
+
+.role-seg-btn.active {
+  border-color: var(--sel);
+  background: var(--sel);
+  color: var(--on-sel);
+  font-weight: 700;
+}
+
+.role-runes-list {
+  display: grid;
+  gap: 6px;
+}
+
+.role-rune-num {
+  width: 48px;
+  padding: 2px 5px;
+  border: 1px solid var(--line-field);
+  border-radius: var(--r-btn);
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 12px;
+}
+
+.role-auto-skills-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.role-auto-skill-card {
+  display: grid;
+  gap: 3px;
+  padding: 6px 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-btn);
+  background: var(--surface);
+}
+
+.role-auto-skill-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 12px;
+}
+
+.role-auto-skill-card small {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.role-auto-skill-lv {
+  font-weight: 700;
+  color: var(--mark-deep);
+}
+
+.role-stepper-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.role-step-btn {
+  width: 24px;
+  height: 24px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-btn);
+  background: var(--surface);
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.role-step-btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.role-step-presets {
+  display: inline-flex;
+  gap: 4px;
+  margin-inline-start: auto;
+}
+
+.role-field-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.role-input-field {
+  display: grid;
+  gap: 3px;
+  font-size: 11px;
+  color: var(--body);
+}
+
+.role-input-field input {
+  padding: 4px 7px;
+  border: 1px solid var(--line-field);
+  border-radius: var(--r-btn);
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 12px;
+}
+
+.role-input-field input:disabled {
+  opacity: 0.58;
+}
+
+.role-hint {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.role-issue-list {
+  margin: 0;
+  padding-left: 16px;
+  font-size: 11px;
+  color: var(--mark-deep);
+  display: grid;
+  gap: 3px;
+}
+
+@media (max-width: 760px) {
+  .role-modal-body {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 .modal-eyebrow {

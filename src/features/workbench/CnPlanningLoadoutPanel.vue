@@ -107,7 +107,7 @@
                     class="cn-seg-btn"
                     :class="{ active: Number(baseline.soulessenceGrade) === grade }"
                     :data-testid="`cn-soulessence-grade-btn-${grade}`"
-                    :title="`${grade + 1}张 · ${grade}星`"
+                    :data-cn-tooltip="`${grade + 1}张 · ${grade}星`"
                     @click="update('soulessenceGrade', grade)"
                   >
                     <span>{{ grade }}星</span>
@@ -141,6 +141,8 @@
 
 <script setup>
 import { computed } from 'vue';
+import { buildCnDefaultSoulessenceSelection } from '../../domain/cnLoadoutDefaults';
+import { getHeroSoulessenceRecommendations } from '../../domain/cnLoadoutRecommendations';
 import CnDrawerPicker from './CnDrawerPicker.vue';
 import CnLevelSliderInput from './CnLevelSliderInput.vue';
 import NativeEquipmentPanel from './NativeEquipmentPanel.vue';
@@ -160,18 +162,7 @@ const props = defineProps({
 const emit = defineEmits(['update-baseline', 'load-catalog']);
 
 const heroRow = computed(() => props.catalog?.tables.hero.find(h => h.id === props.characterId) ?? null);
-
-function parseIdPipe(raw) {
-  return new Set(
-    String(raw ?? '')
-      .split('|')
-      .map(s => Number(s.trim()))
-      .filter(n => Number.isSafeInteger(n) && n > 0),
-  );
-}
-
-const recTier1Ids = computed(() => parseIdPipe(heroRow.value?.recommend_soulessence1));
-const recTier2Ids = computed(() => parseIdPipe(heroRow.value?.recommend_soulessence2));
+const soulRecs = computed(() => getHeroSoulessenceRecommendations(props.catalog, props.characterId));
 
 const souls = computed(() =>
   (props.catalog?.tables.soulessence ?? []).filter(
@@ -187,15 +178,18 @@ const soulRarityChips = computed(() =>
 
 const soulPickerOptions = computed(() => {
   const pos = heroRow.value?.position;
+  const recById = soulRecs.value.byId;
   return souls.value.map(item => {
-    const isRec1 = recTier1Ids.value.has(item.id);
-    const isRec2 = recTier2Ids.value.has(item.id);
-    const isRec = isRec1 || isRec2;
+    const recEntry = recById[item.id] ?? null;
+    const isRec = Boolean(recEntry);
     const isClassMatch = pos != null && item.validProfession === pos;
     const isCurrent = item.id === props.baseline.soulessenceId;
     const categories = [];
     if (isRec) categories.push('推荐');
     categories.push(isClassMatch ? '本职业可用' : '全职业通用');
+    const recRank = recEntry
+      ? (recEntry.tier === 1 ? 20000 : 10000) + (item.rarity ?? 0) * 100 - recEntry.order
+      : 0;
     return {
       value: item.id,
       label: item.displayName,
@@ -204,10 +198,12 @@ const soulPickerOptions = computed(() => {
       categories,
       secondaryGroup: item.rarity ? `${item.rarity}★` : '',
       recommended: isRec || isCurrent,
-      recommendedTag: isRec1 || isRec2 ? '推荐' : isCurrent ? '当前' : '',
-      recommendedTone: isRec1 ? 'mark' : 'focus',
-      sortRank: (isRec1 ? 3000 : isRec2 ? 2000 : 0) + (isClassMatch ? 500 : 0) + (item.rarity ?? 0) * 10,
-      keywords: `${item.id} ${item.displayName} ${item.displayDescription ?? ''}`,
+      recommendedTag: recEntry ? recEntry.label : isCurrent ? '当前' : '',
+      recommendedTone: recEntry ? (recEntry.tier === 1 ? 'mark' : 'focus') : 'ok',
+      sortRank: recEntry
+        ? recRank
+        : (isCurrent ? 5000 : 0) + (isClassMatch ? 500 : 0) + (item.rarity ?? 0) * 10,
+      keywords: `${item.id} ${item.displayName} ${recEntry?.label ?? ''} ${item.displayDescription ?? ''}`,
     };
   });
 });
@@ -256,8 +252,16 @@ function updateSoulLevel(raw) {
 
 function updateSoul(value) {
   const nextId = value === '' || value == null ? null : Number(value);
+  const wasEmpty = props.baseline.soulessenceId == null || props.baseline.soulessenceId === '';
   emit('update-baseline', { key: 'soulessenceId', value: nextId });
   if (nextId != null) {
+    if (wasEmpty && props.catalog) {
+      const defaults = buildCnDefaultSoulessenceSelection(props.catalog, nextId);
+      emit('update-baseline', { key: 'soulessenceRank', value: defaults.soulessenceRank });
+      emit('update-baseline', { key: 'soulessenceLevel', value: defaults.soulessenceLevel });
+      emit('update-baseline', { key: 'soulessenceGrade', value: defaults.soulessenceGrade });
+      return;
+    }
     const nextRanks = ranksForSoul(nextId);
     const nextMax = nextRanks.length ? Math.max(...nextRanks.map(r => r.rankLevelLimit ?? 100)) : 100;
     const curLevel = Number(props.baseline.soulessenceLevel ?? 1);

@@ -1,5 +1,7 @@
 <script>
-import {getWorkbenchLiveAssetUrl} from '../../data/cnCharacterPortraits';
+import { getWorkbenchLiveAssetUrl } from '../../data/cnCharacterPortraits';
+import { getCnPetDisplayMeta } from '../../domain/cnLoadoutRecommendations';
+import { CN_LIVE_35102511_SOURCE_ID } from '../../simulation/compiler/cnSourceSnapshot';
 
 export const CN_ELEMENT_CATALOG = Object.freeze([
   { id: 0, key: 'wu', label: '无', cssVar: '--el-wu' },
@@ -52,12 +54,13 @@ const kiboPortraitPaths = new Set(
   Object.keys(import.meta.glob('/public/assets/loadout/tex_icon_pet_*.png'))
 );
 
-export function resolveCnKiboPortraitUrl(petId) {
+export function resolveCnKiboPortraitUrl(petId, sourceSnapshotId = CN_LIVE_35102511_SOURCE_ID) {
   const id = Number(petId);
   if (!Number.isSafeInteger(id) || id <= 0) return '';
-  const filename=`tex_icon_pet_${id}.png`;
-  const live=getWorkbenchLiveAssetUrl(filename);
-  if(live)return live;
+  const meta = getCnPetDisplayMeta(id, sourceSnapshotId);
+  const filename = meta?.icon || `tex_icon_pet_${id}.png`;
+  const live = getWorkbenchLiveAssetUrl(filename);
+  if (live) return live;
   const path = `/assets/loadout/${filename}`;
   return kiboPortraitPaths.has(`/public${path}`) ? path : '';
 }
@@ -66,7 +69,12 @@ export function getCnElementMeta(elementId) {
   return ELEMENT_BY_ID.get(Number(elementId)) ?? null;
 }
 
-export function resolveCnPetElementIds(petId, fallbackElementLabel = '') {
+export function resolveCnPetElementIds(petId, fallbackElementLabel = '', sourceSnapshotId = CN_LIVE_35102511_SOURCE_ID) {
+  const meta = getCnPetDisplayMeta(petId, sourceSnapshotId);
+  if (Array.isArray(meta?.elementIds) && meta.elementIds.length) {
+    const valid = meta.elementIds.map(Number).filter(id => ELEMENT_BY_ID.has(id));
+    if (valid.length) return valid;
+  }
   const raw = CN_3217420_PET_ELEMENTS[Number(petId)];
   if (raw) {
     return raw
