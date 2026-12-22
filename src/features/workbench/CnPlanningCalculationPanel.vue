@@ -70,6 +70,80 @@
             @update:model-value="setRoomTarget(selectedRoom, Number($event))"
           />
         </div>
+        <div
+          v-if="selectedRoom && selectableAbyssEnvironments.length"
+          class="picker-field span-full cn-abyss-buff-field"
+          data-testid="cn-abyss-buff-picker"
+        >
+          <div class="field-head">
+            <span>房间环境增益（3 选 1）</span>
+            <small>{{ selectedAbyssEnvironment ? selectedAbyssEnvironment.name : '默认未选' }}</small>
+            <select
+              class="cn-sr-only"
+              data-testid="cn-target-abyss-buff"
+              :value="selectedAbyssBuffId ?? ''"
+              @change="selectAbyssBuff($event.target.value)"
+            >
+              <option value="">未选</option>
+              <option
+                v-for="env in selectableAbyssEnvironments"
+                :key="env.id"
+                :value="env.id"
+              >
+                {{ env.name }}
+              </option>
+            </select>
+          </div>
+          <div class="cn-seg-group cn-abyss-buff-group" role="radiogroup" aria-label="房间环境增益（3 选 1）">
+            <button
+              type="button"
+              role="radio"
+              class="cn-seg-pill"
+              :class="{ active: selectedAbyssBuffId == null }"
+              :aria-checked="selectedAbyssBuffId == null"
+              data-testid="cn-abyss-buff-option-none"
+              @click="selectAbyssBuff(null)"
+            >
+              未选
+            </button>
+            <button
+              v-for="env in selectableAbyssEnvironments"
+              :key="env.id"
+              type="button"
+              role="radio"
+              class="cn-seg-pill"
+              :class="{ active: Number(selectedAbyssBuffId) === Number(env.id) }"
+              :aria-checked="Number(selectedAbyssBuffId) === Number(env.id)"
+              :data-abyss-buff-id="env.id"
+              :data-cn-tooltip="formatCnAbyssEnvironmentSummary(env) || undefined"
+              data-testid="cn-abyss-buff-option"
+              @click="selectAbyssBuff(env.id)"
+            >
+              {{ env.name }}
+            </button>
+          </div>
+          <p class="cn-abyss-env-desc" data-testid="cn-abyss-buff-description">
+            <template v-if="selectedAbyssEnvironment">
+              <strong>{{ selectedAbyssEnvironment.name }}</strong>：{{ formatCnAbyssEnvironmentSummary(selectedAbyssEnvironment) }}
+            </template>
+            <template v-else>
+              当前未选择房间环境增益（按无额外环境增益结算）；可任选上方 3 项之一参与模拟。
+            </template>
+          </p>
+        </div>
+        <div
+          v-else-if="selectedRoom && selectedRoom.environment"
+          class="picker-field span-full cn-abyss-permanent-env"
+          data-testid="cn-abyss-permanent-env"
+        >
+          <div class="field-head">
+            <span>房间环境</span>
+            <small>{{ selectedRoom.environment.name }}</small>
+          </div>
+          <p class="cn-abyss-env-desc">
+            <strong>{{ selectedRoom.environment.name }}</strong>：{{ formatCnAbyssEnvironmentSummary(selectedRoom.environment) }}
+          </p>
+        </div>
         <template v-else>
           <div class="picker-field span-full">
             <div class="field-head">
@@ -259,7 +333,7 @@
             type="button"
             class="cn-seg-pill"
             :class="{ active: Number(baseline.talentRank) === Number(rank.rank) }"
-            :title="rank.levelLimit == null ? `阶段${rank.rank}` : `阶段${rank.rank} · 等级上限${rank.levelLimit}`"
+            :data-cn-tooltip="rank.levelLimit == null ? `阶段${rank.rank}` : `阶段${rank.rank} · 等级上限${rank.levelLimit}`"
             @click="update('talentRank', rank.rank)"
           >{{ rank.rank }}阶</button>
         </div>
@@ -361,6 +435,7 @@ import {getCnAbyssRooms,getCnEnemyPresets,getCnEnemyPresetLevels} from '../../da
 import {CN_LIVE_35102511_SOURCE_ID,CN_PUBLIC_BETA_SOURCE_ID} from '../../simulation/compiler/cnSourceSnapshot';
 import { resolveCnHeroFavorabilityBonus } from '../../domain/cnPanelCultivation';
 import { formatInputNumber, formatStat } from './cnDisplayFormat';
+import { formatCnAbyssEnvironmentSummary } from './cnCoreBuffPresentation';
 import CnCritModeControl from './CnCritModeControl.vue';
 import CnDrawerPicker from './CnDrawerPicker.vue';
 import CnLevelSliderInput from './CnLevelSliderInput.vue';
@@ -383,6 +458,19 @@ const enemyPresets=computed(()=>getCnEnemyPresets(props.sourceSnapshotId));
 const abyssRooms=computed(()=>getCnAbyssRooms(props.sourceSnapshotId));
 const enemyNames=computed(()=>new Map(enemyPresets.value.map(enemy=>[enemy.id,enemy.name])));
 const selectedRoom=computed(()=>abyssRooms.value.find(room=>room.id===props.baseline.targetEnemyPreset?.abyssRoomId));
+const selectableAbyssEnvironments=computed(()=>selectedRoom.value?.selectableEnvironments??[]);
+const selectedAbyssBuffId=computed(()=>{
+  const raw=props.baseline.targetEnemyPreset?.selectedAbyssBuffId;
+  if(raw==null||raw==='')return null;
+  const num=Number(raw);
+  if(!Number.isSafeInteger(num))return null;
+  return selectableAbyssEnvironments.value.some(env=>Number(env.id)===num)?num:null;
+});
+const selectedAbyssEnvironment=computed(()=>
+  selectedAbyssBuffId.value==null
+    ? null
+    : selectableAbyssEnvironments.value.find(env=>Number(env.id)===selectedAbyssBuffId.value)??null
+);
 const roomTargets=room=>room.waves.flatMap((wave,index)=>wave.enemies.map(({enemyId,packId})=>({
   enemyId,packId,spawnObjectId:wave.spawnObjectId,wave:index+1,
 })));
@@ -405,7 +493,35 @@ const enemyLevels=computed(()=>levelsFor(selectedEnemy.value?.id,props.baseline.
 const updateEnemyPreset=value=>emit('update-baseline',{key:'targetEnemyPreset',value});
 function setRoomTarget(room,index){
   const {enemyId,packId,spawnObjectId}=roomTargets(room)[index];
-  updateEnemyPreset({enemyId,packId,spawnObjectId,level:room.level,abyssRoomId:room.id});
+  const prevBuffId=props.baseline.targetEnemyPreset?.selectedAbyssBuffId;
+  const keepBuffId=prevBuffId!=null&&Array.isArray(room.selectableEnvironments)&&
+    room.selectableEnvironments.some(env=>Number(env.id)===Number(prevBuffId))
+    ? Number(prevBuffId)
+    : null;
+  updateEnemyPreset({
+    enemyId,
+    packId,
+    spawnObjectId,
+    level:room.level,
+    abyssRoomId:room.id,
+    ...(keepBuffId!=null?{selectedAbyssBuffId:keepBuffId}:{}),
+  });
+}
+function selectAbyssBuff(rawValue){
+  const preset=props.baseline.targetEnemyPreset;
+  if(!preset||!selectedRoom.value)return;
+  const nextId=rawValue===''||rawValue==null?null:Number(rawValue);
+  const validId=nextId!=null&&Number.isSafeInteger(nextId)&&
+    selectableAbyssEnvironments.value.some(env=>Number(env.id)===nextId)
+    ? nextId
+    : null;
+  const nextPreset={...preset};
+  if(validId!=null){
+    nextPreset.selectedAbyssBuffId=validId;
+  }else{
+    delete nextPreset.selectedAbyssBuffId;
+  }
+  updateEnemyPreset(nextPreset);
 }
 function selectRoom(value){
   const room=abyssRooms.value.find(row=>row.id===Number(value));
@@ -627,4 +743,21 @@ button:disabled { opacity: .55; cursor: default; }
   color: var(--ink);
 }
 .cn-hero-favorability small { color: var(--muted); }
+.cn-abyss-buff-field,
+.cn-abyss-permanent-env {
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-btn);
+  background: var(--surface);
+}
+.cn-abyss-env-desc {
+  margin: 2px 0 0;
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--body);
+}
+.cn-abyss-env-desc strong {
+  color: var(--ink);
+  font-weight: 600;
+}
 </style>

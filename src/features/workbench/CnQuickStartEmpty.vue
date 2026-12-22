@@ -3,7 +3,7 @@
     <div class="cn-qs-header">
       <span class="cn-qs-eyebrow">星原档案室 · 排轴快速开始</span>
       <h3>当前方案尚未编排动作</h3>
-      <p>可一键载入公测参考示例并立即计算，或从预设库、实战战报导入，也可以直接在轨道选择角色并排入技能。</p>
+      <p>可一键载入{{ exampleScopeLabel }}并立即计算，或从预设库、实战战报导入，也可以直接在轨道选择角色并排入技能。</p>
     </div>
     <div class="cn-qs-actions">
       <button
@@ -35,7 +35,20 @@
 </template>
 
 <script setup>
+import { computed } from 'vue';
+import { CN_LIVE_35102511_SOURCE_ID, CN_PUBLIC_BETA_SOURCE_ID } from '../../simulation/compiler/cnSourceSnapshot';
+
+const props = defineProps({
+  sourceSnapshotId: { type: String, default: '' },
+});
+
 const emit = defineEmits(['quick-start', 'open-presets', 'open-lab']);
+
+const exampleScopeLabel = computed(() => {
+  if (props.sourceSnapshotId === CN_LIVE_35102511_SOURCE_ID) return '正式服参考示例';
+  if (props.sourceSnapshotId === CN_PUBLIC_BETA_SOURCE_ID) return '公测参考示例';
+  return '参考示例';
+});
 </script>
 
 <style scoped>

@@ -592,6 +592,8 @@ describe('TimelineGridPreview', () => {
 
     expect(marker.classes()).toContain('switch-event-marker');
     expect(marker.classes()).not.toContain('action-block');
+    expect(marker.attributes('title')).toBeUndefined();
+    expect(marker.attributes('data-cn-tooltip')).toBeTruthy();
     expect(marker.attributes()).toMatchObject({
       'data-action-id': 'switch-b',
       'data-start-frame': '90',
@@ -7979,6 +7981,515 @@ describe('TimelineGridPreview', () => {
       expect(ghostHit.attributes('data-cn-tooltip')).toBe('3.14s · 源千代 · 普攻 3段·第1击 · 鬼手协同');
     } finally {
       wrapper.unmount();
+    }
+  });
+
+  it('Wave 2: renders dodge (闪), perfect-parry (挡), plunging-attack (跳), and derived dodge-attack (闪A) with ≥8px blocks, static handoff drag snap, and Shift/RMB/Space+LMB keystrip markers', async () => {
+    const wrapper = mount(TimelineGridPreview, {
+      attachTo: document.body,
+      props: createTimelineProps({
+        compactPlanning: true,
+        planningMode: true,
+        snapMs: 20,
+        durationMs: 30000,
+        cnStaticHandoffCatalog: true,
+        cnPlanningSourceSnapshotId: 'cn-pc-35102511-planning',
+        cnPlanningBaseline: { grade: 0, initialEnergy: 100 },
+        cnPlanningBaselinesByCharacter: { 104001: { grade: 0, initialEnergy: 100 } },
+        actors: [{ id: 'actor-104001', characterId: 104001, name: '源千代' }],
+        actions: [
+          {
+            id: 'chiyo-dodge',
+            type: 'skill',
+            actorId: 'actor-104001',
+            actorCharacterId: 104001,
+            skillId: 10400114,
+            inputSkillId: 10400114,
+            actionKind: 'dodge',
+            inputActionKind: 'dodge',
+            name: '闪避',
+            timelineName: '闪避',
+            shortName: '闪',
+            startMs: 0,
+            durationMs: 560,
+            displayDurationMs: 560,
+            timing: { status: 'computed' },
+          },
+          {
+            id: 'chiyo-dodge-a',
+            type: 'skill',
+            actorId: 'actor-104001',
+            actorCharacterId: 104001,
+            skillId: 10400115,
+            inputSkillId: 10400101,
+            actionKind: 'normal-attack',
+            inputActionKind: 'normal-attack',
+            name: '普攻',
+            timelineName: '普攻',
+            shortName: 'A',
+            mainLifecycle: { controlId: 10400115, formIndex: 0 },
+            startMs: 200,
+            durationMs: 800,
+            displayDurationMs: 800,
+            timing: { status: 'computed' },
+          },
+          {
+            id: 'chiyo-parry',
+            type: 'skill',
+            actorId: 'actor-104001',
+            actorCharacterId: 104001,
+            skillId: 10400127,
+            inputSkillId: 10400127,
+            actionKind: 'perfect-parry',
+            inputActionKind: 'perfect-parry',
+            name: '格挡',
+            timelineName: '格挡',
+            shortName: '挡',
+            startMs: 1400,
+            durationMs: 2800,
+            displayDurationMs: 2800,
+            timing: { status: 'pending' },
+          },
+          {
+            id: 'chiyo-plunge',
+            type: 'skill',
+            actorId: 'actor-104001',
+            actorCharacterId: 104001,
+            skillId: 10400111,
+            inputSkillId: 10400111,
+            actionKind: 'plunging-attack',
+            inputActionKind: 'plunging-attack',
+            name: '跳劈',
+            timelineName: '跳劈',
+            shortName: '跳',
+            startMs: 4800,
+            durationMs: 4400,
+            displayDurationMs: 4400,
+            timing: { status: 'pending' },
+          },
+        ],
+      }),
+    });
+    try {
+      await nextTick();
+      // Derived 204 dodge-attack (10400115) displays as 闪A on timeline block & tooltip
+      const dodgeAtkBlock = wrapper.get('[data-testid="workbench-timeline-action"][data-action-id="chiyo-dodge-a"]');
+      expect(dodgeAtkBlock.text()).toContain('闪A');
+      expect(dodgeAtkBlock.attributes('data-cn-tooltip')).toContain('闪A');
+
+      // Tactical blocks all have non-zero width style (never 0% / 1px hairline)
+      for (const id of ['chiyo-dodge', 'chiyo-parry', 'chiyo-plunge']) {
+        const block = wrapper.get(`[data-testid="workbench-timeline-action"][data-action-id="${id}"]`);
+        expect(block.attributes('style')).toMatch(/width:\s*[1-9]/);
+      }
+
+      // Top keystrip (TimelineOperationAxis) renders Shift (arrow SVG + sr-only Shift), RMB (Mouse1), and Space+LMB (plunge)
+      const opMarkers = wrapper.findAll('[data-testid="workbench-timeline-operation-marker"]');
+      const dodgeMarker = opMarkers.find(m => m.attributes('data-command') === 'dodge');
+      expect(dodgeMarker).toBeTruthy();
+      expect(dodgeMarker.attributes('data-key-code')).toBe('ShiftLeft');
+      expect(dodgeMarker.find('.op-shift-svg').exists()).toBe(true);
+      expect(dodgeMarker.attributes('data-cn-tooltip')).toContain('Shift');
+      expect(dodgeMarker.attributes('aria-label')).toContain('Shift');
+
+      const parryMarker = opMarkers.find(m => m.attributes('data-command') === 'perfect-parry');
+      expect(parryMarker).toBeTruthy();
+      expect(parryMarker.attributes('data-key-code')).toBe('Mouse1');
+      expect(parryMarker.find('.op-mouse-svg').exists()).toBe(true);
+      expect(parryMarker.attributes('data-cn-tooltip')).toContain('RMB');
+
+      const plungeMarker = opMarkers.find(m => m.attributes('data-command') === 'plunging-attack');
+      expect(plungeMarker).toBeTruthy();
+      expect(plungeMarker.attributes('data-key-code')).toBe('Mouse0');
+      expect(plungeMarker.find('.op-mouse-svg').exists()).toBe(true);
+      expect(plungeMarker.attributes('data-cn-tooltip')).toContain('Space+LMB');
+      expect(plungeMarker.attributes('aria-label')).toContain('Space+LMB');
+    } finally {
+      wrapper.unmount();
+    }
+  });
+
+  it('35102511 8-way handoff snaps (E->dodge/parry/plunge, dodge->A->闪A->E/A, plunge->A/E, parry->dodge), rejects unverified unknown/candidate snaps, and renders 209/204 tooltips', async () => {
+    const live = 'cn-pc-35102511-planning';
+    const laneWidth = 3000; // 30000ms / 3000px => 1px = 10ms, 6px snap window = 60ms
+    const xForMs = ms => (ms / 30000) * laneWidth;
+
+    const mountScenario = async ({ characterId = 104001, actorName = '源千代', actions, selectedActionId }) => {
+      const wrapper = mount(TimelineGridPreview, {
+        attachTo: document.body,
+        props: createTimelineProps({
+          compactPlanning: true,
+          planningMode: true,
+          durationMs: 30000,
+          snapMs: 20,
+          cnStaticHandoffCatalog: true,
+          cnPlanningSourceSnapshotId: live,
+          cnPlanningBaseline: { grade: 0, firstPassiveStartup: 0 },
+          cnPlanningBaselinesByCharacter: { [characterId]: { grade: 0, firstPassiveStartup: 0 } },
+          actors: [{ id: `actor-${characterId}`, characterId, name: actorName }],
+          actions,
+          selectedActionId,
+          selectedActionIds: [selectedActionId],
+          cnHandoffGuides: [],
+          cnHandoffPrefixKey: '',
+        }),
+      });
+      wrapper.get('[data-testid="workbench-timeline-lane"]').element.getBoundingClientRect = () => ({
+        left: 0, top: 0, right: laneWidth, bottom: 200, width: laneWidth, height: 200, x: 0, y: 0, toJSON: () => ({}),
+      });
+      await nextTick();
+      return wrapper;
+    };
+
+    // 1) Normal -> tactical (Chiyo E@0 -> dodge / perfect-parry / plunging-attack: earliest=20ms, safe=400ms)
+    for (const [kind, skillId, shortName] of [
+      ['dodge', 10400114, '闪'],
+      ['perfect-parry', 10400127, '挡'],
+      ['plunging-attack', 10400111, '跳'],
+    ]) {
+      const wrapper = await mountScenario({
+        actions: [
+          {
+            id: 'chiyo-e',
+            type: 'skill',
+            actorId: 'actor-104001',
+            actorCharacterId: 104001,
+            skillId: 10400112,
+            inputSkillId: 10400112,
+            actionKind: 'star-skill',
+            inputActionKind: 'star-skill',
+            name: '百斩·一瞬',
+            shortName: 'E',
+            startMs: 0,
+            durationMs: 400,
+            displayDurationMs: 400,
+            optimalDisplayCutoffMs: 400,
+            optimalDisplayNaturalDurationMs: 3420,
+            sourceSnapshotId: live,
+          },
+          {
+            id: `chiyo-${kind}`,
+            type: 'skill',
+            actorId: 'actor-104001',
+            actorCharacterId: 104001,
+            skillId,
+            inputSkillId: skillId,
+            actionKind: kind,
+            inputActionKind: kind,
+            name: shortName,
+            shortName,
+            startMs: 2000,
+            durationMs: 500,
+            displayDurationMs: 500,
+            sourceSnapshotId: live,
+          },
+        ],
+        selectedActionId: `chiyo-${kind}`,
+      });
+      try {
+        const block = wrapper.get(`[data-testid="workbench-timeline-action"][data-action-id="chiyo-${kind}"]`);
+        if (kind === 'perfect-parry') {
+          expect(block.attributes('data-cn-tooltip') || '').toContain(
+            '固定靶无来袭场景下仅建模主动架势与取消后摇，不含极限格挡/弹反伤害',
+          );
+        }
+        block.element.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, button: 0, clientX: xForMs(2000), clientY: 60 }));
+        // Drag near safe 400ms (420ms is 2px away, within 6px window)
+        window.dispatchEvent(new MouseEvent('pointermove', { clientX: xForMs(420), clientY: 60 }));
+        await nextTick();
+        const alignSafe = wrapper.get('[data-testid="cn-action-drag-align-line"]');
+        expect(alignSafe.attributes('data-start-ms'), `${kind} safe`).toBe('400');
+        expect(alignSafe.attributes('data-handoff-snap'), `${kind} safe kind`).toBe('safe');
+        // Drag near earliest 20ms (40ms is 2px away)
+        window.dispatchEvent(new MouseEvent('pointermove', { clientX: xForMs(40), clientY: 60 }));
+        await nextTick();
+        const alignEarliest = wrapper.get('[data-testid="cn-action-drag-align-line"]');
+        expect(alignEarliest.attributes('data-start-ms'), `${kind} earliest`).toBe('20');
+        expect(alignEarliest.attributes('data-handoff-snap'), `${kind} earliest kind`).toBe('earliest');
+        window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+        await nextTick();
+      } finally {
+        wrapper.unmount();
+      }
+    }
+
+    // 2) 闪A (204#XX15) predecessor -> E (earliest=40ms, safe=240ms) and -> A (earliest=520ms, safe=520ms)
+    const dodgeAWrapper = await mountScenario({
+      actions: [
+        {
+          id: 'chiyo-dodge',
+          type: 'skill',
+          actorId: 'actor-104001',
+          actorCharacterId: 104001,
+          skillId: 10400114,
+          inputSkillId: 10400114,
+          actionKind: 'dodge',
+          inputActionKind: 'dodge',
+          name: '闪避',
+          shortName: '闪',
+          startMs: 0,
+          durationMs: 20,
+          displayDurationMs: 20,
+          sourceSnapshotId: live,
+        },
+        {
+          id: 'chiyo-da',
+          type: 'skill',
+          actorId: 'actor-104001',
+          actorCharacterId: 104001,
+          skillId: 10400115,
+          inputSkillId: 10400101,
+          actionKind: 'dodge-attack',
+          inputActionKind: 'normal-attack',
+          normalInputMode: 'tap',
+          provisionalDerived: true,
+          presentationHint: {
+            skillId: 10400115,
+            controlId: 10400115,
+            formIndex: 0,
+            bestCutoffDeltaMs: 220,
+            naturalDurationMs: 3660,
+            display: { variantKey: 'dodge-attack', variantName: '闪避普攻', shortName: '闪A' },
+          },
+          name: '闪A',
+          timelineName: '闪A',
+          shortName: '闪A',
+          startMs: 20,
+          durationMs: 220,
+          displayDurationMs: 220,
+          optimalDisplayCutoffMs: 220,
+          optimalDisplayNaturalDurationMs: 3660,
+          sourceSnapshotId: live,
+        },
+        {
+          id: 'chiyo-after-da-e',
+          type: 'skill',
+          actorId: 'actor-104001',
+          actorCharacterId: 104001,
+          skillId: 10400112,
+          inputSkillId: 10400112,
+          actionKind: 'star-skill',
+          inputActionKind: 'star-skill',
+          name: '百斩·一瞬',
+          shortName: 'E',
+          startMs: 2000,
+          durationMs: 400,
+          displayDurationMs: 400,
+          sourceSnapshotId: live,
+        },
+      ],
+      selectedActionId: 'chiyo-after-da-e',
+    });
+    try {
+      const daBlock = dodgeAWrapper.get('[data-testid="workbench-timeline-action"][data-action-id="chiyo-da"]');
+      expect(daBlock.attributes('data-cn-tooltip') || '').toContain('闪A');
+      expect(daBlock.attributes('data-cn-tooltip') || '').toContain('原生技能名：闪A');
+
+      const blockE = dodgeAWrapper.get('[data-testid="workbench-timeline-action"][data-action-id="chiyo-after-da-e"]');
+      blockE.element.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, button: 0, clientX: xForMs(2000), clientY: 60 }));
+      // 闪A@20 -> E safe = 20 + 220 = 240ms
+      window.dispatchEvent(new MouseEvent('pointermove', { clientX: xForMs(260), clientY: 60 }));
+      await nextTick();
+      expect(dodgeAWrapper.get('[data-testid="cn-action-drag-align-line"]').attributes('data-start-ms')).toBe('240');
+      expect(dodgeAWrapper.get('[data-testid="cn-action-drag-align-line"]').attributes('data-handoff-snap')).toBe('safe');
+      // 闪A@20 -> E earliest = 20 + 20 = 40ms
+      window.dispatchEvent(new MouseEvent('pointermove', { clientX: xForMs(60), clientY: 60 }));
+      await nextTick();
+      expect(dodgeAWrapper.get('[data-testid="cn-action-drag-align-line"]').attributes('data-start-ms')).toBe('40');
+      expect(dodgeAWrapper.get('[data-testid="cn-action-drag-align-line"]').attributes('data-handoff-snap')).toBe('earliest');
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+      await nextTick();
+    } finally {
+      dodgeAWrapper.unmount();
+    }
+
+    // 3) Plunging-attack@0 -> A (safe=1020ms) and Perfect-parry@0 -> dodge (safe=2660ms)
+    const tacticalPredWrapper = await mountScenario({
+      actions: [
+        {
+          id: 'chiyo-plunge',
+          type: 'skill',
+          actorId: 'actor-104001',
+          actorCharacterId: 104001,
+          skillId: 10400111,
+          inputSkillId: 10400111,
+          actionKind: 'plunging-attack',
+          inputActionKind: 'plunging-attack',
+          name: '跳劈',
+          shortName: '跳',
+          startMs: 0,
+          durationMs: 560,
+          displayDurationMs: 560,
+          sourceSnapshotId: live,
+        },
+        {
+          id: 'chiyo-a',
+          type: 'skill',
+          actorId: 'actor-104001',
+          actorCharacterId: 104001,
+          skillId: 10400101,
+          inputSkillId: 10400101,
+          actionKind: 'normal-attack',
+          inputActionKind: 'normal-attack',
+          normalInputMode: 'tap',
+          name: '普攻',
+          shortName: 'A1',
+          startMs: 3000,
+          durationMs: 260,
+          displayDurationMs: 260,
+          sourceSnapshotId: live,
+        },
+      ],
+      selectedActionId: 'chiyo-a',
+    });
+    try {
+      const blockA = tacticalPredWrapper.get('[data-testid="workbench-timeline-action"][data-action-id="chiyo-a"]');
+      blockA.element.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, button: 0, clientX: xForMs(3000), clientY: 60 }));
+      window.dispatchEvent(new MouseEvent('pointermove', { clientX: xForMs(1040), clientY: 60 }));
+      await nextTick();
+      expect(tacticalPredWrapper.get('[data-testid="cn-action-drag-align-line"]').attributes('data-start-ms')).toBe('1020');
+      expect(tacticalPredWrapper.get('[data-testid="cn-action-drag-align-line"]').attributes('data-handoff-snap')).toBe('safe');
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+      await nextTick();
+    } finally {
+      tacticalPredWrapper.unmount();
+    }
+
+    // 4) Unverified unknown guard: Chiyo perfect-parry@0 -> A (status='unknown', earliest=420, safe=null) MUST NOT snap
+    const unknownParryWrapper = await mountScenario({
+      actions: [
+        {
+          id: 'chiyo-parry',
+          type: 'skill',
+          actorId: 'actor-104001',
+          actorCharacterId: 104001,
+          skillId: 10400127,
+          inputSkillId: 10400127,
+          actionKind: 'perfect-parry',
+          inputActionKind: 'perfect-parry',
+          name: '格挡',
+          shortName: '挡',
+          startMs: 0,
+          durationMs: 2660,
+          displayDurationMs: 2660,
+          sourceSnapshotId: live,
+        },
+        {
+          id: 'chiyo-a-after-parry',
+          type: 'skill',
+          actorId: 'actor-104001',
+          actorCharacterId: 104001,
+          skillId: 10400101,
+          inputSkillId: 10400101,
+          actionKind: 'normal-attack',
+          inputActionKind: 'normal-attack',
+          normalInputMode: 'tap',
+          name: '普攻',
+          shortName: 'A1',
+          startMs: 4000,
+          durationMs: 260,
+          displayDurationMs: 260,
+          sourceSnapshotId: live,
+        },
+      ],
+      selectedActionId: 'chiyo-a-after-parry',
+    });
+    try {
+      const blockA = unknownParryWrapper.get('[data-testid="workbench-timeline-action"][data-action-id="chiyo-a-after-parry"]');
+      blockA.element.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, button: 0, clientX: xForMs(4000), clientY: 60 }));
+      // Drag to 440ms (only 2px from unknown earliest 420ms): MUST NOT snap!
+      window.dispatchEvent(new MouseEvent('pointermove', { clientX: xForMs(440), clientY: 60 }));
+      await nextTick();
+      expect(unknownParryWrapper.get('[data-testid="cn-action-drag-align-line"]').attributes('data-start-ms')).toBe('440');
+      expect(unknownParryWrapper.get('[data-testid="cn-action-drag-align-line"]').attributes('data-handoff-snap')).toBe('');
+      const markers = unknownParryWrapper.findAll('[data-testid="cn-handoff-marker"]');
+      expect(markers).toHaveLength(1);
+      expect(markers[0].attributes('data-snap-eligible')).toBe('false');
+      expect(markers[0].attributes('data-handoff-verified')).toBe('false');
+      expect(markers[0].classes()).toContain('is-unverified');
+      expect(markers[0].get('[data-testid="cn-handoff-marker-label"]').text()).toContain('（待核）');
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+      await nextTick();
+    } finally {
+      unknownParryWrapper.unmount();
+    }
+
+    // 5) Unverified candidate guard + native skillName tooltips: 199001 E@0 -> dodge (status='candidate', earliest=20, safe=null) MUST NOT snap, and 199001/109001 闪A show native skill names
+    const candidateWrapper = await mountScenario({
+      characterId: 199001,
+      actorName: '星临者',
+      actions: [
+        {
+          id: 'mc-e',
+          type: 'skill',
+          actorId: 'actor-199001',
+          actorCharacterId: 199001,
+          skillId: 19900112,
+          inputSkillId: 19900112,
+          actionKind: 'star-skill',
+          inputActionKind: 'star-skill',
+          name: '明耀之光',
+          shortName: 'E',
+          startMs: 0,
+          durationMs: 900,
+          displayDurationMs: 900,
+          sourceSnapshotId: live,
+        },
+        {
+          id: 'mc-dodge',
+          type: 'skill',
+          actorId: 'actor-199001',
+          actorCharacterId: 199001,
+          skillId: 19900114,
+          inputSkillId: 19900114,
+          actionKind: 'dodge',
+          inputActionKind: 'dodge',
+          name: '闪避',
+          shortName: '闪',
+          startMs: 2000,
+          durationMs: 20,
+          displayDurationMs: 20,
+          sourceSnapshotId: live,
+        },
+        {
+          id: 'mc-da',
+          type: 'skill',
+          actorId: 'actor-199001',
+          actorCharacterId: 199001,
+          skillId: 19900115,
+          inputSkillId: 19900101,
+          actionKind: 'dodge-attack',
+          inputActionKind: 'normal-attack',
+          name: '闪A',
+          shortName: '闪A',
+          startMs: 4000,
+          durationMs: 400,
+          displayDurationMs: 400,
+          sourceSnapshotId: live,
+        },
+      ],
+      selectedActionId: 'mc-dodge',
+    });
+    try {
+      const mcDa = candidateWrapper.get('[data-testid="workbench-timeline-action"][data-action-id="mc-da"]');
+      expect(mcDa.attributes('data-cn-tooltip') || '').toContain('闪A');
+      expect(mcDa.attributes('data-cn-tooltip') || '').toContain('原生技能名：冲刺攻击');
+
+      const mcDodge = candidateWrapper.get('[data-testid="workbench-timeline-action"][data-action-id="mc-dodge"]');
+      mcDodge.element.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, button: 0, clientX: xForMs(2000), clientY: 60 }));
+      // Drag to 40ms (only 2px from candidate earliest 20ms): MUST NOT snap!
+      window.dispatchEvent(new MouseEvent('pointermove', { clientX: xForMs(40), clientY: 60 }));
+      await nextTick();
+      expect(candidateWrapper.get('[data-testid="cn-action-drag-align-line"]').attributes('data-start-ms')).toBe('40');
+      expect(candidateWrapper.get('[data-testid="cn-action-drag-align-line"]').attributes('data-handoff-snap')).toBe('');
+      const markers = candidateWrapper.findAll('[data-testid="cn-handoff-marker"]');
+      expect(markers).toHaveLength(1);
+      expect(markers[0].attributes('data-snap-eligible')).toBe('false');
+      expect(markers[0].classes()).toContain('is-unverified');
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+      await nextTick();
+    } finally {
+      candidateWrapper.unmount();
     }
   });
 });

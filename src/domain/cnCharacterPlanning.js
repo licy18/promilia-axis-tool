@@ -215,12 +215,25 @@ export function createCnCharacterPlanningInput(options,source,loadoutCatalog=opt
     throw new Error('角色来源缓存与当前规划不一致');
   const target=support.targetEnemyPreset;
   const baseline=target?{...options.baseline,...target.stats,targetJointStrikeEnemyId:null}:options.baseline;
-  const input=createCnCharacterSourceInput({...source,actions:options.actions,observationMs:options.observationMs,
+  const planningHero=resolveCnPlanningSource(options.planning).heroes.find(row=>row.characterId===support.characterId);
+  const sourceRoster=planningHero?{...source.roster,characters:source.roster.characters.map(row=>row.characterId===support.characterId?
+    {...row,actions:[...row.actions,...(planningHero.actions??[]).filter(action=>!row.actions.some(existing=>existing.skillId===action.skillId))]}:row)}:source.roster;
+  const input=createCnCharacterSourceInput({...source,roster:sourceRoster,actions:options.actions,observationMs:options.observationMs,
     contactAdmission:options.contactAdmission??options.baseline?.contactAdmission??null,
     petCommandEnabled:options.petDeployments?.some(row=>row.ownerActorId===`actor-${support.characterId}`),
     allowIdle:actorContext.allowIdle===true||options.petCommands?.length>0,baseline:{...baseline,
     skillBaseLevels:support.skillPlan.levels,characterLevel:options.baseline.nativePanel?
       options.baseline.characterLevel:options.baseline.referenceCharacterLevel??50}});
+  if(input.cnCombatContract.sourceInputSequence?.inputs?.length){
+    const byId=new Map(options.actions.map(action=>[action.id,action]));
+    input.cnCombatContract.sourceInputSequence.inputs=input.cnCombatContract.sourceInputSequence.inputs.map(item=>{
+      const action=byId.get(item.actionId),sourceInputType=action?.inputType??item.inputType;
+      const runtimeInputType=sourceInputType===101?7:sourceInputType===301?11:sourceInputType;
+      return {...item,inputType:runtimeInputType,skillId:action?.skillId??item.skillId,
+        ...(sourceInputType===101||sourceInputType===301||sourceInputType===209?{sourceSlot:sourceInputType}:{}),
+        ...(action?.actionKind?{actionKind:action.actionKind}:{}),};
+    });
+  }
   applyCnCharacterBulletSceneReference(input,sceneReference);
   if(options.normalChainAuto){
     const definition=source.roster.characters[0].normalChain,request=options.normalChainAuto,last=options.actions.at(-1);

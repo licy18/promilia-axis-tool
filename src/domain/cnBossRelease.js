@@ -178,7 +178,7 @@ export function applyCnBossReleaseScope(input,petReference=null,{allowIdle=false
     throw new Error('输入不在当前固定 Boss 动作范围内。');
   const petOnly=project.actions.length===0&&petReference?.commands?.length>0;
   if (!team&&((!petOnly&&!(allowIdle&&project.actions.length===0)&&!Array.isArray(contract?.sourceInputSequence?.inputs)) ||
-      contract.sourceInputSequence?.inputs.some(item => ![1, 2, 3, 4, CN_PET_COMMAND_INPUT, CN_JOINT_STRIKE_INPUT, 11].includes(item.inputType)) ||
+        contract.sourceInputSequence?.inputs.some(item => ![1, 2, 3, 4, 7, 11, 101, 209, 301, CN_PET_COMMAND_INPUT, CN_JOINT_STRIKE_INPUT].includes(item.inputType)) ||
       contract.counterTriggers?.successors?.length || contract.counterDispels?.length))
     throw new Error('固定 Boss 验收版只接受常规来源窗口输入，反击与位移攻击暂缓。');
   const assumptions = project.metadata?.cnBossScenario;

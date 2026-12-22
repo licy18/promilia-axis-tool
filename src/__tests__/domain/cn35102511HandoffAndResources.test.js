@@ -117,16 +117,21 @@ describe('35102511 planning evidence',()=>{
     ]);
   });
 
-  it('uses independently witnessed five-way handoffs, A3 and both charge stages',()=>{
+  it('uses independently witnessed eight-way handoffs, A3 and both charge stages',()=>{
     const data=JSON.parse(readFileSync(new URL('../../data/cn35102511HandoffCatalog.json',import.meta.url),'utf8'));
     expect(data.reference.planningSourceSnapshotId).toBe(live);
     expect(data.characterIds).toHaveLength(24);
     for(const row of data.entries){
-      expect(Object.keys(row.transitions)).toEqual(['normal-attack','charged-attack','star-skill','ultimate','switch']);
+      const transitionKinds = ['normal-attack','charged-attack','star-skill','ultimate','dodge','perfect-parry','plunging-attack','switch'];
+      expect(Object.keys(row.transitions)).toEqual(transitionKinds);
+      for(const key of ['naturalStopDeltaMs','bestCutoffDeltaMs','lastDamageDeltaMs'])
+        if(Number.isFinite(row[key]))expect(row[key] % 20).toBe(0);
       for(const guide of Object.values(row.transitions)){
         expect(guide.reasons??[]).not.toContain('handoff-insufficient-sp');
         expect(guide.reasons??[]).not.toContain('compound-successor-unmeasured');
         expect(guide.reasons??[]).not.toContain('damage-evidence-unbound');
+        for(const key of ['safeDeltaMs','earliestDeltaMs','sustainedDeltaMs','predecessorStopDeltaMs','effectSafeDeltaMs'])
+          if(Number.isFinite(guide[key]))expect(guide[key] % 20).toBe(0);
         if(guide.safeDeltaMs!=null)expect(guide.safeDeltaMs).toBeLessThanOrEqual(row.naturalStopDeltaMs);
       }
     }
@@ -138,6 +143,27 @@ describe('35102511 planning evidence',()=>{
       .toEqual([[null,0],[120,1],[1200,2]]);
     expect(data.entries.filter(row=>row.characterId===104001&&row.compound?.inputControlId===10400110)
       .map(row=>[row.compound.chargeDurationMs,row.compound.tailFormIndex])).toEqual([[120,1],[1200,2]]);
+  });
+
+  it('consumes measured tactical handoffs and the exact opening dodge-attack without a report',()=>{
+    const catalog=CN_PLANNING_CATALOGS.find(row=>row.sourceSnapshotId===live);
+    const planning=normalizeCnPlanning({mode:CN_PLANNING_MODE,source:catalog});
+    const characterId=101003,actorId='actor-101003';
+    const baseline={...CN_PLANNING_REFERENCE_BASELINE,grade:0,firstPassiveStartup:0};
+    const make=(skillId,id,startMs)=>createCnPlanningActionDraft({catalog,characterId,skillId,id,startMs,
+      ...(skillId===10100301?{normalInputMode:'tap'}:{})});
+    const guide=(actions,actionKind,skillId)=>resolveCnStaticHandoffGuide({actions,actionKind,skillId,
+      sourceSnapshotId:live,actorId,baseline,observationMs:30000});
+    expect(guide([make(10100301,'a',0)],'dodge',10100314)).toMatchObject({status:'verified',
+      earliest:{inputAtMs:20},safe:{inputAtMs:220}});
+    const dodge=make(10100314,'d',0);
+    expect(guide([dodge],'normal-attack',10100301)).toMatchObject({status:'verified',safe:{inputAtMs:20}});
+    const actions=[dodge,make(10100301,'da',20)];
+    const projected=projectCnPlanningTimeline({planning,actions,baseline,teamSlots:[{characterId}]});
+    expect(projected.find(row=>row.id==='da')).toMatchObject({provisionalDerived:true,
+      display:{variantKey:'dodge-attack'},displayDurationMs:740});
+    expect(guide(actions,'star-skill',10100312)).toMatchObject({status:'verified',
+      earliest:{inputAtMs:40},safe:{inputAtMs:760}});
   });
 
   it('places the eight Chiyo normal inputs synchronously and matches the live Worker forms',async()=>{

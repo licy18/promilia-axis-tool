@@ -3086,4 +3086,158 @@ describe('W2-B CnRightAnalysisPanel & 3-Layer CnCombatReportDialog', () => {
       detail.unmount();
     }
   });
+
+  it('Wave 2: renders dodge-attack (闪A) action detail and permanent 援护 + rotating 3-choose-1 abyss buffs cleanly in CnSelectionDamageDetail and CnTimelineBuffBand without raw IDs', async () => {
+    const [{ default: CnSelectionDamageDetail }, { default: CnTimelineBuffBand }] = await Promise.all([
+      import('../../features/workbench/CnSelectionDamageDetail.vue'),
+      import('../../features/workbench/CnTimelineBuffBand.vue'),
+    ]);
+    const actors = [{ id: 'actor-104001', characterId: 104001, name: '源千代' }];
+    const actions = [
+      {
+        id: 'dodge-a-1',
+        type: 'skill',
+        actorId: 'actor-104001',
+        actorCharacterId: 104001,
+        skillId: 10400115,
+        inputSkillId: 10400101,
+        actionKind: 'dodge-attack',
+        inputActionKind: 'normal-attack',
+        name: '闪避攻击',
+        timelineName: '闪A',
+        shortName: '闪A',
+        startMs: 200,
+        endMs: 1000,
+        durationMs: 800,
+        mainLifecycle: { controlId: 10400115, formIndex: 0 },
+      },
+    ];
+    const supportBar = {
+      id: 'buff:abyss-support',
+      effectId: 'abyss:17001323',
+      elementId: 17001323,
+      targetKind: 'hero',
+      targetId: 'actor-104001',
+      providerKey: 'abyss:34950',
+      category: 'env',
+      sourceKind: 'abyss',
+      sourceKindLabel: '深渊环境',
+      label: '援护',
+      effectSummary: '援护 · 无直接属性修正的功能／控制状态',
+      hasDirectAttributeModifiers: false,
+      startMs: 0,
+      endMs: 20000,
+      durationMs: 20000,
+      stacks: 1,
+      maxStacks: 1,
+      endReason: 'expiry',
+    };
+    const rotatingBar = {
+      id: 'buff:abyss-poxian',
+      effectId: 'abyss:17002101',
+      elementId: 17002101,
+      targetKind: 'hero',
+      targetId: 'actor-104001',
+      providerKey: 'abyss:35120',
+      category: 'env',
+      sourceKind: 'abyss',
+      sourceKindLabel: '深渊环境',
+      label: '破限',
+      effectSummary: '超限强度 +75',
+      hasDirectAttributeModifiers: true,
+      startMs: 1200,
+      endMs: 16200,
+      durationMs: 15000,
+      stacks: 2,
+      maxStacks: 2,
+      endReason: 'expiry',
+    };
+    const report = {
+      actions: [{ id: 'dodge-a-1', actorId: 'actor-104001', skillId: 10400115, startMs: 200, endMs: 1000, durationMs: 800 }],
+      mainSkillLifecycles: [{ actionId: 'dodge-a-1', actorId: 'actor-104001', skillId: 10400115, controlId: 10400115, formIndex: 0, startedAtMs: 200, stoppedAtMs: 1000 }],
+      targetEnemyPreset: {
+        name: '森彩灵蝶',
+        abyss: {
+          name: '恒溯圜影Ⅶ',
+          roomId: 34950,
+          environment: { id: 1020007, name: '援护' },
+        },
+      },
+      timelineOverlays: {
+        buffBars: [supportBar, rotatingBar],
+        enemyDebuffs: [],
+        cooldownBars: [],
+        markTracks: [],
+      },
+      snapshots: [],
+      deltas: [],
+      damageAttribution: { total: 0, hits: [], byAction: [], byProvider: [] },
+    };
+
+    const band = mount(CnTimelineBuffBand, {
+      props: {
+        bars: [supportBar, rotatingBar],
+        durationMs: 30000,
+        actors,
+        report,
+        showInternal: false,
+      },
+    });
+    const detail = mount(CnSelectionDamageDetail, {
+      props: {
+        report,
+        actors,
+        actions,
+        focusItem: { kind: 'action', id: 'dodge-a-1' },
+        selectedActionId: 'dodge-a-1',
+      },
+    });
+    try {
+      // BuffBand renders clean Chinese tooltips without raw room/element IDs
+      const bars = band.findAll('[data-testid="cn-timeline-buff-bar"]');
+      expect(bars).toHaveLength(2);
+      const supportTip = bars[0].attributes('data-cn-tooltip');
+      expect(supportTip).toContain('援护');
+      expect(supportTip).toContain('20s 周期');
+      expect(supportTip).toContain('无来袭攻击');
+      expect(supportTip).not.toMatch(/34950|17001323|abyss:/);
+
+      // Action detail for 204#10400115 displays 闪A
+      const dodgeDetailText = detail.get('[data-testid="cn-detail-action"]').text();
+      expect(dodgeDetailText).toContain('闪A');
+
+      // Permanent 援护 buff detail shows 20s 周期 & no-incoming-attack note without raw IDs
+      await detail.setProps({ focusItem: { kind: 'buff', id: 'buff:abyss-support' }, selectedActionId: '' });
+      await nextTick();
+      const supportDetailText = detail.get('[data-testid="cn-detail-buff"]').text();
+      expect(supportDetailText).toContain('援护');
+      expect(supportDetailText).toContain('20s 周期');
+      expect(supportDetailText).toContain('无来袭攻击');
+      expect(supportDetailText).not.toMatch(/34950|17001323|abyss:/);
+
+      // Rotating 破限 buff detail shows clean Chinese room+buff provider & description
+      await detail.setProps({
+        report: {
+          ...report,
+          targetEnemyPreset: {
+            name: '柯瑞夏',
+            abyss: {
+              name: '汐变圜影Ⅰ',
+              roomId: 35120,
+              environment: { id: 17002100, name: '破限', description: '触发风、光或火属性超限时，自身超限强度提高75，至多5层，持续15秒，并回复5点星决蓄能。' },
+            },
+          },
+        },
+        focusItem: { kind: 'buff', id: 'buff:abyss-poxian' },
+      });
+      await nextTick();
+      const poxianText = detail.get('[data-testid="cn-detail-buff"]').text();
+      expect(poxianText).toContain('汐变圜影Ⅰ · 破限');
+      expect(poxianText).toContain('触发风、光或火属性超限时');
+      expect(poxianText).not.toMatch(/35120|17002101|abyss:/);
+    } finally {
+      band.unmount();
+      detail.unmount();
+    }
+  });
 });

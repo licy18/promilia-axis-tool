@@ -29,7 +29,7 @@ const ACTION_SHORT_NAMES = {
   ultimate: commands.ultimate.keyLabel, 'pet-command': commands['kibo-skill'].keyLabel,
   'pet-summon': commands['kibo-summon'].keyLabel, 'pet-recall': commands['kibo-summon'].keyLabel,
   'joint-attack': commands['star-combo'].keyLabel, 'star-combo': commands['star-combo'].keyLabel,
-  entry: '入', dodge: '闪', 'dodge-attack': '闪A', 'plunging-attack': 'D',
+  entry: '入', dodge: '闪', 'dodge-attack': '闪A', 'perfect-parry': '挡', 'plunging-attack': '跳',
 };
 export const snapCnPlanningInputMs=value=>Math.round(Number(value)/CN_PLANNING_INPUT_STEP_MS)*CN_PLANNING_INPUT_STEP_MS;
 export function resolveCnPlanningMovedStarts(actions,offsetMs,{exact=false}={}){
@@ -72,9 +72,10 @@ function cnHandoffActorId(action){
   return action.actorId??(action.actorCharacterId!=null?`actor-${action.actorCharacterId}`:null);
 }
 
-const handoffInputTypes={'normal-attack':1,'charged-attack':2,'star-skill':3,ultimate:4};
+const handoffInputTypes={'normal-attack':1,'charged-attack':2,'star-skill':3,ultimate:4,
+  dodge:101,'perfect-parry':209,'plunging-attack':301};
 const nonSignaturePetActions=new Set(['pet-summon','pet-recall','joint-attack','star-combo']);
-const staticHeroHandoffKinds=new Set(['normal-attack','charged-attack','star-skill','ultimate','entry']);
+const staticHeroHandoffKinds=new Set(['normal-attack','charged-attack','star-skill','ultimate','entry','dodge','perfect-parry','plunging-attack','dodge-attack']);
 
 function cnHandoffCharacterId(action,actorId){
   if(action?.actorCharacterId!=null&&Number.isFinite(Number(action.actorCharacterId)))return Number(action.actorCharacterId);
@@ -147,10 +148,14 @@ function planningHandoffForm(action, report) {
   const life=(output?report?.mainSkillLifecycles?.find(item=>item.actionId===action.id):null)??retained;
   const provisional=action.provisionalDerived===true?action.presentationHint:null;
   const form=life??provisional;
+  const sourceSnapshotId=life?.sourceSnapshotId??action.sourceSnapshotId??report?.identity?.sourceSnapshotId;
+  const characterId=cnHandoffCharacterId(action);
+  const measuredKind=sourceSnapshotId===CN_LIVE_35102511_SOURCE_ID&&form?.controlId!=null&&
+    lookupCnStaticHandoffEntry({sourceSnapshotId,characterId,controlId:form.controlId,formIndex:form.formIndex,actionKind:'dodge-attack'})?.actionKind;
   return {
     skillId:Number(output?.skillId??provisional?.skillId??action.skillId),
     controlId:form?.controlId,formIndex:form?.formIndex??0,
-    actionKind:action.inputActionKind??action.actionKind,
+    actionKind:measuredKind||action.inputActionKind||action.actionKind,
     sourceContext:output?report?.sourceHandoffContexts?.find(row=>row.actionId===action.id):
       provisional?.sourceContext??(retained?action.sourceHandoffContext:undefined),
     proved:form!=null,
@@ -416,6 +421,11 @@ export function resolveCnStaticHandoffGuide(options={}, {proveOrdinaryAppend=fal
     const {skillId,controlId,formIndex,sourceContext}=witnessed;
     Object.assign(form,{skillId,controlId,formIndex,sourceContext,proved:true});
   }
+  if(sourceSnapshotId===CN_LIVE_35102511_SOURCE_ID&&!form.proved&&predecessor.normalInputMode==='tap'){
+    const hint=resolveCnNextPresentationHint({actions:semantic,actionId:predecessor.id,targetStartMs:startedAtMs,
+      sourceSnapshotId,characterId,skillId:predecessor.inputSkillId??predecessor.skillId,actionKind:'normal-attack',baseline,baselinesByCharacter});
+    if(hint)Object.assign(form,{skillId:hint.skillId,controlId:hint.controlId,formIndex:hint.formIndex,actionKind:'dodge-attack',proved:true});
+  }
   form.actionKind??=lookupCnStaticHandoffEntry({sourceSnapshotId,characterId,skillId:Number(phase.inputSkillId??phase.skillId)})?.actionKind;
   const hasPrior=semantic.some(action=>action!==predecessor&&action.startMs<startedAtMs&&
     (action.type==='skill'||action.type==null)&&cnHandoffActorId(action)===resolvedActorId);
@@ -607,6 +617,25 @@ export function resolveCnNextPresentationHint({
   prefixKey=report?.handoffGuides?.[0]?.prefixKey??null,actionId,
   baseline=null,baselinesByCharacter=null,
 }={}){
+  if(sourceSnapshotId===CN_LIVE_35102511_SOURCE_ID){
+    if(!Number.isSafeInteger(targetStartMs)||gesture!=='tap'||(actionKind??next?.actionKind)!=='normal-attack'||!characterId)return null;
+    const prefix=actions.filter(row=>row.id!==actionId&&!row.derivedReadonly&&!row.sourceTriggeredFragment&&row.startMs<targetStartMs);
+    if(prefix.length!==1||cnHandoffCharacterId(prefix[0])!==characterId||
+      (baselinesByCharacter?.[characterId]?.grade??baseline?.grade??0)!==0||
+      (baselinesByCharacter?.[characterId]?.firstPassiveStartup??baseline?.firstPassiveStartup??0)!==0)return null;
+    const predecessor=prefix[0],entry=lookupCnStaticHandoffEntry({sourceSnapshotId,characterId,
+      skillId:predecessor.inputSkillId??predecessor.skillId,actionKind:'dodge'});
+    const transition=entry?.transitions['normal-attack'];
+    const deltaMs=targetStartMs-predecessor.startMs;
+    if(transition?.status!=='verified'||![transition.earliestDeltaMs,transition.safeDeltaMs].includes(deltaMs))return null;
+    const target=transition.presentation?.find(row=>row.inputDeltaMs===deltaMs);
+    const measured=target&&lookupCnStaticHandoffEntry({sourceSnapshotId,characterId,...target,actionKind:'dodge-attack'});
+    const authored=lookupCnStaticHandoffEntry({sourceSnapshotId,characterId,actionKind:'normal-attack'});
+    if(!measured||Number(skillId)!==authored?.inputSkillId)return null;
+    return Object.freeze({...target,display:getCnPlanningActionPresentation(target.skillId,target.formIndex,null,
+      sourceSnapshotId,target.controlId).display,prefixKey,bestCutoffDeltaMs:measured.bestCutoffDeltaMs,
+      naturalDurationMs:measured.naturalStopDeltaMs,windowMinMs:targetStartMs,windowMaxMs:targetStartMs,evidence:'source-window-replay'});
+  }
   if(sourceSnapshotId!==CN_PUBLIC_BETA_SOURCE_ID||!Number.isSafeInteger(targetStartMs)||targetStartMs<0||
     targetStartMs%CN_PLANNING_INPUT_STEP_MS!==0||gesture!=='tap')return null;
   actorId??=characterId!=null?`actor-${characterId}`:null;
@@ -765,6 +794,12 @@ function projectCnPlanningHints(orderedActions,{planning,report,current=true,rep
         previous.push({...action,inputActionKind:'normal-attack',provisionalDerived:true,presentationHint:hint});
         continue;
       }
+    }else if(planning?.source?.sourceSnapshotId===CN_LIVE_35102511_SOURCE_ID&&
+        !planningHandoffForm(action,report).proved&&action.normalInputMode==='tap'){
+      const hint=batchHint??resolveCnNextPresentationHint({actions:previous,targetStartMs:action.startMs,
+        characterId:cnHandoffCharacterId(action),skillId:action.inputSkillId??action.skillId,actionKind:'normal-attack',
+        sourceSnapshotId:CN_LIVE_35102511_SOURCE_ID,baseline,baselinesByCharacter,prefixKey});
+      if(hint){hints.set(action.id,hint);previous.push({...action,provisionalDerived:true,presentationHint:hint});continue;}
     }else if(batchHint&&!planningHandoffForm(action,report).proved){
       hints.set(action.id,batchHint);
     }
@@ -1646,9 +1681,53 @@ function getCnChiyoDisplay(skillId, controlId, formIndex, rawName, sourceSnapsho
   });
 }
 
+const RUBY_NORMAL_FORM_STAGES = Object.freeze({
+  '10300201:0': Object.freeze({ stage: 1, stageCount: 3, enhanced: false }),
+  '10300202:0': Object.freeze({ stage: 2, stageCount: 3, enhanced: false }),
+  '10300203:0': Object.freeze({ stage: 3, stageCount: 3, enhanced: false }),
+  '10300201:1': Object.freeze({ stage: 1, stageCount: 12, enhanced: true }),
+  '10300201:2': Object.freeze({ stage: 2, stageCount: 12, enhanced: true }),
+  '10300201:3': Object.freeze({ stage: 3, stageCount: 12, enhanced: true }),
+  '10300202:1': Object.freeze({ stage: 4, stageCount: 12, enhanced: true }),
+  '10300202:2': Object.freeze({ stage: 5, stageCount: 12, enhanced: true }),
+  '10300202:3': Object.freeze({ stage: 6, stageCount: 12, enhanced: true }),
+  '10300203:1': Object.freeze({ stage: 7, stageCount: 12, enhanced: true }),
+  '10300203:2': Object.freeze({ stage: 8, stageCount: 12, enhanced: true }),
+  '10300203:3': Object.freeze({ stage: 9, stageCount: 12, enhanced: true }),
+  '10300204:0': Object.freeze({ stage: 10, stageCount: 12, enhanced: true }),
+  '10300204:1': Object.freeze({ stage: 11, stageCount: 12, enhanced: true }),
+  '10300204:2': Object.freeze({ stage: 12, stageCount: 12, enhanced: true }),
+  '10300204:3': Object.freeze({ stage: 4, stageCount: 4, enhanced: false }),
+});
+
+function getCnRubyDisplay(skillId, controlId, formIndex, rawName, sourceSnapshotId) {
+  if (skillId !== controlId || Math.floor(controlId / 100) !== 103002) return null;
+  const spec = RUBY_NORMAL_FORM_STAGES[`${controlId}:${formIndex}`];
+  if (!spec) return null;
+  return Object.freeze({
+    familyName: '普攻',
+    variantName: `普攻 · 第${spec.stage}段`,
+    timelineName: `普攻${spec.stage}`,
+    variantKey: 'normal',
+    shortName: `A${spec.stage}`,
+    stage: spec.stage,
+    stageCount: spec.stageCount,
+    badge: null,
+    rawName,
+    evidence: Object.freeze({ sourceSnapshotId, skillId, controlId, formIndex }),
+  });
+}
+
 export function getCnPlanningActionPresentation(skillId,formIndex=0,sourceAction=null,sourceSnapshotId,controlId=skillId){
   const item=isCnBossPlanningSnapshot(sourceSnapshotId)?undefined:presentation.actions[skillId];
   const merged={...sourceAction,...item};
+  if(sourceSnapshotId===CN_LIVE_35102511_SOURCE_ID&&lookupCnStaticHandoffEntry({sourceSnapshotId,
+    characterId:Math.floor(controlId/100),controlId,formIndex,actionKind:'dodge-attack'})){
+    const name='闪避普攻';
+    return {...merged,name,standardName:name,actionKind:'dodge-attack',display:Object.freeze({familyName:'普攻',
+      variantName:name,variantKey:'dodge-attack',shortName:'闪A',stage:null,stageCount:null,badge:null,rawName:sourceAction?.name??name,
+      evidence:Object.freeze({sourceSnapshotId,skillId,controlId,formIndex})})};
+  }
   if(merged.actionKind==='pet-command'){
     return {...merged,name:'奇波特技',standardName:'奇波特技'};
   }
@@ -1662,6 +1741,10 @@ export function getCnPlanningActionPresentation(skillId,formIndex=0,sourceAction
   }
   if(isCnBossPlanningSnapshot(sourceSnapshotId)&&Math.floor(controlId/100)===104001){
     const display=getCnChiyoDisplay(skillId,controlId,formIndex,name,sourceSnapshotId);
+    if(display)return {...merged,name,standardName:'普攻',actionKind:'normal-attack',display};
+  }
+  if(isCnBossPlanningSnapshot(sourceSnapshotId)&&Math.floor(controlId/100)===103002){
+    const display=getCnRubyDisplay(skillId,controlId,formIndex,name,sourceSnapshotId);
     if(display)return {...merged,name,standardName:'普攻',actionKind:'normal-attack',display};
   }
   if(sourceSnapshotId===CN_PUBLIC_BETA_SOURCE_ID&&controlId===10900143&&formIndex===0){
@@ -1750,7 +1833,12 @@ function applyCnOptimalDisplayCutoffs(projected,compoundTails,pendingDurations,b
     if(action.type!=='skill')continue;
     const hasPriorSkill=previousSkillByActor.has(action.actorId);
     previousSkillByActor.add(action.actorId);
-    const kind=action.sourceSwitchTriggerPhase==='on-enter'?'entry':(action.inputActionKind??action.actionKind);
+    const kind=action.sourceSwitchTriggerPhase==='on-enter'?'entry':
+      sourceSnapshotId===CN_LIVE_35102511_SOURCE_ID&&action.presentationHint?.display?.variantKey==='dodge-attack'?'dodge-attack':
+      sourceSnapshotId===CN_LIVE_35102511_SOURCE_ID&&action.mainLifecycle?.controlId!=null&&
+      lookupCnStaticHandoffEntry({sourceSnapshotId,characterId:cnHandoffCharacterId(action),
+        controlId:action.mainLifecycle.controlId,formIndex:action.mainLifecycle.formIndex,actionKind:'dodge-attack'})?'dodge-attack':
+        (action.inputActionKind??action.actionKind);
     if(!staticHeroHandoffKinds.has(kind))continue;
     const charId=cnHandoffCharacterId(action,action.actorId);
     if(charId==null)continue;
@@ -1996,12 +2084,17 @@ export function projectCnPlanningTimeline({planning,actions=[],report:providedRe
     const burstFragment=burstIds.has(action.id);
     const tap=report?.normalInputGestures?.find(input=>input.actionId===action.id);
     const instantCounter=action.actorCharacterId===101010&&inputLife?.stoppedAtMs===output?.startMs;
+    const groupFinalOutput=triggerGroup?.finalActionId&&triggerGroup.finalActionId!==action.id?outputs.get(triggerGroup.finalActionId):null;
+    const groupFinalPresentation=groupFinalOutput?report?.planningAdapter?.actionPresentations?.[groupFinalOutput.skillId]:null;
+    const dodgePreservedTerminal=canDisplay&&Number(output?.skillId)===action.actorCharacterId*100+15&&groupFinalOutput&&
+      (groupFinalPresentation?.actionKind==='normal-attack'||sourceHero?.normalChain?.normalSkillIds?.includes(groupFinalOutput.skillId))
+      ?groupFinalOutput:null;
     const terminal=(tap||instantCounter)&&triggerGroup?outputs.get(triggerGroup.finalActionId):null;
     const terminalPresentation=terminal?report?.planningAdapter?.actionPresentations?.[terminal.skillId]:null;
     const normalTerminal=terminalPresentation?.actionKind==='normal-attack'?terminal:null;
-    const presentationOutput=(summerHeavy||measuredCompound?.phases)&&canDisplay&&tail?tail:normalTerminal??(instantCounter?terminal:null)??output;
+    const presentationOutput=(summerHeavy||measuredCompound?.phases)&&canDisplay&&tail?tail:dodgePreservedTerminal??normalTerminal??(instantCounter?terminal:null)??output;
     const presentationLife=presentationOutput!==output?lives.get(presentationOutput?.id):life;
-    const displayedLife=instantCounter&&terminal?presentationLife:life;
+    const displayedLife=(dodgePreservedTerminal||(instantCounter&&terminal))?presentationLife:life;
     const presentationSkillId=(canDisplay?presentationOutput?.skillId:null)??measuredEntry?.skillId;
     const presentationFormIndex=presentationLife?.formIndex??measuredEntry?.formIndex;
     const actualPresentation=canDisplay?report?.planningAdapter?.actionPresentations?.[presentationSkillId]:null;
@@ -2066,8 +2159,9 @@ export function projectCnPlanningTimeline({planning,actions=[],report:providedRe
       inputActionId:action.id,actorId:cnHandoffActorId(action),inputSkillId:action.skillId,inputStartMs:action.startMs,
       source:matchedRelease||witnessedBodyRelease?'source-release':'static-verified-release',
     }}:{effectiveHoldDurationMs:null});
-    return {id:action.id,type:'skill',actorId:`actor-${action.actorCharacterId}`,skillId:canDisplay?(summerHeavy&&tail?tail.skillId:instantCounter&&terminal?terminal.skillId:output.skillId):hint?.skillId??measuredEntry?.skillId??action.skillId,
+    return {id:action.id,type:'skill',actorId:`actor-${action.actorCharacterId}`,skillId:canDisplay?(summerHeavy&&tail?tail.skillId:dodgePreservedTerminal?dodgePreservedTerminal.skillId:instantCounter&&terminal?terminal.skillId:output.skillId):hint?.skillId??measuredEntry?.skillId??action.skillId,
       ...(sourceSnapshotId===CN_LIVE_35102511_SOURCE_ID?{sourceSnapshotId}:{}),
+      ...(dodgePreservedTerminal?{dodgePreservedContinuation:true}:{}),
       inputSkillId:action.skillId,name,flavorName:item.name??sourceAction?.name,actionKind:item.actionKind,icon:item.icon,
       ...(display?{display}:{}),
       inputActionKind:sourceAction?.actionKind,
@@ -2078,7 +2172,7 @@ export function projectCnPlanningTimeline({planning,actions=[],report:providedRe
       ...(action.chargeDurationMs != null ? { chargeDurationMs: action.chargeDurationMs } : {}),
       ...(sourceAction?.actionKind==='charged-attack'?hold:{}),
       timelineName:action.sourceSwitchTriggerPhase?item.standardName:action.sourceTriggeredFragment&&!burstFragment?`${item.display?.variantName??item.standardName??item.name}追击`:
-        display?.variantName??(sequence!=null?`${enhanced?'强化':''}普攻${sequence}`:item.standardName??item.name),
+        display?.timelineName??display?.variantName??(sequence!=null?`${enhanced?'强化':''}普攻${sequence}`:item.standardName??item.name),
       shortName:action.sourceSwitchTriggerPhase?(action.sourceSwitchTriggerPhase==='on-enter'?'入':'退'):action.sourceTriggeredFragment&&!burstFragment?'追':display?.shortName??`${ACTION_SHORT_NAMES[item.actionKind]??item.standardName??item.name}${sequence??''}`,
       sourceTriggeredFragment:action.sourceTriggeredFragment===true,sourceInputActionId:action.sourceInputActionId??null,
       ...(burstFragment?{derivedFromActionId:action.sourceInputActionId}:{}),

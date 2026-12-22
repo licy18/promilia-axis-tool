@@ -196,22 +196,48 @@
               rx="0.5"
               fill="var(--op-ink)"
             />
+            <path
+              v-else-if="marker.command === 'plunging-attack'"
+              d="M6.5 8.2 V13.2 M4.2 11.1 L6.5 13.4 L8.8 11.1"
+              fill="none"
+              stroke="var(--op-ink)"
+              stroke-width="1.2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            />
           </svg>
         </span>
-        <span class="sr-only">{{ marker.displayLabel }}</span>
+        <span class="sr-only">{{ markerDisplayKeyLabel(marker) }}</span>
       </template>
       <template v-else-if="compact">
         <span
           class="op-marker-visual op-keycap"
-          :class="{ 'is-hold': marker.mode === 'hold' }"
+          :class="{ 'is-hold': marker.mode === 'hold', 'is-shift': isShiftKey(marker.keyCode) }"
           :style="markerVisualStyle(marker)"
         >
-          <span class="op-keycap-label">{{ marker.keyLabel }}</span>
+          <svg
+            v-if="isShiftKey(marker.keyCode)"
+            class="op-shift-svg"
+            width="10"
+            height="10"
+            viewBox="0 0 12 12"
+            aria-hidden="true"
+          >
+            <path
+              d="M6 1.4 L10.6 6.2 H8.1 V10.6 H3.9 V6.2 H1.4 Z"
+              fill="none"
+              stroke="var(--op-ink)"
+              stroke-width="1.25"
+              stroke-linejoin="round"
+            />
+          </svg>
+          <span v-else class="op-keycap-label">{{ marker.keyLabel }}</span>
+          <span v-if="isShiftKey(marker.keyCode)" class="sr-only">Shift</span>
           <span v-if="marker.mode === 'hold'" class="sr-only"> (Hold)</span>
           <i v-if="marker.mode === 'hold'" class="op-keycap-hold-bar" aria-hidden="true" />
         </span>
       </template>
-      <span v-else>{{ marker.displayLabel }}</span>
+      <span v-else>{{ markerDisplayKeyLabel(marker) }}</span>
     </button>
 
     <button
@@ -285,6 +311,22 @@
             fill="var(--op-ink)"
           />
         </svg>
+        <svg
+          v-else-if="cluster.singleKey && isShiftKey(cluster.keyCode)"
+          class="op-cluster-shift-svg"
+          width="9"
+          height="9"
+          viewBox="0 0 12 12"
+          aria-hidden="true"
+        >
+          <path
+            d="M6 1.4 L10.6 6.2 H8.1 V10.6 H3.9 V6.2 H1.4 Z"
+            fill="none"
+            stroke="var(--op-ink)"
+            stroke-width="1.25"
+            stroke-linejoin="round"
+          />
+        </svg>
         <span v-else-if="cluster.singleKey" class="op-cluster-key">{{ cluster.keyLabel }}</span>
         <span class="op-cluster-count">{{ cluster.labelText }}</span>
       </span>
@@ -344,7 +386,13 @@
               <line x1="6.5" y1="1" x2="6.5" y2="6.5" stroke="var(--op-stroke)" stroke-width="1" />
               <line x1="1" y1="6.5" x2="12" y2="6.5" stroke="var(--op-stroke)" stroke-width="1" />
             </svg>
-            <span>右击 RMB</span>
+            <span>右击 RMB（格挡）</span>
+          </span>
+          <span class="op-legend-chip">
+            <svg width="10" height="10" viewBox="0 0 12 12" aria-hidden="true">
+              <path d="M6 1.4 L10.6 6.2 H8.1 V10.6 H3.9 V6.2 H1.4 Z" fill="none" stroke="var(--op-ink)" stroke-width="1.25" stroke-linejoin="round" />
+            </svg>
+            <span>Shift（闪避）</span>
           </span>
         </div>
         <div
@@ -401,7 +449,7 @@
                     fill="var(--op-ink)"
                   />
                 </svg>
-                <span class="op-popover-key-text">{{ item.keyLabel }}</span>
+                <span class="op-popover-key-text">{{ markerDisplayKeyLabel(item) }}</span>
               </span>
               <span class="op-popover-mode" :class="{ 'is-hold': item.mode === 'hold' }">
                 {{ item.mode === 'hold' ? '长按' : '短按' }}
@@ -788,6 +836,16 @@ function isMouseKey(keyCode) {
   return keyCode === 'Mouse0' || keyCode === 'Mouse1';
 }
 
+function isShiftKey(keyCode) {
+  return keyCode === 'ShiftLeft' || keyCode === 'ShiftRight';
+}
+
+function markerDisplayKeyLabel(marker) {
+  if (!marker) return '';
+  if (marker.command === 'plunging-attack') return 'Space+LMB';
+  return marker.keyLabel || marker.displayLabel || '';
+}
+
 function isMouseMarker(marker) {
   return isMouseKey(marker?.keyCode);
 }
@@ -909,16 +967,18 @@ function markerTitle(marker) {
     Math.abs(Number(marker.executionStartMs) - Number(marker.startMs)) > 0.001
       ? `｜执行 ${formatMilliseconds(marker.executionStartMs)} ms`
       : '';
-  return `${marker.actionName}｜${marker.keyLabel}｜${modeLabel}｜${timeLabel}${rangeLabel}${executionLabel}`;
+  return `${marker.actionName}｜${markerDisplayKeyLabel(marker)}｜${modeLabel}｜${timeLabel}${rangeLabel}${executionLabel}`;
 }
 
 function markerAriaLabel(marker) {
   const keySpeech =
-    marker.keyCode === 'Mouse0'
-      ? '鼠标左键 LMB'
-      : marker.keyCode === 'Mouse1'
-        ? '鼠标右键 RMB'
-        : `按键 ${marker.keyLabel}`;
+    marker.command === 'plunging-attack'
+      ? '跳劈 Space+LMB'
+      : marker.keyCode === 'Mouse0'
+        ? '鼠标左键 LMB'
+        : marker.keyCode === 'Mouse1'
+          ? '鼠标右键 RMB'
+          : `按键 ${marker.keyLabel}`;
   const modeLabel = marker.mode === 'hold' ? '长按' : '短按';
   const startLabel = `${formatMilliseconds(marker.startMs)} ms`;
   const parts = [keySpeech, modeLabel, marker.actionName];
@@ -990,6 +1050,7 @@ function markerTone(command) {
   if (command === 'joint-attack') return 'combo';
   if (command === 'kibo-skill' || command === 'kibo-summon') return 'kibo';
   if (command === 'skill' || command === 'ultimate') return 'ability';
+  if (command === 'dodge' || command === 'perfect-parry' || command === 'plunging-attack') return 'tactical';
   return 'attack';
 }
 
@@ -1132,11 +1193,15 @@ defineExpose({
 .command-combo {
   --key-tone: var(--warn);
 }
+.command-tactical {
+  --key-tone: var(--focus);
+}
 
 .timeline-operation-marker:not(.is-compact).command-switch,
 .timeline-operation-marker:not(.is-compact).command-ability,
 .timeline-operation-marker:not(.is-compact).command-kibo,
-.timeline-operation-marker:not(.is-compact).command-combo {
+.timeline-operation-marker:not(.is-compact).command-combo,
+.timeline-operation-marker:not(.is-compact).command-tactical {
   --key-surface: color-mix(in srgb, var(--key-tone) 12%, var(--surface));
   --key-border: color-mix(in srgb, var(--key-tone) 62%, var(--line));
 }
@@ -1182,8 +1247,14 @@ defineExpose({
 .timeline-operation-marker.command-switch .op-keycap,
 .timeline-operation-marker.command-ability .op-keycap,
 .timeline-operation-marker.command-kibo .op-keycap,
-.timeline-operation-marker.command-combo .op-keycap {
+.timeline-operation-marker.command-combo .op-keycap,
+.timeline-operation-marker.command-tactical .op-keycap {
   box-shadow: inset 0 -2px 0 0 var(--key-tone);
+}
+.op-shift-svg,
+.op-cluster-shift-svg {
+  display: block;
+  flex: 0 0 auto;
 }
 
 .op-keycap-label {

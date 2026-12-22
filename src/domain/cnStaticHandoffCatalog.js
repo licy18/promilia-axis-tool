@@ -7,8 +7,10 @@ if(liveData&&(liveData.schemaVersion!==1||liveData.sourceSnapshotId!=='cn-pc-351
   throw new Error('衔接目录与正式服来源版本不一致');
 }
 
-const inputKinds = { 1: 'normal-attack', 2: 'charged-attack', 3: 'star-skill', 4: 'ultimate', switch: 'switch' };
-const inputTypes = { 'normal-attack': 1, 'charged-attack': 2, 'star-skill': 3, ultimate: 4, switch: 'switch' };
+const inputKinds = { 1: 'normal-attack', 2: 'charged-attack', 3: 'star-skill', 4: 'ultimate',
+  7: 'dodge', 101: 'dodge', 209: 'perfect-parry', 11: 'plunging-attack', 301: 'plunging-attack', switch: 'switch' };
+const inputTypes = { 'normal-attack': 1, 'charged-attack': 2, 'star-skill': 3, ultimate: 4,
+  dodge: 101, 'perfect-parry': 209, 'plunging-attack': 301, switch: 'switch' };
 const keyOf = (...parts) => parts.join(':');
 const noKeys = Object.freeze([]);
 
@@ -215,7 +217,9 @@ function bindHandoffCatalog(data){
     }
     const kindKey = keyOf(characterId, actionKind, formIndex);
     if (!byKind.has(kindKey)) byKind.set(kindKey, entry);
-    inputKindBySkill.set(keyOf(characterId, entry.inputSkillId), actionKind);
+    // Slot 204 is an executed successor of the normal input, not a second
+    // authored input category. Keep its exact form index without replacing A.
+    if(actionKind!=='dodge-attack')inputKindBySkill.set(keyOf(characterId, entry.inputSkillId), actionKind);
   }
 
   // Once the core has proved the exact executed compound form (root + tail +

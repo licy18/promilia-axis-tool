@@ -1,6 +1,8 @@
 import { CN_PLANNING_CATALOGS } from '../../data/cnCurrentPlanningCatalog';
+import { getCnAbyssRooms } from '../../data/cnEnemyPresets';
 import { CN_CORE_BUFFS } from '../../domain/cnCoreBuffRegistry';
 import { getCnPlanningPets } from '../../domain/cnPetPlanning';
+import { CN_LIVE_35102511_SOURCE_ID, CN_PUBLIC_BETA_SOURCE_ID } from '../../simulation/compiler/cnSourceSnapshot';
 
 const SUMMER_COURAGE_ELEMENT_ID = 109002157;
 const SUMMER_BRAVE_SPEAR_SKILL_ID = 10900241;
@@ -25,6 +27,306 @@ const PUBLIC_BETA_DERIVED_ACTION_NAMES = Object.freeze({
 export function isCnDeveloperPlaceholderName(value) {
   const text = String(value ?? '').trim();
   return !text || DEVELOPER_PLACEHOLDER_SKILL_NAME_RE.test(text);
+}
+
+/**
+ * Actions marked auto-triggered / library-hidden or entry/exit star-carries
+ * (inputType 201 / 203) are triggered automatically by team switch and must
+ * never appear as manually castable buttons in the left action library.
+ */
+export function isCnLibraryHiddenAction(action) {
+  if (!action || typeof action !== 'object') return false;
+  if (action.autoTriggeredOnly === true || action.libraryHidden === true) return true;
+  const kind = action.actionKind ?? action.kind ?? '';
+  if (kind === 'entry' || kind === 'entry-skill' || kind === 'exit-skill' || kind === 'star-carry') return true;
+  const inputType = Number(action.inputType);
+  return inputType === 201 || inputType === 203;
+}
+
+const CN_DODGE_ATTACK_NATIVE_NAMES = Object.freeze({
+  109001: '闪避',
+  199001: '冲刺攻击',
+});
+
+export const CN_PERFECT_PARRY_FIXED_TARGET_NOTICE =
+  '固定靶无来袭场景下仅建模主动架势与取消后摇，不含极限格挡/弹反伤害';
+
+/**
+ * Pure presentation resolver for dodge-attack (slot 204, cid*100+15) derived
+ * when normal attack is pressed during a ground dodge window.
+ * Unifies the timeline/title display to "闪A" while preserving the hero's
+ * native 204-slot skill name (e.g. 109001「闪避」, 199001「冲刺攻击」).
+ */
+export function resolveCnDodgeAttackPresentation(action, { report = null } = {}) {
+  if (!action || typeof action !== 'object') return null;
+  if (action.dodgePreservedContinuation === true) return null;
+  const rawControlId = Number(
+    action.mainLifecycle?.controlId ??
+    action.presentationHint?.controlId ??
+    action.skillId ??
+    NaN,
+  );
+  const explicitDodgeAttack =
+    action.actionKind === 'dodge-attack' ||
+    action.display?.variantKey === 'dodge-attack' ||
+    action.presentationHint?.display?.variantKey === 'dodge-attack';
+  const actionCharId = normalizeHeroNumericId(action.actorCharacterId ?? action.actorId);
+  let characterId = actionCharId;
+  let executedSkillId = Number.isSafeInteger(rawControlId) && rawControlId >= 10000000 ? rawControlId : null;
+
+  if (!explicitDodgeAttack) {
+    if (executedSkillId == null || executedSkillId % 100 !== 15) return null;
+    const derivedCharId = Math.trunc(executedSkillId / 100);
+    if (actionCharId != null && actionCharId !== derivedCharId) return null;
+    characterId = actionCharId ?? derivedCharId;
+    const inputSkillId = Number(action.inputSkillId ?? NaN);
+    const isNormalInput =
+      action.inputActionKind === 'normal-attack' ||
+      action.actionKind === 'normal-attack' ||
+      (Number.isSafeInteger(inputSkillId) && inputSkillId !== executedSkillId);
+    if (!isNormalInput) return null;
+  } else {
+    if (characterId == null && executedSkillId != null) {
+      characterId = Math.trunc(executedSkillId / 100);
+    }
+    if (characterId == null && Number.isSafeInteger(Number(action.inputSkillId)) && Number(action.inputSkillId) >= 10000000) {
+      characterId = Math.trunc(Number(action.inputSkillId) / 100);
+    }
+    if ((executedSkillId == null || executedSkillId % 100 !== 15) && characterId != null) {
+      executedSkillId = characterId * 100 + 15;
+    }
+  }
+
+  const mappedNative = characterId != null ? CN_DODGE_ATTACK_NATIVE_NAMES[characterId] ?? null : null;
+  const reportNativeRaw =
+    executedSkillId != null ? report?.planningAdapter?.actionPresentations?.[executedSkillId]?.name : null;
+  const explicitNative = [action.nativeSkillName, reportNativeRaw]
+    .map(v => String(v ?? '').trim())
+    .find(v => v && !isCnDeveloperPlaceholderName(v) && v !== '闪避普攻' && v !== '闪避攻击');
+  const nativeSkillName = mappedNative ?? explicitNative ?? '闪A';
+  const nativeSkillHint = `原生技能名：${nativeSkillName}`;
+  const flavorText = `闪避派生（204 槽）· ${nativeSkillHint}`;
+  const detailNote =
+    nativeSkillName !== '闪A'
+      ? `204 闪避派生槽，统一简称「闪A」（原生技能名「${nativeSkillName}」）。`
+      : '204 闪避派生槽，统一简称「闪A」（原生技能名「闪A」）。';
+
+  return {
+    actionKind: 'dodge-attack',
+    characterId,
+    executedSkillId,
+    standardName: '闪A',
+    timelineName: '闪A',
+    shortName: '闪A',
+    variantName: '闪A',
+    nativeSkillName,
+    nativeSkillHint,
+    flavorText,
+    detailNote,
+  };
+}
+
+/**
+ * Pure presentation resolver for counter/parry (slot 209, cid*100+27).
+ * Clarifies the stationary-target modeling boundary in detail panels & tooltips.
+ */
+export function resolveCnPerfectParryPresentation(action) {
+  if (!action || typeof action !== 'object') return null;
+  const executedSkillId = Number(
+    action.mainLifecycle?.controlId ??
+    action.presentationHint?.controlId ??
+    action.skillId ??
+    action.inputSkillId ??
+    NaN,
+  );
+  const actionCharId = normalizeHeroNumericId(action.actorCharacterId ?? action.actorId);
+  const isParryByKind =
+    action.actionKind === 'perfect-parry' ||
+    action.inputActionKind === 'perfect-parry' ||
+    Number(action.inputType) === 209;
+  const isParryBySkillId =
+    Number.isSafeInteger(executedSkillId) &&
+    executedSkillId >= 10000000 &&
+    executedSkillId % 100 === 27 &&
+    (actionCharId == null || Math.trunc(executedSkillId / 100) === actionCharId);
+  if (!isParryByKind && !isParryBySkillId) return null;
+  return {
+    actionKind: 'perfect-parry',
+    title: '反制 / 格挡（209 槽 · 固定靶边界）',
+    noticeText: CN_PERFECT_PARRY_FIXED_TARGET_NOTICE,
+  };
+}
+
+/**
+ * Ensures only verified handoff points (or verified effectSafe / live-replayed
+ * admission) can act as magnet-snap targets. Unknown/candidate static points
+ * remain strictly non-snappable and marked unverified so they are never
+ * disguised as verified ◆/✦ snaps.
+ */
+export function sanitizeCnHandoffRuler(ruler, guide = null) {
+  if (!ruler || !guide || guide.status === 'verified') return ruler;
+  const allowEffectSafe = hasCnVerifiedEffectSafe(guide);
+  const allowLiveReplayedEarliest =
+    guide.status === 'candidate' &&
+    guide.source !== 'static-catalog';
+  const sanitizePoint = point => {
+    if (!point) return null;
+    if (point.kind === 'safe') return null;
+    if (point.kind === 'effectSafe') {
+      return allowEffectSafe ? point : null;
+    }
+    if (point.kind === 'cooldownReady' || point.kind === 'switchHandoff') {
+      return point;
+    }
+    const replayedAdmitted =
+      allowLiveReplayedEarliest &&
+      point.evidence === 'replayed' &&
+      Number.isFinite(point.effectiveAtMs);
+    if (replayedAdmitted) return point;
+    return { ...point, snapEligible: false, unverified: true };
+  };
+  const points = (ruler.points ?? []).map(sanitizePoint).filter(Boolean);
+  const markers = [];
+  const priority = { safe: 6, effectSafe: 5, cooldownReady: 4, switchHandoff: 3, earliest: 2, sustained: 1 };
+  for (const marker of ruler.markers ?? []) {
+    const nextPoints = (marker.points ?? []).map(sanitizePoint).filter(Boolean);
+    if (!nextPoints.length) continue;
+    const rep = nextPoints.reduce(
+      (best, p) => (!best || (priority[p.kind] ?? 0) > (priority[best.kind] ?? 0) ? p : best),
+      null,
+    );
+    markers.push({
+      xPx: rep.xPx,
+      inputAtMs: rep.inputAtMs,
+      labels: nextPoints.map(p => p.label),
+      points: nextPoints.map(p => ({ ...p, deltaMs: p.inputAtMs - rep.inputAtMs })),
+    });
+  }
+  return {
+    ...ruler,
+    points,
+    markers,
+  };
+}
+
+const PERMANENT_ABYSS_ENV_SUMMARIES = Object.freeze({
+  1010001: '常驻增益 · 风属性伤害提高 20%',
+  1010002: '常驻增益 · 火属性伤害提高 20%',
+  1010003: '常驻增益 · 失衡／破防伤害提高 30%',
+  1010004: '常驻增益 · 暴击率提高 15%，暴击伤害提高 30%',
+  1010005: '暴击触发 · 全伤害提高 5%，至多 5 层，持续 15 秒',
+  1010006: '获取印记触发 · 全伤害提高 8%，至多 3 层，持续 24 秒',
+  1010007: '施放奇波特技触发 · 全队回复 5 点星决蓄能',
+  1020001: '常驻增益 · 风与火属性伤害提高 25%',
+  1020002: '常驻增益 · 弱破期间所受伤害提升至 220%（仅弱破态生效）',
+  1020003: '常驻增益 · 超限强度提高 200',
+  1020004: '星鸣技／星决技联动触发 · 全队回复 10 点星决蓄能（3 秒窗口 · 30 秒冷却）',
+  1020005: '获取印记触发 · 超限强度提高 50，至多 5 层，持续 24 秒',
+  1020006: '施放奇波特技触发 · 失衡／破防伤害提高 30%，持续 15 秒',
+  1020007: '20s 周期 · 全队受到的伤害减少 50%（固定 Boss 无来袭攻击，仅展示周期窗口，不计入输出乘区）',
+});
+
+let cachedAbyssEnvLookup = null;
+
+function ensureAbyssEnvLookup() {
+  if (cachedAbyssEnvLookup) return cachedAbyssEnvLookup;
+  const byElementId = new Map();
+  const byName = new Map();
+  const registerEnv = env => {
+    if (!env || typeof env !== 'object') return;
+    const summary = formatCnAbyssEnvironmentSummary(env);
+    const meta = {
+      id: env.id ?? null,
+      name: env.name ?? '',
+      summary,
+      isSupportShield: Number(env.id) === 1020007 || env.name === '援护',
+      displayOnly: Boolean(env.actorTriggerChains?.some(c => c?.displayOnly)),
+      durationMs: Number(env.durationMs ?? env.actorTriggerChains?.[0]?.windowDurationMs ?? 0) || null,
+    };
+    const ids = new Set();
+    if (Number.isSafeInteger(Number(env.id))) ids.add(Number(env.id));
+    if (Number.isSafeInteger(Number(env.actorBuffId))) ids.add(Number(env.actorBuffId));
+    if (Number.isSafeInteger(Number(env.elementConfigId))) ids.add(Number(env.elementConfigId));
+    if (Number.isSafeInteger(Number(env.id)) && env.triggerKind) ids.add(Number(env.id) + 1);
+    for (const id of env.triggerElementIds ?? []) {
+      if (Number.isSafeInteger(Number(id))) ids.add(Number(id));
+    }
+    for (const mod of env.actorModifiers ?? []) {
+      if (Number.isSafeInteger(Number(mod?.elementId))) ids.add(Number(mod.elementId));
+    }
+    for (const chain of env.actorTriggerChains ?? []) {
+      if (Number.isSafeInteger(Number(chain?.elementId))) ids.add(Number(chain.elementId));
+      if (Number.isSafeInteger(Number(chain?.windowElementId))) ids.add(Number(chain.windowElementId));
+    }
+    for (const id of ids) {
+      if (!byElementId.has(id)) byElementId.set(id, meta);
+    }
+    if (meta.name && !byName.has(meta.name)) {
+      byName.set(meta.name, meta);
+    }
+  };
+  for (const snapshotId of [CN_LIVE_35102511_SOURCE_ID, CN_PUBLIC_BETA_SOURCE_ID]) {
+    for (const room of getCnAbyssRooms(snapshotId)) {
+      if (room?.environment) registerEnv(room.environment);
+      for (const sel of room?.selectableEnvironments ?? []) registerEnv(sel);
+    }
+  }
+  cachedAbyssEnvLookup = { byElementId, byName };
+  return cachedAbyssEnvLookup;
+}
+
+export function formatCnAbyssEnvironmentSummary(env) {
+  if (!env || typeof env !== 'object') return '';
+  const id = Number(env.id);
+  if (Number.isSafeInteger(id) && PERMANENT_ABYSS_ENV_SUMMARIES[id]) {
+    return PERMANENT_ABYSS_ENV_SUMMARIES[id];
+  }
+  if (typeof env.description === 'string' && env.description.trim()) {
+    return env.description.trim();
+  }
+  const chainSummary = env.actorTriggerChains?.find(c => typeof c?.effectSummary === 'string' && c.effectSummary.trim())?.effectSummary?.trim();
+  if (chainSummary) {
+    if (id === 1020007 || env.name === '援护') {
+      return PERMANENT_ABYSS_ENV_SUMMARIES[1020007];
+    }
+    return chainSummary;
+  }
+  return env.name ? `${env.name}环境增益` : '';
+}
+
+export function resolveCnAbyssEnvironmentMeta(bar, { report = null } = {}) {
+  if (!bar || typeof bar !== 'object') return null;
+  const isEnvBar =
+    bar.category === 'env' ||
+    bar.sourceKind === 'abyss' ||
+    String(bar.providerKey ?? '').startsWith('abyss:') ||
+    String(bar.effectId ?? '').startsWith('abyss:');
+  if (!isEnvBar) return null;
+  const reportEnv = report?.targetEnemyPreset?.abyss?.environment ?? null;
+  const effectIdNum = /^abyss:(\d+)$/i.exec(String(bar.effectId ?? ''))?.[1];
+  const candidateIds = [bar.elementId, effectIdNum ? Number(effectIdNum) : null]
+    .map(Number)
+    .filter(Number.isSafeInteger);
+  const { byElementId, byName } = ensureAbyssEnvLookup();
+  for (const id of candidateIds) {
+    const matched = byElementId.get(id);
+    if (matched) return matched;
+  }
+  if (reportEnv) {
+    return {
+      id: reportEnv.id ?? null,
+      name: reportEnv.name ?? bar.label ?? '深渊环境',
+      summary: formatCnAbyssEnvironmentSummary(reportEnv),
+      isSupportShield: Number(reportEnv.id) === 1020007 || reportEnv.name === '援护',
+      displayOnly: Boolean(reportEnv.actorTriggerChains?.some(c => c?.displayOnly)),
+      durationMs: Number(reportEnv.durationMs ?? reportEnv.actorTriggerChains?.[0]?.windowDurationMs ?? 0) || null,
+    };
+  }
+  const cleanLabel = String(bar.label ?? '').trim();
+  if (cleanLabel && byName.has(cleanLabel)) {
+    return byName.get(cleanLabel);
+  }
+  return null;
 }
 
 export function resolveCnPublicBetaDerivedActionLabel(action) {
@@ -310,11 +612,19 @@ function resolveHeroDisplayName(rawKey, { actors = [], report = null } = {}) {
 }
 
 function resolveAbyssDisplayName(rawKey, { report = null } = {}) {
-  const roomId = String(rawKey ?? '').replace(/^abyss:/i, '').trim();
   const abyss = report?.targetEnemyPreset?.abyss;
-  if (abyss?.name) return roomId && roomId !== 'unknown' ? `${abyss.name} (#${roomId})` : abyss.name;
-  if (abyss?.environmentName) {
-    return roomId && roomId !== 'unknown' ? `${abyss.environmentName} (#${roomId})` : abyss.environmentName;
+  const envName = abyss?.environment?.name ?? abyss?.environmentName ?? '';
+  if (abyss?.name && envName) return `${abyss.name} · ${envName}`;
+  if (abyss?.name) return abyss.name;
+  if (envName) return `深渊环境 · ${envName}`;
+  const roomId = String(rawKey ?? '').replace(/^abyss:/i, '').trim();
+  if (roomId && roomId !== 'unknown' && /^\d+$/.test(roomId)) {
+    for (const snapshotId of [CN_LIVE_35102511_SOURCE_ID, CN_PUBLIC_BETA_SOURCE_ID]) {
+      const room = getCnAbyssRooms(snapshotId).find(r => Number(r.id) === Number(roomId));
+      if (room?.name) {
+        return room.environment?.name ? `${room.name} · ${room.environment.name}` : room.name;
+      }
+    }
   }
   return '深渊环境';
 }

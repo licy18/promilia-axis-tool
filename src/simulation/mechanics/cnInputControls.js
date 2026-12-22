@@ -87,6 +87,7 @@ export function getCnPendingContactFreezeBlocks({controls,actorId,timeMs}) {
 export function getCnSourceInputBlocks({controls,actorId,timeMs,inputType}) {
   if(!controls)return [];
   const playerInputType=source.inputEventToPlayerInputType[inputType];
+  if(playerInputType==null&&[11,101,209,301].includes(inputType))return [];
   if(playerInputType==null)throw new Error('CN input-ignore mapping is not bound for this semantic input');
   return controls.ignoreWindows.filter(w=>w.actorId===actorId&&w.playerInputTypes.includes(playerInputType)&&
     timeMs<w.endMs&&w.blockedUpdateTimes.includes(timeMs));
@@ -95,6 +96,7 @@ export function getCnSourceInputBlocks({controls,actorId,timeMs,inputType}) {
 export function assertCnSourceInputAllowed({controls,actorId,timeMs,inputType,actionId}) {
   const blocked=getCnSourceInputBlocks({controls,actorId,timeMs,inputType});
   const playerInputType=source.inputEventToPlayerInputType[inputType];
+  if(playerInputType==null&&[11,101,209,301].includes(inputType))return;
   if(blocked.length)throw cnActionRejection(`${timeMs}ms的${source.inputNames[playerInputType]??'动作'}受到来源输入屏蔽限制（${blocked.map(w=>w.sourceKey).join('，')}）`,
     actionId,'permission-window',{actorId,timeMs,relatedActionIds:blocked.map(window=>window.actionId),
       sourceEvidence:blocked.map(window=>window.sourceKey).join('，')});

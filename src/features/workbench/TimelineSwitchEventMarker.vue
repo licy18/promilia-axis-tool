@@ -10,7 +10,7 @@
     }"
     type="button"
     :style="markerStyle"
-    :title="markerTitle"
+    :data-cn-tooltip="markerTitle || undefined"
     :aria-label="markerTitle"
     :data-action-id="action.id"
     :data-action-type="action.type"

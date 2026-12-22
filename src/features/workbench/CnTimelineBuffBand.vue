@@ -129,6 +129,7 @@ import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import { formatSeconds } from './cnDisplayFormat';
 import {
   formatCnCoreBuffStackSummary,
+  resolveCnAbyssEnvironmentMeta,
   resolveCnBuffEffectiveProvider,
   resolveCnBuffEndReason,
 } from './cnCoreBuffPresentation';
@@ -176,9 +177,7 @@ function intervalsOverlap(aStart, aEnd, bStart, bEnd) {
 const packedEntries = computed(() => {
   const rawBars = Array.isArray(props.bars) ? props.bars : [];
   if (!rawBars.length) return [];
-  const hasStance = !props.isEnemy && rawBars.some(isStanceBar);
-  const hasCoreBuff = !props.isEnemy && rawBars.some(isCoreBuffBar);
-  if (!hasStance && !hasCoreBuff) {
+  if (props.isEnemy) {
     return rawBars.map(bar => ({
       bar,
       isStance: false,
@@ -195,13 +194,21 @@ const packedEntries = computed(() => {
     .filter(isStanceBar)
     .slice()
     .sort((a, b) => (a.startMs ?? 0) - (b.startMs ?? 0) || (a.endMs ?? 0) - (b.endMs ?? 0));
+  const regularPriority = bar => {
+    if (isCoreBuffBar(bar) || bar?.label === '结缘超限强度') return 0;
+    if (bar?.category === 'env') return 1;
+    return 2;
+  };
   const regularBars = rawBars
     .filter(bar => !isStanceBar(bar))
     .slice()
     .sort((a, b) => {
-      const aPri = (isCoreBuffBar(a) || a.label === '结缘超限强度') ? 0 : 1;
-      const bPri = (isCoreBuffBar(b) || b.label === '结缘超限强度') ? 0 : 1;
+      const aPri = regularPriority(a);
+      const bPri = regularPriority(b);
       if (aPri !== bPri) return aPri - bPri;
+      const aRow = Number.isFinite(Number(a.subRow)) ? Number(a.subRow) : 0;
+      const bRow = Number.isFinite(Number(b.subRow)) ? Number(b.subRow) : 0;
+      if (aRow !== bRow) return aRow - bRow;
       return (a.startMs ?? 0) - (b.startMs ?? 0) || (a.endMs ?? 0) - (b.endMs ?? 0);
     });
 
@@ -573,7 +580,17 @@ function formatBarTitle(bar) {
   const effectiveProvider = resolveCnBuffEffectiveProvider(bar, { allBars: props.bars });
   const sourceText = effectiveProvider.providerName;
   const inheritNote = effectiveProvider.inheritedOnSwitch ? '（切人继承）' : '';
-  const effectText = bar.effectSummary && bar.effectSummary !== bar.label ? ` · 效果：${bar.effectSummary}` : '';
+  const abyssMeta = resolveCnAbyssEnvironmentMeta(bar, { report: props.report });
+  const rawSummary = String(bar.effectSummary ?? '').trim();
+  const resolvedEffectSummary = abyssMeta?.summary && (
+    abyssMeta.isSupportShield ||
+    !rawSummary ||
+    rawSummary === String(bar.label ?? '').trim() ||
+    rawSummary.includes('无直接属性修正')
+  )
+    ? abyssMeta.summary
+    : rawSummary;
+  const effectText = resolvedEffectSummary && resolvedEffectSummary !== bar.label ? ` · 效果：${resolvedEffectSummary}` : '';
   const rawEndHint = stance && Number.isFinite(bar.rawEndMs) && bar.rawEndMs > (bar.endMs ?? 0)
     ? ` · 原计划结束 ${formatSeconds(bar.rawEndMs)}`
     : '';

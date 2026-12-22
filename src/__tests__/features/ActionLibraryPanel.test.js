@@ -165,7 +165,7 @@ describe('ActionLibraryPanel', () => {
     expect(charged.attributes('disabled')).toBeUndefined();
     expect(charged.attributes('data-drag-enabled')).toBe('true');
     expect(charged.text()).toContain('75f');
-    expect(charged.attributes('title')).toContain('变体条件已部分解析');
+    expect(charged.attributes('data-cn-tooltip')).toContain('变体条件已部分解析');
 
     await dispatchPointerDown(wrapper, normal, {
       button: 0,
@@ -514,6 +514,64 @@ describe('ActionLibraryPanel', () => {
     });
     expect(wrapper.get('[data-testid="workbench-skill-entry"][data-skill-id="90101002"]').text()).toContain('角色与奇波共占轴');
     expect(wrapper.get('[data-testid="workbench-skill-entry"][data-skill-id="90101002"]').text()).not.toContain('需含合击点目标');
+  });
+
+  it('Wave 2: filters out auto-triggered entry/exit star-carry across all 12 heroes and renders dodge (闪/Shift), perfect-parry (挡/RMB), and plunging-attack (跳/Space+LMB)', async () => {
+    const { default: liveCatalog } = await import('../../data/cn35102511PlanningCatalog.json');
+    const entryHeroes = liveCatalog.characters.filter(hero =>
+      hero.actions.some(action => action.inputType === 203 || action.autoTriggeredOnly === true),
+    );
+    expect(entryHeroes).toHaveLength(12);
+
+    const props = createActionLibraryProps();
+    for (const hero of entryHeroes) {
+      const wrapper = mount(ActionLibraryPanel, {
+        props: {
+          ...props,
+          compactPlanning: true,
+          actor: { id: `actor-${hero.characterId}`, characterId: hero.characterId, name: hero.name },
+          actors: [{ id: `actor-${hero.characterId}`, characterId: hero.characterId, name: hero.name }],
+          activeActorCharacterId: hero.characterId,
+          planningCatalog: {
+            sourceSnapshotId: liveCatalog.sourceSnapshotId,
+            actions: hero.actions,
+          },
+        },
+      });
+      try {
+        const renderedKinds = wrapper
+          .findAll('[data-testid="workbench-skill-entry"]')
+          .map(btn => btn.attributes('data-action-kind'));
+        expect(renderedKinds, `${hero.name} must hide entry star-carry`).not.toContain('entry');
+        expect(renderedKinds).not.toContain('entry-skill');
+        expect(renderedKinds).not.toContain('star-carry');
+        expect(wrapper.text()).not.toContain('入场技');
+        expect(wrapper.text()).not.toContain('入场星携');
+
+        const dodgeBtn = wrapper.get('[data-testid="workbench-skill-entry"][data-action-kind="dodge"]');
+        expect(dodgeBtn.attributes('data-short-label')).toBe('闪');
+        expect(dodgeBtn.get('[data-testid="cn-skill-short-badge"]').text()).toBe('闪');
+        expect(dodgeBtn.get('[data-testid="cn-skill-shortcut-badge"]').text()).toBe('Shift');
+
+        const parryBtn = wrapper.get('[data-testid="workbench-skill-entry"][data-action-kind="perfect-parry"]');
+        expect(parryBtn.attributes('data-short-label')).toBe('挡');
+        expect(parryBtn.get('[data-testid="cn-skill-short-badge"]').text()).toBe('挡');
+        expect(parryBtn.get('[data-testid="cn-skill-shortcut-badge"]').text()).toBe('RMB');
+
+        const plungeBtn = wrapper.get('[data-testid="workbench-skill-entry"][data-action-kind="plunging-attack"]');
+        expect(plungeBtn.attributes('data-short-label')).toBe('跳');
+        expect(plungeBtn.get('[data-testid="cn-skill-short-badge"]').text()).toBe('跳');
+        expect(plungeBtn.get('[data-testid="cn-skill-shortcut-badge"]').text()).toBe('Space+LMB');
+
+        // Keybinds E / R / Q / F remain untouched
+        expect(wrapper.get('[data-testid="workbench-skill-entry"][data-action-kind="star-skill"] [data-testid="cn-skill-shortcut-badge"]').text()).toBe('E');
+        expect(wrapper.get('[data-testid="workbench-skill-entry"][data-action-kind="ultimate"] [data-testid="cn-skill-shortcut-badge"]').text()).toBe('R');
+        expect(wrapper.get('[data-testid="workbench-skill-entry"][data-action-kind="pet-command"] [data-testid="cn-skill-shortcut-badge"]').text()).toBe('Q');
+        expect(wrapper.get('[data-testid="workbench-skill-entry"][data-action-kind="joint-attack"] [data-testid="cn-skill-shortcut-badge"]').text()).toBe('F');
+      } finally {
+        wrapper.unmount();
+      }
+    }
   });
 });
 

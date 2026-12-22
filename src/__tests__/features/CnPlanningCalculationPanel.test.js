@@ -85,3 +85,84 @@ it('hides optional first-passive toggle on live 35102511 while retaining it on l
   expect(betaW.find('[data-testid="cn-first-passive-always-on"]').exists()).toBe(false);
   betaW.unmount();
 });
+
+it('Wave 2: renders rotating Abyss 3-choose-1 selector (default unselected), switches seasons cleanly, clears on non-rotating targets, and shows permanent 援护 description', async () => {
+  const baseline = { ...CN_PLANNING_REFERENCE_BASELINE };
+  const wrapper = mount(CnPlanningCalculationPanel, {
+    props: {
+      sourceSnapshotId: 'cn-pc-35102511-planning',
+      baseline,
+      publicSource: true,
+      section: 'target',
+      support: { genericCharacter: true, supported: true, issues: [], skillLevels: [1] },
+    },
+  });
+  try {
+    // Initially on regular target -> no rotating abyss buff picker
+    expect(wrapper.find('[data-testid="cn-abyss-buff-picker"]').exists()).toBe(false);
+
+    // 1) Select Rotating Season 1 room (35120, buffGroup 101001: 破限/叠进/奇技)
+    const roomSelect = wrapper.get('[data-testid="cn-target-abyss-room"]');
+    await roomSelect.setValue('35120');
+    const s1Preset = wrapper.emitted('update-baseline').at(-1)[0].value;
+    expect(s1Preset.abyssRoomId).toBe(35120);
+    expect(s1Preset.selectedAbyssBuffId).toBeUndefined();
+    await wrapper.setProps({ baseline: { ...baseline, targetEnemyPreset: s1Preset } });
+
+    const picker = wrapper.get('[data-testid="cn-abyss-buff-picker"]');
+    expect(picker.get('[data-testid="cn-abyss-buff-option-none"]').classes()).toContain('active');
+    const s1Options = picker.findAll('[data-testid="cn-abyss-buff-option"]');
+    expect(s1Options.map(b => b.text().trim())).toEqual(['破限', '叠进', '奇技']);
+    expect(picker.get('[data-testid="cn-abyss-buff-description"]').text()).toContain('未选择房间环境增益');
+
+    // Pick 破限 (17002100)
+    await s1Options[0].trigger('click');
+    const pickedS1 = wrapper.emitted('update-baseline').at(-1)[0].value;
+    expect(pickedS1.selectedAbyssBuffId).toBe(17002100);
+    await wrapper.setProps({ baseline: { ...baseline, targetEnemyPreset: pickedS1 } });
+    expect(wrapper.get('[data-testid="cn-abyss-buff-description"]').text()).toContain('触发风、光或火属性超限时');
+    expect(wrapper.get('[data-testid="cn-abyss-buff-description"]').text()).not.toMatch(/17002100/);
+    // Zero native [title] attributes inside enemy config drawer (clear button uses data-cn-tooltip)
+    expect(wrapper.findAll('[title]')).toHaveLength(0);
+
+    // 2) Switch to Rotating Season 2 room (35270, buffGroup 101101: 破限/暴势/联协) -> incompatible S1 buff cleared to null
+    await roomSelect.setValue('35270');
+    const s2Preset = wrapper.emitted('update-baseline').at(-1)[0].value;
+    expect(s2Preset.abyssRoomId).toBe(35270);
+    expect(s2Preset.selectedAbyssBuffId).toBeUndefined();
+    await wrapper.setProps({ baseline: { ...baseline, targetEnemyPreset: s2Preset } });
+
+    const s2Options = wrapper.findAll('[data-testid="cn-abyss-buff-option"]');
+    expect(s2Options.map(b => b.text().trim())).toEqual(['破限', '暴势', '联协']);
+    await s2Options[1].trigger('click');
+    const pickedS2 = wrapper.emitted('update-baseline').at(-1)[0].value;
+    expect(pickedS2.selectedAbyssBuffId).toBe(17003200);
+    await wrapper.setProps({ baseline: { ...baseline, targetEnemyPreset: pickedS2 } });
+    expect(wrapper.get('[data-testid="cn-abyss-buff-description"]').text()).toContain('施放星鸣技或星决技后');
+
+    // 3) Switch to Permanent room 34950 (恒溯圜影Ⅶ · 援护) -> hides 3-choose-1, clears selectedAbyssBuffId, shows permanent 援护 description
+    await roomSelect.setValue('34950');
+    const permPreset = wrapper.emitted('update-baseline').at(-1)[0].value;
+    expect(permPreset.abyssRoomId).toBe(34950);
+    expect(permPreset.selectedAbyssBuffId).toBeUndefined();
+    await wrapper.setProps({ baseline: { ...baseline, targetEnemyPreset: permPreset } });
+
+    expect(wrapper.find('[data-testid="cn-abyss-buff-picker"]').exists()).toBe(false);
+    const permEnv = wrapper.get('[data-testid="cn-abyss-permanent-env"]');
+    expect(permEnv.text()).toContain('援护');
+    expect(permEnv.text()).toContain('20s 周期');
+    expect(permEnv.text()).toContain('无来袭攻击');
+    expect(permEnv.text()).not.toMatch(/1020007|17001322/);
+
+    // 4) Switch back to regular enemy -> hides both abyss panels and drops abyss fields
+    await roomSelect.setValue('');
+    const regularPreset = wrapper.emitted('update-baseline').at(-1)[0].value;
+    expect(regularPreset.abyssRoomId).toBeUndefined();
+    expect(regularPreset.selectedAbyssBuffId).toBeUndefined();
+    await wrapper.setProps({ baseline: { ...baseline, targetEnemyPreset: regularPreset } });
+    expect(wrapper.find('[data-testid="cn-abyss-buff-picker"]').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="cn-abyss-permanent-env"]').exists()).toBe(false);
+  } finally {
+    wrapper.unmount();
+  }
+});

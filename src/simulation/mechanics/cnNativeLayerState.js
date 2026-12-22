@@ -17,7 +17,7 @@ import {createCnActorTimeTriggerProfile,createCnActorHpTriggerProfile,createCnPl
   createCnPetHealingTimerProfile,createCnPetElementalTriggerProfile,createCnPetElementAdmissionProfile,
   createCnPetAfterElementProfile,createCnPetBattleTriggerProfile,createCnPetSkillTriggerProfile,createCnPetOnAcquireCastProfile} from './cnActorTimeTriggers';
 import {bindCnPetGradeConsumeSkillIndex,compileCnSkillIndexState} from './cnSkillIndexState';
-import {resolveCnAfterDamageSkillCastProfile,resolveCnPetAfterDamageCastProfile,resolveCnAfterDamageMarkerProfile,resolveCnImmediateSkillCastProfile,resolveCnTimedSkillCastProfile,resolveCnNativeActionSlot,resolveCnZeroElementInjectionProfile} from './cnTriggeredSkillCasts';
+import {resolveCnAfterDamageSkillCastProfile,resolveCnPetAfterDamageCastProfile,resolveCnAfterDamageMarkerProfile,resolveCnImmediateSkillCastProfile,resolveCnTimedSkillCastProfile,resolveCnNativeActionSlot,resolveCnZeroElementInjectionProfile,resolveCnOwnerEventSkillCastProfile} from './cnTriggeredSkillCasts';
 import {resolveCnShieldCapacity,supportsCnCoverValueShield,supportsCnNativeOverlyingTeamShield} from './cnActorHpReactions';
 import publicBetaRoster from '../../data/cn3217420PlanningCatalog.json';
 import {resolveCnCommonStackSource,resolveCnSelfStackOperandId} from '../../domain/cnCommonMarks';
@@ -52,9 +52,35 @@ import {createCnTriggeredPassiveProgramSession} from './cnActionProgramLifecycle
 import {isImmutableRuntimeDefinition} from '../../domain/immutableRuntimeData';
 import {getCnFormulaIndex,isCnIndexedSourceObjects,mergeCnImmutableSourceObjects} from './cnLayerInjections';
 
+export function resolveCnAbyssSkillKind({action=null,controlId=null,skillTags=[]}={}){
+  const explicit=action?.actionKind??action?.kind;
+  if(explicit)return explicit;
+  if(skillTags.includes(1))return 'normal-attack';
+  if(skillTags.includes(4))return 'charged-attack';
+  if(skillTags.includes(2))return 'star-skill';
+  if(skillTags.includes(3))return 'ultimate';
+  const skillId=Number(action?.skillId??controlId),suffix=Number.isSafeInteger(skillId)?skillId%100:null;
+  if(suffix===1)return 'normal-attack';
+  if(suffix===10)return 'charged-attack';
+  if(suffix===12)return 'star-skill';
+  if(suffix===13)return 'ultimate';
+  return null;
+}
+
+export function isCnAbyssOverlimitHit({hitKey='',elementId=null,damage=null,mode=null,damageType=null}={}){
+  if(damage?.mode==='overlimit'||mode==='overlimit'||damageType==='overlimit')return true;
+  return String(hitKey).startsWith('cn-mark:')&&[796,197,951].includes(elementId);
+}
+
 const before=(event,timeMs,path)=>event.timeMs<timeMs||event.timeMs===timeMs&&compareSourceSequencePaths(event.sourceSequencePath,path)<0;
 const nativeLayerSourceIndexes=new WeakMap();
 const publicBetaHeroById=new Map(publicBetaRoster.characters.map(row=>[row.characterId,row]));
+export function resolveCnAbyssTriggerTargetIds({chain={},abyssEnvironment=null,sourceSnapshotId=null,build=null,actorId,heroIds=[]}={}){
+  const targetPolicy=chain.target??(
+    (chain.sourceSnapshotId===CN_LIVE_35102511_SOURCE_ID||sourceSnapshotId===CN_LIVE_35102511_SOURCE_ID||isCnLive35102511Build(build))
+      ? abyssEnvironment?.targetPolicy : null);
+  return targetPolicy==='all-heroes'?heroIds.filter(Boolean):actorId==null?[]:[actorId];
+}
 const propertyValueFormulaIds=field=>[field.formulaParams?.fields?.function_2,
   ...(field.changePeopertyConditionArrayDatas??[]).map(row=>row.fields?.changeProperty?.fields?.functionId).filter(id=>id!==0)];
 
@@ -315,7 +341,7 @@ export function compileCnNativeLayerState({scenario,binding,bound,baseCommands=[
     events:(petRuntime?.report?.fieldEvents??[]).filter(row=>row.nativePetInstanceId===petId),
   }]));
   const abyssTriggerChains=Array.isArray(abyssEnvironment?.actorTriggerChains)?abyssEnvironment.actorTriggerChains:[];
-  const abyssTriggerStates=abyssTriggerChains.map(chain=>({chain,armedUntilByActor:new Map(),cooldownUntilByActor:new Map()}));
+  const abyssTriggerStates=abyssTriggerChains.map(chain=>({chain,armedUntilByActor:new Map(),cooldownUntilByActor:new Map(),stacksByActor:new Map()}));
   const nativeOwnedLoadouts=scenario.actors.flatMap(actor=>(actor.cnCultivationAttributes?.loadout?.resolvedEffects??[]).flatMap(activation=>{
     const {roots,numbered}=resolveCnNativeLoadoutTriggerPlan(activation.profile,binding.targetElementState,{hasCompanion:petsByOwner.has(actor.id)});
     return roots.length?[{actorId:actor.id,activation,roots,numbered}]:[];
@@ -879,6 +905,9 @@ export function compileCnNativeLayerState({scenario,binding,bound,baseCommands=[
     ...(bound.nativeTrackGroupApplications??[]).map(event=>({...event,kind:'track-group'})),
     ...(bound.nativeSkillIndexApplications??[]).map(event=>({...event,kind:'skill-index-injection'})),
     ...(bound.nativeDispelApplications??[]).map(event=>({...event,kind:'single-layer-dispel'})),
+    ...(isCnLive35102511Build(scenario.build)?(bound.dispels??[]).filter(event=>
+      event.targets?.length&&event.targets.every(target=>resolveCnOwnerEventSkillCastProfile(target,scenario.build)?.conditionElementIds.includes(104001491)))
+      .map(event=>({...event,kind:'counter-dispel',admittedDirectDispel:true})):[]),
     ...(bound.nativeConsumePackApplications??[]).map(event=>({...event,kind:'consume-pack'})),
     ...(bound.nativeTriggerApplications??[]).map(event=>({...event,kind:'pending-trigger'})),
     ...nativeOwnedLoadouts.flatMap(({actorId,activation,roots,numbered},index)=>roots.map(({ref,program},rootIndex)=>{
@@ -932,6 +961,42 @@ export function compileCnNativeLayerState({scenario,binding,bound,baseCommands=[
         child.controlSourceSequencePath?.[0]!==child.timeMs/policy.updateClock.stepMs)
       child={...child,controlSourceSequencePath:parent.controlSourceSequencePath};
     insertQueuedEvent(child);
+  };
+  // Live abyss environments use the same ordered command/effect timeline as
+  // native character effects.  This small adapter keeps the environment
+  // trigger contract data-driven and never fabricates a damage result.
+  const fireAbyssTrigger=(state,event,reason)=>{
+    const chain=state.chain;
+    const actorId=event.actorId??petInstances.get(event.eventEntityId)?.ownerActorId;
+    if(actorId==null)return;
+    const durationMs=Number.isFinite(chain.windowDurationMs)?chain.windowDurationMs:0;
+    // 35102511 chains inherit the verified environment target policy. 3217420
+    // deliberately keeps the historical owner-only fallback when old chain
+    // rows omit an explicit target policy.
+    const targets=resolveCnAbyssTriggerTargetIds({chain,abyssEnvironment,sourceSnapshotId:scenario.sourceSnapshot?.id,build:scenario.build,
+      actorId,heroIds:livingHeroRecipients(null)});
+    const prior=state.stacksByActor.get(actorId)??0;
+    const next=Math.min(chain.maxStacks??1,prior+1);
+    for(const targetId of targets)state.stacksByActor.set(targetId,next);
+    const modifiers=chain.modifiers??(chain.modifier?[chain.modifier]:[]);
+    if(durationMs>0){
+      for(const [targetIndex,targetId] of targets.entries()){
+        const command={id:`abyss-trigger:${chain.elementId}:${event.id}:${targetId}`,
+          effectId:`abyss:${chain.windowElementId??chain.elementId}`,effectName:chain.name??abyssEnvironment?.name,
+          operation:'apply',targetKind:'actor',targetId,sourceActorId:actorId,sourceActionId:event.actionId??null,
+          timeMs:event.timeMs,durationMs,stackMode:(chain.maxStacks??1)>1?'stack':'replace',stackDelta:1,maxStacks:chain.maxStacks??1,clearType:0,
+          sourceSequencePath:[...event.sourceSequencePath,900,0,targetIndex],sourceStatus:'verified-battle-effect-generated',generatedVerified:true,appliedToCalculators:!chain.displayOnly,
+          effectSummary:chain.effectSummary,modifiers,sourceIdentity:{asset:`Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_${chain.windowElementId??chain.elementId}.asset`,localId:'0',elementConfigId:chain.windowElementId??chain.elementId,parentElementId:chain.elementId}};
+        commands.push(command);buffCommands.push(command);
+      }
+      timeline=null;
+    }
+    if(chain.spEffect){
+      const params=[chain.spEffect.amount,0,0,0,0,0,10000,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0];
+      const spElement={source:{assetPath:`Assets/ResourcesAssets/Config/Battle/Element/Assets/ast_${chain.spEffect.elementId??chain.elementId}.asset`,localId:'0',type:'ConfigTSpElementParams'},data:{fields:{elementConfigId:chain.spEffect.elementId??chain.elementId,elementType:{rawValue:9},recoverType:{rawValue:0},cdRecoveryType:{rawValue:0},executeTargetType:{rawValue:0},enhanceable:chain.spEffect.enhanceable===true,shareType:{rawValue:chain.spEffect.shareType??0},recoverTagType:{rawValue:chain.spEffect.recoverTagType??1},petShareType:{rawValue:0},mainPetShareType:{rawValue:0},switchEnergyPointType:{rawValue:0},combineType:{rawValue:3},clearType:{rawValue:0},inheritType:{rawValue:0},snapshot:false,isLasting:false,stopSharing:false,exitBattleClear:false,autoGenerateTags:false,mutuallyExclusiveId:0,stateType:0,maxCount:0,slot:0,types:[9001],cancelWithTags:[],baseIntParams:[1,5],functionParams:params,formulaParams:{fields:{function_1:1,function_2:5,formulaParamValues:params}}}}};
+      enqueue({id:`abyss-trigger-sp:${chain.elementId}:${event.id}`,kind:'actor-sp',actorId,targetEntityId:actorId,actionId:event.actionId??null,timeMs:event.timeMs,sourceSequencePath:[...event.sourceSequencePath,900,1],element:spElement,randomSample:0,selfEntityId:actorId,sourceEntityId:actorId,selfHeroGrade:binding.gradeByActor?.[actorId],sourceHeroGrade:binding.gradeByActor?.[actorId]});
+    }
+    journal.push({id:`abyss-trigger-fire:${chain.elementId}:${event.id}`,kind:'native-abyss-trigger-fire',actorId,actionId:event.actionId??null,timeMs:event.timeMs,sourceSequencePath:[...event.sourceSequencePath,900,2],elementId:chain.elementId,windowElementId:chain.windowElementId??null,reason,stacks:next,durationMs,applied:true});
   };
   const releaseAtBehaviorEnd=(event,command,lifetime)=>{
     const window=event.nativeBehaviorWindow;
@@ -2337,7 +2402,9 @@ export function compileCnNativeLayerState({scenario,binding,bound,baseCommands=[
     const actorOrdered=[5,25,34,44].includes(event.eventType)||event.actualOwnerReceipt&&[1,2,27,54].includes(event.eventType)||
       isCnLive35102511Build(scenario.build)&&event.eventType===12&&event.elementId===104001132||
       event.eventType===10&&(elementGetOwners.has(event.nativeElementGet?.holderEntityId)||
-        [...actorSourceListeners.values()].some(entry=>(entry.runtime.petAfterGet||entry.runtime.nativePetOwnerElementGet)&&listensToActor(entry,event)))||
+        [...actorSourceListeners.values()].some(entry=>(entry.runtime.petAfterGet||entry.runtime.nativePetOwnerElementGet||
+          isCnLive35102511Build(scenario.build)&&entry.runtime.ownerElementCheck&&
+          entry.runtime.ownerCastProfile?.policy==='source-owner-element-event-main-skill-cast-reference')&&listensToActor(entry,event)))||
       event.eventType===6&&[...actorSourceListeners.values()].some(entry=>entry.runtime.ownerLayerConditions&&entry.runtime.eventType===6&&listensToActor(entry,event));
     if(sourceLightEnabled||actorOrdered){
       const needsController=[...actorSourceListeners.values()].some(entry=>entry.runtime.controllingHero);
@@ -3770,6 +3837,8 @@ export function compileCnNativeLayerState({scenario,binding,bound,baseCommands=[
         sourceSequencePath:event.sourceSequencePath,elementId:profile.elementId,admission,condition,nativeSkillId:event.nativeSkillId,
         ...(event.targetEntityId?{targetEntityId:event.targetEntityId}:{}),
         ...(event.receiverPolicy==='source-player-common-stack-reference'?{receiverPolicy:event.receiverPolicy,playerId:event.playerId}: {})});
+      for(const state of abyssTriggerStates)
+        if(state.chain.triggerKind==='mark-gain')fireAbyssTrigger(state,event,'mark-gain');
       enqueueCommonElementGet(event);
       continue;
     }
@@ -4055,6 +4124,9 @@ export function compileCnNativeLayerState({scenario,binding,bound,baseCommands=[
       if(!actor||!Number.isFinite(hp))throw new Error('实际结算回执缺少角色在场与生命参考');
       if(event.nativeDefeat)journal.push({id:event.id,kind:'native-settled-defeat-receipt',actorId:event.actorId,actionId:event.actionId,
         timeMs:event.timeMs,sourceSequencePath:event.sourceSequencePath,eventType:event.eventType,nativeDefeat:event.nativeDefeat});
+      if(event.eventType===25&&event.criticalOutcome===true&&event.damage?.mode!=='overlimit')
+        for(const state of abyssTriggerStates)
+          if(state.chain.triggerKind==='critical')fireAbyssTrigger(state,event,'critical');
       dispatchActorEvent({...event,holderAlive:hp>0,holderInField:inFieldActors.has(event.actorId)});continue;
     }
     if(event.kind==='before-damage'){
@@ -4062,6 +4134,15 @@ export function compileCnNativeLayerState({scenario,binding,bound,baseCommands=[
     }
     if(event.kind==='after-damage'){
       sourceDamageEvents.push(event);
+      if(event.critical===true||event.criticalOutcome===true||event.damage?.critical===true)
+        for(const state of abyssTriggerStates)
+          if(state.chain.triggerKind==='critical')fireAbyssTrigger(state,event,'critical');
+      const hasNativeOverlimitContext=isCnAbyssOverlimitHit(event);
+      if(hasNativeOverlimitContext)
+        for(const state of abyssTriggerStates)
+          if(state.chain.triggerKind==='element-overdrive'&&
+            (!state.chain.overdriveElementIds?.length||state.chain.overdriveElementIds.includes(event.elementId)))
+            fireAbyssTrigger(state,event,'element-overdrive');
       dispatchActorEvent({...event,eventType:2});
       for(const listener of sourceLightEnabled?[]:afterDamageListeners.values()){
         if(listener.actorId!==event.actorId||!before(listener,event.timeMs,event.sourceSequencePath)||
@@ -4081,8 +4162,9 @@ export function compileCnNativeLayerState({scenario,binding,bound,baseCommands=[
     if(event.kind==='counter-dispel'){
       const f=event.element.data.fields,targets=(f.elementDataList??[]).filter(ref=>!ref.null).map(ref=>nodes.get(`${ref.assetPath}|${ref.localId}`));
       if(targets.some(target=>!target))throw new Error('来源驱散目标未解析');
-      const p=f.formulaParams.fields,condition=evaluate(event,p.function_1,p.formulaParamValues);
-      const admission=evaluateCnElementProbability({probability:condition.value,randomSample:event.randomSample});
+      const p=f.formulaParams.fields;
+      const admission=event.admittedDirectDispel?{admitted:event.admitted}:
+        evaluateCnElementProbability({probability:evaluate(event,p.function_1,p.formulaParamValues).value,randomSample:event.randomSample});
       const marker=event.nativeMarkerEvent;
       const markerTimer=event.sourceTimeTrigger?.policy==='source-owner-time-loop-marker-dispel-reference';
       // The owner listener can react to an acquisition caused by an ally.
@@ -4635,6 +4717,9 @@ export function compileCnNativeLayerState({scenario,binding,bound,baseCommands=[
       continue;
     }
     if(event.kind==='source-pet-after-skill'||event.kind==='source-pet-before-skill'){
+      if(event.kind==='source-pet-before-skill')
+        for(const state of abyssTriggerStates)
+          if(state.chain.triggerKind==='pet-command')fireAbyssTrigger(state,event,'pet-command');
       dispatchActorEvent(event);continue;
     }
     if(event.kind==='source-actor-after-skill'){
@@ -4648,6 +4733,7 @@ export function compileCnNativeLayerState({scenario,binding,bound,baseCommands=[
         const logicRows=binding.skillLogicRows?.filter(row=>row.skillId===controlId)??[];
         const skillTags=logicRows.length===1&&/^\d+(?:\|\d+)*$/.test(String(logicRows[0].skillTag))?
           String(logicRows[0].skillTag).split('|').map(Number):[];
+        const resolvedSkillKind=resolveCnAbyssSkillKind({action:event.action,controlId,skillTags});
         const isForeground=(binding.playerControlState?
           resolveCnPlayerControlAt(binding.playerControlState,event.timeMs)?.actorId:
           scenario.actors[0]?.id)===event.actorId;
@@ -4703,6 +4789,13 @@ export function compileCnNativeLayerState({scenario,binding,bound,baseCommands=[
                 cooldownElementId:chain.cooldownElementId,spAmount:chain.spEffect?.amount??0,
                 cooldownExpiresAtMs:cdExpiresAtMs,applied:true});
             }
+          }
+          if(chain.triggerKind==='skill'&&!chain.followUpEventType){
+            const kindMatch=!chain.skillKinds?.length||chain.skillKinds.includes(resolvedSkillKind);
+            const tagMatch=!chain.skillTags?.length||chain.skillTags.some(tag=>skillTags.includes(tag));
+            const exactTag=chain.skillTag==null||skillTags.includes(chain.skillTag);
+            if(kindMatch&&tagMatch&&exactTag&&(!chain.requireForeground||isForeground))
+              fireAbyssTrigger(state,event,'skill');
           }
           if(chain.eventType===5&&skillTags.includes(chain.skillTag)&&(!chain.requireForeground||isForeground)){
             const winLifetime=policy.updateClock?

@@ -12,7 +12,14 @@ const publicBetaSnapshot = 'cn-pc-3217420-planning';
 const liveSnapshot = 'cn-pc-35102511-planning';
 const snapshotBuilds = new Map([[publicBetaSnapshot, '3217420'], [liveSnapshot, '35102511']]);
 const sourceSnapshotId = workerData?.snapshot ?? publicBetaSnapshot;
-const successorKinds = ['normal-attack', 'charged-attack', 'star-skill', 'ultimate', 'switch'];
+const successorKinds = ['normal-attack', 'charged-attack', 'star-skill', 'ultimate',
+  'dodge', 'perfect-parry', 'plunging-attack', 'switch'];
+const standardSuccessorKinds = successorKinds.slice(0, 4);
+const tacticalSuccessorKinds = ['dodge', 'perfect-parry', 'plunging-attack'];
+// This established live route is used at arbitrary authored start times.
+// Replay the conservative offsets in each opening context before publishing
+// the actual lifecycles. The shortest observed windows vary with the prefix.
+const chiyoNormalRouteOffsets = [0,260,960,1500,2020,2400,3380,4300];
 const observationMs = 30000;
 const stepMs = 20;
 // These inputs are the short, legal source witnesses in the 3217420 audit.
@@ -85,7 +92,9 @@ const evidenceWitnesses = {
     { grade:6, inputs:[[4,0],[2,4760]], control:41, form:3, compound:true },
   ],
   112002: [
-    {grade:0,inputs:[[3,0],[2,920]],control:10,form:3},
+    // The live P1 routes grade 0/1 into group 10 (ordinary H). The confirmed
+    // group-11 CastSkill branch belongs to the higher-grade native witness.
+    {grade:sourceSnapshotId===liveSnapshot?6:0,inputs:[[3,0],[2,920]],control:10,form:3},
     {grade:0,inputs:[[1,0],[1,200],[1,620],[2,2120]],control:10,form:1},
   ],
   199001: [
@@ -199,7 +208,10 @@ async function generateHero(api, { characterId, witnessGrade, witnessOffset, wit
   const actorId = `actor-${characterId}`;
   const partner = characterId === 199001 ? 101003 : 199001;
   const { characters: [source, partnerSource] } = await api.load({ characterIds: [characterId, partner], petIds: [] });
-  const standard = successorKinds.slice(0, 4).map(kind => hero.actions.find(row => row.actionKind === kind));
+  const standard = standardSuccessorKinds.map(kind => hero.actions.find(row => row.actionKind === kind));
+  const tactical = sourceSnapshotId===liveSnapshot?tacticalSuccessorKinds.map(kind => hero.actions.find(row => row.actionKind === kind)):[];
+  assert(tactical.every(Boolean), `Missing tactical skill for ${characterId}`);
+  const tacticalInputType = kind => kind === 'dodge' ? 7 : kind === 'perfect-parry' ? 209 : 11;
   assert(standard.every(Boolean), `角色 ${characterId} 缺少四个标准输入入口`);
   const [normal] = standard;
   const nativeWitness=sourceSnapshotId===liveSnapshot?{nativePanel:1,characterLevel:50}:{nativePanel:1,characterLevel:100};
@@ -235,7 +247,7 @@ async function generateHero(api, { characterId, witnessGrade, witnessOffset, wit
 
   function measureDerivationWindows(prefix,result,kind,requireStance=false){
     const predecessor=prefix.at(-1),life=lifeFor(result,predecessor.id),start=life.startedAtMs;
-    const inputType=successorKinds.indexOf(kind)+1,skillId=standard[inputType-1].skillId;
+    const inputType=standardSuccessorKinds.indexOf(kind)+1,skillId=standard[inputType-1].skillId;
     const stance=api.projectCnStanceWindows(result.compilation.scenario,result.simulation.cnBuffSkillIndices?.elementWindows);
     const stanceAt=time=>stance.some(row=>row.actorId===actorId&&time>row.startMs&&time<row.endMs);
     const observed=api.observeCnHandoffCandidates({result,query:{actorId,actionId:predecessor.id,next:{actorId,inputType,skillId,gesture:'tap'}}});
@@ -417,7 +429,8 @@ async function generateHero(api, { characterId, witnessGrade, witnessOffset, wit
         row.stopsPredecessor = observedStop && stoppedAtMs <= (guide.safe??guide.effectSafe).inputAtMs &&
           naturalStopDeltaMs != null && row.predecessorStopDeltaMs < naturalStopDeltaMs;
       }
-      if ((characterId === 101010 || characterId === 109002) && guide) {
+      if ((characterId === 101010 || characterId === 109002 ||
+        sourceSnapshotId===liveSnapshot&&['dodge','dodge-attack','perfect-parry','plunging-attack'].includes(kind)) && guide) {
         const hints = new Map();
         for (const point of [guide.earliest,guide.safe,guide.effectSafe]) {
           const form = successorForms?.get(point?.inputAtMs);
@@ -470,6 +483,14 @@ async function generateHero(api, { characterId, witnessGrade, witnessOffset, wit
       }
       naturalStopDeltaMs ??= measured.guide?.naturalStopMs == null ? null : measured.guide.naturalStopMs - startMs;
       record(successorKinds[index], measured);
+    }
+    // Tactical successors are measured through the same real replay path as
+    // A/H/E/R.  The compiler accepts native permission slots 7/209/11 while
+    // the catalog keeps the public action kinds (dodge/parry/plunge).
+    for (const next of tactical) {
+      const measured = await guideFor({ actorId, inputType: tacticalInputType(next.actionKind),
+        skillId: next.skillId, gesture: 'tap' }, result, witnessRun?.solo ?? solo);
+      record(next.actionKind, measured);
     }
     {
       let teamResult;
@@ -564,7 +585,12 @@ async function generateHero(api, { characterId, witnessGrade, witnessOffset, wit
     const actualNormals = planned.compilation.scenario.actions.filter(row => chainIds.includes(row.id));
     assert(actualNormals.length, `${hero.name} 未跑出普攻`);
     const prefix = actualNormals.map(action=>draft(normal.skillId,action.id,action.startMs,true));
-    const recordNormalRoute=(kind,result,entryDeltaMs)=>{
+    const recordNormalRoute=(kind,result,entryDeltaMs,startingInputs=[])=>{
+      if(sourceSnapshotId===liveSnapshot&&characterId===104001){
+        const witness=chiyoNormalRouteOffsets.map((offset,index)=>
+          draft(normal.skillId,chainIds[index],entryDeltaMs+offset,true));
+        result=solo.run([...startingInputs,...witness]);
+      }
       const lives=result.simulation.cnActionProgramRuns.mainSkillLifecycles;
       const groups=api.projectCnSemanticMainSkillGroups({scenario:result.compilation.scenario,lifecycles:lives});
       const steps=result.compilation.scenario.actions.filter(row=>chainIds.includes(row.id)).map(action=>{
@@ -638,13 +664,49 @@ async function generateHero(api, { characterId, witnessGrade, witnessOffset, wit
         const transition=entries.at(-1).transitions['normal-attack'];
         const entryDeltaMs=transition.safeDeltaMs;
         if(transition.status==='verified'&&Number.isSafeInteger(entryDeltaMs)){
-          const tap=draft(normal.skillId,chainIds[0],entryDeltaMs,true);
-          const result=replayNormalChain([first],tap);
-          recordNormalRoute(move.actionKind,result,entryDeltaMs);
+          recordNormalRoute(move.actionKind,null,entryDeltaMs,[first]);
         }
       }
     }
     if (sourceSnapshotId === liveSnapshot) {
+      // Tactical predecessors are first-class measured entries.  Do not
+      // synthesize their occupancy from planning frame lengths: each row is
+      // backed by the same real core replay used for A/H/E/R.
+      for (const move of tactical) {
+        const action = draft(move.skillId, `tactical-${move.actionKind}`, 0);
+        let result;
+        try {
+          result = solo.run([action]);
+          await emit([action], move.actionKind, result);
+        } catch (error) {
+          if (!rejectedTiming.some(pattern => pattern.test(error.message)) && !unavailableTiming.test(error.message) && !unboundReplay(error)) throw error;
+          replayErrors.add(`${characterId}:${move.actionKind}:source-replay-unresolved`);
+        }
+      }
+      // A normal input during the native dodge window produces the 204#XX15
+      // dodge-attack.  Probe the 20ms grid and retain the first actually
+      // started 204 lifecycle as the predecessor entry.
+      const dodge = tactical.find(move => move.actionKind === 'dodge');
+      if (dodge) {
+        const attack = normal;
+        let dodgeAttack = null;
+        for (let at = stepMs; at <= 1000 && !dodgeAttack; at += stepMs) {
+          const dodgeInput = draft(dodge.skillId, 'dodge-attack-dodge', 0);
+          const attackInput = { ...draft(attack.skillId, 'dodge-attack-input', at, true) };
+          try {
+            const replay = solo.run([dodgeInput, attackInput]);
+            const life = replay.simulation.cnActionProgramRuns.mainSkillLifecycles.find(row =>
+              row.controlId === characterId * 100 + 15 && row.startedAtMs === at);
+            if (life) dodgeAttack = { replay, attackInput, actionId: life.actionId };
+          } catch (error) {
+            if (!rejectedTiming.some(pattern => pattern.test(error.message)) && !unavailableTiming.test(error.message) && !unboundReplay(error)) throw error;
+          }
+        }
+        assert(dodgeAttack,`Missing native slot 204 witness for ${characterId}`);
+        await emit([draft(dodge.skillId, 'dodge-attack-dodge', 0),
+          { ...draft(attack.skillId, 'dodge-attack-input', dodgeAttack.attackInput.startMs, true) }],
+          'dodge-attack', dodgeAttack.replay, undefined, { solo, team, actionId: dodgeAttack.actionId, skillId: attack.skillId });
+      }
       witnessReplays += await emitEntrySkill();
     }
     const extraRunners=new Map([[0,{solo,team}]]);
@@ -657,13 +719,11 @@ async function generateHero(api, { characterId, witnessGrade, witnessOffset, wit
         ...draft(standard[inputType-1].skillId,`witness-${index}`,startMs,inputType===1),
         ...(chargeDurationMs!=null?{chargeDurationMs}:{}),
       }));
-      const result=run.solo.run(actions);
-      const root=actions.at(-1);
-      const lives=result.simulation.cnActionProgramRuns.mainSkillLifecycles;
+      const result=run.solo.run(actions),root=actions.at(-1),lives=result.simulation.cnActionProgramRuns.mainSkillLifecycles;
       const tail=witness.compound?api.projectCnSemanticMainSkillGroups({scenario:result.compilation.scenario,lifecycles:lives})
         .find(group=>group.actionId===root.id)?.finalActionId:root.id;
       const life=lifeFor(result,tail),previous=lifeFor(result,actions.at(-2)?.id);
-      assert(life?.controlId===characterId*100+witness.control&&life.formIndex===witness.form,
+       assert(life?.controlId===characterId*100+witness.control&&life.formIndex===witness.form,
         `公测 ${characterId} 派生见证偏离 ${JSON.stringify(witness)}`);
       const compiledContext=!witness.compound&&exactFormWitnessCharacters.has(characterId)?
         api.projectCnHandoffSourceContexts(result.compilation.scenario,lives).find(row=>row.actionId===root.id):null;
@@ -698,6 +758,7 @@ async function generateHero(api, { characterId, witnessGrade, witnessOffset, wit
 
 function attachXiaoyuDerivationLengths(entries) {
   for (const entry of entries) {
+    if (!entry.derivationWindows) continue;
     const windows = Object.values(entry.derivationWindows).flat();
     for (const window of windows) {
       const targets = entries.filter(other => other.controlId === window.target.controlId &&
@@ -859,6 +920,13 @@ async function main() {
           .map(line => line.replace(/,$/, ''));
         const selectedRows = frozenRows.filter(line => ids.includes(JSON.parse(line).characterId));
         assert.deepEqual(serializedRows, selectedRows, '重生成的角色条目与冻结目录不同');
+        if(snapshot===liveSnapshot){
+          const frozen=JSON.parse(existing);
+          assert.deepEqual(header.normalRoutes,frozen.normalRoutes.filter(row=>ids.includes(row.characterId)),
+            '重生成的角色普攻路线与冻结目录不同');
+          assert.deepEqual(header.chargeTiers,frozen.chargeTiers.filter(row=>ids.includes(row.characterId)),
+            '重生成的角色蓄力档位与冻结目录不同');
+        }
       } else {
         assert.equal(existing, serialized, '生成结果与冻结目录不同');
       }

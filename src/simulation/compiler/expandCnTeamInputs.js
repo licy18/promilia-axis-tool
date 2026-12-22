@@ -11,6 +11,9 @@ import {cnActionRejection} from '../../domain/cnActionRejection';
 import {captureCnCompileCheckpoint,cnCompileCheckpointContext,cnCompileInputPrefix,cnExpandedScenarioFields,
   createCnCompileCheckpointAccess,restoreCnCompileCheckpoint} from './cnCompileCheckpoints';
 
+const normalizeCnTacticalTeamInput=input=>input?.inputType===101?{...input,inputType:7,sourceSlot:input.sourceSlot??101}:
+  input?.inputType===301?{...input,inputType:11,sourceSlot:input.sourceSlot??301}:input;
+
 // Route all actors' semantic inputs through the ORIGINAL source permissions and
 // shared world. Leave-skill starts are discovered from that world's exit wait,
 // rather than assigned the switch timestamp or a copied animation duration.
@@ -21,7 +24,7 @@ export function expandCnTeamInputs({project,scenario,gameData,contract,collectTi
   const durationMs=scenario.time.durationMs;
   const processed=new Set(prefix?.input.cnCombatContract.teamSwitches.inputs.map(input=>input.id)??[]);
   const completed=new Set(prefix?.input.cnCombatContract.teamInputs.map(input=>input.actionId)??[]);
-  const events=[...contract.teamInputs.map(input=>({...input,kind:'skill'})),
+  const events=[...contract.teamInputs.map(input=>({...normalizeCnTacticalTeamInput(input),kind:'skill'})),
     ...contract.teamSwitches.inputs.map(input=>({...input,kind:'switch',timeMs:input.timeMs}))]
     .filter(event=>!completed.has(event.actionId)&&!processed.has(event.id))
     .sort((a,b)=>a.timeMs-b.timeMs||(a.kind==='switch'?0:1)-(b.kind==='switch'?0:1));

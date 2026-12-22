@@ -1020,6 +1020,7 @@
                   {
                     'is-merged': marker.points.length > 1,
                     'is-snapped': isCnHandoffMarkerSnapped(marker),
+                    'is-unverified': !marker.points.some(point => point.snapEligible),
                     'is-near-left': Boolean(activeCnHandoffOverlay.markerLayouts[markerIndex]?.nearLeft),
                     'is-near-right': durationMs > 0 && marker.inputAtMs / durationMs > 0.78,
                   },
@@ -1033,6 +1034,7 @@
                 :data-delta-ms="marker.points.map(point => point.deltaMs).join(',')"
                 :data-snapped="isCnHandoffMarkerSnapped(marker) ? 'true' : 'false'"
                 :data-snap-eligible="marker.points.some(point => point.snapEligible) ? 'true' : 'false'"
+                :data-handoff-verified="marker.points.some(point => point.snapEligible) ? 'true' : 'false'"
                 :data-glyph-row="activeCnHandoffOverlay.markerLayouts[markerIndex]?.glyphRow ?? 0"
                 :data-label-row="activeCnHandoffOverlay.markerLayouts[markerIndex]?.row ?? 0"
                 :data-cn-tooltip="formatCnHandoffMarkerTooltip(marker, activeCnHandoffOverlay.guide) || undefined"
@@ -2173,7 +2175,10 @@ import {
   resolveCnBuffEffectiveProvider,
   resolveCnBuffEndReason,
   resolveCnBuffProviderName,
+  resolveCnDodgeAttackPresentation,
+  resolveCnPerfectParryPresentation,
   resolveCnPublicBetaDerivedActionLabel,
+  sanitizeCnHandoffRuler,
 } from './cnCoreBuffPresentation';
 import { isSwitchTriggeredDerivedAction } from '../../simulation/generation/switchTriggeredActionGeneration';
 import TimelineInitialEnergyInput from './TimelineInitialEnergyInput.vue';
@@ -3473,6 +3478,9 @@ const CN_HANDOFF_INPUT_TYPES = Object.freeze({
   'charged-attack': 2,
   'star-skill': 3,
   ultimate: 4,
+  dodge: 101,
+  'perfect-parry': 209,
+  'plunging-attack': 301,
 });
 function resolveCnActionHandoffSpec(action) {
   if (!action) return null;
@@ -3500,6 +3508,7 @@ function cnDragHandoffGuideQuality(guide) {
   if (!guide) return 0;
   if (guide.status === 'verified' && Number.isFinite(guide.safe?.inputAtMs)) return 4;
   if (hasCnVerifiedEffectSafe(guide)) return 3.5;
+  if (guide.status === 'verified') return 3.2;
   if (guide.status === 'blocked') return 3;
   if (guide.status === 'candidate' && Number.isFinite(guide.safe?.inputAtMs)) return 2.5;
   if (guide.status === 'candidate') return 2;
@@ -3660,13 +3669,16 @@ function computeDragHandoffRuler(state, rectWidth, referenceMs) {
   });
   const extraPoints = [...cooldownPoints, ...switchPoints];
   if (!guide && !extraPoints.length) return { guide: null, ruler: null };
-  const ruler = projectCnHandoffRuler({
+  const ruler = sanitizeCnHandoffRuler(
+    projectCnHandoffRuler({
+      guide,
+      staticHints: props.cnStaticHandoffHints,
+      extraPoints,
+      timeToPx: ms => (ms / props.durationMs) * rectWidth,
+      minimumGapPx: 12,
+    }),
     guide,
-    staticHints: props.cnStaticHandoffHints,
-    extraPoints,
-    timeToPx: ms => (ms / props.durationMs) * rectWidth,
-    minimumGapPx: 12,
-  });
+  );
   return { guide, ruler };
 }
 function cnHandoffMarkerPrimaryKind(marker) {
@@ -3694,13 +3706,20 @@ function formatCnHandoffSnapBanner(snap) {
 function formatCnHandoffMarkerSummary(marker) {
   const points = marker?.points ?? [];
   if (!points.length) return '';
-  if (points.length === 1) return formatCnHandoffPointLabel(points[0]);
+  if (points.length === 1) {
+    const sole = points[0];
+    if (sole.kind === 'earliest' && sole.snapEligible === false) {
+      return '最早可断（待核）';
+    }
+    return formatCnHandoffPointLabel(sole);
+  }
   const kinds = cnHandoffMarkerKinds(marker);
   const allCoincident = points.every(point => !point.deltaMs);
   if (allCoincident && kinds.length === 2 && kinds.includes('earliest') && kinds.includes('sustained')) {
     const sustained = points.find(point => point.kind === 'sustained');
     const sec = `${(marker.inputAtMs / 1000).toFixed(2)}s`;
-    return `最早/${sustained?.label ?? '持续'} ${sec}`;
+    const suffix = points.some(point => point.snapEligible) ? '' : '（待核）';
+    return `最早/${sustained?.label ?? '持续'} ${sec}${suffix}`;
   }
   const parts = [];
   const seen = new Set();
@@ -3918,13 +3937,16 @@ const activeCnHandoffOverlay = computed(() => {
   if (libDrag?.targetLaneId && (libDrag.handoffGuide || libDrag.handoffExtraPoints?.length)) {
     const trackWidth = timelineTrackWidthPx.value || viewportClientWidth.value;
     if (!trackWidth) return null;
-    const ruler = projectCnHandoffRuler({
-      guide: libDrag.handoffGuide ?? null,
-      staticHints: props.cnStaticHandoffHints,
-      extraPoints: libDrag.handoffExtraPoints ?? [],
-      timeToPx: ms => (ms / props.durationMs) * trackWidth,
-      minimumGapPx: 12,
-    });
+    const ruler = sanitizeCnHandoffRuler(
+      projectCnHandoffRuler({
+        guide: libDrag.handoffGuide ?? null,
+        staticHints: props.cnStaticHandoffHints,
+        extraPoints: libDrag.handoffExtraPoints ?? [],
+        timeToPx: ms => (ms / props.durationMs) * trackWidth,
+        minimumGapPx: 12,
+      }),
+      libDrag.handoffGuide ?? null,
+    );
     if (!ruler.markers.length && !ruler.frameHints.length) return null;
     const snapped = libDrag.handoffSnap ?? null;
     const alignText = snapped
@@ -6854,7 +6876,7 @@ function actionLabel(action) {
     );
     const availableWidth = Math.max(0, width - (hasDiagBadge ? 18 : hasDamageWarning ? 10 : 2));
     if (availableWidth < 10) return '';
-    const derivedLabel = resolveCnPublicBetaDerivedActionLabel(action);
+    const derivedLabel = resolveCnDodgeAttackPresentation(action) ?? resolveCnPublicBetaDerivedActionLabel(action);
     const rawName =
       derivedLabel?.variantName ??
       (action.sourceTriggeredFragment && action.display?.variantName
@@ -7081,13 +7103,16 @@ function formatTimelineActionTitle(action) {
   if (props.planningMode) {
     const actor = props.actors.find(item => item.id === action.actorId || item.actorId === action.actorId || item.characterId === action.actorId);
     const actorName = actor?.displayName ?? actor?.name ?? null;
-    const derivedLabel = resolveCnPublicBetaDerivedActionLabel(action);
+    const dodgeAtk = resolveCnDodgeAttackPresentation(action, { report: props.cnPlanningReport });
+    const perfectParry = resolveCnPerfectParryPresentation(action);
+    const derivedLabel = dodgeAtk ?? resolveCnPublicBetaDerivedActionLabel(action);
     const rawPrimary = derivedLabel?.variantName ?? action.display?.variantName ?? action.name;
     const primaryName = isCnDeveloperPlaceholderName(rawPrimary)
       ? (derivedLabel?.variantName ?? derivedLabel?.standardName ?? action.timelineName ?? '动作')
       : rawPrimary;
     const rawFlavor = action.flavorName ?? '';
     const candidateFlavor =
+      dodgeAtk?.nativeSkillHint ||
       (!isCnDeveloperPlaceholderName(derivedLabel?.familyName) && derivedLabel?.familyName) ||
       (!isCnDeveloperPlaceholderName(rawFlavor) && rawFlavor) ||
       (!isCnDeveloperPlaceholderName(action.display?.familyName) && action.display?.familyName) ||
@@ -7113,9 +7138,14 @@ function formatTimelineActionTitle(action) {
       diagText,
       actorName,
       primaryName,
+      action.dodgePreservedContinuation && action.shortName && !String(primaryName).includes(action.shortName)
+        ? action.shortName
+        : null,
       familyName,
+      action.dodgePreservedContinuation ? '闪避保段续接' : null,
       startText,
       actionDetail(action),
+      perfectParry?.noticeText ?? null,
       resolveCnActionOriginSummary(action),
       action.timing?.status === 'computed' && !action.displayTimingPending ? action.completion?.detail : null,
       displayNote,
@@ -12163,6 +12193,12 @@ h2 {
   border-color: var(--handoff-color);
   background: var(--handoff-color);
   color: var(--handoff-on-badge);
+}
+.cn-handoff-marker.is-unverified {
+  opacity: 0.64;
+}
+.cn-handoff-marker.is-unverified .cn-handoff-tag {
+  border-style: dashed;
 }
 .cn-action-drag-origin {
   position: absolute;

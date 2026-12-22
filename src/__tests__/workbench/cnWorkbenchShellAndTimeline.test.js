@@ -2397,7 +2397,8 @@ describe('W2-A 4-Tab Character Drawer, Panels, Shell Bars & Dialogs', () => {
     });
     const keys = lib.findAll('[data-testid="cn-skill-shortcut-badge"]').map(el => el.text().trim());
     expect(keys).toEqual(['A', 'H', 'E', 'R', 'Q', 'Z', 'F']);
-    expect(lib.get('[data-skill-id="10101015"]').find('kbd').exists()).toBe(false);
+    // Entry star-carry action (entry-skill) is hidden from the left action library (Wave 2)
+    expect(lib.find('[data-skill-id="10101015"]').exists()).toBe(false);
     const badge = id => lib.get('[data-testid="workbench-skill-entry"][data-skill-id="' + id + '"]').get('kbd').text();
     expect(badge(10101013)).toBe('R');
     expect(badge(10101016)).toBe('Q');
@@ -5971,6 +5972,489 @@ describe('W2-A 4-Tab Character Drawer, Panels, Shell Bars & Dialogs', () => {
       await flushPromises();
       window.localStorage.clear();
       vi.unstubAllGlobals();
+      vi.unstubAllEnvs();
+      vi.resetModules();
+    }
+  }, 30000);
+
+  it('Wave 2: Workbench 35102511 hides entry star-carry in left library, drops dodge/parry/plunge in 0ms (0 Worker, displayDurationMs > 0), persists rotating Abyss 3-choose-1 with Undo/Redo, and passes SFC dark CSS audit', async () => {
+    const [{ readFileSync }, { resolve }, { compileStyle, parse }] = await Promise.all([
+      import('node:fs'),
+      import('node:path'),
+      import('@vue/compiler-sfc'),
+    ]);
+
+    // 1) @vue/compiler-sfc dark CSS root-leak audit on all Wave 2 modified SFCs
+    const vueFiles = [
+      'src/features/workbench/ActionLibraryPanel.vue',
+      'src/features/workbench/CnPlanningCalculationPanel.vue',
+      'src/features/workbench/TimelineOperationAxis.vue',
+      'src/features/workbench/TimelineGridPreview.vue',
+      'src/features/workbench/CnSelectionDamageDetail.vue',
+      'src/features/workbench/CnTimelineBuffBand.vue',
+      'src/features/workbench/TimelineSwitchEventMarker.vue',
+      'src/features/workbench/CnDrawerPicker.vue',
+      'src/features/workbench/CnQuickStartEmpty.vue',
+      'src/views/Workbench.vue',
+    ];
+    for (const relPath of vueFiles) {
+      const src = readFileSync(resolve(process.cwd(), relPath), 'utf8');
+      const { descriptor } = parse(src, { filename: relPath });
+      descriptor.styles.forEach((style, index) => {
+        if (!style.scoped) return;
+        const compiled = compileStyle({
+          source: style.content,
+          filename: relPath,
+          id: `data-v-wave2-${index}`,
+          scoped: true,
+        });
+        expect(compiled.errors, `${relPath} style[${index}]`).toEqual([]);
+        // Must never compile a bare `[data-theme='dark'] { ... }` rule (root leak from `:global([data-theme='dark']) .cls`)
+        expect(compiled.code, `${relPath} dark root leak`).not.toMatch(/\[data-theme=['"]dark['"]\]\s*\{/u);
+      });
+    }
+
+    // 2) Workbench 35102511 live snapshot E2E with autoCalc OFF (0 Worker)
+    vi.stubEnv('MODE', 'cn-boss-public-beta');
+    vi.resetModules();
+    window.localStorage.clear();
+    window.localStorage.setItem('cn-workbench-auto-calc', '0');
+
+    const sentRequests = [];
+    vi.stubGlobal('Worker', class {
+      constructor() { this.listeners = new Map(); }
+      addEventListener(type, fn) {
+        const list = this.listeners.get(type) ?? [];
+        list.push(fn);
+        this.listeners.set(type, list);
+      }
+      removeEventListener(type, fn) {
+        const list = this.listeners.get(type) ?? [];
+        this.listeners.set(type, list.filter(f => f !== fn));
+      }
+      postMessage(msg) { sentRequests.push(msg); }
+      terminate() {}
+    });
+
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    let wrapper = null;
+    try {
+      const [
+        { default: PublicBetaWorkbench },
+        { default: PublicTimeline },
+        { default: PublicCharSelect },
+      ] = await Promise.all([
+        import('../../views/Workbench.vue'),
+        import('../../features/workbench/TimelineGridPreview.vue'),
+        import('../../features/workbench/CnPlanningCharacterSelect.vue'),
+      ]);
+
+      wrapper = mount(PublicBetaWorkbench, { attachTo: host });
+      await flushPromises();
+      await nextTick();
+
+      // Switch slot 0 to 佩佩 (101008, an entry star-carry hero in 35102511)
+      const slot0Select = wrapper.findAllComponents(PublicCharSelect)[0];
+      const peipei = slot0Select.props('heroes').find(h => Number(h.characterId) === 101008);
+      expect(peipei).toBeTruthy();
+      slot0Select.vm.$emit('change-slot', 0, peipei.ownerKey);
+      await flushPromises();
+      await nextTick();
+
+      // Entry star-carry (10100821 / inputType 203) MUST NOT appear in left action library even on 1-hero team
+      const libEntries = wrapper.findAll('[data-testid="workbench-skill-entry"]');
+      expect(libEntries.some(b => Number(b.attributes('data-skill-id')) === 10100821)).toBe(false);
+      expect(libEntries.some(b => b.attributes('data-action-kind') === 'entry')).toBe(false);
+
+      // Dodge / Parry / Plunge appear with correct short labels & keybinds
+      const dodgeBtn = wrapper.get('[data-testid="workbench-skill-entry"][data-action-kind="dodge"]');
+      const parryBtn = wrapper.get('[data-testid="workbench-skill-entry"][data-action-kind="perfect-parry"]');
+      const plungeBtn = wrapper.get('[data-testid="workbench-skill-entry"][data-action-kind="plunging-attack"]');
+      expect(dodgeBtn.get('[data-testid="cn-skill-shortcut-badge"]').text()).toBe('Shift');
+      expect(parryBtn.get('[data-testid="cn-skill-shortcut-badge"]').text()).toBe('RMB');
+      expect(plungeBtn.get('[data-testid="cn-skill-shortcut-badge"]').text()).toBe('Space+LMB');
+
+      // Seed non-empty timeline with E, then click dodge / parry / plunge with 0 Worker -> all drop in 0ms with displayDurationMs > 0
+      const workerBefore = sentRequests.length;
+      const eBtn = wrapper.get('[data-testid="workbench-skill-entry"][data-action-kind="star-skill"]');
+      await eBtn.trigger('click');
+      await dodgeBtn.trigger('click');
+      await parryBtn.trigger('click');
+      await plungeBtn.trigger('click');
+      await nextTick();
+
+      expect(sentRequests.length).toBe(workerBefore);
+      const timelineComp = wrapper.findComponent(PublicTimeline);
+      const placed = timelineComp.props('actions').filter(a => !a.sourceTriggeredFragment);
+      expect(placed).toHaveLength(4);
+      expect(placed.map(a => a.actionKind)).toEqual(['star-skill', 'dodge', 'perfect-parry', 'plunging-attack']);
+      expect(placed.map(a => a.shortName)).toEqual(['E', '闪', '挡', '跳']);
+      for (const act of placed) {
+        expect(act.displayDurationMs, `${act.actionKind} must have 0ms displayDurationMs > 0`).toBeGreaterThan(0);
+      }
+
+      // Open target config, select rotating Season 1 Abyss room 35120, pick 破限 (17002100), verify summary tag & Undo/Redo
+      await wrapper.get('[data-testid="cn-workbench-target"]').trigger('click');
+      await nextTick();
+      await wrapper.get('[data-testid="cn-target-abyss-room"]').setValue('35120');
+      await nextTick();
+      expect(wrapper.get('[data-testid="cn-abyss-buff-picker"]').exists()).toBe(true);
+      await wrapper.get('[data-testid="cn-abyss-buff-option"][data-abyss-buff-id="17002100"]').trigger('click');
+      await nextTick();
+
+      expect(wrapper.get('[data-testid="cn-workbench-target"]').text()).toContain('汐变圜影Ⅰ · 破限');
+      // Undo reverts selectedAbyssBuffId back to unselected
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'z', ctrlKey: true, bubbles: true }));
+      await nextTick();
+      expect(wrapper.get('[data-testid="cn-abyss-buff-option-none"]').classes()).toContain('active');
+      expect(wrapper.get('[data-testid="cn-workbench-target"]').text()).not.toContain('破限');
+      // Redo restores 破限
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'y', ctrlKey: true, bubbles: true }));
+      await nextTick();
+      expect(wrapper.get('[data-testid="cn-workbench-target"]').text()).toContain('汐变圜影Ⅰ · 破限');
+      // Enemy config drawer with selected abyss room has ZERO visible native [title] attributes
+      expect(wrapper.findAll('[data-testid="cn-planning-calculation"] [title]')).toHaveLength(0);
+    } finally {
+      wrapper?.unmount();
+      host.remove();
+      await flushPromises();
+      window.localStorage.clear();
+      vi.unstubAllGlobals();
+      vi.unstubAllEnvs();
+      vi.resetModules();
+    }
+  }, 30000);
+
+  it('Wave 5 Fix B: aligns non-20ms click-append startMs up to 20ms grid within observation window, shows env buffs directly on free hero Buff rows, eliminates native [title], and matches 35102511 empty-axis copy', async () => {
+    const { alignCnAppendStartMs } = await import('../../features/workbench/cnWorkbenchStateHelpers');
+    // 1) Defense-in-depth 20ms ceil alignment & observation clamping
+    expect(alignCnAppendStartMs(0, 30000)).toBe(0);
+    expect(alignCnAppendStartMs(560, 30000)).toBe(560);
+    expect(alignCnAppendStartMs(560.0000000001, 30000)).toBe(560);
+    expect(alignCnAppendStartMs(567, 30000)).toBe(580);
+    expect(alignCnAppendStartMs(1467, 30000)).toBe(1480);
+    expect(alignCnAppendStartMs(567, 30000) % 20).toBe(0);
+    expect(alignCnAppendStartMs(29995, 30000)).toBe(30000);
+    expect(alignCnAppendStartMs(30123, 30000)).toBe(30000);
+    expect(alignCnAppendStartMs(-15, 30000)).toBe(0);
+    expect(alignCnAppendStartMs(null, 30000)).toBeNull();
+
+    // 2) Hero Buff band displays category === 'env' abyss bars directly on free main rows (never hidden in +1 overflow)
+    const envBaosh = {
+      id: 'buff:env-baoshi',
+      effectId: 'abyss:17003201',
+      elementId: 17003201,
+      targetKind: 'hero',
+      targetId: 'actor-104001',
+      providerKey: 'abyss:35270',
+      category: 'env',
+      sourceKind: 'abyss',
+      label: '暴势',
+      startMs: 1200,
+      endMs: 30000,
+      durationMs: 28800,
+      stacks: 1,
+      maxStacks: 2,
+      endReason: 'observation-end',
+      subRow: 2, // stale pre-filter row >= maxRows (2)
+    };
+    const envOnlyBand = mount(CnTimelineBuffBand, {
+      props: {
+        bars: [envBaosh],
+        durationMs: 30000,
+        compact: false,
+        maxRows: 2,
+        trackWidthPx: 1200,
+      },
+    });
+    try {
+      const visibleBars = envOnlyBand.findAll('[data-testid="cn-timeline-buff-bar"]');
+      expect(visibleBars).toHaveLength(1);
+      expect(visibleBars[0].text()).toContain('境');
+      expect(visibleBars[0].text()).toContain('暴势');
+      expect(envOnlyBand.find('[data-testid="cn-timeline-buff-overflow"]').exists()).toBe(false);
+    } finally {
+      envOnlyBand.unmount();
+    }
+
+    // With 1 hero buff + 1 env bar carrying stale subRow=3 -> both render in rows 0 & 1, 0 overflow
+    const heroBuff = {
+      id: 'buff:hero-atk',
+      targetKind: 'hero',
+      targetId: 'actor-104001',
+      providerKey: 'hero:104001',
+      category: 'self',
+      label: '攻速提升',
+      startMs: 0,
+      endMs: 12000,
+      durationMs: 12000,
+      stacks: 1,
+      endReason: 'expiry',
+      subRow: 0,
+    };
+    const envRuijin = {
+      id: 'buff:env-ruijin',
+      effectId: 'abyss:17001114',
+      elementId: 17001114,
+      targetKind: 'hero',
+      targetId: 'actor-104001',
+      providerKey: 'abyss:34840',
+      category: 'env',
+      sourceKind: 'abyss',
+      label: '锐进',
+      startMs: 600,
+      endMs: 15600,
+      durationMs: 15000,
+      stacks: 2,
+      maxStacks: 5,
+      endReason: 'expiry',
+      subRow: 3,
+    };
+    const mixedBand = mount(CnTimelineBuffBand, {
+      props: {
+        bars: [heroBuff, envRuijin],
+        durationMs: 30000,
+        compact: false,
+        maxRows: 2,
+        trackWidthPx: 1200,
+      },
+    });
+    try {
+      const visibleBars = mixedBand.findAll('[data-testid="cn-timeline-buff-bar"]');
+      expect(visibleBars).toHaveLength(2);
+      expect(visibleBars.map(b => b.text()).join(' ')).toContain('锐进');
+      expect(mixedBand.find('[data-testid="cn-timeline-buff-overflow"]').exists()).toBe(false);
+    } finally {
+      mixedBand.unmount();
+    }
+
+    // 3) Empty-axis welcome card matches version copy (35102511 live -> 正式服参考示例, never 公测参考示例)
+    const liveQs = mount(CnQuickStartEmpty, { props: { sourceSnapshotId: 'cn-pc-35102511-planning' } });
+    expect(liveQs.text()).toContain('正式服参考示例');
+    expect(liveQs.text()).not.toContain('公测参考示例');
+    liveQs.unmount();
+
+    const betaQs = mount(CnQuickStartEmpty, { props: { sourceSnapshotId: 'cn-pc-3217420-planning' } });
+    expect(betaQs.text()).toContain('公测参考示例');
+    betaQs.unmount();
+
+    const defaultQs = mount(CnQuickStartEmpty);
+    expect(defaultQs.text()).toContain('参考示例');
+    expect(defaultQs.text()).not.toContain('公测参考示例');
+    defaultQs.unmount();
+
+    // 4) E2E Workbench 35102511: empty-axis card shows 正式服参考示例, and non-20ms append suggestion is ceiled to % 20 === 0
+    vi.stubEnv('MODE', 'cn-boss-public-beta');
+    vi.resetModules();
+    window.localStorage.clear();
+    window.localStorage.setItem('cn-workbench-auto-calc', '0');
+
+    vi.doMock('../../domain/cnPlanningTimeline', async importOriginal => {
+      const actual = await importOriginal();
+      return {
+        ...actual,
+        resolveCnPlanningAppendSuggestion: (...args) => {
+          const result = actual.resolveCnPlanningAppendSuggestion(...args);
+          if (args[0]?.actions?.length > 0 && result && result.startMs != null) {
+            return { ...result, startMs: result.startMs + 7 }; // inject non-20ms suggestion
+          }
+          return result;
+        },
+      };
+    });
+
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    let wrapper = null;
+    try {
+      const [
+        { default: PublicBetaWorkbench },
+        { default: PublicTimeline },
+        { default: PublicCharSelect },
+      ] = await Promise.all([
+        import('../../views/Workbench.vue'),
+        import('../../features/workbench/TimelineGridPreview.vue'),
+        import('../../features/workbench/CnPlanningCharacterSelect.vue'),
+      ]);
+      wrapper = mount(PublicBetaWorkbench, { attachTo: host });
+      await flushPromises();
+      await nextTick();
+
+      const emptyCard = wrapper.get('[data-testid="cn-quick-start-empty"]');
+      expect(emptyCard.text()).toContain('正式服参考示例');
+      expect(emptyCard.text()).not.toContain('公测参考示例');
+
+      const slot0Select = wrapper.findAllComponents(PublicCharSelect)[0];
+      const chiyo = slot0Select.props('heroes').find(h => Number(h.characterId) === 104001);
+      slot0Select.vm.$emit('change-slot', 0, chiyo.ownerKey);
+      await flushPromises();
+      await nextTick();
+
+      const eBtn = wrapper.get('[data-testid="workbench-skill-entry"][data-action-kind="star-skill"]');
+      const rBtn = wrapper.get('[data-testid="workbench-skill-entry"][data-action-kind="ultimate"]');
+      await eBtn.trigger('click');
+      await rBtn.trigger('click');
+      await nextTick();
+
+      const placed = wrapper.findComponent(PublicTimeline).props('actions').filter(a => !a.sourceTriggeredFragment);
+      expect(placed).toHaveLength(2);
+      for (const act of placed) {
+        expect(act.startMs % 20, `${act.id} startMs=${act.startMs}`).toBe(0);
+      }
+      expect(placed[1].startMs).toBeGreaterThan(placed[0].startMs);
+    } finally {
+      vi.doUnmock('../../domain/cnPlanningTimeline');
+      wrapper?.unmount();
+      host.remove();
+      await flushPromises();
+      window.localStorage.clear();
+      vi.unstubAllEnvs();
+      vi.resetModules();
+    }
+  }, 30000);
+
+  it('35102511 8-way E2E (0 Worker): click/drag normal<->tactical and 闪A predecessor snaps to exact verified earliest/safe and keeps >=8px instant blocks', async () => {
+    vi.stubEnv('MODE', 'cn-boss-public-beta');
+    vi.resetModules();
+    window.localStorage.clear();
+    window.localStorage.setItem('cn-workbench-auto-calc', '0');
+
+    const workers = [];
+    const OriginalWorker = globalThis.Worker;
+    class CountingWorker {
+      constructor() {
+        this.postMessage = vi.fn();
+        this.terminate = vi.fn();
+        this.onmessage = null;
+        this.onerror = null;
+        workers.push(this);
+      }
+    }
+    globalThis.Worker = CountingWorker;
+
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    let wrapper = null;
+    try {
+      const [
+        { default: PublicBetaWorkbench },
+        { default: PublicTimeline },
+        { default: PublicCharSelect },
+      ] = await Promise.all([
+        import('../../views/Workbench.vue'),
+        import('../../features/workbench/TimelineGridPreview.vue'),
+        import('../../features/workbench/CnPlanningCharacterSelect.vue'),
+      ]);
+      wrapper = mount(PublicBetaWorkbench, { attachTo: host });
+      await flushPromises();
+      await nextTick();
+
+      const slot0Select = wrapper.findAllComponents(PublicCharSelect)[0];
+      const chiyo = slot0Select.props('heroes').find(h => Number(h.characterId) === 104001);
+      slot0Select.vm.$emit('change-slot', 0, chiyo.ownerKey);
+      await flushPromises();
+      await nextTick();
+
+      const countWorkerCalls = () => workers.reduce((sum, w) => sum + w.postMessage.mock.calls.length, 0);
+      const initialCalls = countWorkerCalls();
+
+      // 1) Click E@0 -> click dodge -> lands at exact 400ms (verified safe), 0 Worker calls
+      const eBtn = wrapper.get('[data-testid="workbench-skill-entry"][data-action-kind="star-skill"]');
+      const dodgeBtn = wrapper.get('[data-testid="workbench-skill-entry"][data-action-kind="dodge"]');
+
+      await eBtn.trigger('click');
+      await dodgeBtn.trigger('click');
+      await nextTick();
+
+      let placed = wrapper.findComponent(PublicTimeline).props('actions').filter(a => !a.sourceTriggeredFragment);
+      expect(placed.map(a => [a.actionKind, a.startMs])).toEqual([
+        ['star-skill', 0],
+        ['dodge', 400],
+      ]);
+      expect(countWorkerCalls()).toBe(initialCalls);
+
+      // Verify >=8px instant solid width on every rendered block
+      for (const act of placed) {
+        expect(act.displayDurationMs, `${act.id} displayDurationMs`).toBeGreaterThan(0);
+        const blockEl = wrapper.get(`[data-testid="workbench-timeline-action"][data-action-id="${act.id}"]`);
+        expect(blockEl.classes()).not.toContain('cn-timing-pending');
+      }
+
+      // 2) Clear axis -> click dodge@0 -> click single normal -> derives 闪A@20 (220ms) -> click E -> lands at 240ms (verified safe)!
+      for (const act of placed) {
+        wrapper.findComponent(PublicTimeline).vm.$emit('delete-action', act.id);
+      }
+      await flushPromises();
+      await nextTick();
+
+      const dodgeBtn2 = wrapper.get('[data-testid="workbench-skill-entry"][data-action-kind="dodge"]');
+      const singleNormalBtn2 = wrapper.get('[data-testid="cn-normal-single-entry"]');
+      const eBtn2 = wrapper.get('[data-testid="workbench-skill-entry"][data-action-kind="star-skill"]');
+
+      await dodgeBtn2.trigger('click');
+      await singleNormalBtn2.trigger('click');
+      await nextTick();
+
+      placed = wrapper.findComponent(PublicTimeline).props('actions').filter(a => !a.sourceTriggeredFragment);
+      expect(placed).toHaveLength(2);
+      expect(placed[0]).toMatchObject({ actionKind: 'dodge', startMs: 0 });
+      expect(placed[1]).toMatchObject({ actionKind: 'dodge-attack', shortName: '闪A', startMs: 20, displayDurationMs: 220 });
+
+      // Library drag E onto dodge@0 -> 闪A@20 near 240ms: snaps to 240ms (safe) with 0 Worker calls!
+      const laneRow = wrapper.get('[data-testid="workbench-timeline-row"][data-lane-id="actor-104001"]');
+      const laneWidth = 3000;
+      const durationMs = wrapper.findComponent(PublicTimeline).props('durationMs') || 30000;
+      const xForMs = ms => (ms / durationMs) * laneWidth;
+      laneRow.element.getBoundingClientRect = () => ({ left: 0, top: 0, right: laneWidth, bottom: 94, width: laneWidth, height: 94, x: 0, y: 0, toJSON: () => ({}) });
+      wrapper.get('[data-testid="workbench-timeline-viewport"]').element.getBoundingClientRect = () => ({ left: 0, top: 0, right: laneWidth, bottom: 300, width: laneWidth, height: 300, x: 0, y: 0, toJSON: () => ({}) });
+      const dispatchPtr = (target, type, opts = {}) => {
+        const ev = new MouseEvent(type, { bubbles: true, cancelable: true, button: 0, ...opts });
+        Object.defineProperty(ev, 'pointerId', { value: 7 });
+        target.dispatchEvent(ev);
+      };
+      dispatchPtr(eBtn2.element, 'pointerdown', { clientX: 2, clientY: 2 });
+      dispatchPtr(window, 'pointermove', { clientX: xForMs(260), clientY: 40 });
+      await nextTick();
+      const ghost = wrapper.get('[data-testid="cn-library-instant-ghost"]');
+      expect(ghost.attributes('data-start-ms')).toBe('240');
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+      await nextTick();
+
+      // Click E after dodge@0 -> 闪A@20 -> lands at exact 240ms
+      await eBtn2.trigger('click');
+      await nextTick();
+      placed = wrapper.findComponent(PublicTimeline).props('actions').filter(a => !a.sourceTriggeredFragment);
+      expect(placed.map(a => [a.actionKind, a.startMs])).toEqual([
+        ['dodge', 0],
+        ['dodge-attack', 20],
+        ['star-skill', 240],
+      ]);
+      expect(countWorkerCalls()).toBe(initialCalls);
+
+      // 3) Click parry@0 -> click single normal -> lands at honest natural-stop 2660ms (NOT unverified 420ms), 0 Worker calls
+      for (const act of placed) {
+        wrapper.findComponent(PublicTimeline).vm.$emit('delete-action', act.id);
+      }
+      await flushPromises();
+      await nextTick();
+      const parryBtn3 = wrapper.get('[data-testid="workbench-skill-entry"][data-action-kind="perfect-parry"]');
+      const singleNormalBtn3 = wrapper.get('[data-testid="cn-normal-single-entry"]');
+      await parryBtn3.trigger('click');
+      await singleNormalBtn3.trigger('click');
+      await nextTick();
+      placed = wrapper.findComponent(PublicTimeline).props('actions').filter(a => !a.sourceTriggeredFragment);
+      expect(placed.map(a => [a.actionKind, a.startMs])).toEqual([
+        ['perfect-parry', 0],
+        ['normal-attack', 2660],
+      ]);
+      expect(countWorkerCalls()).toBe(initialCalls);
+    } finally {
+      globalThis.Worker = OriginalWorker;
+      wrapper?.unmount();
+      host.remove();
+      await flushPromises();
+      window.localStorage.clear();
       vi.unstubAllEnvs();
       vi.resetModules();
     }

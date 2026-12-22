@@ -85,6 +85,13 @@ export const AZPR_PC_DEFAULT_INPUT_PROFILE = Object.freeze({
       sourceIdentity: 'project-default/pc/companion-summon-recall',
       source: PROJECT_DEFAULT_SOURCE,
     }),
+    dodge: createBinding({
+      command: 'dodge',
+      keyCode: 'ShiftLeft',
+      keyLabel: 'Shift',
+      sourceIdentity: 'project-default/pc/ground-dodge',
+      source: PROJECT_DEFAULT_SOURCE,
+    }),
     'limit-counter': createBinding({
       command: 'limit-counter',
       keyCode: 'Mouse0',
@@ -125,6 +132,9 @@ const actionKindCommands = Object.freeze({
   summon: 'kibo-summon',
   recall: 'kibo-summon',
   blink: 'kibo-summon',
+  dodge: 'dodge',
+  'perfect-parry': 'perfect-parry',
+  'plunging-attack': 'plunging-attack',
 });
 const petSlotCommands = { 205: 'kibo-summon', 206: 'kibo-skill', 601: 'star-combo' };
 const petCommands = new Set(Object.values(petSlotCommands));

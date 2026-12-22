@@ -10,9 +10,14 @@ import {collectCnActionDamageFacts,getCnContextualDamageHitKeys,projectCnActionC
 import {projectCnNormalContinuations} from './cnNormalContinuations';
 import {stableStringify} from '../headless/canonicalSerialization';
 
-const permissions={1:'normalAttack',2:'heavy',3:'skill2',4:'skill3'};
+const permissions={1:'normalAttack',2:'heavy',3:'skill2',4:'skill3',7:'dodge',11:'jump',209:'counter'};
 const empty=Object.freeze([]);
-const isHeroInput=type=>Number.isInteger(type)&&Object.hasOwn(permissions,type);
+// The public planning contract uses 101/301 for the two library actions,
+// while the native input compiler consumes their 7/11 permission slots.
+// Keep both spellings accepted at this read-only boundary.
+const normalizeHeroInputType=type=>type===101?7:type===301?11:type;
+const isHeroInput=type=>Number.isInteger(type)&&Object.hasOwn(permissions,normalizeHeroInputType(type));
+const permissionFor=type=>permissions[normalizeHeroInputType(type)];
 const gridCeil=(time,step)=>Math.ceil(time/step)*step;
 const freezeRows=rows=>Object.freeze(rows.map(Object.freeze));
 
@@ -53,8 +58,13 @@ export function indexCnStaticHandoffHints(source){
         if(bridge!==0&&bridge!==3)return [];
         return [{...identity,bridge,frameIndex:fields.frameIndex,dispatch:fields.interruptBehavior?.rawValue??null,
           skillId:fields.skillId??null,formIndex:fields.skillIndex??null,
-          inputTypes:Object.freeze(bridge===0?[1]:[fields.allowAttack,fields.allowSkill1,fields.allowSkill2,fields.allowSkill3]
-            .flatMap((allowed,index)=>allowed===true?[index+1]:[])),
+          inputTypes:Object.freeze(bridge===0?[1]:[
+            ...[fields.allowAttack,fields.allowSkill1,fields.allowSkill2,fields.allowSkill3]
+              .flatMap((allowed,index)=>allowed===true?[index+1]:[]),
+            ...(source.sourceSnapshotId===CN_LIVE_35102511_SOURCE_ID?
+              [[101,fields.allowDodge],[209,fields.allowCountermeasuresSkill],[301,fields.allowJump]]
+                .flatMap(([slot,allowed])=>allowed===true?[slot]:[]):[]),
+          ]),
           holdAttackFrames:fields.enableHoldAttack?fields.holdAttackFrames:null}];
       }
       return ['ConfigInputIgnoreData','ConfigSkillTimelineData','ConfigCreateBulletBehaviorData',
@@ -96,7 +106,7 @@ function addObservedWindows({life,scope,query,add,allowed,reasons,holdAttackCond
     reasons.add('hold-attack-bridge-conditional');
   }
   const windows=(runs.interruptWindows??[]).filter(w=>w.actionId===id&&w.formIndex===life.formIndex&&
-    w.inputPermissions[permissions[next.inputType]]===true);
+    w.inputPermissions[permissionFor(next.inputType)]===true);
   for(const window of windows){
     if(window.dispatchKind==='unbound'){
       reasons.add('unbound-interrupt-bridge');
@@ -162,7 +172,8 @@ function buildCandidates(scope,query,lives,naturalStopMs,reasons,holdAttackCondi
   const controlledAt=time=>switchState?resolveCnPlayerControlAt(switchState,time,[time/step,1])?.actorId:scenario.actors[0]?.id;
   const allowed=time=>Number.isSafeInteger(time)&&time>=anchor&&time>=0&&time<end&&time%step===0&&
     (!hero||controlledAt(time)===next.actorId&&
-      !getCnSourceInputBlocks({controls:runs.inputControls,actorId:next.actorId,timeMs:time,inputType:next.inputType}).length);
+      !getCnSourceInputBlocks({controls:runs.inputControls,actorId:next.actorId,timeMs:time,
+        inputType:normalizeHeroInputType(next.inputType)}).length);
   const add=candidate=>candidates.push(candidate);
   if(hero)for(const predecessor of lives){
     const active=time=>time>predecessor.startedAtMs&&allowed(time);
@@ -272,6 +283,8 @@ function observe(scope,query,prefixKey){
   const {actorId,actionId}=query;
   const next=Object.freeze({gesture:isHeroInput(query.next.inputType)?'tap':'command',...query.next});
   if(!['switch','pet'].includes(next.inputType)&&!isHeroInput(next.inputType))throw new TypeError('Unsupported CN handoff input');
+  const tactical=isHeroInput(next.inputType)&&[7,11,209,101,301].includes(next.inputType);
+  if(tactical&&scope.sourceSnapshotId!==CN_LIVE_35102511_SOURCE_ID)throw new TypeError('Unsupported CN handoff input');
   const group=scope.groups.find(group=>group.actionId===actionId);
   const members=group?.occupancyActionIds??[actionId];
   const lives=scope.lives.filter(row=>row.actorId===actorId&&members.includes(row.actionId)&&row.startedAtMs<scope.end);
@@ -369,9 +382,31 @@ function naturalEvidence(scope,observed){
     ...(group?{source:'executed-triggered-main-chain-natural-stop'}:{}),
     ...collectCnActionDamageFacts({packets,sourceDamageEvents:simulation.cnSourceDamageEvents,
       programRuns:scope.runs,bulletRuns:simulation.cnBulletRuns},members)};
-  const reason=pending?.reason??(!fact.programDamageHitKeys.length&&!root.sourceControlOnly?'no-comparable-source-damage':null);
+  const catalog=scope.contract.nativeSkillBindings?.catalog;
+  const hero=catalog?.heroesByActorId?.[root.actorId]??catalog?.hero;
+  const controlSlots=String(hero?.skillList??'').split('|').map(token=>token.split('#').map(Number));
+  const tacticalControl=scope.sourceSnapshotId===CN_LIVE_35102511_SOURCE_ID&&
+    controlSlots.some(([slot,id])=>[101,102,209].includes(slot)&&id===root.skillId)&&!fact.programDamageHitKeys.length&&!pending;
+  const controlFacts=tacticalControl?collectTacticalControlFacts(scope,members):null;
+  const reason=pending?.reason??(!fact.programDamageHitKeys.length&&!root.sourceControlOnly&&!controlFacts?'no-comparable-source-damage':null);
   const effects=reason==='no-comparable-source-damage'?collectCnActionEffectFacts(simulation,root,members,scope.end):null;
-  return {fact,members,reason,effects};
+  return {fact,members,reason,effects,controlFacts};
+}
+
+// A grounded dodge / fixed-target parry need not produce HP packets. The
+// replay must retain its actual source receipts rather than infer damage
+// preservation from an empty hit count. Visual motion is outside this fixed
+// target reference. An unresolved combat output remains uncertified.
+function collectTacticalControlFacts(scope,members){
+  const ids=new Set(members),owns=row=>ids.has(row.actionId??row.sourceActionId);
+  const simulation=scope.simulation;
+  if((simulation.cnPendingDamageActions??[]).some(owns))return null;
+  const receipts=(scope.runs.receipts??[]).filter(owns);
+  const effects=(simulation.effectTimeline?.events??[]).filter(row=>owns(row)&&row.after!=null);
+  const native=(simulation.cnLayerInjections??[]).filter(row=>owns(row)&&
+    row.kind!=='native-owner-after-skill-event'&&row.kind!=='native-owner-before-skill-event');
+  const counters=(simulation.cnNativeCounters??[]).filter(owns);
+  return stableStringify({receipts,effects,native,counters});
 }
 
 function findAdmission(scope,next,id,candidate,expected){
@@ -400,10 +435,13 @@ function findAdmission(scope,next,id,candidate,expected){
   const authoring=scope.compilation.project.metadata?.planningAdapter?.actions?.find(row=>row.actionId===id);
   const catalog=scope.contract.nativeSkillBindings?.catalog;
   const hero=catalog?.heroesByActorId?.[next.actorId]??catalog?.hero;
+  const nativeSlot=next.inputType===7?101:next.inputType===11?301:next.inputType;
   const baseSlot=next.inputType===1?hero?.attackSkill:
-    String(hero?.skillList??'').split('|').map(token=>token.split('#').map(Number)).find(([slot])=>slot===next.inputType)?.[1];
+    nativeSlot===301
+      ? String(hero?.aerialSkillList??'').split('|').map(token=>token.split('#').map(Number)).find(([slot])=>slot===301)?.[1]
+      : String(hero?.skillList??'').split('|').map(token=>token.split('#').map(Number)).find(([slot])=>slot===nativeSlot)?.[1];
   const requestedSkill=input?.skillId??authoring?.skillId??original?.skillId??baseSlot;
-  if(requestedSkill!==next.skillId||input?.inputType!=null&&input.inputType!==next.inputType)return null;
+  if(requestedSkill!==next.skillId||input?.inputType!=null&&normalizeHeroInputType(input.inputType)!==normalizeHeroInputType(next.inputType))return null;
   const bridge=scope.scenario.cnBridgeDerivations?.find(row=>row.actionId===id);
   const permission=scope.scenario.cnPostCounterInputDerivations?.find(row=>row.actionId===id);
   if(bridge&&candidate.route!=='hold'){
@@ -503,8 +541,12 @@ export async function verifyCnHandoffGuide({result,prefixKey,query,replay,cache,
       const root=candidateScope.lives.find(row=>row.actionId===guide.actionId);
       const effects=admission.effectiveAtMs!=null&&root&&reference?.effects?.complete?
         compareCnActionEffects(reference.effects,collectCnActionEffectFacts(candidateScope.simulation,root,reference.members,candidateScope.end)):null;
+      const controlComplete=reference?.controlFacts!=null&&
+        collectTacticalControlFacts(candidateScope,reference.members)===reference.controlFacts&&
+        candidateScope.lives.find(row=>row.actionId===guide.actionId)?.playerStopApplied===true;
       return {admitted:point(route.inputAtMs,route.route,{...route,evidence:'replayed',effectiveAtMs:admission.effectiveAtMs}),
-        damage:admission.effectiveAtMs!=null&&reference&&!reference.reason?inspectDamage(candidateScope,reference,guide):null,effects};
+        damage:admission.effectiveAtMs!=null&&reference&&!reference.reason?
+          reference.controlFacts!=null?{complete:controlComplete,reason:null,missing:empty,tail:null}:inspectDamage(candidateScope,reference,guide):null,effects};
     }
     return {};
   }
@@ -519,7 +561,8 @@ export async function verifyCnHandoffGuide({result,prefixKey,query,replay,cache,
     // Limit unresolved admission. Once admitted, scan the observed active
     // windows for damage evidence. An idle endpoint cannot rule out an
     // earlier safe input on a non-monotone damage or permission path.
-    if(checked>=budget||guide.next.inputType!=='switch'&&!earliest&&checked>=8){incomplete=true;break;}
+    const tacticalProbe=scope.sourceSnapshotId===CN_LIVE_35102511_SOURCE_ID&&[7,11,209,101,301].includes(guide.next.inputType);
+    if(checked>=budget||!tacticalProbe&&guide.next.inputType!=='switch'&&!earliest&&checked>=8){incomplete=true;break;}
     if(isHeroInput(guide.next.inputType)&&getCnPendingContactFreezeBlocks({controls:scope.runs.inputControls,
       actorId:guide.next.actorId,timeMs:routes[0].inputAtMs}).length){
       uncertain=true;

@@ -55,7 +55,7 @@
         type="button"
         class="cn-picker-clear"
         :aria-label="`清除${ariaLabel || placeholder}`"
-        title="清除选择"
+        data-cn-tooltip="清除选择"
         @click="choose('')"
       >
         ✕

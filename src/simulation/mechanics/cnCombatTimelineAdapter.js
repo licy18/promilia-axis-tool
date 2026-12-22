@@ -1,6 +1,6 @@
 import { createThreeValueMechanicsAdapterRegistry } from './threeValueMechanicsAdapter';
 import {cnActionRejection} from '../../domain/cnActionRejection';
-import {CN_PUBLIC_BETA_BUILD,CN_PUBLIC_BETA_SOURCE_ID,isCnLive35102511Build,isCnRuntimeIdentity} from '../compiler/cnSourceSnapshot';
+import {CN_PUBLIC_BETA_BUILD,CN_PUBLIC_BETA_SOURCE_ID,CN_LIVE_35102511_SOURCE_ID,isCnLive35102511Build,isCnRuntimeIdentity} from '../compiler/cnSourceSnapshot';
 import {projectCnNormalPressContinuations} from '../projection/cnNormalContinuations';
 import { compileCnActionProgramInputs,getCnScenarioObservedProgramPrefix } from '../compiler/compileCnActionProgramInputs';
 import {compileCnActorGradeBindings} from '../compiler/compileCnActorGradeBindings';
@@ -601,7 +601,8 @@ function createCnCombatTimelineBinding({scenario,contract,actionExecutionPlan=nu
   // native element pass. Keep the bound gains separate from generated gains.
   const boundNativeCommonGains=[...(actionLayerBindings.commonMarkGains??[]),...buffSkillIndices.commonMarkGains];
   const preset=scenario.sourceProject?.metadata?.targetEnemyPreset;
-  const environment=preset?.sourceSnapshotId===CN_PUBLIC_BETA_SOURCE_ID&&scenario.sourceSnapshot?.id===CN_PUBLIC_BETA_SOURCE_ID?
+  const environment=(preset?.sourceSnapshotId===scenario.sourceSnapshot?.id&&
+    (scenario.sourceSnapshot?.id===CN_PUBLIC_BETA_SOURCE_ID||scenario.sourceSnapshot?.id===CN_LIVE_35102511_SOURCE_ID||isCnLive35102511Build(scenario.build)))?
     preset.abyss?.environment:null;
   const roomModifierEntries=environment?.actorModifiers?.length
     ?environment.actorModifiers
@@ -1824,9 +1825,22 @@ function createCnCombatTimelineBinding({scenario,contract,actionExecutionPlan=nu
   };
   const readHeroDamageReceipt=(packet,eventType,criticalOutcome)=>{
     if(packet.sourceIdentity?.nativePetInstanceId||petItemsById.has(packet.sourceIdentity?.summonedItemInstanceId))return null;
+    const abyssCritical=eventType===25&&criticalOutcome===true&&packet.damage?.mode==='normal'&&
+      scenario.sourceSnapshot?.id===CN_LIVE_35102511_SOURCE_ID&&
+      environment?.actorTriggerChains?.some(chain=>chain.triggerKind==='critical');
+    if(abyssCritical){
+      const node=summonNodes.get(`${packet.sourceIdentity?.asset}|${packet.sourceIdentity?.localId}`),f=node?.data.fields;
+      if(!(node?.source.type==='ConfigTDamageElementParams'||node?.source.type==='ConfigTDotDamageElementParams')||
+        typeof f?.elementConfigId!=='number'||typeof f?.ignoreDamageEvent!=='boolean'||
+        !Array.isArray(f.types)||f.types.join('|')!==packet.damage.propertyTags?.join('|'))return null;
+    }
     const nativePossible=(eventType===25||packet.sourceDamageEventsEnabled===true)&&nativeLayers?.actualOwnerListeners.length&&
       ownerListenersAt({actorId:packet.actorId,timeMs:packet.timeMs,path:nativeHeroDamagePath(packet,eventType),eventType}).length;
-    return nativePossible||automaticLoadoutRuntime.observesDamage(packet.actorId,eventType)?makeDamageReceipt(packet,eventType,criticalOutcome):null;
+    if(!(abyssCritical||nativePossible||automaticLoadoutRuntime.observesDamage(packet.actorId,eventType)))return null;
+    const node=summonNodes.get(`${packet.sourceIdentity?.asset}|${packet.sourceIdentity?.localId}`),f=node?.data.fields;
+    const receiptPacket=abyssCritical&&packet.sourceIdentity?.elementConfigId==null&&f?.elementConfigId!=null?
+      {...packet,sourceIdentity:{...packet.sourceIdentity,elementConfigId:f.elementConfigId}}:packet;
+    return makeDamageReceipt(receiptPacket,eventType,criticalOutcome);
   };
   const seenPetDamageReceipts=new Set();
   const dispatchActualPetDamage=(packet,eventType=2,criticalOutcome=null)=>{
@@ -1867,14 +1881,19 @@ function createCnCombatTimelineBinding({scenario,contract,actionExecutionPlan=nu
     return true;
   };
   const prepareActualHeroDamage=(packet,receipt)=>{
-    if(!receipt||!nativeLayers?.actualOwnerListeners?.length)return null;
+    if(!receipt)return null;
     const {eventType,tags}=receipt;
+    const abyssCritical=eventType===25&&receipt.criticalOutcome===true&&packet.damage?.mode==='normal'&&
+      scenario.sourceSnapshot?.id===CN_LIVE_35102511_SOURCE_ID&&
+      environment?.actorTriggerChains?.some(chain=>chain.triggerKind==='critical');
+    if(!nativeLayers?.actualOwnerListeners?.length&&!abyssCritical)return null;
     if(eventType!==25&&packet.sourceDamageEventsEnabled!==true)return null;
     // Use the real settlement's phase. The before-output reader includes
     // these commands, while an AfterDamage never changes the same HP/weakness.
     const path=[...receipt.sourceSequencePath,Number.MAX_SAFE_INTEGER-2];
     const live=ownerListenersAt({actorId:packet.actorId,timeMs:packet.timeMs,path,eventType});
     const tagMatched=live.filter(l=>!l.runtime.damageTags||l.runtime.damageTags.every(tag=>tags.includes(tag)));
+    if(!tagMatched.length&&abyssCritical)return {...receipt,sourceSequencePath:path};
     if(!tagMatched.length)return null;
     const skill=eventType===1||tagMatched.some(l=>l.runtime.needsDamageSlot)?resolveCnDamageSkillReference({packet,action:scenario.actions.find(a=>a.id===packet.actionId),
       actor:scenario.actors.find(a=>a.id===packet.actorId),skillTagsByControlId:contract.automaticLoadoutElements?.catalog?.skillTagsByControlId,

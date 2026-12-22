@@ -627,6 +627,7 @@
           <p v-if="!cnCompactWorkbench && !cnPlanningActions.length" data-testid="workbench-cn-empty-axis">当前轴为空；从动作库点击或拖入动作。</p>
           <CnQuickStartEmpty
             v-if="cnCompactWorkbench && !cnPlanningActions.length && !cnRecoveredReplay"
+            :source-snapshot-id="cnPlanning.source?.sourceSnapshotId || ''"
             @quick-start="handleCnQuickStart"
             @open-presets="openWorkbenchPresetLibrary"
             @open-lab="openCnBattleLab"
@@ -2476,6 +2477,7 @@ import {
   resolveCnFullReportViewState,
   resolveCnCombatReportSyncState,
   resolveCnCombatReportDialogCritProps,
+  alignCnAppendStartMs,
   isCnFormalPlanningReport,
   isCnVisualTimelineReport,
   shouldApplyReportToOpenDialog,
@@ -2503,6 +2505,9 @@ import {
   classifyCnHandoffState,
   formatCnHandoffPointLabel,
   hasCnVerifiedEffectSafe,
+  isCnLibraryHiddenAction,
+  resolveCnDodgeAttackPresentation,
+  sanitizeCnHandoffRuler,
 } from '../features/workbench/cnCoreBuffPresentation';
 import {projectCnPlanningTimeline,getCnPlanningActionPresentation,CN_PLANNING_INPUT_STEP_MS,snapCnPlanningInputMs,resolveCnPlanningMovedStarts,suggestCnPlanningAppendStart,suggestCnPlanningSwitchStart,resolveCnPlanningAppendSuggestion,resolveCnPlanningSwitchSuggestion,projectCnHandoffRuler,snapCnHandoffRuler,resolveCnCooldownReadySnapPoints,resolveCnActionSwitchSnapPoints,lookupCnStaticActionBestCutoffMs,resolveCnStaticHandoffGuide,resolveCnNextPresentationHint} from '../domain/cnPlanningTimeline';
 import { createCnRecoveredBattleAxis, loadCnRecoveredChargingPrograms, projectCnRecoveredActionBlocks, projectCnRecoveredBattleReview, selectCnRecoveredReplay } from '../domain/cnRecoveredBattleAxis';
@@ -2938,7 +2943,19 @@ const cnPlanningActions = computed(() => {
     optimalDisplayCutoff:!cnRecoveredReplay.value,
     prefixKey:cnActiveHandoffPrefixKey.value||undefined,
     actionIssues:cnCompactWorkbench.value && !cnRecoveredReplay.value ? cnPlanningCalculationSupport.value.actionIssues : undefined}),
-    cnRecoveredReplay.value);
+    cnRecoveredReplay.value).map(action => {
+      const dodgeAtk = resolveCnDodgeAttackPresentation(action, { report: cnTimelineReport.value });
+      if (!dodgeAtk) return action;
+      return {
+        ...action,
+        actionKind: dodgeAtk.actionKind,
+        name: dodgeAtk.shortName,
+        flavorName: dodgeAtk.flavorText,
+        nativeSkillName: dodgeAtk.nativeSkillName,
+        timelineName: dodgeAtk.timelineName,
+        shortName: dodgeAtk.shortName,
+      };
+    });
 });
 const cnConflictActions = computed(() => cnPlanningActions.value.filter(action => action.timingWarning && !action.sourceTriggeredFragment));
 const cnSelectedConflictIndex = computed(() => cnConflictActions.value.findIndex(action => action.id === selectedActionId.value));
@@ -2962,7 +2979,7 @@ const cnPlanningNormalChainDefinition=computed(()=>getCnPlanningNormalChain(cnPl
 const cnPlanningActionCatalog=computed(()=>cnPlanningActiveHero.value?{...cnPlanningActiveHero.value,
   normalChainSkillId:cnPlanningNormalChainDefinition.value?.entrySkillId??null,
   sourceSnapshotId:cnPlanning.value.source?.sourceSnapshotId,
-  actions:cnPlanningActiveHero.value.actions.filter(action=>(cnPlanningActors.value.length<2||![201,203].includes(action.inputType))&&
+  actions:cnPlanningActiveHero.value.actions.filter(action=>!isCnLibraryHiddenAction(action)&&
     (action.actionKind!=='pet-command'||IS_CN_BOSS_RELEASE&&cnPlanningActivePet.value)&&
     (action.actionKind!=='joint-attack'||IS_CN_BOSS_RELEASE&&cnPlanningActivePet.value)&&
     (!IS_CN_BOSS_RELEASE||isCnBossReleaseActionAllowed(cnPlanningActiveHero.value.characterId,action.skillId,cnPlanning.value.source?.sourceSnapshotId)))
@@ -3298,11 +3315,17 @@ const CN_HANDOFF_INPUT_TYPES = Object.freeze({
   'charged-attack': 2,
   'star-skill': 3,
   ultimate: 4,
+  dodge: 101,
+  'perfect-parry': 209,
+  'plunging-attack': 301,
 });
+const CN_HANDOFF_NUMERIC_INPUT_TYPES = new Set([1, 2, 3, 4, 101, 209, 301]);
 const CN_NON_SIGNATURE_PET_KINDS = new Set(['pet-summon', 'pet-recall', 'joint-attack', 'star-combo']);
 function cnHandoffGuideQualityRank(guide) {
   if (!guide) return 0;
   if (guide.status === 'verified' && Number.isFinite(guide.safe?.inputAtMs)) return 4;
+  if (hasCnVerifiedEffectSafe(guide)) return 3.5;
+  if (guide.status === 'verified') return 3.2;
   if (guide.status === 'blocked') return 3;
   if (guide.status === 'candidate' && Number.isFinite(guide.safe?.inputAtMs)) return 2.5;
   if (guide.status === 'candidate') return 2;
@@ -3471,7 +3494,7 @@ function buildCnHandoffQuery({
     };
   }
   const resolvedInputType = CN_HANDOFF_INPUT_TYPES[actionKind] ??
-    (Number.isInteger(inputType) && inputType >= 1 && inputType <= 4 ? inputType : null);
+    (Number.isInteger(inputType) && CN_HANDOFF_NUMERIC_INPUT_TYPES.has(inputType) ? inputType : null);
   const numericSkillId = Number(skillId);
   if (!resolvedInputType || actorCharacterId == null || !Number.isSafeInteger(numericSkillId)) return null;
   const actorId = `actor-${actorCharacterId}`;
@@ -3671,13 +3694,16 @@ function resolveActionLibraryEntryDropPosition(state, laneId, clientX, { altKey 
     return { startMs: rawStartMs, handoffGuide: guide, handoffExtraPoints: extraPoints, handoffSnap: null };
   }
   const startPx = clampNumber(Number(clientX) - rect.left, 0, rect.width);
-  const ruler = projectCnHandoffRuler({
+  const ruler = sanitizeCnHandoffRuler(
+    projectCnHandoffRuler({
+      guide,
+      staticHints: cnStaticHandoffHints.value,
+      extraPoints,
+      timeToPx: ms => (ms / durationMs) * rect.width,
+      minimumGapPx: 12,
+    }),
     guide,
-    staticHints: cnStaticHandoffHints.value,
-    extraPoints,
-    timeToPx: ms => (ms / durationMs) * rect.width,
-    minimumGapPx: 12,
-  });
+  );
   const snapped = snapCnHandoffRuler(ruler, startPx, { windowPx: 6, disabled: Boolean(altKey) });
   if (!snapped) {
     return { startMs: rawStartMs, handoffGuide: guide, handoffExtraPoints: extraPoints, handoffSnap: null };
@@ -3750,18 +3776,28 @@ const cnEnemySummary = computed(() => {
   const global = cnPlanningGlobalBaseline.value;
   const roomId = global.targetEnemyPreset?.abyssRoomId ?? enemy?.abyssRoomId ?? null;
   const room = roomId != null ? cnAbyssRoomsById.value.get(Number(roomId)) : null;
+  const selectedAbyssBuffId = global.targetEnemyPreset?.selectedAbyssBuffId ?? enemy?.abyss?.selectedAbyssBuffId ?? null;
+  const activeAbyssEnv =
+    enemy?.abyss?.environment ??
+    room?.environment ??
+    (selectedAbyssBuffId != null
+      ? (room?.selectableEnvironments ?? []).find(row => Number(row.id) === Number(selectedAbyssBuffId)) ?? null
+      : null);
   const maxHp = enemy?.hpBars
     ? Math.trunc(enemy.totalHp)
     : (enemy?.stats?.maxHp ?? global.maxHp ?? null);
   const defense = enemy?.stats?.targetDefense ?? cnPlanningExecutionBaseline.value.targetDefense ?? 0;
   const toughness = enemy?.stats?.targetToughness ?? global.targetToughness ?? 10000;
+  const abyssTag = room
+    ? (activeAbyssEnv?.name ? `${room.name} · ${activeAbyssEnv.name}` : `${room.name}`)
+    : (roomId != null ? '深渊环境' : '');
   return {
     name: enemy?.name || '常规固定木桩',
     level: enemy?.level ?? null,
     maxHp,
     defense,
     toughness,
-    abyssTag: room ? `${room.name}` : (roomId != null ? `深渊 #${roomId}` : ''),
+    abyssTag,
   };
 });
 const cnLaneHeaderSummaries = computed(() => {
@@ -6194,7 +6230,9 @@ function updateActionLibraryDrop(state) {
               ? presentationHint.naturalDurationMs
               : (state.estimatedDurationMs ?? 0)));
   const effectiveLabel =
-    derivedDisplay?.variantName || (state.fragment?.name ?? state.entry?.label ?? '');
+    derivedDisplay?.variantKey === 'dodge-attack'
+      ? '闪A'
+      : (derivedDisplay?.variantName || (state.fragment?.name ?? state.entry?.label ?? ''));
   const instantPlacementStatus =
     staticChainPlan?.status === 'blocked'
       ? 'blocked'
@@ -8333,7 +8371,8 @@ function addSwitchAction(options={}) {
         startMs = legacyChecked;
       }
     }
-    const action=createCnPlanningSwitchDraft({id:createNextActionId(),catalog:cnPlanningSource.value.catalog,startMs:snapCnPlanningInputMs(startMs),
+    const alignedSwitchStartMs = alignCnAppendStartMs(startMs, timelineDurationMs.value, CN_PLANNING_INPUT_STEP_MS) ?? 0;
+    const action=createCnPlanningSwitchDraft({id:createNextActionId(),catalog:cnPlanningSource.value.catalog,startMs:alignedSwitchStartMs,
       actorCharacterId:foreground,targetCharacterId:target});
     recordWorkbenchHistorySnapshot();actionDrafts.value=[...actionDrafts.value,action];selectedActionId.value=action.id;selectedActionIds.value=[action.id];
     clearCnPlanningActionNotice();
@@ -10118,7 +10157,7 @@ function addCnPlanningAction(entry,options={}) {
     skillId:entry.skillId,
     type:entryType,
     actionKind:heroAction.actionKind,
-    inputType:CN_HANDOFF_INPUT_TYPES[heroAction.actionKind]??(Number.isInteger(heroAction.inputType)&&heroAction.inputType>=1&&heroAction.inputType<=4?heroAction.inputType:undefined),
+    inputType:CN_HANDOFF_INPUT_TYPES[heroAction.actionKind]??(Number.isInteger(heroAction.inputType)&&CN_HANDOFF_NUMERIC_INPUT_TYPES.has(heroAction.inputType)?heroAction.inputType:undefined),
     actorId,
     petInstanceId,
     report:currentReport,
@@ -10159,7 +10198,8 @@ function addCnPlanningAction(entry,options={}) {
     suggestion={...suggestion,startMs:petFallback.startMs};
     petFallbackNote=petFallback.note??'';
   }
-  if(suggestion.startMs==null){
+  const alignedStartMs = alignCnAppendStartMs(suggestion.startMs, timelineDurationMs.value, CN_PLANNING_INPUT_STEP_MS);
+  if(alignedStartMs==null){
     const reason=formatCnHandoffBlockedReason(suggestion.reasons);
     draftStatus.value=reason;
     showCnPlanningActionNotice(reason);
@@ -10169,7 +10209,7 @@ function addCnPlanningAction(entry,options={}) {
   const draft = createCnPlanningActionDraft({ id,
     catalog: cnPlanningSource.value.catalog, characterId: cnPlanningActiveHero.value.characterId, skillId: entry.skillId,
     normalInputMode: entry.normalAttackMode === 'single' ? 'tap' : null,
-    startMs: suggestion.startMs });
+    startMs: alignedStartMs });
   recordWorkbenchHistorySnapshot();
   if(!actionDrafts.value.length&&draft.skillId===cnPlanningSource.value.catalog?.calculationSupport?.entryReference?.skillId&&
       cnPlanningSwitchPlan.value.enabled&&!cnPlanningSwitchPlan.value.exits.length)
@@ -10182,6 +10222,7 @@ function addCnPlanningAction(entry,options={}) {
   if(options.handoffFallbackNote)draftStatus.value=options.handoffFallbackNote;
   else if(petFallbackNote)draftStatus.value=petFallbackNote;
   else if(options.startMs==null&&actionDrafts.value.length>1&&suggestion.source==='safe')draftStatus.value=`已按不丢伤最佳衔接加入（${(draft.startMs/1000).toFixed(2)}s）`;
+  else if(options.startMs==null&&actionDrafts.value.length>1&&suggestion.source==='effect-safe')draftStatus.value=`已按保效果最佳衔接加入（${(draft.startMs/1000).toFixed(2)}s）`;
   else if(options.startMs==null&&actionDrafts.value.length>1&&suggestion.source==='cooldown-aligned')draftStatus.value=`已按冷却就绪最佳衔接加入（${(draft.startMs/1000).toFixed(2)}s）`;
   else if(options.startMs==null&&suggestion.source==='admission')draftStatus.value=`已按可释放时刻加入（${(draft.startMs/1000).toFixed(2)}s）`;
   else if(options.startMs==null&&suggestion.guide?.skipVerification)draftStatus.value=`已按${suggestion.source==='natural-stop'?'自然停点':'保守建议'}落点（${(draft.startMs/1000).toFixed(2)}s），后台占轴校验中`;
@@ -10328,7 +10369,10 @@ async function addCnNormalChain({startMs,skillId}={}){
       return;
     }
     if(staticPlan?.status==='ready'&&Array.isArray(staticPlan.actions)&&staticPlan.actions.length){
-      const actions=staticPlan.actions;
+      const actions=staticPlan.actions.map(a => {
+        const aligned = alignCnAppendStartMs(a.startMs, timelineDurationMs.value, CN_PLANNING_INPUT_STEP_MS);
+        return aligned != null && aligned !== a.startMs ? { ...a, startMs: aligned } : a;
+      });
       recordWorkbenchHistorySnapshot();
       actionDrafts.value=[...actionDrafts.value,...actions.map(a=>createWorkbenchActionDraft(a))];
       selectedActionId.value=actions[0].id;
@@ -10388,7 +10432,9 @@ async function addCnNormalChain({startMs,skillId}={}){
         cancelCnPlanningAppends({preserveStatus:true});
         return;
       }
-      if(suggestion.source==='safe'||suggestion.source==='cooldown-aligned')resolvedStartMs=suggestion.startMs;
+      if(suggestion.source==='safe'||suggestion.source==='cooldown-aligned'){
+        resolvedStartMs=alignCnAppendStartMs(suggestion.startMs,timelineDurationMs.value,CN_PLANNING_INPUT_STEP_MS);
+      }
     }
     const activePrefixKey=cnActiveHandoffPrefixKey.value;
     const options=JSON.parse(JSON.stringify({planning:cnPlanning.value,actions:actionDrafts.value,teamSlots:teamSlots.value,observationMs:timelineDurationMs.value,
@@ -10613,9 +10659,18 @@ function clearCnPlanningMovePreview() {
 const cnSelectedPlanningAction=computed(()=>isCnPlanning.value?actionDrafts.value.find(a=>a.id===selectedActionId.value):null);
 const cnSelectedCapturedReviewId = computed(() => cnRecoveredReview.value &&
   cnPlanningActions.value.find(action => action.id === selectedActionId.value)?.capturedReviewId);
-const cnSelectedPlanningLabel = computed(() => selectedActionIds.value.length > 1
-  ? `已选 ${selectedActionIds.value.length} 个动作`
-  : cnPlanningActions.value.find(action => action.id === selectedActionId.value)?.name ?? '当前动作');
+const cnSelectedPlanningLabel = computed(() => {
+  if (selectedActionIds.value.length > 1) {
+    return `已选 ${selectedActionIds.value.length} 个动作`;
+  }
+  const selected = cnPlanningActions.value.find(action => action.id === selectedActionId.value);
+  if (!selected) return '当前动作';
+  if (selected.dodgePreservedContinuation) {
+    const shortCode = selected.shortName ? ` · ${selected.shortName}` : '';
+    return `${selected.name}${shortCode}（闪避保段续接）`;
+  }
+  return selected.name ?? '当前动作';
+});
 const cnSelectedChargingAction=computed(()=>{
   const action=cnSelectedPlanningAction.value;
   const hero=cnPlanningSource.value.heroes?.find(hero=>hero.characterId===action?.actorCharacterId);

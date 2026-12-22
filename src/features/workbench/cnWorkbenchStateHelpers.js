@@ -4,6 +4,26 @@ import { CANONICAL_HASH_ALGORITHM } from '../../simulation/headless/canonicalSer
 
 const CANONICAL_FINGERPRINT_RE = /^[0-9a-f]{16}$/u;
 
+/**
+ * Defense-in-depth 20ms grid alignment for click/auto-append start times:
+ * rounds non-multiples UP to the next 20ms boundary (avoiding floating-point
+ * drift on exact multiples) and clamps into [0, floor(observationMs / step) * step].
+ */
+export function alignCnAppendStartMs(rawStartMs, observationMs = null, stepMs = 20) {
+  if (rawStartMs == null || rawStartMs === '') return null;
+  const num = Number(rawStartMs);
+  if (!Number.isFinite(num)) return null;
+  const step = Number.isFinite(Number(stepMs)) && Number(stepMs) > 0 ? Number(stepMs) : 20;
+  const clampedNonNeg = Math.max(0, num);
+  const ceiled = clampedNonNeg <= 0 ? 0 : Math.ceil((clampedNonNeg - 1e-6) / step) * step;
+  const maxObs = Number(observationMs);
+  if (Number.isFinite(maxObs) && maxObs >= 0) {
+    const maxAligned = Math.floor(maxObs / step) * step;
+    return Math.min(ceiled, Math.max(0, maxAligned)) || 0;
+  }
+  return ceiled || 0;
+}
+
 export function isCnVisualTimelineReport(report) {
   return report?.kind === 'cn-headless-result-report' || report?.kind === 'cn-edit-fast-report';
 }

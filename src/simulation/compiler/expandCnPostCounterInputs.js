@@ -16,11 +16,14 @@ import {resolveCnSkillConfiguration} from '../mechanics/cnSkillLevels';
 import {resolveCnSkillCooldown,selectCnSkillCooldownModifications} from '../mechanics/cnSkillCooldown';
 import {isCnHandoffProbeInput} from '../mechanics/cnHandoffProbe';
 import {cnActionRejection} from '../../domain/cnActionRejection';
+const normalizeCnTacticalInput=input=>input?.inputType===101?{...input,inputType:7,sourceSlot:input.sourceSlot??101}:
+  input?.inputType===301?{...input,inputType:11,sourceSlot:input.sourceSlot??301}:input;
 import {captureCnCompileCheckpoint,cnCompileCheckpointContext,cnCompileInputPrefix,cnExpandedScenarioFields,
   createCnCompileCheckpointAccess,restoreCnCompileCheckpoint} from './cnCompileCheckpoints';
 import {supportsCnTriggeredSkillCast} from '../mechanics/cnTriggeredSkillCasts';
 import {createCnNormalTapReference} from '../../domain/actionInputSemantics';
 import {resolveCnPlayerControlAt} from '../mechanics/cnPlayerSwitchState';
+import {CN_LIVE_35102511_SOURCE_ID,isCnLive35102511Build} from './cnSourceSnapshot';
 import {CN_HERO_JOINT_STRIKE_SLOT,CN_JOINT_STRIKE_INPUT,CN_PET_COMMAND_INPUT,CN_PET_COMMAND_SLOT,CN_PET_JOINT_STRIKE_SLOT} from '../../domain/cnPetPlanning';
 
 // Standing, no external control reference: mode-zero windows grant input
@@ -137,8 +140,11 @@ export function expandCnSourceInputSequence({project,scenario,gameData,contract,
     throw new Error('CN player switch state cannot be attached without its actual qualified initial entry');
   if(binding.initialEntry&&!entryRoot)throw new Error('CN initial entry reference must match the source entry slot');
   const petRootBound=contract.nativePetCommands?.deployments.some(row=>row.ownerActorId===root?.actorId);
-  const sourceRoots=[hero?.attackSkill,...slots.filter(v=>[2,3,4,101,102,203].includes(v[0])||
-      petRootBound&&v[0]===CN_PET_COMMAND_SLOT).map(v=>v[1])]
+  const liveTactical=isCnLive35102511Build(scenario.build)||scenario.sourceSnapshot?.id===CN_LIVE_35102511_SOURCE_ID;
+  const aerialRoots=liveTactical?String(hero?.aerialSkillList??'').split('|').filter(Boolean).map(v=>Number(v.split('#')[1])).filter(Number.isSafeInteger):[];
+  const sourceRoots=[hero?.attackSkill,
+    ...slots.filter(v=>[2,3,4,101,102,203,...(liveTactical?[209]:[])].includes(v[0])||
+      petRootBound&&v[0]===CN_PET_COMMAND_SLOT).map(v=>v[1]),...aerialRoots]
     .map(skillId=>resolveCnGradeSkillId(root?.actor,skillId));
   if(!['standing-source-input-sequence','standing-general-source-input-sequence'].includes(binding.policy)||!Array.isArray(binding.inputs)||scenario.actions.length!==1||
       !root||(general?!sourceRoots.includes(root.skillId):root.skillId!==heavyId)||!Number.isSafeInteger(binding.counterDurationMs)||binding.counterDurationMs<=0||
@@ -162,6 +168,7 @@ export function expandCnLinearInputs({sourceProject,scenario,gameData,contract,i
   initialRoutedInputs=[],beforeMs=Infinity,beforeActionId,initialObservation=null,initialObservedProgramPrefix=null,onObservedProgramPrefix=null,
   compile=compileCnProject,prefixCache=null,prefixCacheScope=null,resumeCheckpoint=null,onTerminalCheckpoint}) {
   compile=bindCnExpansionCompiler(sourceProject,gameData,compile);
+  const liveTactical=isCnLive35102511Build(scenario.build)||scenario.sourceSnapshot?.id===CN_LIVE_35102511_SOURCE_ID;
   const terminalIndex=inputs.length-1;
   const checkpoints=prefixCache&&terminalIndex>1&&!autoNormalChain&&!contract.teamNormalChain
     ?createCnCompileCheckpointAccess(prefixCache,cnCompileCheckpointContext({project:sourceProject,contract,gameData,inputs,
@@ -284,7 +291,9 @@ export function expandCnLinearInputs({sourceProject,scenario,gameData,contract,i
         const predecessor=state.actions.filter(action=>action.actorId===request.actorId&&action.startMs<=request.timeMs).at(-1);
         if(request.sourceActionId!==predecessor.id)throw new Error('跨输入动作的自动追击还缺少主技能切换顺序');
         const semanticRoot=id=>state.cnTriggeredSkillDerivations?.find(d=>d.actionId===id)?.semanticActionId??id;
-        const semanticActionId=semanticRoot(request.listenerActionId);
+        const dodgeNormalContinuation=isCnLive35102511Build(state.build)&&predecessor.actor.characterId===104001&&
+          request.triggerPhase==='event'&&request.triggeringElementId===104001491&&[10400115,10400125].includes(predecessor.skillId);
+        const semanticActionId=semanticRoot(dodgeNormalContinuation?predecessor.id:request.listenerActionId);
         const interruptedSemanticActionId=state.cnTriggeredSkillDerivations?.find(d=>d.actionId===predecessor.id)?.interruptedSemanticActionId??semanticRoot(predecessor.id);
         collectDisplayFacts(preview,state.actions,state);
         const key=`${request.skillId}|${request.timeMs}`;
@@ -429,9 +438,9 @@ export function expandCnLinearInputs({sourceProject,scenario,gameData,contract,i
         binding.inputs.push({sourceActionId:binding.inputs.at(-1).actionId,actionId:autoNormalChain.actionIds[autoCount++],
           inputType:1,timeMs:startMs,durationMs:counterDurationMs-startMs});
       }
-      let item=binding.inputs[i];const previous=binding.inputs[i-1];
-      const switchEntry=general&&item.inputType===11&&working.playerSwitches?.actionPolicy===CN_CONTROLLED_HERO_ACTION_POLICY;
-      if(item.sourceActionId!==previous.actionId||!((general?[1,2,3,4,7,CN_JOINT_STRIKE_INPUT,CN_PET_COMMAND_INPUT]:[1,2]).includes(item.inputType)||switchEntry)||!item.actionId||ids.has(item.actionId)||
+      let item=liveTactical?normalizeCnTacticalInput(binding.inputs[i]):binding.inputs[i];const previous=binding.inputs[i-1];
+      const switchEntry=general&&item.inputType===11&&(!liveTactical||item.sourceSlot!==301)&&working.playerSwitches?.actionPolicy===CN_CONTROLLED_HERO_ACTION_POLICY;
+      if(item.sourceActionId!==previous.actionId||!((general?[1,2,3,4,7,...(liveTactical?[11,209]:[]),CN_JOINT_STRIKE_INPUT,CN_PET_COMMAND_INPUT]:[1,2]).includes(item.inputType)||switchEntry)||!item.actionId||ids.has(item.actionId)||
           !Number.isSafeInteger(item.timeMs)||item.timeMs<=previous.timeMs||!Number.isSafeInteger(item.durationMs)||item.durationMs<=0)
         throw cnActionRejection('CN post-counter continuation requires ordered unique semantic inputs',
           !ids.has(item.actionId)&&item.timeMs===previous.timeMs?item.actionId:null,'duplicate-timestamp',{
@@ -450,7 +459,7 @@ export function expandCnLinearInputs({sourceProject,scenario,gameData,contract,i
         const pressOnly=item.inputType===1&&normalTapIds.has(item.actionId)?
           resolveCnNormalPressOnlyInput({scenario:next,contract:working,state,action:predecessor,timeMs:item.timeMs}):null;
         if(pressOnly)item={...item,inputType:2};
-        if(item.inputType!==CN_JOINT_STRIKE_INPUT)
+        if(item.inputType!==CN_JOINT_STRIKE_INPUT&&!(liveTactical&&[209,11].includes(item.inputType)))
           assertCnSourceInputAllowed({controls:state.programRuns.inputControls,actorId:predecessor.actorId,timeMs:item.timeMs,inputType:item.inputType,
             actionId:item.actionId});
         const observed=state.programRuns.unhandled.filter(o=>o.actionId===predecessor.id&&o.phase==='update'&&o.executionAllowed&&o.timeMs===item.timeMs&&
@@ -462,7 +471,7 @@ export function expandCnLinearInputs({sourceProject,scenario,gameData,contract,i
           (currentForm==null||t.program.formIndex===currentForm)).flatMap(t=>t.program.instructions.filter(i=>i.fields?.bridge?.rawValue===0)
           .map(i=>cnProgramBridgeId(predecessor.id,i.ordinal))));
         const continuous=item.inputType===1&&state.actionBridges.journal.some(j=>j.kind==='update-begin'&&j.timeMs===item.timeMs&&continuousIds.has(j.bridgeId));
-        const permission=({1:'allowAttack',2:'allowSkill1',3:'allowSkill2',4:'allowSkill3',7:'allowDodge'})[item.inputType];
+        const permission=({1:'allowAttack',2:'allowSkill1',3:'allowSkill2',4:'allowSkill3',7:'allowDodge',11:'allowJump',209:'allowCountermeasuresSkill'})[item.inputType];
         const cast=item.inputType!==7&&observed.some(o=>o.instruction.fields.bridge?.rawValue===3&&o.instruction.fields.interruptBehavior?.rawValue===1&&o.instruction.fields[permission]===true);
         if(!continuous&&!cast) {
           next=expandCnPermissionInput({sourceProject:projectAt(next),scenario:next,gameData,contract:working,input:item,state,compile});
@@ -557,11 +566,11 @@ function copySourceProject(project,compile) {
 }
 
 export function expandCnPermissionInput({sourceProject,scenario,gameData,contract,input,state,compile=compileCnProject}) {
-  const parent=input.actorId?scenario.actions.filter(action=>action.actorId===input.actorId).at(-1):scenario.actions.at(-1),permission=({1:'normalAttack',2:'heavy',3:'skill2',4:'skill3',7:'dodge'})[input.inputType];
+  const parent=input.actorId?scenario.actions.filter(action=>action.actorId===input.actorId).at(-1):scenario.actions.at(-1),permission=({1:'normalAttack',2:'heavy',3:'skill2',4:'skill3',7:'dodge',11:'jump',209:'counter'})[input.inputType];
   const facts={actorId:input.actorId??parent?.actorId,timeMs:input.timeMs};
   const reject=(message,code,evidence)=>cnActionRejection(message,input.actionId,code,{...facts,...evidence});
   const petCommand=input.inputType===CN_PET_COMMAND_INPUT,jointStrike=input.inputType===CN_JOINT_STRIKE_INPUT;
-  const sourceSlot=jointStrike?CN_HERO_JOINT_STRIKE_SLOT:petCommand?CN_PET_COMMAND_SLOT:input.inputType;
+  const sourceSlot=jointStrike?CN_HERO_JOINT_STRIKE_SLOT:petCommand?CN_PET_COMMAND_SLOT:input.sourceSlot??input.inputType;
   const lifetime=state.programRuns.mainSkillLifecycles?.find(l=>l.actionId===parent?.id&&
     (l.sourceConfiguredStopReached||contract.teamSwitches&&l.playerStopApplied));
   const idle=!parent&&!!contract.teamSwitches||lifetime?.stoppedAtMs!=null&&lifetime.stoppedAtMs<=input.timeMs;
@@ -630,11 +639,24 @@ export function expandCnPermissionInput({sourceProject,scenario,gameData,contrac
   // Native element expiry in phase 4 must remain invisible to that input.
   const position={actorId:actor.id,timeMs:input.timeMs,sourceSequencePath:contract.independentPrograms?.policy==='preloaded-shared-world-reference'?
     [input.timeMs/contract.independentPrograms.stepMs,1,scenario.actions.length]:[scenario.actions.length,0]};
-  const target=special?.skillId??state.skillIndices.resolveSlot({...position,slot:sourceSlot,fallbackSkillId});
+  // Live 35102511 resolves the active native slot before falling back to the
+  // static dodge helper.  SwitchSkillIndex writes can replace 101/102/204
+  // while a combo is active, so the helper's default skill must never mask
+  // the current slot/form.  The public-beta path keeps its historical
+  // special-first behavior for byte-identical replay compatibility.
+  const liveTactical=isCnLive35102511Build(scenario.build)||scenario.sourceSnapshot?.id===CN_LIVE_35102511_SOURCE_ID;
+  const resolvedSlot=liveTactical?(special?.sourceSlot??sourceSlot):sourceSlot;
+  const target=liveTactical
+    ? state.skillIndices.resolveSlot({...position,slot:resolvedSlot,fallbackSkillId:special?.skillId??input.skillId??fallbackSkillId})
+    : special?.skillId??state.skillIndices.resolveSlot({...position,slot:sourceSlot,fallbackSkillId});
+  const followingDodge=input.inputType===1&&liveTactical&&resolveCnDodgeNormalSkill({scenario,contract,parent,sourceStopped:false});
+  const slotForm=liveTactical&&(special||followingDodge)?state.skillIndices.slotChanges.findLast(change=>
+    change.actorId===actor.id&&change.slot===resolvedSlot&&change.skillId===target&&
+    (change.timeMs<input.timeMs||change.timeMs===input.timeMs&&compareSourceSequencePaths(change.sourceSequencePath,position.sourceSequencePath)<0)):null;
   const petGradeForm=target===10300203?state.skillIndices.resolveChange({...position,skillId:target}):null;
   if(!Number.isSafeInteger(target))throw new Error('CN input slot source is missing');
   const replacement=(actor.cnCultivationAttributes?.gradeAttributes??actor.cnGradeAttributes)?.skillReplacements?.some(pair=>pair.targetSkillId===target);
-  const level=special?.skillLevel??(replacement?resolveCnSkillConfiguration({skill:bundle.skills.find(skill=>skill.skillId===target),owned:actor.nativeOwnedSkills}).configurationLevel:
+  const level=(special?.skillId===target?special.skillLevel:null)??(replacement?resolveCnSkillConfiguration({skill:bundle.skills.find(skill=>skill.skillId===target),owned:actor.nativeOwnedSkills}).configurationLevel:
     actor.nativeOwnedSkills?.levels?.[target]??1);
   const configuration=bundle.skills.find(s=>s.skillId===target)?.levels.find(l=>l.sourceRow.level===level);
   const row=configuration?.sourceRow;
@@ -660,10 +682,11 @@ export function expandCnPermissionInput({sourceProject,scenario,gameData,contrac
   }
   const project={...copySourceProject(sourceProject,compile),actions:scenario.actions.map(a=>({id:a.id,type:'skill',actorId:a.actorId,targetId:a.targetId,
     skillId:a.skillId,skillLevel:a.skillLevel,startMs:a.startMs,durationMs:(a.id===parent?.id?(idle?lifetime.stoppedAtMs:input.timeMs):a.endMs)-a.startMs,
-    ...(a.sourceSwitchActionId?{sourceSwitchActionId:a.sourceSwitchActionId,sourceTriggerPhase:a.sourceTriggerPhase,sourceSlot:a.sourceSlot}:{})}))};
+    ...(a.sourceSwitchActionId?{sourceSwitchActionId:a.sourceSwitchActionId,sourceTriggerPhase:a.sourceTriggerPhase,sourceSlot:a.sourceSlot}:{}),
+    ...(liveTactical&&[101,102,204,209,301].includes(a.sourceSlot)?{sourceSlot:a.sourceSlot}:{})}))};
   project.actions.push({id:input.actionId,type:'skill',actorId:actor.id,targetId:parent?.targetId??scenario.enemy.id,skillId:target,skillLevel:level,
     startMs:jointRequest?.castAtMs??input.timeMs,durationMs:input.durationMs-((jointRequest?.castAtMs??input.timeMs)-input.timeMs),
-    ...(petCommand||jointStrike?{sourceSlot}: {})});
+    ...(petCommand||jointStrike||liveTactical&&[101,102,204,209,301].includes(resolvedSlot)?{sourceSlot:resolvedSlot}: {})});
   const next=compile(project,gameData,{cnActionCostPolicy:contract.actionCosts?.policy,cnInstantCounterSources:scenario.cnInstantCounterSources});
   for(const key of ['cnBridgeDerivations','cnCounterDerivations','cnInstantCounterSources','cnPostCounterBridgeInputs','cnTriggeredSkillDerivations','cnTeamSwitchState','cnTeamInputIds'])
     if(scenario[key])next[key]=structuredClone(scenario[key]);
@@ -679,6 +702,8 @@ export function expandCnPermissionInput({sourceProject,scenario,gameData,contrac
       causedByConsumptionId:petGradeForm.causedByConsumptionId,
     }}:{}),
     ...(chargeCooldown?{chargeCooldown}:{}),
-    ...(special?{...special}:{}),formSelection:'current-skill-index-state'}];
+    ...(special?{...special,skillId:target,skillLevel:level}:{}),
+    ...(slotForm?{liveSlotForm:{skillId:target,slot:resolvedSlot,formIndex:slotForm.index,sourceKey:slotForm.sourceKey,
+      receiptId:slotForm.id,timeMs:slotForm.timeMs}}:{}),formSelection:'current-skill-index-state'}];
   return next;
 }

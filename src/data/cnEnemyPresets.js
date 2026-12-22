@@ -6,18 +6,33 @@ import { scaleCnEnemyTemplateAttribute } from '../simulation/mechanics/cnNativeA
 
 function bindSource(catalog,abyss){
   if(catalog.sourceSnapshotId!==abyss.sourceSnapshotId)throw new Error('深渊与敌人目录的版本不一致');
+  const selectableByGroup=new Map([
+    [101001,[
+      {id:17002100,buffGroupId:101001,actorBuffId:17002100,name:'破限',description:'触发风、光或火属性超限时，自身超限强度提高75，至多5层，持续15秒，并回复5点星决蓄能。',runtimeCoverage:'trigger-event-modeled'},
+      {id:17002200,buffGroupId:101001,actorBuffId:17002200,name:'叠进',description:'施放普攻或重击时，自身暴击率提高2%、暴击伤害提高4%，至多6层，持续12秒。',runtimeCoverage:'trigger-event-modeled'},
+      {id:17002300,buffGroupId:101001,actorBuffId:17002300,name:'奇技',description:'施放奇波特技后，自身造成的伤害增加12%，持续24秒。',runtimeCoverage:'trigger-event-modeled'},
+    ]],
+    [101101,[
+      {id:17003100,buffGroupId:101101,actorBuffId:17003100,name:'破限',description:'触发风、光或火属性超限时，自身超限强度提高75，至多5层，持续15秒，并回复5点星决蓄能。',runtimeCoverage:'trigger-event-modeled'},
+      {id:17003200,buffGroupId:101101,actorBuffId:17003200,name:'暴势',description:'施放星鸣技或星决技后，自身普通攻击伤害增加20%，至多2层，持续30秒。',runtimeCoverage:'trigger-event-modeled'},
+      {id:17003300,buffGroupId:101101,actorBuffId:17003300,name:'联协',description:'施放奇波特技后，自身全属性伤害增加30%，持续24秒。',runtimeCoverage:'trigger-event-modeled'},
+    ]],
+  ]);
   return [catalog.sourceSnapshotId,{
     catalog,
     enemiesById:new Map(catalog.enemies.map(enemy=>[enemy.id,enemy])),
     levelsByTemplate:Object.fromEntries(Object.entries(catalog.growthTemplates)
       .map(([id,growth])=>[id,Object.keys(growth).map(Number)])),
-    abyssRooms:abyss.floors.flatMap(({floorId,name,environment,rooms,seasonId,seasonLabel,seasonWindow})=>rooms.map((room,index)=>({
+    abyssRooms:abyss.floors.flatMap(({floorId,name,environment,rooms,seasonId,seasonLabel,seasonWindow,environmentPolicy,buffGroupIds,selectableEnvironments})=>rooms.map((room,index)=>({
       ...room,
       floorId,
       name,
       environment,
       ...(rooms.length===2?{halfLabel:index===0?'上半':'下半'}:{}),
       ...(seasonId!=null?{seasonId,seasonLabel,seasonWindow}:{}),
+      ...(environmentPolicy!=null?{environmentPolicy}:{}),
+      ...(buffGroupIds!=null?{buffGroupIds}:{}),
+      ...(environment==null&&buffGroupIds?.length?{selectableEnvironments:selectableEnvironments??buffGroupIds.flatMap(groupId=>selectableByGroup.get(groupId)??[])}:{}),
     }))),
   }];
 }
@@ -39,12 +54,19 @@ export function getCnEnemyPresetLevels(sourceSnapshotId, enemyId, packId) {
   return levelsByTemplate[pack?.templateType] ?? [];
 }
 
-export function resolveCnEnemyPreset(sourceSnapshotId, selection) {
+export function resolveCnEnemyPreset(sourceSnapshotId, selection, options={}) {
+  if(sourceSnapshotId&&typeof sourceSnapshotId==='object'){
+    const request=sourceSnapshotId;
+    sourceSnapshotId=request.sourceSnapshotId;
+    selection=request.selection??request;
+    options=request;
+  }
   if (selection == null) return null;
   const source=sources.get(sourceSnapshotId);
   if(!source)throw new Error('该敌人配置缺少对应版本来源');
   const {catalog,enemiesById}=source;
 
+  const selectedAbyssBuffId=options.selectedAbyssBuffId??selection.selectedAbyssBuffId??null;
   const { enemyId, packId, level, abyssRoomId, spawnObjectId } = selection;
   const enemy = enemiesById.get(enemyId);
   const pack = enemy?.configurations.find(row => row.packId === packId);
@@ -89,6 +111,18 @@ export function resolveCnEnemyPreset(sourceSnapshotId, selection) {
       !Number.isFinite(targetToughness) || targetToughness <= 0)
     throw new Error('所选等级的生命或韧性无法用于当前参考场景');
 
+  const roomSelectable=room?.selectableEnvironments??[];
+  const selectedEnvironmentId=room?.environment?.id??(selectedAbyssBuffId==null?null:
+    roomSelectable.find(row=>row.id===selectedAbyssBuffId)?.id??null);
+  if(selectedAbyssBuffId!=null&&room&&room.environment==null&&!selectedEnvironmentId)
+    throw new Error('所选深渊环境不属于当前轮换环境组');
+  const selectedEnvironmentRaw=room?.environment??(selectedEnvironmentId==null?null:
+    roomSelectable.find(row=>row.id===selectedEnvironmentId)??null);
+  const selectedEnvironment=selectedEnvironmentRaw?.actorTriggerChains||!selectedEnvironmentRaw?.triggerKind?selectedEnvironmentRaw:
+    {...selectedEnvironmentRaw,actorTriggerChains:[{...selectedEnvironmentRaw,elementId:selectedEnvironmentRaw.id,
+      windowElementId:selectedEnvironmentRaw.id+1,windowDurationMs:selectedEnvironmentRaw.durationMs??0,
+      cooldownDurationMs:selectedEnvironmentRaw.cooldownMs??0,target:selectedEnvironmentRaw.target,
+      skillKinds:selectedEnvironmentRaw.skillKinds,triggerKind:selectedEnvironmentRaw.triggerKind}]};
   return {
     sourceSnapshotId, enemyId, name: enemy.name, packId, level,
     propertyId: pack.propertyId,
@@ -103,11 +137,23 @@ export function resolveCnEnemyPreset(sourceSnapshotId, selection) {
       enemyAttack: applyRoomMultiplier(scaleCnEnemyTemplateAttribute(...roomEnemy.attackTemplate, 10000), 1),
       abyss: { floorId: room.floorId, name: room.name, roomId: room.id, sceneId: room.sceneId,
         spawnObjectId: wave.spawnObjectId, spawnGroupId: wave.spawnGroupId,
-        attributeMultipliers: wave.attributeMultipliers, environment: room.environment },
+        attributeMultipliers: wave.attributeMultipliers, environment: selectedEnvironment,
+        selectableEnvironments: roomSelectable,
+        selectedEnvironmentId,
+        selectedAbyssBuffId },
     } : {}),
     weakBreak: { isCanBreak: enemy.isCanBreak, properties: weakBreakProperties },
     jointStrikeTarget: enemy.jointStrike && {
       ...enemy.jointStrike, enemyId, name: enemy.name, sourceSnapshotId, pointWindowMs: catalog.pointWindowMs,
     },
   };
+}
+
+// Public target-builder alias for callers that already hold a resolved preset.
+// It deliberately does not recalculate combat values or mutate the preset.
+export function buildCnEnemyTargetFromPreset(preset, { sourceSnapshotId=preset?.sourceSnapshotId, selectedAbyssBuffId=null }={}) {
+  if(preset==null)return null;
+  if(preset.stats&&preset.abyss)return {...preset,abyss:{...preset.abyss,
+    selectedAbyssBuffId:selectedAbyssBuffId??preset.abyss.selectedAbyssBuffId??null}};
+  return resolveCnEnemyPreset(sourceSnapshotId,preset,{selectedAbyssBuffId});
 }

@@ -61,7 +61,7 @@
           <dt>来源技能 / 载体</dt>
           <dd>
             <span>{{ focusedBuffCarrierLabel }}</span>
-            <template v-if="!isFocusedStance && !isFocusedCoreBuff">
+            <template v-if="!isFocusedStance && !isFocusedCoreBuff && !focusedBuffAbyssMeta">
               <span v-if="focusedBuff.sourceSkillId != null" class="source-id-chip">技能 #{{ focusedBuff.sourceSkillId }}</span>
               <span v-if="focusedBuff.elementId != null" class="source-id-chip">元素 #{{ focusedBuff.elementId }}</span>
               <span v-if="focusedBuff.effectId" class="source-id-chip">{{ focusedBuff.effectId }}</span>
@@ -109,9 +109,9 @@
 
       <div class="detail-section">
         <span class="detail-section-title">具体效果与属性修正</span>
-        <p v-if="focusedBuff.effectSummary" class="detail-summary-box">{{ focusedBuff.effectSummary }}</p>
+        <p v-if="focusedBuffDisplaySummary" class="detail-summary-box" data-testid="cn-detail-buff-summary">{{ focusedBuffDisplaySummary }}</p>
         <p v-if="isBuffFunctionalOnly" class="detail-functional-note" data-testid="cn-detail-buff-functional-note">
-          功能／生存／控制状态（不直接计入伤害乘区）
+          {{ focusedBuffAbyssMeta?.isSupportShield ? '固定 Boss 无来袭攻击 · 20s 周期减伤窗口不计入输出乘区' : '功能／生存／控制状态（不直接计入伤害乘区）' }}
         </p>
         <p v-if="focusedBuffStackChangesText" class="detail-sub" data-testid="cn-detail-buff-stack-changes">
           层数变化：{{ focusedBuffStackChangesText }}
@@ -512,6 +512,22 @@
         </p>
       </section>
 
+      <section
+        v-if="!selectedActionDiagnosticView && selectedActionTacticalNotice"
+        class="detail-tactical-note"
+        :class="`is-${selectedActionTacticalNotice.kind}`"
+        :data-tactical-kind="selectedActionTacticalNotice.kind"
+        data-testid="cn-detail-action-tactical-note"
+        role="note"
+      >
+        <strong class="detail-tactical-title" data-testid="cn-detail-action-tactical-title">
+          {{ selectedActionTacticalNotice.title }}
+        </strong>
+        <p class="detail-tactical-line" data-testid="cn-detail-action-tactical-body">
+          {{ selectedActionTacticalNotice.text }}
+        </p>
+      </section>
+
       <p
         v-if="!selectedActionDiagnosticView && partial && !report"
         class="detail-functional-note"
@@ -557,7 +573,7 @@
       </dl>
 
       <p
-        v-if="!selectedActionDiagnosticView && !(partial && !report) && actionSummary.isZeroDamageAction && !actionPostKillNotice?.allPostKill && actionCompletionNotice?.kind !== 'interrupted'"
+        v-if="!selectedActionDiagnosticView && !(partial && !report) && actionSummary.isZeroDamageAction && !actionSummary.perfectParryMeta && !actionPostKillNotice?.allPostKill && actionCompletionNotice?.kind !== 'interrupted'"
         class="detail-functional-note"
         data-testid="cn-detail-action-zero-dmg-note"
       >
@@ -844,7 +860,7 @@ import { CN_PLANNING_CATALOGS } from '../../data/cnCurrentPlanningCatalog';
 import { getCnPlanningPets } from '../../domain/cnPetPlanning';
 import { CN_MARK_LABELS } from '../../domain/cnCommonMarks';
 import { listCnChargeTierPresets } from '../../domain/cnChargeTierPresets';
-import { resolveCnStaticHandoffGuide } from '../../domain/cnPlanningTimeline';
+import { getCnPlanningActionPresentation, resolveCnStaticHandoffGuide } from '../../domain/cnPlanningTimeline';
 import { lookupCnStaticHandoffEntry } from '../../domain/cnStaticHandoffCatalog';
 import { getCnHitIndex, listActionHits, projectHitDetail } from '../../simulation/projection/cnHitProvenanceProjection';
 import { formatInt, formatMs, formatPercent, formatSeconds } from './cnDisplayFormat';
@@ -855,8 +871,11 @@ import {
   getCnCoreBuffMeta,
   hasCnVerifiedEffectSafe,
   isCnDeveloperPlaceholderName,
+  resolveCnAbyssEnvironmentMeta,
   resolveCnBuffEffectiveProvider,
   resolveCnBuffEndReason,
+  resolveCnDodgeAttackPresentation,
+  resolveCnPerfectParryPresentation,
   resolveCnPublicBetaDerivedActionLabel,
 } from './cnCoreBuffPresentation';
 import CnHitDamageLedger from './CnHitDamageLedger.vue';
@@ -979,11 +998,13 @@ function resolveHeroName(rawActorId) {
 }
 
 function resolveAbyssName(rawRoomId) {
-  const roomId = String(rawRoomId ?? '').replace(/^abyss:/, '');
   const abyss = props.report?.targetEnemyPreset?.abyss;
-  if (abyss?.name) return roomId && roomId !== 'unknown' ? `${abyss.name} (#${roomId})` : abyss.name;
-  if (abyss?.environmentName) return roomId && roomId !== 'unknown' ? `${abyss.environmentName} (#${roomId})` : abyss.environmentName;
-  return roomId && roomId !== 'unknown' ? `深渊环境 #${roomId}` : '深渊环境';
+  const envName = abyss?.environment?.name ?? abyss?.environmentName ?? '';
+  if (abyss?.name && envName) return `${abyss.name} · ${envName}`;
+  if (abyss?.name) return abyss.name;
+  if (envName) return `深渊环境 · ${envName}`;
+  const roomId = String(rawRoomId ?? '').replace(/^abyss:/, '').trim();
+  return roomId && roomId !== 'unknown' ? '深渊环境' : '深渊环境';
 }
 
 function resolveActorName(rawId) {
@@ -1128,37 +1149,112 @@ function resolveActionMeta(actionId, skillId, sampleSnap = null) {
     if (ownedPet?.name) casterName = `${resolveHeroName(actorId)} · ${ownedPet.name}`;
   }
 
-  const projectedDisplay = fromProp?.display ?? fromReport?.display ?? null;
   const reportLife = actionId
     ? (props.report?.mainSkillLifecycles ?? []).find(row => row?.actionId === actionId) ?? null
     : null;
+  const triggerGroup = actionId
+    ? (props.report?.triggeredSkillGroups ?? []).find(g => g?.actionId === actionId) ?? null
+    : null;
+  const groupFinalAction = triggerGroup?.finalActionId && triggerGroup.finalActionId !== actionId
+    ? (props.report?.actions ?? []).find(a => a?.id === triggerGroup.finalActionId) ?? null
+    : null;
+  const groupFinalLife = triggerGroup?.finalActionId && triggerGroup.finalActionId !== actionId
+    ? (props.report?.mainSkillLifecycles ?? []).find(l => l?.actionId === triggerGroup.finalActionId) ?? null
+    : null;
+  const isDodgePreserved = Boolean(
+    fromProp?.dodgePreservedContinuation ||
+    (reportLife &&
+      Number(reportLife.controlId ?? fromReport?.skillId) % 100 === 15 &&
+      groupFinalLife &&
+      Number(groupFinalLife.controlId ?? groupFinalAction?.skillId) !== Number(reportLife.controlId ?? fromReport?.skillId)),
+  );
+  const effectiveLife = isDodgePreserved ? (groupFinalLife ?? reportLife) : reportLife;
+  const effectiveSkillId = isDodgePreserved
+    ? (groupFinalAction?.skillId ?? fromProp?.skillId ?? resolvedSkillId)
+    : resolvedSkillId;
+  const effectivePres =
+    (effectiveSkillId != null ? props.report?.planningAdapter?.actionPresentations?.[effectiveSkillId] : null) ??
+    pres;
+  const sourceSnapshotId = fromProp?.sourceSnapshotId ?? props.report?.identity?.sourceSnapshotId;
+  const fallbackPresentation = effectiveSkillId != null && effectiveLife?.controlId != null
+    ? getCnPlanningActionPresentation(
+        effectiveSkillId,
+        effectiveLife.formIndex ?? 0,
+        effectivePres,
+        sourceSnapshotId,
+        effectiveLife.controlId,
+      )
+    : null;
+  const projectedDisplay =
+    fromProp?.display ??
+    fromReport?.display ??
+    fallbackPresentation?.display ??
+    null;
+  const dodgeAttackMeta = isDodgePreserved
+    ? null
+    : (resolveCnDodgeAttackPresentation(fromProp ?? fromReport, { report: props.report }) ??
+      (effectiveLife
+        ? resolveCnDodgeAttackPresentation(
+            {
+              mainLifecycle: effectiveLife,
+              skillId: effectiveSkillId,
+              inputSkillId: fromProp?.inputSkillId,
+              inputActionKind: fromProp?.inputActionKind,
+              actorId: fromProp?.actorId ?? fromReport?.actorId,
+            },
+            { report: props.report },
+          )
+        : null));
+  const perfectParryMeta =
+    resolveCnPerfectParryPresentation(fromProp ?? fromReport) ??
+    (effectiveLife
+      ? resolveCnPerfectParryPresentation({
+          mainLifecycle: effectiveLife,
+          skillId: effectiveSkillId,
+          inputSkillId: fromProp?.inputSkillId,
+          inputActionKind: fromProp?.inputActionKind,
+          actorId: fromProp?.actorId ?? fromReport?.actorId,
+        })
+      : null);
   const derivedLabel =
+    dodgeAttackMeta ??
     resolveCnPublicBetaDerivedActionLabel(fromProp ?? fromReport) ??
-    (reportLife ? resolveCnPublicBetaDerivedActionLabel({ mainLifecycle: reportLife, skillId: resolvedSkillId }) : null);
+    (effectiveLife ? resolveCnPublicBetaDerivedActionLabel({ mainLifecycle: effectiveLife, skillId: effectiveSkillId }) : null);
   const cleanCandidate = value => (isCnDeveloperPlaceholderName(value) ? '' : String(value).trim());
-  const name =
+  const baseName =
     cleanCandidate(derivedLabel?.variantName) ||
     cleanCandidate(projectedDisplay?.variantName) ||
     cleanCandidate(fromProp?.name) ||
-    cleanCandidate(pres?.standardName) ||
+    cleanCandidate(effectivePres?.standardName) ||
     cleanCandidate(inputName) ||
-    (resolvedSkillId != null ? `技能 #${resolvedSkillId}` : actionId ?? '动作');
-  const rawFlavor = fromProp?.flavorName ?? fromReport?.flavorName ?? pres?.name ?? '';
+    (effectiveSkillId != null ? `技能 #${effectiveSkillId}` : actionId ?? '动作');
+  const shortCode = cleanCandidate(projectedDisplay?.shortName ?? fromProp?.shortName);
+  const name = isDodgePreserved && shortCode && !baseName.includes(shortCode)
+    ? `${baseName} · ${shortCode}`
+    : baseName;
+  const rawFlavor = fromProp?.flavorName ?? fromReport?.flavorName ?? effectivePres?.name ?? '';
   const candidateFlavor =
+    dodgeAttackMeta?.flavorText ||
     cleanCandidate(derivedLabel?.familyName) ||
     cleanCandidate(rawFlavor) ||
     cleanCandidate(projectedDisplay?.familyName) ||
     '';
-  const flavorName = (derivedLabel?.variantName || projectedDisplay?.variantName)
-    ? (candidateFlavor && candidateFlavor !== name ? candidateFlavor : '')
+  const baseFlavor = (derivedLabel?.variantName || projectedDisplay?.variantName)
+    ? (candidateFlavor && candidateFlavor !== name && candidateFlavor !== baseName ? candidateFlavor : '')
     : (candidateFlavor && candidateFlavor !== name ? candidateFlavor : '');
+  const flavorName = isDodgePreserved
+    ? [baseFlavor, '闪避保段续接'].filter(Boolean).join(' · ')
+    : baseFlavor;
   return {
     name,
     flavorName,
     display: projectedDisplay,
-    rawName: projectedDisplay?.rawName ?? null,
+    dodgeAttackMeta,
+    perfectParryMeta,
+    dodgePreservedContinuation: isDodgePreserved,
+    rawName: dodgeAttackMeta?.nativeSkillName ?? projectedDisplay?.rawName ?? null,
     evidence: projectedDisplay?.evidence ?? null,
-    skillId: resolvedSkillId,
+    skillId: effectiveSkillId,
     startMs,
     endMs,
     durationMs,
@@ -1311,9 +1407,33 @@ const focusedBuffWindowMeta = computed(() => {
   return { startMs, endMs, truncatedRawEndMs, endReasonText };
 });
 
+const focusedBuffAbyssMeta = computed(() =>
+  focusedBuff.value ? resolveCnAbyssEnvironmentMeta(focusedBuff.value, { report: props.report }) : null,
+);
+
+const focusedBuffDisplaySummary = computed(() => {
+  const b = focusedBuff.value;
+  if (!b) return '';
+  const abyssMeta = focusedBuffAbyssMeta.value;
+  const rawSummary = String(b.effectSummary ?? '').trim();
+  if (abyssMeta?.summary) {
+    if (
+      abyssMeta.isSupportShield ||
+      !rawSummary ||
+      rawSummary === String(b.label ?? '').trim() ||
+      rawSummary.includes('无直接属性修正')
+    ) {
+      return abyssMeta.summary;
+    }
+    return rawSummary.includes(abyssMeta.summary) ? rawSummary : `${abyssMeta.summary}（${rawSummary}）`;
+  }
+  return rawSummary;
+});
+
 const isBuffFunctionalOnly = computed(() => {
   const b = focusedBuff.value;
   if (!b) return false;
+  if (focusedBuffAbyssMeta.value?.isSupportShield || focusedBuffAbyssMeta.value?.displayOnly) return true;
   if (b.isCoreBuff || b.isStance || b.coreBuffRole === 'core-stance') return false;
   if (b.hasDirectAttributeModifiers === false) return true;
   if (b.hasDirectAttributeModifiers === true) return false;
@@ -1492,6 +1612,45 @@ watch(
   { flush: 'post' },
 );
 
+function resolveSemanticGroupActionIds(aid) {
+  if (aid == null || aid === '') return new Set();
+  const ids = new Set([aid]);
+  for (const group of props.report?.triggeredSkillGroups ?? []) {
+    if (group?.actionId === aid) {
+      for (const memberId of group.sourceActionIds ?? []) {
+        if (memberId != null) ids.add(memberId);
+      }
+    }
+  }
+  return ids;
+}
+
+function aggregateByActionForSemanticId(byActionList, aid) {
+  const groupIds = resolveSemanticGroupActionIds(aid);
+  const matched = (byActionList ?? []).filter(a => a && groupIds.has(a.actionId));
+  if (!matched.length) return null;
+  if (matched.length === 1) return matched[0];
+  const extByKey = new Map();
+  for (const row of matched) {
+    for (const item of row.extByProvider ?? []) {
+      const k = `${item.providerKey ?? ''}|${item.label ?? ''}`;
+      const existing = extByKey.get(k);
+      if (existing) {
+        existing.value = (Number(existing.value) || 0) + (Number(item.value) || 0);
+      } else {
+        extByKey.set(k, { ...item, value: Number(item.value) || 0 });
+      }
+    }
+  }
+  return {
+    actionId: aid,
+    total: matched.reduce((sum, row) => sum + (Number(row.total) || 0), 0),
+    selfTotal: matched.reduce((sum, row) => sum + (Number(row.selfTotal) || 0), 0),
+    hitCount: matched.reduce((sum, row) => sum + (Number(row.hitCount) || 0), 0),
+    extByProvider: [...extByKey.values()],
+  };
+}
+
 const actionSummary = computed(() => {
   if (mode.value !== 'action') return null;
   const aid = effectiveActionId.value;
@@ -1510,10 +1669,11 @@ const actionSummary = computed(() => {
   const projectedRows = aid != null && cnHitIndex.value ? listActionHits(cnHitIndex.value, aid) : [];
 
   if (attr) {
+    const groupIds = aid != null ? resolveSemanticGroupActionIds(aid) : null;
     const attrHits = aid != null
-      ? (attr?.hits ?? []).filter(h => h.actionId === aid)
+      ? (attr?.hits ?? []).filter(h => groupIds.has(h.actionId))
       : (props.focusItem?.kind === 'hit' ? (attr?.hits ?? []).filter(h => h.hitKey === props.focusItem.id) : []);
-    const byAct = aid != null ? (attr?.byAction ?? []).find(a => a.actionId === aid) : null;
+    const byAct = aid != null ? aggregateByActionForSemanticId(attr?.byAction, aid) : null;
 
     const attrHitByKey = new Map(attrHits.map(h => [h.hitKey, h]));
     const hits = projectedRows.length
@@ -1588,9 +1748,10 @@ const actionSummary = computed(() => {
     const completionRow = aid != null
       ? (props.report?.actionCompletions ?? []).find(c => c.actionId === aid) ?? null
       : null;
+    const resolvedHitCount = byAct?.hitCount ?? (attrHits.length || hits.length || (isZeroDamageAction ? 0 : null));
     const actionHitCount = Number.isFinite(completionRow?.observedHitCount)
       ? completionRow.observedHitCount
-      : (byAct?.hitCount ?? (attrHits.length || (isZeroDamageAction ? 0 : null)));
+      : resolvedHitCount;
     const settledHitCount = hits.length || actionHitCount;
     const hasDistinctCounts = Boolean(
       Number.isFinite(actionHitCount) &&
@@ -1598,7 +1759,7 @@ const actionSummary = computed(() => {
       actionHitCount !== settledHitCount &&
       hits.length > 0,
     );
-    const hitCount = byAct?.hitCount ?? (attrHits.length || (isZeroDamageAction ? 0 : null));
+    const hitCount = resolvedHitCount;
     const teamSharePct = (
       Number.isFinite(totalDamage) &&
       Number.isFinite(totalTeamDamage.value) &&
@@ -1756,6 +1917,9 @@ const EFFECT_SAFE_INPUT_TYPES = Object.freeze({
   'charged-attack': 2,
   'star-skill': 3,
   ultimate: 4,
+  dodge: 101,
+  'perfect-parry': 209,
+  'plunging-attack': 301,
 });
 
 function reportMatchesActionPrefix(report, prefixActions, propStartMs, stale) {
@@ -2211,6 +2375,26 @@ const actionCompletionCardClass = computed(() => {
   return 'is-shifted';
 });
 
+const selectedActionTacticalNotice = computed(() => {
+  const summary = actionSummary.value;
+  if (!summary) return null;
+  if (summary.perfectParryMeta) {
+    return {
+      kind: 'perfect-parry',
+      title: summary.perfectParryMeta.title,
+      text: summary.perfectParryMeta.noticeText,
+    };
+  }
+  if (summary.dodgeAttackMeta) {
+    return {
+      kind: 'dodge-attack',
+      title: '闪A · 闪避派生普攻',
+      text: summary.dodgeAttackMeta.detailNote,
+    };
+  }
+  return null;
+});
+
 const actionPostKillNotice = computed(() => {
   const summary = actionSummary.value;
   const lethal = resolvedFirstLethal.value;
@@ -2442,7 +2626,7 @@ const attributionSplit = computed(() => {
       })),
     };
   }
-  const byAct = (attr.byAction ?? []).find(a => a.actionId === actionSummary.value.actionId);
+  const byAct = aggregateByActionForSemanticId(attr.byAction, actionSummary.value.actionId);
   if (byAct) {
     return {
       available: true,
@@ -2503,26 +2687,47 @@ const topSkills = computed(() => {
     if (!attrHitByAction.has(h.actionId)) attrHitByAction.set(h.actionId, h.hitKey);
   }
   const snapByHit = new Map(hpSnapshots.value.map(s => [s.hitKey, s]));
-  const rows = byAction
-    .filter(a => Number.isFinite(a?.total) && a.total > 0)
-    .map(a => {
-      const sampleSnap = snapByHit.get(attrHitByAction.get(a.actionId));
-      const meta = a.actionId != null
-        ? resolveActionMeta(a.actionId, sampleSnap?.skillId)
-        : {
-            name: '奇波 / 独立衍生',
-            actorId: sampleSnap?.sourceIdentity?.nativePetInstanceId ?? sampleSnap?.actorId ?? null,
-            startMs: sampleSnap?.timeMs ?? 0,
-          };
-      return {
-        key: a.actionId ?? 'autonomous',
-        actionId: a.actionId ?? null,
-        name: meta.name,
-        actorName: resolveActorName(meta.actorId ?? sampleSnap?.actorId),
-        damage: a.total,
-        firstMs: sampleSnap?.timeMs ?? meta.startMs ?? 0,
-      };
-    });
+  const rootByMember = new Map();
+  for (const group of props.report?.triggeredSkillGroups ?? []) {
+    if (!group?.actionId) continue;
+    for (const memberId of group.sourceActionIds ?? []) {
+      if (memberId != null && memberId !== group.actionId) {
+        rootByMember.set(memberId, group.actionId);
+      }
+    }
+  }
+  const groupedByRoot = new Map();
+  for (const a of byAction) {
+    if (!Number.isFinite(a?.total) || a.total <= 0) continue;
+    const mappedId = a.actionId != null ? (rootByMember.get(a.actionId) ?? a.actionId) : null;
+    const key = mappedId ?? 'autonomous';
+    const sampleSnap = snapByHit.get(attrHitByAction.get(a.actionId));
+    const prev = groupedByRoot.get(key);
+    if (prev) {
+      prev.total += a.total;
+      if (!prev.sampleSnap && sampleSnap) prev.sampleSnap = sampleSnap;
+    } else {
+      groupedByRoot.set(key, { actionId: mappedId, total: a.total, sampleSnap });
+    }
+  }
+  const rows = [...groupedByRoot.values()].map(a => {
+    const sampleSnap = a.sampleSnap;
+    const meta = a.actionId != null
+      ? resolveActionMeta(a.actionId, sampleSnap?.skillId)
+      : {
+          name: '奇波 / 独立衍生',
+          actorId: sampleSnap?.sourceIdentity?.nativePetInstanceId ?? sampleSnap?.actorId ?? null,
+          startMs: sampleSnap?.timeMs ?? 0,
+        };
+    return {
+      key: a.actionId ?? 'autonomous',
+      actionId: a.actionId ?? null,
+      name: meta.name,
+      actorName: resolveActorName(meta.actorId ?? sampleSnap?.actorId),
+      damage: a.total,
+      firstMs: sampleSnap?.timeMs ?? meta.startMs ?? 0,
+    };
+  });
   const sorted = rows.sort((a, b) => b.damage - a.damage).slice(0, 6);
   const maxDmg = sorted[0]?.damage ?? 0;
   const total = totalTeamDamage.value;
@@ -3491,6 +3696,40 @@ button:focus-visible {
 
 :global([data-theme='dark'] .cn-selection-detail .detail-completion-card.is-effect-safe .detail-completion-title) {
   color: #93c5fd;
+}
+
+.detail-tactical-note {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin: 0;
+  padding: 7px 9px;
+  border: 1px solid color-mix(in srgb, var(--focus) 36%, var(--line));
+  border-radius: var(--r-btn, 4px);
+  background: var(--panel);
+  color: var(--body);
+  font-size: 11.5px;
+  line-height: 1.45;
+}
+
+.detail-tactical-title {
+  color: var(--ink);
+  font-weight: 700;
+}
+
+.detail-tactical-line {
+  margin: 0;
+  color: var(--body);
+}
+
+:global([data-theme='dark'] .cn-selection-detail .detail-tactical-note) {
+  border-color: color-mix(in srgb, var(--focus) 48%, var(--line));
+  background: color-mix(in srgb, var(--focus) 12%, var(--surface));
+  color: var(--ink);
+}
+
+:global([data-theme='dark'] .cn-selection-detail .detail-tactical-note .detail-tactical-line) {
+  color: var(--body);
 }
 
 .detail-charge-card {

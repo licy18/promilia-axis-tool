@@ -16,7 +16,7 @@ import {compileCnPlayerSwitchState} from '../mechanics/cnPlayerSwitchState';
 import {resolveCnZeroElementInjectionProfile} from '../mechanics/cnTriggeredSkillCasts';
 import {createCnNativePrefixReader,createCnObservedSourceReadMemo,sealCnObservedSourceRecord} from '../mechanics/cnNativePrefixReadCache';
 import {bindCnWorldElementClock} from '../mechanics/cnWorldTimeScale';
-import {isCnRuntimeIdentity} from './cnSourceSnapshot';
+import {isCnRuntimeIdentity,isCnLive35102511Build} from './cnSourceSnapshot';
 import {resolveCnGradeSkillId} from '../mechanics/cnGradeAttributes';
 
 const trackElementsCache = new WeakMap();
@@ -122,8 +122,11 @@ export function compileCnActionProgramInputs({ scenario, binding, contract={},ac
     const derived=binding.formRouting==='skill-index-state'?scenario.cnBridgeDerivations?.find(d=>d.actionId===action.id):null;
     const counterDerived=scenario.cnCounterDerivations?.find(d=>d.actionId===action.id);
     const triggered=scenario.cnTriggeredSkillDerivations?.find(d=>d.actionId===action.id);
-    const petGradeForm=scenario.cnPostCounterInputDerivations?.find(d=>d.actionId===action.id)?.petGradeForm;
-    const pinnedForm=triggered?.formIndex??counterDerived?.formIndex??derived?.targetSkillIndex??petGradeForm?.formIndex;
+    const inputDerivation=scenario.cnPostCounterInputDerivations?.find(d=>d.actionId===action.id);
+    const petGradeForm=inputDerivation?.petGradeForm;
+    const slotForm=isCnLive35102511Build(scenario.build)&&inputDerivation?.liveSlotForm?.skillId===action.skillId&&
+      inputDerivation.liveSlotForm.timeMs<=action.startMs?inputDerivation.liveSlotForm:null;
+    const pinnedForm=triggered?.formIndex??counterDerived?.formIndex??derived?.targetSkillIndex??petGradeForm?.formIndex??slotForm?.formIndex;
     const sourceTemplates=binding.templates.filter(t=>t.skillId===action.skillId&&t.ownerKey===`hero:${action.actor.characterId}`&&
       (pinnedForm==null||t.program?.formIndex===pinnedForm));
     const deferredSourcePrefix=deferSharedSourcePrefixes&&binding.formRouting==='skill-index-state'&&sourceTemplates.length>0&&
@@ -157,6 +160,7 @@ export function compileCnActionProgramInputs({ scenario, binding, contract={},ac
       // Bullet consumption is available in the completed input preview. The
       // hero-only program prefix does not include that pet projectile receipt.
       if(!preparing&&petGradeForm)formIndex=petGradeForm.formIndex;
+      else if(!preparing&&slotForm)formIndex=slotForm.formIndex;
       else if(!preparing&&observedForm!=null&&sourceTemplates.every(template=>template.trackGroupSelection!=='prior-bond-lifecycle')&&
           sourceTemplates.some(template=>template.program.formIndex===observedForm))formIndex=observedForm;
       else if(!preparing&&sourceTemplates.length===1&&sourceTemplates[0].trackGroupSelection!=='prior-bond-lifecycle'&&

@@ -209,6 +209,7 @@
           :data-dragging="isSkillEntryDragging(entry) ? 'true' : undefined"
           :data-skill-id="entry.skillId"
           :data-action-kind="entry.kind"
+          :data-short-label="resolveCompactShortLabel(entry) || undefined"
           :data-action-variant-index="entry.actionVariantIndex"
           :data-cooldown-ms="entry.cooldownMs ?? ''"
           :data-mechanics-classification="entry.mechanicsClassification"
@@ -229,6 +230,12 @@
             alt=""
             aria-hidden="true"
           />
+          <span
+            v-else-if="compactPlanning && resolveCompactShortLabel(entry)"
+            class="skill-entry-icon skill-entry-monogram"
+            data-testid="cn-skill-short-badge"
+            aria-hidden="true"
+          >{{ resolveCompactShortLabel(entry) }}</span>
           <span class="skill-entry-copy">
             <span class="skill-entry-head">
               <span class="skill-entry-name">{{ entry.label }}</span>
@@ -305,6 +312,12 @@
             alt=""
             aria-hidden="true"
           />
+          <span
+            v-else-if="compactPlanning && resolveCompactShortLabel(entry)"
+            class="skill-entry-icon skill-entry-monogram"
+            data-testid="cn-skill-short-badge"
+            aria-hidden="true"
+          >{{ resolveCompactShortLabel(entry) }}</span>
           <span class="skill-entry-copy">
             <span class="skill-entry-name">{{ entry.label }}</span>
             <span class="skill-entry-meta">{{
@@ -599,6 +612,7 @@
 
 <script setup>
 import { resolveAzPrActionInputBinding } from '../../domain/azprInputCommandProfile';
+import { isCnLibraryHiddenAction } from './cnCoreBuffPresentation';
 import { computed, reactive, ref } from 'vue';
 import { Collection, EditPen } from '@element-plus/icons-vue';
 import WorkbenchTimelineFragmentLibrary from './WorkbenchTimelineFragmentLibrary.vue';
@@ -758,28 +772,32 @@ const activeKibo = computed(() =>
 
 const actionEntries = computed(() => {
   if (props.planningCatalog) {
-    return (props.planningCatalog.actions ?? []).map(action => ({
-      id: `cn-source-${action.skillId}`,
-      skillId: action.skillId,
-      label: action.standardName??action.name,
-      flavorName:action.name,
-      icon: action.icon,
-      kind: action.actionKind??'source-semantic',
-       slot: action.slot ?? action.skillSlot,
-      timelineEntryType: action.timelineEntryType,
-      planningDurationFrames: action.planningDurationFrames ?? null,
-      estimatedDurationMs: action.estimatedDurationMs ?? null,
-      bestCutoffDeltaMs: action.bestCutoffDeltaMs ?? null,
-      naturalStopDeltaMs: action.naturalStopDeltaMs ?? null,
-      hasJointStrikeTarget: action.hasJointStrikeTarget,
-      ...(action.skillId===props.planningCatalog.normalChainSkillId?{normalAttackMode:'chain'}:{}),
-      actionVariantIndex: 0,
-      mechanicsClassification: 'planning',
-      timingStatus: 'unresolved',
-      schedulingStatus: 'planning',
-      mechanicsTooltip: `来源 ${props.planningCatalog.sourceSnapshotId}；编辑可用；合法性未验证；时序待确认；数值未计算`,
-      planningSource: true,
-    })).sort((a,b)=>planningKindOrder(a.kind)-planningKindOrder(b.kind));
+    return (props.planningCatalog.actions ?? [])
+      .filter(action => !isCnLibraryHiddenAction(action))
+      .map(action => ({
+        id: `cn-source-${action.skillId}`,
+        skillId: action.skillId,
+        label: action.standardName??action.name,
+        flavorName:action.name,
+        icon: action.icon,
+        kind: action.actionKind??'source-semantic',
+        actionKind: action.actionKind??'source-semantic',
+        inputType: action.inputType ?? null,
+        slot: action.slot ?? action.skillSlot,
+        timelineEntryType: action.timelineEntryType,
+        planningDurationFrames: action.planningDurationFrames ?? null,
+        estimatedDurationMs: action.estimatedDurationMs ?? null,
+        bestCutoffDeltaMs: action.bestCutoffDeltaMs ?? null,
+        naturalStopDeltaMs: action.naturalStopDeltaMs ?? null,
+        hasJointStrikeTarget: action.hasJointStrikeTarget,
+        ...(action.skillId===props.planningCatalog.normalChainSkillId?{normalAttackMode:'chain'}:{}),
+        actionVariantIndex: 0,
+        mechanicsClassification: 'planning',
+        timingStatus: 'unresolved',
+        schedulingStatus: 'planning',
+        mechanicsTooltip: `来源 ${props.planningCatalog.sourceSnapshotId}；编辑可用；合法性未验证；时序待确认；数值未计算`,
+        planningSource: true,
+      })).sort((a,b)=>planningKindOrder(a.kind)-planningKindOrder(b.kind));
   }
   void props.mechanicsRevision;
   return getSkillActionCatalog(props.skills, 1).map(entry =>
@@ -793,13 +811,23 @@ const defaultTimelineSkillEntry = computed(
     ) ?? null
 );
 function planningKindOrder(kind){
-  const index=['normal-attack','charged-attack','star-skill','ultimate','pet-command','pet-summon','pet-recall','joint-attack','entry-skill','dodge','dodge-attack','plunging-attack'].indexOf(kind);
+  const index=['normal-attack','charged-attack','star-skill','ultimate','pet-command','pet-summon','pet-recall','joint-attack','dodge','perfect-parry','plunging-attack','dodge-attack'].indexOf(kind);
   return index<0?99:index;
 }
+function resolveCompactShortLabel(entry) {
+  const kind = entry?.kind ?? entry?.actionKind ?? '';
+  if (kind === 'dodge') return '闪';
+  if (kind === 'perfect-parry') return '挡';
+  if (kind === 'plunging-attack') return '跳';
+  if (kind === 'dodge-attack') return '闪A';
+  return '';
+}
 function resolveCompactShortcutKey(entry) {
+  const kind = entry?.kind ?? entry?.actionKind ?? '';
+  if (kind === 'plunging-attack') return 'Space+LMB';
   const action = {
     type: entry.timelineEntryType ?? entry.type ?? 'skill',
-    actionKind: entry.kind,
+    actionKind: kind,
     eventType: entry.eventType,
     slot: entry.slot,
   };
@@ -2116,6 +2144,17 @@ dd {
   background: var(--surface);
   border: 1px solid var(--line);
 }
+.compact-planning-library .skill-entry-monogram {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--f-display);
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--focus);
+  background: var(--focus-soft);
+  border-color: color-mix(in srgb, var(--focus) 42%, var(--line));
+}
 .compact-planning-library .skill-entry-name {
   color: var(--ink);
 }
@@ -2372,11 +2411,12 @@ dd {
   justify-content: center;
   min-width: 15px;
   height: 15px;
-  padding: 0 3px;
+  padding: 0 4px;
   border: 1px solid var(--line-strong);
   border-radius: 3px;
   background: var(--surface);
   color: var(--muted);
+  white-space: nowrap;
   font-family: var(--f-mono);
   font-size: 9px;
   font-weight: 700;
