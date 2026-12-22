@@ -1218,9 +1218,10 @@ function createCnCombatTimelineBinding({scenario,contract,actionExecutionPlan=nu
         actorId:packet.actorId,sourceSkillId:instance.origin.skillId,receiptId:instance.origin.receiptId}};
     }
     if(autonomousResource){
-      const {nativeAfterHealEventId:heal,nativePetResourceReceiptId:petReceipt,nativeElementGetId}=packet.sourceIdentity;
-      packet={...packet,autonomousSource:{policy:heal?'source-native-after-heal-sp':petReceipt?'source-native-pet-sp':'source-native-element-get-sp',
-        actorId:packet.actorId,receiptId:heal??petReceipt??nativeElementGetId}};
+      const {nativeAfterHealEventId:heal,nativePetResourceReceiptId:petReceipt,nativeElementGetId,autoSp}=packet.sourceIdentity;
+      packet={...packet,autonomousSource:{policy:heal?'source-native-after-heal-sp':petReceipt?'source-native-pet-sp':
+        autoSp?'source-native-auto-sp':'source-native-element-get-sp',
+        actorId:packet.actorId,receiptId:heal??petReceipt??nativeElementGetId??packet.hitKey}};
     }
     if(autonomousPetHeal)packet={...packet,autonomousSource:{policy:'source-native-pet-heal',actorId:packet.actorId,
       instanceId:packet.sourceIdentity.nativePetHealingInstanceId,castId:packet.sourceIdentity.nativePetHealingCastId}};
@@ -1446,6 +1447,81 @@ function createCnCombatTimelineBinding({scenario,contract,actionExecutionPlan=nu
     elementPropertyIds:contract.elementPropertyIds,periodicWindows,lightPolicy:ownBinding?.nativeLayerState?.sourceLight?.policy,
     petRuntime:petCommands}),...markEvents.commands,...equipmentGeneration.commands];
   const effectTimeline=createEffectRuntimeTimeline({scenario,actionExecutionPlan,generatedCommands:commands});
+  if(live&&scenario.time.durationMs>0){
+    // Live 35102511 in-battle natural auto SP (front attr 110, back attr 226,
+    // additive 1 + SPGETUP(105) + SPGETUP_AUTO(227), paused with world localScale).
+    // Exact boundaries + 1000ms sparse sampling keeps 30s 3-hero delta counts <= ~150.
+    const durationMs=scenario.time.durationMs,sampleIntervalMs=1000;
+    const switchState=programRuns.playerSwitchState??contract.teamSwitchState?.state??null;
+    const worldScale=worldClock.worldTimeScale??null,scaleStepMs=worldScale?.stepMs??20;
+    const sharedBoundaries=[0,durationMs];
+    if(switchState)for(const req of switchState.requests??[])if(req.accepted&&Number.isInteger(req.timeMs)&&req.timeMs>=0&&req.timeMs<=durationMs)sharedBoundaries.push(req.timeMs);
+    if(worldScale)for(const snap of worldScale.snapshots??[]){
+      if(Number.isInteger(snap.timeMs)&&snap.timeMs>=0&&snap.timeMs<=durationMs){
+        sharedBoundaries.push(snap.timeMs);
+        if(snap.localScale>0&&snap.timeMs>=scaleStepMs)sharedBoundaries.push(snap.timeMs-scaleStepMs);
+      }
+    }
+    for(const action of scenario.actions)if(!skippedActions.has(action.id)&&Number.isInteger(action.startMs)&&action.startMs>=0&&action.startMs<=durationMs)sharedBoundaries.push(action.startMs);
+    const effectiveAutoSeconds=(c0,c1)=>{
+      if(!worldScale)return (c1-c0)/1000;
+      let total=0;
+      for(let t=c0;t<c1;){
+        const next=Math.min(c1,t+scaleStepMs);
+        const scale=worldScale.localScaleAt(next);
+        if(scale>0)total+=((next-t)/1000)*scale;
+        t=next;
+      }
+      return total;
+    };
+    for(const [actorIndex,actor]of scenario.actors.entries()){
+      if(actor.initialHp===0)continue;
+      const panel=actor.cnCultivationAttributes??actor.cnProtocolAttributes??actor.cnReferenceAttributes;
+      const rawFront=panel?.attributes?.find(a=>a.id===110)?.effectiveValue;
+      const rawBack=panel?.attributes?.find(a=>a.id===226)?.effectiveValue;
+      const frontRate=Number.isFinite(rawFront)&&rawFront>0?rawFront/10000:0;
+      const backRate=Number.isFinite(rawBack)&&rawBack>0?rawBack/10000:0;
+      if(frontRate<=0&&backRate<=0)continue;
+      const rawAutoBonus=panel?.attributes?.find(a=>a.id===227)?.effectiveValue;
+      const baseAutoBonus=Number.isFinite(rawAutoBonus)?rawAutoBonus/10000:0;
+      const marks=new Set(sharedBoundaries);
+      for(const cost of actionCostPackets)if(cost.actorId===actor.id&&cost.timeMs>=0&&cost.timeMs<=durationMs)marks.add(cost.timeMs);
+      for(const cmd of commands){
+        if(cmd.targetKind!=='actor'||cmd.targetId!==actor.id)continue;
+        if(!(cmd.modifiers??[]).some(m=>m.attributeId===105||m.attributeId===227))continue;
+        if(Number.isInteger(cmd.timeMs)&&cmd.timeMs>=0&&cmd.timeMs<=durationMs)marks.add(cmd.timeMs);
+        if(Number.isFinite(cmd.durationMs)&&cmd.durationMs>0){
+          const end=Math.min(durationMs,Math.round(cmd.timeMs+cmd.durationMs));
+          if(end>=0&&end<=durationMs)marks.add(end);
+        }
+      }
+      const sorted=[...marks].filter(t=>Number.isInteger(t)&&t>=0&&t<=durationMs).sort((a,b)=>a-b);
+      for(let i=0;i<sorted.length-1;i++){
+        const a=sorted[i],b=sorted[i+1];
+        if(b<=a)continue;
+        const controlling=switchState?resolveCnPlayerControlAt(switchState,a)?.actorId:(actorIndex===0?actor.id:null);
+        const isFront=controlling===actor.id;
+        const ratePerSecond=isFront?frontRate:backRate;
+        if(ratePerSecond<=0)continue;
+        for(let c0=a;c0<b;){
+          const c1=Math.min(b,c0+sampleIntervalMs);
+          const tickSeconds=effectiveAutoSeconds(c0,c1);
+          if(tickSeconds>0){
+            const hitKey=`cn-auto-sp:${actor.id}:${c0}:${c1}`;
+            const sourceIdentity={asset:'Assets/ResourcesAssets/Config/NewTable/template_value.json',
+              localId:`${actor.id}:auto-sp:${c0}:${c1}`,autoSp:true,fieldRole:isFront?'front':'back'};
+            autonomousResourceIdentities.set(hitKey,sourceIdentity);
+            allPackets.push(registerPacket({
+              hitKey,actorId:actor.id,actionId:null,targetId:scenario.enemy.id,timeMs:c1,
+              sourceSequencePath:[0],sourceIdentity,
+              energy:{mode:'auto',ratePerSecond,tickSeconds,autoBonus:baseAutoBonus,sampleTimeMs:c1-1,segmentStartMs:c0,segmentEndMs:c1},
+            }));
+          }
+          c0=c1;
+        }
+      }
+    }
+  }
   const counterDefinitions=new Map((ownBinding?.objects??[]).filter(object=>object.source.type==='ConfigTBuffElementParams'&&object.data.fields.combineType?.rawValue===4)
     .map(object=>[`cn-native-counter:${object.source.assetPath}|${object.source.localId}`,object]));
   const nativeCounters=effectTimeline.events.filter(event=>counterDefinitions.has(event.effectId)&&event.stackBefore!==event.stackAfter&&
@@ -2574,9 +2650,11 @@ function createCnCombatTimelineBinding({scenario,contract,actionExecutionPlan=nu
     const attackerEntityId=packet.recordedDamageEntityId??enhancedExecutorActorId??petItem?.origin.nativePetInstanceId??
       packet.sourceIdentity?.nativePetInstanceId??packet.sourceIdentity?.nativeEnemyInstanceId??packet.actorId;
     const dotSnapshot=input.trackKey==='enemyHpDamage'?packet.sourceIdentity?.sourceTimeTrigger?.dotSnapshot:null;
+    const autoSpSampleTime=input.trackKey==='selfEnergyChange'&&packet.energy?.mode==='auto'&&Number.isInteger(packet.energy.sampleTimeMs)?packet.energy.sampleTimeMs:null;
     const actorEffectsAt=readPath=>{
-      let effects=independentSnapshot?.effects??resolveActiveEffectsAt(effectTimeline,dotSnapshot?.timeMs??timeMs,
-        {targetKind:'actor',targetId:attackerEntityId,calculatorOnly:true,settlingSourceSequencePath:dotSnapshot?.sourceSequencePath??readPath});
+      let effects=independentSnapshot?.effects??resolveActiveEffectsAt(effectTimeline,dotSnapshot?.timeMs??autoSpSampleTime??timeMs,
+        {targetKind:'actor',targetId:attackerEntityId,calculatorOnly:true,
+          settlingSourceSequencePath:dotSnapshot?.sourceSequencePath??(autoSpSampleTime!=null?[Number.MAX_SAFE_INTEGER]:readPath)});
       if(independentSnapshot?.kind==='summoned-item-cast')effects=[...effects,...resolveActiveEffectsAt(effectTimeline,timeMs,
         {targetKind:'actor',targetId:instanceId,calculatorOnly:true,settlingSourceSequencePath:readPath})];
       return effects;
@@ -2703,7 +2781,7 @@ function createCnCombatTimelineBinding({scenario,contract,actionExecutionPlan=nu
       if(subConditionType===0)return matched.length?Math.max(1,matched[0].stacks??1):0;
       return matched.length;
     };
-    const relevantIds=input.trackKey==='selfEnergyChange'?[105,228]:input.trackKey==='enemyToughnessDamage'?[222,230]:
+    const relevantIds=input.trackKey==='selfEnergyChange'?[105,227,228]:input.trackKey==='enemyToughnessDamage'?[222,230]:
       packet.damage?.mode==='real'?(damageProfile?[1,3,229]:[1]):
         [1,3,7,8,21,29,31,107,229,231,232,...Object.values(contract.elementPropertyIds??{}),51,52,53,54,55,56,57,58,59,60];
     const normalizeHeroIdForAttr=rawId=>{
@@ -3373,9 +3451,11 @@ function createCnCombatTimelineBinding({scenario,contract,actionExecutionPlan=nu
           throw new Error('CN native hit recovery cannot mix manual admission or another SP mode');
         admission=admitSpRecovery({actorId:packet.actorId,recovery:packet.energy.nativeRecovery});
       }
+      const isAutoSp=packet.energy.mode==='auto';
       const hitBonuses={
-        generalBonus:(packet.energy.generalBonus??0)+(extras.get(105)??0)/10000,
-        attackBonus:(packet.energy.attackBonus??0)+(extras.get(228)??0)/10000};
+        generalBonus:(packet.energy.generalBonus??0)+(isAutoSp?(packet.energy.generalBonus??0)*(percent.get(105)??0)/10000:0)+(extras.get(105)??0)/10000,
+        attackBonus:(packet.energy.attackBonus??0)+(extras.get(228)??0)/10000,
+        ...(isAutoSp?{autoBonus:(packet.energy.autoBonus??0)*(1+(percent.get(227)??0)/10000)+(extras.get(227)??0)/10000}:{})};
       const enhancedOwn=packet.energy.nativeOwnElement?.enhancedExecutorReference===true;
       const enhancedDirect=damageProfile&&packet.energy.enhanceable===true&&(enhancedOwn||packet.sourceIdentity.timerElementId===101010216);
       const receiverRecoveryBonus=enhancedDirect?hitBonuses.generalBonus+(packet.energy.generalBonus??0)*(percent.get(105)??0)/10000:undefined;
@@ -3412,7 +3492,7 @@ function createCnCombatTimelineBinding({scenario,contract,actionExecutionPlan=nu
       value=calculated.value;trace=[...(ownSp?[{name:'native-own-sp-condition',...ownSp}]:[]),...(admission?[{name:'native-sp-admission',...admission}]:[]),...calculated.trace];
       if(ownSpRecord&&!admission.allowed)ownSpRecord.reason=admission.reason;
       if(packet.energy.mode==='cost') trace.push({name:'source-base-action-cost',policy:packet.costPolicy,amount:packet.energy.amount});
-      if(enhancedDirect||(packet.energy.mode==='hit'||ownSp) && (admission?.allowed??packet.energy.intervalAllowed)||
+      if(isAutoSp||enhancedDirect||(packet.energy.mode==='hit'||ownSp) && (admission?.allowed??packet.energy.intervalAllowed)||
           (packet.generatedEquipmentEvent||packet.sourceIdentity.nativePetResourceReceiptId||floorDirectSp&&(!ownSp||admission?.allowed))&&packet.energy.mode==='direct') {
         const state=input.stateBefore?.selfEnergy;
         const settled=settleCnHitSp({currentValue:state?.currentValue,maxValue:state?.maxValue,generated:value});

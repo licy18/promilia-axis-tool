@@ -174,6 +174,42 @@ function syncLoadoutRecommendationTables() {
       }
     }
   }
+  const existingSkillIndexById = new Map(
+    (loadout.tables.skill ?? []).map((row, idx) => [Number(row.id), idx])
+  );
+  const cfgSkillById = new Map(
+    readExactJson(path.join(rawRoot, 'cfg', 'skill.json')).map(row => [
+      Number(row.id),
+      row,
+    ])
+  );
+  let setSkillDefsInserted = 0;
+  for (const skillId of [...setSkillIds].sort((a, b) => a - b)) {
+    if (existingSkillIndexById.has(skillId)) continue;
+    const rawSkill = cfgSkillById.get(skillId);
+    if (!rawSkill) {
+      throw new Error(`Missing cfg/skill.json row for set skill ${skillId}`);
+    }
+    const normalizedRow = {
+      id: rawSkill.id,
+      skillType: rawSkill.skillType,
+      skillDisplayType: rawSkill.skillDisplayType,
+      name: String(rawSkill.name ?? ''),
+      icon: rawSkill.icon ?? '',
+      battleSkillIcon: rawSkill.battleSkillIcon ?? '',
+      skillElement: rawSkill.skillElement ?? '',
+      parentSkill: rawSkill.parentSkill ?? 0,
+      skillShowResponse: rawSkill.skillShowResponse ?? 0,
+      skillModuleTag: rawSkill.skillModuleTag ?? 0,
+    };
+    loadout.tables.skill.push(normalizedRow);
+    existingSkillIndexById.set(skillId, loadout.tables.skill.length - 1);
+    setSkillDefsInserted += 1;
+  }
+  if (setSkillDefsInserted > 0) {
+    loadout.tables.skill.sort((a, b) => Number(a.id) - Number(b.id));
+  }
+
   const existingSkillLevelIndexById = new Map(
     (loadout.tables.skill_level ?? []).map((row, idx) => [String(row.id), idx])
   );
@@ -260,6 +296,7 @@ function syncLoadoutRecommendationTables() {
     accessoryRecommendRows: accessoryRecommend.length,
     formationPetsellRows: formationPetsell.length,
     accessorySetSkillCount: setSkillIds.size,
+    setSkillDefsInserted,
     setSkillsInserted,
     setSkillsUpdated,
   };

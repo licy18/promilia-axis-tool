@@ -321,4 +321,108 @@ describe('cnLoadoutDefaults (35102511)', () => {
       '携带者造成暴击伤害时，自身暴击伤害提高3.5%，持续15秒，可叠加10层。',
     );
   });
+
+  it('activates 2pc static attributes and 4pc hooks for all 10 equipment sets via resolveNativeEquipment', () => {
+    expect(liveLoadoutCatalog.tables.skill).toHaveLength(110);
+    const referenceKeys = Object.keys(
+      liveLoadoutCatalog.tables.skill.find(row => row.id === 19998201)
+    ).sort();
+    const skillById = new Map(
+      liveLoadoutCatalog.tables.skill.map(row => [Number(row.id), row])
+    );
+    const skillLevelBySkillId = new Map(
+      liveLoadoutCatalog.tables.skill_level.map(row => [Number(row.skillId), row])
+    );
+    const attrUpById = new Map(
+      liveLoadoutCatalog.tables.skillsub_attrup.map(row => [Number(row.id), row])
+    );
+
+    const expectedTwoPieceSpotChecks = new Map([
+      [7, [{ id: 2229, value: 120 }]], // 长空协奏: 超限强度 +120
+      [9, [{ id: 7, value: 800 }]], // 藏锋破势: 暴击率 +8%
+      [16, [{ id: 105, value: 1000 }]], // 复奏之章: 通用能量回复增幅 +10%
+    ]);
+
+    for (const setRow of liveLoadoutCatalog.tables.accessory_set) {
+      const pairs = String(setRow.skill || '')
+        .split('|')
+        .filter(Boolean)
+        .map(token => token.split('#').map(Number));
+      const [, twoPieceSkillId] = pairs.find(([pieces]) => pieces === 2);
+      const [, fourPieceSkillId] = pairs.find(([pieces]) => pieces === 4);
+
+      const twoPieceSkill = skillById.get(twoPieceSkillId);
+      expect(twoPieceSkill, `set ${setRow.id} 2pc skill`).toBeTruthy();
+      expect(Object.keys(twoPieceSkill).sort()).toEqual(referenceKeys);
+      expect(typeof twoPieceSkill.name).toBe('string');
+      expect(twoPieceSkill.skillType).toBe(2);
+
+      const twoPieceAttrRow = attrUpById.get(
+        skillLevelBySkillId.get(twoPieceSkillId).subSkillId
+      );
+      const expectedAttrs = String(twoPieceAttrRow.attributeList)
+        .split('|')
+        .filter(Boolean)
+        .map(token => {
+          const [id, value] = token.split('#').map(Number);
+          return { id, value };
+        });
+
+      const seenSlots = new Set();
+      const fourSelections = liveLoadoutCatalog.tables.accessory
+        .filter(
+          item =>
+            item.setId === setRow.id &&
+            !seenSlots.has(item.type) &&
+            seenSlots.add(item.type)
+        )
+        .slice(0, 4)
+        .map(item => ({ id: item.id, level: 0, quality: 0, grade: 0 }));
+      expect(fourSelections, `set ${setRow.id} distinct slots`).toHaveLength(4);
+
+      const twoPiece = resolveNativeEquipment({
+        catalog: liveLoadoutCatalog,
+        selections: fourSelections.slice(0, 2),
+      });
+      expect(twoPiece.setActivations).toHaveLength(1);
+      expect(twoPiece.setActivations[0]).toMatchObject({
+        setId: setRow.id,
+        pieces: 2,
+        skillId: twoPieceSkillId,
+        level: 1,
+        dynamic: false,
+      });
+      expect(
+        twoPiece.setActivations[0].attributes.map(({ id, value }) => ({
+          id,
+          value,
+        }))
+      ).toEqual(expectedAttrs);
+      if (expectedTwoPieceSpotChecks.has(setRow.id)) {
+        expect(expectedAttrs).toEqual(expectedTwoPieceSpotChecks.get(setRow.id));
+      }
+
+      const fourPiece = resolveNativeEquipment({
+        catalog: liveLoadoutCatalog,
+        selections: fourSelections,
+      });
+      expect(fourPiece.setActivations).toHaveLength(2);
+      expect(fourPiece.setActivations).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            setId: setRow.id,
+            pieces: 2,
+            skillId: twoPieceSkillId,
+            dynamic: false,
+          }),
+          expect.objectContaining({
+            setId: setRow.id,
+            pieces: 4,
+            skillId: fourPieceSkillId,
+            dynamic: true,
+          }),
+        ])
+      );
+    }
+  });
 });

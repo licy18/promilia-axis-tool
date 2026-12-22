@@ -5,6 +5,7 @@ import {loadCnCharacterRuntimeSource} from '../../data/cnCharacterRuntimeSource'
 import {loadCnPlanningSourceLoadout} from '../../data/cnPlanningSourceData';
 import {applyCnBossReleaseScope,withCnBossLoadoutReference} from '../../domain/cnBossRelease';
 import {createCnCharacterPlanningInput,inspectCnCharacterPlanning} from '../../domain/cnCharacterPlanning';
+import {resolveCnStaticNormalChainPlan} from '../../domain/cnPlanningTimeline';
 import {CN_PLANNING_REFERENCE_BASELINE} from '../../domain/cnPlanningCalculation';
 import {CN_PLANNING_MODE,createCnPlanningActionDraft,createCnPlanningSwitchDraft,normalizeCnPlanning} from '../../domain/cnPlanningDraft';
 import {createCnTeamPlanningInput} from '../../domain/cnTeamPlanning';
@@ -443,34 +444,46 @@ describe('live package parity, 35102511',()=>{
     expect(recovery.every(row=>row.levelBinding.effectiveLevel===2&&row.levelBinding.overrideRowIds.includes(105425))).toBe(true);
   });
 
-  it('recovers exact 14 ticks / 42 SP (56 SP at 34% SPGETUP) for live 35102511 C4 Xiaoyu ultimate with full/edit-fast parity and stopSharing',async()=>{
+  it('recovers exact 14 ticks / 42 SP (56 SP at 34% SPGETUP) for live 35102511 C4 Xiaoyu ultimate with time-stop paused auto SP, full/edit-fast parity and stopSharing',async()=>{
     const runtime=createCnPlanningWorkerRuntime();
     const rAction=createCnPlanningActionDraft({catalog,characterId:101010,id:'r1',skillId:10101013,startMs:0});
     const c4Base={...CN_PLANNING_REFERENCE_BASELINE,nativePanel:1,characterLevel:100,talentRank:12,grade:4,initialEnergy:100};
-    const posTicks=(report,actorId='actor-101010')=>{
+    const directTicks=(report,actorId='actor-101010')=>(report.deltas??[]).filter(
+      d=>d.trackKey==='selfEnergyChange'&&d.actorId===actorId&&d.delta>0&&!d.hitKey.startsWith('cn-auto-sp:'),
+    );
+    const autoTicks=(report,actorId='actor-101010')=>(report.deltas??[]).filter(
+      d=>d.trackKey==='selfEnergyChange'&&d.actorId===actorId&&d.hitKey.startsWith('cn-auto-sp:'),
+    );
+    const spAt=(report,actorId,timeMs)=>{
       const pts=report.resourceCurves?.sp?.series?.find(s=>s.actorId===actorId)?.points??[];
-      const out=[];
-      for(let i=1;i<pts.length;i++){
-        const d=pts[i].value-pts[i-1].value;
-        if(d>0)out.push({timeMs:pts[i].timeMs,delta:d});
-      }
-      return out;
+      let value=0;
+      for(const p of pts){if(p.timeMs<=timeMs)value=p.value;else break;}
+      return value;
     };
     const expectedTimes=[2240,3240,4240,4680,5680,6680,7680,8680,9680,10680,11680,12680,13660,14660];
-    // 1. Default Lv.100 12-stage C4 solo R (0% panel + 0.8% wind marks on bond -> <33.34% -> floor(3.024)=3): exact 14 ticks = 42 SP in full & edit-fast
-    for(const resultMode of ['full','edit-fast']){
-      const res=await runtime({
-        kind:'cn-planning',bossScope:true,resultMode,
-        options:{planning,teamSlots:[{characterId:101010}],initialActorId:'actor-101010',actions:[rAction],observationMs:20000,baseline:c4Base},
-      });
-      expect(res.ok,`${resultMode}: ${res.error}`).toBe(true);
-      const ticks=posTicks(res.report);
-      expect(ticks.map(t=>t.timeMs)).toEqual(expectedTimes);
-      expect(ticks.map(t=>t.delta)).toEqual(Array(14).fill(3));
-      expect(ticks.reduce((sum,t)=>sum+t.delta,0)).toBe(42);
-      expect((res.report.unhandled?.actionEffects??[]).filter(e=>e?.elementId===101010216)).toEqual([]);
-    }
-    // 2. Real-time SPGETUP threshold: 33% -> 3 on temp track (33%<33.34%), 4 on bond (33.8%>=33.34%) = 53 SP; 34% -> all 14 ticks = 4 (56 SP)
+    // 1. Default Lv.100 12-stage C4 solo R: exact 14 direct ticks = 42 SP + ~5.22 auto SP (0..2220ms time-stop paused), full === edit-fast, <=256 KiB
+    const fullRes=await runtime({
+      kind:'cn-planning',bossScope:true,resultMode:'full',
+      options:{planning,teamSlots:[{characterId:101010}],initialActorId:'actor-101010',actions:[rAction],observationMs:20000,baseline:c4Base},
+    });
+    const fastRes=await runtime({
+      kind:'cn-planning',bossScope:true,resultMode:'edit-fast',
+      options:{planning,teamSlots:[{characterId:101010}],initialActorId:'actor-101010',actions:[rAction],observationMs:20000,baseline:c4Base},
+    });
+    expect(fullRes.ok,fullRes.error).toBe(true);
+    expect(fastRes.ok,fastRes.error).toBe(true);
+    const dTicks=directTicks(fullRes.report);
+    expect(dTicks.map(t=>t.timeMs)).toEqual(expectedTimes);
+    expect(dTicks.map(t=>t.delta)).toEqual(Array(14).fill(3));
+    expect(dTicks.reduce((sum,t)=>sum+t.delta,0)).toBe(42);
+    expect(spAt(fullRes.report,'actor-101010',2220)).toBe(0);
+    const autoBefore14660=autoTicks(fullRes.report).filter(t=>t.timeMs<=14660).reduce((sum,t)=>sum+t.delta,0);
+    expect(autoBefore14660).toBeCloseTo(5.2208,2);
+    expect(spAt(fullRes.report,'actor-101010',14660)).toBeCloseTo(42+autoBefore14660,4);
+    expect(spAt(fastRes.report,'actor-101010',14660)).toBe(spAt(fullRes.report,'actor-101010',14660));
+    expect(Buffer.byteLength(JSON.stringify(packCnEditFastResponse(fastRes)),'utf8')).toBeLessThanOrEqual(256*1024);
+    expect((fullRes.report.unhandled?.actionEffects??[]).filter(e=>e?.elementId===101010216)).toEqual([]);
+    // 2. Real-time SPGETUP threshold: 33% -> 3 on temp track (33%<33.34%), 4 on bond (33.8%>=33.34%) = 53 direct SP; 34% -> all 14 direct ticks = 4 (56 direct SP)
     const loadoutData=await loadCnPlanningSourceLoadout(live);
     const inspected=inspectCnCharacterPlanning({planning,actions:[rAction],teamSlots:[{characterId:101010}],baseline:c4Base,loadoutCatalog:loadoutData});
     const makePanel=spBp=>({
@@ -486,25 +499,25 @@ describe('live package parity, 35102511',()=>{
         baseline:{...c4Base,capturedOpeningPanel:makePanel(3300)}},
     });
     expect(at33.ok,at33.error).toBe(true);
-    expect(posTicks(at33.report).map(t=>t.delta)).toEqual([3,3,3,4,4,4,4,4,4,4,4,4,4,4]);
+    expect(directTicks(at33.report).map(t=>t.delta)).toEqual([3,3,3,4,4,4,4,4,4,4,4,4,4,4]);
     const at34=await runtime({
       kind:'cn-planning',bossScope:true,resultMode:'full',
       options:{planning,teamSlots:[{characterId:101010}],initialActorId:'actor-101010',actions:[rAction],observationMs:20000,
         baseline:{...c4Base,capturedOpeningPanel:makePanel(3400)}},
     });
     expect(at34.ok,at34.error).toBe(true);
-    expect(posTicks(at34.report).map(t=>t.delta)).toEqual(Array(14).fill(4));
-    expect(posTicks(at34.report).reduce((sum,t)=>sum+t.delta,0)).toBe(56);
-    // 3. Team stopSharing: Xiaoyu gets 14 ticks / 42 SP, teammate Chiyo gets 0
+    expect(directTicks(at34.report).map(t=>t.delta)).toEqual(Array(14).fill(4));
+    expect(directTicks(at34.report).reduce((sum,t)=>sum+t.delta,0)).toBe(56);
+    // 3. Team stopSharing: Xiaoyu gets 14 direct ticks / 42 SP; teammate Chiyo gets 0 direct SP ticks (only back-field auto SP)
     const teamRes=await runtime({
       kind:'cn-planning',bossScope:true,resultMode:'full',
       options:{planning,teamSlots:[{characterId:101010,baseline:c4Base},{characterId:chiyo,baseline:{...c4Base,grade:0,initialEnergy:0}}],
         initialActorId:'actor-101010',actions:[rAction],observationMs:20000,baseline:c4Base},
     });
     expect(teamRes.ok,teamRes.error).toBe(true);
-    expect(posTicks(teamRes.report,'actor-101010').reduce((sum,t)=>sum+t.delta,0)).toBe(42);
-    expect(posTicks(teamRes.report,'actor-104001')).toEqual([]);
-    // 4. C0 & C3 solo R: 0 ticks from 101010216
+    expect(directTicks(teamRes.report,'actor-101010').reduce((sum,t)=>sum+t.delta,0)).toBe(42);
+    expect(directTicks(teamRes.report,'actor-104001')).toEqual([]);
+    // 4. C0 & C3 solo R: 0 direct SP ticks from 101010216
     for(const grade of [0,3]){
       const res=await runtime({
         kind:'cn-planning',bossScope:true,resultMode:'full',
@@ -512,7 +525,175 @@ describe('live package parity, 35102511',()=>{
           baseline:{...c4Base,grade}},
       });
       expect(res.ok,`C${grade}: ${res.error}`).toBe(true);
-      expect(posTicks(res.report)).toEqual([]);
+      expect(directTicks(res.report)).toEqual([]);
     }
+  },60000);
+
+  it('runs 35102511 front/back natural auto SP with additive 105+227, switch rate swap, and <=256 KiB 30s team edit-fast budget',async()=>{
+    const runtime=createCnPlanningWorkerRuntime();
+    const loadoutData=await loadCnPlanningSourceLoadout(live);
+    const zeroBase=(extra={})=>({...CN_PLANNING_REFERENCE_BASELINE,nativePanel:1,characterLevel:100,talentRank:12,grade:0,initialEnergy:0,...extra});
+    const dodge=createCnPlanningActionDraft({catalog,characterId:101010,id:'d1',skillId:10101014,startMs:0});
+    const spEnd=(rep,actorId)=>rep.resourceCurves?.sp?.series?.find(s=>s.actorId===actorId)?.points?.at(-1)?.value;
+    // 1. Solo front 10s standing (0% bonus, no time stop) ~= 4.17 SP
+    const solo10=await runtime({
+      kind:'cn-planning',bossScope:true,resultMode:'full',
+      options:{planning,teamSlots:[{characterId:101010}],initialActorId:'actor-101010',actions:[dodge],observationMs:10000,baseline:zeroBase()},
+    });
+    expect(solo10.ok,solo10.error).toBe(true);
+    expect(spEnd(solo10.report,'actor-101010')).toBeCloseTo(4.17,2);
+    // 2. Two-hero 10s (no switch): front ~= 4.17 SP, back ~= 2.084 SP
+    const team10=await runtime({
+      kind:'cn-planning',bossScope:true,resultMode:'full',
+      options:{planning,teamSlots:[{characterId:101010,baseline:zeroBase()},{characterId:chiyo,baseline:zeroBase()}],
+        initialActorId:'actor-101010',actions:[dodge],observationMs:10000,baseline:zeroBase()},
+    });
+    expect(team10.ok,team10.error).toBe(true);
+    expect(spEnd(team10.report,'actor-101010')).toBeCloseTo(4.17,2);
+    expect(spEnd(team10.report,'actor-104001')).toBeCloseTo(2.084,2);
+    // 3. Switch at 5000ms swaps front/back auto SP rates (0.4170 <-> 0.2084 SP/s)
+    const sw=createCnPlanningSwitchDraft({catalog,id:'sw1',actorCharacterId:101010,targetCharacterId:chiyo,startMs:5000});
+    const teamSw=await runtime({
+      kind:'cn-planning',bossScope:true,resultMode:'full',
+      options:{planning,teamSlots:[{characterId:101010,baseline:zeroBase()},{characterId:chiyo,baseline:zeroBase()}],
+        initialActorId:'actor-101010',actions:[dodge,sw],observationMs:10000,baseline:zeroBase()},
+    });
+    expect(teamSw.ok,teamSw.error).toBe(true);
+    const autoOf=(actorId,t)=>teamSw.report.deltas.find(d=>d.trackKey==='selfEnergyChange'&&d.actorId===actorId&&d.hitKey.startsWith('cn-auto-sp:')&&d.timeMs===t)?.delta;
+    expect(autoOf('actor-101010',1000)).toBeCloseTo(0.417,3);
+    expect(autoOf('actor-104001',1000)).toBeCloseTo(0.2084,3);
+    expect(autoOf('actor-101010',8020)).toBeCloseTo(0.2084,3);
+    expect(autoOf('actor-104001',8020)).toBeCloseTo(0.417,3);
+    // 4. Additive SPGETUP (105=36%) + SPGETUP_AUTO (227=30%) without floor: 10 * 0.417 * 1.66 ~= 6.9222 SP
+    const insp=inspectCnCharacterPlanning({planning,actions:[dodge],teamSlots:[{characterId:101010}],baseline:zeroBase(),loadoutCatalog:loadoutData});
+    const boostPanel={
+      kind:'captured-opening-panel',source:{kind:'r60-auto-sp-test',sourceSnapshotId:live},
+      elementPropertyIds:insp.cultivation.panel.elementPropertyIds,
+      attributes:[...insp.cultivation.panel.attributes.filter(a=>a.id!==105&&a.id!==227),
+        {id:105,effectiveValue:3600,baseValue:3600,percent:0,extraValue:0},
+        {id:227,effectiveValue:3000,baseValue:3000,percent:0,extraValue:0}],
+    };
+    const boosted=await runtime({
+      kind:'cn-planning',bossScope:true,resultMode:'full',
+      options:{planning,teamSlots:[{characterId:101010}],initialActorId:'actor-101010',actions:[dodge],observationMs:10000,
+        baseline:zeroBase({capturedOpeningPanel:boostPanel})},
+    });
+    expect(boosted.ok,boosted.error).toBe(true);
+    expect(spEnd(boosted.report,'actor-101010')).toBeCloseTo(10*0.417*1.66,2);
+    // 5. 30s 3-hero team: sparse auto-SP packets <= 150 and edit-fast payload <= 256 KiB
+    const teamOpts={
+      planning,
+      teamSlots:[
+        {characterId:101010,baseline:zeroBase({grade:4,initialEnergy:100})},
+        {characterId:chiyo,baseline:zeroBase({initialEnergy:100})},
+        {characterId:101014,baseline:zeroBase({initialEnergy:100,firstPassiveStartup:1})},
+      ],
+      initialActorId:'actor-101010',
+      actions:[
+        createCnPlanningActionDraft({catalog,characterId:101010,id:'r1',skillId:10101013,startMs:0}),
+        createCnPlanningSwitchDraft({catalog,id:'sw1',actorCharacterId:101010,targetCharacterId:chiyo,startMs:6000}),
+        createCnPlanningActionDraft({catalog,characterId:chiyo,id:'e2',skillId:10400112,startMs:9000}),
+        createCnPlanningSwitchDraft({catalog,id:'sw2',actorCharacterId:chiyo,targetCharacterId:101014,startMs:14000}),
+        createCnPlanningActionDraft({catalog,characterId:101014,id:'e3',skillId:10101412,startMs:17000}),
+      ],
+      observationMs:30000,baseline:zeroBase({initialEnergy:100}),
+    };
+    const [tFull,tFast]=await Promise.all([
+      runtime({kind:'cn-planning',bossScope:true,resultMode:'full',options:teamOpts}),
+      runtime({kind:'cn-planning',bossScope:true,resultMode:'edit-fast',options:teamOpts}),
+    ]);
+    expect(tFull.ok,tFull.error).toBe(true);
+    expect(tFast.ok,tFast.error).toBe(true);
+    expect(tFull.report.deltas.filter(d=>d.trackKey==='selfEnergyChange'&&d.hitKey.startsWith('cn-auto-sp:')).length).toBeLessThanOrEqual(150);
+    expect(Buffer.byteLength(JSON.stringify(packCnEditFastResponse(tFast)),'utf8')).toBeLessThanOrEqual(256*1024);
+  },60000);
+
+  it('applies skillsub_ele_value 4167 override and permanent-panel-only baseValue for Lanxiangzi 101014 P1 (101014153)',async()=>{
+    const runtime=createCnPlanningWorkerRuntime();
+    const loadoutData=await loadCnPlanningSourceLoadout(live);
+    const lanBase={...CN_PLANNING_REFERENCE_BASELINE,nativePanel:1,characterLevel:100,talentRank:12,grade:0,initialEnergy:100,firstPassiveStartup:1};
+    const lanE=createCnPlanningActionDraft({catalog,characterId:101014,id:'e1',skillId:10101412,startMs:0});
+    // 1. Default Lv.100 12-stage (baseMastery=685): override 1#4167 -> 500 + 685*4167/10000 = 785.4395 (not raw 3846 -> 763.451)
+    const defRes=await runtime({
+      kind:'cn-planning',bossScope:true,resultMode:'full',
+      options:{planning,teamSlots:[{characterId:101014}],initialActorId:'actor-101014',actions:[lanE],observationMs:6000,baseline:lanBase},
+    });
+    expect(defRes.ok,defRes.error).toBe(true);
+    const defRow=defRes.report.effects.layers.find(r=>r.elementId===101014153);
+    expect(defRow?.valueRaw).toBeCloseTo(500+685*4167/10000,2);
+    expect(defRow?.levelBinding?.skillId).toBe(10101412);
+    // 2. Permanent extra mastery (2229 -> effectiveValue=960) scales to 900.032 (9%) and >=1200 caps at 1000 (10%)
+    const insp=inspectCnCharacterPlanning({planning,actions:[lanE],teamSlots:[{characterId:101014}],baseline:lanBase,loadoutCatalog:loadoutData});
+    const runWithMastery=async eff=>{
+      const panel={
+        kind:'captured-opening-panel',source:{kind:'r60-lan-p1',sourceSnapshotId:live},
+        elementPropertyIds:insp.cultivation.panel.elementPropertyIds,
+        attributes:insp.cultivation.panel.attributes.map(a=>a.id===229?{...a,baseValue:685,percent:0,extraValue:eff-685,effectiveValue:eff}:a),
+      };
+      const res=await runtime({
+        kind:'cn-planning',bossScope:true,resultMode:'full',
+        options:{planning,teamSlots:[{characterId:101014}],initialActorId:'actor-101014',actions:[lanE],observationMs:6000,
+          baseline:{...lanBase,capturedOpeningPanel:panel}},
+      });
+      expect(res.ok,res.error).toBe(true);
+      return res.report.effects.layers.find(r=>r.elementId===101014153)?.valueRaw;
+    };
+    expect(await runWithMastery(960)).toBeCloseTo(500+960*4167/10000,2);
+    expect(await runWithMastery(1440)).toBe(1000);
+    // 3. In-battle dynamic mastery buffs (e.g., Xiaoyu R +2500 mastery buff before Lanxiangzi E) do NOT alter 101014153
+    const teamDynamic=await runtime({
+      kind:'cn-planning',bossScope:true,resultMode:'full',
+      options:{
+        planning,
+        teamSlots:[{characterId:101010,baseline:{...lanBase,firstPassiveStartup:0}},{characterId:101014,baseline:lanBase}],
+        initialActorId:'actor-101010',
+        actions:[
+          createCnPlanningActionDraft({catalog,characterId:101010,id:'r1',skillId:10101013,startMs:0}),
+          createCnPlanningSwitchDraft({catalog,id:'sw1',actorCharacterId:101010,targetCharacterId:101014,startMs:6000}),
+          createCnPlanningActionDraft({catalog,characterId:101014,id:'e2',skillId:10101412,startMs:7500}),
+        ],
+        observationMs:14000,baseline:lanBase,
+      },
+    });
+    expect(teamDynamic.ok,teamDynamic.error).toBe(true);
+    const dynRow=teamDynamic.report.effects.layers.find(r=>r.elementId===101014153);
+    expect(dynRow?.valueRaw).toBeCloseTo(defRow.valueRaw,3);
+  },60000);
+
+  it('triggers Xiaofudie 500043 Q wind overlimit (796) at 1/2 wind marks without consuming marks and skips at 0 marks',async()=>{
+    const petSource=readPet(500043);
+    const xiaoyu=await loadCnCharacterRuntimeSource(101010,live);
+    const loadoutData=withCnBossLoadoutReference(await loadCnPlanningSourceLoadout(live),1);
+    const deps=[{ownerActorId:'actor-101010',petId:500043,petLevel:72,signatureLevel:1,initialSp:100,geneSlots:[]}];
+    const runBase={...CN_PLANNING_REFERENCE_BASELINE,nativePanel:1,characterLevel:100,talentRank:12,grade:0,initialEnergy:100};
+    const runCase=(actions,qMs)=>{
+      const input=applyCnBossReleaseScope(createCnCharacterPlanningInput({
+        planning,teamSlots:[{characterId:101010}],actions,observationMs:10000,
+        baseline:runBase,petDeployments:deps,petCatalogue:[petSource.pet],
+      },xiaoyu,loadoutData),{deployments:deps,sources:[petSource],commands:[{id:'pet-q',ownerActorId:'actor-101010',timeMs:qMs}]});
+      return createCnResultReport(createCanonicalHeadlessCombatCore({gameData:input.gameData}).simulateForCnReport(input));
+    };
+    const inspect=rep=>({
+      pack:(rep.effects?.consumePacks??[]).find(p=>p.elementId===500185024),
+      hits796:rep.deltas.filter(d=>d.trackKey==='enemyHpDamage'&&d.sourceIdentity?.asset?.endsWith('ast_796.asset')),
+      windConsumes:(rep.effects?.wind??[]).filter(w=>w.kind==='consume'),
+    });
+    // 0 wind marks -> no 796
+    const c0=inspect(runCase([createCnPlanningActionDraft({catalog,characterId:101010,id:'d1',skillId:10101014,startMs:0})],1000));
+    expect(c0.pack).toMatchObject({inventory:{750:0},selectedCount:0,consumedCount:0,injectedElementIds:[]});
+    expect(c0.hits796).toHaveLength(0);
+    // 1 wind mark (Xiaoyu A1..A5) -> triggers 796, wind mark NOT consumed (stays 1)
+    const plan5=resolveCnStaticNormalChainPlan({planning,actions:[],characterId:101010,skillId:10101001,startMs:0,ids:['A1','A2','A3','A4','A5'],observationMs:10000,baseline:runBase});
+    const c1=inspect(runCase(plan5.actions,5000));
+    expect(c1.pack).toMatchObject({inventory:{750:1},selectedCount:1,consumedCount:0,injectedElementIds:[799]});
+    expect(c1.hits796.length).toBeGreaterThanOrEqual(1);
+    expect(c1.hits796[0].delta).toBeGreaterThan(0);
+    expect(c1.windConsumes).toHaveLength(0);
+    // 2 wind marks (Xiaoyu R@0) -> triggers 796, wind marks NOT consumed (stays 2)
+    const c2=inspect(runCase([createCnPlanningActionDraft({catalog,characterId:101010,id:'r1',skillId:10101013,startMs:0})],5500));
+    expect(c2.pack).toMatchObject({inventory:{750:2},selectedCount:1,consumedCount:0,injectedElementIds:[799]});
+    expect(c2.hits796.length).toBeGreaterThanOrEqual(1);
+    expect(c2.hits796[0].delta).toBeGreaterThan(0);
+    expect(c2.windConsumes).toHaveLength(0);
   },60000);
 });

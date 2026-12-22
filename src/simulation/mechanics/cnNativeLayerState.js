@@ -664,7 +664,9 @@ export function compileCnNativeLayerState({scenario,binding,bound,baseCommands=[
       const sourceId=item.targetType===1?(event?.selfEntityId??event?.targetEntityId??actorId):(event?.sourceEntityId??actorId);
       const actor=scenario.actors.find(row=>row.id===sourceId);
       const panel=actor?.cnCultivationAttributes??actor?.cnProtocolAttributes??actor?.cnReferenceAttributes;
-      const value=petInstances.get(sourceId)?.panel.get(item.typeInt)??panel?.attributes.find(row=>row.id===item.typeInt)?.baseValue;
+      const panelAttr=panel?.attributes.find(row=>row.id===item.typeInt);
+      const value=petInstances.get(sourceId)?.panel.get(item.typeInt)??
+        (isCnLive35102511Build(scenario.build)?(panelAttr?.effectiveValue??panelAttr?.baseValue):panelAttr?.baseValue);
       if(!Number.isFinite(value))throw new Error(`来源基础属性查询缺少实际来源面板：${item.typeInt}`);
       return value;
     }
@@ -3164,10 +3166,13 @@ export function compileCnNativeLayerState({scenario,binding,bound,baseCommands=[
         const randomSample=eventSample?.();
         const propertyChildSamples=Object.fromEntries(['injectElementDataList','notDelElementDataList'].flatMap(name=>
           (element.data.fields[name]??[]).map((_,index)=>[`${name}:${index}`,eventSample?.()])));
+        const ownedLevelParameters=isCnLive35102511Build(scenario.build)&&binding.ownSpRecovery&&event.sourceSkillId!=null
+          ? actionElementLevels({actorId:event.actorId,actionId:event.actionId,nativeSkillId:event.sourceSkillId}):undefined;
         enqueue({id:`${origin.id}:coffin:${elementId}`,kind,actorId:event.actorId,actionId:event.actionId,timeMs,
           sourceSequencePath:[...origin.sourceSequencePath,1],element,sourceKey:key,randomSample,propertyChildSamples,
           selfEntityId:event.instanceId,sourceEntityId:event.actorId,targetEntityId:receiver,selfHeroGrade:0,sourceHeroGrade:event.grade,
           nativeExecutorPolicy:'source-coffin-executor-reference',nativeSkillId:event.sourceSkillId,summonedItemInstanceId:event.instanceId,
+          ...(ownedLevelParameters?{ownedLevelParameters}:{}),
           scopeEndMs:scenario.time.durationMs+1,
           ...(element.source.type==='ConfigTImmuneElementParams'?{dispelOnly:true}:{}),reason});
       };

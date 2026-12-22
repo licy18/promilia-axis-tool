@@ -383,7 +383,9 @@ export function createCnNativeScheduledDeltas({scenario,actionsById,packets}) {
     p.actionId===null&&p.autonomousSource?.policy==='source-native-after-heal-sp'&&p.energy?.nativeOwnElement&&
     p.autonomousSource.actorId===p.actorId&&p.autonomousSource.receiptId===p.sourceIdentity?.nativeAfterHealEventId||
     p.actionId===null&&p.autonomousSource?.policy==='source-native-element-get-sp'&&p.energy?.nativeOwnElement&&
-    p.autonomousSource.actorId===p.actorId&&p.autonomousSource.receiptId===p.sourceIdentity?.nativeElementGetId);
+    p.autonomousSource.actorId===p.actorId&&p.autonomousSource.receiptId===p.sourceIdentity?.nativeElementGetId||
+    p.actionId===null&&p.autonomousSource?.policy==='source-native-auto-sp'&&p.energy?.mode==='auto'&&
+    p.autonomousSource.actorId===p.actorId&&p.autonomousSource.receiptId===p.hitKey);
   scheduled.sort((a,b)=>a.timeMs-b.timeMs||compareSourceSequencePaths(a.sourceSequencePath,b.sourceSequencePath));
   return scheduled.flatMap((packet,index)=>createCnNativePacketDeltas({scenario,actionsById,packet,index})).sort(compareThreeValueGenerationDeltas);
 }
