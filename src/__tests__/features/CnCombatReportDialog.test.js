@@ -974,3 +974,17 @@ it('lists dual-basis 击杀时间 and 击杀前 DPS in CnReportSummary while pre
   expect(get('cn-score-show-lethal').exists()).toBe(true);
   wrapper.unmount();
 });
+
+it('labels 35102511 reports as 正式服 and renders safely when report.effects is omitted', () => {
+  const report = {
+    identity: { build: '35102511', dataBuild: '35102511', sourceSnapshotId: 'cn-pc-35102511-planning' },
+    actions: [],
+    snapshots: [],
+    unhandled: {},
+    effects: undefined,
+  };
+  const wrapper = mount(CnCombatReportDialog, { props: { report }, global: { stubs: { Teleport: true } } });
+  expect(wrapper.get('#cn-report-title').text()).toBe('正式服战斗报告');
+  expect(wrapper.get('button[aria-label="关闭正式服报告"]').exists()).toBe(true);
+  wrapper.unmount();
+});

@@ -495,7 +495,22 @@ export function createCnResultReport(result,inputPath,options={}) {
         .map(id=>[id,rawPlanningAdapter.actionPresentations[id]]))}:{}),
     }:null;
     const sourceHandoffContexts=projectCnHandoffSourceContexts(scenario,cn.cnActionProgramRuns?.mainSkillLifecycles);
+    const interruptWindows=(cn.cnActionProgramRuns?.interruptWindows??[]).flatMap(row=>{
+      const inputPermissions=row.inputPermissions
+        ?Object.fromEntries(Object.entries(row.inputPermissions).filter(([,allowed])=>allowed===true))
+        :null;
+      if(!inputPermissions||!Object.keys(inputPermissions).length)return [];
+      return [{
+        actionId:row.actionId,
+        formIndex:row.formIndex,
+        ...(row.dispatchKind&&row.dispatchKind!=='stop-current-skill'?{dispatchKind:row.dispatchKind}:{}),
+        inputPermissions,
+        startMs:row.startMs,
+        endMs:row.endMs,
+      }];
+    });
     return {schemaVersion:1,kind:'cn-edit-fast-report',inputPath,identity:cn.identity,observationEndMs,actions,mainSkillLifecycles,
+      interruptWindows,
       triggeredSkillGroups,triggeredSkillFragments,chargingInputs,normalInputGestures,teamSwitches,playerSwitchExits,
       sourceHandoffContexts,...(editPlanningAdapter?{planningAdapter:editPlanningAdapter}:{}),
       stanceWindows,specialResources,totals,appliedTotals,

@@ -2957,7 +2957,9 @@ const cnPlanningActions = computed(() => {
     prefixKey:cnActiveHandoffPrefixKey.value||undefined,
     actionIssues:cnCompactWorkbench.value && !cnRecoveredReplay.value ? cnPlanningCalculationSupport.value.actionIssues : undefined}),
     cnRecoveredReplay.value).map(action => {
-      const dodgeAtk = resolveCnDodgeAttackPresentation(action, { report: cnTimelineReport.value });
+      const dodgeAtk = resolveCnDodgeAttackPresentation(action, {
+        report: cnRecoveredReplay.value || cnTimelineReportKey.value !== cnTimelineInputKey.value ? null : cnTimelineReport.value,
+      });
       if (!dodgeAtk) return action;
       return {
         ...action,
@@ -3775,6 +3777,9 @@ const cnTimelineStatusText=computed(()=>{
         ? '核心参考计算已完成；该角色机制仍在接入，尚未完成完整伤害/Buff/资源验收。'
         : '已按当前输入完成核心结算。';
     }
+    if (cnTimelineReportKey.value === cnTimelineInputKey.value && cnTimelineReport.value?.kind === 'cn-edit-fast-report') {
+      return '快算结果已就绪；完整战报与证据层待补算或点击「立即计算」核验。';
+    }
     return actionDrafts.value.length
       ? '静态排轴已就绪，点击「立即计算」或开启自动重算获取完整伤害与曲线。'
       : '点击动作库追加动作，或直接拖入时间轴排轴。';
@@ -3938,6 +3943,12 @@ const cnTimelineStatusLabel = computed(() => {
       cnTimelineReport.value?.kind === 'cn-headless-result-report'
     ) {
       return '已结算';
+    }
+    if (
+      cnTimelineReportKey.value === cnTimelineInputKey.value &&
+      cnTimelineReport.value?.kind === 'cn-edit-fast-report'
+    ) {
+      return '快算就绪';
     }
     return '静态就绪';
   }
@@ -12976,8 +12987,16 @@ function acceptCnTimelineReport(report,key){
     const preservedHandoff=report.handoffGuides?.length?report.handoffGuides:display.handoffGuides;
     const preservedStaticHints=report.staticHandoffHints?.length?report.staticHandoffHints:display.staticHandoffHints;
     if(!report.displayFacts&&display.displayFacts){
+      const canProjectCompletions=report.kind==='cn-headless-result-report'&&Array.isArray(report.deltas);
+      const preservedCompletions=canProjectCompletions
+        ? projectCnFullReportActionCompletions(report,display.displayFacts)
+        : (Array.isArray(report.actionCompletions)
+          ? report.actionCompletions
+          : (display.kind==='cn-headless-result-report'&&Array.isArray(display.actionCompletions)
+            ? display.actionCompletions
+            : undefined));
       report={...report,displayFacts:display.displayFacts,normalContinuations:display.normalContinuations,
-        actionCompletions:projectCnFullReportActionCompletions(report,display.displayFacts),
+        ...(preservedCompletions?{actionCompletions:preservedCompletions}:{}),
         ...(preservedHandoff?{handoffGuides:preservedHandoff}:{}),
         ...(preservedStaticHints?{staticHandoffHints:preservedStaticHints}:{})};
     }else if((!report.handoffGuides?.length&&preservedHandoff)||(!report.staticHandoffHints?.length&&preservedStaticHints)){

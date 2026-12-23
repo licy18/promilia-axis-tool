@@ -187,10 +187,10 @@
           <section v-if="report.effects?.targetTimeHits?.length" data-testid="cn-report-target-time-hits">
             <h3>目标周期追击</h3><p>以下追击已计入总计；计时元素结束后保留已结算伤害。</p>
             <div class="report-table-scroll"><table><thead><tr><th>时间（秒）</th><th>来源</th><th>追击</th><th>技能等级</th><th>伤害</th><th>实际扣血</th><th>削韧</th><th>回能</th></tr></thead><tbody>
-              <tr v-for="hit in report.effects.targetTimeHits" :key="hit.hitKey" :data-target-time-element-id="hit.triggerElementId" :data-target-time-hit-key="hit.hitKey"><td>{{ format(hit.timeMs/1000) }}</td><td>{{ propertyRecipient({actorId:hit.actorId}) }}</td><td>{{ hit.effectName||'周期追击' }} · {{ hit.count }}/{{ hit.maximumCount }}</td><td>{{ hit.skillLevel }}</td><td>{{ format(hit.enemyHpDamage) }}</td><td>{{ format(hit.appliedHpDamage) }}</td><td>{{ format(hit.enemyToughnessDamage) }}</td><td>{{ format(hit.selfEnergyChange) }}</td></tr>
+              <tr v-for="hit in report.effects?.targetTimeHits" :key="hit.hitKey" :data-target-time-element-id="hit.triggerElementId" :data-target-time-hit-key="hit.hitKey"><td>{{ format(hit.timeMs/1000) }}</td><td>{{ propertyRecipient({actorId:hit.actorId}) }}</td><td>{{ hit.effectName||'周期追击' }} · {{ hit.count }}/{{ hit.maximumCount }}</td><td>{{ hit.skillLevel }}</td><td>{{ format(hit.enemyHpDamage) }}</td><td>{{ format(hit.appliedHpDamage) }}</td><td>{{ format(hit.enemyToughnessDamage) }}</td><td>{{ format(hit.selfEnergyChange) }}</td></tr>
             </tbody></table></div>
             <p v-for="end in targetTimeEnds" :key="end.id" data-testid="cn-report-target-time-end">{{ format(end.timeMs/1000) }}秒 · {{ propertyRecipient({actorId:end.actorId}) }} · 计时元素已结束</p>
-            <details><summary>周期追击与结束来源</summary><pre v-memo="[report]">{{ JSON.stringify({hits:report.effects.targetTimeHits,ends:targetTimeEnds},null,2) }}</pre></details>
+            <details><summary>周期追击与结束来源</summary><pre v-memo="[report]">{{ JSON.stringify({hits:report.effects?.targetTimeHits,ends:targetTimeEnds},null,2) }}</pre></details>
           </section>
           <details v-if="targetPropertyEvents.length" data-testid="cn-report-target-properties">
             <summary>目标属性变化 · {{ targetPropertyEvents.length }} 次施加／刷新<span v-if="targetPropertyRows.length>targetPropertyEvents.length"> · {{ targetPropertyRows.length-targetPropertyEvents.length }} 次结束</span></summary>
@@ -205,7 +205,7 @@
               </td></tr>
             </tbody></table></div>
           </details>
-          <details><summary>目标效果与条件记录</summary><pre v-memo="[report]">{{ JSON.stringify({events:report.effects.targetElements,rejectedDamageHits:report.rejectedDamageHits},null,2) }}</pre></details>
+          <details><summary>目标效果与条件记录</summary><pre v-memo="[report]">{{ JSON.stringify({events:report.effects?.targetElements,rejectedDamageHits:report.rejectedDamageHits},null,2) }}</pre></details>
         </section>
         <section v-if="report.summonedItems?.length" class="notice" data-testid="cn-report-summoned-items">
           <p>召唤物按实例结算。自主伤害列在下方，带来源动作的伤害随该动作展示。召唤记录保留继承的技能等级和出生属性。</p>
@@ -248,22 +248,22 @@
           </tbody></table>
         </details>
         <section v-if="report.effects?.summonTriggers?.length" class="notice" data-testid="cn-report-summon-triggers">
-          <p>召唤物满足伤害条件后触发 {{ summonTriggerCount }} 次，发出 {{ report.effects.summonTriggers.length }} 条效果施加请求；同一实例按技能规定的次数触发。</p>
-          <details><summary>伤后触发与施加对象</summary><pre v-memo="[report]">{{ JSON.stringify(report.effects.summonTriggers,null,2) }}</pre></details>
+          <p>召唤物满足伤害条件后触发 {{ summonTriggerCount }} 次，发出 {{ (report.effects?.summonTriggers?.length??0) }} 条效果施加请求；同一实例按技能规定的次数触发。</p>
+          <details><summary>伤后触发与施加对象</summary><pre v-memo="[report]">{{ JSON.stringify(report.effects?.summonTriggers,null,2) }}</pre></details>
         </section>
         <section v-if="report.effects?.ownSpRecovery?.length" class="notice" data-testid="cn-report-own-sp">
           <details><summary>技能额外回能条件</summary>
             <div class="report-table-scroll"><table><thead><tr><th>时间（秒）</th><th>回能角色</th><th>效果</th><th>条件</th><th>实际回能</th></tr></thead><tbody>
-              <tr v-for="event in report.effects.ownSpRecovery" :key="event.id"><td>{{ format(event.timeMs/1000) }}</td><td>{{ propertyRecipient(event) }}</td><td>{{ event.effectName }}<small v-if="event.timeTrigger"> · {{ propertyRecipient({actorId:event.sourceActorId}) }} · 第{{ event.timeTrigger.count }}次</small><small v-if="event.teamSharingReference"> · {{ propertyRecipient({actorId:event.sourceActorId}) }}共享</small></td><td>{{ !event.admitted?'未满足':event.reason==='native-sp-locked'?'能量获取锁定':'满足' }}</td><td>{{ format(event.delta) }}</td></tr>
+              <tr v-for="event in report.effects?.ownSpRecovery" :key="event.id"><td>{{ format(event.timeMs/1000) }}</td><td>{{ propertyRecipient(event) }}</td><td>{{ event.effectName }}<small v-if="event.timeTrigger"> · {{ propertyRecipient({actorId:event.sourceActorId}) }} · 第{{ event.timeTrigger.count }}次</small><small v-if="event.teamSharingReference"> · {{ propertyRecipient({actorId:event.sourceActorId}) }}共享</small></td><td>{{ !event.admitted?'未满足':event.reason==='native-sp-locked'?'能量获取锁定':'满足' }}</td><td>{{ format(event.delta) }}</td></tr>
             </tbody></table></div>
           </details>
-          <details><summary>回能来源</summary><pre v-memo="[report]">{{ JSON.stringify(report.effects.ownSpRecovery,null,2) }}</pre></details>
+          <details><summary>回能来源</summary><pre v-memo="[report]">{{ JSON.stringify(report.effects?.ownSpRecovery,null,2) }}</pre></details>
         </section>
         <details v-if="report.effects?.cooldownModifications?.length" data-testid="cn-report-cooldown-modifications"><summary>技能冷却调整</summary>
           <p>记录已触发的调整请求；实际应用取决于技能是否拥有及当时的冷却状态，释放资格由核心核对。</p>
           <div class="report-table-scroll"><table><thead><tr><th>时间（秒）</th><th>施加者</th><th>对象</th><th>技能范围</th><th>冷却请求</th></tr></thead><tbody>
-            <tr v-for="event in report.effects.cooldownModifications" :key="event.id"><td>{{ format(event.timeMs/1000) }}</td><td>{{ propertyRecipient({actorId:event.sourceActorId??event.actorId}) }}</td><td>{{ propertyRecipient({actorId:event.actorId}) }}</td><td>{{ event.slot<0?'冷却中的技能':event.slot===3?'星鸣技':`技能槽${event.slot}` }}</td><td>{{ event.setCurrent?(event.useBasePeriod?'设置原始冷却':`设置剩余${format(event.value)}秒`):format(event.value) }}</td></tr>
-          </tbody></table></div><details><summary>冷却变化来源</summary><pre v-memo="[report]">{{ JSON.stringify(report.effects.cooldownModifications,null,2) }}</pre></details>
+            <tr v-for="event in report.effects?.cooldownModifications" :key="event.id"><td>{{ format(event.timeMs/1000) }}</td><td>{{ propertyRecipient({actorId:event.sourceActorId??event.actorId}) }}</td><td>{{ propertyRecipient({actorId:event.actorId}) }}</td><td>{{ event.slot<0?'冷却中的技能':event.slot===3?'星鸣技':`技能槽${event.slot}` }}</td><td>{{ event.setCurrent?(event.useBasePeriod?'设置原始冷却':`设置剩余${format(event.value)}秒`):format(event.value) }}</td></tr>
+          </tbody></table></div><details><summary>冷却变化来源</summary><pre v-memo="[report]">{{ JSON.stringify(report.effects?.cooldownModifications,null,2) }}</pre></details>
         </details>
         <section v-if="report.recoveryItems?.length" class="notice" data-testid="cn-report-recovery-balls">
           <p>恢复球生成 {{ report.recoveryItems.filter(item=>item.createdCount===1).length }} 个，拾取 {{ report.recoveryItems.filter(item=>item.pickupAtMs!==null&&item.pickupAtMs!=null).length }} 个，上限限制 {{ report.recoveryItems.filter(item=>item.status==='native-new-count-clamped').length }} 次。</p>
@@ -273,9 +273,9 @@
         <section v-if="report.effects?.actorHealing?.length" class="notice" data-testid="cn-report-actor-healing">
           <h3>治疗与过量治疗</h3>
           <div class="report-table-scroll"><table><thead><tr><th>时间（秒）</th><th>施疗者</th><th>受治疗者</th><th>生成治疗</th><th>实际回血</th><th>过量治疗</th></tr></thead><tbody>
-            <tr v-for="event in report.effects.actorHealing" :key="event.hitKey" :data-heal-element-id="event.elementId" :data-time-trigger-id="event.timeTrigger?.elementId"><td>{{ format(event.timeMs/1000) }}</td><td>{{ propertyRecipient({actorId:event.nativePetHealingInstanceId??event.sourceActorId??event.actorId}) }}<small v-if="event.timeTrigger"> · 周期回血 · 第{{ event.timeTrigger.count }}次</small><small v-if="event.nativeDefeat"> · {{ event.effectName || '击杀恢复' }}</small></td><td>{{ propertyRecipient(event) }}</td><td>{{ format(event.generated) }}</td><td>{{ format(event.appliedHealing) }}</td><td>{{ format(event.overHeal) }}</td></tr>
+            <tr v-for="event in report.effects?.actorHealing" :key="event.hitKey" :data-heal-element-id="event.elementId" :data-time-trigger-id="event.timeTrigger?.elementId"><td>{{ format(event.timeMs/1000) }}</td><td>{{ propertyRecipient({actorId:event.nativePetHealingInstanceId??event.sourceActorId??event.actorId}) }}<small v-if="event.timeTrigger"> · 周期回血 · 第{{ event.timeTrigger.count }}次</small><small v-if="event.nativeDefeat"> · {{ event.effectName || '击杀恢复' }}</small></td><td>{{ propertyRecipient(event) }}</td><td>{{ format(event.generated) }}</td><td>{{ format(event.appliedHealing) }}</td><td>{{ format(event.overHeal) }}</td></tr>
           </tbody></table></div>
-          <details><summary>生命与治疗来源</summary><pre v-memo="[report]">{{ JSON.stringify(report.effects.actorHealing,null,2) }}</pre></details>
+          <details><summary>生命与治疗来源</summary><pre v-memo="[report]">{{ JSON.stringify(report.effects?.actorHealing,null,2) }}</pre></details>
           <details v-if="actorHpChecks.length" data-testid="cn-report-actor-hp-conditions"><summary>血量条件与周期移除记录</summary>
             <p>血量条件按实际结算值检查；受击后监听只随原生受击事件触发，回血或单独血量变化不会冒充受击。护盾完全挡伤时仍按原生事件回执判断。</p><pre v-memo="[report]">{{ JSON.stringify(actorHpChecks,null,2) }}</pre></details>
         </section>
@@ -416,30 +416,30 @@
         <section v-if="hasLoadoutEvidence" data-testid="cn-report-loadout-effects">
           <h3>灵子与装备触发</h3>
           <p data-testid="cn-report-loadout-trigger-count">来源条件触发 {{ loadoutConditionTriggerCount }} 次。初始效果按当前来源声明预载，尚未对照服务器回执；伤害前效果参与当次计算，伤后新Buff不回算已生成的伤害。</p>
-          <p v-if="(report.effects.loadoutLifecycle??[]).some(isSourceClearedPreload)" data-testid="cn-report-loadout-source-clear-reference">这类常驻效果按客户端来源参考：角色完成退场后清除，普通切回不自动恢复；该行为尚未实机互证。</p>
-          <p v-if="(report.effects.loadoutLifecycle??[]).some(e=>e.sourceIdentity?.nativeSourceClearFlags===74&&e.sourceIdentity.nativeLoadoutPolicy==='source-before-skill-self-property-reference')" data-testid="cn-report-loadout-before-skill-exit-reference">增益在符合条件的技能开始时生效，角色实际完成退场时移除。</p>
-          <p v-if="(report.effects.loadoutLifecycle??[]).some(e=>isSourceClearedPreload(e)&&e.modifiers?.some(m=>m.attributeId===231))" data-testid="cn-report-loadout-mastery-sample-reference">超限会心率已进入实际概率输入；当前超限参考固定取样为1（不触发会心），未还原客户端随机流。</p>
-          <p v-if="(report.effects.loadoutLifecycle??[]).some(e=>e.sourceIdentity?.nativeLoadoutPolicy==='source-self-owned-buff-before-skill-reference'&&e.sourceIdentity.nativeSourceClearFlags!==0)" data-testid="cn-report-loadout-owned-buff-reference">星携技实际释放后生效；切人未触发星携技时不会刷新。Buff结束或来源角色完成退场后，子效果同步清除。</p>
-          <p v-if="(report.effects.loadoutLifecycle??[]).some(e=>e.sourceIdentity?.nativeLoadoutPolicy==='source-self-owned-buff-before-skill-reference'&&e.sourceIdentity.nativeSourceClearFlags===0)">符合条件的动作开始时叠加短时增益，Buff 到期后对应的增伤同时清除。</p>
-          <p v-if="(report.effects.loadoutLifecycle??[]).some(e=>e.sourceIdentity?.nativeLoadoutPolicy==='source-self-owned-buff-after-damage-reference')" data-testid="cn-report-loadout-after-damage-buff-reference">光属性伤害结算后生效，仅提高后续地属性伤害；再次触发刷新持续时间，切人保留至Buff结束。</p>
-          <p v-if="(report.effects.loadoutLifecycle??[]).some(e=>e.sourceIdentity?.nativeLoadoutPolicy==='source-before-skill-party-effects-reference')" data-testid="cn-report-loadout-party-effects-reference">实际技能开始且满足触发条件时，向全队施加对应效果；未释放技能时不刷新。<span v-if="report.effects.actorHealing?.some(e=>e.nativeBeforeSkillEffectsEventId)">治疗按每位受疗者的生命上限计算；满血时实际治疗为0，仍保留治疗触发记录。</span></p>
-          <p v-if="(report.effects.loadoutLifecycle??[]).some(e=>e.sourceIdentity?.nativeLoadoutPolicy==='source-after-skill-party-effects-reference')" data-testid="cn-report-loadout-after-skill-party-effects-reference">技能实际停止时触发，全队获得治疗和增益。
-            <span v-if="(report.effects.loadoutLifecycle??[]).some(e=>e.sourceIdentity?.skillEntryId===1900340)">唤灵按携带者的生命上限治疗，并提升全队攻击力。</span>
-            <span v-if="(report.effects.loadoutLifecycle??[]).some(e=>e.sourceIdentity?.skillEntryId===1900350)">药草大丰收按每位受疗者的生命上限治疗，并提升全队暴击伤害；当前效果配置没有额外回能。</span>
+          <p v-if="(report.effects?.loadoutLifecycle??[]).some(isSourceClearedPreload)" data-testid="cn-report-loadout-source-clear-reference">这类常驻效果按客户端来源参考：角色完成退场后清除，普通切回不自动恢复；该行为尚未实机互证。</p>
+          <p v-if="(report.effects?.loadoutLifecycle??[]).some(e=>e.sourceIdentity?.nativeSourceClearFlags===74&&e.sourceIdentity.nativeLoadoutPolicy==='source-before-skill-self-property-reference')" data-testid="cn-report-loadout-before-skill-exit-reference">增益在符合条件的技能开始时生效，角色实际完成退场时移除。</p>
+          <p v-if="(report.effects?.loadoutLifecycle??[]).some(e=>isSourceClearedPreload(e)&&e.modifiers?.some(m=>m.attributeId===231))" data-testid="cn-report-loadout-mastery-sample-reference">超限会心率已进入实际概率输入；当前超限参考固定取样为1（不触发会心），未还原客户端随机流。</p>
+          <p v-if="(report.effects?.loadoutLifecycle??[]).some(e=>e.sourceIdentity?.nativeLoadoutPolicy==='source-self-owned-buff-before-skill-reference'&&e.sourceIdentity.nativeSourceClearFlags!==0)" data-testid="cn-report-loadout-owned-buff-reference">星携技实际释放后生效；切人未触发星携技时不会刷新。Buff结束或来源角色完成退场后，子效果同步清除。</p>
+          <p v-if="(report.effects?.loadoutLifecycle??[]).some(e=>e.sourceIdentity?.nativeLoadoutPolicy==='source-self-owned-buff-before-skill-reference'&&e.sourceIdentity.nativeSourceClearFlags===0)">符合条件的动作开始时叠加短时增益，Buff 到期后对应的增伤同时清除。</p>
+          <p v-if="(report.effects?.loadoutLifecycle??[]).some(e=>e.sourceIdentity?.nativeLoadoutPolicy==='source-self-owned-buff-after-damage-reference')" data-testid="cn-report-loadout-after-damage-buff-reference">光属性伤害结算后生效，仅提高后续地属性伤害；再次触发刷新持续时间，切人保留至Buff结束。</p>
+          <p v-if="(report.effects?.loadoutLifecycle??[]).some(e=>e.sourceIdentity?.nativeLoadoutPolicy==='source-before-skill-party-effects-reference')" data-testid="cn-report-loadout-party-effects-reference">实际技能开始且满足触发条件时，向全队施加对应效果；未释放技能时不刷新。<span v-if="report.effects?.actorHealing?.some(e=>e.nativeBeforeSkillEffectsEventId)">治疗按每位受疗者的生命上限计算；满血时实际治疗为0，仍保留治疗触发记录。</span></p>
+          <p v-if="(report.effects?.loadoutLifecycle??[]).some(e=>e.sourceIdentity?.nativeLoadoutPolicy==='source-after-skill-party-effects-reference')" data-testid="cn-report-loadout-after-skill-party-effects-reference">技能实际停止时触发，全队获得治疗和增益。
+            <span v-if="(report.effects?.loadoutLifecycle??[]).some(e=>e.sourceIdentity?.skillEntryId===1900340)">唤灵按携带者的生命上限治疗，并提升全队攻击力。</span>
+            <span v-if="(report.effects?.loadoutLifecycle??[]).some(e=>e.sourceIdentity?.skillEntryId===1900350)">药草大丰收按每位受疗者的生命上限治疗，并提升全队暴击伤害；当前效果配置没有额外回能。</span>
             当前客户端正文与效果配置存在差异，本报告按效果配置结算。满血时实际治疗为0，仍保留治疗触发记录。
           </p>
-          <p v-if="(report.effects.loadoutLifecycle??[]).some(e=>e.sourceIdentity?.nativeLoadoutPolicy==='source-before-damage-party-property-reference'||e.sourceIdentity?.calculationPhase==='before-output'&&e.sourceIdentity.nativeDamageEffectTargetType===15&&e.modifiers?.some(m=>m.attributeId===229))" data-testid="cn-report-loadout-before-damage-party-reference">符合条件的伤害计算前提高全队调谐强度，作用于后续超限伤害；再次触发刷新持续时间，切人后保留至效果结束。</p>
-          <p v-if="(report.effects.loadoutLifecycle??[]).some(e=>e.sourceIdentity?.skillEntryId===1900890)" data-testid="cn-report-loadout-fivegrain-reference">五谷丰登为携带者提供常驻光伤增益，切人后保留，仅影响匹配的光属性输出。当前数值按原生档位配置结算，保留与正文的差异。</p>
-          <p v-if="(report.effects.loadoutLifecycle??[]).some(e=>e.sourceIdentity?.skillEntryId===1900900)" data-testid="cn-report-loadout-evening-reference">宵祝在星鸣技实际停止后提高携带者的普攻伤害，持续24秒，重复触发刷新。重击、星决技及到期后的普攻不受这条增益影响。当前数值按原生档位配置结算，保留与正文的差异。</p>
-          <p v-if="(report.effects.loadoutLifecycle??[]).some(e=>e.sourceIdentity?.skillEntryId===1900930)" data-testid="cn-report-loadout-ancient-key-reference">远古秘钥在星决技实际停止时给全队提供20秒调谐增益；切人提前结束也按真实停止时点判定，同名增益覆盖为1层。当前数值按原生档位配置结算，保留与正文的差异。</p>
-          <p v-if="(report.effects.loadoutLifecycle??[]).some(e=>e.sourceIdentity?.skillEntryId===1900220)" data-testid="cn-report-loadout-flight-reference">失控飞行在携带者前台获得火印记时，提高全队调谐强度，持续24秒；后台收到共享印记不触发，重复触发刷新。</p>
-          <p v-if="(report.effects.loadoutLifecycle??[]).some(e=>e.sourceIdentity?.skillEntryId===1900240)" data-testid="cn-report-loadout-moon-reference">月下秘仪有两条增益：普攻实际结束后叠加暴击伤害，持续5秒、最多5层；携带者前台时消耗火印记，提高自身暴击率，持续15秒并覆盖刷新。这两条增益不局限于普攻伤害，当前按原生配置结算，保留与文字描述的差异。</p>
-          <p v-if="(report.effects.loadoutLifecycle??[]).some(e=>e.sourceIdentity?.skillEntryId===1900250)" data-testid="cn-report-loadout-mischief-reference">恶作剧前奏在普攻实际结束后叠加火伤增益，持续5秒、最多5层，重复触发刷新。当前按原生技能图和灵子档位结算，保留与文字描述的差异。</p>
-          <p v-if="(report.effects.loadoutLifecycle??[]).some(e=>e.sourceIdentity?.skillEntryId===1901110)" data-testid="cn-report-loadout-consume-threshold-reference">迫不及待在携带者前台时累计实际消耗的任意印记。达到2枚时提高携带者的超限强度，持续15秒；重复触发刷新，多余计数留到下一次消耗。</p>
-          <p v-if="(report.effects.loadoutLifecycle??[]).some(e=>e.sourceIdentity?.skillEntryId===1901160)" data-testid="cn-report-loadout-consume-party-reference">美味稍等片刻在携带者前台时，由实际印记消耗触发。全队存活角色（含后台）获得攻击力增益，持续24秒，重复触发刷新。</p>
+          <p v-if="(report.effects?.loadoutLifecycle??[]).some(e=>e.sourceIdentity?.nativeLoadoutPolicy==='source-before-damage-party-property-reference'||e.sourceIdentity?.calculationPhase==='before-output'&&e.sourceIdentity.nativeDamageEffectTargetType===15&&e.modifiers?.some(m=>m.attributeId===229))" data-testid="cn-report-loadout-before-damage-party-reference">符合条件的伤害计算前提高全队调谐强度，作用于后续超限伤害；再次触发刷新持续时间，切人后保留至效果结束。</p>
+          <p v-if="(report.effects?.loadoutLifecycle??[]).some(e=>e.sourceIdentity?.skillEntryId===1900890)" data-testid="cn-report-loadout-fivegrain-reference">五谷丰登为携带者提供常驻光伤增益，切人后保留，仅影响匹配的光属性输出。当前数值按原生档位配置结算，保留与正文的差异。</p>
+          <p v-if="(report.effects?.loadoutLifecycle??[]).some(e=>e.sourceIdentity?.skillEntryId===1900900)" data-testid="cn-report-loadout-evening-reference">宵祝在星鸣技实际停止后提高携带者的普攻伤害，持续24秒，重复触发刷新。重击、星决技及到期后的普攻不受这条增益影响。当前数值按原生档位配置结算，保留与正文的差异。</p>
+          <p v-if="(report.effects?.loadoutLifecycle??[]).some(e=>e.sourceIdentity?.skillEntryId===1900930)" data-testid="cn-report-loadout-ancient-key-reference">远古秘钥在星决技实际停止时给全队提供20秒调谐增益；切人提前结束也按真实停止时点判定，同名增益覆盖为1层。当前数值按原生档位配置结算，保留与正文的差异。</p>
+          <p v-if="(report.effects?.loadoutLifecycle??[]).some(e=>e.sourceIdentity?.skillEntryId===1900220)" data-testid="cn-report-loadout-flight-reference">失控飞行在携带者前台获得火印记时，提高全队调谐强度，持续24秒；后台收到共享印记不触发，重复触发刷新。</p>
+          <p v-if="(report.effects?.loadoutLifecycle??[]).some(e=>e.sourceIdentity?.skillEntryId===1900240)" data-testid="cn-report-loadout-moon-reference">月下秘仪有两条增益：普攻实际结束后叠加暴击伤害，持续5秒、最多5层；携带者前台时消耗火印记，提高自身暴击率，持续15秒并覆盖刷新。这两条增益不局限于普攻伤害，当前按原生配置结算，保留与文字描述的差异。</p>
+          <p v-if="(report.effects?.loadoutLifecycle??[]).some(e=>e.sourceIdentity?.skillEntryId===1900250)" data-testid="cn-report-loadout-mischief-reference">恶作剧前奏在普攻实际结束后叠加火伤增益，持续5秒、最多5层，重复触发刷新。当前按原生技能图和灵子档位结算，保留与文字描述的差异。</p>
+          <p v-if="(report.effects?.loadoutLifecycle??[]).some(e=>e.sourceIdentity?.skillEntryId===1901110)" data-testid="cn-report-loadout-consume-threshold-reference">迫不及待在携带者前台时累计实际消耗的任意印记。达到2枚时提高携带者的超限强度，持续15秒；重复触发刷新，多余计数留到下一次消耗。</p>
+          <p v-if="(report.effects?.loadoutLifecycle??[]).some(e=>e.sourceIdentity?.skillEntryId===1901160)" data-testid="cn-report-loadout-consume-party-reference">美味稍等片刻在携带者前台时，由实际印记消耗触发。全队存活角色（含后台）获得攻击力增益，持续24秒，重复触发刷新。</p>
           <p v-for="effect in report.activeLoadoutEffects" :key="`${effect.effectId}:${effect.targetId}`">{{ loadoutEffectLabel(effect) }} → {{ propertyRecipient({actorId:effect.targetId,targetKind:effect.targetKind}) }}：<template v-if="isLoadoutRecorder(effect)">印记消耗记录常驻；属性增益按下表各自到期。</template><template v-else>{{ effect.stacks }}层；{{ effect.permanent ? '来源常驻效果' : effect.expiresAtMs==null?'观察结束时仍持续，本次窗口尚未覆盖结束时点':`观察结束时仍持续，计划于 ${format(effect.expiresAtMs/1000)} 秒结束` }}。</template></p>
           <div class="report-table-scroll"><table class="loadout-lifecycle-table"><thead><tr><th>时间（秒）</th><th>效果</th><th>来源角色</th><th>作用目标</th><th>状态</th><th>层数</th></tr></thead><tbody>
-            <tr v-for="event in report.effects.loadoutLifecycle" :key="event.eventId" :data-loadout-event="event.eventId" :data-loadout-entry-id="event.sourceIdentity?.skillEntryId" :data-loadout-element-id="event.sourceIdentity?.elementConfigId" :data-source-actor-id="event.actorId" :data-target-actor-id="event.targetId"><td>{{ format(event.timeMs/1000) }}</td><td>{{ loadoutEffectLabel(event) }}</td><td>{{ propertyRecipient({actorId:event.actorId}) }}</td><td>{{ propertyRecipient({actorId:event.targetId,targetKind:event.targetKind}) }}</td><td>{{ isLoadoutRecorder(event)&&event.type==='EFFECT_APPLIED'?'开始记录':loadoutEventLabels[event.type]??event.type }}</td><td>{{ event.stackBefore }} → {{ event.stackAfter }}</td></tr>
+            <tr v-for="event in report.effects?.loadoutLifecycle" :key="event.eventId" :data-loadout-event="event.eventId" :data-loadout-entry-id="event.sourceIdentity?.skillEntryId" :data-loadout-element-id="event.sourceIdentity?.elementConfigId" :data-source-actor-id="event.actorId" :data-target-actor-id="event.targetId"><td>{{ format(event.timeMs/1000) }}</td><td>{{ loadoutEffectLabel(event) }}</td><td>{{ propertyRecipient({actorId:event.actorId}) }}</td><td>{{ propertyRecipient({actorId:event.targetId,targetKind:event.targetKind}) }}</td><td>{{ isLoadoutRecorder(event)&&event.type==='EFFECT_APPLIED'?'开始记录':loadoutEventLabels[event.type]??event.type }}</td><td>{{ event.stackBefore }} → {{ event.stackAfter }}</td></tr>
           </tbody></table></div>
           <details v-if="loadoutElementChecks.length" data-testid="cn-report-loadout-element-events"><summary>装配的印记获取触发</summary>
             <p v-if="dreamBackgroundReference" data-testid="cn-report-dream-field-reference">一梦千约的文案包含在场条件，当前本地注册与复制链未见对应判断；后台触发仅作客户端来源参考，尚未实机互证。</p>
@@ -467,9 +467,9 @@
               <tr v-for="(event,index) in loadoutStopEvents" :key="index" :data-skill-stop-passed="String(event.passed)"><td>{{ format(event.timeMs/1000) }}</td><td>{{ propertyRecipient(event) }}</td><td>{{ layerControlActionName(event) }}</td><td>{{ lifeEndLabel(report.mainSkillLifecycles?.find(life=>life.actionId===event.actionId)??{actionId:event.actionId,termination:event.skillTermination}) }}</td><td>{{ event.passed?'满足':'未满足' }}</td></tr>
             </tbody></table></div>
           </details>
-          <details><summary>装配触发来源</summary><pre v-memo="[report]">{{ JSON.stringify(report.effects.equipment,null,2) }}</pre></details>
+          <details><summary>装配触发来源</summary><pre v-memo="[report]">{{ JSON.stringify(report.effects?.equipment,null,2) }}</pre></details>
         </section>
-        <details v-if="hasLoadoutEvidence" data-testid="cn-report-loadout-lifecycle-source"><summary>装配Buff来源与受益角色</summary><pre v-memo="[report]">{{ JSON.stringify(report.effects.loadoutLifecycle,null,2) }}</pre></details>
+        <details v-if="hasLoadoutEvidence" data-testid="cn-report-loadout-lifecycle-source"><summary>装配Buff来源与受益角色</summary><pre v-memo="[report]">{{ JSON.stringify(report.effects?.loadoutLifecycle,null,2) }}</pre></details>
         <section v-if="report.ordinaryCriticalHits?.length" data-testid="cn-report-ordinary-critical">
           <h3>普通暴击逐命中判定</h3><p>以来源属性和参考种子取样；本次是否暴击确定后，才执行暴击前效果并读取暴伤属性。未暴击时不使用此倍率，快照仍使用其原捕获属性。</p>
           <div class="report-table-scroll"><table><thead><tr><th>时间（秒）</th><th>角色</th><th>种子</th><th>样本／暴击率（万分）</th><th>结果</th><th>暴伤属性倍率</th></tr></thead><tbody>
@@ -520,22 +520,22 @@
         </section>
         <section v-if="report.effects?.freeze?.length || report.effects?.freezeAdmissions?.length" data-testid="cn-report-freeze">
           <h3>冻结与输入窗口</h3><p>此处显示本次已结算的冻结。动作占轴与后续可输入时点使用同一时钟。</p>
-          <p v-if="report.effects.freezeAdmissions?.some(event=>event.admitted===false)" data-testid="cn-report-freeze-rejected">{{ report.effects.freezeAdmissions.filter(event=>event.admitted===false).length }} 次冻结请求未满足施放者前台条件，未应用。</p>
+          <p v-if="report.effects?.freezeAdmissions?.some(event=>event.admitted===false)" data-testid="cn-report-freeze-rejected">{{ (report.effects?.freezeAdmissions??[]).filter(event=>event.admitted===false).length }} 次冻结请求未满足施放者前台条件，未应用。</p>
           <div class="report-table-scroll"><table><thead><tr><th>时间（秒）</th><th>冻结对象</th><th>来源方式</th><th>结果</th></tr></thead><tbody>
-            <tr v-for="event in report.effects.freeze" :key="`${event.eventId}:${event.sourceKey}:${event.kind}:${event.id}`" :data-element-id="event.elementId" :data-injection-kind="event.injectionKind"><td>{{ format(event.timeMs/1000) }}</td>
+            <tr v-for="event in report.effects?.freeze" :key="`${event.eventId}:${event.sourceKey}:${event.kind}:${event.id}`" :data-element-id="event.elementId" :data-injection-kind="event.injectionKind"><td>{{ format(event.timeMs/1000) }}</td>
               <td>{{ event.kind==='enemy'?'目标':event.kind==='bullet'?'弹体':report.summonedItems?.some(item=>item.instanceId===event.id)?'召唤物':event.actorId==null?'角色':event.id===event.actorId?propertyRecipient({actorId:event.id}):'独立实体' }}</td>
               <td>{{ ({own:'自身效果',target:'命中效果','bullet-target':'弹体命中'})[event.injectionKind] ?? '未记录' }}</td><td>{{ event.accepted?'生效':event.reason==='shorter-than-remaining'?'保留已有更长冻结':'未生效' }}</td></tr>
           </tbody></table></div>
-          <details data-testid="cn-report-freeze-source"><summary>冻结与触发条件来源</summary><pre v-memo="[report]">{{ JSON.stringify({requests:report.effects.freeze,admissions:report.effects.freezeAdmissions},null,2) }}</pre></details>
+          <details data-testid="cn-report-freeze-source"><summary>冻结与触发条件来源</summary><pre v-memo="[report]">{{ JSON.stringify({requests:report.effects?.freeze,admissions:report.effects?.freezeAdmissions},null,2) }}</pre></details>
         </section>
-        <section v-if="report.effects.layers?.some(event=>event.kind==='native-presentation-source'&&event.receiverPolicy==='source-direct-own-all-heroes-reference')" data-testid="cn-report-all-hero-feedback">
+        <section v-if="report.effects?.layers?.some(event=>event.kind==='native-presentation-source'&&event.receiverPolicy==='source-direct-own-all-heroes-reference')" data-testid="cn-report-all-hero-feedback">
           <h3>全队反馈来源</h3><p>按实际施放者和接收者记录；画面反馈尚未渲染，不改变伤害或占轴。</p>
           <div class="report-table-scroll"><table><thead><tr><th>时间（秒）</th><th>施放者</th><th>接收者</th><th>结果</th></tr></thead><tbody>
-            <tr v-for="event in report.effects.layers.filter(row=>row.kind==='native-presentation-source'&&row.receiverPolicy==='source-direct-own-all-heroes-reference')" :key="event.id" :data-feedback-target="event.targetEntityId">
+            <tr v-for="event in (report.effects?.layers??[]).filter(row=>row.kind==='native-presentation-source'&&row.receiverPolicy==='source-direct-own-all-heroes-reference')" :key="event.id" :data-feedback-target="event.targetEntityId">
               <td>{{ format(event.timeMs/1000) }}</td><td>{{ propertyRecipient({actorId:event.actorId}) }}</td><td>{{ propertyRecipient(event) }}</td><td>{{ event.admitted?'已记录，未渲染':'施放者不在前台' }}</td>
             </tr>
           </tbody></table></div>
-          <details><summary>全队反馈记录</summary><pre v-memo="[report]">{{ JSON.stringify(report.effects.layers.filter(event=>event.kind==='native-presentation-source'&&event.receiverPolicy==='source-direct-own-all-heroes-reference'),null,2) }}</pre></details>
+          <details><summary>全队反馈记录</summary><pre v-memo="[report]">{{ JSON.stringify((report.effects?.layers??[]).filter(event=>event.kind==='native-presentation-source'&&event.receiverPolicy==='source-direct-own-all-heroes-reference'),null,2) }}</pre></details>
         </section>
         <section v-if="report.mainSkillLifecycles?.length" data-testid="cn-report-main-lifecycles">
           <h3>主技能停止与待机</h3><p>按当前技能／形态配置的帧数停止；主角色仍然保留，独立尾击按自身生命周期运行。完整衔接不计为伤害打断。时点包含本参考场景中实际经过的冻结。</p>
@@ -557,15 +557,15 @@
             <tr v-for="event in report.gradeSkillReplacements" :key="event.actionId"><td>{{ format(event.timeMs/1000) }}</td><td>星鸣技</td><td>{{ event.configurationLevel }}／{{ event.effectiveLevel }}</td><td>{{ event.chargeBefore }} → {{ event.chargeAfter }}／{{ event.maximum }}</td><td>{{ format(event.cooldownMs/1000) }}秒</td></tr>
           </tbody></table><details><summary>技能映射、等级与充能来源</summary><pre v-memo="[report]">{{ JSON.stringify(report.gradeSkillReplacements,null,2) }}</pre></details>
         </section>
-        <section v-if="report.triggeredSkillCasts?.length||report.effects.layers?.some(event=>event.kind==='native-after-damage-skill-condition')" data-testid="cn-report-triggered-skill-casts">
+        <section v-if="report.triggeredSkillCasts?.length||report.effects?.layers?.some(event=>event.kind==='native-after-damage-skill-condition')" data-testid="cn-report-triggered-skill-casts">
           <h3>技能自动派生</h3><p>命中追击按实际命中触发，施加时派生按实际效果回执触发；跨输入时单独显示片段，保存仍使用原输入。</p>
           <table><thead><tr><th>触发时刻（秒）</th><th>触发方式</th><th>执行</th></tr></thead><tbody>
             <tr v-for="event in report.triggeredSkillCasts" :key="event.id"><td>{{ format(event.timeMs/1000) }}</td><td>{{ event.triggerPhase==='zero'?'施加时即时派生':event.triggerPhase==='event'?'元素事件派生':event.triggerPhase==='time'?'计时派生':'命中后追击' }}</td><td>{{ event.executionStatus==='expanded-action'?'已执行派生':event.executionStatus==='rejected-background-owner'?'后台施放受限':event.castAdmitted?'尚待接入':'当前技能不允许打断' }}</td></tr>
           </tbody></table><details><summary>触发效果、技能槽与主技能切换来源</summary><pre v-memo="[report]">{{ JSON.stringify(report.triggeredSkillCasts,null,2) }}</pre></details>
-          <div v-if="report.effects.layers?.some(event=>event.kind==='native-after-damage-skill-condition')" class="report-table-scroll" data-testid="cn-report-triggered-skill-conditions">
+          <div v-if="report.effects?.layers?.some(event=>event.kind==='native-after-damage-skill-condition')" class="report-table-scroll" data-testid="cn-report-triggered-skill-conditions">
             <table><thead><tr><th>判定时刻（秒）</th><th>角色</th><th>目标标记</th><th>追击条件</th></tr></thead><tbody>
-              <tr v-for="event in report.effects.layers.filter(row=>row.kind==='native-after-damage-skill-condition')" :key="event.id" :data-condition-element-id="event.elementId" :data-condition-passed="event.passed"><td>{{ format(event.timeMs/1000) }}</td><td>{{ propertyRecipient({actorId:event.actorId}) }}</td><td>{{ event.checks.every(check=>check.count>0)?'已有标记':'缺少标记' }}</td><td>{{ event.passed?'条件满足':'条件未满足，不触发追击' }}</td></tr>
-            </tbody></table><details><summary>追击条件来源</summary><pre v-memo="[report]">{{ JSON.stringify(report.effects.layers.filter(event=>event.kind==='native-after-damage-skill-condition'),null,2) }}</pre></details>
+              <tr v-for="event in (report.effects?.layers??[]).filter(row=>row.kind==='native-after-damage-skill-condition')" :key="event.id" :data-condition-element-id="event.elementId" :data-condition-passed="event.passed"><td>{{ format(event.timeMs/1000) }}</td><td>{{ propertyRecipient({actorId:event.actorId}) }}</td><td>{{ event.checks.every(check=>check.count>0)?'已有标记':'缺少标记' }}</td><td>{{ event.passed?'条件满足':'条件未满足，不触发追击' }}</td></tr>
+            </tbody></table><details><summary>追击条件来源</summary><pre v-memo="[report]">{{ JSON.stringify((report.effects?.layers??[]).filter(event=>event.kind==='native-after-damage-skill-condition'),null,2) }}</pre></details>
           </div>
         </section>
         <section v-if="passiveSkillRows.length" data-testid="cn-report-triggered-passives">
@@ -587,28 +587,28 @@
         </section>
         <section v-if="report.effects?.heroGradeElements?.some(event=>event.policy==='source-current-grade-initial-elements-reference')" data-testid="cn-report-grade-initialization">
           <h3>定弦初始化</h3>
-          <p v-for="event in report.effects.heroGradeElements.filter(event=>event.policy==='source-current-grade-initial-elements-reference')" :key="event.id">{{ event.grade }}弦：按本级完整列表初始化 {{ event.elementIds.length }} 项，未重复累加前弦列表。</p>
+          <p v-for="event in (report.effects?.heroGradeElements??[]).filter(event=>event.policy==='source-current-grade-initial-elements-reference')" :key="event.id">{{ event.grade }}弦：按本级完整列表初始化 {{ event.elementIds.length }} 项，未重复累加前弦列表。</p>
           <p>按来源声明在第一被动和动作前初始化；实际准入与属性变化记录在本次结果中，尚未对照服务器初始化回执。第二被动未接线。</p>
-          <details><summary>定弦初始化来源</summary><pre v-memo="[report]">{{ JSON.stringify(report.effects.heroGradeElements.filter(event=>event.policy==='source-current-grade-initial-elements-reference'),null,2) }}</pre></details>
+          <details><summary>定弦初始化来源</summary><pre v-memo="[report]">{{ JSON.stringify((report.effects?.heroGradeElements??[]).filter(event=>event.policy==='source-current-grade-initial-elements-reference'),null,2) }}</pre></details>
         </section>
         <section v-if="report.effects?.heroGradeElements?.some(event=>event.policy==='preloaded-source-declared-reference'||event.triggerElementId===101010222)" data-testid="cn-report-grade-six-effects">
           <h3>六弦超限会心与初始效果</h3>
           <p>初始元素按当前表声明预载，尚未取得服务器初始回执。新增的15%超限会心率参与触发当次的判定；再次触发刷新15秒持续时间。</p>
-          <p>伤害前触发 {{ report.effects.heroGradeElements.filter(e=>e.operation==='before-damage'&&e.admitted).length }} 次。</p>
+          <p>伤害前触发 {{ (report.effects?.heroGradeElements??[]).filter(e=>e.operation==='before-damage'&&e.admitted).length }} 次。</p>
           <p v-for="effect in report.activeHeroGradeEffects" :key="effect.effectId">观察截至 {{ format(report.observationEndMs / 1000) }} 秒时仍在持续，计划于 {{ format(effect.expiresAtMs / 1000) }} 秒结束。</p>
           <table><thead><tr><th>时间（秒）</th><th>会心Buff层数</th></tr></thead><tbody>
-            <tr v-for="event in report.effects.heroGradeLifecycle" :key="event.eventId"><td>{{ format(event.timeMs / 1000) }}</td><td>{{ event.stackBefore }} → {{ event.stackAfter }}</td></tr>
+            <tr v-for="event in report.effects?.heroGradeLifecycle" :key="event.eventId"><td>{{ format(event.timeMs / 1000) }}</td><td>{{ event.stackBefore }} → {{ event.stackAfter }}</td></tr>
           </tbody></table>
-          <details><summary>初始声明与触发来源</summary><pre v-memo="[report]">{{ JSON.stringify(report.effects.heroGradeElements,null,2) }}</pre></details>
+          <details><summary>初始声明与触发来源</summary><pre v-memo="[report]">{{ JSON.stringify(report.effects?.heroGradeElements,null,2) }}</pre></details>
         </section>
         <details v-if="markEvents.length" data-testid="cn-report-mark-ledger"><summary>印记库存变化（{{ markEvents.length }}）</summary>
           <table><thead><tr><th>时间（秒）</th><th>印记</th><th>事件</th><th>库存</th></tr></thead><tbody>
             <tr v-for="event in markEvents" :key="event.key"><td>{{ format(event.timeMs / 1000) }}</td><td>{{ event.mark }}</td><td>{{ markEventLabels[event.kind] || event.kind }}</td><td>{{ event.before }} → {{ event.after }}</td></tr>
           </tbody></table>
         </details>
-        <details v-if="report.effects?.counters?.length||layerControlRequests.length" data-testid="cn-report-native-counters"><summary>资源与状态层数（{{ report.effects.counters?.length??0 }}条状态变化／{{ layerControlRequests.length }}条技能请求）</summary>
+        <details v-if="report.effects?.counters?.length||layerControlRequests.length" data-testid="cn-report-native-counters"><summary>资源与状态层数（{{ report.effects?.counters?.length??0 }}条状态变化／{{ layerControlRequests.length }}条技能请求）</summary>
           <table v-if="report.effects?.counters?.length" class="native-counter-table"><thead><tr><th>时间（秒）</th><th>来源状态</th><th>层数</th></tr></thead><tbody>
-            <tr v-for="event in report.effects.counters" :key="event.id" :data-element-id="event.elementId"><td>{{ format(event.timeMs / 1000) }}</td>
+            <tr v-for="event in report.effects?.counters" :key="event.id" :data-element-id="event.elementId"><td>{{ format(event.timeMs / 1000) }}</td>
               <td :data-cn-tooltip="event.effectName">{{ counterName(event.effectName) }}</td><td>{{ event.before }} → {{ event.after }} / {{ event.maxStacks }}</td></tr>
           </tbody></table>
           <section v-if="layerControlRequests.length" data-testid="cn-report-layer-control-requests">
@@ -620,21 +620,21 @@
               </tr>
             </tbody></table></div><details><summary>技能层数操作来源</summary><pre v-memo="[report]">{{ JSON.stringify(layerControlRequests,null,2) }}</pre></details>
           </section>
-          <details><summary>状态来源</summary><pre v-memo="[report]">{{ JSON.stringify(report.effects.counters,null,2) }}</pre></details>
+          <details><summary>状态来源</summary><pre v-memo="[report]">{{ JSON.stringify(report.effects?.counters,null,2) }}</pre></details>
         </details>
         <details v-if="report.effects?.commonMarkHits?.length" data-testid="cn-report-common-mark-hits"><summary>通用引爆与周期结算</summary>
           <table><thead><tr><th>时间（秒）</th><th>效果</th><th>伤害</th><th>回能</th></tr></thead><tbody>
-            <tr v-for="hit in report.effects.commonMarkHits" :key="hit.hitKey" :data-mark-kind="hit.kind">
+            <tr v-for="hit in report.effects?.commonMarkHits" :key="hit.hitKey" :data-mark-kind="hit.kind">
               <td>{{ format(hit.timeMs/1000) }}</td><td>{{ markHitLabels[hit.kind]??'印记效果' }}</td><td>{{ format(hit.enemyHpDamage) }}</td><td>{{ format(hit.selfEnergyChange) }}</td>
             </tr>
-          </tbody></table><details><summary>结算来源</summary><pre v-memo="[report]">{{ JSON.stringify(report.effects.commonMarkHits,null,2) }}</pre></details>
+          </tbody></table><details><summary>结算来源</summary><pre v-memo="[report]">{{ JSON.stringify(report.effects?.commonMarkHits,null,2) }}</pre></details>
         </details>
         <details v-if="report.effects?.consumePacks?.length" data-testid="cn-report-consume-packs"><summary>印记检查、消费与分支</summary>
           <table><thead><tr><th>时间（秒）</th><th>施放者</th><th>选中印记</th><th>选中／扣除</th><th>分支</th></tr></thead><tbody>
-            <tr v-for="event in report.effects.consumePacks" :key="event.id" :data-pack-pet-cast="event.nativePetCastId">
+            <tr v-for="event in report.effects?.consumePacks" :key="event.id" :data-pack-pet-cast="event.nativePetCastId">
               <td>{{ format(event.timeMs/1000) }}</td><td>{{ propertyRecipient({actorId:event.nativePetInstanceId??event.actorId}) }}</td><td>{{ nativeMarkName(event.selectedElementId) }}</td>
               <td>{{ event.selectedCount ?? 0 }} / {{ event.consumedCount ?? 0 }}</td><td>{{ event.admission?.admitted===false?'条件未满足':event.hasExecutedTarget===false?'本次无目标结算':event.selectedCount?'有印记':Object.values(event.inventory??{}).some(count=>count>0)?'印记不足':'无印记' }}</td></tr>
-          </tbody></table><details><summary>检查、消费与载荷来源</summary><pre v-memo="[report]">{{ JSON.stringify(report.effects.consumePacks,null,2) }}</pre></details>
+          </tbody></table><details><summary>检查、消费与载荷来源</summary><pre v-memo="[report]">{{ JSON.stringify(report.effects?.consumePacks,null,2) }}</pre></details>
         </details>
         <details v-if="report.enemyShields?.finalState?.length" data-testid="cn-report-enemy-shields"><summary>敌方护盾 · 观察终点</summary>
           <p>真实伤害直接扣生命，不消耗这里记录的数值盾或次数盾。</p>
@@ -647,7 +647,7 @@
         </details>
         <details v-if="Object.values(report.actorShields??{}).some(state=>state.history.length||state.finalState.some(shield=>shield.remaining>0))" data-testid="cn-report-actor-shields"><summary>{{ report.nativePets?.instances?.some(pet=>report.actorShields[pet.instanceId]?.history.length) ? '角色与奇波护盾' : '角色护盾' }}</summary>
           <p v-if="report.sourcePlayer">共享盾由队伍持有，随前台角色转移；当前场景无来袭伤害。</p>
-          <p v-for="event in report.effects.layers.filter(event=>event.kind==='native-source-player-shield')" :key="event.id">{{ format(event.timeMs/1000) }}秒<template v-if="event.operation==='overlie'">叠加{{ event.effectName ? `「${event.effectName}」` : '' }}共享盾：实际增加 {{ format(event.addedAmount) }}，剩余 {{ format(event.amount) }}。</template><template v-else>生成 {{ format(event.amount) }} {{ event.effectName ? `「${event.effectName}」` : '' }}共享盾，{{ event.lifetime?.value<0?'永久':`持续 ${format(event.lifetime?.value/1000)} 秒` }}。</template></p>
+          <p v-for="event in (report.effects?.layers??[]).filter(event=>event.kind==='native-source-player-shield')" :key="event.id">{{ format(event.timeMs/1000) }}秒<template v-if="event.operation==='overlie'">叠加{{ event.effectName ? `「${event.effectName}」` : '' }}共享盾：实际增加 {{ format(event.addedAmount) }}，剩余 {{ format(event.amount) }}。</template><template v-else>生成 {{ format(event.amount) }} {{ event.effectName ? `「${event.effectName}」` : '' }}共享盾，{{ event.lifetime?.value<0?'永久':`持续 ${format(event.lifetime?.value/1000)} 秒` }}。</template></p>
           <details v-if="report.sourcePlayer" data-testid="cn-report-source-player-elements"><summary>共享盾持有与到期</summary><pre v-memo="[report]">{{ JSON.stringify(report.sourcePlayer.elements,null,2) }}</pre></details>
           <section v-for="(state,actorId) in report.actorShields" :key="actorId">
             <p>{{ propertyRecipient({actorId}) }} · 当前盾值：{{ state.finalState.reduce((sum,shield)=>sum+shield.remaining,0) }}</p>
@@ -659,8 +659,8 @@
         </details>
         <details v-if="report.effects?.afterDamageTriggers?.length" data-testid="cn-report-after-damage-triggers"><summary>命中后触发</summary>
           <table><thead><tr><th>时间（秒）</th><th>效果</th></tr></thead><tbody>
-            <tr v-for="event in report.effects.afterDamageTriggers" :key="event.id"><td>{{ format(event.timeMs/1000) }}</td><td>{{ event.effectName }}</td></tr>
-          </tbody></table><details><summary>伤害与效果来源</summary><pre v-memo="[report]">{{ JSON.stringify(report.effects.afterDamageTriggers,null,2) }}</pre></details>
+            <tr v-for="event in report.effects?.afterDamageTriggers" :key="event.id"><td>{{ format(event.timeMs/1000) }}</td><td>{{ event.effectName }}</td></tr>
+          </tbody></table><details><summary>伤害与效果来源</summary><pre v-memo="[report]">{{ JSON.stringify(report.effects?.afterDamageTriggers,null,2) }}</pre></details>
         </details>
         <details v-if="report.normalInputGestures?.length" data-testid="cn-report-normal-input-gestures" open><summary>普攻短按</summary>
           <div class="report-table-scroll"><table><thead><tr><th>角色</th><th>按下（秒）</th><th>按压与松开（秒）</th><th>释放</th></tr></thead><tbody>
@@ -698,12 +698,12 @@
         </details>
         <section v-if="report.effects?.entryConditions?.length" data-testid="cn-report-entry-effects">
           <h3>入场定弦效果与生命周期</h3>
-          <p v-for="condition in report.effects.entryConditions" :key="condition.id">{{ format(condition.timeMs / 1000) }} 秒 · {{ condition.grade }}弦 · 二弦效果{{ condition.admitted ? '生效' : '未触发' }}</p>
+          <p v-for="condition in report.effects?.entryConditions" :key="condition.id">{{ format(condition.timeMs / 1000) }} 秒 · {{ condition.grade }}弦 · 二弦效果{{ condition.admitted ? '生效' : '未触发' }}</p>
           <p>攻击Buff按自身持续时间保留；短期入场Buff包到期不移除其永久注入的子效果。</p>
           <table><thead><tr><th>时间（秒）</th><th>效果</th><th>层数变化</th></tr></thead><tbody>
-            <tr v-for="event in report.effects.entryLifecycle" :key="event.eventId"><td>{{ format(event.timeMs / 1000) }}</td><td>{{ event.effectName }}</td><td>{{ event.stackBefore }} → {{ event.stackAfter }}</td></tr>
+            <tr v-for="event in report.effects?.entryLifecycle" :key="event.eventId"><td>{{ format(event.timeMs / 1000) }}</td><td>{{ event.effectName }}</td><td>{{ event.stackBefore }} → {{ event.stackAfter }}</td></tr>
           </tbody></table>
-          <details><summary>入场条件、叠层与风印记来源</summary><pre v-memo="[report]">{{ JSON.stringify({ conditions: report.effects.entryConditions, properties: report.effects.actorProperties, wind: report.effects.wind }, null, 2) }}</pre></details>
+          <details><summary>入场条件、叠层与风印记来源</summary><pre v-memo="[report]">{{ JSON.stringify({ conditions: report.effects?.entryConditions, properties: report.effects?.actorProperties, wind: report.effects?.wind }, null, 2) }}</pre></details>
         </section>
         <section v-if="report.targetWeakBreak" data-testid="cn-report-weak-break">
           <h3>目标击破与韧性恢复</h3>
@@ -787,18 +787,18 @@
             <tr v-for="event in damagePropertyChecks" :key="event.id" :data-condition-source-id="event.elementId" :data-condition-passed="String(event.passed)"><td>{{ format(event.timeMs/1000) }}</td><td>{{ propertyRecipient(event) }}</td><td>{{ event.effectName }}</td><td>{{ damagePropertyConditionName(event) }}（{{ event.count }}）</td><td>{{ event.passed?'本次生效':'未满足' }}</td></tr>
           </tbody></table></div><details><summary>逐次检查来源</summary><pre v-memo="[report]">{{ JSON.stringify(damagePropertyChecks,null,2) }}</pre></details>
         </details>
-        <details v-if="report.effects.layers?.some(event=>['native-area-check','native-friendly-overlap','native-item-friendly-overlap'].includes(event.kind))" data-testid="cn-report-actor-areas">
+        <details v-if="report.effects?.layers?.some(event=>['native-area-check','native-friendly-overlap','native-item-friendly-overlap'].includes(event.kind))" data-testid="cn-report-actor-areas">
           <summary>角色区域检查</summary><p>按当前静止、平地和在场成员参考检查范围，未观测真实碰撞与地形。已独立施加的增益按自己的寿命结束。</p>
           <div class="report-table-scroll"><table><thead><tr><th>时间（秒）</th><th>来源角色</th><th>本次范围内角色</th></tr></thead><tbody>
-            <tr v-for="event in report.effects.layers.filter(event=>['native-area-check','native-friendly-overlap','native-item-friendly-overlap'].includes(event.kind))" :key="event.id"><td>{{ format(event.timeMs/1000) }}</td><td>{{ propertyRecipient({actorId:event.actorId}) }}</td><td>{{ [...(event.targetIds??event.targetEntityIds??[]),...(event.targetEntityInstanceIds??[])].map(id=>propertyRecipient({targetEntityId:id,actorId:id})).join('、')||'无' }}</td></tr>
+            <tr v-for="event in (report.effects?.layers??[]).filter(event=>['native-area-check','native-friendly-overlap','native-item-friendly-overlap'].includes(event.kind))" :key="event.id"><td>{{ format(event.timeMs/1000) }}</td><td>{{ propertyRecipient({actorId:event.actorId}) }}</td><td>{{ [...(event.targetIds??event.targetEntityIds??[]),...(event.targetEntityInstanceIds??[])].map(id=>propertyRecipient({targetEntityId:id,actorId:id})).join('、')||'无' }}</td></tr>
           </tbody></table></div>
-          <details><summary>区域检查来源</summary><pre v-memo="[report]">{{ JSON.stringify(report.effects.layers.filter(event=>event.sourceAreaInstanceId||['native-friendly-overlap','native-item-friendly-overlap'].includes(event.kind)),null,2) }}</pre></details>
+          <details><summary>区域检查来源</summary><pre v-memo="[report]">{{ JSON.stringify((report.effects?.layers??[]).filter(event=>event.sourceAreaInstanceId||['native-friendly-overlap','native-item-friendly-overlap'].includes(event.kind)),null,2) }}</pre></details>
         </details>
-        <section v-if="report.effects.layers?.some(event=>event.kind==='native-property-layer-injection')" data-testid="cn-report-native-property-layers">
+        <section v-if="report.effects?.layers?.some(event=>event.kind==='native-property-layer-injection')" data-testid="cn-report-native-property-layers">
           <h3>角色／召唤物属性变化</h3>
           <div class="report-table-scroll"><table><thead><tr><th>时间（秒）</th><th>对象</th><th>效果</th><th data-cn-tooltip="有叠层结算时显示结算后的层数，其他行显示本次注入层数">层数</th><th>结果</th></tr></thead><tbody>
             <tr v-for="event in nativePropertyRows" :key="event.id" :data-native-property-operation="event.propertyRemoval?'remove':'apply'" :data-native-element-id="event.elementId"><td>{{ format(event.timeMs/1000) }}</td><td>{{ propertyRecipient(event) }}</td><td>{{ event.effectName }}<span v-if="event.calculationCondition">（{{ damagePropertyConditionName(event) }}）</span><details v-if="event.properties?.length"><summary>{{ propertyChanges(event).length }}项属性</summary><ul><li v-for="property in propertyChanges(event)" :key="property.index">{{ property.effectName }}</li></ul></details></td><td>{{ event.propertyRemoval?'—':event.stackAfter??event.layerCount }}</td><td>{{ event.propertyRemoval?(event.kind==='native-behavior-element-free'?'动作窗口结束':event.kind==='native-element-expiry'?'到期结束':event.kind==='native-source-exit-property-clear'?'来源离场':event.kind==='native-owned-property-remove'?'来源移除':'来源驱散'):event.blocked?'保留已有实例':event.applied?(event.calculationCondition?'按目标条件生效':event.combineType===3?'覆盖生效':event.combineType===1?'共存生效':event.combineType===5?'阻挡生效':'叠层生效'):'条件未满足' }}</td></tr>
-          </tbody></table></div><details><summary>属性叠层来源</summary><pre v-memo="[report]">{{ JSON.stringify(report.effects.layers.filter(event=>event.kind==='native-property-layer-injection'),null,2) }}</pre></details>
+          </tbody></table></div><details><summary>属性叠层来源</summary><pre v-memo="[report]">{{ JSON.stringify((report.effects?.layers??[]).filter(event=>event.kind==='native-property-layer-injection'),null,2) }}</pre></details>
         </section>
         <section v-if="actionImmunityRows.length" data-testid="cn-report-action-immunity">
           <h3>动作免疫状态</h3>
@@ -845,23 +845,23 @@
           </tbody></table>
           <details><summary>自身施加与拒绝来源</summary><pre v-memo="[report]">{{ JSON.stringify(ownAdmissionRejections,null,2) }}</pre></details>
         </section>
-        <section v-if="report.effects.layers?.some(event=>event.kind==='native-executor-exit-buff-clear')" data-testid="cn-report-exit-buff-clears">
+        <section v-if="report.effects?.layers?.some(event=>event.kind==='native-executor-exit-buff-clear')" data-testid="cn-report-exit-buff-clears">
           <h3>实际退场时清除的效果</h3>
           <p>按角色实际离场时点移除，并清理随附状态；独立状态按各自规则结算。</p>
           <table><thead><tr><th>时间（秒）</th><th>角色</th><th>效果</th><th>随附状态</th></tr></thead><tbody>
-            <tr v-for="event in report.effects.layers.filter(event=>event.kind==='native-executor-exit-buff-clear')" :key="event.id"><td>{{ format(event.timeMs/1000) }}</td><td>{{ propertyRecipient(event) }}</td><td>{{ event.effectName }}</td><td>{{ event.count }}</td></tr>
+            <tr v-for="event in (report.effects?.layers??[]).filter(event=>event.kind==='native-executor-exit-buff-clear')" :key="event.id"><td>{{ format(event.timeMs/1000) }}</td><td>{{ propertyRecipient(event) }}</td><td>{{ event.effectName }}</td><td>{{ event.count }}</td></tr>
           </tbody></table>
         </section>
         <section v-if="skillIndexRows.length" data-testid="cn-report-native-slots">
           <h3>技能形态、槽位替换与复原</h3>
           <p>按当前来源选择技能和形态，使用后恢复与实际离场清除分别记录。</p>
-          <p v-if="report.effects.skillIndices.some(event=>event.slot!=null)">到期使用声明的20ms未额外变速参考时钟；不是按配置毫秒直接截断。</p>
+          <p v-if="(report.effects?.skillIndices??[]).some(event=>event.slot!=null)">到期使用声明的20ms未额外变速参考时钟；不是按配置毫秒直接截断。</p>
           <table><thead><tr><th>时间（秒）</th><th>槽位</th><th>实际技能</th><th>形态</th><th>方式</th></tr></thead><tbody>
             <tr v-for="event in skillIndexRows" :key="event.id"><td>{{ format(event.timeMs/1000) }}</td><td>{{ event.slot??'当前技能' }}</td><td>{{ event.skillId }}</td><td>{{ event.index }}</td><td>{{ event.slot!=null?(event.sourcePolicy==='native-base-slot-restore'?'复原':'替换'):event.operation==='source-field-exit-dispose'?'离场清除':event.operation==='apply'?'形态切换':'移除恢复' }}</td></tr>
           </tbody></table>
-          <details><summary>持续时间来源</summary><pre v-memo="[report]">{{ JSON.stringify(report.effects.skillIndices.filter(event=>event.kind==='source-original-skill-duration'),null,2) }}</pre></details>
+          <details><summary>持续时间来源</summary><pre v-memo="[report]">{{ JSON.stringify((report.effects?.skillIndices??[]).filter(event=>event.kind==='source-original-skill-duration'),null,2) }}</pre></details>
         </section>
-        <details v-if="skillIndexRows.length" data-testid="cn-report-skill-index-source"><summary>形态与清除来源</summary><pre v-memo="[report]">{{ JSON.stringify(report.effects.skillIndices,null,2) }}</pre></details>
+        <details v-if="skillIndexRows.length" data-testid="cn-report-skill-index-source"><summary>形态与清除来源</summary><pre v-memo="[report]">{{ JSON.stringify(report.effects?.skillIndices,null,2) }}</pre></details>
         <h3>动作与覆盖范围</h3>
         <table><thead><tr><th>动作</th><th>技能</th><th>开始／结束（秒）</th><th>已选／总指令</th></tr></thead>
           <tbody><tr v-for="a in report.actions" :key="a.id"><td>{{ a.id }}</td><td>{{ a.skillId }}</td><td>{{ format(a.startMs/1000) }} / {{ format(a.endMs/1000) }}</td><td>{{ coverage(a.id) }}</td></tr></tbody></table>
@@ -894,7 +894,7 @@ import {describeCnNativeProperty} from '../../data/cnBattlePropertyDisplay';
 import {compareSourceSequencePaths} from '../../domain/actionSourceSequence';
 import {CN_MARK_ELEMENT_NAMES,CN_MARK_LABELS as markNames} from '../../domain/cnCommonMarks';
 import {CN_PET_JOINT_STRIKE_SLOT} from '../../domain/cnPetPlanning';
-import {CN_PUBLIC_BETA_BUILD} from '../../simulation/compiler/cnSourceSnapshot';
+import {CN_LIVE_35102511_SOURCE_ID,CN_PUBLIC_BETA_BUILD,isCnLive35102511Build} from '../../simulation/compiler/cnSourceSnapshot';
 import CnCritModeControl from './CnCritModeControl.vue';
 import CnReportSummary from './CnReportSummary.vue';
 import CnDamageDonutPanel from './CnDamageDonutPanel.vue';
@@ -965,7 +965,11 @@ const petFormChangesByInstance=computed(()=>{
   }
   return result;
 });
-const reportVersion=computed(()=>String(props.report.identity.dataBuild??props.report.identity.build)===CN_PUBLIC_BETA_BUILD?'公测':'三测');
+const reportVersion=computed(()=>{
+  const build=String(props.report?.identity?.dataBuild??props.report?.identity?.build??'');
+  if(isCnLive35102511Build(build)||props.report?.identity?.sourceSnapshotId===CN_LIVE_35102511_SOURCE_ID)return '正式服';
+  return build===CN_PUBLIC_BETA_BUILD?'公测':'三测';
+});
 const transferredShieldIds=computed(()=>new Set((props.report.effects?.layers??[])
   .filter(e=>e.kind==='native-source-player-shield-transfer'&&e.newShieldId).map(e=>e.newShieldId)));
 const worldClockTargets=source=>{
@@ -1104,7 +1108,7 @@ const isLoadoutRecorder=event=>{
     identity.elementLifetime?.sourceDurationMs===-1&&!(bound?.modifiers?.length);
 };
 const loadoutConditionTriggerCount=computed(()=>{
-  const effects=props.report.effects,causes=new Set();
+  const effects=props.report.effects??{},causes=new Set();
   for(const event of effects.loadoutLifecycle??[]){
     const source=event.sourceIdentity;
     if(!['EFFECT_APPLIED','EFFECT_REFRESHED'].includes(event.type))continue;
@@ -1212,7 +1216,7 @@ function lifeEndLabel(life){
   return mainStopLabels[life.termination]??life.termination;
 }
 const effectLabels={wind:'风印记',windRefundTriggers:'风印记返还触发与注入状态',light:'光印记',bond:'结缘',actorProperties:'角色属性',entryConditions:'入场定弦条件',sourceBuffs:'源Buff生命周期',sourceBuffAcquisitions:'获取元素',independentOwnInjections:'独立自身注入回执（非最终印记准入）',freeze:'冻结',layers:'元素层数与属性注入',counterTriggers:'阈值触发',counterDispels:'驱散',equipment:'装备',loadoutLifecycle:'装配Buff生命周期'};
-const skillIndexRows=computed(()=>props.report.effects.skillIndices?.filter(event=>event.slot!=null||event.applied&&Number.isInteger(event.index))??[]);
+const skillIndexRows=computed(()=>props.report.effects?.skillIndices?.filter(event=>event.slot!=null||event.applied&&Number.isInteger(event.index))??[]);
 effectLabels.heroGradeElements='六弦初始效果与触发';effectLabels.heroGradeLifecycle='六弦会心生命周期';
 effectLabels.skillIndices='技能形态';
 effectLabels.freezeAdmissions='冻结条件检查';

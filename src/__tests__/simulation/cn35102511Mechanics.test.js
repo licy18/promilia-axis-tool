@@ -11,6 +11,11 @@ import {projectCnLivePetUltimateCooldown,selectCnPetGeneCooldownSlots} from '../
 import {compileCnNativeLayerState} from '../../simulation/mechanics/cnNativeLayerState';
 import {createCnCombatTimelineAdapter} from '../../simulation/mechanics/cnCombatTimelineAdapter';
 import {createEffectRuntimeTimeline,resolveActiveEffectsAt} from '../../simulation/runtime/effectRuntimeTimeline';
+import {CN_PLANNING_CATALOGS} from '../../data/cnCurrentPlanningCatalog';
+import liveCultivationCatalog from '../../data/cn35102511CultivationCatalog.json';
+import {CN_PLANNING_MODE,createCnPlanningActionDraft,normalizeCnPlanning,resolveCnPlanningSource} from '../../domain/cnPlanningDraft';
+import {buildCnNewHeroDefaultBaseline} from '../../domain/cnLoadoutDefaults';
+import {createCnPlanningWorkerRuntime} from '../../features/workbench/cnPlanningWorkerRuntime';
 
 const soulEntry=1900680;
 const actorId='actor-104001';
@@ -198,4 +203,48 @@ describe('35102511 source-bound native mechanics',()=>{
     expect([0.3,0.6,0.9,1.2,1.5].map(v=>runAdapter(live,v).delta)).toEqual([0,0,0,1,1]);
     expect([0.3,0.6,0.9,1.2,1.5].map(v=>Number(runAdapter(betaBuild,v).delta.toFixed(2)))).toEqual([0.3,0.6,0.9,1.2,1.5]);
   });
+
+  it('executes Ruby 103002 periodic LayerControl triggers (103002440->103002435->103002048) without crashing for grades 0 and 4',async()=>{
+    const catalog=CN_PLANNING_CATALOGS.find(row=>row.sourceSnapshotId===liveSource);
+    const planning=normalizeCnPlanning({mode:CN_PLANNING_MODE,source:catalog});
+    const hero=resolveCnPlanningSource(planning).heroes.find(row=>row.characterId===103002);
+    const skillOf=kind=>hero.actions.find(a=>a.actionKind===kind&&!a.autoTriggeredOnly&&!a.libraryHidden);
+    const make=(id,kind,startMs)=>createCnPlanningActionDraft({
+      catalog,id,characterId:103002,skillId:skillOf(kind).skillId,startMs,
+      ...(kind==='normal-attack'?{normalInputMode:'tap'}:{}),
+    });
+    const worker=createCnPlanningWorkerRuntime();
+    for(const [grade,secondHeavyMs,expectedTriggerId,expectedTickCount] of [[0,6560,103002435,6],[4,6680,103002446,8]]){
+      const actions=[
+        make('r-h0','charged-attack',0),
+        make('r-r1','ultimate',540),
+        make('r-a2','normal-attack',6340),
+        make('r-h3','charged-attack',secondHeavyMs),
+      ];
+      const baseline=buildCnNewHeroDefaultBaseline(liveCultivationCatalog,103002,{
+        grade,initialEnergy:100,maxHp:1e8,targetToughness:100000,ordinaryCritical:0,
+      });
+      for(const resultMode of ['edit-fast','full']){
+        const response=await worker({
+          kind:'cn-planning',
+          resultMode,
+          bossScope:true,
+          options:{
+            planning,
+            actions,
+            teamSlots:[{characterId:103002}],
+            baseline,
+            observationMs:15000,
+          },
+        });
+        expect(response.ok,`grade=${grade} mode=${resultMode} error=${response.error??''}`).toBe(true);
+        if(resultMode==='full'){
+          const layers=response.report?.effects?.layers??[];
+          const timerTicks=layers.filter(row=>row.kind==='native-owner-time-trigger'&&row.policy==='source-owner-time-loop-layer-control-reference');
+          expect(timerTicks,`grade=${grade} should tick trigger ${expectedTriggerId}`).toHaveLength(expectedTickCount);
+          expect(timerTicks.every(row=>row.elementId===expectedTriggerId)).toBe(true);
+        }
+      }
+    }
+  },60000);
 });

@@ -356,6 +356,19 @@ export function expandCnLinearInputs({sourceProject,scenario,gameData,contract,i
       const expanded=expandCnCounterSuccessors({project:projectAt(state),scenario:state,gameData,contract:counterContract});
       ids.add(actionId);return expanded;
     };
+    const resolveAutoChainSemanticId=(scenario,actionId)=>{
+      let id=actionId;
+      const seen=new Set();
+      while(id&&!seen.has(id)){
+        seen.add(id);
+        const triggered=scenario.cnTriggeredSkillDerivations?.find(d=>d.actionId===id)?.semanticActionId;
+        if(triggered&&triggered!==id){id=triggered;continue;}
+        const counter=scenario.cnCounterDerivations?.find(d=>d.actionId===id)?.sourceActionId;
+        if(counter&&counter!==id){id=counter;continue;}
+        break;
+      }
+      return id;
+    };
     for(let i=checkpoint?terminalIndex:1;;i++) {
       // Stop before any dispatch that depends on the next authored time.
       if((checkpoints||onTerminalCheckpoint)&&!checkpoint&&i===terminalIndex){
@@ -377,14 +390,14 @@ export function expandCnLinearInputs({sourceProject,scenario,gameData,contract,i
       if(i===binding.inputs.length){
         if(!autoNormalChain)break;
         const current=next.actions.at(-1);
-        const semanticId=next.cnTriggeredSkillDerivations?.find(d=>d.actionId===current.id)?.semanticActionId??current.id;
+        const semanticId=resolveAutoChainSemanticId(next,current.id);
         if(!autoNormalChain.actionIds.includes(semanticId))throw new Error('CN resource chain seed is not the terminal source input');
         const state=previewPrefix(next);inputPreviewState=state;inputPreviewScenario=next;
         collectDisplayFacts(state,next.actions);
         const simulation={cnActionProgramRuns:state.programRuns,cnActionBridges:state.actionBridges,cnNativeCounters:state.nativeCounters,
           cnNormalPressContinuations:state.normalPressContinuations};
-        const windows=projectCnNormalContinuations({scenario:next,contract:working,simulation}).filter(window=>window.actionId===semanticId&&
-          (window.executingActionId??window.actionId)===current.id);
+        const windows=projectCnNormalContinuations({scenario:next,contract:working,simulation}).filter(window=>
+          (window.actionId===semanticId||window.actionId===current.id)&&(window.executingActionId??window.actionId)===current.id);
         const life=state.programRuns.mainSkillLifecycles.find(life=>life.actionId===current.id);
         const resources=time=>autoNormalChain.counterElementIds.map(elementId=>[elementId,
           state.nativeCounters.filter(event=>event.elementId===elementId&&event.actorId===current.actorId&&event.timeMs<=time).at(-1)?.after??0]);
@@ -396,7 +409,11 @@ export function expandCnLinearInputs({sourceProject,scenario,gameData,contract,i
         if(autoSeen.has(sourceState)){finish();break;}
         autoSeen.add(sourceState);
         if(autoNormalChain.policy==='source-window-bounded-normal-inputs'){
-          const members=new Set([semanticId,...(next.cnTriggeredSkillDerivations??[]).filter(derived=>derived.semanticActionId===semanticId).map(derived=>derived.actionId)]);
+          const members=new Set([
+            semanticId,
+            ...(next.cnTriggeredSkillDerivations??[]).filter(derived=>derived.semanticActionId===semanticId).map(derived=>derived.actionId),
+            ...(next.cnCounterDerivations??[]).filter(derived=>resolveAutoChainSemanticId(next,derived.actionId)===semanticId).map(derived=>derived.actionId),
+          ]);
           for(const action of next.actions.filter(action=>members.has(action.id))){
             const memberLife=state.programRuns.mainSkillLifecycles.find(life=>life.actionId===action.id);
             autoSeen.add(JSON.stringify([action.skillId,memberLife?.formIndex,stockState]));

@@ -150,3 +150,48 @@ it('uses the current projected stop when a refreshed prefix has no guide',async(
   expect(result.normalChainPlan.actions[0].startMs).toBe(4660);
   expect(preview).toHaveBeenCalledTimes(2);
 });
+
+it('auto-advances live 35102511 Xiaoyu H@0 click normal-chain past the 1320..1720ms heavy window and permits Ruby dodge-attack',async()=>{
+  const [{CN_PLANNING_CATALOGS},{CN_LIVE_35102511_SOURCE_ID},{CN_PLANNING_MODE,normalizeCnPlanning,resolveCnPlanningSource},
+    {buildCnNewHeroDefaultBaseline},{default:liveCultivation}]=await Promise.all([
+    import('../../data/cnCurrentPlanningCatalog'),
+    import('../../simulation/compiler/cnSourceSnapshot'),
+    import('../../domain/cnPlanningDraft'),
+    import('../../domain/cnLoadoutDefaults'),
+    import('../../data/cn35102511CultivationCatalog.json'),
+  ]);
+  const liveCatalog=CN_PLANNING_CATALOGS.find(row=>row.sourceSnapshotId===CN_LIVE_35102511_SOURCE_ID);
+  const livePlanning=normalizeCnPlanning({mode:CN_PLANNING_MODE,source:liveCatalog});
+  const liveSource=resolveCnPlanningSource(livePlanning);
+  const liveWorker=createCnPlanningWorkerRuntime();
+
+  const xiaoyu=liveSource.heroes.find(row=>row.characterId===101010);
+  const xiaoyuIds=Array.from({length:xiaoyu.normalChain.maxInputs},(_,i)=>`live-xy-${i}`);
+  const xiaoyuBase=buildCnNewHeroDefaultBaseline(liveCultivation,101010,{grade:4,initialEnergy:100,maxHp:1e8,targetToughness:100000,ordinaryCritical:0});
+  const h0=createCnPlanningActionDraft({catalog:liveCatalog,id:'h0',characterId:101010,skillId:10101010,startMs:0});
+  const handoffQuery={actorId:'actor-101010',actionId:'h0',next:{actorId:'actor-101010',inputType:1,skillId:10101001,gesture:'tap'}};
+
+  const clicked=await liveWorker({kind:'cn-planning',bossScope:true,resultMode:'normal-chain',options:{
+    planning:livePlanning,teamSlots:[{characterId:101010}],actions:[h0],observationMs:30000,baseline:xiaoyuBase,
+    normalChain:{ids:xiaoyuIds,characterId:101010,skillId:10101001,startMs:1320,handoffQuery},
+  }});
+  expect(clicked.ok,clicked.error).toBe(true);
+  expect(clicked.report.normalChainPlan.actions.map(action=>action.startMs)).toEqual([1740,2100,2720,3520,4040]);
+
+  const dropped=await liveWorker({kind:'cn-planning',bossScope:true,resultMode:'normal-chain',options:{
+    planning:livePlanning,teamSlots:[{characterId:101010}],actions:[h0],observationMs:30000,baseline:xiaoyuBase,
+    normalChain:{ids:xiaoyuIds,characterId:101010,skillId:10101001,startMs:1320},
+  }});
+  expect(dropped).toMatchObject({ok:false,error:expect.stringContaining('派生重击')});
+
+  const ruby=liveSource.heroes.find(row=>row.characterId===103002);
+  const rubyIds=Array.from({length:ruby.normalChain.maxInputs},(_,i)=>`live-ruby-${i}`);
+  const rubyBase=buildCnNewHeroDefaultBaseline(liveCultivation,103002,{grade:0,initialEnergy:100,maxHp:1e8,targetToughness:100000,ordinaryCritical:0});
+  const d0=createCnPlanningActionDraft({catalog:liveCatalog,id:'d0',characterId:103002,skillId:10300214,startMs:0});
+  const rubyDodge=await liveWorker({kind:'cn-planning',bossScope:true,resultMode:'normal-chain',options:{
+    planning:livePlanning,teamSlots:[{characterId:103002}],actions:[d0],observationMs:30000,baseline:rubyBase,
+    normalChain:{ids:rubyIds,characterId:103002,skillId:10300201,startMs:40},
+  }});
+  expect(rubyDodge.ok,rubyDodge.error).toBe(true);
+  expect(rubyDodge.report.actions.find(action=>action.id===rubyIds[0])?.skillId).toBe(10300215);
+},60000);

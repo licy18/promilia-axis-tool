@@ -676,7 +676,7 @@ export function createCnPlanningWorkerRuntime({loadTemplate=defaultTemplate,load
       if(input.project.metadata?.recoveredAbyssCalculation)
         report.recoveredAbyssCalculation=input.project.metadata.recoveredAbyssCalculation;
       if(!editFast&&captureCnTimelineReview)report.timelineReview=projectCnTimelineReview(result,report);
-      if(key&&last?.key===key&&Array.isArray(last.report.displayFacts)){
+      if(!editFast&&Array.isArray(report.deltas)&&!Array.isArray(report.displayFacts)&&key&&last?.key===key&&Array.isArray(last.report.displayFacts)){
         const display=last.report;
         report.displayFacts=display.displayFacts;
         report.actionCompletions=projectCnFullReportActionCompletions(report);

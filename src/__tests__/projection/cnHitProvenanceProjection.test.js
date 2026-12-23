@@ -927,4 +927,32 @@ describe('read-only joins and bounded origin graphs',()=>{
     expect(history.availableFilters.find(row=>row.id==='history')).toMatchObject({disabled:true,disabledReason:'本击无记录'});
     expect(projectHitOrigins(index,selection,'all',2)).toMatchObject({truncated:true,nodes:expect.arrayContaining([expect.any(Object)])});
   });
+
+  it('projects 35102511 derived names for 10900241 and 10101042 using the live snapshot id',()=>{
+    const makeHit=(key,timeMs,actorId,skillId,controlId,formIndex)=>({
+      hitKey:key,trackKey:HP,actorId,actionId:`act-${key}`,targetId:'enemy',timeMs,
+      before:{enemyHp:{currentValue:100000}},after:{enemyHp:{currentValue:99500}},
+      sourceIdentity:{skillId,controlId,formIndex},
+      calculationTrace:[{name:'element',stepContext:{elementType:1}}],
+    });
+    const hits=[
+      makeHit('s0',100,'actor-109002',10900241,10900241,0),
+      makeHit('s1',200,'actor-109002',10900241,10900241,1),
+      makeHit('x0',300,'actor-101010',10101042,10101042,0),
+      makeHit('x1',400,'actor-101010',10101042,10101042,1),
+    ];
+    const report={
+      identity:{build:'35102511',dataBuild:'35102511',sourceSnapshotId:'cn-pc-35102511-planning'},
+      actions:[],
+      snapshots:hits,
+      deltas:hits.map(hit=>({hitKey:hit.hitKey,trackKey:HP,actorId:hit.actorId,actionId:hit.actionId,targetId:'enemy',timeMs:hit.timeMs,delta:500,sourceIdentity:hit.sourceIdentity})),
+      planningAdapter:{actionPresentations:{10900241:{actionKind:'charged-attack',standardName:'重击'},10101042:{actionKind:'charged-attack',standardName:'重击'}}},
+    };
+    const index=getCnHitIndex(report,'live-derived-names');
+    const nameOf=key=>projectHitDetail(index,findHit(index,row=>row.hitKey===key)).context.skill;
+    expect(nameOf('s0')).toMatchObject({name:'重击突刺',variantName:'重击突刺'});
+    expect(nameOf('s1')).toMatchObject({name:'勇毅投枪',variantName:'勇毅投枪'});
+    expect(nameOf('x0')).toMatchObject({variantName:'特殊重击'});
+    expect(nameOf('x1')).toMatchObject({variantName:'强化特殊重击'});
+  });
 });

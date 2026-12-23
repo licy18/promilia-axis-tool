@@ -8652,6 +8652,257 @@ describe('TimelineGridPreview', () => {
       settledFourWrapper.unmount();
     }
   });
+
+  it('r61: 35102511 Xiaoyu grade-4 drag of Heavy past Enhanced A3 shows earliest 8860ms & safe 9740ms snaps and switches ghost/block display 0ms live across all 4 zones', async () => {
+    const live = 'cn-pc-35102511-planning';
+    const trackWidth = 3000;
+    const durationMs = 30000;
+    const xForMs = ms => (ms / durationMs) * trackWidth;
+    const grade4Baseline = { initialEnergy: 100, grade: 4 };
+    const actions = [
+      {
+        id: 'xy-r',
+        type: 'skill',
+        actorId: 'actor-101010',
+        actorCharacterId: 101010,
+        skillId: 10101013,
+        inputSkillId: 10101013,
+        actionKind: 'ultimate',
+        inputActionKind: 'ultimate',
+        name: '星决技',
+        timelineName: '星决技',
+        shortName: 'R',
+        startMs: 0,
+        durationMs: 7800,
+        displayDurationMs: 5160,
+        displayNaturalDurationMs: 5160,
+        optimalDisplayCutoffMs: 5160,
+        sourceSnapshotId: live,
+        timing: { source: 'cn-planning', status: 'pending', needsTimingData: true },
+      },
+      {
+        id: 'xy-h1',
+        type: 'skill',
+        actorId: 'actor-101010',
+        actorCharacterId: 101010,
+        skillId: 10101042,
+        inputSkillId: 10101010,
+        actionKind: 'charged-attack',
+        inputActionKind: 'charged-attack',
+        name: '强化特殊重击',
+        timelineName: '强化特殊重击',
+        shortName: 'H',
+        display: { familyName: '重击', variantName: '强化特殊重击', variantKey: 'enhanced-special-heavy', badge: '强特' },
+        provisionalDerived: true,
+        presentationHint: {
+          skillId: 10101042,
+          controlId: 10101042,
+          formIndex: 1,
+          sourceContext: { predecessorControlId: 10101013, predecessorFormIndex: 0, inputGesture: 'tap' },
+          display: { familyName: '重击', variantName: '强化特殊重击', variantKey: 'enhanced-special-heavy', badge: '强特' },
+        },
+        startMs: 5160,
+        durationMs: 3420,
+        displayDurationMs: 520,
+        displayNaturalDurationMs: 520,
+        optimalDisplayCutoffMs: 520,
+        sourceSnapshotId: live,
+        timing: { source: 'cn-planning', status: 'pending', needsTimingData: true },
+      },
+      {
+        id: 'xy-a1',
+        type: 'skill',
+        actorId: 'actor-101010',
+        actorCharacterId: 101010,
+        skillId: 10101001,
+        inputSkillId: 10101001,
+        actionKind: 'normal-attack',
+        inputActionKind: 'normal-attack',
+        normalInputMode: 'tap',
+        name: '强化普攻 1/3',
+        timelineName: '强化普攻 1/3',
+        shortName: 'A1',
+        display: { familyName: '普攻', variantName: '强化普攻 1/3', variantKey: 'enhanced-normal', stage: 1, stageCount: 3, badge: '强1' },
+        provisionalDerived: true,
+        presentationHint: {
+          skillId: 10101001,
+          controlId: 10101001,
+          formIndex: 1,
+          sourceContext: { predecessorControlId: 10101042, predecessorFormIndex: 1, inputGesture: 'tap' },
+          display: { familyName: '普攻', variantName: '强化普攻 1/3', variantKey: 'enhanced-normal', stage: 1, stageCount: 3, badge: '强1' },
+        },
+        startMs: 6180,
+        durationMs: 3600,
+        displayDurationMs: 1100,
+        displayNaturalDurationMs: 1100,
+        optimalDisplayCutoffMs: 1100,
+        sourceSnapshotId: live,
+        timing: { source: 'cn-planning', status: 'pending', needsTimingData: true },
+      },
+      {
+        id: 'xy-a2',
+        type: 'skill',
+        actorId: 'actor-101010',
+        actorCharacterId: 101010,
+        skillId: 10101004,
+        inputSkillId: 10101001,
+        actionKind: 'normal-attack',
+        inputActionKind: 'normal-attack',
+        normalInputMode: 'tap',
+        name: '强化普攻 2/3',
+        timelineName: '强化普攻 2/3',
+        shortName: 'A2',
+        display: { familyName: '普攻', variantName: '强化普攻 2/3', variantKey: 'enhanced-normal', stage: 2, stageCount: 3, badge: '强2' },
+        provisionalDerived: true,
+        presentationHint: {
+          skillId: 10101004,
+          controlId: 10101004,
+          formIndex: 1,
+          sourceContext: { predecessorControlId: 10101001, predecessorFormIndex: 1, inputGesture: 'tap' },
+          display: { familyName: '普攻', variantName: '强化普攻 2/3', variantKey: 'enhanced-normal', stage: 2, stageCount: 3, badge: '强2' },
+        },
+        startMs: 7400,
+        durationMs: 4680,
+        displayDurationMs: 960,
+        displayNaturalDurationMs: 960,
+        optimalDisplayCutoffMs: 960,
+        sourceSnapshotId: live,
+        timing: { source: 'cn-planning', status: 'pending', needsTimingData: true },
+      },
+      {
+        id: 'xy-a3',
+        type: 'skill',
+        actorId: 'actor-101010',
+        actorCharacterId: 101010,
+        skillId: 10101005,
+        inputSkillId: 10101001,
+        actionKind: 'normal-attack',
+        inputActionKind: 'normal-attack',
+        normalInputMode: 'tap',
+        name: '强化普攻 3/3',
+        timelineName: '强化普攻 3/3',
+        shortName: 'A3',
+        display: { familyName: '普攻', variantName: '强化普攻 3/3', variantKey: 'enhanced-normal', stage: 3, stageCount: 3, badge: '强3' },
+        provisionalDerived: true,
+        presentationHint: {
+          skillId: 10101005,
+          controlId: 10101005,
+          formIndex: 1,
+          sourceContext: { predecessorControlId: 10101004, predecessorFormIndex: 1, inputGesture: 'tap' },
+          display: { familyName: '普攻', variantName: '强化普攻 3/3', variantKey: 'enhanced-normal', stage: 3, stageCount: 3, badge: '强3' },
+        },
+        startMs: 8840,
+        durationMs: 3400,
+        displayDurationMs: 500,
+        displayNaturalDurationMs: 500,
+        optimalDisplayCutoffMs: 500,
+        sourceSnapshotId: live,
+        timing: { source: 'cn-planning', status: 'pending', needsTimingData: true },
+      },
+      {
+        id: 'xy-h2',
+        type: 'skill',
+        actorId: 'actor-101010',
+        actorCharacterId: 101010,
+        skillId: 10101042,
+        inputSkillId: 10101010,
+        actionKind: 'charged-attack',
+        inputActionKind: 'charged-attack',
+        name: '强化特殊重击',
+        timelineName: '强化特殊重击',
+        shortName: 'H',
+        display: { familyName: '重击', variantName: '强化特殊重击', variantKey: 'enhanced-special-heavy', badge: '强特' },
+        provisionalDerived: true,
+        presentationHint: {
+          skillId: 10101042,
+          controlId: 10101042,
+          formIndex: 1,
+          sourceContext: { predecessorControlId: 10101005, predecessorFormIndex: 1, inputGesture: 'tap' },
+          display: { familyName: '重击', variantName: '强化特殊重击', variantKey: 'enhanced-special-heavy', badge: '强特' },
+        },
+        startMs: 9740,
+        durationMs: 3420,
+        displayDurationMs: 520,
+        displayNaturalDurationMs: 520,
+        optimalDisplayCutoffMs: 520,
+        sourceSnapshotId: live,
+        timing: { source: 'cn-planning', status: 'pending', needsTimingData: true },
+      },
+    ];
+    const wrapper = mount(TimelineGridPreview, {
+      attachTo: document.body,
+      props: createTimelineProps({
+        planningMode: true,
+        compactPlanning: true,
+        cnStaticHandoffCatalog: true,
+        cnPlanningSourceSnapshotId: live,
+        cnPlanningReport: null,
+        cnPlanningReportCurrent: false,
+        cnPlanningBaseline: grade4Baseline,
+        cnPlanningBaselinesByCharacter: { 101010: grade4Baseline },
+        durationMs,
+        actors: [{ id: 'actor-101010', characterId: 101010, name: '涂山小玉', role: '主输出' }],
+        actions,
+        selectedActionId: 'xy-h2',
+      }),
+    });
+    await nextTick();
+    wrapper.get('[data-testid="workbench-timeline-lane"]').element.getBoundingClientRect = () => createRect(0, 0, trackWidth, 200);
+    try {
+      const h2Block = wrapper.get('[data-testid="workbench-timeline-action"][data-action-id="xy-h2"]');
+      h2Block.element.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, button: 0, clientX: xForMs(9740), clientY: 60 }));
+
+      const getGhost = () => document.body.querySelector('[data-testid="cn-action-drag-ghost"]');
+      const getH2Block = () => wrapper.get('[data-testid="workbench-timeline-action"][data-action-id="xy-h2"]');
+
+      // 1) Drag to 8860ms (+20ms after A3): snaps to earliest 8860ms, ghost & block switch to 强化重击 (强), NO 保伤待核
+      window.dispatchEvent(new MouseEvent('pointermove', { clientX: xForMs(8860), clientY: 60 }));
+      await nextTick();
+      const markers = wrapper.findAll('[data-testid="cn-handoff-marker"]');
+      expect(markers.map(m => Number(m.attributes('data-input-ms'))).sort((a, b) => a - b)).toEqual([8860, 9740]);
+      expect(markers.every(m => m.attributes('data-snap-eligible') === 'true')).toBe(true);
+      const ghostAtEarliest = getGhost();
+      expect(ghostAtEarliest).not.toBeNull();
+      expect(ghostAtEarliest.textContent).toContain('强化重击');
+      expect(ghostAtEarliest.querySelector('[data-testid="cn-action-drag-ghost-form-badge"]')?.textContent).toBe('强');
+      expect(ghostAtEarliest.textContent).not.toContain('保伤待核');
+      expect(getH2Block().attributes('data-form-variant')).toBe('enhanced-heavy');
+      expect(getH2Block().attributes('data-display-duration-ms')).toBe('1000');
+
+      // 2) Drag to 10280ms (+1440ms inside bond): switches to 强化重击 (强)
+      window.dispatchEvent(new MouseEvent('pointermove', { clientX: xForMs(10280), clientY: 60 }));
+      await nextTick();
+      const ghostAtLateBond = getGhost();
+      expect(ghostAtLateBond?.textContent).toContain('强化重击');
+      expect(ghostAtLateBond?.querySelector('[data-testid="cn-action-drag-ghost-form-badge"]')?.textContent).toBe('强');
+      expect(getH2Block().attributes('data-form-variant')).toBe('enhanced-heavy');
+
+      // 3) Drag to 9760ms (within 6px of 9740ms safe): snaps to safe 9740ms, switches to 强化特殊重击 (强特)
+      window.dispatchEvent(new MouseEvent('pointermove', { clientX: xForMs(9760), clientY: 60 }));
+      await nextTick();
+      expect(wrapper.get('[data-testid="cn-action-drag-align-line"]').attributes('data-start-ms')).toBe('9740');
+      expect(wrapper.get('[data-testid="cn-action-drag-align-line"]').attributes('data-handoff-snap')).toBe('safe');
+      const ghostAtSafe = getGhost();
+      expect(ghostAtSafe?.textContent).toContain('强化特殊重击');
+      expect(ghostAtSafe?.querySelector('[data-testid="cn-action-drag-ghost-form-badge"]')?.textContent).toBe('强特');
+      expect(getH2Block().attributes('data-form-variant')).toBe('enhanced-special-heavy');
+      expect(getH2Block().attributes('data-display-duration-ms')).toBe('520');
+
+      // 4) Drag outside bond (15000ms > 14660ms): reverts to base 重击 with no badge
+      window.dispatchEvent(new MouseEvent('pointermove', { clientX: xForMs(15000), clientY: 60 }));
+      await nextTick();
+      const ghostOutOfBond = getGhost();
+      expect(ghostOutOfBond?.querySelector('.cn-action-drag-ghost-name')?.textContent).toBe('重击');
+      expect(ghostOutOfBond?.querySelector('[data-testid="cn-action-drag-ghost-form-badge"]')).toBeNull();
+      expect(getH2Block().attributes('data-form-variant')).toBe('heavy');
+      expect(getH2Block().attributes('data-display-duration-ms')).toBe('1120');
+
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+      await nextTick();
+    } finally {
+      wrapper.unmount();
+    }
+  });
 });
 
 function createTimelineProps(overrides = {}) {

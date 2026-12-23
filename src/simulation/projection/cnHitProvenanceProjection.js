@@ -4,7 +4,7 @@ import { CN_MARK_ELEMENT_NAMES, CN_MARK_LABELS } from '../../domain/cnCommonMark
 import { describeCnNativeProperty, formatCnNativePropertyDelta } from '../../data/cnBattlePropertyDisplay';
 import propertyDisplay from '../../data/cnBattlePropertyDisplay.json';
 import { CN_PLANNING_CATALOGS } from '../../data/cnCurrentPlanningCatalog';
-import { CN_LIVE_35102511_SOURCE_ID, CN_PUBLIC_BETA_BUILD, CN_PUBLIC_BETA_SOURCE_ID } from '../compiler/cnSourceSnapshot';
+import { CN_LIVE_35102511_SOURCE_ID, CN_PUBLIC_BETA_BUILD, CN_PUBLIC_BETA_SOURCE_ID, isCnLive35102511Build } from '../compiler/cnSourceSnapshot';
 import { formatCnSkillNameWithHitLabel, resolveCnSpecialHitLabel } from '../../domain/cnSpecialHitLabels';
 
 const HP = 'enemyHpDamage';
@@ -109,11 +109,13 @@ function skillPresentation(report, skillId, action, controlId, formIndex, identi
     return {name:familyName??standardName,variantName:standardName,familyName,kind:inputKind??null,standardName};
   }
   const isPublicBeta=report.identity?.build===CN_PUBLIC_BETA_BUILD;
-  if(isPublicBeta&&skillId===10900241&&[0,1,2].includes(formIndex)&&(controlId==null||controlId===10900241)){
+  const isLive35102511=isCnLive35102511Build(report.identity?.build)||report.identity?.sourceSnapshotId===CN_LIVE_35102511_SOURCE_ID;
+  const supportsDerivedNames=isPublicBeta||isLive35102511;
+  if(supportsDerivedNames&&skillId===10900241&&[0,1,2].includes(formIndex)&&(controlId==null||controlId===10900241)){
     const name=formIndex===0?'重击突刺':'勇毅投枪';
     return {name,variantName:name,familyName:'重击',kind:'charged-attack',standardName:'重击'};
   }
-  const derivedForm=isPublicBeta&&controlId===skillId&&Number.isSafeInteger(formIndex)?publicBetaDerivedNames[controlId]:null;
+  const derivedForm=supportsDerivedNames&&controlId===skillId&&Number.isSafeInteger(formIndex)?publicBetaDerivedNames[controlId]:null;
   const publicName=derivedForm?.forms[formIndex];
   if(publicName){
     const {familyName,standardName}=derivedForm;
@@ -122,8 +124,9 @@ function skillPresentation(report, skillId, action, controlId, formIndex, identi
   }
   // Full reports preserve the execution control and form even when no UI display has been projected.
   const derived=skillId===10101042&&controlId===skillId&&Number.isSafeInteger(formIndex)&&
-    isPublicBeta?
-    getCnPlanningActionPresentation(skillId,formIndex,source,CN_PUBLIC_BETA_SOURCE_ID,controlId):null;
+    supportsDerivedNames?
+    getCnPlanningActionPresentation(skillId,formIndex,source,
+      report.identity?.sourceSnapshotId??(isLive35102511?CN_LIVE_35102511_SOURCE_ID:CN_PUBLIC_BETA_SOURCE_ID),controlId):null;
   const projected=action?.display;
   const provesOtherForm=formIndex!=null&&projected?.evidence?.formIndex!=null&&projected.evidence.formIndex!==formIndex||
     controlId!=null&&projected?.evidence?.controlId!=null&&projected.evidence.controlId!==controlId;

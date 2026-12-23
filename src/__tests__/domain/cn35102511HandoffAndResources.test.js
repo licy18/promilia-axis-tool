@@ -14,7 +14,7 @@ import {CN_PLANNING_REFERENCE_BASELINE} from '../../domain/cnPlanningCalculation
 import {loadCnCharacterRuntimeSource} from '../../data/cnCharacterRuntimeSource';
 import {CN_STATIC_HANDOFF_CATALOG,lookupCnStaticHandoffEntry,lookupCnStaticNormalRoute} from '../../domain/cnStaticHandoffCatalog';
 import {listCnChargeTierPresets} from '../../domain/cnChargeTierPresets';
-import {projectCnHandoffRuler,projectCnPlanningTimeline,resolveCnActionSwitchSnapPoints,resolveCnCooldownReadySnapPoints,resolveCnPlanningAppendSuggestion,resolveCnStaticHandoffGuide,resolveCnStaticNormalChainPlan,snapCnHandoffRuler} from '../../domain/cnPlanningTimeline';
+import {projectCnHandoffRuler,projectCnPlanningTimeline,resolveCnActionSwitchSnapPoints,resolveCnCooldownReadySnapPoints,resolveCnNextPresentationHint,resolveCnPlanningAppendSuggestion,resolveCnStaticHandoffGuide,resolveCnStaticNormalChainPlan,snapCnHandoffRuler} from '../../domain/cnPlanningTimeline';
 import {createCnPlanningWorkerRuntime} from '../../features/workbench/cnPlanningWorkerRuntime';
 import {projectCnHeroSpecialResources} from '../../simulation/projection/projectCnHeroSpecialResources';
 import {getCnHitIndex,listActionHits,projectHitDetail,projectHitOrigins} from '../../simulation/projection/cnHitProvenanceProjection';
@@ -671,4 +671,327 @@ describe('35102511 planning evidence',()=>{
     });
     expect(cutProj.find(a=>a.id==='d1').displayDurationMs).toBe(20);
   },180000);
+
+  it('r61: auto-appends Xiaoyu R->H->A1->A2->A3->H on safe points, preserves A3->H ruler/derivation preview across grades 0/4/6 (0-Worker & settled), and keeps dodge-attack intact',async()=>{
+    const catalog=CN_PLANNING_CATALOGS.find(row=>row.sourceSnapshotId===live);
+    const planning=normalizeCnPlanning({mode:CN_PLANNING_MODE,source:catalog});
+    const runtime=createCnPlanningWorkerRuntime();
+    const characterId=101010,actorId='actor-101010';
+    const makeDraft=(id,skillId,startMs,extra={})=>createCnPlanningActionDraft({
+      catalog,id,characterId,skillId,startMs,
+      ...(skillId===10101001?{normalInputMode:'tap'}:{}),
+      ...extra,
+    });
+
+    const expectedSequence=[
+      {id:'r1',skillId:10101013,actionKind:'ultimate',startMs:0,controlId:10101013,formIndex:0,variantName:null,badge:null},
+      {id:'h1',skillId:10101010,actionKind:'charged-attack',startMs:5160,controlId:10101042,formIndex:1,variantName:'强化特殊重击',badge:'强特'},
+      {id:'a1',skillId:10101001,actionKind:'normal-attack',startMs:6180,controlId:10101001,formIndex:1,variantName:'强化普攻 1/3',badge:'强1'},
+      {id:'a2',skillId:10101001,actionKind:'normal-attack',startMs:7400,controlId:10101004,formIndex:1,variantName:'强化普攻 2/3',badge:'强2'},
+      {id:'a3',skillId:10101001,actionKind:'normal-attack',startMs:8840,controlId:10101005,formIndex:1,variantName:'强化普攻 3/3',badge:'强3'},
+      {id:'h2',skillId:10101010,actionKind:'charged-attack',startMs:9740,controlId:10101042,formIndex:1,variantName:'强化特殊重击',badge:'强特'},
+    ];
+
+    for(const grade of [0,4,6]){
+      const baseline={...CN_PLANNING_REFERENCE_BASELINE,initialEnergy:100,nativePanel:1,grade};
+      const baselinesByCharacter={[characterId]:baseline};
+
+      // A. 0-Worker mode (no report): sequential click-append R -> H -> A -> A -> A -> H lands on exact safe points
+      const zeroWorkerDrafts=[];
+      for(const step of expectedSequence){
+        const projected=projectCnPlanningTimeline({
+          planning,actions:zeroWorkerDrafts,report:null,current:false,
+          baseline,baselinesByCharacter,teamSlots:[{characterId}],initialActorId:actorId,
+        });
+        const suggestion=resolveCnPlanningAppendSuggestion({
+          actions:zeroWorkerDrafts,projectedActions:projected,report:null,current:false,
+          staticHandoffCatalog:true,sourceSnapshotId:live,actorId,characterId,
+          skillId:step.skillId,actionKind:step.actionKind,
+          baseline,baselinesByCharacter,observationMs:30000,
+        });
+        expect(suggestion.startMs,`grade ${grade} 0-Worker append ${step.id}`).toBe(step.startMs);
+        if(step.startMs>0){
+          expect(suggestion.source,`grade ${grade} 0-Worker source ${step.id}`).toBe('safe');
+          expect(suggestion.guide?.status).toBe('verified');
+          expect(suggestion.guide?.reasons??[]).not.toContain('unverified-derived-handoff');
+        }
+        zeroWorkerDrafts.push(makeDraft(step.id,step.skillId,suggestion.startMs));
+      }
+
+      // 0-Worker projected timeline displays all derived variant names, badges, and live sourceSnapshotId
+      const zeroWorkerProj=projectCnPlanningTimeline({
+        planning,actions:zeroWorkerDrafts,report:null,current:false,
+        baseline,baselinesByCharacter,teamSlots:[{characterId}],initialActorId:actorId,
+      });
+      for(const step of expectedSequence.slice(1)){
+        const row=zeroWorkerProj.find(a=>a.id===step.id);
+        expect(row,`grade ${grade} 0-Worker row ${step.id}`).toMatchObject({
+          provisionalDerived:true,
+          skillId:step.controlId,
+          name:step.variantName,
+          timelineName:step.variantName,
+          display:{variantName:step.variantName,badge:step.badge,evidence:{sourceSnapshotId:live}},
+        });
+        expect(row.displayDurationMs).toBeGreaterThan(0);
+      }
+
+      // 0-Worker live drag presentation hint past A3 (both raw drafts and projected actions)
+      const draftsBeforeH2=zeroWorkerDrafts.slice(0,5);
+      for(const actionList of [draftsBeforeH2,zeroWorkerProj.slice(0,5)]){
+        expect(resolveCnNextPresentationHint({
+          actions:actionList,report:null,current:false,targetStartMs:8860,
+          actorId,characterId,skillId:10101010,actionKind:'charged-attack',
+          sourceSnapshotId:live,baseline,baselinesByCharacter,
+        })).toMatchObject({controlId:10101010,formIndex:2,display:{variantName:'强化重击',badge:'强'}});
+        expect(resolveCnNextPresentationHint({
+          actions:actionList,report:null,current:false,targetStartMs:9740,
+          actorId,characterId,skillId:10101010,actionKind:'charged-attack',
+          sourceSnapshotId:live,baseline,baselinesByCharacter,
+        })).toMatchObject({controlId:10101042,formIndex:1,display:{variantName:'强化特殊重击',badge:'强特'}});
+        expect(resolveCnNextPresentationHint({
+          actions:actionList,report:null,current:false,targetStartMs:10280,
+          actorId,characterId,skillId:10101010,actionKind:'charged-attack',
+          sourceSnapshotId:live,baseline,baselinesByCharacter,
+        })).toMatchObject({controlId:10101010,formIndex:2,display:{variantName:'强化重击',badge:'强'}});
+        expect(resolveCnNextPresentationHint({
+          actions:actionList,report:null,current:false,targetStartMs:15000,
+          actorId,characterId,skillId:10101010,actionKind:'charged-attack',
+          sourceSnapshotId:live,baseline,baselinesByCharacter,
+        })).toBeNull();
+      }
+
+      // B. Real core Worker settlement (edit-fast + full)
+      for(const resultMode of ['edit-fast','full']){
+        const settledRes=await runtime({
+          kind:'cn-planning',bossScope:true,resultMode,
+          options:{planning,teamSlots:[{characterId}],initialActorId:actorId,
+            actions:zeroWorkerDrafts,observationMs:30000,baseline,baselinesByCharacter},
+        });
+        expect(settledRes.ok,`grade ${grade} ${resultMode}: ${settledRes.error}`).toBe(true);
+        const {report}=settledRes;
+        for(const step of expectedSequence){
+          const life=report.mainSkillLifecycles.find(row=>row.actionId===step.id);
+          expect(life,`grade ${grade} ${resultMode} lifecycle ${step.id}`).toMatchObject({
+            controlId:step.controlId,formIndex:step.formIndex,
+          });
+        }
+        const settledProj=projectCnPlanningTimeline({
+          planning,actions:zeroWorkerDrafts,report,current:true,
+          baseline,baselinesByCharacter,teamSlots:[{characterId}],initialActorId:actorId,
+        });
+        for(const step of expectedSequence.slice(1)){
+          const row=settledProj.find(a=>a.id===step.id);
+          expect(row,`grade ${grade} ${resultMode} display ${step.id}`).toMatchObject({
+            skillId:step.controlId,
+            name:step.variantName,
+            timelineName:step.variantName,
+            display:{variantName:step.variantName,badge:step.badge,evidence:{sourceSnapshotId:live}},
+          });
+        }
+
+        // Settled drag ruler for Heavy past Enhanced A3 (8840ms): earliest 8860ms & safe 9740ms, zero unverified degradation
+        const dragGuide=resolveCnStaticHandoffGuide({
+          actions:draftsBeforeH2,projectedActions:settledProj.slice(0,5),report,current:true,
+          sourceSnapshotId:live,actorId,characterId,skillId:10101010,actionKind:'charged-attack',
+          baseline,baselinesByCharacter,observationMs:30000,
+        });
+        expect(dragGuide,`grade ${grade} ${resultMode} A3->H guide`).toMatchObject({
+          status:'verified',
+          earliest:{inputAtMs:8860},
+          safe:{inputAtMs:9740},
+        });
+        expect(dragGuide.reasons).not.toContain('unverified-derived-handoff');
+        const ruler=projectCnHandoffRuler({guide:dragGuide,timeToPx:ms=>ms/10});
+        expect(ruler.points.map(p=>[p.kind,p.inputAtMs])).toEqual(expect.arrayContaining([
+          ['earliest',8860],
+          ['safe',9740],
+        ]));
+
+        // Settled live presentation hints across all 4 drag regions
+        expect(resolveCnNextPresentationHint({
+          actions:zeroWorkerDrafts,report,current:true,actionId:'h2',targetStartMs:8860,
+          actorId,characterId,skillId:10101010,actionKind:'charged-attack',
+          sourceSnapshotId:live,baseline,baselinesByCharacter,
+        })).toMatchObject({controlId:10101010,formIndex:2,display:{variantName:'强化重击',badge:'强'}});
+        expect(resolveCnNextPresentationHint({
+          actions:zeroWorkerDrafts,report,current:true,actionId:'h2',targetStartMs:9740,
+          actorId,characterId,skillId:10101010,actionKind:'charged-attack',
+          sourceSnapshotId:live,baseline,baselinesByCharacter,
+        })).toMatchObject({controlId:10101042,formIndex:1,display:{variantName:'强化特殊重击',badge:'强特'}});
+        expect(resolveCnNextPresentationHint({
+          actions:zeroWorkerDrafts,report,current:true,actionId:'h2',targetStartMs:10280,
+          actorId,characterId,skillId:10101010,actionKind:'charged-attack',
+          sourceSnapshotId:live,baseline,baselinesByCharacter,
+        })).toMatchObject({controlId:10101010,formIndex:2,display:{variantName:'强化重击',badge:'强'}});
+        expect(resolveCnNextPresentationHint({
+          actions:zeroWorkerDrafts,report,current:true,actionId:'h2',targetStartMs:15000,
+          actorId,characterId,skillId:10101010,actionKind:'charged-attack',
+          sourceSnapshotId:live,baseline,baselinesByCharacter,
+        })).toBeNull();
+      }
+    }
+
+    // C. Xiaoyu 35102511 dodge -> A (10101015 at verified 100ms) priority remains untouched
+    const dodgeActions=[makeDraft('d1',10101014,0),makeDraft('da1',10101001,100)];
+    const dodgeProj=projectCnPlanningTimeline({
+      planning,actions:dodgeActions,report:null,current:false,
+      baseline:{...CN_PLANNING_REFERENCE_BASELINE,grade:0,firstPassiveStartup:0},
+      teamSlots:[{characterId}],initialActorId:actorId,
+    });
+    expect(dodgeProj.find(a=>a.id==='da1')).toMatchObject({
+      provisionalDerived:true,
+      skillId:10101015,
+      actionKind:'dodge-attack',
+      display:{variantKey:'dodge-attack',variantName:'闪避普攻',shortName:'闪A'},
+    });
+  },180000);
+
+  it('r61-R2: grade-4 Xiaoyu R->H->normal-chain->H lands on exact 6180/7400/8840/9740ms with zero damage-interrupted in edit-fast and full, while genuine early cut stays flagged',async()=>{
+    const catalog=CN_PLANNING_CATALOGS.find(row=>row.sourceSnapshotId===live);
+    const planning=normalizeCnPlanning({mode:CN_PLANNING_MODE,source:catalog});
+    const runtime=createCnPlanningWorkerRuntime();
+    const characterId=101010,actorId='actor-101010';
+    const baseline={...CN_PLANNING_REFERENCE_BASELINE,initialEnergy:100,nativePanel:1,grade:4};
+    const baselinesByCharacter={[characterId]:baseline};
+    const makeDraft=(id,skillId,startMs)=>createCnPlanningActionDraft({
+      catalog,id,characterId,skillId,startMs,
+      ...(skillId===10101001?{normalInputMode:'tap'}:{}),
+    });
+
+    // 1. Start with R@0 -> H@5160, then run Worker resultMode: 'normal-chain'
+    const prefix=[makeDraft('r1',10101013,0),makeDraft('h1',10101010,5160)];
+    const startSug=resolveCnPlanningAppendSuggestion({
+      actions:prefix,
+      projectedActions:projectCnPlanningTimeline({planning,actions:prefix,report:null,baseline,baselinesByCharacter}),
+      report:null,current:false,staticHandoffCatalog:true,sourceSnapshotId:live,
+      actorId,characterId,skillId:10101001,actionKind:'normal-attack',
+      baseline,baselinesByCharacter,observationMs:30000,
+    });
+    expect(startSug).toMatchObject({startMs:6180,source:'safe'});
+
+    const normalChainIds=['nc-1','nc-2','nc-3','nc-4','nc-5','nc-6','nc-7'];
+    const ncRes=await runtime({
+      kind:'cn-planning',bossScope:true,resultMode:'normal-chain',
+      options:{
+        planning,teamSlots:[{characterId}],initialActorId:actorId,actions:prefix,
+        observationMs:30000,baseline,baselinesByCharacter,
+        normalChain:{ids:normalChainIds,characterId,skillId:10101001,startMs:startSug.startMs},
+      },
+    });
+    expect(ncRes.ok,ncRes.error).toBe(true);
+    expect(ncRes.report.kind).toBe('cn-headless-timeline-preview');
+    expect(Array.isArray(ncRes.report.displayFacts)).toBe(true);
+    const ncActions=ncRes.report.normalChainPlan.actions;
+    expect(ncActions.map(a=>a.startMs)).toEqual([6180,7400,8840]);
+
+    // 2. Append H after normal-chain -> lands at exact 9740ms (10101042/1 强化特殊重击)
+    const afterChain=[...prefix,...ncActions];
+    const h2Sug=resolveCnPlanningAppendSuggestion({
+      actions:afterChain,
+      projectedActions:projectCnPlanningTimeline({planning,actions:afterChain,report:ncRes.report,current:true,baseline,baselinesByCharacter}),
+      report:ncRes.report,current:true,staticHandoffCatalog:true,sourceSnapshotId:live,
+      actorId,characterId,skillId:10101010,actionKind:'charged-attack',
+      baseline,baselinesByCharacter,observationMs:30000,
+    });
+    expect(h2Sug).toMatchObject({startMs:9740,source:'safe'});
+    const fullActions=[...afterChain,makeDraft('h2',10101010,h2Sug.startMs)];
+
+    // 3. Same-key edit-fast right after normal-chain preview (same runtime instance shares `last` cache!)
+    const editFastChain=await runtime({
+      kind:'cn-planning',bossScope:true,resultMode:'edit-fast',policy:'edit-partial-v1',
+      options:{planning,teamSlots:[{characterId}],initialActorId:actorId,actions:afterChain,observationMs:30000,baseline,baselinesByCharacter},
+    });
+    expect(editFastChain.ok,editFastChain.error).toBe(true);
+    expect(editFastChain.report.kind).toBe('cn-edit-fast-report');
+    const editFastChainProj=projectCnPlanningTimeline({
+      planning,actions:afterChain,report:editFastChain.report,current:true,baseline,baselinesByCharacter,
+    });
+    expect(editFastChainProj.filter(a=>a.completion?.status==='damage-interrupted')).toEqual([]);
+
+    // 4. Full report on R->H->A1->A2->A3->H: all 6 actions settled with 0 missing hits / 0 damage-interrupted
+    const fullRes=await runtime({
+      kind:'cn-planning',bossScope:true,resultMode:'full',
+      options:{planning,teamSlots:[{characterId}],initialActorId:actorId,actions:fullActions,observationMs:30000,baseline,baselinesByCharacter},
+    });
+    expect(fullRes.ok,fullRes.error).toBe(true);
+    expect(fullRes.report.kind).toBe('cn-headless-result-report');
+    expect(fullRes.report.mainSkillLifecycles.filter(l=>fullActions.some(a=>a.id===l.actionId)).map(l=>[l.actionId,l.controlId,l.formIndex])).toEqual([
+      ['r1',10101013,0],['h1',10101042,1],['nc-1',10101001,1],['nc-2',10101004,1],['nc-3',10101005,1],['h2',10101042,1],
+    ]);
+    for(const completion of fullRes.report.actionCompletions){
+      expect(completion.status,completion.actionId).not.toBe('damage-interrupted');
+      expect(completion.confirmedMissingCount,completion.actionId).toBe(0);
+    }
+
+    // 5. Genuine early cut (H2 dragged early to 8860ms, cutting A3 before its damage finishes) MUST still be flagged damage-interrupted in full
+    const earlyCutActions=[...afterChain,makeDraft('h2',10101010,8860)];
+    const earlyCutRes=await runtime({
+      kind:'cn-planning',bossScope:true,resultMode:'full',
+      options:{planning,teamSlots:[{characterId}],initialActorId:actorId,actions:earlyCutActions,observationMs:30000,baseline,baselinesByCharacter},
+    });
+    expect(earlyCutRes.ok,earlyCutRes.error).toBe(true);
+    const a3Completion=earlyCutRes.report.actionCompletions.find(c=>c.actionId==='nc-3');
+    expect(a3Completion).toMatchObject({status:'damage-interrupted'});
+    expect(a3Completion.confirmedMissingCount).toBeGreaterThan(0);
+  },180000);
+
+  it('r62-R3: aligns hitstop-shifted live 35102511 static handoff guide with observed interruptWindows without coupling SP/CD',async()=>{
+    const catalog=CN_PLANNING_CATALOGS.find(row=>row.sourceSnapshotId===live);
+    const planning=normalizeCnPlanning({mode:CN_PLANNING_MODE,source:catalog});
+    const runtime=createCnPlanningWorkerRuntime();
+    const characterId=101010,actorId='actor-101010';
+    const baseline={...CN_PLANNING_REFERENCE_BASELINE,initialEnergy:100,nativePanel:1,grade:4};
+    const baselinesByCharacter={[characterId]:baseline};
+    const makeDraft=(id,skillId,startMs)=>createCnPlanningActionDraft({
+      catalog,id,characterId,skillId,startMs,
+      ...(skillId===10101001?{normalInputMode:'tap'}:{}),
+    });
+
+    const prefix=[
+      makeDraft('h0',10101010,0),
+      ...[1740,2100,2720,3520,4040].map((ms,i)=>makeDraft(`a${i+1}`,10101001,ms)),
+      makeDraft('d1',10101014,4540),
+    ];
+    const [fastRes,fullRes]=await Promise.all([
+      runtime({kind:'cn-planning',bossScope:true,resultMode:'edit-fast',
+        options:{planning,teamSlots:[{characterId}],initialActorId:actorId,actions:prefix,observationMs:30000,baseline,baselinesByCharacter}}),
+      runtime({kind:'cn-planning',bossScope:true,resultMode:'full',
+        options:{planning,teamSlots:[{characterId}],initialActorId:actorId,actions:prefix,observationMs:30000,baseline,baselinesByCharacter}}),
+    ]);
+    expect(fastRes.ok,fastRes.error).toBe(true);
+    expect(fullRes.ok,fullRes.error).toBe(true);
+
+    for(const report of [fastRes.report,fullRes.report]){
+      const guideE=resolveCnStaticHandoffGuide({
+        actions:prefix,report,current:true,sourceSnapshotId:live,actorId,characterId,
+        skillId:10101012,actionKind:'star-skill',baseline,baselinesByCharacter,observationMs:30000,
+      });
+      expect(guideE).toMatchObject({
+        status:'verified',naturalStopMs:6100,
+        earliest:{inputAtMs:4860},safe:{inputAtMs:4860},
+      });
+      // Pure two-action timing must remain decoupled from SP (0 SP still calibrates R to 4860ms)
+      const zeroSpGuideR=resolveCnStaticHandoffGuide({
+        actions:prefix,report,current:true,sourceSnapshotId:live,actorId,characterId,
+        skillId:10101013,actionKind:'ultimate',
+        baseline:{...baseline,initialEnergy:0},baselinesByCharacter:{[characterId]:{...baseline,initialEnergy:0}},
+        observationMs:30000,
+      });
+      expect(zeroSpGuideR).toMatchObject({
+        status:'verified',naturalStopMs:6100,
+        earliest:{inputAtMs:4860},safe:{inputAtMs:4860},
+      });
+    }
+
+    const withE=[...prefix,makeDraft('e1',10101012,4860)];
+    const settledE=await runtime({
+      kind:'cn-planning',bossScope:true,resultMode:'full',policy:'edit-partial-v1',
+      options:{planning,teamSlots:[{characterId}],initialActorId:actorId,actions:withE,observationMs:30000,baseline,baselinesByCharacter},
+    });
+    expect(settledE,settledE.error).toMatchObject({ok:true,partial:false,editOverlay:null});
+    for(const comp of settledE.report.actionCompletions){
+      expect(comp.status,comp.actionId).not.toBe('damage-interrupted');
+      expect(comp.confirmedMissingCount,comp.actionId).toBe(0);
+    }
+  },120000);
 });

@@ -377,7 +377,10 @@ export function projectCnActionCompletions({lifecycles=[],displayFacts=[],deltas
   });
 }
 
-export function projectCnFullReportActionCompletions(report,displayFacts=report.displayFacts){
+export function projectCnFullReportActionCompletions(report,displayFacts=report?.displayFacts){
+  if(!Array.isArray(report?.deltas)){
+    return Array.isArray(report?.actionCompletions)?report.actionCompletions:undefined;
+  }
   return projectCnActionCompletions({
     lifecycles:report.mainSkillLifecycles,displayFacts,deltas:report.deltas,
     pendingDamageActions:report.pendingDamageActions,rejectedDamageHits:report.rejectedDamageHits,

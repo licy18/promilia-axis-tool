@@ -1,5 +1,5 @@
 import {it,expect} from 'vitest';
-import {projectCnActionCompletions,collectCnActionDamageFacts,getCnContextualDamageHitKeys,projectCnStableDamageIdentities,
+import {projectCnActionCompletions,projectCnFullReportActionCompletions,collectCnActionDamageFacts,getCnContextualDamageHitKeys,projectCnStableDamageIdentities,
   compareCnActionEffects} from '../../simulation/projection/cnActionCompletions';
 it('never substitutes a different branch or a duplicate for the same stable hit',()=>{
   const life={actionId:'H',skillId:42,formIndex:0,termination:'source-input-interruption',stoppedAtMs:900};
@@ -271,4 +271,42 @@ it('requires the delayed body of an admitted passive cast, but not a cast absent
  expect(project([],{pendingDamageActions:[{actionId:'A',reason:'native-passive-program-observation-incomplete'}]})).toMatchObject({status:'unverified'});
  const malformed={...fact,conditionalDamageGroups:[{...fact.conditionalDamageGroups[0],hitKeys:['not-in-source']}]};
  expect(project([],{displayFacts:[malformed]})).toMatchObject({status:'unverified',expectedHitCount:null});
+});
+
+it('r61-R2: projectCnFullReportActionCompletions refuses to forge damage-interrupted when report.deltas is missing (edit-fast) while preserving real full-report checks',()=>{
+  const displayFacts=[{
+    actionId:'a1',skillId:10101042,formIndex:1,
+    damageHitKeys:['h1','h2'],
+    damageHitTimings:[{hitKey:'h1',timeMs:200},{hitKey:'h2',timeMs:500}],
+  }];
+  const lifecycles=[{
+    actionId:'a1',skillId:10101042,formIndex:1,
+    termination:'source-input-interruption',stoppedAtMs:1020,
+  }];
+  // edit-fast report has no deltas -> must return undefined (never empty-delta damage-interrupted)
+  const editFastReport={kind:'cn-edit-fast-report',mainSkillLifecycles:lifecycles,observationEndMs:30000};
+  expect(projectCnFullReportActionCompletions(editFastReport,displayFacts)).toBeUndefined();
+
+  // Report without deltas that already carries valid actionCompletions preserves them untouched
+  const existing=[{actionId:'a1',status:'complete-follow-through',confirmedMissingCount:0}];
+  expect(projectCnFullReportActionCompletions({...editFastReport,actionCompletions:existing},displayFacts)).toBe(existing);
+
+  // Full report with real deltas computes complete-follow-through vs real damage-interrupted accurately
+  const fullComplete={
+    kind:'cn-headless-result-report',mainSkillLifecycles:lifecycles,observationEndMs:30000,
+    deltas:[
+      {actionId:'a1',trackKey:'enemyHpDamage',hitKey:'h1',timeMs:200,delta:100},
+      {actionId:'a1',trackKey:'enemyHpDamage',hitKey:'h2',timeMs:500,delta:100},
+    ],
+  };
+  expect(projectCnFullReportActionCompletions(fullComplete,displayFacts)[0]).toMatchObject({
+    actionId:'a1',status:'complete-follow-through',confirmedMissingCount:0,
+  });
+  const fullInterrupted={
+    ...fullComplete,
+    deltas:[{actionId:'a1',trackKey:'enemyHpDamage',hitKey:'h1',timeMs:200,delta:100}],
+  };
+  expect(projectCnFullReportActionCompletions(fullInterrupted,displayFacts)[0]).toMatchObject({
+    actionId:'a1',status:'damage-interrupted',confirmedMissingCount:1,missingHitKeys:['h2'],
+  });
 });

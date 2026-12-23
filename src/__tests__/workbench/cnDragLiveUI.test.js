@@ -1607,4 +1607,247 @@ describe('P2-B Drag Live 60fps UI & edit-fast calibration', () => {
       host.remove();
     }
   });
+
+  it('r61-R2: Workbench normal-chain preview -> same-key edit-fast (no deltas) does not forge damage-interrupted red badges, and upgrades cleanly on full', async () => {
+    vi.resetModules();
+    vi.stubEnv('MODE', 'cn-boss-public-beta');
+    window.localStorage.clear();
+    window.localStorage.setItem('cn-workbench-auto-calc', '0');
+
+    const sentRequests = [];
+    class MockNormalChainEditFastWorker {
+      constructor() {
+        this.listeners = new Map();
+      }
+      addEventListener(type, fn) {
+        if (!this.listeners.has(type)) this.listeners.set(type, new Set());
+        this.listeners.get(type).add(fn);
+      }
+      removeEventListener(type, fn) {
+        this.listeners.get(type)?.delete(fn);
+      }
+      postMessage(data) {
+        if (data?.kind === 'cancel') return;
+        sentRequests.push({ id: data.id, resultMode: data.resultMode, policy: data.policy });
+        const emit = payload => {
+          queueMicrotask(() => {
+            this.onmessage?.({ data: payload });
+            for (const fn of this.listeners.get('message') ?? []) fn({ data: payload });
+          });
+        };
+        const actions = data?.options?.actions ?? [];
+        const baseSnap = 'cn-pc-35102511-planning';
+        if (data.resultMode === 'normal-chain') {
+          const ncIds = data.options.normalChain.ids.slice(0, 3);
+          const groupId = `cn-normal-${ncIds[0]}`;
+          const ncActions = [6180, 7400, 8840].map((startMs, idx) => ({
+            ...actions[0],
+            id: ncIds[idx],
+            type: 'skill',
+            actorId: 'actor-101010',
+            actorCharacterId: 101010,
+            skillId: 10101001,
+            startMs,
+            normalInputMode: 'tap',
+            timingSourceIdentity: `${baseSnap}:hero:101010:skill:10101001:control:10101001`,
+            generationBatch: { batchId: groupId, source: 'cn-normal-input-chain', skillId: 10101001, actorCharacterId: 101010, level: 1, variantCount: 3 },
+          }));
+          const allActions = [...actions, ...ncActions];
+          const allLifecycles = [
+            { actionId: actions[0]?.id, actorId: 'actor-101010', skillId: 10101013, controlId: 10101013, formIndex: 0, startedAtMs: 0, stoppedAtMs: 5160, termination: 'source-input-interruption' },
+            { actionId: actions[1]?.id, actorId: 'actor-101010', skillId: 10101042, controlId: 10101042, formIndex: 1, startedAtMs: 5160, stoppedAtMs: 6180, termination: 'source-input-interruption' },
+            { actionId: ncIds[0], actorId: 'actor-101010', skillId: 10101001, controlId: 10101001, formIndex: 1, startedAtMs: 6180, stoppedAtMs: 7400, termination: 'source-input-interruption' },
+            { actionId: ncIds[1], actorId: 'actor-101010', skillId: 10101004, controlId: 10101004, formIndex: 1, startedAtMs: 7400, stoppedAtMs: 8840, termination: 'source-input-interruption' },
+            { actionId: ncIds[2], actorId: 'actor-101010', skillId: 10101005, controlId: 10101005, formIndex: 1, startedAtMs: 8840, stoppedAtMs: 12240, termination: 'configured-frame-count' },
+          ];
+          const displayFacts = allLifecycles.map(l => ({
+            actionId: l.actionId,
+            skillId: l.skillId,
+            formIndex: l.formIndex,
+            naturalDurationMs: l.stoppedAtMs - l.startedAtMs,
+            damageHitKeys: [`${l.actionId}:hit:0`, `${l.actionId}:hit:1`],
+            damageHitTimings: [
+              { hitKey: `${l.actionId}:hit:0`, timeMs: l.startedAtMs + 200 },
+              { hitKey: `${l.actionId}:hit:1`, timeMs: l.startedAtMs + 400 },
+            ],
+          }));
+          emit({
+            id: data.id,
+            requestKey: data.requestKey,
+            ok: true,
+            report: {
+              kind: 'cn-headless-timeline-preview',
+              identity: { sourceSnapshotId: baseSnap },
+              observationEndMs: 30000,
+              actions: allActions.map((a, idx) => ({ id: a.id, actorId: 'actor-101010', skillId: allLifecycles[idx].skillId, startMs: a.startMs })),
+              mainSkillLifecycles: allLifecycles,
+              displayFacts,
+              normalContinuations: [],
+              stanceWindows: [{ actorId: 'actor-101010', elementId: 101010129, startMs: 4660, endMs: 14660, actionId: actions[0]?.id }],
+              normalChainPlan: { actions: ncActions, groupId, scope: 'mock' },
+            },
+            performance: { totalMs: 4 },
+          });
+          return;
+        }
+        const lifecycles = actions.map((a, idx) => {
+          const mapSkill = [10101013, 10101042, 10101001, 10101004, 10101005][idx] ?? a.skillId;
+          const mapForm = idx === 0 ? 0 : 1;
+          const nextStart = actions[idx + 1]?.startMs;
+          const stoppedAtMs = nextStart ?? (a.startMs + 3400);
+          return {
+            actionId: a.id,
+            actorId: 'actor-101010',
+            skillId: mapSkill,
+            controlId: mapSkill,
+            formIndex: mapForm,
+            startedAtMs: a.startMs,
+            stoppedAtMs,
+            termination: nextStart != null ? 'source-input-interruption' : 'configured-frame-count',
+          };
+        });
+        const baseVisual = {
+          identity: { sourceSnapshotId: baseSnap },
+          observationEndMs: 30000,
+          actions: actions.map((a, idx) => ({ id: a.id, actorId: 'actor-101010', skillId: lifecycles[idx].skillId, startMs: a.startMs })),
+          mainSkillLifecycles: lifecycles,
+          stanceWindows: [{ actorId: 'actor-101010', elementId: 101010129, startMs: 4660, endMs: 14660, actionId: actions[0]?.id }],
+          timelineOverlays: { buffBars: [], enemyDebuffs: [], enemyMarks: [], cooldownBars: [], teamMarks: [] },
+          clockTrace: { totalWallMs: 30000, totalGameMs: 30000, totalFrozenMs: 0, intervals: [] },
+          resourceCurves: { enemyToughness: [], actors: [] },
+          summary: { totalDamage: 50000, dps: 1666.7, hitCount: lifecycles.length * 2, killTimeMs: null },
+        };
+        if (data.resultMode === 'edit-fast') {
+          emit(packCnEditFastResponse({
+            id: data.id,
+            requestKey: data.requestKey,
+            ok: true,
+            partial: false,
+            policy: data.policy ?? 'edit-partial-v1',
+            editOverlay: null,
+            report: {
+              ...baseVisual,
+              kind: 'cn-edit-fast-report',
+              // edit-fast intentionally omits deltas and displayFacts!
+              hitMarkers: [],
+            },
+            performance: { totalMs: 5 },
+          }));
+          return;
+        }
+        // Full report with real deltas (all hits present -> 0 missing!)
+        const deltas = lifecycles.flatMap(l => [
+          { actionId: l.actionId, trackKey: 'enemyHpDamage', hitKey: `${l.actionId}:hit:0`, timeMs: l.startedAtMs + 200, delta: 5000 },
+          { actionId: l.actionId, trackKey: 'enemyHpDamage', hitKey: `${l.actionId}:hit:1`, timeMs: l.startedAtMs + 400, delta: 5000 },
+        ]);
+        emit({
+          id: data.id,
+          requestKey: data.requestKey,
+          ok: true,
+          partial: false,
+          policy: data.policy ?? 'strict',
+          editOverlay: null,
+          report: makeFormalFullReport({
+            ...baseVisual,
+            identity: { sourceSnapshotId: baseSnap, dataBuild: '35102511', mechanicsBuild: '35102511', packageBuilds: {} },
+            deltas,
+            snapshots: deltas.map((d, i) => ({
+              ...d,
+              actorId: 'actor-101010',
+              targetId: 'enemy-1',
+              critical: false,
+              before: { hp: { currentValue: 100000 - i * 5000 } },
+              after: { hp: { currentValue: 100000 - (i + 1) * 5000 } },
+              calculationTrace: [{ name: 'base-damage', value: 5000, factor: 1 }],
+            })),
+            damageAttribution: { total: 50000, critMode: 'expected', byProvider: [], bySource: [], byAction: [], hits: [], conservation: { ok: true, providerSum: 50000, total: 50000 } },
+          }),
+          performance: { totalMs: 8 },
+        });
+      }
+      terminate() {}
+    }
+
+    vi.stubGlobal('Worker', MockNormalChainEditFastWorker);
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    let wrapper = null;
+    try {
+      const [
+        { default: Workbench },
+        { default: PublicTimeline },
+        { default: PublicCharSelect },
+      ] = await Promise.all([
+        import('../../views/Workbench.vue'),
+        import('../../features/workbench/TimelineGridPreview.vue'),
+        import('../../features/workbench/CnPlanningCharacterSelect.vue'),
+      ]);
+
+      wrapper = mount(Workbench, { attachTo: host });
+      await flushPromises();
+      await nextTick();
+
+      // Select Xiaoyu (101010)
+      const slot0Select = wrapper.findAllComponents(PublicCharSelect)[0];
+      const xiaoyu = slot0Select.props('heroes').find(h => Number(h.characterId) === 101010);
+      expect(xiaoyu).toBeTruthy();
+      slot0Select.vm.$emit('change-slot', 0, xiaoyu.ownerKey);
+      await flushPromises();
+      await nextTick();
+
+      // Click R, then H, then Full Normal Chain (which falls back to Worker normal-chain after R+H)
+      const findSkillBtn = label => wrapper.findAll('[data-testid="workbench-skill-entry"]').find(b => b.text().includes(label));
+      await findSkillBtn('星决技').trigger('click');
+      await nextTick();
+      await findSkillBtn('重击').trigger('click');
+      await nextTick();
+      await findSkillBtn('普攻').trigger('click');
+      await flushPromises();
+      await nextTick();
+      expect(sentRequests.map(r => r.resultMode)).toContain('normal-chain');
+
+      const timelineComp = wrapper.findComponent(PublicTimeline);
+      expect(timelineComp.props('actions').length).toBe(5);
+
+      // Enable auto-calc so same-key edit-fast fires immediately after normal-chain preview!
+      vi.useFakeTimers();
+      await wrapper.get('[data-testid="cn-strip-auto-calc-input"]').setValue(true);
+      await nextTick();
+      vi.advanceTimersByTime(600);
+      await flushPromises();
+      await nextTick();
+      vi.useRealTimers();
+      expect(sentRequests.map(r => r.resultMode), wrapper.find('[data-testid="cn-result-strip"]').text()).toContain('edit-fast');
+
+      const editFastActions = timelineComp.props('actions');
+      expect(editFastActions.length).toBe(5);
+      // CRITICAL: zero actions may be forged into damage-interrupted / red warning badge!
+      expect(editFastActions.filter(a => a.completion?.status === 'damage-interrupted')).toEqual([]);
+      expect(wrapper.findAll('.action-block .action-warning-badge')).toHaveLength(0);
+
+      // Upgrade to full report (click 展开完整战报 button) -> projects real completions from displayFacts + real deltas -> 0 damage-interrupted!
+      const reportBtn = wrapper.find('[data-testid="cn-analysis-open-report"]');
+      expect(reportBtn.exists()).toBe(true);
+      await reportBtn.trigger('click');
+      await flushPromises();
+      await nextTick();
+      expect(sentRequests.some(r => r.resultMode === 'full')).toBe(true);
+
+      const fullActions = timelineComp.props('actions');
+      expect(fullActions.filter(a => a.completion?.status === 'damage-interrupted')).toEqual([]);
+      expect(fullActions.map(a => [a.completion?.status, a.completion?.confirmedMissingCount ?? 0])).toEqual([
+        ['complete-follow-through', 0],
+        ['complete-follow-through', 0],
+        ['complete-follow-through', 0],
+        ['complete-follow-through', 0],
+        ['natural-end', 0],
+      ]);
+    } finally {
+      vi.useRealTimers();
+      wrapper?.unmount();
+      host.remove();
+      vi.unstubAllGlobals();
+      vi.unstubAllEnvs();
+    }
+  });
 });

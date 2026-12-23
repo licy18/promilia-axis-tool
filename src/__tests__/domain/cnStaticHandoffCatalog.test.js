@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import roster from '../../data/cn3217420PlanningCatalog.json';
 import { CN_STATIC_HANDOFF_CATALOG, buildCnStaticHandoffGuide,
-  lookupCnStaticActionBestCutoffMs, lookupCnStaticCompoundHandoffEntry, lookupCnStaticHandoffEntry,
-  lookupCnStaticWitnessedHandoffEntry } from '../../domain/cnStaticHandoffCatalog';
+  lookupCnStaticActionBestCutoffMs, lookupCnStaticCompoundHandoffEntry, lookupCnStaticDerivationWindow,
+  lookupCnStaticHandoffEntry, lookupCnStaticWitnessedHandoffEntry } from '../../domain/cnStaticHandoffCatalog';
+import { CN_LIVE_35102511_SOURCE_ID } from '../../simulation/compiler/cnSourceSnapshot';
 import {projectCnHandoffRuler,projectCnPlanningTimeline,resolveCnNextPresentationHint,resolveCnPlanningAppendSuggestion,
   resolveCnStaticHandoffGuide,resolveCnStaticNormalChainPlan,snapCnHandoffRuler} from '../../domain/cnPlanningTimeline';
 import {CN_PLANNING_MODE,createCnPlanningActionDraft,createCnPlanningSwitchDraft,normalizeCnPlanning,resolveCnPlanningSource} from '../../domain/cnPlanningDraft';
@@ -649,5 +650,170 @@ describe('frozen 3217420 handoff catalog', () => {
     expect(guide('actor-999999')).toBeNull();
     expect(guide(undefined)).toBeNull();
     expect(guide('actor-199001', { skillId: 10101013 })).toBeNull();
+  });
+
+  it('r61: builds single-witness contextual consensus and kindless 10101042/1 lookup on 35102511 without altering 3217420 or forging cross-grade effect/compound conflicts', () => {
+    const live = CN_LIVE_35102511_SOURCE_ID;
+    // 1. Single-witness derived forms on 35102511 resolve across grades & predecessors via consensus
+    for (const [controlId, formIndex, actionKind, bestCutoffDeltaMs, naturalStopDeltaMs] of [
+      [10101001, 1, 'normal-attack', 1100, 3600],
+      [10101004, 1, 'normal-attack', 960, 4680],
+      [10101005, 1, 'normal-attack', 500, 3400],
+      [10101010, 1, 'charged-attack', 1120, 3880],
+      [10101010, 2, 'charged-attack', 1000, 4380],
+    ]) {
+      const consensus = lookupCnStaticHandoffEntry({
+        sourceSnapshotId: live,
+        characterId: 101010,
+        controlId,
+        formIndex,
+        actionKind,
+        sourceContext: { predecessorControlId: 10101042, predecessorFormIndex: 1, inputGesture: 'tap', grade: 4 },
+      });
+      expect(consensus, `${controlId}/${formIndex}`).toMatchObject({
+        bestCutoffDeltaMs,
+        naturalStopDeltaMs,
+      });
+      expect(consensus).not.toHaveProperty('sourceContext');
+    }
+    // 10101005/1 -> charged-attack verified earliest +20 / safe +900 across grades
+    const a3ToHeavyGuide = buildCnStaticHandoffGuide({
+      sourceSnapshotId: live,
+      characterId: 101010,
+      actorId: 'actor-101010',
+      actionId: 'a3',
+      startedAtMs: 8840,
+      controlId: 10101005,
+      formIndex: 1,
+      actionKind: 'normal-attack',
+      sourceContext: { predecessorControlId: 10101004, predecessorFormIndex: 1, inputGesture: 'tap', grade: 4 },
+      next: { actorId: 'actor-101010', inputType: 2, skillId: 10101010 },
+      grade: 4,
+    });
+    expect(a3ToHeavyGuide).toMatchObject({
+      status: 'verified',
+      earliest: { inputAtMs: 8860 },
+      safe: { inputAtMs: 9740 },
+      naturalStopMs: 8840 + 3400,
+    });
+
+    // 2. Kindless lookup (actionKind == null) on 10101042/1 succeeds for charged-attack, normal-attack and skillId 10101042
+    for (const skillId of [10101010, 10101001, 10101042, undefined]) {
+      const entry = lookupCnStaticHandoffEntry({
+        sourceSnapshotId: live,
+        characterId: 101010,
+        controlId: 10101042,
+        formIndex: 1,
+        ...(skillId != null ? { skillId } : {}),
+      });
+      expect(entry, `10101042/1 skillId=${skillId}`).toMatchObject({
+        bestCutoffDeltaMs: 520,
+        naturalStopDeltaMs: 3420,
+        transitions: {
+          'normal-attack': { status: 'verified', earliestDeltaMs: 1020, safeDeltaMs: 1020 },
+          'charged-attack': { status: 'verified', earliestDeltaMs: 1020, safeDeltaMs: 1020 },
+        },
+      });
+    }
+    // Cross-grade derivation window on 10101042/1 preserves R predecessor's 9480ms bound and intersects for unwitnessed predecessors
+    const afterRGrade4Win = lookupCnStaticDerivationWindow(
+      {
+        sourceSnapshotId: live,
+        characterId: 101010,
+        controlId: 10101042,
+        formIndex: 1,
+        actionKind: 'charged-attack',
+        sourceContext: { predecessorControlId: 10101013, predecessorFormIndex: 0, inputGesture: 'tap', grade: 4 },
+      },
+      'normal-attack',
+      8500,
+      { stanceActive: true, gesture: 'tap' },
+    );
+    expect(afterRGrade4Win?.target).toMatchObject({ skillId: 10101001, controlId: 10101001, formIndex: 1 });
+    const afterA3Grade4Win = lookupCnStaticDerivationWindow(
+      {
+        sourceSnapshotId: live,
+        characterId: 101010,
+        controlId: 10101042,
+        formIndex: 1,
+        actionKind: 'charged-attack',
+        sourceContext: { predecessorControlId: 10101005, predecessorFormIndex: 1, inputGesture: 'tap', grade: 4 },
+      },
+      'normal-attack',
+      1020,
+      { stanceActive: true, gesture: 'tap' },
+    );
+    expect(afterA3Grade4Win?.target).toMatchObject({ skillId: 10101001, controlId: 10101001, formIndex: 1 });
+
+    // 3. Cross-grade compound lookup on 35102511 admits agreeing forms (112001/3 at grade 4) and strictly rejects differing ones (108001, 109002/0/120)
+    const agreeingCompound = lookupCnStaticCompoundHandoffEntry(112001, {
+      inputControlId: 11200110,
+      inputFormIndex: 3,
+      tailControlId: 11200141,
+      tailFormIndex: 3,
+      tailStartDeltaMs: 1880,
+      grade: 4,
+      chargeDurationMs: null,
+    }, live);
+    expect(agreeingCompound).toMatchObject({
+      controlId: 11200141,
+      formIndex: 3,
+      bestCutoffDeltaMs: 3560,
+      naturalStopDeltaMs: 6620,
+    });
+    const differing108001 = lookupCnStaticCompoundHandoffEntry(108001, {
+      inputControlId: 10800110,
+      inputFormIndex: 0,
+      tailControlId: 10800110,
+      tailFormIndex: 1,
+      tailStartDeltaMs: 20,
+      grade: 4,
+      chargeDurationMs: null,
+    }, live);
+    expect(differing108001).toBeNull();
+    const differingSummerShort = lookupCnStaticCompoundHandoffEntry(109002, {
+      inputControlId: 10900210,
+      inputFormIndex: 0,
+      tailControlId: 10900241,
+      tailFormIndex: 0,
+      tailStartDeltaMs: 120,
+      grade: 4,
+      chargeDurationMs: 120,
+    }, live);
+    expect(differingSummerShort).toBeNull();
+
+    // 4. Strict effectSafe cross-grade gate remains enforced on 35102511 (grade 4 != witnessed grade 0)
+    const effectGuide0 = buildCnStaticHandoffGuide({
+      sourceSnapshotId: live,
+      characterId: 103002,
+      actorId: 'actor-103002',
+      skillId: 10300210,
+      actionId: 'ruby-h',
+      startedAtMs: 0,
+      grade: 0,
+      next: { actorId: 'actor-103002', inputType: 4, skillId: 10300213 },
+    });
+    const effectGuide4 = buildCnStaticHandoffGuide({
+      sourceSnapshotId: live,
+      characterId: 103002,
+      actorId: 'actor-103002',
+      skillId: 10300210,
+      actionId: 'ruby-h',
+      startedAtMs: 0,
+      grade: 4,
+      next: { actorId: 'actor-103002', inputType: 4, skillId: 10300213 },
+    });
+    expect(effectGuide0?.effectSafe).not.toBeNull();
+    expect(effectGuide4?.effectSafe).toBeNull();
+    expect(effectGuide4?.reasons).toContain('static-handoff-effect-grade-unmeasured');
+
+    // 5. 3217420 frozen behavior remains strictly unchanged (conflicting 10101010/1 stays null without exact grade)
+    expect(lookupCnStaticHandoffEntry({ characterId: 101010, controlId: 10101010, formIndex: 1 })).toBeNull();
+    expect(lookupCnStaticHandoffEntry({
+      characterId: 101010,
+      controlId: 10101010,
+      formIndex: 1,
+      sourceContext: { predecessorControlId: 10101010, predecessorFormIndex: 0, inputGesture: 'tap', grade: 1 },
+    })).toBeNull();
   });
 });

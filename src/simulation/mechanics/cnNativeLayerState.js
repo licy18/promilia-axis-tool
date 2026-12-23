@@ -1715,6 +1715,37 @@ export function compileCnNativeLayerState({scenario,binding,bound,baseCommands=[
     const petExtended=(directPetReceiver||fixedBond&&event.nativePetBattleChain)&&(event.nativePetPassive||event.nativePetBattleChain)?
       createCnPetExtendedPassiveProfile({element:event.element,objects,formulas:binding.formulas,battleActive:battle?.battleActive===true,
         geneSource,fixedPassive,fixedBond,enemyId:scenario.enemy.id,live:isCnLive35102511Build(scenario.build)}):null;
+    const resolveNativeLayerControlTimeTrigger=element=>{
+      const tf=element?.data.fields,tp=tf?.formulaParams?.fields;
+      if(element?.source.type!=='ConfigTTriggerElementParams'||tf.triggerType?.rawValue!==0||tf.triggerParam1!==1||
+        !Number.isSafeInteger(tf.triggerParam2)||tf.triggerParam2<=0||!Number.isSafeInteger(tf.duration)||!(tf.duration===-1||tf.duration>0)||
+        !Number.isSafeInteger(tf.triggerFrequency)||tf.triggerFrequency<0||tf.combineType?.rawValue!==3||tf.clearType?.rawValue!==0||
+        tf.inheritType?.rawValue!==0||tf.executeTargetType?.rawValue!==0||tf.triggerTargetType?.rawValue!==0||
+        tf.triggerTargetParam1!==0||tf.triggerTargetParam2!==0||tf.triggerConditionType?.rawValue!==0||
+        tf.snapshot!==false||tf.deleteChildElement!==false||tf.sustainElement!==0||tf.mutuallyExclusiveId!==0||tf.stateType!==0||
+        typeof tf.timeExeFirstFrame!=='boolean'||tf.triggerIntervalTimes!==1||
+        ['triggerConditionList','zeroEffectList','finishEffectList','zeroTriggerConditionList','finishTriggerConditionList','cancelWithTags'].some(key=>!Array.isArray(tf[key])||tf[key].length)||
+        tp?.function_1!==1||tp.formulaParamValues?.[6]!==10000||(formulaIndex.get(1)??[]).length!==1||
+        !Array.isArray(tf.triggerEffectList)||!tf.triggerEffectList.length||
+        (event.targetEntityId??event.actorId)!==event.actorId||!scenario.actors.some(actor=>actor.id===event.actorId))return null;
+      const children=[];
+      for(const effect of tf.triggerEffectList){
+        const e=effect.fields,ref=e?.targetElementUID,child=!ref?.null&&nodes.get(`${ref?.assetPath}|${ref?.localId}`),cf=child?.data.fields;
+        if(!child||e.effectType?.rawValue!==0||e.targetType?.rawValue!==0||e.bParam1||e.bParam2||e.bParam3||e.considerInterrupt||
+          ['param1','param2','param3','param4','param5','fParam1'].some(key=>e[key]!==0)||
+          child.source.type!=='ConfigTLayerControlElementParams'||cf.injectType!==0||cf.intParams?.length||cf.injectElementList?.length||
+          !Array.isArray(cf.injectElementDataList)||cf.injectElementDataList.some(item=>!item?.null&&!nodes.has(`${item.assetPath}|${item.localId}`)))return null;
+        children.push({element:child,kind:'layers',effectTargetType:0});
+      }
+      const clock=createCnTimeLoopClock({intervalMs:tf.triggerParam2,frequency:tf.triggerFrequency,timeExeFirstFrame:tf.timeExeFirstFrame});
+      return {timeEvent:true,eventType:null,nativeLayerControlTime:true,children,
+        policy:'source-owner-time-loop-layer-control-reference',
+        update({deltaSeconds}){
+          const timing=clock.update({deltaSeconds});
+          if(!timing.attempted)return timing;
+          return {...timing,passed:true,...(clock.complete()?{finished:true}:{})};
+        }};
+    };
     const timed=companionProfile??petHealingTimer??petElementalTrigger??(scenario.actors.some(actor=>actor.id===(event.targetEntityId??event.actorId))?
       createCnActorTimeTriggerProfile({element:event.element,objects,formulas:binding.formulas,resolveDamageListener,sourceBuild:scenario.build,
          ...(breakTimer?{resolveEnemyBreakListener}:{}),
@@ -1722,7 +1753,7 @@ export function compileCnNativeLayerState({scenario,binding,bound,baseCommands=[
         ...(markerTimer?{markerDispelSources:program.markerSources}:{}),
         battleLifetimeReference:fixedScene?.enemyAttacks===false&&fixedScene.enemyMoves===false&&fixedScene.defaultHit===true,
         persistentSourceExitReference:!!fixedBattleProgram&&event.element.source.assetPath===fixedBattleProgram.timerSource.assetPath&&
-          event.element.source.localId===fixedBattleProgram.timerSource.localId}):null);
+          event.element.source.localId===fixedBattleProgram.timerSource.localId})??resolveNativeLayerControlTimeTrigger(event.element):null);
     const hpTriggered=scenario.actors.some(actor=>actor.id===(event.targetEntityId??event.actorId))?
       createCnActorHpTriggerProfile({element:event.element,objects,formulas:binding.formulas}):null;
     const damagePropertyProgram=program&&program===profile?.nativeDamageProperties?program:null,
@@ -1805,7 +1836,7 @@ export function compileCnNativeLayerState({scenario,binding,bound,baseCommands=[
       event.sourceEntityId===event.actorId&&scenario.actors.some(actor=>actor.id===event.targetEntityId);
     if(runtime.sameHeroSource&&((event.selfEntityId??event.actorId)!==event.actorId||(event.sourceEntityId??event.actorId)!==event.actorId))return false;
     const nativeTimedUpdate=runtime.nativeResourceTime||runtime.nativeBuffTime||runtime.nativeDamageWindowTime||runtime.nativePropertyTime||
-      runtime.nativeEnemyBreakTime||runtime.nativeMarkerDispelTime||runtime.nativePetHealTime||runtime.nativePetBattleTimer||runtime.nativePetExtendedTimer||runtime.nativePetCastOnAcquire||
+      runtime.nativeEnemyBreakTime||runtime.nativeMarkerDispelTime||runtime.nativeLayerControlTime||runtime.nativePetHealTime||runtime.nativePetBattleTimer||runtime.nativePetExtendedTimer||runtime.nativePetCastOnAcquire||
       runtime.nativePetElementalTrigger&&runtime.timeEvent;
     if(runtime.registeredEnemyBreak&&(event.targetEntityId!==event.actorId||event.sourceEntityId!==event.actorId))
       throw new Error('敌方击破订阅必须仍由佩戴者持有');
@@ -2571,24 +2602,28 @@ export function compileCnNativeLayerState({scenario,binding,bound,baseCommands=[
           const petReceiver=runtime.companionTime?companionAt(origin.actorId,child.effectTargetType,event)?.id:null;
           const receivers=runtime.companionTime?(petReceiver?[petReceiver]:[]):child.effectTargetType===15?
             livingHeroRecipients(null):[command.targetId];
-          for(const [receiverIndex,receiver]of receivers.entries())enqueue({...origin,id:`${id}:child:${childIndex}:hero:${receiver}`,
-            kind:listenerChild?'pending-trigger':buffChild?'buff':propertyChild?'property':
-              runtime.nativePetHealTime?'actor-heal':child.kind==='marker-dispel'?'counter-dispel':'actor-sp',
-            element:child.element,ownedLevelParameters,timeMs:event.timeMs,targetEntityId:receiver,
-            ...(runtime.nativePetHealTime?{healingExecutionPolicy:'source-pet-periodic-heal-reference'}:{}),
-            ...(buffChild?{propertyChildSamples:sampleBuffChildren(child.element)}:{}),
-            ...((buffChild||listenerChild||propertyChild)&&origin.element.data.fields.deleteChildElement?{sourceTimerParent:command}:{}),
-            sourceKey:`${child.element.source.assetPath}|${child.element.source.localId}`,
-            selfEntityId:runtime.nativePetHealTime?origin.selfEntityId:petReceiver??origin.actorId,
-            sourceEntityId:origin.sourceEntityId??origin.actorId,
-            ...(petReceiver?{nativeCompanionReceiver:petReceiver,executorEntityId:petReceiver,
-              receiverElementUpdateOrder:petElementOrder.get(petReceiver),receiverPolicy:'source-own-companion-timer-target-reference'}:{}),
-            selfHeroGrade:runtime.nativePetHealTime?origin.selfHeroGrade:binding.gradeByActor?.[origin.actorId],
-            sourceHeroGrade:runtime.nativePetHealTime?origin.sourceHeroGrade:binding.gradeByActor?.[origin.sourceEntityId??origin.actorId],
-            sourceSequencePath:[...event.sourceSequencePath,childIndex,receiverIndex],controlSourceSequencePath:event.sourceSequencePath,
-            randomSample:eventSample(),sourceListenerId:origin.id,
-            sourceTimeTrigger:{elementId,listenerId:origin.id,count:result.count,elapsedSeconds:result.elapsedSeconds,
-              effectTargetType:child.effectTargetType,phase:'update-before-lifetime-removal',policy:runtime.policy}});
+          for(const [receiverIndex,receiver]of receivers.entries()){
+            const childEvent={...origin,id:`${id}:child:${childIndex}:hero:${receiver}`,
+              kind:listenerChild?'pending-trigger':buffChild?'buff':propertyChild?'property':
+                runtime.nativePetHealTime?'actor-heal':child.kind==='marker-dispel'?'counter-dispel':'actor-sp',
+              element:child.element,ownedLevelParameters,timeMs:event.timeMs,targetEntityId:receiver,
+              ...(runtime.nativePetHealTime?{healingExecutionPolicy:'source-pet-periodic-heal-reference'}:{}),
+              ...(buffChild?{propertyChildSamples:sampleBuffChildren(child.element)}:{}),
+              ...((buffChild||listenerChild||propertyChild)&&origin.element.data.fields.deleteChildElement?{sourceTimerParent:command}:{}),
+              sourceKey:`${child.element.source.assetPath}|${child.element.source.localId}`,
+              selfEntityId:runtime.nativePetHealTime?origin.selfEntityId:petReceiver??origin.actorId,
+              sourceEntityId:origin.sourceEntityId??origin.actorId,
+              ...(petReceiver?{nativeCompanionReceiver:petReceiver,executorEntityId:petReceiver,
+                receiverElementUpdateOrder:petElementOrder.get(petReceiver),receiverPolicy:'source-own-companion-timer-target-reference'}:{}),
+              selfHeroGrade:runtime.nativePetHealTime?origin.selfHeroGrade:binding.gradeByActor?.[origin.actorId],
+              sourceHeroGrade:runtime.nativePetHealTime?origin.sourceHeroGrade:binding.gradeByActor?.[origin.sourceEntityId??origin.actorId],
+              sourceSequencePath:[...event.sourceSequencePath,childIndex,receiverIndex],controlSourceSequencePath:event.sourceSequencePath,
+              randomSample:eventSample(),sourceListenerId:origin.id,
+              sourceTimeTrigger:{elementId,listenerId:origin.id,count:result.count,elapsedSeconds:result.elapsedSeconds,
+                effectTargetType:child.effectTargetType,phase:'update-before-lifetime-removal',policy:runtime.policy}};
+            if(child.kind==='layers')enqueueLayerControl(childEvent);
+            else enqueue(childEvent);
+          }
         }
       }
       if(result.finished){

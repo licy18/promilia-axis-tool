@@ -2697,6 +2697,8 @@ function applyCnDraggedStaticPresentation(action, baseAction, liveActions) {
     sourceSnapshotId,
     prefixKey: props.cnHandoffPrefixKey || undefined,
     actionId: baseAction.id,
+    baseline: props.cnPlanningBaseline,
+    baselinesByCharacter: props.cnPlanningBaselinesByCharacter,
   });
   if (hint) {
     const derivedDurationMs =
@@ -2715,6 +2717,7 @@ function applyCnDraggedStaticPresentation(action, baseAction, liveActions) {
       presentationHint: hint,
       ...(derivedDurationMs != null
         ? {
+            optimalDisplayCutoffMs: derivedDurationMs,
             displayDurationMs: derivedDurationMs,
             displayNaturalDurationMs: derivedDurationMs,
           }
@@ -2740,6 +2743,7 @@ function applyCnDraggedStaticPresentation(action, baseAction, liveActions) {
     inputSkillId
   );
   const baseCutoff = lookupCnStaticActionBestCutoffMs({
+    sourceSnapshotId,
     characterId,
     skillId: inputSkillId,
     formIndex: 0,
@@ -2767,6 +2771,7 @@ function applyCnDraggedStaticPresentation(action, baseAction, liveActions) {
     presentationHint: null,
     ...(baseDurationMs != null
       ? {
+          optimalDisplayCutoffMs: baseDurationMs,
           displayDurationMs: baseDurationMs,
           displayNaturalDurationMs: baseDurationMs,
         }

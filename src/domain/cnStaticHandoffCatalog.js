@@ -138,8 +138,18 @@ for(const [characterId,kind,grades,entryDeltaMs,steps,minInitialEnergy,chargedEn
   }));
 }
 
-const liveNormalRouteIndex=new Map((liveData?.normalRoutes??[]).map(row=>
-  [keyOf(row.characterId,row.kind,row.grade),freeze(row)]));
+const ALL_GRADES = Object.freeze([0, 1, 2, 3, 4, 5, 6]);
+const liveNormalRouteIndex=new Map();
+for(const row of liveData?.normalRoutes??[]){
+  const frozen=freeze(row);
+  const grades=Array.isArray(row.grades)&&row.grades.length
+    ?row.grades
+    :(row.kind==='open'?ALL_GRADES:[row.grade]);
+  for(const grade of grades){
+    const k=keyOf(row.characterId,row.kind,grade);
+    if(!liveNormalRouteIndex.has(k))liveNormalRouteIndex.set(k,frozen);
+  }
+}
 
 export function lookupCnStaticNormalRoute(characterId,kind='open',grade=0,sourceSnapshotId=CN_PUBLIC_BETA_SOURCE_ID) {
   const index=sourceSnapshotId===CN_LIVE_35102511_SOURCE_ID?liveNormalRouteIndex:
@@ -160,7 +170,11 @@ const compoundInputKey = (characterId,{inputControlId,inputFormIndex,predecessor
 const compoundExecutedKey = (characterId,{inputControlId,inputFormIndex,tailControlId,tailFormIndex,tailStartDeltaMs,grade,chargeDurationMs=null}) =>
   keyOf(characterId,inputControlId,inputFormIndex,tailControlId,tailFormIndex,tailStartDeltaMs,grade,chargeDurationMs);
 
+const compoundExecutedNoGradeKey = (characterId,{inputControlId,inputFormIndex,tailControlId,tailFormIndex,tailStartDeltaMs,chargeDurationMs=null}) =>
+  keyOf(characterId,inputControlId,inputFormIndex,tailControlId,tailFormIndex,tailStartDeltaMs,chargeDurationMs);
+
 function bindHandoffCatalog(data){
+  const isLive = data.reference?.planningSourceSnapshotId === CN_LIVE_35102511_SOURCE_ID;
   const byControl = new Map();
   const bySkill = new Map();
   const byKind = new Map();
@@ -169,7 +183,11 @@ function bindHandoffCatalog(data){
   const byCompoundInput = new Map();
   const byCompoundExecuted = new Map();
   const byCompoundConsensus = new Map();
+  const byCompoundExecutedNoGrade = new Map();
+  const byCompoundConsensusNoGrade = new Map();
   const byInputWitness = new Map();
+  const maxNaturalStopByInputSkill = new Map();
+  const maxNaturalStopByActionKind = new Map();
   const compoundSkillInputs = new Set();
   const witnessedSkillInputs = new Set();
   const inputKindBySkill = new Map();
@@ -177,6 +195,16 @@ function bindHandoffCatalog(data){
 
   for (const entry of data.entries) {
     const { characterId, skillId, controlId, formIndex, actionKind } = entry;
+    if (Number.isFinite(entry.naturalStopDeltaMs) && entry.naturalStopDeltaMs > 0) {
+      if (entry.inputSkillId != null) {
+        const sk = keyOf(characterId, entry.inputSkillId);
+        maxNaturalStopByInputSkill.set(sk, Math.max(maxNaturalStopByInputSkill.get(sk) ?? 0, entry.naturalStopDeltaMs));
+      }
+      if (actionKind) {
+        const ak = keyOf(characterId, actionKind);
+        maxNaturalStopByActionKind.set(ak, Math.max(maxNaturalStopByActionKind.get(ak) ?? 0, entry.naturalStopDeltaMs));
+      }
+    }
     const inputWitness=entry.inputWitness??entry.compound?.inputWitness;
     if(inputWitness){
       const grade=entry.compound?.grade??entry.sourceContext?.grade;
@@ -199,6 +227,18 @@ function bindHandoffCatalog(data){
       });
       if(!byCompoundExecuted.has(execKey))byCompoundExecuted.set(execKey,[]);
       byCompoundExecuted.get(execKey).push(entry);
+      if (isLive) {
+        const noGradeKey = compoundExecutedNoGradeKey(characterId, {
+          inputControlId: entry.compound.inputControlId,
+          inputFormIndex: entry.compound.inputFormIndex,
+          tailControlId: entry.controlId,
+          tailFormIndex: entry.formIndex,
+          tailStartDeltaMs: entry.compound.tailStartDeltaMs,
+          chargeDurationMs: entry.compound.chargeDurationMs ?? null,
+        });
+        if (!byCompoundExecutedNoGrade.has(noGradeKey)) byCompoundExecutedNoGrade.set(noGradeKey, []);
+        byCompoundExecutedNoGrade.get(noGradeKey).push(entry);
+      }
       compoundSkillInputs.add(keyOf(characterId,entry.inputSkillId));
       continue;
     }
@@ -285,17 +325,69 @@ function bindHandoffCatalog(data){
     }));
   }
 
+  if (isLive) {
+    for (const [noGradeKey, witnesses] of byCompoundExecutedNoGrade) {
+      const [first] = witnesses;
+      if (witnesses.some(row =>
+        row.skillId !== first.skillId ||
+        row.inputSkillId !== first.inputSkillId ||
+        row.actionKind !== first.actionKind ||
+        row.bestCutoffDeltaMs !== first.bestCutoffDeltaMs ||
+        row.naturalStopDeltaMs !== first.naturalStopDeltaMs ||
+        !sameJson(row.compound.phases ?? null, first.compound.phases ?? null) ||
+        (row.compound.effectiveHoldDurationMs ?? null) !== (first.compound.effectiveHoldDurationMs ?? null)
+      )) continue;
+      // Reject cross-grade consensus whenever any transition differs across witnesses.
+      if (Object.entries(first.transitions).some(([kind, transition]) =>
+        witnesses.some(row => !sameJson(row.transitions[kind], transition))
+      )) continue;
+      const sharedNormalWindow = first.compound.normalWindow &&
+        witnesses.every(row => sameJson(row.compound.normalWindow ?? null, first.compound.normalWindow))
+        ? first.compound.normalWindow : undefined;
+      const distinctGrades = new Set(witnesses.map(row => row.compound.grade));
+      const {
+        predecessorControlId: _pc, predecessorFormIndex: _pf, predecessorDeltaMs: _pd,
+        inputWitness: _iw, normalWindow: _nw, grade: _gr, ...baseCompound
+      } = first.compound;
+      const { witness: _w, ...identity } = first;
+      byCompoundConsensusNoGrade.set(noGradeKey, freeze({
+        ...identity,
+        compound: {
+          ...baseCompound,
+          grade: distinctGrades.size === 1 ? first.compound.grade : null,
+          consensus: true,
+          ...(sharedNormalWindow ? { normalWindow: sharedNormalWindow } : {}),
+        },
+        transitions: first.transitions,
+        lastDamageDeltaMs: Math.max(...witnesses.map(row => row.lastDamageDeltaMs ?? 0)),
+      }));
+    }
+  }
+
   /** A compound record is keyed by the authored root and uses its time origin. */
   function lookupCnStaticCompoundHandoffEntry(characterId,compound) {
     if (!compound) return null;
     if (!compound.consensus) {
-      const rows=byCompoundInput.get(compoundInputKey(characterId,compound));
-      const matches=rows?.filter(entry=>(compound.tailControlId==null||entry.controlId===compound.tailControlId)&&
-        (compound.tailFormIndex==null||entry.formIndex===compound.tailFormIndex)&&
-        (compound.tailStartDeltaMs==null||entry.compound.tailStartDeltaMs===compound.tailStartDeltaMs)&&
-        (compound.inputSkillId==null||entry.inputSkillId===compound.inputSkillId));
+      const lookupInput = c => {
+        const rows=byCompoundInput.get(compoundInputKey(characterId,c));
+        return rows?.filter(entry=>(c.tailControlId==null||entry.controlId===c.tailControlId)&&
+          (c.tailFormIndex==null||entry.formIndex===c.tailFormIndex)&&
+          (c.tailStartDeltaMs==null||entry.compound.tailStartDeltaMs===c.tailStartDeltaMs)&&
+          (c.inputSkillId==null||entry.inputSkillId===c.inputSkillId));
+      };
+      const matches=lookupInput(compound);
       if (matches?.length===1) return matches[0];
       if (matches?.length>1) return null;
+      // Verified across grades 0..6 in 35102511 real core: Summer (109002) opening bare H
+      // (no predecessor, no brave buff, no explicit hold) always executes 10900241/0 @ 1560ms.
+      if (isLive && characterId === 109002 && compound.grade !== 0 &&
+          compound.inputControlId === 10900210 && compound.inputFormIndex === 0 &&
+          compound.predecessorControlId == null && compound.predecessorFormIndex == null &&
+          compound.predecessorDeltaMs == null && (compound.chargeDurationMs ?? null) == null &&
+          (compound.inputWitness ?? null) == null) {
+        const openingMatches = lookupInput({ ...compound, grade: 0 });
+        if (openingMatches?.length === 1) return openingMatches[0];
+      }
     }
     if (compound.tailControlId != null && compound.tailFormIndex != null && compound.tailStartDeltaMs != null) {
       const consensus = byCompoundConsensus.get(compoundExecutedKey(characterId, {
@@ -304,6 +396,15 @@ function bindHandoffCatalog(data){
       }));
       if (consensus && (compound.inputSkillId == null || consensus.inputSkillId === compound.inputSkillId)) {
         return consensus;
+      }
+      if (isLive) {
+        const crossGradeConsensus = byCompoundConsensusNoGrade.get(compoundExecutedNoGradeKey(characterId, {
+          ...compound,
+          chargeDurationMs: compound.chargeDurationMs ?? null,
+        }));
+        if (crossGradeConsensus && (compound.inputSkillId == null || crossGradeConsensus.inputSkillId === compound.inputSkillId)) {
+          return crossGradeConsensus;
+        }
       }
     }
     return null;
@@ -323,12 +424,23 @@ function bindHandoffCatalog(data){
 
   // An executed control/form may have more than one witnessed entry path.
   // Share only timing and routes supported by every matching witness.
+  const sameDerivationTarget = (left, right) =>
+    left.gesture === right.gesture &&
+    (left.requiresStanceElementId ?? null) === (right.requiresStanceElementId ?? null) &&
+    (left.absentStanceElementId ?? null) === (right.absentStanceElementId ?? null) &&
+    left.evidence === right.evidence &&
+    left.target?.skillId === right.target?.skillId &&
+    left.target?.controlId === right.target?.controlId &&
+    left.target?.formIndex === right.target?.formIndex;
+
   for (const [key, witnesses] of byContext) {
     const [first] = witnesses;
-    const allForms=byContext.get(keyOf(first.characterId,first.controlId,first.formIndex));
-    if (witnesses.length < 2 || allForms.some(row => row.bestCutoffDeltaMs !== first.bestCutoffDeltaMs ||
+    const kindlessKey = keyOf(first.characterId, first.controlId, first.formIndex);
+    const allForms = byContext.get(kindlessKey);
+    const allowKindlessMerge = isLive && key === kindlessKey;
+    if ((!isLive && witnesses.length < 2) || allForms.some(row => row.bestCutoffDeltaMs !== first.bestCutoffDeltaMs ||
       row.naturalStopDeltaMs !== first.naturalStopDeltaMs) || witnesses.some(row => row.skillId !== first.skillId ||
-      row.inputSkillId !== first.inputSkillId || row.actionKind !== first.actionKind ||
+      (!allowKindlessMerge && (row.inputSkillId !== first.inputSkillId || row.actionKind !== first.actionKind)) ||
       row.sourceContext.inputGesture !== first.sourceContext.inputGesture)) continue;
 
     const same = (left, right) => JSON.stringify(left) === JSON.stringify(right);
@@ -343,7 +455,32 @@ function bindHandoffCatalog(data){
           reasons:['static-handoff-context-unverified']},
     ]));
     const derivationWindows = Object.fromEntries(Object.entries(first.derivationWindows??{}).map(([kind, windows]) => [
-      kind, windows.filter(window => witnesses.every(row => row.derivationWindows?.[kind]?.some(other => same(window, other)))),
+      kind,
+      isLive
+        ? windows.flatMap(window => {
+            const matched = [];
+            for (const row of witnesses) {
+              const other = (row.derivationWindows?.[kind] ?? noKeys).find(candidate =>
+                sameDerivationTarget(window, candidate) &&
+                Math.max(window.minDeltaMs, candidate.minDeltaMs) <= Math.min(window.maxDeltaMs, candidate.maxDeltaMs)
+              );
+              if (!other) return [];
+              matched.push(other);
+            }
+            const minDeltaMs = Math.max(...matched.map(row => row.minDeltaMs));
+            const maxDeltaMs = Math.min(...matched.map(row => row.maxDeltaMs));
+            if (minDeltaMs > maxDeltaMs) return [];
+            const common = field => matched.every(row => row[field] === matched[0][field]) ? matched[0][field] : undefined;
+            const bestCutoffDeltaMs = common('bestCutoffDeltaMs');
+            const naturalStopDeltaMs = common('naturalStopDeltaMs');
+            const merged = { ...window, minDeltaMs, maxDeltaMs };
+            if (bestCutoffDeltaMs !== undefined) merged.bestCutoffDeltaMs = bestCutoffDeltaMs;
+            else delete merged.bestCutoffDeltaMs;
+            if (naturalStopDeltaMs !== undefined) merged.naturalStopDeltaMs = naturalStopDeltaMs;
+            else delete merged.naturalStopDeltaMs;
+            return [merged];
+          })
+        : windows.filter(window => witnesses.every(row => row.derivationWindows?.[kind]?.some(other => same(window, other)))),
     ]));
     const { sourceContext, witness, ...identity } = first;
     byContextConsensus.set(key,freeze({...identity,transitions,derivationWindows,
@@ -367,7 +504,8 @@ function bindHandoffCatalog(data){
         if(matches.length>1)return null;
         const consensus = byContextConsensus.get(lookupKey(controlId));
         const sameGesture = sourceContext?.inputGesture==null||sourceContext.inputGesture===contextual[0].sourceContext.inputGesture;
-        return consensus&&sameGesture&&matchesSkill(consensus)?consensus:null;
+        const consensusMatchesSkill = consensus && (matchesSkill(consensus) || (isLive && actionKind == null && contextual.some(matchesSkill)));
+        return consensusMatchesSkill && sameGesture ? consensus : null;
       }
       const entry = byControl.get(lookupKey(controlId));
       const matchesSkill = skillId == null || entry?.skillId === skillId || entry?.inputSkillId === skillId;
@@ -397,7 +535,12 @@ function bindHandoffCatalog(data){
     const exact=lookupCnStaticHandoffEntry(selector);
     const key=keyOf(selector.characterId,selector.controlId,selector.formIndex);
     const contextual=byContext.get(selector.actionKind==null?key:keyOf(key,selector.actionKind))??noKeys;
-    const entries=exact?[exact]:contextual.filter(entry=>
+    const nonGradeMatched = isLive && contextual.length && exact && !exact.sourceContext && selector.sourceContext
+      ? contextual.filter(entry =>
+          (selector.skillId==null||entry.skillId===selector.skillId||entry.inputSkillId===selector.skillId)&&
+          Object.entries(selector.sourceContext).every(([k,value])=>k==='grade'||entry.sourceContext[k]===value))
+      : noKeys;
+    const entries=nonGradeMatched.length?nonGradeMatched:exact?[exact]:contextual.filter(entry=>
       (selector.skillId==null||entry.skillId===selector.skillId||entry.inputSkillId===selector.skillId)&&
       (selector.sourceContext==null||Object.entries(selector.sourceContext).every(([key,value])=>
         key==='grade'||entry.sourceContext[key]===value)));
@@ -465,10 +608,10 @@ function bindHandoffCatalog(data){
     const earliest = point('earliest', route);
     const sustained = point('sustained', row.sustainedGesture === 'hold' ? 'hold' : route, row.sustainedGesture);
     const rawSafe = unmeasured ? null : point('safe', row.safeRoute ?? route);
-    const effectGrade=entry.sourceContext?.grade??entry.compound?.grade??data.reference.grade;
-    const rawEffectSafe=unmeasured||grade!==effectGrade||!row.preservedEffects?.length
+    const effectGrade=entry.sourceContext?.grade??(entry.compound&&Object.hasOwn(entry.compound,'grade')?entry.compound.grade:data.reference.grade);
+    const rawEffectSafe=unmeasured||effectGrade==null||grade!==effectGrade||!row.preservedEffects?.length
       ?null:point('effectSafe',row.effectSafeRoute??route);
-    if(row.preservedEffects?.length&&grade!==effectGrade)reasons.add('static-handoff-effect-grade-unmeasured');
+    if(row.preservedEffects?.length&&(effectGrade==null||grade!==effectGrade))reasons.add('static-handoff-effect-grade-unmeasured');
     const naturalEnd = entry.naturalStopDeltaMs == null ? null : startedAtMs + entry.naturalStopDeltaMs;
     const naturalStopMs = naturalEnd != null && naturalEnd <= observationMs ? naturalEnd : null;
     const observationIncomplete = rawSafe != null && (naturalStopMs == null ||
@@ -513,7 +656,20 @@ function bindHandoffCatalog(data){
     });
   }
 
-  return {lookupCnStaticCompoundHandoffEntry,lookupCnStaticWitnessedHandoffEntry,hasCnStaticCompoundSkillInput,hasCnStaticWitnessedSkillInput,lookupCnStaticHandoffEntry,lookupCnStaticActionBestCutoffMs,lookupCnStaticDerivationWindow,buildCnStaticHandoffGuide};
+  function lookupCnStaticMaxNaturalStopMs({ characterId, skillId, actionKind } = {}) {
+    if (characterId == null) return null;
+    if (skillId != null) {
+      const byInput = maxNaturalStopByInputSkill.get(keyOf(characterId, skillId));
+      if (Number.isFinite(byInput) && byInput > 0) return byInput;
+    }
+    if (actionKind) {
+      const byAct = maxNaturalStopByActionKind.get(keyOf(characterId, actionKind));
+      if (Number.isFinite(byAct) && byAct > 0) return byAct;
+    }
+    return null;
+  }
+
+  return {lookupCnStaticCompoundHandoffEntry,lookupCnStaticWitnessedHandoffEntry,hasCnStaticCompoundSkillInput,hasCnStaticWitnessedSkillInput,lookupCnStaticHandoffEntry,lookupCnStaticActionBestCutoffMs,lookupCnStaticMaxNaturalStopMs,lookupCnStaticDerivationWindow,buildCnStaticHandoffGuide};
 }
 
 const sources=new Map([betaData,liveData].filter(Boolean).map(data=>
@@ -537,6 +693,9 @@ export function lookupCnStaticHandoffEntry(selector={}){
 }
 export function lookupCnStaticActionBestCutoffMs(selector={}){
   return sourceFor(selector.sourceSnapshotId)?.lookupCnStaticActionBestCutoffMs(selector)??null;
+}
+export function lookupCnStaticMaxNaturalStopMs(selector={}){
+  return sourceFor(selector.sourceSnapshotId)?.lookupCnStaticMaxNaturalStopMs(selector)??null;
 }
 export function lookupCnStaticDerivationWindow(selector,kind,deltaMs,context){
   return sourceFor(selector.sourceSnapshotId)?.lookupCnStaticDerivationWindow(selector,kind,deltaMs,context)??null;
